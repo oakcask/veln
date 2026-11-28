@@ -37,6 +37,36 @@ pub fn parse_float_literal(text: &str) -> Result<ParsedFloatLiteral, FloatLitera
     Ok(ParsedFloatLiteral { value })
 }
 
+/// Returns whether `index` identifies the sign inside a valid Float exponent.
+///
+/// Contract consumers use this boundary when they scan source-shaped predicate
+/// text for binary `+` and `-` operators.
+pub fn float_literal_exponent_sign_at(text: &str, index: usize) -> bool {
+    let bytes = text.as_bytes();
+    if !matches!(bytes.get(index), Some(b'+' | b'-'))
+        || !matches!(
+            index.checked_sub(1).and_then(|offset| bytes.get(offset)),
+            Some(b'e' | b'E' | b'p' | b'P')
+        )
+    {
+        return false;
+    }
+
+    let mut start = index - 1;
+    while start > 0 && is_float_candidate_byte(bytes[start - 1]) {
+        start -= 1;
+    }
+    let mut end = index + 1;
+    while end < bytes.len() && is_float_candidate_byte(bytes[end]) {
+        end += 1;
+    }
+    parse_float_literal(&text[start..end]).is_ok()
+}
+
+fn is_float_candidate_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_')
+}
+
 fn decimal_float_is_zero(text: &str) -> Result<bool, FloatLiteralError> {
     let bytes = text.as_bytes();
     let mut cursor = consume_ascii_digits(bytes, 0);
@@ -364,8 +394,8 @@ pub fn parse_integer_literal(text: &str) -> Result<ParsedIntegerLiteral, Integer
 #[cfg(test)]
 mod tests {
     use super::{
-        FloatLiteralError, IntegerLiteralError, IntegerRadix, parse_float_literal,
-        parse_integer_literal,
+        FloatLiteralError, IntegerLiteralError, IntegerRadix, float_literal_exponent_sign_at,
+        parse_float_literal, parse_integer_literal,
     };
 
     fn decimal_fraction(zeros: usize, digits: &str) -> String {
@@ -528,6 +558,20 @@ mod tests {
             parse_float_literal("0x3p-9999999999999999999999999"),
             Err(FloatLiteralError::Underflow)
         );
+    }
+
+    #[test]
+    fn identifies_exponent_signs_without_hiding_binary_operators() {
+        for (text, index) in [
+            ("value + 1e-3", 10),
+            ("value + 0x1p+2", 12),
+            ("-1.25E+4", 6),
+        ] {
+            assert!(float_literal_exponent_sign_at(text, index), "{text}");
+        }
+        for (text, index) in [("value + 1", 6), ("cap+1", 3), ("1e+ + 2", 2)] {
+            assert!(!float_literal_exponent_sign_at(text, index), "{text}");
+        }
     }
 
     #[test]

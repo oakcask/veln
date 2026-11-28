@@ -343,6 +343,15 @@ number_token(t(int, Text)) -->
     hexadecimal_digit(First),
     hexadecimal_digits(Rest),
     { string_chars(Text, ['0', 'x', First | Rest]) }.
+number_token(t(invalid, Text)) -->
+    digit(First),
+    digits(Rest),
+    ['.'],
+    decimal_exponent_required(Exponent),
+    {
+        append([[First | Rest], ['.'], Exponent], Chars),
+        string_chars(Text, Chars)
+    }.
 number_token(t(float, Text)) -->
     digit(First),
     digits(Rest),

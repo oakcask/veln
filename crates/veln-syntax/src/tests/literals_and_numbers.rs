@@ -205,8 +205,8 @@ fn exponent_float_candidates_keep_their_complete_token_boundaries() {
         concat!(
             "1e3 1E+3 1.25e-2 1e2+3.0 123 ",
             "0x1.8p+1 0x.8P1 0x1.p0 0x1p2+3.0 0x1e2 0x1e+2\n",
-            "1e 1e+ 1.2e- 1e2f 1_e2 1.e3 .5e1 ",
-            "0x1p+ 0x1p- 0x.p1 0x1.2 0X1p0 0x1_p0 0x1p0f\n",
+            "1e 1e+ 1.2e- 1e2f 1_e2 1_e+2 1.2_e3 1.2_e+3 1.e3 .5e1 ",
+            "0x1p+ 0x1p- 0x.p1 0x1.2 0X1p0 0x1_p0 0x1_p+0 0x1.2_p+0 0x1p0f\n",
         ),
     );
     let tokens = lex(&source)
@@ -246,14 +246,19 @@ fn exponent_float_candidates_keep_their_complete_token_boundaries() {
             (TokenKind::Float, "1.2e-".into()),
             (TokenKind::Float, "1e2f".into()),
             (TokenKind::Float, "1_e2".into()),
+            (TokenKind::Float, "1_e+2".into()),
+            (TokenKind::Float, "1.2_e3".into()),
+            (TokenKind::Float, "1.2_e+3".into()),
             (TokenKind::Float, "1.e3".into()),
             (TokenKind::Float, ".5e1".into()),
             (TokenKind::Float, "0x1p+".into()),
             (TokenKind::Float, "0x1p-".into()),
             (TokenKind::Float, "0x.p1".into()),
             (TokenKind::Float, "0x1.2".into()),
-            (TokenKind::MalformedInt, "0X1p0".into()),
+            (TokenKind::Float, "0X1p0".into()),
             (TokenKind::Float, "0x1_p0".into()),
+            (TokenKind::Float, "0x1_p+0".into()),
+            (TokenKind::Float, "0x1.2_p+0".into()),
             (TokenKind::Float, "0x1p0f".into()),
         ]
     );
@@ -262,7 +267,23 @@ fn exponent_float_candidates_keep_their_complete_token_boundaries() {
 #[test]
 fn exponent_float_syntax_errors_are_focused_on_the_complete_candidate() {
     for literal in [
-        "1e", "1e+", "1.2e-", "1e2f", "1_e2", "1.e3", ".5e1", "0x1p+", "0x.p1", "0x1.2", "0x1_p0",
+        "1e",
+        "1e+",
+        "1.2e-",
+        "1e2f",
+        "1_e2",
+        "1_e+2",
+        "1.2_e3",
+        "1.2_e+3",
+        "1.e3",
+        ".5e1",
+        "0x1p+",
+        "0x.p1",
+        "0x1.2",
+        "0X1p0",
+        "0x1_p0",
+        "0x1_p+0",
+        "0x1.2_p+0",
         "0x1p0f",
     ] {
         let source = SourceFile::new(

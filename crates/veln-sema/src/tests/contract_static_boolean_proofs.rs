@@ -511,6 +511,28 @@ fn exponent_float_contracts_preserve_validated_binary64_values() {
 }
 
 #[test]
+fn exponent_signs_remain_part_of_float_operands_in_contract_arithmetic() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "pub fn bounded(value: Float) -> Float\n",
+            "require value + 1e-3 > 0.0\n",
+            "require value + 0x1p+1 < 10.0\n",
+            "  value\n",
+            "end\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let lowered = lower_checked_surface_module(&lower_surface_ast(&parsed.tree));
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.expect("valid module should lower to core");
+    assert!(core.functions[0].contracts.iter().all(|contract| {
+        contract.obligation_status == ContractObligationStatus::RuntimeRequired
+    }));
+}
+
+#[test]
 fn unrelated_float_bindings_do_not_downgrade_exact_contract_proofs() {
     let source = SourceFile::new(
         "main.veln",

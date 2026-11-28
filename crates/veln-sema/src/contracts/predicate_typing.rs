@@ -352,6 +352,9 @@ pub(super) fn contract_operator_at(text: &str, index: usize, operator: &str) -> 
     if !text[index..].starts_with(operator) {
         return false;
     }
+    if matches!(operator, "+" | "-") && veln_literals::float_literal_exponent_sign_at(text, index) {
+        return false;
+    }
     let next = text[index + operator.len()..].chars().next();
     let previous = text[..index].chars().next_back();
     match operator {

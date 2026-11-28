@@ -849,6 +849,8 @@ fn contract_binary_splitting_prefers_longest_tokens_and_left_associativity() {
         Some(("value", "1"))
     );
     assert_eq!(split_contract_binary("value |> helper", "|"), None);
+    assert_eq!(split_contract_binary("value > 1e-3", "-"), None);
+    assert_eq!(split_contract_binary("value > 0x1p+1", "+"), None);
 }
 
 #[test]

@@ -116,15 +116,19 @@ fn read_prefixed_number_candidate(
         let has_point = consume_hex_point(chars, &mut end);
         let has_exponent = consume_exponent(chars, &mut end, 'p', 'P');
         if has_point || has_exponent {
-            consume_while(chars, &mut end, |next| {
-                next.is_ascii_alphanumeric() || next == '_'
-            });
+            if !consume_malformed_exponent_suffix(text, start, &mut end, chars, 'p', 'P') {
+                consume_while(chars, &mut end, |next| {
+                    next.is_ascii_alphanumeric() || next == '_'
+                });
+            }
             return token(TokenKind::Float, &text[start..end], start, end);
         }
         if chars.peek().is_some_and(|(_, next)| *next == '_') {
-            consume_while(chars, &mut end, |next| {
-                next.is_ascii_alphanumeric() || next == '_'
-            });
+            if !consume_malformed_exponent_suffix(text, start, &mut end, chars, 'p', 'P') {
+                consume_while(chars, &mut end, |next| {
+                    next.is_ascii_alphanumeric() || next == '_'
+                });
+            }
             let candidate = &text[start..end];
             let kind = if candidate[2..]
                 .bytes()
@@ -147,9 +151,16 @@ fn read_prefixed_number_candidate(
     }
 
     let candidate = &text[start..end];
-    let kind = match parse_integer_literal(candidate) {
-        Ok(_) | Err(IntegerLiteralError::OutOfRange { .. }) => TokenKind::Int,
-        Err(_) => TokenKind::MalformedInt,
+    let kind = if candidate[2..]
+        .bytes()
+        .any(|byte| matches!(byte, b'p' | b'P'))
+    {
+        TokenKind::Float
+    } else {
+        match parse_integer_literal(candidate) {
+            Ok(_) | Err(IntegerLiteralError::OutOfRange { .. }) => TokenKind::Int,
+            Err(_) => TokenKind::MalformedInt,
+        }
     };
     token(kind, candidate, start, end)
 }
@@ -174,22 +185,8 @@ fn read_decimal_number(text: &str, start: usize, first: char, chars: &mut CharIt
         consume_while(chars, &mut end, |next| {
             next.is_ascii_alphanumeric() || next == '_'
         });
-    } else if !has_fraction && chars.peek().is_some_and(|(_, next)| *next == '_') {
-        let mut lookahead = chars.clone();
-        let mut suffix = String::new();
-        while let Some((_, next)) = lookahead.peek().copied() {
-            if next.is_ascii_alphanumeric() || next == '_' {
-                suffix.push(next);
-                lookahead.next();
-            } else {
-                break;
-            }
-        }
-        if suffix.bytes().any(|byte| matches!(byte, b'e' | b'E')) {
-            consume_while(chars, &mut end, |next| {
-                next.is_ascii_alphanumeric() || next == '_'
-            });
-        }
+    } else {
+        consume_malformed_exponent_suffix(text, start, &mut end, chars, 'e', 'E');
     }
     let kind = if has_fraction
         || malformed_trailing_point
@@ -238,6 +235,60 @@ fn consume_exponent(chars: &mut CharIter<'_>, end: &mut usize, lower: char, uppe
         consume_next(chars, end);
     }
     consume_while(chars, end, |next| next.is_ascii_digit());
+    true
+}
+
+fn consume_malformed_exponent_suffix(
+    text: &str,
+    start: usize,
+    end: &mut usize,
+    chars: &mut CharIter<'_>,
+    lower: char,
+    upper: char,
+) -> bool {
+    let prefix = &text[start..*end];
+    let marker = prefix.rfind([lower, upper]);
+    let mut saw_marker = marker.is_some();
+    let mut exponent_has_digit = marker.is_some_and(|offset| {
+        prefix[offset + 1..]
+            .bytes()
+            .any(|byte| byte.is_ascii_digit())
+    });
+    let mut lookahead = chars.clone();
+    let mut candidate_end = *end;
+    while let Some((index, next)) = lookahead.peek().copied() {
+        if !next.is_ascii_alphanumeric() && next != '_' {
+            break;
+        }
+        lookahead.next();
+        candidate_end = index + next.len_utf8();
+        if next == lower || next == upper {
+            saw_marker = true;
+            exponent_has_digit = false;
+        } else if saw_marker && next.is_ascii_digit() {
+            exponent_has_digit = true;
+        }
+    }
+    if !saw_marker {
+        return false;
+    }
+    if !exponent_has_digit
+        && lookahead
+            .peek()
+            .is_some_and(|(_, next)| matches!(*next, '+' | '-'))
+    {
+        let (index, sign) = lookahead.next().expect("peeked exponent sign");
+        candidate_end = index + sign.len_utf8();
+        while let Some((index, next)) = lookahead.peek().copied() {
+            if !next.is_ascii_alphanumeric() && next != '_' {
+                break;
+            }
+            lookahead.next();
+            candidate_end = index + next.len_utf8();
+        }
+    }
+    *chars = lookahead;
+    *end = candidate_end;
     true
 }
 

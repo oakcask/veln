@@ -34,7 +34,7 @@ const rules = {
   numbers: [
     {
       name: "constant.numeric.float.veln",
-      match: "\\b(?:0x(?:[0-9A-Fa-f]+(?:\\.[0-9A-Fa-f]*)?|\\.[0-9A-Fa-f]+)[pP][+-]?[0-9]+|[0-9]+(?:\\.[0-9]+)?[eE][+-]?[0-9]+|[0-9]+\\.[0-9]+)\\b",
+      match: "(?<![A-Za-z0-9_])(?:0[xX][A-Za-z0-9_.]*[pP][+-]?[A-Za-z0-9_]*|0[xX][A-Za-z0-9_]*\\.[A-Za-z0-9_.]*|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)[0-9_]*[eE][+-]?[A-Za-z0-9_]*|[0-9]+\\.[0-9]+)(?![A-Za-z0-9_])",
     },
     { name: "constant.numeric.integer.veln", match: "\\b(?:0b[01]+|0x[0-9A-Fa-f]+|[0-9]+)\\b" },
   ],

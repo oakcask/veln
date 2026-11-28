@@ -29,12 +29,20 @@ fn exponent_pattern(value: Float) -> Bool
 	end
 end
 
+fn exponent_contract_arithmetic(value: Float) -> Bool
+require value > 1e-3
+require value < 0x1p+2
+	true
+end
+
 pub fn main() -> () effects [stdio]
 	let subnormal = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004
 	let positive_zero = 0.0
 	let negative_zero = -0.0
 	let exponent_positive_zero = 0e9999999999999999999999999
-	let exponent_negative_zero = -0x0p-9999999999999999999999999
+	let decimal_exponent_negative_zero = -0.0e-9999999999999999999999999
+	let hexadecimal_exponent_negative_zero = -0x0p0
+	let enormous_hexadecimal_zero = 0x0p-9999999999999999999999999
 	let exponent_subnormal = 0x1p-1074
 	let expression_rounds_once = 9007199254740993.0 == 9007199254740992.0
 	let decimal_exponents = 1e3 == 1000.0 and 1E+3 == 1000.0 and 1.25e2 == 125.0 and 1e0 == 1.0
@@ -42,7 +50,7 @@ pub fn main() -> () effects [stdio]
 	let boundary_exponents = 5e-324 == exponent_subnormal and 0x1.8p-1075 == exponent_subnormal and 0x1p-1022 > exponent_subnormal and 1.0 + 0x1p-52 > 1.0 and 0x1.fffffffffffffp1023 > 0x1p1023
 	let halfway_exponents = 0x1.00000000000008p0 == 1.0 and 0x1.00000000000018p0 == 1.0000000000000004
 	let integer_boundaries = 123 == 123 and 0x1e2 == 482 and 0x1e+2 == 32
-	if expression_rounds_once and closed_contract_rounds_once() and contract_rounds_once(9007199254740992.0) and pattern_rounds_once(9007199254740992.0) and exponent_pattern(3.0) and pattern_is_positive_zero(positive_zero) and not pattern_is_positive_zero(negative_zero) and subnormal > 0.0 and exponent_subnormal == subnormal and decimal_exponents and hexadecimal_exponents and boundary_exponents and halfway_exponents and integer_boundaries and 1.0 / positive_zero > 0.0 and 1.0 / negative_zero < 0.0 and 1.0 / exponent_positive_zero > 0.0 and 1.0 / exponent_negative_zero < 0.0
+	if expression_rounds_once and closed_contract_rounds_once() and contract_rounds_once(9007199254740992.0) and exponent_contract_arithmetic(3.0) and pattern_rounds_once(9007199254740992.0) and exponent_pattern(3.0) and pattern_is_positive_zero(positive_zero) and not pattern_is_positive_zero(negative_zero) and subnormal > 0.0 and exponent_subnormal == subnormal and decimal_exponents and hexadecimal_exponents and boundary_exponents and halfway_exponents and integer_boundaries and 1.0 / positive_zero > 0.0 and 1.0 / negative_zero < 0.0 and 1.0 / exponent_positive_zero > 0.0 and 1.0 / decimal_exponent_negative_zero < 0.0 and 1.0 / hexadecimal_exponent_negative_zero < 0.0 and 1.0 / enormous_hexadecimal_zero > 0.0
 		stdio::println("float conversion ok")
 	else
 		stdio::println("float conversion failed")
