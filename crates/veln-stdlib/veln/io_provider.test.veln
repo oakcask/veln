@@ -1150,6 +1150,117 @@ test projected_capability_facades_dispatch_all_captured_operations() -> Result<(
 	handle capability_facade_dispatch_setup() with io_provider::scope()
 end
 
+type CapturedCapabilityObservation
+	CapturedCapabilityObservation(read_ended: Bool, written: Int, seeked: Int, positional_read_ended: Bool, positional_written: Int, closed: Bool, synced: Bool, truncated: Bool)
+end
+
+fn flat_update_registration(owner: io_provider::Owner, slot: Int, calls: Sender<String>) -> Result<io_provider::Resource, io::Error> effects [concurrency]
+	handle io_provider::resource(owner, slot, io_provider::ViewFamily::UpdateFile) with
+		io_provider_test::read(calls),
+		io_provider_test::write(calls),
+		io_provider_test::seek(calls),
+		io_provider_test::read_at(calls),
+		io_provider_test::write_at(calls),
+		io_provider_test::close(calls),
+		io_provider_test::sync(calls),
+		io_provider_test::mutate(calls)
+	end
+end
+
+fn captured_capability_observation(view: fs::UpdateFile, captured: Receiver<String>, fallback: Receiver<String>) -> Result<CapturedCapabilityObservation, String> effects [io::Read, io::Write, io::Seek, io::ReadAt, io::WriteAt, io::Close, io::Sync, fs::Mutate, concurrency]
+	match view
+		fs::UpdateFile::UpdateFile(reader, writer, seeker, reader_at, writer_at, closer, syncer, truncater) => begin
+			let maximum = byte_count(2)?
+			let offset = byte_offset(3)?
+			let bytes = byte_chunk_from_hex("6162")?
+			let read_ended = match io::read(reader, maximum)
+				io::ReadOutcome::End => true
+				_ => false
+			end
+			let written = match io::write(writer, bytes)
+				io::WriteOutcome::Written(count) => byte_count_to_int(count)
+				_ => -1
+			end
+			let seeked = match io::seek(seeker, io::SeekOrigin::Start(offset))
+				Ok(actual) => byte_offset_to_int(actual)
+				Err(_) => -1
+			end
+			let positional_read_ended = match io::read_at(reader_at, offset, maximum)
+				io::ReadOutcome::End => true
+				_ => false
+			end
+			let positional_written = match io::write_at(writer_at, offset, bytes)
+				io::WriteOutcome::Written(count) => byte_count_to_int(count)
+				_ => -1
+			end
+			let closed = match io::close(closer)
+				io::CloseOutcome::Closed => true
+				_ => false
+			end
+			let synced = match io::sync(syncer)
+				Ok(()) => true
+				Err(_) => false
+			end
+			let truncated = match fs::truncate(truncater, offset)
+				fs::MutationOutcome::Applied => true
+				_ => false
+			end
+			if next_handler_call_is(captured, "read") and next_handler_call_is(captured, "write") and next_handler_call_is(captured, "seek") and next_handler_call_is(captured, "read_at") and next_handler_call_is(captured, "write_at") and next_handler_call_is(captured, "close") and next_handler_call_is(captured, "sync") and next_handler_call_is(captured, "truncate") and no_handler_calls(captured) and no_handler_calls(fallback)
+				Ok(CapturedCapabilityObservation(read_ended, written, seeked, positional_read_ended, positional_written, closed, synced, truncated))
+			else
+				Err("escaped UpdateFile capabilities did not retain provider identity and call order")
+			end
+		end
+	end
+end
+
+fn observe_captured_capabilities(view: fs::UpdateFile, captured: Receiver<String>, fallback: {tx: Sender<String>, rx: Receiver<String>}) -> Result<CapturedCapabilityObservation, String> effects [concurrency]
+	handle handle handle handle handle handle handle handle captured_capability_observation(view, captured, fallback.rx) with io_provider_test::read(fallback.tx) with io_provider_test::write(fallback.tx) with io_provider_test::seek(fallback.tx) with io_provider_test::read_at(fallback.tx) with io_provider_test::write_at(fallback.tx) with io_provider_test::close(fallback.tx) with io_provider_test::sync(fallback.tx) with io_provider_test::mutate(fallback.tx)
+end
+
+fn captured_capability_observations_match(flat: CapturedCapabilityObservation, nested: CapturedCapabilityObservation) -> Bool
+	match flat
+		CapturedCapabilityObservation(flat_read, flat_written, flat_seeked, flat_read_at, flat_written_at, flat_closed, flat_synced, flat_truncated) => match nested
+			CapturedCapabilityObservation(nested_read, nested_written, nested_seeked, nested_read_at, nested_written_at, nested_closed, nested_synced, nested_truncated) => flat_read and flat_written == 2 and flat_seeked == 3 and flat_read_at and flat_written_at == 2 and flat_closed and flat_synced and flat_truncated and flat_read == nested_read and flat_written == nested_written and flat_seeked == nested_seeked and flat_read_at == nested_read_at and flat_written_at == nested_written_at and flat_closed == nested_closed and flat_synced == nested_synced and flat_truncated == nested_truncated
+		end
+	end
+end
+
+fn multiple_handler_resource_capture_observations() -> Result<(), String> effects [io_provider::Scope, concurrency]
+	let owner = io_provider::owner()
+	let flat_captured = channel::bounded<String>(16)
+	let flat_fallback = channel::bounded<String>(16)
+	let nested_captured = channel::bounded<String>(16)
+	let nested_fallback = channel::bounded<String>(16)
+	match flat_update_registration(owner, 183, flat_captured.tx)
+		Err(_) => Err("flat handler list did not register the UpdateFile resource")
+		Ok(flat_resource) => match io_provider::update_file(flat_resource)
+			Err(_) => Err("flat handler list resource did not project UpdateFile capabilities")
+			Ok(flat_view) => match observe_captured_capabilities(flat_view, flat_captured.rx, flat_fallback)
+				Err(error) => Err(error)
+				Ok(flat_observation) => match complete_update_registration(owner, 184, nested_captured.tx)
+					Err(_) => Err("nested handler oracle did not register the UpdateFile resource")
+					Ok(nested_resource) => match io_provider::update_file(nested_resource)
+						Err(_) => Err("nested handler oracle resource did not project UpdateFile capabilities")
+						Ok(nested_view) => match observe_captured_capabilities(nested_view, nested_captured.rx, nested_fallback)
+							Err(error) => Err(error)
+							Ok(nested_observation) => if captured_capability_observations_match(flat_observation, nested_observation)
+								Ok(())
+							else
+								Err("flat handler list changed captured capability outcomes from the nested oracle")
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
+test multiple_handler_resource_capture_matches_nested_oracle_after_list_exit() -> Result<(), String> effects [concurrency]
+	handle multiple_handler_resource_capture_observations() with io_provider::scope()
+end
+
 fn f2_readonly_filesystem(owner: io_provider::Owner, slot: Int, cell: io_provider::State<filesystem_provider_test::FakeState>) -> Result<fs::Filesystem, io::Error> effects [concurrency]
 	handle io_provider::filesystem(owner, slot) with filesystem_provider_test::filesystem(owner, slot, cell)
 end

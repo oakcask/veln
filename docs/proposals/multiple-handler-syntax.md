@@ -50,10 +50,9 @@ remaining eligible forms.
 ## Remaining ordered-contract acceptance
 
 The existing nested single-handler behavior remains the independent oracle.
-The following cases still need focused acceptance before this proposal is
+The following case still needs focused acceptance before this proposal is
 complete:
 
-- provider-bound resource capture that outlives the list scope;
 - the motivating direct-IO chain rewritten automatically without changing its
   companion-test outcomes.
 

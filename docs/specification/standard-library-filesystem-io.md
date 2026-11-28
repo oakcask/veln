@@ -412,6 +412,13 @@ the currently active same-effect handler as a fallback. Provider-created
 tokens do not perform host filesystem or network fallback. The bounded JVM
 system token described below explicitly captures real-host handlers instead.
 
+An `UpdateFile` resource registered inside a terminated ordered handler list
+retains the same eight creating handlers and capability order as registration
+inside the equivalent nested single-handler form. After the supplying list
+scope exits, each projected capability returns the same outcome and invokes
+the same creating handler as the nested form while the provider owner remains
+open. Active same-effect handlers receive no fallback calls.
+
 Direct `io::read` with a zero `ByteCount` validates the reader capability and
 that its provider-owner scope remains open, then returns empty `Data` without
 invoking the provider. Direct `io::write` with an empty `ByteChunk` performs the
@@ -760,7 +767,10 @@ static capability and effect boundary.
   updates, publication, namespace-token handler capture, missing-handler slot
   preservation, duplicate and wrong-owner rejection, closed-owner slot
   rejection, post-close read-only projection, and five-family registration and
-  projection behavior, two independent fake providers, shared handler-frame
+  projection behavior, flat ordered-handler `UpdateFile` capture compared with
+  its nested single-handler oracle after the supplying scopes exit, all eight
+  capability outcomes and creating-handler calls without active-handler
+  fallback, two independent fake providers, shared handler-frame
   registration by two owners, nested captured dispatch, foreign-identity state
   preservation, rejection of namespace registration for a non-nearest owner
   without consuming its slot, the bounded cross-provider copy outcome matrix,
