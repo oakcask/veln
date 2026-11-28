@@ -33,7 +33,7 @@ pub(crate) fn topic_descriptors() -> Vec<Descriptor> {
                 "expressions-patterns",
                 "tests-docs-doctests",
             ],
-            grammar: &["Module", "Item", "IntLiteral"],
+            grammar: &["Module", "Item", "IntLiteral", "FloatLiteral"],
             examples: &[ExampleSelection {
                 case: "check/source-surface",
                 display_name: "Accepted source-surface case",

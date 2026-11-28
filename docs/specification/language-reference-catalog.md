@@ -168,8 +168,10 @@ The lexical topic includes the normalized complete output of
 named productions in that same output. Keyword and punctuation tables come from
 compiler-owned public token records. The lexer uses the public keyword records
 for recognition and the public punctuation records for fixed punctuation
-recognition. Every compiler-owned public fixed-spelling token appears in the
-catalog projection. The checked artifact therefore publishes `for` as the
+recognition. The lexical topic selects the integer and Float literal
+productions, including decimal exponents and hexadecimal binary exponents.
+Every compiler-owned public fixed-spelling token appears in the catalog
+projection. The checked artifact therefore publishes `for` as the
 handler-declaration separator and as a public keyword, while `handles` is
 absent from the public keyword projection.
 

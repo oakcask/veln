@@ -760,6 +760,12 @@ IntLiteral    ::= DecimalLiteral | BinaryLiteral | HexadecimalLiteral
 DecimalLiteral ::= ASCII decimal digit+
 BinaryLiteral ::= "0b" ("0" | "1")+
 HexadecimalLiteral ::= "0x" ASCII hexadecimal digit+
+FloatLiteral  ::= DecimalFloatLiteral | HexadecimalFloatLiteral
+DecimalFloatLiteral ::= ASCII decimal digit+ ("." ASCII decimal digit+ DecimalExponent? | DecimalExponent)
+DecimalExponent ::= ("e" | "E") ("+" | "-")? ASCII decimal digit+
+HexadecimalFloatLiteral ::= "0x" HexadecimalSignificand BinaryExponent
+HexadecimalSignificand ::= ASCII hexadecimal digit+ ("." ASCII hexadecimal digit*)? | "." ASCII hexadecimal digit+
+BinaryExponent ::= ("p" | "P") ("+" | "-")? ASCII decimal digit+
 Item          ::= ModuleValueDecl | Function | TestDecl | EffectDecl | HandlerDecl | TypeDecl | SchemaDecl | PublicAlias
 ModuleValueDecl ::= "pub"? "let" ModuleBindingName ":" TypeText "=" Expr DeclarationEnd
 DeclarationEnd ::= NL | EOF

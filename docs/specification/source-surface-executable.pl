@@ -117,6 +117,12 @@ grammar_line(47, "IntLiteral    ::= DecimalLiteral | BinaryLiteral | Hexadecimal
 grammar_line(47, "DecimalLiteral ::= ASCII decimal digit+").
 grammar_line(47, "BinaryLiteral ::= \"0b\" (\"0\" | \"1\")+").
 grammar_line(47, "HexadecimalLiteral ::= \"0x\" ASCII hexadecimal digit+").
+grammar_line(48, "FloatLiteral  ::= DecimalFloatLiteral | HexadecimalFloatLiteral").
+grammar_line(48, "DecimalFloatLiteral ::= ASCII decimal digit+ (\".\" ASCII decimal digit+ DecimalExponent? | DecimalExponent)").
+grammar_line(48, "DecimalExponent ::= (\"e\" | \"E\") (\"+\" | \"-\")? ASCII decimal digit+").
+grammar_line(48, "HexadecimalFloatLiteral ::= \"0x\" HexadecimalSignificand BinaryExponent").
+grammar_line(48, "HexadecimalSignificand ::= ASCII hexadecimal digit+ (\".\" ASCII hexadecimal digit*)? | \".\" ASCII hexadecimal digit+").
+grammar_line(48, "BinaryExponent ::= (\"p\" | \"P\") (\"+\" | \"-\")? ASCII decimal digit+").
 grammar_line(50, "Item          ::= ModuleValueDecl | Function | TestDecl | EffectDecl | HandlerDecl | TypeDecl | SchemaDecl | PublicAlias").
 grammar_line(55, "ModuleValueDecl ::= \"pub\"? \"let\" ModuleBindingName \":\" TypeText \"=\" Expr DeclarationEnd").
 grammar_line(55, "DeclarationEnd ::= NL | EOF").
@@ -336,6 +342,16 @@ number_token(t(float, Text)) -->
     hexadecimal_exponent(Exponent),
     {
         append([['0', 'x'], Significand, Exponent], Chars),
+        string_chars(Text, Chars)
+    }.
+number_token(t(invalid, Text)) -->
+    ['0', 'x'],
+    hexadecimal_digit(First),
+    hexadecimal_digits(Rest),
+    ['.'],
+    ident_continue(Suffix),
+    {
+        append([['0', 'x', First | Rest], ['.'], Suffix], Chars),
         string_chars(Text, Chars)
     }.
 number_token(t(int, Text)) -->

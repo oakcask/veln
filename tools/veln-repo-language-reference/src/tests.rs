@@ -27,6 +27,7 @@ macro_rules! mini_grammar {
             $module_rule,
             "Item          ::= ModuleValueDecl | Function | TestDecl | TypeDecl | EffectDecl | HandlerDecl | SchemaDecl | PublicAlias\n",
             "IntLiteral    ::= DecimalLiteral\n",
+            "FloatLiteral  ::= DecimalFloatLiteral | HexadecimalFloatLiteral\n",
             "ModuleHeader  ::= \"mod\" ModuleHeaderPath NL\n",
             "UseDecl       ::= \"use\" ModulePath UseAlias? ImportSource? NL\n",
             "UseAlias      ::= \"as\" AliasName\n",
