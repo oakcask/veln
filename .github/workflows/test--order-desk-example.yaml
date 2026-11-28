@@ -1,11 +1,11 @@
-name: test / csv example
+name: test / order desk example
 
 on:
   push:
     branches:
       - main
     paths:
-      - .github/workflows/test--csv-example.yaml
+      - .github/workflows/test--order-desk-example.yaml
       - .github/actions/setup-jdk/action.yaml
       - .github/actions/cargo-dependencies/action.yaml
       - Cargo.lock
@@ -15,13 +15,13 @@ on:
       - tools/**
       - scripts/agent-run
       - scripts/ci-run
-      - examples/csv_analyzer/**
+      - examples/order_desk/**
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
   pull_request:
     paths:
-      - .github/workflows/test--csv-example.yaml
+      - .github/workflows/test--order-desk-example.yaml
       - .github/actions/setup-jdk/action.yaml
       - .github/actions/cargo-dependencies/action.yaml
       - Cargo.lock
@@ -31,7 +31,7 @@ on:
       - tools/**
       - scripts/agent-run
       - scripts/ci-run
-      - examples/csv_analyzer/**
+      - examples/order_desk/**
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -64,13 +64,13 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build current Veln toolchain
         run: bash scripts/ci-run cargo build --locked -p veln-cli
-      - name: Format CSV example source
-        working-directory: examples/csv_analyzer/backend
+      - name: Format order desk example source
+        working-directory: examples/order_desk/backend
         run: ../../../target/debug/veln fmt .
-      - name: Verify CSV example formatting is committed
-        run: git diff --exit-code -- examples/csv_analyzer/backend
-      - name: Check CSV example against the current standard library
-        working-directory: examples/csv_analyzer/backend
+      - name: Verify order desk example formatting is committed
+        run: git diff --exit-code -- examples/order_desk/backend
+      - name: Check order desk example against the current standard library
+        working-directory: examples/order_desk/backend
         run: ../../../target/debug/veln check .
-      - name: Verify CSV application and pnpm launcher lifecycle
-        run: bash scripts/ci-run pnpm test:example:csv
+      - name: Verify order desk application and pnpm launcher lifecycle
+        run: bash scripts/ci-run pnpm test:example:order-desk

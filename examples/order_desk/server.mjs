@@ -94,7 +94,7 @@ export function createWebServer({ backend = 'http://127.0.0.1:8082' } = {}) {
       response.writeHead(200, { 'content-type': asset[1], 'cache-control': 'no-store' });
       response.end(content);
     } catch (error) {
-      console.error(`CSV example request failed: ${error.message}`);
+      console.error(`Order desk example request failed: ${error.message}`);
       json(502, 'backend_unavailable');
     }
   });
@@ -104,9 +104,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const port = Number(process.argv[2] ?? 8080);
   const backendPort = Number(process.argv[3] ?? 8082);
   if (![port, backendPort].every(value => Number.isInteger(value) && value >= 0 && value <= 65535)) {
-    throw new Error('Usage: node examples/csv_analyzer/server.mjs [web-port] [backend-port]');
+    throw new Error('Usage: node examples/order_desk/server.mjs [web-port] [backend-port]');
   }
   const server = createWebServer({ backend: `http://127.0.0.1:${backendPort}` });
   server.requestTimeout = 10000;
-  server.listen(port, '127.0.0.1', () => console.log(`CSV analyzer: http://127.0.0.1:${server.address().port}`));
+  server.listen(port, '127.0.0.1', () => console.log(`Order desk: http://127.0.0.1:${server.address().port}`));
 }

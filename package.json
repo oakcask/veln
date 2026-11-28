@@ -6,8 +6,8 @@
     "vsix": "pnpm --filter veln-language vsix",
     "example:kvs": "node examples/distributed_kvs/run.mjs",
     "test:example:kvs": "node --test examples/distributed_kvs/types.test.mjs examples/distributed_kvs/test.mjs",
-    "example:csv": "node examples/csv_analyzer/dev.mjs",
-    "test:example:csv": "node --test examples/csv_analyzer/test.mjs examples/csv_analyzer/dev.test.mjs"
+    "example:order-desk": "node examples/order_desk/dev.mjs",
+    "test:example:order-desk": "node --test examples/order_desk/test.mjs examples/order_desk/dev.test.mjs"
   },
   "devDependencies": {
     "jscpd": "5.3.3"

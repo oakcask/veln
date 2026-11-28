@@ -108,10 +108,10 @@ export async function run({ webPort = 8080, backendPort = 8082, skipBuild = fals
       const result = await build.completion;
       await build.stop();
       children.pop();
-      if (!controller.signal.aborted && result.code !== 0) throw new Error('CLI build failed. Fix the Cargo error above, then rerun pnpm example:csv.');
+      if (!controller.signal.aborted && result.code !== 0) throw new Error('CLI build failed. Fix the Cargo error above, then rerun pnpm example:order-desk.');
     }
     if (controller.signal.aborted) return;
-    temporary = await mkdtemp(join(tmpdir(), 'veln-csv-dev-'));
+    temporary = await mkdtemp(join(tmpdir(), 'veln-order-desk-dev-'));
     const logPath = join(temporary, 'backend.jsonl');
     let ready;
     const listening = new Promise(resolveReady => { ready = resolveReady; });
@@ -135,7 +135,7 @@ export async function run({ webPort = 8080, backendPort = 8082, skipBuild = fals
       clearTimeout(timer);
     }
     if (controller.signal.aborted) {
-      if (!signal.aborted) throw new Error('Backend did not become ready within 45 seconds. Inspect the logs and rerun pnpm example:csv.');
+      if (!signal.aborted) throw new Error('Backend did not become ready within 45 seconds. Inspect the logs and rerun pnpm example:order-desk.');
       return;
     }
     if (!endpoint) return;
@@ -145,7 +145,7 @@ export async function run({ webPort = 8080, backendPort = 8082, skipBuild = fals
     webFailed.catch(() => {});
     server.listen(webPort, '127.0.0.1');
     await once(server, 'listening');
-    console.log(`CSV analyzer: http://127.0.0.1:${server.address().port}`);
+    console.log(`Order desk: http://127.0.0.1:${server.address().port}`);
     console.log('Veln JSON logs stream below. Press Ctrl-C to stop both servers.');
     await Promise.race([backendExited, following, interrupted, webFailed]);
   } finally {
@@ -174,7 +174,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const webPort = Number(values['web-port']);
     const backendPort = Number(values['backend-port']);
     if (![webPort, backendPort].every(port => Number.isInteger(port) && port >= 0 && port <= 65535)) {
-      throw new Error('Ports must be integers from 0 to 65535. Use pnpm example:csv --web-port 8090 --backend-port 8092.');
+      throw new Error('Ports must be integers from 0 to 65535. Use pnpm example:order-desk --web-port 8090 --backend-port 8092.');
     }
     await run({ webPort, backendPort, skipBuild: values['skip-build'], signal: controller.signal });
   } catch (error) {

@@ -1,8 +1,14 @@
-# CSV order analyzer
+# Order desk
 
 A local order desk with a Veln HTTP/2 backend and a small TypeScript browser UI.
 Upload or paste CSV, then inspect accepted-row totals and all row errors.
 No service account or database is needed. The launcher uses Node built-in modules.
+
+The [backend/](backend/) directory is an application package identified by
+[veln.toml](backend/veln.toml), with the package name `order-desk`. It contains
+the CSV analysis and HTTP/2 server modules, with no library exports or external
+dependencies. Standard-library imports use the toolchain-provided `std`.
+The browser UI, Node launcher, and integration tests remain outside the package.
 
 ## Run
 
@@ -10,7 +16,7 @@ Requirements: Rust, JDK 25 or newer, Node 26 or newer, and pnpm (the version
 pinned in the repository's `packageManager` field). From the repository root:
 
 ```sh
-pnpm example:csv
+pnpm example:order-desk
 ```
 
 This builds the current Veln CLI, starts the backend, waits for its listening
@@ -24,10 +30,10 @@ If either server cannot start, the launcher exits and cleans up the other.
 Choose other ports when the defaults are occupied:
 
 ```sh
-pnpm example:csv --web-port 8090 --backend-port 8092
+pnpm example:order-desk --web-port 8090 --backend-port 8092
 ```
 
-After building the CLI, `pnpm example:csv --skip-build` reuses it without
+After building the CLI, `pnpm example:order-desk --skip-build` reuses it without
 running Cargo. The default command always builds so compiler changes are
 included. The launcher currently uses POSIX process groups for cleanup.
 
@@ -82,16 +88,16 @@ removes that temporary file when it stops. To retain logs across runs, start
 the backend manually from its source directory:
 
 ```sh
-cd examples/csv_analyzer/backend
+cd examples/order_desk/backend
 ../../../target/debug/veln run main_with_log_file . -- 8082 server.jsonl
 ```
 
-Start the frontend separately with `node examples/csv_analyzer/server.mjs`
+Start the frontend separately with `node examples/order_desk/server.mjs`
 from the repository root. Its optional positional arguments select the web
 port and backend port. Follow the retained logs from the repository root:
 
 ```sh
-tail -f examples/csv_analyzer/backend/server.jsonl
+tail -f examples/order_desk/backend/server.jsonl
 ```
 
 The file destination appends and flushes records while the server runs.
@@ -143,7 +149,7 @@ backends as HTTP 502. This is a local example, not a deployment template.
 From the repository root after building the CLI:
 
 ```sh
-pnpm test:example:csv
+pnpm test:example:order-desk
 ```
 
 The launcher tests exercise the actual pnpm command, CLI build, startup, log
@@ -161,5 +167,5 @@ and error recovery. This is not a full browser layout or static type check.
 The test owns its process group and temporary compiler cache and removes them
 on completion or failure. `VELN_BIN` can select an already-built CLI.
 
-The `test / csv example` workflow runs these checks for example, compiler,
+The `test / order desk example` workflow runs these checks for example, compiler,
 runtime, standard-library, and build-tool changes on PRs and pushes to main.

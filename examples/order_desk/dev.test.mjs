@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 
 function launch(t, args = [], { pnpm = false, env = process.env } = {}) {
   const child = spawn(pnpm ? 'pnpm' : process.execPath, [
-    ...(pnpm ? ['example:csv'] : ['examples/csv_analyzer/dev.mjs']), ...args,
+    ...(pnpm ? ['example:order-desk'] : ['examples/order_desk/dev.mjs']), ...args,
   ], { cwd: root, detached: true, env: { ...env, PNPM_MAX_WORKERS: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; });
@@ -27,7 +27,7 @@ function launch(t, args = [], { pnpm = false, env = process.env } = {}) {
     child, completion, output: () => output,
     async ready() {
       for (let attempt = 0; attempt < 600; attempt++) {
-        const match = output.match(/CSV analyzer: (http:\/\/127\.0\.0\.1:\d+)/);
+        const match = output.match(/Order desk: (http:\/\/127\.0\.0\.1:\d+)/);
         if (match) return match[1];
         if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Launcher exited before readiness. Fix startup:\n${output}`);
         await new Promise(resolveTick => setTimeout(resolveTick, 50));
@@ -96,7 +96,7 @@ test('backend bind failure exits without starting the frontend', { timeout: 1500
   const result = await app.completion;
   assert.equal(result.code, 1, app.output());
   assert.match(app.output(), /Veln backend exited/);
-  assert.doesNotMatch(app.output(), /CSV analyzer: http/);
+  assert.doesNotMatch(app.output(), /Order desk: http/);
 });
 
 test('invalid ports fail before build or server startup', { timeout: 5000 }, async t => {
