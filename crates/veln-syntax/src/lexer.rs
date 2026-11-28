@@ -156,9 +156,10 @@ fn read_prefixed_number_candidate(
     }
 
     let candidate = &text[start..end];
-    let kind = if candidate[2..]
-        .bytes()
-        .any(|byte| matches!(byte, b'p' | b'P'))
+    let kind = if matches!(prefix, Some('x' | 'X'))
+        && candidate[2..]
+            .bytes()
+            .any(|byte| matches!(byte, b'p' | b'P'))
     {
         TokenKind::Float
     } else {

@@ -23,7 +23,10 @@ fn non_finite_spellings_remain_identifiers() {
 
 #[test]
 fn lexes_binary_and_hexadecimal_integer_candidates_as_complete_tokens() {
-    let source = SourceFile::new("main.veln", "0b00101 0x00Cafe 0b102 0Xff 0x1.2 0b10_01 0x");
+    let source = SourceFile::new(
+        "main.veln",
+        "0b00101 0x00Cafe 0b102 0B1P0 0b1p0 0Xff 0x1.2 0b10_01 0x",
+    );
 
     let tokens = lex(&source)
         .tokens
@@ -38,6 +41,8 @@ fn lexes_binary_and_hexadecimal_integer_candidates_as_complete_tokens() {
             (TokenKind::Int, "0b00101".to_string()),
             (TokenKind::Int, "0x00Cafe".to_string()),
             (TokenKind::MalformedInt, "0b102".to_string()),
+            (TokenKind::MalformedInt, "0B1P0".to_string()),
+            (TokenKind::MalformedInt, "0b1p0".to_string()),
             (TokenKind::MalformedInt, "0Xff".to_string()),
             (TokenKind::Float, "0x1.2".to_string()),
             (TokenKind::MalformedInt, "0b10_01".to_string()),
@@ -142,9 +147,16 @@ fn reports_one_focused_diagnostic_for_each_malformed_prefixed_integer() {
             5,
         ),
         ("0b102", "`2` is not a valid binary integer digit", 7, 8),
+        ("0b1p0", "`p` is not a valid binary integer digit", 6, 7),
         ("0xg1", "`g` is not a valid hexadecimal integer digit", 5, 6),
         (
             "0B10",
+            "uppercase binary integer literal prefix is unsupported",
+            4,
+            5,
+        ),
+        (
+            "0B1P0",
             "uppercase binary integer literal prefix is unsupported",
             4,
             5,
@@ -181,6 +193,7 @@ fn reports_one_focused_diagnostic_for_each_malformed_prefixed_integer() {
         let diagnostic = &output.diagnostics[0];
         assert_eq!(diagnostic.id, "parse.integer_literal", "{literal}");
         assert_eq!(diagnostic.message, message, "{literal}");
+        assert_eq!(diagnostic.unexpected.text, literal, "{literal}");
         let span = diagnostic.span.as_ref().unwrap();
         assert_eq!(
             (span.start.line, span.start.column, span.end.column),
