@@ -4,8 +4,6 @@
   "scripts": {
     "test:vscode": "pnpm --filter veln-language test",
     "vsix": "pnpm --filter veln-language vsix",
-    "example:kvs": "node examples/distributed_kvs/run.mjs",
-    "test:example:kvs": "node --test examples/distributed_kvs/types.test.mjs examples/distributed_kvs/test.mjs",
     "example:order-desk": "node examples/order_desk/dev.mjs",
     "test:example:order-desk": "node --test examples/order_desk/test.mjs examples/order_desk/dev.test.mjs"
   },

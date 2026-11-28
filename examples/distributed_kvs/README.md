@@ -19,7 +19,7 @@ dependencies; its standard-library imports use the toolchain-provided `std`.
 Use the repository's Rust and JDK prerequisites. From the repository root:
 
 ```sh
-pnpm example:kvs
+node examples/distributed_kvs/run.mjs
 ```
 
 The launcher builds the CLI and starts node IDs 1, 2 and 3 on loopback ports
@@ -55,7 +55,8 @@ later value. The client does not retry automatically; after an election or a
 `503`, retry the same logical operation against a reachable node. A timeout or
 `503` does not prove that a write was not committed.
 
-`pnpm example:kvs 20000 ./kvs-data` changes the base port and data root. Node
+`node examples/distributed_kvs/run.mjs 20000 ./kvs-data` changes the base port
+and data root. Node
 ports are always base plus node ID. `VELN_BIN` selects an existing CLI and skips
 the build. Do not run two processes with the same node ID or share a node's data
 directory. Reuse its directory when restarting a stopped node. To start one
@@ -233,7 +234,7 @@ cargo build --locked -p veln-cli
 cd examples/distributed_kvs/veln
 ../../../target/debug/veln test .
 cd ../../..
-pnpm test:example:kvs
+node --test examples/distributed_kvs/types.test.mjs examples/distributed_kvs/test.mjs
 ```
 
 For agent runs, use the repository's guarded runner. For example, from the
@@ -250,7 +251,7 @@ reconstruction. [types.test.mjs](types.test.mjs) checks a valid importing module
 and compile rejection for wrong-role operations, direct state construction,
 unchecked updates and mismatched RPC completions. It uses ordinary imports so
 exact-companion private access cannot hide a public API regression. Both source
-checks and integration tests run through `pnpm test:example:kvs`.
+checks and integration tests run through `node --test`.
 
 Integration tests use
 three real Veln processes and an independently encoded JavaScript client.
