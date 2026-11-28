@@ -417,9 +417,11 @@ projects the same eight capabilities as registration inside the equivalent
 nested single-handler form. The list evaluates each handler context once from
 the outermost entry to the innermost entry before it evaluates the registration
 body. The explicitly equivalent nested form produces the same context trace.
-After the supplying list scope exits, each capability returns the same outcome
-and invokes its creating handler as in the nested form while the provider owner
-remains open. Active same-effect handlers receive no fallback calls.
+When entries repeat one capability effect, registration captures the innermost
+matching provider. After the supplying list scope exits, each capability
+returns the same outcome and invokes its creating handler as in the nested form
+while the provider owner remains open. The shadowed outer provider and active
+same-effect fallback handlers receive no calls.
 
 Direct `io::read` with a zero `ByteCount` validates the reader capability and
 that its provider-owner scope remains open, then returns empty `Data` without
@@ -772,9 +774,10 @@ static capability and effect boundary.
   projection behavior, flat ordered-handler `UpdateFile` capture compared with
   its reversed-textual-order nested single-handler oracle, one outer-to-inner
   context evaluation per entry before the registration body, a changed marked
-  context trace when the first two list entries are swapped, and all eight
-  capability outcomes and creating-handler calls after the supplying scopes
-  exit without active-handler fallback, two
+  context trace when the first two list entries are swapped, innermost provider
+  selection for a repeated capability effect, and all eight capability outcomes
+  and creating-handler calls after the supplying scopes exit without shadowed
+  outer-provider or active-handler fallback, two
   independent fake providers, shared handler-frame
   registration by two owners, nested captured dispatch, foreign-identity state
   preservation, rejection of namespace registration for a non-nearest owner

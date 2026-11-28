@@ -1151,11 +1151,11 @@ test projected_capability_facades_dispatch_all_captured_operations() -> Result<(
 end
 
 type CapturedCapabilityObservation
-	CapturedCapabilityObservation(read_ended: Bool, written: Int, seeked: Int, positional_read_ended: Bool, positional_written: Int, closed: Bool, synced: Bool, truncated: Bool)
+	CapturedCapabilityObservation(inner_read_selected: Bool, written: Int, seeked: Int, positional_read_ended: Bool, positional_written: Int, closed: Bool, synced: Bool, truncated: Bool)
 end
 
-fn captured_handler_context(label: String, calls: Sender<String>) -> Sender<String> effects [concurrency]
-	let _ = channel::send(calls, label)
+fn captured_handler_context(label: String, contexts: Sender<String>, calls: Sender<String>) -> Sender<String> effects [concurrency]
+	let _ = channel::send(contexts, label)
 	calls
 end
 
@@ -1164,38 +1164,41 @@ fn marked_update_registration(owner: io_provider::Owner, slot: Int, calls: Sende
 	io_provider::resource(owner, slot, io_provider::ViewFamily::UpdateFile)
 end
 
-fn flat_update_registration(owner: io_provider::Owner, slot: Int, calls: Sender<String>) -> Result<io_provider::Resource, io::Error> effects [concurrency]
-	handle marked_update_registration(owner, slot, calls) with
-		io_provider_test::read(captured_handler_context("context read", calls)),
-		io_provider_test::write(captured_handler_context("context write", calls)),
-		io_provider_test::seek(captured_handler_context("context seek", calls)),
-		io_provider_test::read_at(captured_handler_context("context read_at", calls)),
-		io_provider_test::write_at(captured_handler_context("context write_at", calls)),
-		io_provider_test::close(captured_handler_context("context close", calls)),
-		io_provider_test::sync(captured_handler_context("context sync", calls)),
-		io_provider_test::mutate(captured_handler_context("context mutate", calls))
+fn flat_update_registration(owner: io_provider::Owner, slot: Int, contexts: Sender<String>, captured: Sender<String>, outer_read: Sender<String>) -> Result<io_provider::Resource, io::Error> effects [concurrency]
+	handle marked_update_registration(owner, slot, contexts) with
+		io_provider_test::read(captured_handler_context("context outer read", contexts, outer_read)),
+		io_provider_test::data_read(captured_handler_context("context inner read", contexts, captured)),
+		io_provider_test::write(captured_handler_context("context write", contexts, captured)),
+		io_provider_test::seek(captured_handler_context("context seek", contexts, captured)),
+		io_provider_test::read_at(captured_handler_context("context read_at", contexts, captured)),
+		io_provider_test::write_at(captured_handler_context("context write_at", contexts, captured)),
+		io_provider_test::close(captured_handler_context("context close", contexts, captured)),
+		io_provider_test::sync(captured_handler_context("context sync", contexts, captured)),
+		io_provider_test::mutate(captured_handler_context("context mutate", contexts, captured))
 	end
 end
 
-fn nested_update_registration(owner: io_provider::Owner, slot: Int, calls: Sender<String>) -> Result<io_provider::Resource, io::Error> effects [concurrency]
-	handle handle handle handle handle handle handle handle marked_update_registration(owner, slot, calls) with io_provider_test::mutate(captured_handler_context("context mutate", calls)) with io_provider_test::sync(captured_handler_context("context sync", calls)) with io_provider_test::close(captured_handler_context("context close", calls)) with io_provider_test::write_at(captured_handler_context("context write_at", calls)) with io_provider_test::read_at(captured_handler_context("context read_at", calls)) with io_provider_test::seek(captured_handler_context("context seek", calls)) with io_provider_test::write(captured_handler_context("context write", calls)) with io_provider_test::read(captured_handler_context("context read", calls))
+fn nested_update_registration(owner: io_provider::Owner, slot: Int, contexts: Sender<String>, captured: Sender<String>, outer_read: Sender<String>) -> Result<io_provider::Resource, io::Error> effects [concurrency]
+	handle handle handle handle handle handle handle handle handle marked_update_registration(owner, slot, contexts) with io_provider_test::mutate(captured_handler_context("context mutate", contexts, captured)) with io_provider_test::sync(captured_handler_context("context sync", contexts, captured)) with io_provider_test::close(captured_handler_context("context close", contexts, captured)) with io_provider_test::write_at(captured_handler_context("context write_at", contexts, captured)) with io_provider_test::read_at(captured_handler_context("context read_at", contexts, captured)) with io_provider_test::seek(captured_handler_context("context seek", contexts, captured)) with io_provider_test::write(captured_handler_context("context write", contexts, captured)) with io_provider_test::data_read(captured_handler_context("context inner read", contexts, captured)) with io_provider_test::read(captured_handler_context("context outer read", contexts, outer_read))
 end
 
 fn swapped_flat_update_registration(owner: io_provider::Owner, slot: Int, calls: Sender<String>) -> Result<io_provider::Resource, io::Error> effects [concurrency]
 	handle marked_update_registration(owner, slot, calls) with
-		io_provider_test::write(captured_handler_context("context write", calls)),
-		io_provider_test::read(captured_handler_context("context read", calls)),
-		io_provider_test::seek(captured_handler_context("context seek", calls)),
-		io_provider_test::read_at(captured_handler_context("context read_at", calls)),
-		io_provider_test::write_at(captured_handler_context("context write_at", calls)),
-		io_provider_test::close(captured_handler_context("context close", calls)),
-		io_provider_test::sync(captured_handler_context("context sync", calls)),
-		io_provider_test::mutate(captured_handler_context("context mutate", calls))
+		io_provider_test::data_read(captured_handler_context("context inner read", calls, calls)),
+		io_provider_test::read(captured_handler_context("context outer read", calls, calls)),
+		io_provider_test::write(captured_handler_context("context write", calls, calls)),
+		io_provider_test::seek(captured_handler_context("context seek", calls, calls)),
+		io_provider_test::read_at(captured_handler_context("context read_at", calls, calls)),
+		io_provider_test::write_at(captured_handler_context("context write_at", calls, calls)),
+		io_provider_test::close(captured_handler_context("context close", calls, calls)),
+		io_provider_test::sync(captured_handler_context("context sync", calls, calls)),
+		io_provider_test::mutate(captured_handler_context("context mutate", calls, calls))
 	end
 end
 
 fn handler_entry_order_matches(calls: Receiver<String>) -> Bool effects [concurrency]
-	let read = next_handler_call_is(calls, "context read")
+	let outer_read = next_handler_call_is(calls, "context outer read")
+	let inner_read = next_handler_call_is(calls, "context inner read")
 	let write = next_handler_call_is(calls, "context write")
 	let seek = next_handler_call_is(calls, "context seek")
 	let read_at = next_handler_call_is(calls, "context read_at")
@@ -1205,7 +1208,7 @@ fn handler_entry_order_matches(calls: Receiver<String>) -> Bool effects [concurr
 	let mutate = next_handler_call_is(calls, "context mutate")
 	let body = next_handler_call_is(calls, "body")
 	let complete = no_handler_calls(calls)
-	read and write and seek and read_at and write_at and close and sync and mutate and body and complete
+	outer_read and inner_read and write and seek and read_at and write_at and close and sync and mutate and body and complete
 end
 
 fn swapped_entry_order_is_rejected(owner: io_provider::Owner) -> Bool effects [concurrency]
@@ -1214,14 +1217,14 @@ fn swapped_entry_order_is_rejected(owner: io_provider::Owner) -> Bool effects [c
 	not handler_entry_order_matches(contexts.rx)
 end
 
-fn captured_capability_observation(view: fs::UpdateFile, captured: Receiver<String>, fallback: Receiver<String>) -> Result<CapturedCapabilityObservation, String> effects [io::Read, io::Write, io::Seek, io::ReadAt, io::WriteAt, io::Close, io::Sync, fs::Mutate, concurrency]
+fn captured_capability_observation(view: fs::UpdateFile, captured: Receiver<String>, outer_read: Receiver<String>, fallback: Receiver<String>) -> Result<CapturedCapabilityObservation, String> effects [io::Read, io::Write, io::Seek, io::ReadAt, io::WriteAt, io::Close, io::Sync, fs::Mutate, concurrency]
 	match view
 		fs::UpdateFile::UpdateFile(reader, writer, seeker, reader_at, writer_at, closer, syncer, truncater) => begin
 			let maximum = byte_count(2)?
 			let offset = byte_offset(3)?
 			let bytes = byte_chunk_from_hex("6162")?
-			let read_ended = match io::read(reader, maximum)
-				io::ReadOutcome::End => true
+			let inner_read_selected = match io::read(reader, maximum)
+				io::ReadOutcome::Data(read_bytes) => byte_count_to_int(byte_chunk_count(read_bytes)) == 1
 				_ => false
 			end
 			let written = match io::write(writer, bytes)
@@ -1252,48 +1255,60 @@ fn captured_capability_observation(view: fs::UpdateFile, captured: Receiver<Stri
 				fs::MutationOutcome::Applied => true
 				_ => false
 			end
-			if next_handler_call_is(captured, "read") and next_handler_call_is(captured, "write") and next_handler_call_is(captured, "seek") and next_handler_call_is(captured, "read_at") and next_handler_call_is(captured, "write_at") and next_handler_call_is(captured, "close") and next_handler_call_is(captured, "sync") and next_handler_call_is(captured, "truncate") and no_handler_calls(captured) and no_handler_calls(fallback)
-				Ok(CapturedCapabilityObservation(read_ended, written, seeked, positional_read_ended, positional_written, closed, synced, truncated))
+			if not inner_read_selected
+				Err("escaped UpdateFile reader did not retain the innermost provider outcome")
+			else if not (next_handler_call_is(captured, "read") and next_handler_call_is(captured, "write") and next_handler_call_is(captured, "seek") and next_handler_call_is(captured, "read_at") and next_handler_call_is(captured, "write_at") and next_handler_call_is(captured, "close") and next_handler_call_is(captured, "sync") and next_handler_call_is(captured, "truncate") and no_handler_calls(captured))
+				Err("escaped UpdateFile capabilities did not retain provider call order")
+			else if not no_handler_calls(outer_read)
+				Err("escaped UpdateFile reader dispatched to the shadowed outer provider")
+			else if not no_handler_calls(fallback)
+				Err("escaped UpdateFile capability dispatched to an active fallback handler")
 			else
-				Err("escaped UpdateFile capabilities did not retain provider identity and call order")
+				Ok(CapturedCapabilityObservation(inner_read_selected, written, seeked, positional_read_ended, positional_written, closed, synced, truncated))
 			end
 		end
 	end
 end
 
-fn observe_captured_capabilities(view: fs::UpdateFile, captured: Receiver<String>, fallback: {tx: Sender<String>, rx: Receiver<String>}) -> Result<CapturedCapabilityObservation, String> effects [concurrency]
-	handle handle handle handle handle handle handle handle captured_capability_observation(view, captured, fallback.rx) with io_provider_test::read(fallback.tx) with io_provider_test::write(fallback.tx) with io_provider_test::seek(fallback.tx) with io_provider_test::read_at(fallback.tx) with io_provider_test::write_at(fallback.tx) with io_provider_test::close(fallback.tx) with io_provider_test::sync(fallback.tx) with io_provider_test::mutate(fallback.tx)
+fn observe_captured_capabilities(view: fs::UpdateFile, captured: Receiver<String>, outer_read: Receiver<String>, fallback: {tx: Sender<String>, rx: Receiver<String>}) -> Result<CapturedCapabilityObservation, String> effects [concurrency]
+	handle handle handle handle handle handle handle handle captured_capability_observation(view, captured, outer_read, fallback.rx) with io_provider_test::read(fallback.tx) with io_provider_test::write(fallback.tx) with io_provider_test::seek(fallback.tx) with io_provider_test::read_at(fallback.tx) with io_provider_test::write_at(fallback.tx) with io_provider_test::close(fallback.tx) with io_provider_test::sync(fallback.tx) with io_provider_test::mutate(fallback.tx)
+end
+
+fn captured_capability_observation_matches_expected(observation: CapturedCapabilityObservation) -> Bool
+	match observation
+		CapturedCapabilityObservation(read, written, seeked, read_at, written_at, closed, synced, truncated) => read and written == 2 and seeked == 3 and read_at and written_at == 2 and closed and synced and truncated
+	end
 end
 
 fn captured_capability_observations_match(flat: CapturedCapabilityObservation, nested: CapturedCapabilityObservation) -> Bool
 	match flat
 		CapturedCapabilityObservation(flat_read, flat_written, flat_seeked, flat_read_at, flat_written_at, flat_closed, flat_synced, flat_truncated) => match nested
-			CapturedCapabilityObservation(nested_read, nested_written, nested_seeked, nested_read_at, nested_written_at, nested_closed, nested_synced, nested_truncated) => flat_read and flat_written == 2 and flat_seeked == 3 and flat_read_at and flat_written_at == 2 and flat_closed and flat_synced and flat_truncated and flat_read == nested_read and flat_written == nested_written and flat_seeked == nested_seeked and flat_read_at == nested_read_at and flat_written_at == nested_written_at and flat_closed == nested_closed and flat_synced == nested_synced and flat_truncated == nested_truncated
+			CapturedCapabilityObservation(nested_read, nested_written, nested_seeked, nested_read_at, nested_written_at, nested_closed, nested_synced, nested_truncated) => flat_read == nested_read and flat_written == nested_written and flat_seeked == nested_seeked and flat_read_at == nested_read_at and flat_written_at == nested_written_at and flat_closed == nested_closed and flat_synced == nested_synced and flat_truncated == nested_truncated
 		end
 	end
 end
 
-fn flat_captured_capability_observation(owner: io_provider::Owner, captured: {tx: Sender<String>, rx: Receiver<String>}, fallback: {tx: Sender<String>, rx: Receiver<String>}) -> Result<CapturedCapabilityObservation, String> effects [concurrency]
-	match flat_update_registration(owner, 183, captured.tx)
+fn flat_captured_capability_observation(owner: io_provider::Owner, contexts: {tx: Sender<String>, rx: Receiver<String>}, captured: {tx: Sender<String>, rx: Receiver<String>}, outer_read: {tx: Sender<String>, rx: Receiver<String>}, fallback: {tx: Sender<String>, rx: Receiver<String>}) -> Result<CapturedCapabilityObservation, String> effects [concurrency]
+	match flat_update_registration(owner, 183, contexts.tx, captured.tx, outer_read.tx)
 		Err(_) => Err("flat handler list did not register the UpdateFile resource")
-		Ok(resource) => if not handler_entry_order_matches(captured.rx)
+		Ok(resource) => if not handler_entry_order_matches(contexts.rx)
 			Err("flat handler contexts did not evaluate once in outer-to-inner order before the body")
 		else match io_provider::update_file(resource)
 			Err(_) => Err("flat handler list resource did not project UpdateFile capabilities")
-			Ok(view) => observe_captured_capabilities(view, captured.rx, fallback)
+			Ok(view) => observe_captured_capabilities(view, captured.rx, outer_read.rx, fallback)
 		end
 		end
 	end
 end
 
-fn nested_captured_capability_observation(owner: io_provider::Owner, captured: {tx: Sender<String>, rx: Receiver<String>}, fallback: {tx: Sender<String>, rx: Receiver<String>}) -> Result<CapturedCapabilityObservation, String> effects [concurrency]
-	match nested_update_registration(owner, 184, captured.tx)
+fn nested_captured_capability_observation(owner: io_provider::Owner, contexts: {tx: Sender<String>, rx: Receiver<String>}, captured: {tx: Sender<String>, rx: Receiver<String>}, outer_read: {tx: Sender<String>, rx: Receiver<String>}, fallback: {tx: Sender<String>, rx: Receiver<String>}) -> Result<CapturedCapabilityObservation, String> effects [concurrency]
+	match nested_update_registration(owner, 184, contexts.tx, captured.tx, outer_read.tx)
 		Err(_) => Err("nested handler oracle did not register the UpdateFile resource")
-		Ok(resource) => if not handler_entry_order_matches(captured.rx)
+		Ok(resource) => if not handler_entry_order_matches(contexts.rx)
 			Err("nested handler contexts did not evaluate once in outer-to-inner order before the body")
 		else match io_provider::update_file(resource)
 			Err(_) => Err("nested handler oracle resource did not project UpdateFile capabilities")
-			Ok(view) => observe_captured_capabilities(view, captured.rx, fallback)
+			Ok(view) => observe_captured_capabilities(view, captured.rx, outer_read.rx, fallback)
 		end
 		end
 	end
@@ -1301,21 +1316,30 @@ end
 
 fn multiple_handler_resource_capture_observations() -> Result<(), String> effects [io_provider::Scope, concurrency]
 	let owner = io_provider::owner()
+	let flat_contexts = channel::bounded<String>(16)
 	let flat_captured = channel::bounded<String>(16)
+	let flat_outer_read = channel::bounded<String>(16)
 	let flat_fallback = channel::bounded<String>(16)
+	let nested_contexts = channel::bounded<String>(16)
 	let nested_captured = channel::bounded<String>(16)
+	let nested_outer_read = channel::bounded<String>(16)
 	let nested_fallback = channel::bounded<String>(16)
-	match flat_captured_capability_observation(owner, flat_captured, flat_fallback)
+	match flat_captured_capability_observation(owner, flat_contexts, flat_captured, flat_outer_read, flat_fallback)
 		Err(error) => Err(error)
-		Ok(flat) => match nested_captured_capability_observation(owner, nested_captured, nested_fallback)
+		Ok(flat) => if not captured_capability_observation_matches_expected(flat)
+			Err("flat handler list produced unexpected captured capability outcomes")
+		else match nested_captured_capability_observation(owner, nested_contexts, nested_captured, nested_outer_read, nested_fallback)
 			Err(error) => Err(error)
-			Ok(nested) => if not captured_capability_observations_match(flat, nested)
+			Ok(nested) => if not captured_capability_observation_matches_expected(nested)
+				Err("nested handler oracle produced unexpected captured capability outcomes")
+			else if not captured_capability_observations_match(flat, nested)
 				Err("flat handler list changed captured capability outcomes from the nested oracle")
 			else if swapped_entry_order_is_rejected(owner)
 				Ok(())
 			else
 				Err("handler entry-order assertion accepted swapped adjacent flat entries")
 			end
+		end
 		end
 	end
 end
