@@ -56,7 +56,7 @@ complete:
 - the motivating direct-IO chain rewritten automatically without changing its
   companion-test outcomes.
 
-These checks must use scoped Veln fake handlers where deterministic effects
+This check must use scoped Veln fake handlers where deterministic effects
 are required. Production handlers continue to use real host effects.
 
 ## Acceptance evidence

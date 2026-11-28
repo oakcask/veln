@@ -413,11 +413,11 @@ tokens do not perform host filesystem or network fallback. The bounded JVM
 system token described below explicitly captures real-host handlers instead.
 
 An `UpdateFile` resource registered inside a terminated ordered handler list
-retains the same eight creating handlers and capability order as registration
-inside the equivalent nested single-handler form. After the supplying list
-scope exits, each projected capability returns the same outcome and invokes
-the same creating handler as the nested form while the provider owner remains
-open. Active same-effect handlers receive no fallback calls.
+projects the same eight capabilities as registration inside the equivalent
+nested single-handler form. After the supplying list scope exits, each
+capability returns the same outcome and invokes its creating handler as in the
+nested form while the provider owner remains open. Active same-effect handlers
+receive no fallback calls.
 
 Direct `io::read` with a zero `ByteCount` validates the reader capability and
 that its provider-owner scope remains open, then returns empty `Data` without
