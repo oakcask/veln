@@ -141,7 +141,7 @@ mod navigation_module_value_tests {
     }
 
     #[test]
-    fn standard_library_module_values_do_not_enter_navigation() {
+    fn standard_library_module_values_navigate_to_public_source_declarations() {
         let standard_library = standard_library_snapshot(
             &[("values.veln", "pub let answer: Int = 42\n")],
             ["values.veln"],
@@ -166,16 +166,63 @@ mod navigation_module_value_tests {
         .with_standard_library(standard_library);
 
         for (path, line, column) in [
-            ("values.veln", 1, 10),
-            ("main.veln", 3, 19),
             ("main.veln", 4, 30),
             ("alias.veln", 3, 29),
         ] {
-            assert!(
-                query_snapshot(&snapshot, path, line, column).is_none(),
-                "standard-library module value navigated at {path}:{line}:{column}"
-            );
+            let result = query_snapshot(&snapshot, path, line, column)
+                .unwrap_or_else(|| panic!("standard-library module value did not navigate at {path}:{line}:{column}"));
+            assert_eq!(result.selected_symbol.kind, SymbolKind::ModuleValue);
+            assert!(matches!(
+                result.definition.source,
+                NavigationSource::Package { ref uri } if uri.ends_with("/values.veln")
+            ));
         }
+    }
+
+    #[test]
+    fn module_value_navigation_preserves_owners_for_equal_workspace_and_standard_paths() {
+        let standard_library = standard_library_snapshot(
+            &[("num/int.veln", "pub let min: Int = 1\n")],
+            ["num/int.veln"],
+        );
+        let snapshot = EffectiveProjectSnapshot::new(vec![
+            source("num/int.veln", "pub let local: Int = 42\n"),
+            source(
+                "main.veln",
+                concat!(
+                    "use num::int as workspace_int\n",
+                    "use num::int as standard from \"std\"\n\n",
+                    "fn workspace() -> Int\n",
+                    "  workspace_int::local\n",
+                    "end\n\n",
+                    "fn minimum() -> Int\n",
+                    "  standard::min\n",
+                    "end\n",
+                ),
+            ),
+        ])
+        .with_standard_library(standard_library);
+
+        let workspace = query_snapshot(&snapshot, "main.veln", 5, 19).unwrap();
+        assert_eq!(workspace.selected_symbol.kind, SymbolKind::ModuleValue);
+        assert_location(&workspace.definition, "num/int.veln", 1, 9);
+
+        let standard = query_snapshot(&snapshot, "main.veln", 9, 13).unwrap();
+        assert_eq!(standard.selected_symbol.kind, SymbolKind::ModuleValue);
+        assert!(matches!(
+            standard.definition.source,
+            NavigationSource::Package { ref uri }
+                if uri.starts_with("veln-pkg:///std/snapshot/")
+                    && uri.ends_with("/num/int.veln")
+        ));
+        assert_eq!(standard.definition.span.file.as_str(), "num/int.veln");
+        assert_eq!(
+            (
+                standard.definition.span.start.line,
+                standard.definition.span.start.column,
+            ),
+            (1, 9),
+        );
     }
 
     #[test]
@@ -581,6 +628,64 @@ mod navigation_module_value_tests {
         let selected = query_snapshot(&snapshot, "values.veln", 1, 10).unwrap();
         let failure = validate_rename_in_snapshot(&snapshot, &selected, "target").unwrap_err();
         assert_eq!(failure.code, "rename.conflict");
+    }
+
+    #[test]
+    fn module_value_rename_treats_bare_standard_exports_as_consumer_conflicts() {
+        let standard_library = standard_library_snapshot(
+            &[("num/int.veln", "pub let min: Int = 1\n")],
+            ["num/int.veln"],
+        );
+        let bare_snapshot = EffectiveProjectSnapshot::new(vec![
+            source("values.veln", "pub let answer: Int = 42\n"),
+            source(
+                "main.veln",
+                concat!(
+                    "use num::int from \"std\"\n",
+                    "use values\n\n",
+                    "fn read() -> Int\n",
+                    "  answer + min\n",
+                    "end\n",
+                ),
+            ),
+        ])
+        .with_standard_library(standard_library.clone());
+        let selected = query_snapshot(&bare_snapshot, "values.veln", 1, 10).unwrap();
+        let failure = validate_rename_in_snapshot(&bare_snapshot, &selected, "min").unwrap_err();
+
+        assert_eq!(failure.code, "rename.conflict");
+        let RenameFailureKind::Conflict {
+            conflicting_declaration,
+            ..
+        } = failure.kind
+        else {
+            panic!("rename failure was not a conflict");
+        };
+        assert!(matches!(
+            conflicting_declaration.source,
+            NavigationSource::Package { ref uri }
+                if uri.starts_with("veln-pkg:///std/snapshot/")
+                    && uri.ends_with("/num/int.veln")
+        ));
+        assert_eq!(conflicting_declaration.span.file.as_str(), "num/int.veln");
+
+        let aliased_snapshot = EffectiveProjectSnapshot::new(vec![
+            source("values.veln", "pub let answer: Int = 42\n"),
+            source(
+                "main.veln",
+                concat!(
+                    "use num::int as int from \"std\"\n",
+                    "use values\n\n",
+                    "fn read() -> Int\n",
+                    "  answer + int::min\n",
+                    "end\n",
+                ),
+            ),
+        ])
+        .with_standard_library(standard_library);
+        let selected = query_snapshot(&aliased_snapshot, "values.veln", 1, 10).unwrap();
+
+        assert!(validate_rename_in_snapshot(&aliased_snapshot, &selected, "min").is_ok());
     }
 
     #[test]

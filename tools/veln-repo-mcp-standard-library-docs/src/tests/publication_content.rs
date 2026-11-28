@@ -41,6 +41,70 @@ fn checked_bundle_preserves_standard_library_documentation_content() {
             ],
         ),
         (
+            "num::int",
+            "",
+            &["# Module num::int", "let min: Int", "let max: Int"],
+        ),
+        (
+            "num::int",
+            "module_value min",
+            &[
+                "- Signature: let min: Int",
+                "inclusive lower bound",
+                "-9223372036854775808",
+            ],
+        ),
+        (
+            "num::float",
+            "",
+            &[
+                "# Module num::float",
+                "let min: Float",
+                "let max: Float",
+                "let min_positive_normal: Float",
+                "let min_positive: Float",
+                "let epsilon: Float",
+                "let infinity: Float",
+                "let neg_infinity: Float",
+                "let nan: Float",
+            ],
+        ),
+        (
+            "num::float",
+            "module_value min_positive_normal",
+            &[
+                "- Signature: let min_positive_normal: Float",
+                "smallest positive normal",
+            ],
+        ),
+        (
+            "num::float",
+            "module_value min_positive",
+            &[
+                "- Signature: let min_positive: Float",
+                "smallest positive nonzero",
+                "subnormal",
+            ],
+        ),
+        (
+            "num::float",
+            "module_value epsilon",
+            &[
+                "- Signature: let epsilon: Float",
+                "not a universal absolute tolerance",
+            ],
+        ),
+        (
+            "num::float",
+            "module_value nan",
+            &[
+                "- Signature: let nan: Float",
+                "quiet NaN",
+                "reads without an",
+                "effect.",
+            ],
+        ),
+        (
             "net",
             "type Network",
             &[
@@ -211,6 +275,10 @@ fn checked_bundle_preserves_standard_library_documentation_content() {
         "NoopSpan",
         "byte_decode_schema_width_sample",
         "byte_decode_schema_validation_sample",
+        "int_min_bridge",
+        "float_infinity_bridge",
+        "float_neg_infinity_bridge",
+        "float_nan_bridge",
     ] {
         assert!(
             !checked_artifact_bytes().contains(unpublished),

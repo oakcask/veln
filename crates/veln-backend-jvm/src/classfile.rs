@@ -153,6 +153,10 @@ fn emit_module_value_leaf(
             code.aload(0);
             emitter.emit_int_constant(code, *value);
         }
+        IrExprKind::FloatLiteral(value) => {
+            code.aload(0);
+            emitter.emit_float_literal(code, *value);
+        }
         IrExprKind::Unit => {
             code.aload(0);
             emitter.emit_unit(code);
@@ -378,6 +382,7 @@ fn emit_module_value_initializer(
             | IrExprKind::BoolLiteral(_)
             | IrExprKind::IntLiteral(_)
             | IrExprKind::IntConstant(_)
+            | IrExprKind::FloatLiteral(_)
             | IrExprKind::Unit
             | IrExprKind::OptionNone
             | IrExprKind::ListNil

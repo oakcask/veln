@@ -1,0 +1,31 @@
+use num::float from "std"
+
+fn forwarded_max() -> Float
+	float::max
+end
+
+test finite_float_constants_preserve_order_and_boundaries() -> Result<(), String>
+	if float::min < -1.0 and forwarded_max() > 1.0 and float::min_positive > 0.0 and float::min_positive_normal > float::min_positive and 1.0 + float::epsilon > 1.0
+		Ok(())
+	else
+		Err("standard finite Float constants changed")
+	end
+end
+
+test special_float_constants_follow_binary64_comparisons() -> Result<(), String>
+	if float::neg_infinity < float::min and float::infinity > float::max and float::nan != float::nan
+		Ok(())
+	else
+		Err("standard special Float constants changed")
+	end
+end
+
+test float_constants_forward_through_values_and_records() -> Result<(), String>
+	let smallest: Float = float::min_positive
+	let values: { finite: Float, special: Float } = { finite: smallest, special: float::infinity }
+	if values.finite == float::min_positive and values.special == float::infinity
+		Ok(())
+	else
+		Err("standard Float constants did not preserve scalar data")
+	end
+end

@@ -27,6 +27,7 @@ fn collect_dependencies(expr: &IrExpr, dependencies: &mut BTreeSet<CoreModuleVal
             | IrExprKind::StringLiteral(_)
             | IrExprKind::IntLiteral(_)
             | IrExprKind::IntConstant(_)
+            | IrExprKind::FloatLiteral(_)
             | IrExprKind::OptionNone
             | IrExprKind::ListNil
             | IrExprKind::Unit => {}

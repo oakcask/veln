@@ -54,7 +54,18 @@ pub struct ModuleValueDecl {
     pub annotation_paths: Vec<TypePathSegments>,
     pub annotation_refinements: Vec<VariantRefinementType>,
     pub initializer: Expr,
+    /// A scalar leaf inserted only while building the embedded standard package.
+    /// Source lowering never sets this marker.
+    pub trusted_standard_scalar: Option<TrustedStandardScalar>,
     pub span: SourceSpan,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrustedStandardScalar {
+    IntMin,
+    FloatInfinity,
+    FloatNegInfinity,
+    FloatNan,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

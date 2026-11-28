@@ -241,6 +241,8 @@ pub enum CoreExprKind {
     BoolLiteral(bool),
     StringLiteral(String),
     IntLiteral(String),
+    /// A trusted scalar value that is not constrained by source literal syntax.
+    IntConstant(i64),
     FloatLiteral(f64),
     Unit,
     FunctionValue {

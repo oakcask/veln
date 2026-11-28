@@ -165,7 +165,7 @@ fn module_value_protocol_navigation_and_rename_share_identity() {
 }
 
 #[test]
-fn standard_library_module_values_are_unsupported_by_navigation_protocols() {
+fn standard_library_module_values_support_definition_navigation() {
     let manifest = "[package]\nname = \"std\"\n\n[lib]\nexports = [\"values.veln\"]\n";
     let standard_library = DirectDependencySnapshot::from_validated_standard_library(
         capture_embedded_package_snapshot(
@@ -206,8 +206,11 @@ fn standard_library_module_values_are_unsupported_by_navigation_protocols() {
         (&main_uri, 3, 29),
         (&alias_uri, 2, 28),
     ] {
-        assert_null_result(
-            &server.handle_message(&definition_request(uri, line, character))[0],
+        let definition = server.handle_message(&definition_request(uri, line, character));
+        assert!(
+            definition[0].contains("values.veln") && !definition[0].contains("\"result\":null"),
+            "{}",
+            definition[0]
         );
         assert_empty_result_array(
             &server.handle_message(&references_request_with_declaration(
@@ -640,6 +643,45 @@ fn module_value_protocol_rename_rejects_bare_dependency_export_conflicts() {
         assert!(response[0].contains("veln-pkg:///example%2Fpkg/"), "{}", response[0]);
         assert!(!response[0].contains(r#""changes""#), "{}", response[0]);
     }
+}
+
+#[test]
+fn module_value_protocol_rename_rejects_bare_standard_export_without_edits() {
+    let manifest =
+        "[package]\nname = \"std\"\n\n[lib]\nexports = [\"num/int.veln\"]\n";
+    let standard_library = DirectDependencySnapshot::from_validated_standard_library(
+        capture_embedded_package_snapshot(
+            manifest.as_bytes(),
+            [PackageSnapshotSource::new(
+                "num/int.veln",
+                b"pub let min: Int = 1\n",
+            )],
+        )
+        .unwrap(),
+        parse_manifest_text("veln.toml", manifest),
+    )
+    .unwrap();
+    let mut server = Server::default().with_standard_library(standard_library);
+    let project = TempProject::new("module-value-standard-conflict");
+    project.write("values.veln", "pub let answer: Int = 42\n");
+    project.write(
+        "main.veln",
+        concat!(
+            "use num::int from \"std\"\n",
+            "use values\n\n",
+            "fn read() -> Int\n",
+            "  answer + min\n",
+            "end\n",
+        ),
+    );
+    let root_uri = path_to_uri(&project.root);
+    let values_uri = path_to_uri(&project.root.join("values.veln"));
+    server.handle_message(&initialize_request(&root_uri));
+
+    let response = server.handle_message(&rename_request(&values_uri, 0, 10, "min"));
+    assert!(response[0].contains(r#""code":"rename.conflict""#), "{}", response[0]);
+    assert!(response[0].contains("veln-pkg:///std/"), "{}", response[0]);
+    assert!(!response[0].contains(r#""changes""#), "{}", response[0]);
 }
 
 #[test]

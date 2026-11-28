@@ -1215,6 +1215,7 @@ pub(crate) struct IndexedDependencies {
     files: Vec<IndexedFile>,
     declarations: FileDeclarations,
     module: veln_ast::SurfaceModule,
+    module_value_navigation_module: veln_ast::SurfaceModule,
 }
 
 #[derive(Debug)]

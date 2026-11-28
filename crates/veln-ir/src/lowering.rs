@@ -299,6 +299,7 @@ fn lower_scalar_expr(expr: &CoreExpr) -> Option<IrExprKind> {
         CoreExprKind::BoolLiteral(value) => Some(IrExprKind::BoolLiteral(*value)),
         CoreExprKind::StringLiteral(value) => Some(IrExprKind::StringLiteral(value.clone())),
         CoreExprKind::IntLiteral(value) => Some(IrExprKind::IntLiteral(value.clone())),
+        CoreExprKind::IntConstant(value) => Some(IrExprKind::IntConstant(*value)),
         CoreExprKind::FloatLiteral(value) => Some(IrExprKind::FloatLiteral(*value)),
         CoreExprKind::Unit => Some(IrExprKind::Unit),
         CoreExprKind::FunctionValue { name, callsite } => Some(IrExprKind::FunctionValue {

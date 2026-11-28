@@ -96,6 +96,9 @@ discovery guidance; the linked subject pages own behavior and evidence.
   [package-virtual-sources.md](package-virtual-sources.md).
 - Explicit HTTP/2 frame, diagnostic, HPACK, and core modules:
   [http2.md](http2.md).
+- Exported integer and binary64 boundary constants, including infinity and
+  quiet NaN semantics:
+  [standard-library-numeric-constants.md](standard-library-numeric-constants.md).
 - Exported standard-library network values, pure host-port helpers, the nominal
   network-operation boundary and direct facade, the host system handler and
   its resource lifecycle, the complete-write helper, and the typed duplex

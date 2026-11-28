@@ -102,6 +102,14 @@ fn lower_module_value(
         declaration.package_name.as_deref(),
     );
     let expected = core_type(&ty);
+    let initializer = trusted_standard_scalar(declaration).unwrap_or_else(|| {
+        ModuleValueLowerer {
+            declaration,
+            environment,
+            uses,
+        }
+        .lower_expr(&declaration.initializer, Some(&expected))
+    });
     Some(CoreModuleValueDecl {
         node_id: declaration.node_id,
         identity: CoreModuleValueIdentity {
@@ -112,13 +120,52 @@ fn lower_module_value(
         annotation: declaration.annotation.clone(),
         ty: expected.clone(),
         visibility: declaration.visibility,
-        initializer: ModuleValueLowerer {
-            declaration,
-            environment,
-            uses,
-        }
-        .lower_expr(&declaration.initializer, Some(&expected)),
+        initializer,
         span: declaration.span.clone(),
+    })
+}
+
+fn trusted_standard_scalar(declaration: &veln_ast::ModuleValueDecl) -> Option<CoreExpr> {
+    use veln_ast::TrustedStandardScalar;
+
+    if declaration.package_name.as_deref() != Some(veln_stdlib::PACKAGE_NAME)
+        || declaration.visibility != veln_ast::Visibility::Private
+    {
+        return None;
+    }
+    let (ty, kind) = match (
+        declaration.module_name.as_deref(),
+        declaration.name.as_deref(),
+        declaration.trusted_standard_scalar,
+    ) {
+        (Some("std::num::int"), Some("int_min_bridge"), Some(TrustedStandardScalar::IntMin)) => {
+            (CoreType::int(), CoreExprKind::IntConstant(i64::MIN))
+        }
+        (
+            Some("std::num::float"),
+            Some("float_infinity_bridge"),
+            Some(TrustedStandardScalar::FloatInfinity),
+        ) => (CoreType::float(), CoreExprKind::FloatLiteral(f64::INFINITY)),
+        (
+            Some("std::num::float"),
+            Some("float_neg_infinity_bridge"),
+            Some(TrustedStandardScalar::FloatNegInfinity),
+        ) => (
+            CoreType::float(),
+            CoreExprKind::FloatLiteral(f64::NEG_INFINITY),
+        ),
+        (
+            Some("std::num::float"),
+            Some("float_nan_bridge"),
+            Some(TrustedStandardScalar::FloatNan),
+        ) => (CoreType::float(), CoreExprKind::FloatLiteral(f64::NAN)),
+        _ => return None,
+    };
+    Some(CoreExpr {
+        node_id: declaration.initializer.node_id,
+        ty,
+        kind,
+        span: declaration.initializer.span.clone(),
     })
 }
 
@@ -137,6 +184,7 @@ impl ModuleValueLowerer<'_> {
                 CoreExprKind::StringLiteral(value.clone()),
             ),
             ExprKind::IntLiteral(value) => self.lower_int_literal(expr, value),
+            ExprKind::FloatLiteral { bits, .. } => self.lower_float_literal(expr, *bits),
             ExprKind::BoolLiteral(value) => {
                 self.lowered(expr, CoreType::bool(), CoreExprKind::BoolLiteral(*value))
             }
@@ -168,7 +216,29 @@ impl ModuleValueLowerer<'_> {
         self.lowered(expr, CoreType::int(), CoreExprKind::IntLiteral(value))
     }
 
+    fn lower_float_literal(
+        &self,
+        expr: &Expr,
+        bits: Result<u64, veln_literals::FloatLiteralError>,
+    ) -> CoreExpr {
+        match bits {
+            Ok(bits) => self.lowered(
+                expr,
+                CoreType::float(),
+                CoreExprKind::FloatLiteral(f64::from_bits(bits)),
+            ),
+            Err(_) => self.missing(expr, Some(&CoreType::float())),
+        }
+    }
+
     fn lower_negation(&self, expr: &Expr, inner: &Expr) -> CoreExpr {
+        if let ExprKind::FloatLiteral { bits: Ok(bits), .. } = inner.kind {
+            return self.lowered(
+                expr,
+                CoreType::float(),
+                CoreExprKind::FloatLiteral(f64::from_bits(bits ^ (1_u64 << 63))),
+            );
+        }
         let inner = self.lower_expr(inner, Some(&CoreType::int()));
         self.lowered(
             expr,

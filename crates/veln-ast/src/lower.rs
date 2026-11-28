@@ -272,6 +272,7 @@ impl AstBuilder {
             annotation_paths: value.annotation_paths.clone(),
             annotation_refinements: value.annotation_refinements.clone(),
             initializer: self.lower_expr(&value.initializer),
+            trusted_standard_scalar: None,
             span: value.span.clone(),
         }
     }

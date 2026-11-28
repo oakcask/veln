@@ -51,10 +51,6 @@ also states it.
   direct conditional bodies, unit conditionals without `else`, and paired
   `defer` forms with the specified token boundaries, cleanup timing, and
   canonical formatting; parser/backend/formatter checks establish completion.
-- [Standard-library Numeric Constants](numeric-constants.md): implement typed
-  module values for `Int` bounds and `Float` limits and special values through
-  the specified narrow scalar-data boundary; construction, forwarding, API,
-  and discovery checks are completion requirements.
 - [Filesystem And Shared Byte IO](filesystem-io.md): implement the remaining
   production filesystem, shared IO, and adapter rollout under the fixed
   capability, outcome, and ownership contract. Complete and reuse F4–F5

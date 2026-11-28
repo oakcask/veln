@@ -280,6 +280,13 @@ impl<'a> Reader<'a> {
             annotation_paths: self.vec(Self::type_path_segments)?,
             annotation_refinements: self.vec(Self::variant_refinement)?,
             initializer: self.expr()?,
+            trusted_standard_scalar: self.option(|reader| match reader.u8()? {
+                0 => Ok(TrustedStandardScalar::IntMin),
+                1 => Ok(TrustedStandardScalar::FloatInfinity),
+                2 => Ok(TrustedStandardScalar::FloatNegInfinity),
+                3 => Ok(TrustedStandardScalar::FloatNan),
+                value => Err(format!("invalid trusted standard scalar tag {value}")),
+            })?,
             span: self.span()?,
         })
     }

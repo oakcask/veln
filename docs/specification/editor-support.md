@@ -443,9 +443,11 @@ module that receives its bare exports. An edited bare reference cannot be
 captured by a top-level function or module value in the consumer module. A
 second imported public function or module value with the replacement name
 cannot make an edited reference or an existing unedited reference ambiguous.
-This check includes public bare exports from retained direct dependencies. A
-dependency candidate must match the package and module owner resolved for the
-import; a same-named module in another package does not conflict.
+This check includes public bare exports from retained direct dependencies and
+exported standard-library sources. A package candidate must match the package
+and module owner resolved for the import; a same-named module in another
+package does not conflict. A standard-library conflict location uses the
+retained declaration's immutable `veln-pkg:` URI.
 Either outcome returns `rename.conflict` with the consumer module as the
 affected scope and no edits. An explicit import alias grants qualified access
 only and does not make the selected value visible for this bare-name check.
@@ -467,10 +469,13 @@ prepare-rename returns no range and rename returns no edits for a package
 selection. A package-owned declaration or reference cannot select a workspace
 occurrence merely because its source path and range are equal. An unresolved
 workspace occurrence at that colliding path and range therefore returns no
-definition, references, prepare-rename range, or rename edits. Standard-library
-module values are outside this navigation row. Hover, completion, and signature
-help do not expose module values, including an alias-qualified module-value
-leaf.
+definition, references, prepare-rename range, or rename edits. A public module
+value in an exported standard-library source participates in definition through
+its direct, qualified, or explicit-alias import selection. Its definition uses
+the immutable `veln-pkg:` location for that retained standard-library source.
+Standard-library module values do not participate in references or rename.
+Hover, completion, and signature help do not expose module values, including an
+alias-qualified module-value leaf.
 
 The checked
 [`module-value-navigation`](../../examples/specification/lsp/module-value-navigation/)
@@ -479,8 +484,9 @@ rename across direct, qualified, and aliased workspace references, and checks
 that alias-qualified module-value hover returns `null`. Focused
 semantic-navigation, language-service, and LSP tests cover equal initializer
 data, same-spelled functions, package-distinct dependency identities,
-standard-library navigation exclusion, shared-namespace rename conflicts,
-lexical capture rejection, and edit-free conflict responses. The executable
+standard-library definition with empty references, standard-library bare-export
+rename conflicts, shared-namespace rename conflicts, lexical capture rejection,
+and edit-free conflict responses. The executable
 LSP case also checks consumer-module capture and ambiguity caused by an
 unedited reference to the requested name.
 The checked
@@ -1069,7 +1075,10 @@ the exact canonical `veln-pkg:` URI from the retained catalog. It does not
 convert the location to a `file:` URI. It exposes neither a dependency
 materialization path nor a standard-library build path. Workspace definitions
 continue to use `file:` URIs. Private functions and functions in non-exported
-package sources have no package definition result. Package declarations are
+package sources have no package definition result. A public module immutable
+value in an exported standard source can return its retained declaration as a
+definition. Its package declaration is immutable and is not included in LSP
+references or eligible for rename. Package declarations are
 immutable locations:
 `textDocument/prepareRename` returns no range for them, and
 `textDocument/rename` returns no workspace edits for them. `textDocument/references`

@@ -338,7 +338,8 @@ tests and the typed-IR
 tests.
 
 Functions can read accepted module immutable values. The JVM backend
-materializes strings, integers including negation, booleans, unit, records,
+materializes strings, integers including the complete signed 64-bit domain,
+binary64 values including finite values, infinities, and NaN, booleans, unit, records,
 nullary and payload ADT constructors, including `Option`, `Result`, and `List`,
 and references without invoking user code. A materialized string can contain a
 null scalar or a supplementary Unicode scalar; the generated classfile uses
@@ -348,6 +349,11 @@ or aliased references, and same-spelled declarations from distinct packages
 produce their selected data independent of source, import, or first-use order.
 Distinct identities also remain distinct when their source names normalize to
 the same generated JVM identifier.
+The embedded standard-library build may attach a trusted scalar marker to an
+exact private bridge declaration under the reserved `std` identity. Semantic
+lowering recognizes only the declared package, module, name, visibility, and
+marker combination and materializes its compiler-owned scalar. Ordinary source
+with the same text has no marker and follows ordinary literal semantics.
 A valid acyclic
 dependency chain remains executable when its declaration depth exceeds the
 available JVM call-stack depth. A declaration set can span more materialized

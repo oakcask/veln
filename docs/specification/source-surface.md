@@ -210,7 +210,10 @@ The syntax tree and lowered AST preserve the declaration's visibility, name,
 written annotation, exact annotation span, structured type paths and
 refinements, initializer, and source spans. The lowered AST also records the
 declaring package and module identity. The AST wire layout serializes the
-annotation span and both identities.
+annotation span, both identities, and the optional compiler-owned standard
+scalar marker. Source lowering never creates that marker; the embedded
+standard-library build assigns it only to the reserved private bridge
+declarations used by the numeric constants.
 Incompatible older layout headers are rejected rather than decoded with an
 older module-value record shape.
 
@@ -481,7 +484,7 @@ bits. A rejected literal carries its invalid-syntax, overflow, or underflow
 result so diagnostic recovery can cross the public lowering boundary without
 inventing a value. Contract and `satisfy` predicate-token records retain the
 optional conversion result for each Float token. The AST wire form serializes
-the spellings and tagged results. The current wire header is `VLNAST28`, and
+the spellings and tagged results. The current wire header is `VLNAST29`, and
 the decoder rejects the preceding layout. AST round-trip tests cover the
 spelling and conversion result together.
 

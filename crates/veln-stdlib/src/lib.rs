@@ -63,6 +63,8 @@ mod tests {
                 "log.veln",
                 "event.veln",
                 "metric.veln",
+                "num/int.veln",
+                "num/float.veln",
                 "http2/frame.veln",
                 "http2/diagnostic.veln",
                 "http2/hpack.veln",

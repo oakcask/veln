@@ -223,6 +223,75 @@ fn exponent_float_expressions_retain_binary64_bits() {
 }
 
 #[test]
+fn scalar_module_values_retain_exact_bits_through_jvm_materialization() {
+    if jdk_is_unavailable() {
+        return;
+    }
+
+    let ir = lower_with_standard_modules_to_ir(concat!(
+        "use num::int from \"std\"\n",
+        "use num::float from \"std\"\n",
+        "let forwarded_min: Float = float::min\n",
+        "let nested: { max: Float, min_positive: Float } = { max: float::max, min_positive: float::min_positive }\n",
+        "fn int_min_case() -> Int\n  int::min\nend\n",
+        "fn int_max_case() -> Int\n  int::max\nend\n",
+        "fn finite_min_case() -> Float\n  forwarded_min\nend\n",
+        "fn finite_max_case() -> Float\n  nested.max\nend\n",
+        "fn min_positive_normal_case() -> Float\n  float::min_positive_normal\nend\n",
+        "fn min_positive_case() -> Float\n  nested.min_positive\nend\n",
+        "fn epsilon_case() -> Float\n  float::epsilon\nend\n",
+        "fn infinity_case() -> Float\n  float::infinity\nend\n",
+        "fn neg_infinity_case() -> Float\n  float::neg_infinity\nend\n",
+        "fn nan_case() -> Float\n  float::nan\nend\n",
+        "pub fn main() -> ()\n",
+        "  int_min_case()\n",
+        "  int_max_case()\n",
+        "  finite_min_case()\n",
+        "  finite_max_case()\n",
+        "  min_positive_normal_case()\n",
+        "  min_positive_case()\n",
+        "  epsilon_case()\n",
+        "  infinity_case()\n",
+        "  neg_infinity_case()\n",
+        "  nan_case()\n",
+        "  ()\n",
+        "end\n",
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let output = run_java_runtime_harness(
+        "module-value-scalar-bits",
+        "ModuleValueScalarBitsHarness.java",
+        concat!(
+            "public final class ModuleValueScalarBitsHarness {\n",
+            "  private static void requireBits(Object value, long expected) {\n",
+            "    long actual = Double.doubleToRawLongBits((Double) value);\n",
+            "    if (actual != expected) throw new AssertionError(Long.toHexString(actual));\n",
+            "  }\n",
+            "  public static void main(String[] args) {\n",
+            "    if (((Long) VelnProgram.fn_int_min_case()).longValue() != Long.MIN_VALUE) throw new AssertionError();\n",
+            "    if (((Long) VelnProgram.fn_int_max_case()).longValue() != Long.MAX_VALUE) throw new AssertionError();\n",
+            "    requireBits(VelnProgram.fn_finite_min_case(), 0xffefffffffffffffL);\n",
+            "    requireBits(VelnProgram.fn_finite_max_case(), 0x7fefffffffffffffL);\n",
+            "    requireBits(VelnProgram.fn_min_positive_normal_case(), 0x0010000000000000L);\n",
+            "    requireBits(VelnProgram.fn_min_positive_case(), 0x0000000000000001L);\n",
+            "    requireBits(VelnProgram.fn_epsilon_case(), 0x3cb0000000000000L);\n",
+            "    requireBits(VelnProgram.fn_infinity_case(), 0x7ff0000000000000L);\n",
+            "    requireBits(VelnProgram.fn_neg_infinity_case(), 0xfff0000000000000L);\n",
+            "    long nan = Double.doubleToRawLongBits((Double) VelnProgram.fn_nan_case());\n",
+            "    if ((nan & 0x7ff8000000000000L) != 0x7ff8000000000000L) throw new AssertionError();\n",
+            "  }\n",
+            "}\n",
+        ),
+        &program,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
 fn scalar_float_comparisons_use_primitive_binary64_semantics() {
     if jdk_is_unavailable() {
         return;

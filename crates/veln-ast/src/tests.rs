@@ -31,7 +31,7 @@ fn lower_source_allowing_diagnostics(text: &str) -> SurfaceModule {
 
 #[test]
 fn lowers_and_round_trips_module_value_declarations() {
-    let module = lower_source(concat!(
+    let mut module = lower_source(concat!(
         "pub let defaults: { state: State, attempts: Int } = {\n",
         "  state: Idle,\n",
         "  attempts: 3,\n",
@@ -48,6 +48,7 @@ fn lowers_and_round_trips_module_value_declarations() {
     assert_eq!(value.annotation_paths.len(), 2);
     assert!(matches!(value.initializer.kind, ExprKind::Record(_)));
     assert_eq!(value.name_span.as_ref().unwrap().start.column, 9);
+    assert_eq!(value.trusted_standard_scalar, None);
 
     let decoded = decode_surface_module(&encode_surface_module(&module))
         .expect("module value wire round trip should decode");
@@ -58,10 +59,19 @@ fn lowers_and_round_trips_module_value_declarations() {
     assert_eq!(decoded_value.annotation_paths, value.annotation_paths);
     assert_eq!(decoded_value.name_span, value.name_span);
     assert_eq!(decoded_value.span, value.span);
+    assert_eq!(decoded_value.trusted_standard_scalar, None);
     assert!(matches!(
         decoded_value.initializer.kind,
         ExprKind::Record(_)
     ));
+
+    module.module_values[0].trusted_standard_scalar = Some(TrustedStandardScalar::IntMin);
+    let decoded = decode_surface_module(&encode_surface_module(&module))
+        .expect("trusted scalar marker wire round trip should decode");
+    assert_eq!(
+        decoded.module_values[0].trusted_standard_scalar,
+        Some(TrustedStandardScalar::IntMin)
+    );
 }
 
 #[test]
