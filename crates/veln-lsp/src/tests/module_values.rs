@@ -165,7 +165,7 @@ fn module_value_protocol_navigation_and_rename_share_identity() {
 }
 
 #[test]
-fn standard_library_module_values_are_unsupported_by_navigation_protocols() {
+fn standard_library_module_values_support_definition_navigation() {
     let manifest = "[package]\nname = \"std\"\n\n[lib]\nexports = [\"values.veln\"]\n";
     let standard_library = DirectDependencySnapshot::from_validated_standard_library(
         capture_embedded_package_snapshot(
@@ -206,8 +206,11 @@ fn standard_library_module_values_are_unsupported_by_navigation_protocols() {
         (&main_uri, 3, 29),
         (&alias_uri, 2, 28),
     ] {
-        assert_null_result(
-            &server.handle_message(&definition_request(uri, line, character))[0],
+        let definition = server.handle_message(&definition_request(uri, line, character));
+        assert!(
+            definition[0].contains("values.veln") && !definition[0].contains("\"result\":null"),
+            "{}",
+            definition[0]
         );
         assert_empty_result_array(
             &server.handle_message(&references_request_with_declaration(

@@ -1,0 +1,17 @@
+use num::int from "std"
+use num::float from "std"
+
+pub fn main() -> () effects [stdio]
+	stdio::println(int_to_string(int::min))
+	stdio::println(int_to_string(int::max))
+	if float::min < -1.0 and float::max > 1.0 and float::min_positive > 0.0 and float::min_positive_normal > float::min_positive and 1.0 + float::epsilon > 1.0
+		stdio::println("finite")
+	else
+		stdio::println("unexpected finite values")
+	end
+	if float::neg_infinity < float::min and float::infinity > float::max and float::nan != float::nan
+		stdio::println("special")
+	else
+		stdio::println("unexpected special values")
+	end
+end

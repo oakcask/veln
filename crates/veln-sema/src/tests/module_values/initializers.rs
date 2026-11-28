@@ -129,6 +129,81 @@ fn module_value_initializers_accept_finite_data_and_forward_references() {
 }
 
 #[test]
+fn module_value_initializers_preserve_float_bits_through_core_ir_and_nested_data() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "let positive: Float = 0x1p-1074\n",
+            "let negative: Float = -0x1.fffffffffffffp1023\n",
+            "let nested: { value: Float } = { value: positive }\n",
+            "fn read() -> Float\n",
+            "  nested.value\n",
+            "end\n",
+        ),
+    );
+    let module = lower_surface_ast(&parse(&source).tree);
+
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.expect("Float data should reach checked core");
+    let ir = lowered.ir.expect("Float data should reach typed IR");
+    assert!(matches!(
+        core_module_value(&core, "positive").initializer.kind,
+        veln_core::CoreExprKind::FloatLiteral(value) if value.to_bits() == 1
+    ));
+    assert!(matches!(
+        core_module_value(&core, "negative").initializer.kind,
+        veln_core::CoreExprKind::FloatLiteral(value)
+            if value.to_bits() == 0xffef_ffff_ffff_ffff
+    ));
+    assert!(matches!(
+        ir.module_values
+            .iter()
+            .find(|value| value.identity.name == "positive")
+            .map(|value| &value.initializer.kind),
+        Some(veln_ir::IrExprKind::FloatLiteral(value)) if value.to_bits() == 1
+    ));
+    assert!(matches!(
+        &ir.module_values
+            .iter()
+            .find(|value| value.identity.name == "nested")
+            .expect("nested Float data")
+            .initializer
+            .kind,
+        veln_ir::IrExprKind::Record(fields)
+            if matches!(&fields[0].value.kind, veln_ir::IrExprKind::ModuleValue(identity) if identity.name == "positive")
+    ));
+}
+
+#[test]
+fn spoofed_package_origin_cannot_activate_trusted_standard_scalar_markers() {
+    let source = SourceFile::new(
+        "num/int.veln",
+        "let int_min_bridge: Int = 0\nfn main() -> Int\n  int_min_bridge\nend\n",
+    );
+    let mut module = veln_ast::lower_surface_ast_with_package_module_identity(
+        &parse(&source).tree,
+        "local".to_string(),
+        "std::num::int".to_string(),
+        source.span(veln_source::TextRange::new(0, 0)),
+    );
+    assert_eq!(module.module_values[0].trusted_standard_scalar, None);
+    module.module_values[0].trusted_standard_scalar = Some(veln_ast::TrustedStandardScalar::IntMin);
+
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    assert!(matches!(
+        lowered
+            .core
+            .expect("ordinary source should lower")
+            .module_values[0]
+            .initializer
+            .kind,
+        veln_core::CoreExprKind::IntLiteral(ref value) if value == "0"
+    ));
+}
+
+#[test]
 fn module_value_initializers_accept_the_complete_finite_data_surface() {
     let source = SourceFile::new(
         "main.veln",

@@ -57,10 +57,14 @@ fn index_dependency_sources(
                 .package_schema_alias_declarations
                 .extend(package_schema_alias_declarations(&file, &parsed.tree));
             let mut source_module = veln_ast::lower_surface_ast(&parsed.tree);
-            assign_module_name(&mut source_module, &file.module);
-            if !dependency.standard_library {
-                assign_package_name(&mut source_module, &package);
-            }
+            let module_name = if dependency.standard_library {
+                format!("std::{}", file.module)
+            } else {
+                file.module.clone()
+            };
+            assign_module_name(&mut source_module, &module_name);
+            assign_package_name(&mut source_module, &package);
+            normalize_standard_import_targets(&mut source_module.uses);
             if parsed.diagnostics.is_empty() {
                 declarations.extend(file_declarations(&file, &parsed.tree));
                 append_surface_module(&mut dependency_module, source_module.clone());
@@ -494,6 +498,7 @@ fn append_parsed_surface_module(
     }
     let mut module = veln_ast::lower_surface_ast(&parsed.tree);
     assign_module_name(&mut module, &file.module);
+    normalize_standard_import_targets(&mut module.uses);
     if !parsed.diagnostics.is_empty() {
         module.uses.retain(|use_decl| !use_decl.recovered);
         let retained_use_name_ranges = module
@@ -516,6 +521,16 @@ fn append_parsed_surface_module(
         return;
     }
     append_surface_module(merged, module);
+}
+
+fn normalize_standard_import_targets(uses: &mut [veln_ast::UseDecl]) {
+    for use_decl in uses {
+        if use_decl.package.as_deref() == Some("std")
+            && !use_decl.name.starts_with("std::")
+        {
+            use_decl.name = format!("std::{}", use_decl.name);
+        }
+    }
 }
 
 pub(crate) fn empty_surface_module() -> veln_ast::SurfaceModule {

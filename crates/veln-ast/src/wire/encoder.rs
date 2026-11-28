@@ -166,6 +166,14 @@ impl Writer {
         self.vec(&value.annotation_paths, Self::type_path_segments);
         self.vec(&value.annotation_refinements, Self::variant_refinement);
         self.expr(&value.initializer);
+        self.option(&value.trusted_standard_scalar, |writer, value| {
+            writer.u8(match value {
+                TrustedStandardScalar::IntMin => 0,
+                TrustedStandardScalar::FloatInfinity => 1,
+                TrustedStandardScalar::FloatNegInfinity => 2,
+                TrustedStandardScalar::FloatNan => 3,
+            });
+        });
         self.span(&value.span);
     }
 

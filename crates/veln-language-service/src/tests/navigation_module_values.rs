@@ -141,7 +141,7 @@ mod navigation_module_value_tests {
     }
 
     #[test]
-    fn standard_library_module_values_do_not_enter_navigation() {
+    fn standard_library_module_values_navigate_to_public_source_declarations() {
         let standard_library = standard_library_snapshot(
             &[("values.veln", "pub let answer: Int = 42\n")],
             ["values.veln"],
@@ -166,15 +166,16 @@ mod navigation_module_value_tests {
         .with_standard_library(standard_library);
 
         for (path, line, column) in [
-            ("values.veln", 1, 10),
-            ("main.veln", 3, 19),
             ("main.veln", 4, 30),
             ("alias.veln", 3, 29),
         ] {
-            assert!(
-                query_snapshot(&snapshot, path, line, column).is_none(),
-                "standard-library module value navigated at {path}:{line}:{column}"
-            );
+            let result = query_snapshot(&snapshot, path, line, column)
+                .unwrap_or_else(|| panic!("standard-library module value did not navigate at {path}:{line}:{column}"));
+            assert_eq!(result.selected_symbol.kind, SymbolKind::ModuleValue);
+            assert!(matches!(
+                result.definition.source,
+                NavigationSource::Package { ref uri } if uri.ends_with("/values.veln")
+            ));
         }
     }
 

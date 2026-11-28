@@ -159,7 +159,7 @@ fn module_value_initializers_report_smallest_unsupported_expressions() {
             "end\n",
             "let computed: Int = compute()\n",
             "let nested: { value: Int } = { value: 1 + 2 }\n",
-            "let floating: Float = 1.0\n",
+            "let floating: Float = 1.0 + 2.0\n",
         ),
     );
     let parsed = parse(&source);
@@ -175,7 +175,7 @@ fn module_value_initializers_report_smallest_unsupported_expressions() {
     assert_eq!(unsupported.len(), 3, "{diagnostics:#?}");
     assert_diagnostic_span(unsupported[0], 4, 21, 4, 30);
     assert_diagnostic_span(unsupported[1], 5, 39, 5, 44);
-    assert_diagnostic_span(unsupported[2], 6, 23, 6, 26);
+    assert_diagnostic_span(unsupported[2], 6, 23, 6, 32);
     for (index, (diagnostic, name)) in unsupported
         .iter()
         .zip(["computed", "nested", "floating"])

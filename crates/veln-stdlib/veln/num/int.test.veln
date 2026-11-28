@@ -1,0 +1,19 @@
+use num::int from "std"
+
+test integer_bounds_are_inclusive_signed_endpoints() -> Result<(), String>
+	if int::min + 1 == -9223372036854775807 and int::max - 1 == 9223372036854775806 and int::min < int::max
+		Ok(())
+	else
+		Err("standard integer bounds changed")
+	end
+end
+
+test integer_bounds_forward_through_values_and_records() -> Result<(), String>
+	let lower: Int = int::min
+	let bounds: { min: Int, max: Int } = { min: lower, max: int::max }
+	if bounds.min == int::min and bounds.max == int::max
+		Ok(())
+	else
+		Err("standard integer bounds did not preserve scalar data")
+	end
+end

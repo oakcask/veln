@@ -1,0 +1,7 @@
+let int_min_bridge: Int = 0
+
+## The inclusive lower bound of `Int`, equal to -9223372036854775808.
+pub let min: Int = int_min_bridge
+
+## The inclusive upper bound of `Int`, equal to 9223372036854775807.
+pub let max: Int = 9223372036854775807

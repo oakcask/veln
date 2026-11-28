@@ -898,8 +898,8 @@ complete refined domain.
 
 Every typed module `let` initializer is checked against its written closed
 annotation, even when the declaration is unused. The admitted initializer
-language contains integer, Boolean, string, and unit literals; negative integer
-literals; records whose fields are admitted; visible nullary and payload ADT
+language contains integer, Float, Boolean, string, and unit literals; negative
+integer and Float literals; records whose fields are admitted; visible nullary and payload ADT
 constructors whose payloads are admitted; and eligible same-module or imported
 module value references. Imported references use the ordinary import exposure,
 qualifier, package identity, and visibility rules, including exact-companion
@@ -909,8 +909,7 @@ precedence over a same-spelled type in the owning module and retains the
 imported package identity. Without that exact import selection, a same-spelled
 type in another package cannot close the annotation or replace the selected
 type or refinement visibility identity.
-Parentheses preserve admission. Float literals,
-collection
+Parentheses preserve admission. Collection
 literals, functions and ordinary calls, other operators, field access, control
 flow, effects, handlers, and holes are not admitted.
 An ordinary call whose callee is not a name path is rejected at the complete

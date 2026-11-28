@@ -1,0 +1,31 @@
+let float_infinity_bridge: Float = 0.0
+let float_neg_infinity_bridge: Float = 0.0
+let float_nan_bridge: Float = 0.0
+
+## The most negative finite `Float`, with binary64 bits `ffefffffffffffff`.
+pub let min: Float = -0x1.fffffffffffffp1023
+
+## The largest finite `Float`, with binary64 bits `7fefffffffffffff`.
+pub let max: Float = 0x1.fffffffffffffp1023
+
+## The smallest positive normal `Float`, equal to 2^-1022. Smaller positive
+## subnormal values remain representable down to `min_positive`.
+pub let min_positive_normal: Float = 0x1p-1022
+
+## The smallest positive nonzero `Float`, including subnormal values, equal to
+## 2^-1074.
+pub let min_positive: Float = 0x0.0000000000001p-1022
+
+## The gap from 1 to the next greater `Float`, equal to 2^-52. This value is
+## not a universal absolute tolerance and is not the smallest positive value.
+pub let epsilon: Float = 0x1p-52
+
+## Positive infinity. This value is not a finite bound.
+pub let infinity: Float = float_infinity_bridge
+
+## Negative infinity. This value is not a finite bound.
+pub let neg_infinity: Float = float_neg_infinity_bridge
+
+## A quiet NaN. Its sign and payload are unspecified, and it reads without an
+## effect.
+pub let nan: Float = float_nan_bridge

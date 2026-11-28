@@ -1,0 +1,14 @@
+# This case verifies standard-package loading and JVM reads for numeric module
+# values. Raw binary64 encodings are checked independently by the backend suite.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -199,11 +199,30 @@ fn lowered_standard_module(path: &str, text: &str) -> veln_ast::SurfaceModule {
         module_name,
         source.span(TextRange::new(0, 0)),
     );
+    mark_trusted_standard_scalars(path, &mut lowered);
     for use_decl in &mut lowered.uses {
         let imported = use_decl.name.clone();
         use_decl.name = format!("std::{imported}");
     }
     lowered
+}
+
+fn mark_trusted_standard_scalars(path: &str, module: &mut veln_ast::SurfaceModule) {
+    use veln_ast::TrustedStandardScalar;
+
+    for value in &mut module.module_values {
+        value.trusted_standard_scalar = match (path, value.name.as_deref()) {
+            ("num/int.veln", Some("int_min_bridge")) => Some(TrustedStandardScalar::IntMin),
+            ("num/float.veln", Some("float_infinity_bridge")) => {
+                Some(TrustedStandardScalar::FloatInfinity)
+            }
+            ("num/float.veln", Some("float_neg_infinity_bridge")) => {
+                Some(TrustedStandardScalar::FloatNegInfinity)
+            }
+            ("num/float.veln", Some("float_nan_bridge")) => Some(TrustedStandardScalar::FloatNan),
+            _ => None,
+        };
+    }
 }
 
 pub(crate) fn collect_veln_sources(root: &Path, directory: &Path, paths: &mut Vec<String>) {

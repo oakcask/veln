@@ -38,6 +38,7 @@ fn check_admitted_expr_in_scope(
     match &expr.kind {
         ExprKind::StringLiteral(_)
         | ExprKind::IntLiteral(_)
+        | ExprKind::FloatLiteral { .. }
         | ExprKind::BoolLiteral(_)
         | ExprKind::Unit => {}
         ExprKind::Record(fields) => {
@@ -57,7 +58,10 @@ fn check_admitted_expr_in_scope(
         ExprKind::Prefix {
             op: veln_ast::PrefixOp::Negate,
             expr: inner,
-        } if matches!(inner.kind, ExprKind::IntLiteral(_)) => {}
+        } if matches!(
+            inner.kind,
+            ExprKind::IntLiteral(_) | ExprKind::FloatLiteral { .. }
+        ) => {}
         ExprKind::NamePath { segments, .. } => {
             check_admitted_name(expr, segments, scope, diagnostics)
         }

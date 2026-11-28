@@ -223,6 +223,64 @@ fn exponent_float_expressions_retain_binary64_bits() {
 }
 
 #[test]
+fn scalar_module_values_retain_exact_bits_through_jvm_materialization() {
+    if jdk_is_unavailable() {
+        return;
+    }
+
+    let mut ir = lower_to_ir(concat!(
+        "let int_min: Int = 0\n",
+        "let finite: Float = 0x1p-1074\n",
+        "let infinity: Float = 0.0\n",
+        "let neg_infinity: Float = 0.0\n",
+        "let nan: Float = 0.0\n",
+        "let nested: { value: Float } = { value: finite }\n",
+        "fn int_case() -> Int\n  int_min\nend\n",
+        "fn finite_case() -> Float\n  nested.value\nend\n",
+        "fn infinity_case() -> Float\n  infinity\nend\n",
+        "fn neg_infinity_case() -> Float\n  neg_infinity\nend\n",
+        "fn nan_case() -> Float\n  nan\nend\n",
+        "pub fn main() -> ()\n  ()\nend\n",
+    ));
+    for declaration in &mut ir.module_values {
+        declaration.initializer.kind = match declaration.identity.name.as_str() {
+            "int_min" => IrExprKind::IntConstant(i64::MIN),
+            "infinity" => IrExprKind::FloatLiteral(f64::INFINITY),
+            "neg_infinity" => IrExprKind::FloatLiteral(f64::NEG_INFINITY),
+            "nan" => IrExprKind::FloatLiteral(f64::from_bits(0x7ff8_0000_0000_0000)),
+            _ => continue,
+        };
+    }
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let output = run_java_runtime_harness(
+        "module-value-scalar-bits",
+        "ModuleValueScalarBitsHarness.java",
+        concat!(
+            "public final class ModuleValueScalarBitsHarness {\n",
+            "  private static void requireBits(Object value, long expected) {\n",
+            "    long actual = Double.doubleToRawLongBits((Double) value);\n",
+            "    if (actual != expected) throw new AssertionError(Long.toHexString(actual));\n",
+            "  }\n",
+            "  public static void main(String[] args) {\n",
+            "    if (((Long) VelnProgram.fn_int_case()).longValue() != Long.MIN_VALUE) throw new AssertionError();\n",
+            "    requireBits(VelnProgram.fn_finite_case(), 0x0000000000000001L);\n",
+            "    requireBits(VelnProgram.fn_infinity_case(), 0x7ff0000000000000L);\n",
+            "    requireBits(VelnProgram.fn_neg_infinity_case(), 0xfff0000000000000L);\n",
+            "    long nan = Double.doubleToRawLongBits((Double) VelnProgram.fn_nan_case());\n",
+            "    if ((nan & 0x7ff8000000000000L) != 0x7ff8000000000000L) throw new AssertionError();\n",
+            "  }\n",
+            "}\n",
+        ),
+        &program,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
 fn scalar_float_comparisons_use_primitive_binary64_semantics() {
     if jdk_is_unavailable() {
         return;

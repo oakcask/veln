@@ -1069,7 +1069,10 @@ the exact canonical `veln-pkg:` URI from the retained catalog. It does not
 convert the location to a `file:` URI. It exposes neither a dependency
 materialization path nor a standard-library build path. Workspace definitions
 continue to use `file:` URIs. Private functions and functions in non-exported
-package sources have no package definition result. Package declarations are
+package sources have no package definition result. A public module immutable
+value in an exported standard source can return its retained declaration as a
+definition. Its package declaration is immutable and is not included in LSP
+references or eligible for rename. Package declarations are
 immutable locations:
 `textDocument/prepareRename` returns no range for them, and
 `textDocument/rename` returns no workspace edits for them. `textDocument/references`
