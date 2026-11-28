@@ -1,4 +1,59 @@
     #[test]
+    fn schema_operation_indexes_keep_workspace_and_package_symbol_kinds_separate() {
+        let dependency = dependency_snapshot(
+            "example/dep",
+            &[(
+                "dep.veln",
+                concat!(
+                    "pub schema Packet\n  value: Int\nend\n\n",
+                    "pub schema Alias = Packet\n",
+                ),
+            )],
+            ["dep.veln"],
+        );
+        let snapshot = EffectiveProjectSnapshot::with_direct_dependencies(
+            vec![
+                source(
+                    "local.veln",
+                    concat!(
+                        "pub schema Packet\n  value: Int\nend\n\n",
+                        "pub schema Alias = Packet\n",
+                    ),
+                ),
+                source(
+                    "main.veln",
+                    concat!(
+                        "use local\n",
+                        "use dep from \"example/dep\"\n\n",
+                        "fn read(view: ByteView, packet: {value: Int}) -> ()\n",
+                        "  decode local::Packet from view at byte_offset(0)?\n",
+                        "  encode local::Alias from packet\n",
+                        "  decode dep::Packet from view at byte_offset(0)?\n",
+                        "  encode dep::Alias from packet\n",
+                        "end\n",
+                    ),
+                ),
+            ],
+            vec![dependency],
+        );
+
+        for (line, column, name, package) in [
+            (5, 17, "Packet", false),
+            (6, 17, "Alias", false),
+            (7, 15, "Packet", true),
+            (8, 15, "Alias", true),
+        ] {
+            let selected = query_snapshot(&snapshot, "main.veln", line, column).unwrap();
+            assert_eq!(selected.selected_symbol.name, name);
+            assert_eq!(
+                matches!(selected.definition.source, NavigationSource::Package { .. }),
+                package,
+            );
+            assert_eq!(locations(&selected.references), [("main.veln", line, column)]);
+        }
+    }
+
+    #[test]
     fn direct_dependency_schema_references_cover_operation_leaves_and_identity() {
         let selected = dependency_snapshot(
             "example/dep",

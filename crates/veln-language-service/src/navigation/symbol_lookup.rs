@@ -288,7 +288,7 @@ impl SymbolIndex {
                     .schema_alias_module_imports
                     .get(&file.module)?
                     .valid_external_route(qualifier)?;
-                self.schema_operation_lookup_index.package_aliases.get(&(
+                self.schema_operation_lookup_index.aliases.packages.get(&(
                     package,
                     module,
                     name.to_string(),
@@ -300,7 +300,8 @@ impl SymbolIndex {
                 .get(name)?,
             QualifiedWorkspaceModule::Workspace(module) => self
                 .schema_operation_lookup_index
-                .workspace_aliases
+                .aliases
+                .workspace
                 .get(&(module, name.to_string()))?,
             QualifiedWorkspaceModule::Ambiguous | QualifiedWorkspaceModule::Unresolved => {
                 return None;
@@ -344,7 +345,7 @@ impl SymbolIndex {
             .valid_external_route(qualifier)?;
         #[cfg(test)]
         record_schema_operation_qualified_target_lookup();
-        let candidates = self.schema_operation_lookup_index.package_schemas.get(&(
+        let candidates = self.schema_operation_lookup_index.schemas.packages.get(&(
             package,
             module,
             name.to_string(),

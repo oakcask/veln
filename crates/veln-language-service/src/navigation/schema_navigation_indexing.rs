@@ -129,57 +129,44 @@ fn schema_operation_lookup_index(
     schema_aliases: &[NeutralSymbol],
     alias_declarations: &[PackageSchemaAliasDeclaration],
 ) -> SchemaOperationLookupIndex {
-    let mut index = SchemaOperationLookupIndex::default();
-    for schema in schemas {
-        if let Some(package) = &schema.package {
+    SchemaOperationLookupIndex {
+        schemas: schema_operation_symbol_index(schemas),
+        aliases: schema_operation_symbol_index(schema_aliases),
+        package_alias_declarations: alias_declarations
+            .iter()
+            .filter(|alias| {
+                matches!(
+                    alias.package_origin,
+                    PackageOrigin::DirectDependency | PackageOrigin::StandardLibrary
+                )
+            })
+            .map(|alias| (alias.package.clone(), alias.module.clone(), alias.name.clone()))
+            .collect(),
+    }
+}
+
+fn schema_operation_symbol_index(symbols: &[NeutralSymbol]) -> SchemaOperationSymbolIndex {
+    let mut index = SchemaOperationSymbolIndex::default();
+    for symbol in symbols {
+        if let Some(package) = &symbol.package {
             if matches!(
-                schema.package_origin,
+                symbol.package_origin,
                 Some(PackageOrigin::DirectDependency | PackageOrigin::StandardLibrary)
             ) {
                 index
-                    .package_schemas
-                    .entry((package.clone(), schema.module.clone(), schema.name.clone()))
+                    .packages
+                    .entry((package.clone(), symbol.module.clone(), symbol.name.clone()))
                     .or_default()
-                    .push(schema.clone());
+                    .push(symbol.clone());
             }
         } else {
             index
-                .workspace_schemas
-                .entry((schema.module.clone(), schema.name.clone()))
+                .workspace
+                .entry((symbol.module.clone(), symbol.name.clone()))
                 .or_default()
-                .push(schema.clone());
+                .push(symbol.clone());
         }
     }
-    for alias in schema_aliases {
-        if let Some(package) = &alias.package {
-            if matches!(
-                alias.package_origin,
-                Some(PackageOrigin::DirectDependency | PackageOrigin::StandardLibrary)
-            ) {
-                index
-                    .package_aliases
-                    .entry((package.clone(), alias.module.clone(), alias.name.clone()))
-                    .or_default()
-                    .push(alias.clone());
-            }
-        } else {
-            index
-                .workspace_aliases
-                .entry((alias.module.clone(), alias.name.clone()))
-                .or_default()
-                .push(alias.clone());
-        }
-    }
-    index.package_alias_declarations = alias_declarations
-        .iter()
-        .filter(|alias| {
-            matches!(
-                alias.package_origin,
-                PackageOrigin::DirectDependency | PackageOrigin::StandardLibrary
-            )
-        })
-        .map(|alias| (alias.package.clone(), alias.module.clone(), alias.name.clone()))
-        .collect();
     index
 }
 

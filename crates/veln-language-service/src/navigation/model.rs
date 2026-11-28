@@ -1133,11 +1133,15 @@ struct BareSchemaAliasIndex {
 }
 
 #[derive(Clone, Debug, Default)]
+struct SchemaOperationSymbolIndex {
+    workspace: BTreeMap<(String, String), Vec<NeutralSymbol>>,
+    packages: BTreeMap<(String, String, String), Vec<NeutralSymbol>>,
+}
+
+#[derive(Clone, Debug, Default)]
 struct SchemaOperationLookupIndex {
-    workspace_schemas: BTreeMap<(String, String), Vec<NeutralSymbol>>,
-    package_schemas: BTreeMap<(String, String, String), Vec<NeutralSymbol>>,
-    workspace_aliases: BTreeMap<(String, String), Vec<NeutralSymbol>>,
-    package_aliases: BTreeMap<(String, String, String), Vec<NeutralSymbol>>,
+    schemas: SchemaOperationSymbolIndex,
+    aliases: SchemaOperationSymbolIndex,
     package_alias_declarations: BTreeSet<(String, String, String)>,
 }
 
