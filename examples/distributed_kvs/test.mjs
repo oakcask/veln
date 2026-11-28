@@ -23,6 +23,17 @@ async function eventually(action, label, timeout = 15000) {
   throw new Error(`${label}: ${last?.stack}`);
 }
 
+async function assertFreshOrUnavailable(read, expected) {
+  // A transport failure has no successful value and is allowed during failover.
+  // Keep the safety assertion outside the rejection handler.
+  const reply = await read().catch(() => undefined);
+  if (reply !== undefined) {
+    assert.equal(reply.kind, 6);
+    assert.ok(reply.a === 503 || (reply.a === 200 && reply.value === expected),
+      `Old leader returned stale data: ${JSON.stringify(reply)}`);
+  }
+}
+
 async function reservePorts() {
   for (let attempt = 0; attempt < 20; attempt++) {
     const servers = [];
@@ -112,6 +123,18 @@ test('binary envelope preserves UTF-8 including NUL and rejects extra bytes', ()
   assert.throws(() => decode(Buffer.concat([bytes, Buffer.from([0])])), /length/);
 });
 
+test('old-leader read check permits unavailability but rejects stale success', async () => {
+  for (const error of [Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }), new Error('KVS request timed out')]) {
+    await assertFreshOrUnavailable(() => Promise.reject(error), 'new-term');
+  }
+  for (const reply of [{ kind: 6, a: 503 }, { kind: 6, a: 200, value: 'new-term' }]) {
+    await assertFreshOrUnavailable(() => Promise.resolve(reply), 'new-term');
+  }
+  for (const reply of [{ kind: 6, a: 200, value: 'old-term' }, { kind: 6, a: 404 }, { kind: 8, a: 503 }]) {
+    await assert.rejects(assertFreshOrUnavailable(() => Promise.resolve(reply), 'new-term'), assert.AssertionError);
+  }
+});
+
 test('three real Veln nodes: linearizable operations, failover and process recovery', { timeout: 180000 }, async t => {
   const c = await cluster(t);
   await c.leader();
@@ -157,8 +180,8 @@ test('three real Veln nodes: linearizable operations, failover and process recov
       await c.operation(survivors[0], 1, 'failover', 'new-term');
       assert.equal((await c.operation(survivors[1], 2, 'failover')).value, 'new-term');
     } finally { c.signal(old, 'SIGCONT'); }
-    const reply = await request(c.base + old, { op: 2, key: 'failover', client: 40, sequence: 1 });
-    assert.ok(reply.a === 503 || (reply.a === 200 && reply.value === 'new-term'), `Old leader returned stale data: ${JSON.stringify(reply)}`);
+    await assertFreshOrUnavailable(
+      () => request(c.base + old, { op: 2, key: 'failover', client: 40, sequence: 1 }), 'new-term');
     assert.equal((await c.operation(old, 2, 'failover')).value, 'new-term');
   });
   await t.test('kill the leader, continue on two nodes, then recover its durable state', async () => {
