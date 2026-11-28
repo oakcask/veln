@@ -393,12 +393,15 @@ case covers the resulting diagnostic order and primary spans.
 
 Malformed integer literals use `parse.integer_literal` with the complete
 numeric candidate, parser context, accepted form, and non-cascading recovery;
-related notes may identify the accepted digit set or prefix. Invalid literal
-shift counts use `type.invalid_shift_count` with `operator`, `actual_count`,
-`minimum_count`, and `maximum_count`. In ordinary expressions, contracts, and
-hole predicates, the span is the count expression. In a schema field `where`
-predicate or schema-level `validate` predicate, the span is the containing
-predicate clause.
+related notes may identify the accepted digit set or prefix. A `0b` or `0B`
+candidate containing `p` or `P` remains a malformed integer candidate rather
+than becoming a Float candidate. A lowercase-prefix candidate reports the
+invalid binary digit, while an uppercase-prefix candidate reports the
+unsupported prefix. Invalid literal shift counts use
+`type.invalid_shift_count` with `operator`, `actual_count`, `minimum_count`, and
+`maximum_count`. In ordinary expressions, contracts, and hole predicates, the
+span is the count expression. In a schema field `where` predicate or
+schema-level `validate` predicate, the span is the containing predicate clause.
 
 A malformed decimal- or hexadecimal-exponent Float candidate reports
 `parse.float_literal` at the complete candidate span with `Float literal has

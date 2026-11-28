@@ -430,11 +430,13 @@ value. Leading zeroes, radix prefixes, and hexadecimal digit case are retained
 by formatting.
 
 Malformed prefixed candidates remain one token. Missing or invalid digits,
-uppercase prefixes, separators, binary prefixed float forms, and out-of-range
-values produce one focused literal diagnostic at the failed source fact.
-Hexadecimal candidates with a radix point or `p`/`P` marker are Float
-candidates instead. The same rule applies in expression, pattern, schema,
-formatter, and diagnostic contexts.
+uppercase prefixes, separators, and out-of-range values produce one focused
+literal diagnostic at the failed source fact. A binary candidate remains an
+integer candidate when it contains `p` or `P`: for example, `0b1p0` reports
+`parse.integer_literal` for the invalid `p` digit, while `0B1P0` reports the
+unsupported uppercase prefix. Hexadecimal candidates with a radix point or
+`p`/`P` marker are Float candidates instead. The same rule applies in
+expression, pattern, schema, formatter, and diagnostic contexts.
 
 ## Float Literals
 
