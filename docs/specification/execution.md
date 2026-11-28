@@ -506,7 +506,10 @@ continues under the list's innermost repeated-effect frame until the list
 exits, then observes the surrounding frame. The checked
 [`multiple-handler-child-cancellation-restoration`](../../examples/specification/test/multiple-handler-child-cancellation-restoration/)
 case compares the flat-list and nested-single-handler traces through the JVM
-backend.
+backend. A focused JVM effect-injection check separately withdraws the child's
+copied innermost repeated-effect frame and observes the copied outer frame. It
+also verifies that this child-local probe leaves the parent's innermost
+dispatch unchanged.
 
 Integer remainder evaluates the left operand once and then the right operand
 once. A failure in the left operand prevents evaluation of the right operand.

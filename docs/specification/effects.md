@@ -249,7 +249,11 @@ frame for the repeated effect. The parent retains its own active frame, and
 leaving the parent list restores the handler that surrounded the list. The
 checked
 [`multiple-handler-child-cancellation-restoration`](../../examples/specification/test/multiple-handler-child-cancellation-restoration/)
-case compares these observations with nested single-handler expressions.
+case compares these observations with nested single-handler expressions. The
+JVM effect-injection checks also expose the child's shadowed repeated-effect
+frame after withdrawing only the child's inherited innermost frame. The child
+then dispatches to the inherited outer frame while the parent continues to
+dispatch to its innermost frame.
 
 Effects in a `begin` body and in every deferred block contribute to the
 enclosing function, test, or handler operation clause. A cleanup-region

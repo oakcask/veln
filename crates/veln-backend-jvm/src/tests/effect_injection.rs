@@ -270,6 +270,45 @@ fn multiple_handler_child_cancellation_matches_nested_oracle() {
 }
 
 #[test]
+fn child_task_inherits_shadowed_outer_handler_frame_in_order() {
+    if Command::new("java").arg("-version").output().is_err()
+        || Command::new("javac").arg("-version").output().is_err()
+    {
+        return;
+    }
+    let ir = lower_to_ir("pub fn main() -> ()\n  ()\nend\n");
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let root = temp_dir("child-handler-inheritance");
+    write_jvm_program(&root, &program);
+    fs::write(
+        root.join("ChildHandlerInheritanceHarness.java"),
+        include_str!("../../test-support/ChildHandlerInheritanceHarness.java"),
+    )
+    .expect("child handler inheritance harness should be written");
+    let compiled = Command::new("javac")
+        .arg("ChildHandlerInheritanceHarness.java")
+        .current_dir(&root)
+        .output()
+        .expect("javac should run");
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+    let output = Command::new("java")
+        .args(["-cp", ".", "ChildHandlerInheritanceHarness"])
+        .current_dir(&root)
+        .output()
+        .expect("child handler inheritance harness should run");
+    let _ = fs::remove_dir_all(root);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
 fn wall_clock_values_are_normalized_and_may_move_backwards() {
     let ir = lower_with_clock(
         r#"
