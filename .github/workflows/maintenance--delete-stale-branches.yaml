@@ -1,0 +1,19 @@
+name: maintenance / delete stale branches
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: int128/stale-branch-action@4fac0cea8cc377d4d94f1ab8c9e3f00c744aea86 # v1.64.0
+        with:
+          expiration-days: 30
+          exclude-refs: refs/heads/${{ github.event.repository.default_branch }}
