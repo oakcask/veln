@@ -450,6 +450,8 @@ optional sign and at least one decimal digit. Thus `1.5`, `1e3`, `1.25E-2`,
 `0x1.8p+1`, `0x.8P1`, and `0x1.p0` are Float literals, while plain `123` and
 `0x1e2` remain Int literals.
 
+Decimal `e`/`E` exponents scale the exact significand by a power of ten.
+Hexadecimal `p`/`P` exponents scale the exact significand by a power of two.
 The exact written value is rounded once to binary64 with round-to-nearest,
 ties-to-even. The same converted value is used in ordinary expressions,
 Float-literal patterns, and contract predicates. Formatting preserves the

@@ -363,7 +363,7 @@ number_token(t(invalid, Text)) -->
     digit(First),
     digits(Rest),
     ['.'],
-    decimal_exponent_required(Exponent),
+    decimal_exponent_candidate(Exponent),
     {
         append([[First | Rest], ['.'], Exponent], Chars),
         string_chars(Text, Chars)
@@ -406,6 +406,13 @@ decimal_exponent_required([Marker | Rest]) -->
     digit(First),
     digits(Digits),
     { append(Sign, [First | Digits], Rest) }.
+
+decimal_exponent_candidate([Marker | Rest]) -->
+    [Marker],
+    { memberchk(Marker, ['e', 'E']) },
+    exponent_sign(Sign),
+    ident_continue(Suffix),
+    { append(Sign, Suffix, Rest) }.
 
 hexadecimal_significand(Chars) -->
     hexadecimal_digit(First),

@@ -148,6 +148,81 @@ fn generic_java_runtime_harness_does_not_stage_provider_support() {
 }
 
 #[test]
+fn exponent_float_expressions_retain_binary64_bits() {
+    use std::fmt::Write as _;
+
+    if jdk_is_unavailable() {
+        return;
+    }
+
+    let cases = [
+        ("1e3", 0x408f_4000_0000_0000_u64),
+        ("1E+3", 0x408f_4000_0000_0000),
+        ("1.25e2", 0x405f_4000_0000_0000),
+        ("1e0", 0x3ff0_0000_0000_0000),
+        ("9007199254740993e0", 0x4340_0000_0000_0000),
+        ("5e-324", 0x0000_0000_0000_0001),
+        ("0e9999999999999999999999999", 0x0000_0000_0000_0000),
+        ("-0.0e-9999999999999999999999999", 0x8000_0000_0000_0000),
+        ("1e2+3.0", 0x4059_c000_0000_0000),
+        ("1.25", 0x3ff4_0000_0000_0000),
+        ("0x1.8p+1", 0x4008_0000_0000_0000),
+        ("0x.8P1", 0x3ff0_0000_0000_0000),
+        ("0x1.p0", 0x3ff0_0000_0000_0000),
+        ("0x1p-1074", 0x0000_0000_0000_0001),
+        ("0x1p-1022", 0x0010_0000_0000_0000),
+        ("0x1p-52", 0x3cb0_0000_0000_0000),
+        ("0x1.fffffffffffffp1023", 0x7fef_ffff_ffff_ffff),
+        ("0x1.00000000000008p0", 0x3ff0_0000_0000_0000),
+        ("0x1.00000000000018p0", 0x3ff0_0000_0000_0002),
+        ("0x1.8p-1075", 0x0000_0000_0000_0001),
+        ("0x0p0", 0x0000_0000_0000_0000),
+        ("-0x0p0", 0x8000_0000_0000_0000),
+    ];
+
+    let mut source = "pub fn main() -> ()\n  ()\nend\n".to_string();
+    let mut harness = concat!(
+        "public final class FloatLiteralBitsHarness {\n",
+        "  private static void requireBits(Object value, long expected, String spelling) {\n",
+        "    long actual = Double.doubleToRawLongBits((Double) value);\n",
+        "    if (actual != expected) {\n",
+        "      throw new AssertionError(String.format(\"%s: expected %016x, got %016x\", spelling, expected, actual));\n",
+        "    }\n",
+        "  }\n",
+        "  public static void main(String[] args) {\n",
+    )
+    .to_string();
+    for (index, (expression, expected_bits)) in cases.into_iter().enumerate() {
+        writeln!(
+            source,
+            "\nfn float_case_{index}() -> Float\n  {expression}\nend"
+        )
+        .unwrap();
+        writeln!(
+            harness,
+            "    requireBits(VelnProgram.fn_float_case_{index}(), 0x{expected_bits:016x}L, \"{expression}\");"
+        )
+        .unwrap();
+    }
+    harness.push_str("  }\n}\n");
+
+    let ir = lower_to_ir(&source);
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let output = run_java_runtime_harness(
+        "float-literal-bits",
+        "FloatLiteralBitsHarness.java",
+        &harness,
+        &program,
+    );
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
 fn scalar_float_comparisons_use_primitive_binary64_semantics() {
     if jdk_is_unavailable() {
         return;
