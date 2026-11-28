@@ -442,7 +442,7 @@ formatter, and diagnostic contexts.
 binary-exponent spellings. A decimal spelling is digits on both sides of a
 point with an optional `e`/`E` exponent, or decimal digits followed by a
 required exponent. A hexadecimal spelling starts with lowercase `0x`, has at
-least one mixed-case hexadecimal significand digit on either side of an
+least one mixed-case hexadecimal significand digit on at least one side of an
 optional point, and has a required `p`/`P` exponent. An exponent has an
 optional sign and at least one decimal digit. Thus `1.5`, `1e3`, `1.25E-2`,
 `0x1.8p+1`, `0x.8P1`, and `0x1.p0` are Float literals, while plain `123` and
@@ -457,6 +457,10 @@ Missing exponent digits, suffixes, separators, leading-dot decimal forms,
 trailing-dot decimal forms, a hexadecimal point without `p`/`P`, and uppercase
 `0X` remain unsupported. Each malformed exponent candidate remains one token
 and reports `parse.float_literal` at its complete span.
+
+`nan`, `inf`, and `infinity` are identifiers rather than Float tokens. They
+continue through ordinary name resolution unless a declaration gives them a
+meaning.
 
 Zero and finite subnormal results are valid, including zero with an exponent
 too large for a host integer. A nonzero source value that would round to

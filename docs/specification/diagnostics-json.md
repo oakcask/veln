@@ -416,9 +416,11 @@ The checked
 [`Float exponent literal errors`](../../examples/specification/check/float-exponent-literal-errors/)
 case covers decimal and hexadecimal malformed, overflow, and underflow forms.
 The checked
+[`Float exponent literal error JSON`](../../examples/specification/check/float-exponent-literal-errors-json/)
+case fixes the invalid-syntax details for both exponent grammars.
+The checked
 [`Float literal range error JSON`](../../examples/specification/check/float-literal-range-errors-json/)
-case fixes the diagnostic id, complete spans, unexpected-token kind, expected
-values, and recovery fields.
+case fixes the overflow and underflow details.
 
 A remainder divisor written as an integer zero literal reports one
 `type.remainder_by_zero` diagnostic with kind `type`, message

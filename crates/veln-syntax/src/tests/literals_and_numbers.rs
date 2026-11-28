@@ -1,6 +1,27 @@
 use super::*;
 
 #[test]
+fn non_finite_spellings_remain_identifiers() {
+    let source = SourceFile::new("main.veln", "nan inf infinity");
+
+    let tokens = lex(&source)
+        .tokens
+        .into_iter()
+        .filter(|token| !matches!(token.kind, TokenKind::Whitespace | TokenKind::Eof))
+        .map(|token| (token.kind, token.text))
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        tokens,
+        vec![
+            (TokenKind::Ident, "nan".to_string()),
+            (TokenKind::Ident, "inf".to_string()),
+            (TokenKind::Ident, "infinity".to_string()),
+        ]
+    );
+}
+
+#[test]
 fn lexes_binary_and_hexadecimal_integer_candidates_as_complete_tokens() {
     let source = SourceFile::new("main.veln", "0b00101 0x00Cafe 0b102 0Xff 0x1.2 0b10_01 0x");
 
@@ -313,6 +334,22 @@ fn exponent_float_syntax_errors_are_focused_on_the_complete_candidate() {
             diagnostic.message, "Float literal has invalid syntax",
             "{literal}"
         );
+        assert_eq!(diagnostic.parser_context, "float_literal", "{literal}");
+        assert_eq!(diagnostic.unexpected.kind, "float", "{literal}");
+        assert_eq!(diagnostic.unexpected.text, literal, "{literal}");
+        assert_eq!(
+            diagnostic.expected,
+            vec!["decimal or hexadecimal Float literal"],
+            "{literal}"
+        );
+        assert_eq!(
+            diagnostic.recovery.strategy,
+            RecoveryStrategy::None,
+            "{literal}"
+        );
+        assert_eq!(diagnostic.recovery.anchor, None, "{literal}");
+        assert_eq!(diagnostic.recovery.dropped_token_count, 0, "{literal}");
+        assert!(diagnostic.repair_candidates.is_empty(), "{literal}");
         let span = diagnostic.span.as_ref().unwrap();
         assert_eq!(
             (span.start.offset, span.end.offset),
