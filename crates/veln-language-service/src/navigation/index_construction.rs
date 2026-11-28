@@ -4,6 +4,7 @@ impl IndexedDependencies {
             files: Vec::new(),
             declarations: FileDeclarations::default(),
             module: empty_surface_module(),
+            module_value_navigation_module: empty_surface_module(),
         }
     }
 
@@ -25,13 +26,21 @@ impl IndexedDependencies {
         let mut files = Vec::new();
         let mut declarations = FileDeclarations::default();
         let mut module = empty_surface_module();
+        let mut module_value_navigation_module = empty_surface_module();
         for dependency in dependencies {
-            index_dependency_sources(&mut files, &mut declarations, &mut module, dependency);
+            index_dependency_sources(
+                &mut files,
+                &mut declarations,
+                &mut module,
+                &mut module_value_navigation_module,
+                dependency,
+            );
         }
         Self {
             files,
             declarations,
             module,
+            module_value_navigation_module,
         }
     }
 }
@@ -136,8 +145,14 @@ impl SymbolIndex {
             eligible_workspace_effect_operation_indices,
         } = workspace_navigation_indices(&declarations, &files);
         let mut complete_module = workspace_module.clone();
-        append_surface_module(&mut complete_module, direct_dependencies.module.clone());
-        append_surface_module(&mut complete_module, standard_library.module.clone());
+        append_surface_module(
+            &mut complete_module,
+            direct_dependencies.module_value_navigation_module.clone(),
+        );
+        append_surface_module(
+            &mut complete_module,
+            standard_library.module_value_navigation_module.clone(),
+        );
         let module_values = module_value_symbols(&files, &complete_module);
         let module_value_indices_by_identity = module_member_indices_by_identity(&module_values);
         let file_indices_by_identity = file_indices_by_identity(&files);
@@ -282,7 +297,7 @@ fn module_value_symbols(
 ) -> Vec<ModuleValueSymbol> {
     let files_by_identity = module_value_files_by_identity(files);
     let workspace_navigation_paths = module_value_workspace_paths(files);
-    let navigation_module = module_value_navigation_module(files, module);
+    let navigation_module = module_value_navigation_module(module);
     veln_sema::resolved_module_value_navigation(&navigation_module)
         .into_iter()
         .filter_map(|resolved| {

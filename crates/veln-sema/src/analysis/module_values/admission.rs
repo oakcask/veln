@@ -147,7 +147,9 @@ fn check_admitted_call(
                 scope.declaration.module_name.as_deref(),
                 scope.declaration.package_name.as_deref(),
             );
-            if known_module_value || known_function_call {
+            let known_effect_operation = crate::source_less_lookup::qualified_symbol(segments)
+                .is_some_and(|symbol| !symbol.effects.is_empty());
+            if known_module_value || known_function_call || known_effect_operation {
                 diagnostics.push(unsupported_diagnostic(expr, scope.declaration));
             } else {
                 check_admitted_arguments(args, scope, diagnostics);

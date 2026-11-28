@@ -701,10 +701,17 @@ fn imported_module_member_candidates<'a, T>(
         imported.extend(candidates(None, None, module, name));
     }
     for (module, package) in file.bare_external_uses.iter() {
+        let (package_origin, owner_module) = if package == "std" {
+            let mut owner_module = module.clone();
+            prefix_standard_module(&mut owner_module);
+            (PackageOrigin::StandardLibrary, owner_module)
+        } else {
+            (PackageOrigin::DirectDependency, module.clone())
+        };
         imported.extend(candidates(
             Some(package),
-            Some(PackageOrigin::DirectDependency),
-            module,
+            Some(package_origin),
+            &owner_module,
             name,
         ));
     }

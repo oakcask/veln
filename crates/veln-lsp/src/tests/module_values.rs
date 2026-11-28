@@ -646,6 +646,45 @@ fn module_value_protocol_rename_rejects_bare_dependency_export_conflicts() {
 }
 
 #[test]
+fn module_value_protocol_rename_rejects_bare_standard_export_without_edits() {
+    let manifest =
+        "[package]\nname = \"std\"\n\n[lib]\nexports = [\"num/int.veln\"]\n";
+    let standard_library = DirectDependencySnapshot::from_validated_standard_library(
+        capture_embedded_package_snapshot(
+            manifest.as_bytes(),
+            [PackageSnapshotSource::new(
+                "num/int.veln",
+                b"pub let min: Int = 1\n",
+            )],
+        )
+        .unwrap(),
+        parse_manifest_text("veln.toml", manifest),
+    )
+    .unwrap();
+    let mut server = Server::default().with_standard_library(standard_library);
+    let project = TempProject::new("module-value-standard-conflict");
+    project.write("values.veln", "pub let answer: Int = 42\n");
+    project.write(
+        "main.veln",
+        concat!(
+            "use num::int from \"std\"\n",
+            "use values\n\n",
+            "fn read() -> Int\n",
+            "  answer + min\n",
+            "end\n",
+        ),
+    );
+    let root_uri = path_to_uri(&project.root);
+    let values_uri = path_to_uri(&project.root.join("values.veln"));
+    server.handle_message(&initialize_request(&root_uri));
+
+    let response = server.handle_message(&rename_request(&values_uri, 0, 10, "min"));
+    assert!(response[0].contains(r#""code":"rename.conflict""#), "{}", response[0]);
+    assert!(response[0].contains("veln-pkg:///std/"), "{}", response[0]);
+    assert!(!response[0].contains(r#""changes""#), "{}", response[0]);
+}
+
+#[test]
 fn module_value_protocol_rename_respects_owner_module_precedence() {
     let mut server = server_with_empty_standard_library();
     let project = TempProject::new("module-value-owner-precedence");

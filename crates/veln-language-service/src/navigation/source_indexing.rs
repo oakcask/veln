@@ -41,6 +41,7 @@ fn index_dependency_sources(
     files: &mut Vec<IndexedFile>,
     declarations: &mut FileDeclarations,
     module: &mut veln_ast::SurfaceModule,
+    module_value_navigation_module: &mut veln_ast::SurfaceModule,
     dependency: DirectDependencySnapshot,
 ) {
     let package = dependency.identity.as_str().to_string();
@@ -58,13 +59,22 @@ fn index_dependency_sources(
                 .extend(package_schema_alias_declarations(&file, &parsed.tree));
             let mut source_module = veln_ast::lower_surface_ast(&parsed.tree);
             assign_module_name(&mut source_module, &file.module);
-            if !dependency.standard_library {
+            let mut source_navigation_module = source_module.clone();
+            if dependency.standard_library {
+                assign_standard_module_value_navigation_identity(
+                    &mut source_navigation_module,
+                    &package,
+                    &file.module,
+                );
+            } else {
                 assign_package_name(&mut source_module, &package);
+                assign_package_name(&mut source_navigation_module, &package);
             }
             if parsed.diagnostics.is_empty() {
                 declarations.extend(file_declarations(&file, &parsed.tree));
                 append_surface_module(&mut dependency_module, source_module.clone());
                 append_surface_module(module, source_module);
+                append_surface_module(module_value_navigation_module, source_navigation_module);
             } else {
                 declarations
                     .handlers
@@ -519,44 +529,34 @@ fn append_parsed_surface_module(
 }
 
 fn module_value_navigation_module(
-    files: &[IndexedFile],
     module: &veln_ast::SurfaceModule,
 ) -> veln_ast::SurfaceModule {
-    let standard_sources = files
-        .iter()
-        .filter_map(|file| match &file.origin {
-            IndexedOrigin::Package {
-                identity,
-                standard_library: true,
-                ..
-            } => Some((
-                file.source.path().as_str(),
-                (identity.as_str(), file.module.as_str()),
-            )),
-            _ => None,
-        })
-        .collect::<HashMap<_, _>>();
     let mut navigation = module.clone();
-    for value in &mut navigation.module_values {
-        let Some((package, module)) = standard_sources.get(value.span.file.as_str()) else {
-            continue;
-        };
-        value.package_name = Some((*package).to_string());
-        value.module_name = Some(format!("std::{module}"));
-    }
     for use_decl in &mut navigation.uses {
-        if let Some((package, module)) = standard_sources.get(use_decl.span.file.as_str()) {
-            use_decl.importing_package = Some((*package).to_string());
-            use_decl.module_name = Some(format!("std::{module}"));
-            if use_decl.package.is_none() {
-                prefix_standard_module(&mut use_decl.name);
-            }
-        }
         if use_decl.package.as_deref() == Some("std") {
             prefix_standard_module(&mut use_decl.name);
         }
     }
     navigation
+}
+
+fn assign_standard_module_value_navigation_identity(
+    module: &mut veln_ast::SurfaceModule,
+    package: &str,
+    module_name: &str,
+) {
+    let standard_module = format!("std::{module_name}");
+    for value in &mut module.module_values {
+        value.package_name = Some(package.to_string());
+        value.module_name = Some(standard_module.clone());
+    }
+    for use_decl in &mut module.uses {
+        use_decl.importing_package = Some(package.to_string());
+        use_decl.module_name = Some(standard_module.clone());
+        if use_decl.package.is_none() {
+            prefix_standard_module(&mut use_decl.name);
+        }
+    }
 }
 
 fn prefix_standard_module(module: &mut String) {

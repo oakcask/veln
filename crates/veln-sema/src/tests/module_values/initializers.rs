@@ -409,3 +409,48 @@ fn contextual_empty_dictionaries_are_not_admitted_as_empty_records() {
         "{diagnostics:#?}"
     );
 }
+
+#[test]
+fn effect_operation_calls_are_not_admitted_as_module_value_initializers() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "type Snapshot\n",
+            "  At(value: Int)\n",
+            "end\n",
+            "let direct: Int = time::monotonic_ms()\n",
+            "let nested: Snapshot = At(time::monotonic_ms())\n",
+            "let unresolved: Int = missing()\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+
+    let diagnostics = analyze_surface_module(&module);
+    let unsupported = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.id == "value.module_initializer_unsupported")
+        .collect::<Vec<_>>();
+
+    let direct_call = &module.module_values[0].initializer;
+    let veln_ast::ExprKind::Call { args, .. } = &module.module_values[1].initializer.kind else {
+        panic!("expected nested constructor call");
+    };
+    let nested_call = args.first().expect("nested effect operation call");
+    assert_eq!(
+        unsupported
+            .iter()
+            .map(|diagnostic| diagnostic.span.as_ref())
+            .collect::<Vec<_>>(),
+        vec![Some(&direct_call.span), Some(&nested_call.span)],
+        "{diagnostics:#?}"
+    );
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.id == "name.unresolved"
+                && diagnostic.message == "unresolved call_target `missing`"
+        }),
+        "{diagnostics:#?}"
+    );
+}
