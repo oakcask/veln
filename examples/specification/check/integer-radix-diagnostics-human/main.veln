@@ -18,10 +18,6 @@ fn separator() -> Int
   0b1_0
 end
 
-fn prefixed_float() -> Int
-  0x1.0
-end
-
 fn out_of_range() -> Int
   0b1000000000000000000000000000000000000000000000000000000000000000
 end

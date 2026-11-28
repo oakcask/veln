@@ -1,0 +1,122 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "parse.float_literal"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.0.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 7
+
+[[json_assert]]
+path = "diagnostics.0.details.parser_context"
+equals = "float_literal"
+
+[[json_assert]]
+path = "diagnostics.0.details.unexpected.kind"
+equals = "float"
+
+[[json_assert]]
+path = "diagnostics.0.details.unexpected.text"
+equals = "1.2e-"
+
+[[json_assert]]
+path = "diagnostics.0.details.expected.0"
+equals = "decimal or hexadecimal Float literal"
+
+[[json_assert]]
+path = "diagnostics.0.details.recovery.strategy"
+equals = "none"
+
+[[json_assert]]
+path = "diagnostics.0.details.recovery.anchor"
+equals = null
+
+[[json_assert]]
+path = "diagnostics.0.details.recovery.dropped_token_count"
+equals = 0
+
+[[diagnostics]]
+id = "parse.float_literal"
+kind = "parse"
+message = "Float literal has invalid syntax"
+
+[diagnostics.span]
+file = "main.veln"
+line = 2
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "parse.float_literal"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 6
+
+[[json_assert]]
+path = "diagnostics.1.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.1.span.end.column"
+equals = 7
+
+[[json_assert]]
+path = "diagnostics.1.details.parser_context"
+equals = "float_literal"
+
+[[json_assert]]
+path = "diagnostics.1.details.unexpected.kind"
+equals = "float"
+
+[[json_assert]]
+path = "diagnostics.1.details.unexpected.text"
+equals = "0x1p+"
+
+[[json_assert]]
+path = "diagnostics.1.details.expected.0"
+equals = "decimal or hexadecimal Float literal"
+
+[[json_assert]]
+path = "diagnostics.1.details.recovery.strategy"
+equals = "none"
+
+[[json_assert]]
+path = "diagnostics.1.details.recovery.anchor"
+equals = null
+
+[[json_assert]]
+path = "diagnostics.1.details.recovery.dropped_token_count"
+equals = 0
+
+[[diagnostics]]
+id = "parse.float_literal"
+kind = "parse"
+message = "Float literal has invalid syntax"
+
+[diagnostics.span]
+file = "main.veln"
+line = 6

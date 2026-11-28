@@ -430,27 +430,50 @@ value. Leading zeroes, radix prefixes, and hexadecimal digit case are retained
 by formatting.
 
 Malformed prefixed candidates remain one token. Missing or invalid digits,
-uppercase prefixes, separators, prefixed float forms, and out-of-range values
-produce one `parse.integer_literal` diagnostic at the failed source fact. The
-same rule applies in expression, pattern, schema, formatter, and diagnostic
-contexts.
+uppercase prefixes, separators, and out-of-range values produce one focused
+literal diagnostic at the failed source fact. A binary candidate remains an
+integer candidate when it contains `p` or `P`: for example, `0b1p0` reports
+`parse.integer_literal` for the invalid `p` digit, while `0B1P0` reports the
+unsupported uppercase prefix. Hexadecimal candidates with a radix point or
+`p`/`P` marker are Float candidates instead. The same rule applies in
+expression, pattern, schema, formatter, and diagnostic contexts.
 
 ## Float Literals
 
-`Float` literals use decimal digits on both sides of one decimal point, such
-as `1.5` or `0.0`. The decimal value is rounded once to binary64 with
-round-to-nearest, ties-to-even. The same converted value is used in ordinary
-expressions, Float-literal patterns, and contract predicates. Formatting
-preserves the accepted dotted spelling. Decimal exponent notation,
-hexadecimal Float notation, leading-dot forms, and trailing-dot forms are not
-accepted.
+`Float` literals accept dotted decimal, decimal exponent, and hexadecimal
+binary-exponent spellings. A decimal spelling is digits on both sides of a
+point with an optional `e`/`E` exponent, or decimal digits followed by a
+required exponent. A hexadecimal spelling starts with lowercase `0x`, has at
+least one mixed-case hexadecimal significand digit on at least one side of an
+optional point, and has a required `p`/`P` exponent. An exponent has an
+optional sign and at least one decimal digit. Thus `1.5`, `1e3`, `1.25E-2`,
+`0x1.8p+1`, `0x.8P1`, and `0x1.p0` are Float literals, while plain `123` and
+`0x1e2` remain Int literals.
 
-Zero and finite subnormal results are valid. A nonzero decimal that would
-round to infinity or zero reports `parse.float_literal` at the complete
-literal span. A leading minus remains unary negation, so negating `0.0`
-produces negative zero. The checked
-command examples corroborate expression, pattern, contract, subnormal,
-signed-zero, overflow, and nonzero-to-zero underflow behavior.
+Decimal `e`/`E` exponents scale the exact significand by a power of ten.
+Hexadecimal `p`/`P` exponents scale the exact significand by a power of two.
+The exact written value is rounded once to binary64 with round-to-nearest,
+ties-to-even. The same converted value is used in ordinary expressions,
+Float-literal patterns, and contract predicates. Formatting preserves the
+accepted spelling and keeps a leading unary minus separate. A valid exponent
+ends after its exponent digits, so `1e2+3.0` and `0x1p2+3.0` are additions.
+Missing exponent digits, suffixes, separators, leading-dot decimal forms,
+trailing-dot decimal forms, a hexadecimal point without `p`/`P`, and uppercase
+`0X` remain unsupported. Each malformed exponent candidate remains one token
+and reports `parse.float_literal` at its complete span.
+
+`nan`, `inf`, and `infinity` are identifiers rather than Float tokens. They
+continue through ordinary name resolution unless a declaration gives them a
+meaning.
+
+Zero and finite subnormal results are valid, including zero with an exponent
+too large for a host integer. A nonzero source value that would round to
+infinity or zero reports `parse.float_literal` at the complete literal span. A
+leading minus remains unary negation, so negating any zero spelling produces
+negative zero. The checked command examples corroborate decimal and
+hexadecimal expressions, patterns, contracts, integer and addition boundaries,
+subnormal values, signed zero, malformed candidates, overflow, and
+nonzero-to-zero underflow.
 
 The lowered AST preserves both the source spelling and the conversion result
 for each Float expression or pattern. An accepted literal carries its binary64
@@ -745,6 +768,12 @@ IntLiteral    ::= DecimalLiteral | BinaryLiteral | HexadecimalLiteral
 DecimalLiteral ::= ASCII decimal digit+
 BinaryLiteral ::= "0b" ("0" | "1")+
 HexadecimalLiteral ::= "0x" ASCII hexadecimal digit+
+FloatLiteral  ::= DecimalFloatLiteral | HexadecimalFloatLiteral
+DecimalFloatLiteral ::= ASCII decimal digit+ ("." ASCII decimal digit+ DecimalExponent? | DecimalExponent)
+DecimalExponent ::= ("e" | "E") ("+" | "-")? ASCII decimal digit+
+HexadecimalFloatLiteral ::= "0x" HexadecimalSignificand BinaryExponent
+HexadecimalSignificand ::= ASCII hexadecimal digit+ ("." ASCII hexadecimal digit*)? | "." ASCII hexadecimal digit+
+BinaryExponent ::= ("p" | "P") ("+" | "-")? ASCII decimal digit+
 Item          ::= ModuleValueDecl | Function | TestDecl | EffectDecl | HandlerDecl | TypeDecl | SchemaDecl | PublicAlias
 ModuleValueDecl ::= "pub"? "let" ModuleBindingName ":" TypeText "=" Expr DeclarationEnd
 DeclarationEnd ::= NL | EOF

@@ -98,6 +98,24 @@ fn collector_classifies_complete_prefixed_integers_as_numbers() {
 }
 
 #[test]
+fn collector_classifies_exponent_float_literals_as_complete_numbers() {
+    let source = SourceFile::new(
+        "main.veln",
+        "fn values() -> Float\n  1.25e-2 + 0x1.8p+1\nend\n",
+    );
+
+    let tokens = collect_text(&source);
+
+    for literal in ["1.25e-2", "0x1.8p+1"] {
+        assert!(tokens.contains(&(
+            literal.to_string(),
+            SemanticTokenType::Number,
+            SemanticTokenModifiers::empty().bits(),
+        )));
+    }
+}
+
+#[test]
 fn collector_classifies_variadic_parameter_names_like_parameters() {
     let source = SourceFile::new(
         "main.veln",

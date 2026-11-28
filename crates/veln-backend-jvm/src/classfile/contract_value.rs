@@ -210,6 +210,14 @@ fn contract_operator_at(text: &[u8], index: usize, operator: &[u8]) -> bool {
     if !text[index..].starts_with(operator) {
         return false;
     }
+    if matches!(operator, b"+" | b"-")
+        && veln_literals::float_literal_exponent_sign_at(
+            std::str::from_utf8(text).expect("contract text is valid UTF-8"),
+            index,
+        )
+    {
+        return false;
+    }
     let previous = index
         .checked_sub(1)
         .and_then(|index| text.get(index))

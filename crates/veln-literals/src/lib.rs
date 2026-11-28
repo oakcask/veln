@@ -12,31 +12,22 @@ pub enum FloatLiteralError {
     Underflow,
 }
 
-/// Converts an unsigned dotted-decimal source literal to its binary64 value.
+/// Converts an unsigned decimal or hexadecimal source Float literal to binary64.
 ///
 /// Rust's decimal conversion performs one correctly rounded conversion to
 /// binary64. The source-shape check keeps this boundary narrower than a host
 /// floating-point parser, and the exact decimal digits distinguish a written
 /// zero from a nonzero value that rounded to zero.
 pub fn parse_float_literal(text: &str) -> Result<ParsedFloatLiteral, FloatLiteralError> {
-    let Some((whole, fraction)) = text.split_once('.') else {
-        return Err(FloatLiteralError::InvalidSyntax);
-    };
-    if whole.is_empty()
-        || fraction.is_empty()
-        || !whole.bytes().all(|byte| byte.is_ascii_digit())
-        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return Err(FloatLiteralError::InvalidSyntax);
+    if text.starts_with("0x") {
+        return parse_hex_float_literal(text);
     }
 
-    let source_is_zero = whole
-        .bytes()
-        .chain(fraction.bytes())
-        .all(|byte| byte == b'0');
-    let value = text
-        .parse::<f64>()
-        .map_err(|_| FloatLiteralError::InvalidSyntax)?;
+    let source_is_zero = decimal_float_is_zero(text)?;
+    if source_is_zero {
+        return Ok(ParsedFloatLiteral { value: 0.0 });
+    }
+    let value = text.parse::<f64>().map_err(|_| decimal_range_error(text))?;
     if value.is_infinite() {
         return Err(FloatLiteralError::Overflow);
     }
@@ -44,6 +35,251 @@ pub fn parse_float_literal(text: &str) -> Result<ParsedFloatLiteral, FloatLitera
         return Err(FloatLiteralError::Underflow);
     }
     Ok(ParsedFloatLiteral { value })
+}
+
+/// Returns whether `index` identifies the sign inside a valid Float exponent.
+///
+/// Contract consumers use this boundary when they scan source-shaped predicate
+/// text for binary `+` and `-` operators.
+pub fn float_literal_exponent_sign_at(text: &str, index: usize) -> bool {
+    let bytes = text.as_bytes();
+    if !matches!(bytes.get(index), Some(b'+' | b'-'))
+        || !matches!(
+            index.checked_sub(1).and_then(|offset| bytes.get(offset)),
+            Some(b'e' | b'E' | b'p' | b'P')
+        )
+    {
+        return false;
+    }
+
+    let mut start = index - 1;
+    while start > 0 && is_float_candidate_byte(bytes[start - 1]) {
+        start -= 1;
+    }
+    let mut end = index + 1;
+    while end < bytes.len() && is_float_candidate_byte(bytes[end]) {
+        end += 1;
+    }
+    parse_float_literal(&text[start..end]).is_ok()
+}
+
+fn is_float_candidate_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_')
+}
+
+fn decimal_float_is_zero(text: &str) -> Result<bool, FloatLiteralError> {
+    let bytes = text.as_bytes();
+    let mut cursor = consume_ascii_digits(bytes, 0);
+    if cursor == 0 {
+        return Err(FloatLiteralError::InvalidSyntax);
+    }
+    let mut has_point = false;
+    let mut significand_end = cursor;
+    if bytes.get(cursor) == Some(&b'.') {
+        has_point = true;
+        cursor += 1;
+        let fraction_start = cursor;
+        cursor = consume_ascii_digits(bytes, cursor);
+        if cursor == fraction_start {
+            return Err(FloatLiteralError::InvalidSyntax);
+        }
+        significand_end = cursor;
+    }
+    if matches!(bytes.get(cursor), Some(b'e' | b'E')) {
+        cursor += 1;
+        if matches!(bytes.get(cursor), Some(b'+' | b'-')) {
+            cursor += 1;
+        }
+        let exponent_start = cursor;
+        cursor = consume_ascii_digits(bytes, cursor);
+        if cursor == exponent_start {
+            return Err(FloatLiteralError::InvalidSyntax);
+        }
+    } else if !has_point {
+        return Err(FloatLiteralError::InvalidSyntax);
+    }
+    if cursor != bytes.len() {
+        return Err(FloatLiteralError::InvalidSyntax);
+    }
+    Ok(bytes[..significand_end]
+        .iter()
+        .filter(|byte| **byte != b'.')
+        .all(|byte| *byte == b'0'))
+}
+
+fn decimal_range_error(text: &str) -> FloatLiteralError {
+    match text
+        .bytes()
+        .position(|byte| matches!(byte, b'e' | b'E'))
+        .and_then(|index| text.as_bytes().get(index + 1))
+    {
+        Some(b'-') => FloatLiteralError::Underflow,
+        _ => FloatLiteralError::Overflow,
+    }
+}
+
+fn parse_hex_float_literal(text: &str) -> Result<ParsedFloatLiteral, FloatLiteralError> {
+    let bytes = text.as_bytes();
+    let mut cursor = 2;
+    let whole_start = cursor;
+    cursor = consume_hex_digits(bytes, cursor);
+    let whole_end = cursor;
+    let mut fraction_start = cursor;
+    let mut fraction_end = cursor;
+    if bytes.get(cursor) == Some(&b'.') {
+        cursor += 1;
+        fraction_start = cursor;
+        cursor = consume_hex_digits(bytes, cursor);
+        fraction_end = cursor;
+    }
+    if whole_end == whole_start && fraction_end == fraction_start {
+        return Err(FloatLiteralError::InvalidSyntax);
+    }
+    if !matches!(bytes.get(cursor), Some(b'p' | b'P')) {
+        return Err(FloatLiteralError::InvalidSyntax);
+    }
+    cursor += 1;
+    let exponent_start = cursor;
+    if matches!(bytes.get(cursor), Some(b'+' | b'-')) {
+        cursor += 1;
+    }
+    let exponent_digits = cursor;
+    cursor = consume_ascii_digits(bytes, cursor);
+    if cursor == exponent_digits || cursor != bytes.len() {
+        return Err(FloatLiteralError::InvalidSyntax);
+    }
+
+    let nibbles = bytes[whole_start..whole_end]
+        .iter()
+        .chain(&bytes[fraction_start..fraction_end])
+        .map(|byte| hex_value(*byte).expect("validated hexadecimal digit"))
+        .skip_while(|nibble| *nibble == 0)
+        .collect::<Vec<_>>();
+    if nibbles.is_empty() {
+        return Ok(ParsedFloatLiteral { value: 0.0 });
+    }
+
+    let fraction_digits = fraction_end.saturating_sub(fraction_start);
+    let written_exponent = parse_clamped_exponent(&text[exponent_start..]);
+    let binary_exponent = written_exponent.saturating_sub(
+        i128::try_from(fraction_digits)
+            .unwrap_or(i128::MAX)
+            .saturating_mul(4),
+    );
+    let leading_bits = i128::from(u8::BITS - nibbles[0].leading_zeros());
+    let bit_length = leading_bits.saturating_add(
+        i128::try_from(nibbles.len() - 1)
+            .unwrap_or(i128::MAX)
+            .saturating_mul(4),
+    );
+    let mut top_exponent = bit_length.saturating_sub(1).saturating_add(binary_exponent);
+
+    let bits = if top_exponent >= -1022 {
+        if top_exponent > 1023 {
+            return Err(FloatLiteralError::Overflow);
+        }
+        let shift = bit_length.saturating_sub(53);
+        let mut significand = round_hex_integer(&nibbles, bit_length, shift);
+        if significand == (1_u64 << 53) {
+            significand >>= 1;
+            top_exponent += 1;
+            if top_exponent > 1023 {
+                return Err(FloatLiteralError::Overflow);
+            }
+        }
+        (((top_exponent + 1023) as u64) << 52) | (significand - (1_u64 << 52))
+    } else {
+        let shift = binary_exponent.saturating_add(1074).saturating_neg();
+        let significand = round_hex_integer(&nibbles, bit_length, shift);
+        if significand == 0 {
+            return Err(FloatLiteralError::Underflow);
+        }
+        significand
+    };
+    Ok(ParsedFloatLiteral {
+        value: f64::from_bits(bits),
+    })
+}
+
+fn consume_ascii_digits(bytes: &[u8], mut cursor: usize) -> usize {
+    while bytes.get(cursor).is_some_and(u8::is_ascii_digit) {
+        cursor += 1;
+    }
+    cursor
+}
+
+fn consume_hex_digits(bytes: &[u8], mut cursor: usize) -> usize {
+    while bytes.get(cursor).copied().and_then(hex_value).is_some() {
+        cursor += 1;
+    }
+    cursor
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn parse_clamped_exponent(text: &str) -> i128 {
+    let (negative, digits) = match text.as_bytes().first() {
+        Some(b'+') => (false, &text[1..]),
+        Some(b'-') => (true, &text[1..]),
+        _ => (false, text),
+    };
+    let magnitude = digits.bytes().fold(0_i128, |value, digit| {
+        value
+            .saturating_mul(10)
+            .saturating_add(i128::from(digit - b'0'))
+    });
+    if negative {
+        magnitude.saturating_neg()
+    } else {
+        magnitude
+    }
+}
+
+fn round_hex_integer(nibbles: &[u8], bit_length: i128, shift: i128) -> u64 {
+    if shift <= 0 {
+        let value = nibbles
+            .iter()
+            .fold(0_u64, |value, nibble| (value << 4) | u64::from(*nibble));
+        return value << u32::try_from(shift.saturating_neg()).unwrap_or(u32::MAX);
+    }
+    if shift > bit_length {
+        return 0;
+    }
+
+    let kept_bits = bit_length.saturating_sub(shift).max(0);
+    let mut kept = 0_u64;
+    let mut significant_index = 0_i128;
+    let mut guard = false;
+    let mut sticky = false;
+    let first_significant_bits = u8::BITS - nibbles[0].leading_zeros();
+    for (nibble_index, nibble) in nibbles.iter().enumerate() {
+        for bit_index in (0..4).rev() {
+            if nibble_index == 0 && bit_index >= first_significant_bits {
+                continue;
+            }
+            let set = (*nibble & (1 << bit_index)) != 0;
+            if significant_index < kept_bits {
+                kept = (kept << 1) | u64::from(set);
+            } else if significant_index == kept_bits {
+                guard = set;
+            } else {
+                sticky |= set;
+            }
+            significant_index += 1;
+        }
+    }
+    if guard && (sticky || kept & 1 == 1) {
+        kept + 1
+    } else {
+        kept
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,8 +394,8 @@ pub fn parse_integer_literal(text: &str) -> Result<ParsedIntegerLiteral, Integer
 #[cfg(test)]
 mod tests {
     use super::{
-        FloatLiteralError, IntegerLiteralError, IntegerRadix, parse_float_literal,
-        parse_integer_literal,
+        FloatLiteralError, IntegerLiteralError, IntegerRadix, float_literal_exponent_sign_at,
+        parse_float_literal, parse_integer_literal,
     };
 
     fn decimal_fraction(zeros: usize, digits: &str) -> String {
@@ -252,11 +488,89 @@ mod tests {
             parse_float_literal(&overflow),
             Err(FloatLiteralError::Overflow)
         );
-        for text in ["1", "1.", ".5", "1e2", "-0.0", "NaN", "inf"] {
+        for text in ["1", "1.", ".5", "1e", "-0.0", "NaN", "inf"] {
             assert_eq!(
                 parse_float_literal(text),
                 Err(FloatLiteralError::InvalidSyntax)
             );
+        }
+    }
+
+    #[test]
+    fn parses_decimal_exponents_and_preserves_zero_with_enormous_exponents() {
+        let cases = [
+            ("1e3", 1000.0_f64.to_bits()),
+            ("1E+3", 1000.0_f64.to_bits()),
+            ("1.25e2", 125.0_f64.to_bits()),
+            ("9007199254740993e0", 0x4340_0000_0000_0000),
+            ("5e-324", 1),
+            ("0e9999999999999999999999999", 0),
+            ("0.0e-9999999999999999999999999", 0),
+        ];
+        for (text, expected_bits) in cases {
+            assert_eq!(
+                parse_float_literal(text).unwrap().value.to_bits(),
+                expected_bits,
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse_float_literal("1e309"),
+            Err(FloatLiteralError::Overflow)
+        );
+        assert_eq!(
+            parse_float_literal("1e-400"),
+            Err(FloatLiteralError::Underflow)
+        );
+    }
+
+    #[test]
+    fn parses_hexadecimal_exponents_with_binary64_rounding() {
+        let cases = [
+            ("0x1.8p+1", 3.0_f64.to_bits()),
+            ("0x.8P1", 1.0_f64.to_bits()),
+            ("0x1.p0", 1.0_f64.to_bits()),
+            ("0x1p-1074", 1),
+            ("0x1p-1022", 0x0010_0000_0000_0000),
+            ("0x1p-52", 0x3cb0_0000_0000_0000),
+            ("0x1.fffffffffffffp1023", 0x7fef_ffff_ffff_ffff),
+            ("0x1.00000000000008p0", 0x3ff0_0000_0000_0000),
+            ("0x1.00000000000018p0", 0x3ff0_0000_0000_0002),
+            ("0x1.8p-1075", 1),
+            ("0x0p0", 0),
+        ];
+        for (text, expected_bits) in cases {
+            assert_eq!(
+                parse_float_literal(text).unwrap().value.to_bits(),
+                expected_bits,
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse_float_literal("0x1p1024"),
+            Err(FloatLiteralError::Overflow)
+        );
+        assert_eq!(
+            parse_float_literal("0x1p-1075"),
+            Err(FloatLiteralError::Underflow)
+        );
+        assert_eq!(
+            parse_float_literal("0x3p-9999999999999999999999999"),
+            Err(FloatLiteralError::Underflow)
+        );
+    }
+
+    #[test]
+    fn identifies_exponent_signs_without_hiding_binary_operators() {
+        for (text, index) in [
+            ("value + 1e-3", 10),
+            ("value + 0x1p+2", 12),
+            ("-1.25E+4", 6),
+        ] {
+            assert!(float_literal_exponent_sign_at(text, index), "{text}");
+        }
+        for (text, index) in [("value + 1", 6), ("cap+1", 3), ("1e+ + 2", 2)] {
+            assert!(!float_literal_exponent_sign_at(text, index), "{text}");
         }
     }
 

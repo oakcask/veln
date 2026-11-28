@@ -436,10 +436,11 @@ fn server_publishes_parse_diagnostics_for_open_document() {
 
 #[test]
 fn server_projects_float_range_diagnostics_over_the_complete_literal() {
-    let overflow = format!("1{}.0", "0".repeat(309));
-    let underflow = format!("0.{}2", "0".repeat(323));
+    let overflow = "1e309";
+    let underflow = "0x1p-1075";
+    let malformed = "1.2e-";
     let text = format!(
-        "fn overflow() -> Float\n  {overflow}\nend\n\nfn underflow() -> Float\n  {underflow}\nend\n"
+        "fn overflow() -> Float\n  {overflow}\nend\n\nfn underflow() -> Float\n  {underflow}\nend\n\nfn malformed() -> Float\n  {malformed}\nend\n"
     );
     let mut server = Server::default();
     let did_open = format!(
@@ -474,6 +475,17 @@ fn server_projects_float_range_diagnostics_over_the_complete_literal() {
         published.contains(
             "nonzero Float literal is too small to round to a nonzero Float value"
         ),
+        "{published}"
+    );
+    assert!(
+        published.contains(&format!(
+            r#""range":{{"start":{{"line":9,"character":2}},"end":{{"line":9,"character":{}}}}}"#,
+            malformed.len() + 2
+        )),
+        "{published}"
+    );
+    assert!(
+        published.contains("Float literal has invalid syntax"),
         "{published}"
     );
 

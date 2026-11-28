@@ -1,0 +1,16 @@
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = [
+  "main.veln:2:2: error[parse.float_literal]: Float literal is too large to round to a finite Float value",
+  "main.veln:6:2: error[parse.float_literal]: nonzero Float literal is too small to round to a nonzero Float value",
+  "main.veln:10:2: error[parse.float_literal]: Float literal is too large to round to a finite Float value",
+  "main.veln:14:2: error[parse.float_literal]: nonzero Float literal is too small to round to a nonzero Float value",
+  "main.veln:18:2: error[parse.float_literal]: Float literal has invalid syntax",
+  "main.veln:22:2: error[parse.float_literal]: Float literal has invalid syntax",
+]
+
+[stderr]
+format = "empty"

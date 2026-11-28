@@ -877,7 +877,7 @@
       ]
     },
     {
-      "source": "let fn_value = 42.member + 0b00101 + 0xCafe + 42.5",
+      "source": "let fn_value = 42.member + 0b00101 + 0xCafe + 42.5 + 1.25e-2 + 0x1.8p+1 + 0x.8P1 + 0x1.p0 + 0x1p2.part",
       "tokens": [
         {
           "end": 3,
@@ -938,6 +938,186 @@
           "end": 50,
           "kind": "number",
           "start": 46
+        },
+        {
+          "end": 52,
+          "kind": "operator",
+          "start": 51
+        },
+        {
+          "end": 60,
+          "kind": "number",
+          "start": 53
+        },
+        {
+          "end": 62,
+          "kind": "operator",
+          "start": 61
+        },
+        {
+          "end": 71,
+          "kind": "number",
+          "start": 63
+        },
+        {
+          "end": 73,
+          "kind": "operator",
+          "start": 72
+        },
+        {
+          "end": 80,
+          "kind": "number",
+          "start": 74
+        },
+        {
+          "end": 82,
+          "kind": "operator",
+          "start": 81
+        },
+        {
+          "end": 89,
+          "kind": "number",
+          "start": 83
+        },
+        {
+          "end": 91,
+          "kind": "operator",
+          "start": 90
+        },
+        {
+          "end": 97,
+          "kind": "number",
+          "start": 92
+        },
+        {
+          "end": 98,
+          "kind": "operator",
+          "start": 97
+        },
+        {
+          "end": 102,
+          "kind": "identifier",
+          "start": 98
+        }
+      ]
+    },
+    {
+      "source": "let malformed_numbers = 1e+ + 1.e3 + 1_e+2 + .5 + 0x1p+ + 0x1.2 + 0X1p0 + 0x1_p+0 + 0x1.2..part",
+      "tokens": [
+        {
+          "end": 3,
+          "kind": "keyword",
+          "start": 0
+        },
+        {
+          "end": 21,
+          "kind": "identifier",
+          "start": 4
+        },
+        {
+          "end": 23,
+          "kind": "operator",
+          "start": 22
+        },
+        {
+          "end": 27,
+          "kind": "number",
+          "start": 24
+        },
+        {
+          "end": 29,
+          "kind": "operator",
+          "start": 28
+        },
+        {
+          "end": 34,
+          "kind": "number",
+          "start": 30
+        },
+        {
+          "end": 36,
+          "kind": "operator",
+          "start": 35
+        },
+        {
+          "end": 42,
+          "kind": "number",
+          "start": 37
+        },
+        {
+          "end": 44,
+          "kind": "operator",
+          "start": 43
+        },
+        {
+          "end": 47,
+          "kind": "number",
+          "start": 45
+        },
+        {
+          "end": 49,
+          "kind": "operator",
+          "start": 48
+        },
+        {
+          "end": 55,
+          "kind": "number",
+          "start": 50
+        },
+        {
+          "end": 57,
+          "kind": "operator",
+          "start": 56
+        },
+        {
+          "end": 63,
+          "kind": "number",
+          "start": 58
+        },
+        {
+          "end": 65,
+          "kind": "operator",
+          "start": 64
+        },
+        {
+          "end": 71,
+          "kind": "number",
+          "start": 66
+        },
+        {
+          "end": 73,
+          "kind": "operator",
+          "start": 72
+        },
+        {
+          "end": 81,
+          "kind": "number",
+          "start": 74
+        },
+        {
+          "end": 83,
+          "kind": "operator",
+          "start": 82
+        },
+        {
+          "end": 89,
+          "kind": "number",
+          "start": 84
+        },
+        {
+          "end": 90,
+          "kind": "operator",
+          "start": 89
+        },
+        {
+          "end": 91,
+          "kind": "operator",
+          "start": 90
+        },
+        {
+          "end": 95,
+          "kind": "identifier",
+          "start": 91
         }
       ]
     },

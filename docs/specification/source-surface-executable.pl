@@ -117,6 +117,12 @@ grammar_line(47, "IntLiteral    ::= DecimalLiteral | BinaryLiteral | Hexadecimal
 grammar_line(47, "DecimalLiteral ::= ASCII decimal digit+").
 grammar_line(47, "BinaryLiteral ::= \"0b\" (\"0\" | \"1\")+").
 grammar_line(47, "HexadecimalLiteral ::= \"0x\" ASCII hexadecimal digit+").
+grammar_line(48, "FloatLiteral  ::= DecimalFloatLiteral | HexadecimalFloatLiteral").
+grammar_line(48, "DecimalFloatLiteral ::= ASCII decimal digit+ (\".\" ASCII decimal digit+ DecimalExponent? | DecimalExponent)").
+grammar_line(48, "DecimalExponent ::= (\"e\" | \"E\") (\"+\" | \"-\")? ASCII decimal digit+").
+grammar_line(48, "HexadecimalFloatLiteral ::= \"0x\" HexadecimalSignificand BinaryExponent").
+grammar_line(48, "HexadecimalSignificand ::= ASCII hexadecimal digit+ (\".\" ASCII hexadecimal digit*)? | \".\" ASCII hexadecimal digit+").
+grammar_line(48, "BinaryExponent ::= (\"p\" | \"P\") (\"+\" | \"-\")? ASCII decimal digit+").
 grammar_line(50, "Item          ::= ModuleValueDecl | Function | TestDecl | EffectDecl | HandlerDecl | TypeDecl | SchemaDecl | PublicAlias").
 grammar_line(55, "ModuleValueDecl ::= \"pub\"? \"let\" ModuleBindingName \":\" TypeText \"=\" Expr DeclarationEnd").
 grammar_line(55, "DeclarationEnd ::= NL | EOF").
@@ -330,19 +336,55 @@ number_token(t(int, Text)) -->
     binary_digit(First),
     binary_digits(Rest),
     { string_chars(Text, ['0', 'b', First | Rest]) }.
+number_token(t(float, Text)) -->
+    ['0', 'x'],
+    hexadecimal_significand(Significand),
+    hexadecimal_exponent(Exponent),
+    {
+        append([['0', 'x'], Significand, Exponent], Chars),
+        string_chars(Text, Chars)
+    }.
+number_token(t(invalid, Text)) -->
+    ['0', 'x'],
+    hexadecimal_digit(First),
+    hexadecimal_digits(Rest),
+    ['.'],
+    ident_continue(Suffix),
+    {
+        append([['0', 'x', First | Rest], ['.'], Suffix], Chars),
+        string_chars(Text, Chars)
+    }.
 number_token(t(int, Text)) -->
     ['0', 'x'],
     hexadecimal_digit(First),
     hexadecimal_digits(Rest),
     { string_chars(Text, ['0', 'x', First | Rest]) }.
+number_token(t(invalid, Text)) -->
+    digit(First),
+    digits(Rest),
+    ['.'],
+    decimal_exponent_candidate(Exponent),
+    {
+        append([[First | Rest], ['.'], Exponent], Chars),
+        string_chars(Text, Chars)
+    }.
 number_token(t(float, Text)) -->
     digit(First),
     digits(Rest),
     ['.'],
     digit(FloatFirst),
     digits(FloatRest),
+    decimal_exponent(Exponent),
     {
-        append([[First | Rest], ['.'], [FloatFirst | FloatRest]], Chars),
+        append([[First | Rest], ['.'], [FloatFirst | FloatRest], Exponent], Chars),
+        string_chars(Text, Chars)
+    }.
+number_token(t(float, Text)) -->
+    digit(First),
+    digits(Rest),
+    decimal_exponent_required(Exponent),
+    {
+        append([[First | Rest], Exponent], Chars),
         string_chars(Text, Chars)
     }.
 number_token(t(int, Text)) -->
@@ -353,6 +395,48 @@ number_token(t(int, Text)) -->
 digit(Char) --> [Char], { char_type(Char, digit) }.
 digits([Char | Rest]) --> digit(Char), !, digits(Rest).
 digits([]) --> [].
+
+decimal_exponent(Exponent) --> decimal_exponent_required(Exponent), !.
+decimal_exponent([]) --> [].
+
+decimal_exponent_required([Marker | Rest]) -->
+    [Marker],
+    { memberchk(Marker, ['e', 'E']) },
+    exponent_sign(Sign),
+    digit(First),
+    digits(Digits),
+    { append(Sign, [First | Digits], Rest) }.
+
+decimal_exponent_candidate([Marker | Rest]) -->
+    [Marker],
+    { memberchk(Marker, ['e', 'E']) },
+    exponent_sign(Sign),
+    ident_continue(Suffix),
+    { append(Sign, Suffix, Rest) }.
+
+hexadecimal_significand(Chars) -->
+    hexadecimal_digit(First),
+    hexadecimal_digits(Rest),
+    hexadecimal_fraction(Fraction),
+    { append([First | Rest], Fraction, Chars) }.
+hexadecimal_significand(['.', First | Rest]) -->
+    ['.'],
+    hexadecimal_digit(First),
+    hexadecimal_digits(Rest).
+
+hexadecimal_fraction(['.' | Digits]) --> ['.'], hexadecimal_digits(Digits), !.
+hexadecimal_fraction([]) --> [].
+
+hexadecimal_exponent([Marker | Rest]) -->
+    [Marker],
+    { memberchk(Marker, ['p', 'P']) },
+    exponent_sign(Sign),
+    digit(First),
+    digits(Digits),
+    { append(Sign, [First | Digits], Rest) }.
+
+exponent_sign([Sign]) --> [Sign], { memberchk(Sign, ['+', '-']) }, !.
+exponent_sign([]) --> [].
 
 binary_digit(Char) --> [Char], { memberchk(Char, ['0', '1']) }.
 binary_digits([Char | Rest]) --> binary_digit(Char), !, binary_digits(Rest).

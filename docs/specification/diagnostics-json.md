@@ -393,27 +393,37 @@ case covers the resulting diagnostic order and primary spans.
 
 Malformed integer literals use `parse.integer_literal` with the complete
 numeric candidate, parser context, accepted form, and non-cascading recovery;
-related notes may identify the accepted digit set or prefix. Invalid literal
-shift counts use `type.invalid_shift_count` with `operator`, `actual_count`,
-`minimum_count`, and `maximum_count`. In ordinary expressions, contracts, and
-hole predicates, the span is the count expression. In a schema field `where`
-predicate or schema-level `validate` predicate, the span is the containing
-predicate clause.
+related notes may identify the accepted digit set or prefix. A `0b` or `0B`
+candidate containing `p` or `P` remains a malformed integer candidate rather
+than becoming a Float candidate. A lowercase-prefix candidate reports the
+invalid binary digit, while an uppercase-prefix candidate reports the
+unsupported prefix. Invalid literal shift counts use
+`type.invalid_shift_count` with `operator`, `actual_count`, `minimum_count`, and
+`maximum_count`. In ordinary expressions, contracts, and hole predicates, the
+span is the count expression. In a schema field `where` predicate or
+schema-level `validate` predicate, the span is the containing predicate clause.
 
-A dotted-decimal Float literal whose nonzero value rounds to infinity or zero
-reports `parse.float_literal` at the complete literal span. The message
+A malformed decimal- or hexadecimal-exponent Float candidate reports
+`parse.float_literal` at the complete candidate span with `Float literal has
+invalid syntax`. An accepted Float spelling whose nonzero value rounds to
+infinity or zero uses the same diagnostic id and complete span. Its message
 distinguishes a value that is too large for a finite `Float` from a value that
 is too small for a nonzero `Float`. Details use `float_literal` as the parser
-context, retain the complete Float token as `unexpected`, and name the required
-outcome in `expected`: overflow uses `["finite Float value"]`, and nonzero
-underflow uses `["nonzero Float value"]`. Recovery uses `none`, drops no
-tokens, and supplies no repair candidate. The checked
+context and retain the complete Float token as `unexpected`. Invalid syntax
+expects a decimal or hexadecimal Float literal. Overflow expects a finite
+Float value, and nonzero underflow expects a nonzero Float value. Recovery uses
+`none`, drops no tokens, and supplies no repair candidate. The checked
 [`float literal range errors`](../../examples/specification/check/float-literal-range-errors/)
 case fixes the human messages.
 The checked
+[`Float exponent literal errors`](../../examples/specification/check/float-exponent-literal-errors/)
+case covers decimal and hexadecimal malformed, overflow, and underflow forms.
+The checked
+[`Float exponent literal error JSON`](../../examples/specification/check/float-exponent-literal-errors-json/)
+case fixes the invalid-syntax details for both exponent grammars.
+The checked
 [`Float literal range error JSON`](../../examples/specification/check/float-literal-range-errors-json/)
-case fixes the diagnostic id, complete spans, unexpected-token kind, expected
-values, and recovery fields.
+case fixes the overflow and underflow details.
 
 A remainder divisor written as an integer zero literal reports one
 `type.remainder_by_zero` diagnostic with kind `type`, message

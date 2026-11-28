@@ -1,0 +1,7 @@
+fn malformed_decimal() -> Float
+	1.2e-
+end
+
+fn malformed_hexadecimal() -> Float
+	0x1p+
+end

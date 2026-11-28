@@ -2453,10 +2453,11 @@ ordinary assignment, return, record, vec, and call argument checking still
 require `Float` where `Float` is declared.
 
 Float arithmetic and comparison operators lower as calls to compiler-known
-prelude functions. A dotted-decimal Float literal is rounded once to binary64
-before typed execution. Literal spelling does not change its type, and a
-Float-literal pattern compares the rounded value with the existing Float
-matching semantics. `Float` values follow the backend floating-point value
+prelude functions. Every accepted dotted-decimal, decimal-exponent, or
+hexadecimal-exponent Float literal is rounded once to binary64 before typed
+execution. Every exponent form has type `Float`. Literal spelling does not
+change its type, and a Float-literal pattern compares the rounded value with
+the existing Float matching semantics. `Float` values follow the backend floating-point value
 space, including infinities and NaN values, although source literals admit
 only finite results. Arithmetic may still produce non-finite values. Unary
 negation flips the sign of zero, so `-0.0` produces negative zero.

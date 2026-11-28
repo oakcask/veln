@@ -32,7 +32,10 @@ const rules = {
     patterns: [{ name: "constant.character.escape.veln", match: `${escape(metadata.stringEscape)}.` }],
   }],
   numbers: [
-    { name: "constant.numeric.float.veln", match: "\\b[0-9]+\\.[0-9]+\\b" },
+    {
+      name: "constant.numeric.float.veln",
+      match: "(?:\\.[0-9]+|(?<![A-Za-z0-9_])(?:0x(?:[0-9A-Fa-f]+(?:\\.[0-9A-Fa-f]*)?|\\.[0-9A-Fa-f]+)[pP][+-]?[0-9]+|0[xX](?:[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]*)?|\\.[A-Za-z0-9_]+)[pP][+-]?[A-Za-z0-9_]*|0[xX][A-Za-z0-9_]*\\.[A-Za-z0-9_]*|(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)[0-9_]*[eE][+-]?[A-Za-z0-9_]*|[0-9]+\\.[0-9]+)(?![A-Za-z0-9_]))",
+    },
     { name: "constant.numeric.integer.veln", match: "\\b(?:0b[01]+|0x[0-9A-Fa-f]+|[0-9]+)\\b" },
   ],
   holes: [{ name: "variable.other.hole.veln", match: "\\b_[A-Za-z0-9_]*\\b" }],

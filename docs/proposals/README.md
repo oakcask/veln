@@ -55,11 +55,6 @@ also states it.
   module values for `Int` bounds and `Float` limits and special values through
   the specified narrow scalar-data boundary; construction, forwarding, API,
   and discovery checks are completion requirements.
-- [Floating-point Exponent Literals](floating-point-literals.md): implement
-  decimal and hexadecimal exponent notation with the specified token,
-  conversion-extension, and tooling rules on the implemented shared
-  dotted-decimal conversion boundary. Independent of numeric constants API
-  delivery.
 - [Filesystem And Shared Byte IO](filesystem-io.md): implement the remaining
   production filesystem, shared IO, and adapter rollout under the fixed
   capability, outcome, and ownership contract. Complete and reuse F4–F5
