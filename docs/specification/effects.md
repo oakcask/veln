@@ -236,6 +236,24 @@ propagating an ordinary `Err` result, the cleanup failure interrupts that result
 propagation; enclosing cleanup registrations and handler frames still unwind.
 Cleanup failure precedence and task-cancellation behavior are specified by
 [execution.md](execution.md#runtime-readiness-and-host-boundaries).
+When a child task is created inside an ordered handler list, it inherits every
+active frame in the same outermost-first order. Operations for distinct nominal
+effects can reach both an inherited outer frame and an inherited inner frame;
+when frames handle the same effect, the inherited innermost frame remains the
+dispatch target. A handler installed only by the child shadows matching
+inherited frames until cancellation unwinds the child scope. Cleanup
+registered inside the child-local handled body observes that local frame.
+After the local frame is restored, cleanup registered outside it can still
+reach both distinct inherited frames and observes the inherited innermost
+frame for the repeated effect. The parent retains its own active frame, and
+leaving the parent list restores the handler that surrounded the list. The
+checked
+[`multiple-handler-child-cancellation-restoration`](../../examples/specification/test/multiple-handler-child-cancellation-restoration/)
+case compares these observations with nested single-handler expressions. The
+JVM effect-injection checks also expose the child's shadowed repeated-effect
+frame after withdrawing only the child's inherited innermost frame. The child
+then dispatches to the inherited outer frame while the parent continues to
+dispatch to its innermost frame.
 
 Effects in a `begin` body and in every deferred block contribute to the
 enclosing function, test, or handler operation clause. A cleanup-region
