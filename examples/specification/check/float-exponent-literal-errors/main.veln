@@ -1,0 +1,23 @@
+fn decimal_overflow() -> Float
+	1e309
+end
+
+fn decimal_underflow() -> Float
+	1e-400
+end
+
+fn hexadecimal_overflow() -> Float
+	0x1p1024
+end
+
+fn hexadecimal_underflow() -> Float
+	0x1p-1075
+end
+
+fn malformed_decimal() -> Float
+	1.2e-
+end
+
+fn malformed_hexadecimal() -> Float
+	0x1p+
+end

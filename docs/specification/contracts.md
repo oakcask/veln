@@ -52,8 +52,9 @@ string literal is literal data and is never resolved as a name. Parentheses
 and commas inside a string literal do not close a grouped predicate or split a
 call's argument list.
 
-An accepted dotted-decimal Float literal contributes its once-rounded binary64
-value to contract classification and runtime emission. A clause is classified
+An accepted dotted-decimal, decimal-exponent, or hexadecimal-exponent Float
+literal contributes its once-rounded binary64 value to contract classification
+and runtime emission. A clause is classified
 from the operations and values in that clause; a `Float` parameter or result
 type does not make an unrelated clause runtime-required. Direct comparisons
 between Float literals use their admitted binary64 values and the same scalar

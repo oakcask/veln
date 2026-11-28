@@ -333,13 +333,7 @@ pub(super) fn is_numeric_type(ty: &Type) -> bool {
 }
 
 pub(super) fn is_float_literal(text: &str) -> bool {
-    let Some((left, right)) = text.split_once('.') else {
-        return false;
-    };
-    !left.is_empty()
-        && !right.is_empty()
-        && left.chars().all(|ch| ch.is_ascii_digit())
-        && right.chars().all(|ch| ch.is_ascii_digit())
+    veln_literals::parse_float_literal(text).is_ok()
 }
 
 pub(super) fn split_top_level_operator<'a>(

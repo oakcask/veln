@@ -24,6 +24,9 @@ pub fn lex(source: &SourceFile) -> Lexed {
                 tokens.push(read_ident_or_keyword(text, start, ch, &mut chars))
             }
             '_' => tokens.push(read_underscore_or_ident(text, start, &mut chars)),
+            '.' if chars.peek().is_some_and(|(_, next)| next.is_ascii_digit()) => {
+                tokens.push(read_leading_dot_float_candidate(text, start, &mut chars))
+            }
             _ => tokens.push(read_symbol_token(start, ch, &mut chars)),
         }
     }
@@ -93,24 +96,55 @@ fn read_number(text: &str, start: usize, first: char, chars: &mut CharIter<'_>) 
             .peek()
             .is_some_and(|(_, next)| matches!(*next, 'b' | 'B' | 'x' | 'X'))
     {
-        return read_prefixed_integer_candidate(text, start, first, chars);
+        return read_prefixed_number_candidate(text, start, first, chars);
     }
 
     read_decimal_number(text, start, first, chars)
 }
 
-fn read_prefixed_integer_candidate(
+fn read_prefixed_number_candidate(
     text: &str,
     start: usize,
     first: char,
     chars: &mut CharIter<'_>,
 ) -> Token {
     let mut end = start + first.len_utf8();
+    let prefix = chars.peek().map(|(_, next)| *next);
     consume_next(chars, &mut end);
-    consume_while(chars, &mut end, |next| {
-        next.is_ascii_alphanumeric() || next == '_'
-    });
-    consume_fraction(chars, &mut end);
+    if prefix == Some('x') {
+        consume_while(chars, &mut end, |next| next.is_ascii_hexdigit());
+        let has_point = consume_hex_point(chars, &mut end);
+        let has_exponent = consume_exponent(chars, &mut end, 'p', 'P');
+        if has_point || has_exponent {
+            consume_while(chars, &mut end, |next| {
+                next.is_ascii_alphanumeric() || next == '_'
+            });
+            return token(TokenKind::Float, &text[start..end], start, end);
+        }
+        if chars.peek().is_some_and(|(_, next)| *next == '_') {
+            consume_while(chars, &mut end, |next| {
+                next.is_ascii_alphanumeric() || next == '_'
+            });
+            let candidate = &text[start..end];
+            let kind = if candidate[2..]
+                .bytes()
+                .any(|byte| matches!(byte, b'p' | b'P'))
+            {
+                TokenKind::Float
+            } else {
+                TokenKind::MalformedInt
+            };
+            return token(kind, candidate, start, end);
+        }
+        consume_while(chars, &mut end, |next| {
+            next.is_ascii_alphanumeric() || next == '_'
+        });
+    } else {
+        consume_while(chars, &mut end, |next| {
+            next.is_ascii_alphanumeric() || next == '_'
+        });
+        consume_fraction(chars, &mut end);
+    }
 
     let candidate = &text[start..end];
     let kind = match parse_integer_literal(candidate) {
@@ -123,12 +157,88 @@ fn read_prefixed_integer_candidate(
 fn read_decimal_number(text: &str, start: usize, first: char, chars: &mut CharIter<'_>) -> Token {
     let mut end = start + first.len_utf8();
     consume_while(chars, &mut end, |next| next.is_ascii_digit());
-    let kind = if consume_fraction(chars, &mut end) {
+    let has_fraction = consume_fraction(chars, &mut end);
+    let malformed_trailing_point =
+        !has_fraction && chars.peek().is_some_and(|(_, next)| *next == '.') && {
+            let mut lookahead = chars.clone();
+            lookahead.next();
+            lookahead
+                .peek()
+                .is_some_and(|(_, next)| matches!(*next, 'e' | 'E'))
+        };
+    if malformed_trailing_point {
+        consume_next(chars, &mut end);
+    }
+    let has_exponent = consume_exponent(chars, &mut end, 'e', 'E');
+    if has_exponent {
+        consume_while(chars, &mut end, |next| {
+            next.is_ascii_alphanumeric() || next == '_'
+        });
+    } else if !has_fraction && chars.peek().is_some_and(|(_, next)| *next == '_') {
+        let mut lookahead = chars.clone();
+        let mut suffix = String::new();
+        while let Some((_, next)) = lookahead.peek().copied() {
+            if next.is_ascii_alphanumeric() || next == '_' {
+                suffix.push(next);
+                lookahead.next();
+            } else {
+                break;
+            }
+        }
+        if suffix.bytes().any(|byte| matches!(byte, b'e' | b'E')) {
+            consume_while(chars, &mut end, |next| {
+                next.is_ascii_alphanumeric() || next == '_'
+            });
+        }
+    }
+    let kind = if has_fraction
+        || malformed_trailing_point
+        || has_exponent
+        || text[start..end].contains('_')
+    {
         TokenKind::Float
     } else {
         TokenKind::Int
     };
     token(kind, &text[start..end], start, end)
+}
+
+fn read_leading_dot_float_candidate(text: &str, start: usize, chars: &mut CharIter<'_>) -> Token {
+    let mut end = start + 1;
+    consume_while(chars, &mut end, |next| next.is_ascii_digit());
+    if consume_exponent(chars, &mut end, 'e', 'E') {
+        consume_while(chars, &mut end, |next| {
+            next.is_ascii_alphanumeric() || next == '_'
+        });
+    }
+    token(TokenKind::Float, &text[start..end], start, end)
+}
+
+fn consume_hex_point(chars: &mut CharIter<'_>, end: &mut usize) -> bool {
+    if !chars.peek().is_some_and(|(_, next)| *next == '.') {
+        return false;
+    }
+    consume_next(chars, end);
+    consume_while(chars, end, |next| next.is_ascii_hexdigit());
+    true
+}
+
+fn consume_exponent(chars: &mut CharIter<'_>, end: &mut usize, lower: char, upper: char) -> bool {
+    if !chars
+        .peek()
+        .is_some_and(|(_, next)| matches!(*next, ch if ch == lower || ch == upper))
+    {
+        return false;
+    }
+    consume_next(chars, end);
+    if chars
+        .peek()
+        .is_some_and(|(_, next)| matches!(*next, '+' | '-'))
+    {
+        consume_next(chars, end);
+    }
+    consume_while(chars, end, |next| next.is_ascii_digit());
+    true
 }
 
 fn consume_fraction(chars: &mut CharIter<'_>, end: &mut usize) -> bool {

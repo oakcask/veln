@@ -18,16 +18,31 @@ fn pattern_is_positive_zero(value: Float) -> Bool
 end
 
 fn closed_contract_rounds_once() -> Bool
-require 9007199254740993.0 == 9007199254740992.0
+require 9007199254740993e0 == 0x1p53
 	true
+end
+
+fn exponent_pattern(value: Float) -> Bool
+	match value
+		0x1.8p+1 => true
+		_ => false
+	end
 end
 
 pub fn main() -> () effects [stdio]
 	let subnormal = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004
 	let positive_zero = 0.0
 	let negative_zero = -0.0
+	let exponent_positive_zero = 0e9999999999999999999999999
+	let exponent_negative_zero = -0x0p-9999999999999999999999999
+	let exponent_subnormal = 0x1p-1074
 	let expression_rounds_once = 9007199254740993.0 == 9007199254740992.0
-	if expression_rounds_once and closed_contract_rounds_once() and contract_rounds_once(9007199254740992.0) and pattern_rounds_once(9007199254740992.0) and pattern_is_positive_zero(positive_zero) and not pattern_is_positive_zero(negative_zero) and subnormal > 0.0 and 1.0 / positive_zero > 0.0 and 1.0 / negative_zero < 0.0
+	let decimal_exponents = 1e3 == 1000.0 and 1E+3 == 1000.0 and 1.25e2 == 125.0 and 1e0 == 1.0
+	let hexadecimal_exponents = 0x1.8p+1 == 3.0 and 0x.8P1 == 1.0 and 0x1.p0 == 1.0 and 0xAp0 == 10.0 and 0xap0 == 10.0
+	let boundary_exponents = 5e-324 == exponent_subnormal and 0x1.8p-1075 == exponent_subnormal and 0x1p-1022 > exponent_subnormal and 1.0 + 0x1p-52 > 1.0 and 0x1.fffffffffffffp1023 > 0x1p1023
+	let halfway_exponents = 0x1.00000000000008p0 == 1.0 and 0x1.00000000000018p0 == 1.0000000000000004
+	let integer_boundaries = 123 == 123 and 0x1e2 == 482 and 0x1e+2 == 32
+	if expression_rounds_once and closed_contract_rounds_once() and contract_rounds_once(9007199254740992.0) and pattern_rounds_once(9007199254740992.0) and exponent_pattern(3.0) and pattern_is_positive_zero(positive_zero) and not pattern_is_positive_zero(negative_zero) and subnormal > 0.0 and exponent_subnormal == subnormal and decimal_exponents and hexadecimal_exponents and boundary_exponents and halfway_exponents and integer_boundaries and 1.0 / positive_zero > 0.0 and 1.0 / negative_zero < 0.0 and 1.0 / exponent_positive_zero > 0.0 and 1.0 / exponent_negative_zero < 0.0
 		stdio::println("float conversion ok")
 	else
 		stdio::println("float conversion failed")

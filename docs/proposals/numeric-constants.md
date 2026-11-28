@@ -124,11 +124,11 @@ must not silently redefine them.
 
 ## Literal policy
 
-[Floating-point Exponent Literals](floating-point-literals.md) recommends
-an independently deliverable decimal and hexadecimal exponent extension and
-defers NaN and infinity tokens. Named standard-library values remain the public special-value
-surface. Exponent literals are not a prerequisite for this constants API;
-when available, they make finite constant definitions and boundary fixtures
+The current [Float literal surface](../specification/source-surface.md#float-literals)
+provides decimal and hexadecimal exponent notation without adding NaN or
+infinity tokens. Named standard-library values remain the proposed public
+special-value surface. Exponent literals are not a prerequisite for this
+constants API, but they make finite constant definitions and boundary fixtures
 clearer. Neither decision solves construction of the signed integer lower bound.
 
 ## Construction and implementation boundary

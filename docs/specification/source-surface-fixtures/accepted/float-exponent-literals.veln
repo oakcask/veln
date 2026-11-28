@@ -1,0 +1,11 @@
+fn classify(value: Float) -> Float
+require 9007199254740993e0 == 0x1p53
+	match value
+		0x1.8p+1 => 1E+3
+		_ => 1e2 + 3.0
+	end
+end
+
+fn integer_boundaries() -> Int
+	123 + 0x1e2 + 0x1e + 2
+end

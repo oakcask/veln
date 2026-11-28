@@ -129,23 +129,21 @@ fn push_call_arg(
 pub(crate) fn referenced_names(predicate: &str) -> Vec<String> {
     let mut names = Vec::new();
     let bytes = predicate.as_bytes();
+    let skipped_tokens = lex(&SourceFile::new("<contract-predicate>", predicate))
+        .tokens
+        .into_iter()
+        .filter(|token| {
+            matches!(
+                token.kind,
+                TokenKind::String | TokenKind::Int | TokenKind::Float | TokenKind::MalformedInt
+            )
+        })
+        .map(|token| (token.range.start, token.range.end))
+        .collect::<HashMap<_, _>>();
     let mut index = 0usize;
     while index < bytes.len() {
-        if bytes[index] == b'"' {
-            index = string_literal_end(predicate, index).unwrap_or(predicate.len());
-            continue;
-        }
-        if bytes[index] == b'0'
-            && bytes
-                .get(index + 1)
-                .is_some_and(|byte| matches!(*byte, b'b' | b'B' | b'x' | b'X'))
-        {
-            index += 2;
-            while index < bytes.len()
-                && ((bytes[index] as char).is_ascii_alphanumeric() || bytes[index] == b'_')
-            {
-                index += 1;
-            }
+        if let Some(end) = skipped_tokens.get(&index) {
+            index = *end;
             continue;
         }
         let ch = bytes[index] as char;

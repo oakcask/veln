@@ -468,6 +468,49 @@ fn contract_predicate_float_literals_are_classified_after_rounding() {
 }
 
 #[test]
+fn exponent_float_contracts_preserve_validated_binary64_values() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "pub fn constant() -> output: Int\n",
+            "require 9007199254740993e0 == 0x1p53\n",
+            "require 0x1.00000000000008p0 == 1e0\n",
+            "require 0x1.00000000000018p0 != 1e0\n",
+            "  1\n",
+            "end\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let lowered = lower_checked_surface_module(&lower_surface_ast(&parsed.tree));
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.expect("valid module should lower to core");
+    let contracts = &core.functions[0].contracts;
+    assert_eq!(
+        contracts
+            .iter()
+            .map(|contract| contract.obligation_status)
+            .collect::<Vec<_>>(),
+        vec![ContractObligationStatus::StaticallyProven; 3]
+    );
+    assert_eq!(
+        contracts
+            .iter()
+            .flat_map(|contract| &contract.float_literals)
+            .map(|literal| (literal.spelling.as_str(), literal.bits))
+            .collect::<Vec<_>>(),
+        vec![
+            ("9007199254740993e0", 0x4340_0000_0000_0000),
+            ("0x1p53", 0x4340_0000_0000_0000),
+            ("0x1.00000000000008p0", 0x3ff0_0000_0000_0000),
+            ("1e0", 0x3ff0_0000_0000_0000),
+            ("0x1.00000000000018p0", 0x3ff0_0000_0000_0002),
+            ("1e0", 0x3ff0_0000_0000_0000),
+        ]
+    );
+}
+
+#[test]
 fn unrelated_float_bindings_do_not_downgrade_exact_contract_proofs() {
     let source = SourceFile::new(
         "main.veln",

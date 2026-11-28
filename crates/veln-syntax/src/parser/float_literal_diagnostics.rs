@@ -37,7 +37,10 @@ pub(super) fn float_literal_diagnostics(
                     "nonzero Float literal is too small to round to a nonzero Float value",
                     vec!["nonzero Float value"],
                 ),
-                FloatLiteralError::InvalidSyntax => return None,
+                FloatLiteralError::InvalidSyntax => (
+                    "Float literal has invalid syntax",
+                    vec!["decimal or hexadecimal Float literal"],
+                ),
             };
             Some(ParseDiagnostic {
                 id: "parse.float_literal",

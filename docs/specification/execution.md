@@ -282,14 +282,16 @@ constructor or call arity failures, and recognized concurrency blockers
 prevent execution.
 
 Checked core and typed IR store the validated binary64 value of each accepted
-dotted-decimal Float literal. JVM expression and pattern emission load that
-value directly; they do not parse source text or substitute zero after a
-conversion failure. Contract emission uses the same validated conversion
-boundary. Consequently, ordinary expressions, patterns, and contracts agree
-at rounding boundaries. The
+dotted-decimal, decimal-exponent, or hexadecimal-exponent Float literal. JVM
+expression and pattern emission load that value directly; they do not parse
+source text or substitute zero after a conversion failure. Contract emission
+uses the same validated conversion boundary. Consequently, ordinary
+expressions, patterns, and contracts agree at rounding, subnormal, and signed-
+zero boundaries. The
 [`Float literal conversion`](../../examples/specification/run/float-literal-conversion/)
-evidence covers that agreement together with finite-subnormal and positive-
-and negative-zero execution.
+evidence covers that agreement together with exponent notation, integer and
+addition token boundaries, finite-subnormal values, and positive- and
+negative-zero execution.
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its
 non-finite and signed-zero boundaries. The checked
