@@ -130,13 +130,14 @@ fields, and unresolved names are hole diagnostics; names unresolved within the
 predicate use the `satisfy_predicate` namespace.
 
 Float tokens use the shared [Float literal admission
-boundary](source-surface.md#float-literals). A range-invalid Float reports
-`parse.float_literal` before hole repair analysis and cannot contribute a
-candidate proof. An accepted Float literal in the `satisfy` predicate disables
-numeric and general static-truth proofs that depend on that value. Rounded
-binary64 values are not used by the repair proof engine. Direct structural
-matching remains available, but candidates that rely on a Float bound stay
-under manual review and omit `satisfy_status`.
+boundary](source-surface.md#float-literals). A malformed or range-invalid Float
+candidate reports `parse.float_literal` before hole repair analysis and cannot
+contribute a candidate proof. An accepted dotted-decimal, decimal-exponent, or
+hexadecimal-exponent Float literal in the `satisfy` predicate disables numeric
+and general static-truth proofs that depend on that value. Rounded binary64
+values are not used by the repair proof engine. Direct structural matching
+remains available, but candidates that rely on a Float bound stay under manual
+review and omit `satisfy_status`.
 
 Remainder validation preserves those specific operand failures. A missing
 field reports `hole.satisfy_field_missing`, and a prefixed non-`Int` operand
