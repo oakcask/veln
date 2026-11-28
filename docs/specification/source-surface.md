@@ -484,7 +484,7 @@ bits. A rejected literal carries its invalid-syntax, overflow, or underflow
 result so diagnostic recovery can cross the public lowering boundary without
 inventing a value. Contract and `satisfy` predicate-token records retain the
 optional conversion result for each Float token. The AST wire form serializes
-the spellings and tagged results. The current wire header is `VLNAST28`, and
+the spellings and tagged results. The current wire header is `VLNAST29`, and
 the decoder rejects the preceding layout. AST round-trip tests cover the
 spelling and conversion result together.
 

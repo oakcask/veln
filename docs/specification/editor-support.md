@@ -467,10 +467,13 @@ prepare-rename returns no range and rename returns no edits for a package
 selection. A package-owned declaration or reference cannot select a workspace
 occurrence merely because its source path and range are equal. An unresolved
 workspace occurrence at that colliding path and range therefore returns no
-definition, references, prepare-rename range, or rename edits. Standard-library
-module values are outside this navigation row. Hover, completion, and signature
-help do not expose module values, including an alias-qualified module-value
-leaf.
+definition, references, prepare-rename range, or rename edits. A public module
+value in an exported standard-library source participates in definition through
+its direct, qualified, or explicit-alias import selection. Its definition uses
+the immutable `veln-pkg:` location for that retained standard-library source.
+Standard-library module values do not participate in references or rename.
+Hover, completion, and signature help do not expose module values, including an
+alias-qualified module-value leaf.
 
 The checked
 [`module-value-navigation`](../../examples/specification/lsp/module-value-navigation/)
@@ -479,8 +482,8 @@ rename across direct, qualified, and aliased workspace references, and checks
 that alias-qualified module-value hover returns `null`. Focused
 semantic-navigation, language-service, and LSP tests cover equal initializer
 data, same-spelled functions, package-distinct dependency identities,
-standard-library navigation exclusion, shared-namespace rename conflicts,
-lexical capture rejection, and edit-free conflict responses. The executable
+standard-library definition with empty references, shared-namespace rename
+conflicts, lexical capture rejection, and edit-free conflict responses. The executable
 LSP case also checks consumer-module capture and ambiguity caused by an
 unedited reference to the requested name.
 The checked

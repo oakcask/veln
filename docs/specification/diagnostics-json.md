@@ -206,7 +206,11 @@ unresolved or ambiguity diagnostics.
 An available module value selected as a call target reports
 `type.not_callable` at that target. Its details identify `call_target` as the
 failed constraint and `module_value` as the selected non-callable kind. Related
-context identifies the selected declaration. An unavailable same-module
+context identifies the selected declaration. The checked
+[`numeric-constants-invalid`](../../examples/specification/check/numeric-constants-invalid/)
+case covers this diagnostic for an imported standard-library constant and the
+ordinary type mismatch produced when a `Float` constant is returned as `Int`.
+An unavailable same-module
 identity still reserves its name, but a call through it does not emit
 `type.not_callable`, select declaration context, or fall through to another
 callable. Diagnostics from independently checked call arguments remain.

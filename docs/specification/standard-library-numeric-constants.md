@@ -64,8 +64,11 @@ copying the declaration text.
 
 The checked
 [`numeric-constants`](../../examples/specification/run/numeric-constants/)
-example covers source imports, exact scalar values, nested use, and non-finite
-behavior. The checked
+example covers source imports, exact integer endpoints, finite boundary
+relationships, and non-finite comparisons. The standard-library
+[`Int`](../../crates/veln-stdlib/veln/num/int.test.veln) and
+[`Float`](../../crates/veln-stdlib/veln/num/float.test.veln) companions cover
+forwarding the values through local bindings and records. The checked
 [`numeric-constants-invalid`](../../examples/specification/check/numeric-constants-invalid/)
 example covers call and type errors.
 

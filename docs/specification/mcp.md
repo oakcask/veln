@@ -594,14 +594,18 @@ package-owner isolation, and declaring-module precedence specified by Editor
 Support therefore have the same outcome through these tools. A shared conflict
 becomes the `rename.conflict` result specified below, including the
 package-backed conflicting declaration when one caused the failure.
-Standard-library module values remain outside this navigation row. Invalid,
-unresolved, and standard-library selections do not acquire a module-value
-reference identity. Selecting either an invalid module-value declaration or
-one of its unresolved occurrences returns the ordinary successful empty
-reference result and creates no cursor. A stable-capture failure publishes no
-partial locations or cursor and preserves saved workspace state, resources,
-prior results, and existing cursors. Other initial-request failures follow the
-saved-navigation admission and state rules below.
+A public module value in an exported standard-library source supports
+definition through the same direct, qualified, and explicit-alias import
+selections. Definition returns its immutable `veln-pkg:` declaration.
+References return the ordinary successful empty result and create no cursor;
+rename returns no edits because the declaration is package-backed. Invalid and
+unresolved selections likewise do not acquire a module-value reference
+identity. Selecting either an invalid module-value declaration or one of its
+unresolved occurrences returns the ordinary successful empty reference result
+and creates no cursor. A stable-capture failure publishes no partial locations
+or cursor and preserves saved workspace state, resources, prior results, and
+existing cursors. Other initial-request failures follow the saved-navigation
+admission and state rules below.
 The checked
 [`module-value-navigation`](../../examples/specification/mcp/module-value-navigation/)
 and
@@ -623,7 +627,7 @@ inclusion, exact workspace rename edits, edit-free package rename, one-based
 ranges, and workspace and resource state preservation across those requests.
 Focused adapter tests cover same-spelled function and lexical-binding isolation,
 plus invalid declarations and occurrences, unresolved selections, and
-standard-library module-value exclusions.
+standard-library module-value definition with empty references.
 
 For an eligible public workspace effect, `definition` and `references` accept
 selection at the declaration, a bare same-module occurrence, or the
@@ -698,7 +702,7 @@ test-companion private-function access, and unique class-compatible invalid
 source recovery records. Eligible direct-dependency selections include public
 functions, module immutable values, types, constructors, schemas, handlers,
 and public function aliases. Embedded `std` supports the same package
-selections except module immutable values. Exported
+selections, including public module immutable values for definition. Exported
 direct-dependency public type aliases are eligible when their target resolves
 to a type in that retained dependency.
 Invalid-cased package records, private or non-exported package declarations,
@@ -1255,8 +1259,9 @@ policy and health types, the production constructor and health snapshot
 functions, the `observe::production(Production)` handler declaration resource,
 the buffered handler, buffered span admission, and buffered shutdown
 declarations in the public `observe` module index, the public `trace` module
-and `trace::in_span` function resource, and the exclusion of private host
-adapters and private `Span` constructors.
+and `trace::in_span` function resource, the public `num::int` and `num::float`
+module-value signatures and documentation, and the exclusion of private host
+adapters, private numeric scalar bridges, and private `Span` constructors.
 The checked
 [`callsite-presentation`](../../examples/specification/mcp/callsite-presentation/)
 transcript covers modifier and empty-body built-in completion, an ordinary-body

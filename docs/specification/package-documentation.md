@@ -376,7 +376,8 @@ follows the listed index and exact module/declaration links without pinning
 snapshot digests or resource-list positions. Together with the
 `tools/veln-repo-mcp-standard-library-docs/src/tests/publication_content.rs`
 bundle publication-content tests,
-it covers the public `net::WriteAllOutcome` declaration, the
+it covers the public `num::int` and `num::float` module-value signatures and
+documentation, the public `net::WriteAllOutcome` declaration, the
 progress-preserving `net::write_all` resource, the public `net::system()`
 handler resource and its canonical signature and visible examples, the public
 `observe::noop()` and
@@ -386,6 +387,7 @@ health types, the production constructor and health snapshot functions, the
 buffered span admission, and buffered shutdown declarations in the public
 `observe` module index, and the public `trace` module and `trace::in_span`
 function resource. It also covers exclusion of handler operation clauses,
-private host adapters, and private `Span` constructors.
+private host adapters, private numeric scalar bridges, and private `Span`
+constructors.
 The [MCP specification](mcp.md) defines resource publication and links from
 package-backed definition results.
