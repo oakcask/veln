@@ -111,6 +111,11 @@ fn read_prefixed_number_candidate(
     let mut end = start + first.len_utf8();
     let prefix = chars.peek().map(|(_, next)| *next);
     consume_next(chars, &mut end);
+    if matches!(prefix, Some('x' | 'X'))
+        && consume_hex_exponent_candidate(text, start, &mut end, chars)
+    {
+        return token(TokenKind::Float, &text[start..end], start, end);
+    }
     if prefix == Some('x') {
         consume_while(chars, &mut end, |next| next.is_ascii_hexdigit());
         let has_point = consume_hex_point(chars, &mut end);
@@ -163,6 +168,48 @@ fn read_prefixed_number_candidate(
         }
     };
     token(kind, candidate, start, end)
+}
+
+fn consume_hex_exponent_candidate(
+    text: &str,
+    start: usize,
+    end: &mut usize,
+    chars: &mut CharIter<'_>,
+) -> bool {
+    let mut lookahead = chars.clone();
+    let mut candidate_end = *end;
+    consume_while(&mut lookahead, &mut candidate_end, |next| {
+        next.is_ascii_alphanumeric() || next == '_'
+    });
+    let marker_before_point = text[start..candidate_end].contains(['p', 'P']);
+    if !marker_before_point && lookahead.peek().is_some_and(|(_, next)| *next == '.') {
+        consume_next(&mut lookahead, &mut candidate_end);
+        consume_while(&mut lookahead, &mut candidate_end, |next| {
+            next.is_ascii_alphanumeric() || next == '_'
+        });
+    }
+
+    let candidate = &text[start..candidate_end];
+    let Some(marker) = candidate.rfind(['p', 'P']) else {
+        return false;
+    };
+    let exponent_has_digit = candidate[marker + 1..]
+        .bytes()
+        .any(|byte| byte.is_ascii_digit());
+    if !exponent_has_digit
+        && lookahead
+            .peek()
+            .is_some_and(|(_, next)| matches!(*next, '+' | '-'))
+    {
+        consume_next(&mut lookahead, &mut candidate_end);
+        consume_while(&mut lookahead, &mut candidate_end, |next| {
+            next.is_ascii_alphanumeric() || next == '_'
+        });
+    }
+
+    *chars = lookahead;
+    *end = candidate_end;
+    true
 }
 
 fn read_decimal_number(text: &str, start: usize, first: char, chars: &mut CharIter<'_>) -> Token {

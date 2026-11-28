@@ -140,15 +140,13 @@ user code at startup. Admit ordinary floating-point literals and literal
 negation in data initializers as part of that extension. Preserve the existing
 reference identity, dependency, and cycle rules for aliases and nested data.
 
-When the exponent-literal extension is implemented, prefer its exact source
-literals for finite float constants. Until then, a library delivery may use
-the same internal scalar-data bridge as the special values. The recommended
-bridge is a fixed set of compiler-known scalar data leaves for the standard
-package, referenced by private bindings in the two source modules. It must
-represent the full `Int` lower bound and required special float values directly,
-and finite values when the literal route is unavailable. It must not depend
-on out-of-range literal text, decimal overflow, division by zero, general constant evaluation,
-or runtime host calls. It must use trusted standard-package identity; a
+Use exact source literals for finite Float constants. The recommended bridge
+for values that ordinary literals cannot construct is a fixed set of
+compiler-known scalar data leaves for the standard package, referenced by
+private bindings in the two source modules. It must represent the full `Int`
+lower bound and required special Float values directly. It must not depend on
+out-of-range literal text, decimal overflow, division by zero, general constant
+evaluation, or runtime host calls. It must use trusted standard-package identity; a
 same-spelled local package or module cannot acquire compiler privileges.
 Bridge spellings are internal and are not alternative supported public names.
 

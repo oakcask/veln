@@ -204,9 +204,10 @@ fn exponent_float_candidates_keep_their_complete_token_boundaries() {
         "numbers.veln",
         concat!(
             "1e3 1E+3 1.25e-2 1e2+3.0 123 ",
-            "0x1.8p+1 0x.8P1 0x1.p0 0x1p2+3.0 0x1e2 0x1e+2\n",
+            "0x1.8p+1 0x.8P1 0x1.p0 0x1p2+3.0 0x1p+2-3.0 0x1e2 0x1e+2\n",
             "1e 1e+ 1.2e- 1e2f 1_e2 1_e+2 1.2_e3 1.2_e+3 1.e3 .5e1 ",
-            "0x1p+ 0x1p- 0x.p1 0x1.2 0X1p0 0x1_p0 0x1_p+0 0x1.2_p+0 0x1p0f\n",
+            "0x1p+ 0x1p- 0x.p1 0x1.2 0X1p0 0x1_p0 0x1_p+0 0x1.2_p+0 0x1p0f ",
+            "0xg.p1 0x1g.p2 0X1.8P1\n",
         ),
     );
     let tokens = lex(&source)
@@ -237,6 +238,9 @@ fn exponent_float_candidates_keep_their_complete_token_boundaries() {
             (TokenKind::Float, "0x1p2".into()),
             (TokenKind::Plus, "+".into()),
             (TokenKind::Float, "3.0".into()),
+            (TokenKind::Float, "0x1p+2".into()),
+            (TokenKind::Minus, "-".into()),
+            (TokenKind::Float, "3.0".into()),
             (TokenKind::Int, "0x1e2".into()),
             (TokenKind::Int, "0x1e".into()),
             (TokenKind::Plus, "+".into()),
@@ -260,6 +264,9 @@ fn exponent_float_candidates_keep_their_complete_token_boundaries() {
             (TokenKind::Float, "0x1_p+0".into()),
             (TokenKind::Float, "0x1.2_p+0".into()),
             (TokenKind::Float, "0x1p0f".into()),
+            (TokenKind::Float, "0xg.p1".into()),
+            (TokenKind::Float, "0x1g.p2".into()),
+            (TokenKind::Float, "0X1.8P1".into()),
         ]
     );
 }
@@ -285,6 +292,9 @@ fn exponent_float_syntax_errors_are_focused_on_the_complete_candidate() {
         "0x1_p+0",
         "0x1.2_p+0",
         "0x1p0f",
+        "0xg.p1",
+        "0x1g.p2",
+        "0X1.8P1",
     ] {
         let source = SourceFile::new(
             "main.veln",
@@ -305,8 +315,8 @@ fn exponent_float_syntax_errors_are_focused_on_the_complete_candidate() {
         );
         let span = diagnostic.span.as_ref().unwrap();
         assert_eq!(
-            span.end.offset - span.start.offset,
-            literal.len(),
+            (span.start.offset, span.end.offset),
+            (21, 21 + literal.len()),
             "{literal}"
         );
     }
