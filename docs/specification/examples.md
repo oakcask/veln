@@ -6,7 +6,7 @@ update-when: The user-facing application examples, executable specification case
 # Executable Examples
 
 For a runnable application, start with the
-CSV order analyzer at `examples/csv_analyzer/README.md`: a Veln HTTP/2
+Order desk at `examples/order_desk/README.md`: a Veln HTTP/2
 backend and a TypeScript browser UI with integration checks in CI.
 
 For a distributed service, see `examples/distributed_kvs/README.md`: a

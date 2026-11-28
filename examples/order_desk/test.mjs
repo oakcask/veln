@@ -17,7 +17,7 @@ const sample = 'sku,quantity,unit_cents\ntea,2,250\ncake,1,400\n';
 const expected = { rows: 2, accepted: 2, quantity: 3, total_cents: 900, errors: [] };
 
 async function startBackend(t) {
-  const cache = await mkdtemp(join(tmpdir(), 'veln-csv-'));
+  const cache = await mkdtemp(join(tmpdir(), 'veln-order-desk-'));
   const binary = resolve(process.env.VELN_BIN ?? join(root, 'target/debug/veln'));
   const reservation = createServer();
   await new Promise(resolveListen => reservation.listen(0, '127.0.0.1', resolveListen));
@@ -210,8 +210,8 @@ test('real Veln HTTP/2 backend and browser-facing server', { timeout: 100000 }, 
     for (const [index, record] of records.entries()) {
       assert.equal(record.kind, 'log');
       assert.equal(record.sequence, index + 1);
-      assert.equal(record.resource.name, 'csv-analyzer');
-      assert.equal(record.instrumentation_scope.name, 'csv-analyzer.backend');
+      assert.equal(record.resource.name, 'order-desk');
+      assert.equal(record.instrumentation_scope.name, 'order-desk.backend');
       assert.equal(record.exporter_health.failed_exports, 0);
       assert.equal(record.source.file, 'server.veln');
       assert.ok(record.source.start_line > 0);
@@ -313,7 +313,7 @@ test('editing input while analysis is pending discards the old result', async ()
 });
 
 test('default entry exports startup failures as structured stderr logs', { timeout: 45000 }, async t => {
-  const cache = await mkdtemp(join(tmpdir(), 'veln-csv-log-'));
+  const cache = await mkdtemp(join(tmpdir(), 'veln-order-desk-log-'));
   const binary = resolve(process.env.VELN_BIN ?? join(root, 'target/debug/veln'));
   const child = spawn(binary, ['run', 'main', '.', '--', '-1'], {
     cwd: new URL('backend/', import.meta.url), detached: true,
@@ -336,6 +336,6 @@ test('default entry exports startup failures as structured stderr logs', { timeo
   const failure = records.find(record => record.kind === 'log' && record.message === 'server.failed');
   assert.ok(failure, `Missing structured startup failure in stderr: ${stderr}`);
   assert.equal(failure.severity, 'error');
-  assert.equal(failure.resource.name, 'csv-analyzer');
+  assert.equal(failure.resource.name, 'order-desk');
   assert.ok(failure.attributes.some(attribute => attribute.name === 'reason' && attribute.value.length > 0));
 });

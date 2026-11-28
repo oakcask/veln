@@ -222,7 +222,7 @@ fn logged_serve(port: Int) -> Result<(), String> effects [net::IO, time, observe
 end
 
 fn run(port: Int, destination: observe::ExportDestination) -> Result<(), String> effects [net, time, concurrency]
-	let exporter = observe::new_json_lines(observe::Resource("csv-analyzer", list_nil()), observe::InstrumentationScope("csv-analyzer.backend", "1"), 0, observe::ExporterLimits(8, 256, 0, list_nil()), destination, observe::DiagnosticDestination::StandardError, "csv-analyzer")
+	let exporter = observe::new_json_lines(observe::Resource("order-desk", list_nil()), observe::InstrumentationScope("order-desk.backend", "1"), 0, observe::ExporterLimits(8, 256, 0, list_nil()), destination, observe::DiagnosticDestination::StandardError, "order-desk")
 	let result = handle logged_serve(port) with
 		observe::json_lines(exporter),
 		net::system()
