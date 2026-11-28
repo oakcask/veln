@@ -705,34 +705,7 @@ impl<'a> FunctionChecker<'a> {
             ExprKind::IntLiteral(_) => Some(Type::int()),
             ExprKind::FloatLiteral { .. } => Some(Type::float()),
             ExprKind::BoolLiteral(_) => Some(Type::bool()),
-            ExprKind::NamePath { segments, .. } => {
-                if let [name] = segments.as_slice()
-                    && let Some(index) = self.visible_binding_index(name)
-                {
-                    return Some(self.binding_type(index));
-                }
-                if let crate::types::ModuleValueLookup::Available(value) =
-                    self.environment.module_value_path_in_owner(
-                        segments,
-                        self.function.module_name.as_deref(),
-                        self.function.package_name.as_deref(),
-                    )
-                {
-                    return Some(value.ty.clone());
-                }
-                match segments.as_slice() {
-                    [name] => self
-                        .environment
-                        .unqualified_function_in_owner(
-                            name,
-                            self.function.module_name.as_deref(),
-                            self.function.package_name.as_deref(),
-                        )
-                        .found()
-                        .map(|function| function.ty()),
-                    _ => None,
-                }
-            }
+            ExprKind::NamePath { segments, .. } => self.shallow_name_path_type(segments),
             ExprKind::Call { callee, .. } => self
                 .call_signature(
                     callee,
@@ -746,6 +719,34 @@ impl<'a> FunctionChecker<'a> {
                 .map(Type::vec),
             _ => None,
         }
+    }
+
+    fn shallow_name_path_type(&self, segments: &[String]) -> Option<Type> {
+        if let [name] = segments
+            && let Some(index) = self.visible_binding_index(name)
+        {
+            return Some(self.binding_type(index));
+        }
+        if let crate::types::ModuleValueLookup::Available(value) =
+            self.environment.module_value_path_in_owner(
+                segments,
+                self.function.module_name.as_deref(),
+                self.function.package_name.as_deref(),
+            )
+        {
+            return Some(value.ty.clone());
+        }
+        let [name] = segments else {
+            return None;
+        };
+        self.environment
+            .unqualified_function_in_owner(
+                name,
+                self.function.module_name.as_deref(),
+                self.function.package_name.as_deref(),
+            )
+            .found()
+            .map(|function| function.ty())
     }
 }
 

@@ -1,3 +1,5 @@
+# This CLI case protects diagnostic identifiers and JSON projection for invalid
+# constant use; the standard-library companion tests own the API behavior.
 command = ["check", "--json", "main.veln"]
 exit = 1
 

@@ -26,18 +26,20 @@ The integer module exports these immutable `Int` values:
 | `int::min` | `-9223372036854775808` |
 | `int::max` | `9223372036854775807` |
 
-The Float module exports these immutable binary64 values:
+The Float module exports these immutable binary64 values. The bit encodings are
+written as unsigned hexadecimal words for specification purposes; Veln does not
+expose them as integer literals through this API.
 
-| Name | Meaning |
-| --- | --- |
-| `float::min` | Most negative finite value |
-| `float::max` | Largest finite value |
-| `float::min_positive_normal` | Smallest positive normal value, 2^-1022 |
-| `float::min_positive` | Smallest positive nonzero value, 2^-1074 |
-| `float::epsilon` | Gap from 1 to the next greater value, 2^-52 |
-| `float::infinity` | Positive infinity |
-| `float::neg_infinity` | Negative infinity |
-| `float::nan` | A quiet NaN |
+| Name | Meaning | Required value or encoding |
+| --- | --- | --- |
+| `float::min` | Most negative finite value | −(2 − 2^-52) × 2^1023; bits `ffefffffffffffff` |
+| `float::max` | Largest finite value | (2 − 2^-52) × 2^1023; bits `7fefffffffffffff` |
+| `float::min_positive_normal` | Smallest positive normal value | 2^-1022; bits `0010000000000000` |
+| `float::min_positive` | Smallest positive nonzero value | 2^-1074; bits `0000000000000001` |
+| `float::epsilon` | Gap from 1 to the next greater value | 2^-52; bits `3cb0000000000000` |
+| `float::infinity` | Positive infinity | Bits `7ff0000000000000` |
+| `float::neg_infinity` | Negative infinity | Bits `fff0000000000000` |
+| `float::nan` | A quiet NaN | All exponent bits and the quiet bit are set; sign and remaining payload are unspecified |
 
 These names are module immutable values, not functions. Calling one reports
 the ordinary not-callable diagnostic. Its declared scalar type participates in

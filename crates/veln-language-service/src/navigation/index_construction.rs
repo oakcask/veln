@@ -282,7 +282,8 @@ fn module_value_symbols(
 ) -> Vec<ModuleValueSymbol> {
     let files_by_identity = module_value_files_by_identity(files);
     let workspace_navigation_paths = module_value_workspace_paths(files);
-    veln_sema::resolved_module_value_navigation(module)
+    let navigation_module = module_value_navigation_module(files, module);
+    veln_sema::resolved_module_value_navigation(&navigation_module)
         .into_iter()
         .filter_map(|resolved| {
             module_value_symbol(resolved, &files_by_identity, &workspace_navigation_paths)

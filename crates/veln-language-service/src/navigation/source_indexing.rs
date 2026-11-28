@@ -57,14 +57,10 @@ fn index_dependency_sources(
                 .package_schema_alias_declarations
                 .extend(package_schema_alias_declarations(&file, &parsed.tree));
             let mut source_module = veln_ast::lower_surface_ast(&parsed.tree);
-            let module_name = if dependency.standard_library {
-                format!("std::{}", file.module)
-            } else {
-                file.module.clone()
-            };
-            assign_module_name(&mut source_module, &module_name);
-            assign_package_name(&mut source_module, &package);
-            normalize_standard_import_targets(&mut source_module.uses);
+            assign_module_name(&mut source_module, &file.module);
+            if !dependency.standard_library {
+                assign_package_name(&mut source_module, &package);
+            }
             if parsed.diagnostics.is_empty() {
                 declarations.extend(file_declarations(&file, &parsed.tree));
                 append_surface_module(&mut dependency_module, source_module.clone());
@@ -498,7 +494,6 @@ fn append_parsed_surface_module(
     }
     let mut module = veln_ast::lower_surface_ast(&parsed.tree);
     assign_module_name(&mut module, &file.module);
-    normalize_standard_import_targets(&mut module.uses);
     if !parsed.diagnostics.is_empty() {
         module.uses.retain(|use_decl| !use_decl.recovered);
         let retained_use_name_ranges = module
@@ -523,13 +518,50 @@ fn append_parsed_surface_module(
     append_surface_module(merged, module);
 }
 
-fn normalize_standard_import_targets(uses: &mut [veln_ast::UseDecl]) {
-    for use_decl in uses {
-        if use_decl.package.as_deref() == Some("std")
-            && !use_decl.name.starts_with("std::")
-        {
-            use_decl.name = format!("std::{}", use_decl.name);
+fn module_value_navigation_module(
+    files: &[IndexedFile],
+    module: &veln_ast::SurfaceModule,
+) -> veln_ast::SurfaceModule {
+    let standard_sources = files
+        .iter()
+        .filter_map(|file| match &file.origin {
+            IndexedOrigin::Package {
+                identity,
+                standard_library: true,
+                ..
+            } => Some((
+                file.source.path().as_str(),
+                (identity.as_str(), file.module.as_str()),
+            )),
+            _ => None,
+        })
+        .collect::<HashMap<_, _>>();
+    let mut navigation = module.clone();
+    for value in &mut navigation.module_values {
+        let Some((package, module)) = standard_sources.get(value.span.file.as_str()) else {
+            continue;
+        };
+        value.package_name = Some((*package).to_string());
+        value.module_name = Some(format!("std::{module}"));
+    }
+    for use_decl in &mut navigation.uses {
+        if let Some((package, module)) = standard_sources.get(use_decl.span.file.as_str()) {
+            use_decl.importing_package = Some((*package).to_string());
+            use_decl.module_name = Some(format!("std::{module}"));
+            if use_decl.package.is_none() {
+                prefix_standard_module(&mut use_decl.name);
+            }
         }
+        if use_decl.package.as_deref() == Some("std") {
+            prefix_standard_module(&mut use_decl.name);
+        }
+    }
+    navigation
+}
+
+fn prefix_standard_module(module: &mut String) {
+    if !module.starts_with("std::") {
+        *module = format!("std::{module}");
     }
 }
 
