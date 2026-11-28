@@ -443,9 +443,11 @@ module that receives its bare exports. An edited bare reference cannot be
 captured by a top-level function or module value in the consumer module. A
 second imported public function or module value with the replacement name
 cannot make an edited reference or an existing unedited reference ambiguous.
-This check includes public bare exports from retained direct dependencies. A
-dependency candidate must match the package and module owner resolved for the
-import; a same-named module in another package does not conflict.
+This check includes public bare exports from retained direct dependencies and
+exported standard-library sources. A package candidate must match the package
+and module owner resolved for the import; a same-named module in another
+package does not conflict. A standard-library conflict location uses the
+retained declaration's immutable `veln-pkg:` URI.
 Either outcome returns `rename.conflict` with the consumer module as the
 affected scope and no edits. An explicit import alias grants qualified access
 only and does not make the selected value visible for this bare-name check.
@@ -482,8 +484,9 @@ rename across direct, qualified, and aliased workspace references, and checks
 that alias-qualified module-value hover returns `null`. Focused
 semantic-navigation, language-service, and LSP tests cover equal initializer
 data, same-spelled functions, package-distinct dependency identities,
-standard-library definition with empty references, shared-namespace rename
-conflicts, lexical capture rejection, and edit-free conflict responses. The executable
+standard-library definition with empty references, standard-library bare-export
+rename conflicts, shared-namespace rename conflicts, lexical capture rejection,
+and edit-free conflict responses. The executable
 LSP case also checks consumer-module capture and ambiguity caused by an
 unedited reference to the requested name.
 The checked

@@ -55,6 +55,9 @@ declaration `name`. Its first related entry has kind
 kind `permitted_initializers`, has no span, and names the admitted categories.
 When a call has a callee that is not a name path, the complete call is the
 smallest unsupported expression.
+When a name path selects a compiler-known effect operation, the complete call
+is unsupported, including when it occurs inside an otherwise admitted
+constructor payload.
 Unresolved names and call targets retain `name.unresolved`, and a constructor
 with the wrong payload arity retains `core.constructor_arity_mismatch`; these
 failures do not add `value.module_initializer_unsupported`.

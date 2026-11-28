@@ -589,9 +589,10 @@ workspace declaration and its linked workspace references, while a
 package-backed selection returns no edits.
 
 All three tools consume the shared selection and identity before MCP projects
-it. The qualified-leaf selection, retained-dependency bare-export conflicts,
-package-owner isolation, and declaring-module precedence specified by Editor
-Support therefore have the same outcome through these tools. A shared conflict
+it. The qualified-leaf selection, retained-dependency and standard-library
+bare-export conflicts, package-owner isolation, and declaring-module
+precedence specified by Editor Support therefore have the same outcome through
+these tools. A shared conflict
 becomes the `rename.conflict` result specified below, including the
 package-backed conflicting declaration when one caused the failure.
 A public module value in an exported standard-library source supports

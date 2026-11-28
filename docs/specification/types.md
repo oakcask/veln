@@ -909,9 +909,9 @@ precedence over a same-spelled type in the owning module and retains the
 imported package identity. Without that exact import selection, a same-spelled
 type in another package cannot close the annotation or replace the selected
 type or refinement visibility identity.
-Parentheses preserve admission. Collection
-literals, functions and ordinary calls, other operators, field access, control
-flow, effects, handlers, and holes are not admitted.
+Parentheses preserve admission. Collection literals, functions, ordinary
+calls, effect-operation calls, other operators, field access, control flow,
+handlers, and holes are not admitted.
 An ordinary call whose callee is not a name path is rejected at the complete
 call expression. An unresolved named call retains ordinary name-resolution
 diagnostics instead of adding an initializer-admission diagnostic.
