@@ -554,7 +554,7 @@ fn index_schema_navigation(
             type_aliases: &declarations.type_aliases,
         },
         &package_schemas,
-        &operation_lookup.package_aliases,
+        &operation_lookup.aliases.packages,
         &aliases,
         &alias_module_imports,
     ));

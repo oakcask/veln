@@ -461,7 +461,8 @@ impl SymbolIndex {
             return match self.schema_alias_qualified_workspace_module(file, &qualifier) {
                 QualifiedWorkspaceModule::Workspace(module) => self
                     .schema_operation_lookup_index
-                    .workspace_schemas
+                    .schemas
+                    .workspace
                     .get(&(module, name.to_string()))?
                     .iter()
                     .find(|symbol| visible_schema_from_workspace_module(file, symbol))
