@@ -416,11 +416,10 @@ An `UpdateFile` resource registered inside a terminated ordered handler list
 projects the same eight capabilities as registration inside the equivalent
 nested single-handler form. The list evaluates each handler context once from
 the outermost entry to the innermost entry before it evaluates the registration
-body. Reversing the textual nesting of the single-handler form produces the
-same context trace; swapping adjacent list entries does not. After the supplying
-list scope exits, each capability returns the same outcome and invokes its
-creating handler as in the nested form while the provider owner remains open.
-Active same-effect handlers receive no fallback calls.
+body. The explicitly equivalent nested form produces the same context trace.
+After the supplying list scope exits, each capability returns the same outcome
+and invokes its creating handler as in the nested form while the provider owner
+remains open. Active same-effect handlers receive no fallback calls.
 
 Direct `io::read` with a zero `ByteCount` validates the reader capability and
 that its provider-owner scope remains open, then returns empty `Data` without
@@ -772,9 +771,10 @@ static capability and effect boundary.
   rejection, post-close read-only projection, and five-family registration and
   projection behavior, flat ordered-handler `UpdateFile` capture compared with
   its reversed-textual-order nested single-handler oracle, one outer-to-inner
-  context evaluation per entry before the registration body, adjacent-swap
-  sensitivity, and all eight capability outcomes and creating-handler calls
-  after the supplying scopes exit without active-handler fallback, two
+  context evaluation per entry before the registration body, a changed marked
+  context trace when the first two list entries are swapped, and all eight
+  capability outcomes and creating-handler calls after the supplying scopes
+  exit without active-handler fallback, two
   independent fake providers, shared handler-frame
   registration by two owners, nested captured dispatch, foreign-identity state
   preservation, rejection of namespace registration for a non-nearest owner
