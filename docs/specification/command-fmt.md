@@ -135,11 +135,13 @@ header and body comments. A comment following the closing `end` of an embedded
 binary expression that continues from that `begin`.
 
 A `match` line uses its parent indentation; arms use one deeper level and its
-closing `end` aligns with the `match`. A two-arm boolean match becomes
+closing `end` aligns with the `match`. Normally, a two-arm boolean match becomes
 `if`/`else`; a false continuation becomes `else if`. A boolean match
 against string, integer, float, or unit literals becomes a literal `match`
-with a wildcard fallback. Comments make a rewritable match lossless, so it is
-left unchanged.
+with a wildcard fallback. The formatter keeps the `match` delimiters when the
+match is the sole expression of a directly formatted handled block, or when
+the nested-handler migration above produces that block from a direct terminal
+match. Comments make a rewritable match lossless, so it is left unchanged.
 
 Standalone comments attach to the next parsed source line and receive that
 line's indentation. Comment-only lines do not interrupt declarations. Trailing
