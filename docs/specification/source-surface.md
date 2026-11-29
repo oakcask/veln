@@ -735,9 +735,14 @@ All three forms remain accepted after formatting. The
 nested chain of short forms, or a chain that mixes short and terminated
 expression-body forms, is rewritten as one terminated expression-body list
 and when a direct terminal `begin` or innermost handled block is rewritten as
-one terminated block-body list without removing its explicit scope. A direct
-terminal delimited `match` can also become the block's sole expression without
-losing its delimiters. A direct terminal delimited `if ... else ... end` can
+one terminated block-body list without removing its explicit scope. A
+short-form chain with an ordinary terminal expression can remain eligible when
+trailing comments belong to the handled body or handler applications. The
+rewrite keeps those comments with their source subjects. A comment on a
+grouping delimiter or another token removed by flattening preserves the
+nested source instead. A direct terminal delimited `match` can also become the
+block's sole expression without losing its delimiters. A direct terminal
+delimited `if ... else ... end` can
 become the sole expression in the same way, including for one handler; its
 branch ownership and delimiters remain intact. The format command also defines
 when the formatter preserves a nested form. It owns comment
