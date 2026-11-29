@@ -1,0 +1,7 @@
+effect Example
+	operation() -> Int # effect operation result
+end
+
+fn function_result() -> Int # function result
+	1
+end

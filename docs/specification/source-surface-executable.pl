@@ -238,7 +238,8 @@ grammar_line(307, "SchemaEncode  ::= \"encode\" MemberPath \"from\" Expr").
 grammar_line(309, "SchemaValidate ::= \"validate\" MemberPath \"from\" Expr \"at\" Expr").
 grammar_line(308, "Perform       ::= \"perform\" MemberPath \"::\" Name \"(\" ArgList? \")\"").
 grammar_line(309, "Handle        ::= SingleHandle | ExpressionHandle | BlockHandle").
-grammar_line(309, "SingleHandle  ::= \"handle\" Expr \"with\" HandlerApplication").
+grammar_line(309, "SingleHandle  ::= \"handle\" Expr DelimitedNL* \"with\" HandlerApplication").
+grammar_line(309, "DelimitedNL   ::= NL while an outer grouping delimiter remains open").
 grammar_line(309, "ExpressionHandle ::= \"handle\" Expr \"with\" NL+ HandlerEntries \"end\"").
 grammar_line(309, "BlockHandle   ::= \"handle\" NL+ Body \"with\" NL+ HandlerEntries \"end\"").
 grammar_line(309, "HandlerApplication ::= MemberPath \"(\" ArgList? \")\"").
@@ -263,28 +264,42 @@ grammar_line(470, "PatternFieldList ::= PatternField (\",\" PatternField)* \",\"
 grammar_line(460, "PatternField  ::= Name \":\" Pattern").
 grammar_line(470, "MemberPath    ::= Name (\"::\" Name)*").
 
-tokens(Tokens) -->
+tokens(Tokens) --> tokens(Tokens, 0).
+
+tokens(Tokens, Depth0) -->
     trivia,
-    (   comment_newline
-    ->  { Token = t(comment_nl, "#") },
+    (   one_token(Token0)
+    ->  { structural_token(Token0, Depth0, Token, Depth) },
         { Tokens = [Token | Rest] },
-        tokens(Rest)
-    ;   comment_eof
-    ->  { Tokens = [] }
-    ;   one_token(Token)
-    ->  { Tokens = [Token | Rest] },
-        tokens(Rest)
+        tokens(Rest, Depth)
     ;   [],
         { Tokens = [] }
     ).
 
+structural_token(t(nl, Text), Depth, t(delimited_nl, Text), Depth) :-
+    Depth > 0,
+    !.
+structural_token(Token, Depth0, Token, Depth) :-
+    Token = t(Kind, _),
+    token_delimiter_depth(Kind, Depth0, Depth).
+
+token_delimiter_depth(Kind, Depth0, Depth) :-
+    memberchk(Kind, [lparen, lbracket, lbrace]),
+    !,
+    Depth is Depth0 + 1.
+token_delimiter_depth(Kind, Depth0, Depth) :-
+    memberchk(Kind, [rparen, rbracket, rbrace]),
+    !,
+    Depth is max(0, Depth0 - 1).
+token_delimiter_depth(_, Depth, Depth).
+
 trivia --> trivia_char, !, trivia.
+trivia --> comment, !, trivia.
 trivia --> [].
 
 trivia_char --> [Char], { memberchk(Char, [' ', '\t', '\r']) }.
 
-comment_newline --> ['#'], comment_tail, ['\n'].
-comment_eof --> ['#'], comment_tail.
+comment --> ['#'], comment_tail.
 comment_tail --> [Char], { Char \= '\n' }, !, comment_tail.
 comment_tail --> [].
 
@@ -1296,7 +1311,7 @@ single_handle -->
     handler_application.
 
 short_handle_with --> tok(with).
-short_handle_with --> tok(comment_nl), nls, tok(with).
+short_handle_with --> tok(delimited_nl), nls, tok(with).
 
 expression_handle -->
     tok(handle),
@@ -1481,7 +1496,7 @@ ident_text(Expected) --> [t(ident, Expected)].
 
 nls --> nl, !, nls.
 nls --> [].
-nl --> tok(comment_nl).
+nl --> tok(delimited_nl).
 nl --> tok(nl).
 newline_opt --> nl, !.
 newline_opt --> [].
