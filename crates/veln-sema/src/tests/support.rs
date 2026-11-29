@@ -79,6 +79,60 @@ pub(super) fn empty_surface_module() -> SurfaceModule {
     }
 }
 
+pub(super) fn package_module(
+    path: &str,
+    source_text: &str,
+    package: &str,
+    module: &str,
+) -> SurfaceModule {
+    let source = SourceFile::new(path, source_text);
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let mut lowered = veln_ast::lower_surface_ast_with_package_module_identity(
+        &parsed.tree,
+        package.to_string(),
+        module.to_string(),
+        source.span(veln_source::TextRange::new(0, 0)),
+    );
+    for use_decl in &mut lowered.uses {
+        use_decl.module_name = Some(module.to_string());
+    }
+    for alias in &mut lowered.aliases {
+        alias.module_name = Some(module.to_string());
+    }
+    for effect in &mut lowered.effects {
+        effect.module_name = Some(module.to_string());
+    }
+    for handler in &mut lowered.handlers {
+        handler.module_name = Some(module.to_string());
+    }
+    for schema in &mut lowered.schemas {
+        schema.module_name = Some(module.to_string());
+    }
+    for type_decl in &mut lowered.types {
+        type_decl.module_name = Some(module.to_string());
+    }
+    for value in &mut lowered.module_values {
+        value.module_name = Some(module.to_string());
+    }
+    for function in &mut lowered.functions {
+        function.module_name = Some(module.to_string());
+    }
+    lowered
+}
+
+pub(super) fn extend_surface_module(module: &mut SurfaceModule, other: SurfaceModule) {
+    module.uses.extend(other.uses);
+    module.aliases.extend(other.aliases);
+    module.effects.extend(other.effects);
+    module.handlers.extend(other.handlers);
+    module.schemas.extend(other.schemas);
+    module.types.extend(other.types);
+    module.module_values.extend(other.module_values);
+    module.functions.extend(other.functions);
+    module.invalid_names.extend(other.invalid_names);
+}
+
 pub(super) fn lower_standard_package_callables(source: &SourceFile) -> SurfaceModule {
     let mut module = lower_surface_ast(&parse(source).tree);
     for function in &mut module.functions {
@@ -94,15 +148,7 @@ pub(super) fn merged_modules(sources: Vec<SourceFile>) -> SurfaceModule {
     let mut merged = empty_surface_module();
     for source in sources {
         let module = lower_surface_ast(&parse(&source).tree);
-        merged.uses.extend(module.uses);
-        merged.aliases.extend(module.aliases);
-        merged.effects.extend(module.effects);
-        merged.handlers.extend(module.handlers);
-        merged.schemas.extend(module.schemas);
-        merged.types.extend(module.types);
-        merged.module_values.extend(module.module_values);
-        merged.functions.extend(module.functions);
-        merged.invalid_names.extend(module.invalid_names);
+        extend_surface_module(&mut merged, module);
     }
     merged
 }
@@ -110,21 +156,13 @@ pub(super) fn merged_modules(sources: Vec<SourceFile>) -> SurfaceModule {
 pub(super) fn merged_modules_with_identities(sources: Vec<(&str, SourceFile)>) -> SurfaceModule {
     let mut merged = empty_surface_module();
     for (module_name, source) in sources {
-        let module = veln_ast::lower_surface_ast_with_module_identity(
+        let mut module = veln_ast::lower_surface_ast_with_module_identity(
             &parse(&source).tree,
             module_name.to_string(),
             source.span(veln_source::TextRange::new(0, 0)),
         );
-        merged.module = module.module;
-        merged.uses.extend(module.uses);
-        merged.aliases.extend(module.aliases);
-        merged.effects.extend(module.effects);
-        merged.handlers.extend(module.handlers);
-        merged.schemas.extend(module.schemas);
-        merged.types.extend(module.types);
-        merged.module_values.extend(module.module_values);
-        merged.functions.extend(module.functions);
-        merged.invalid_names.extend(module.invalid_names);
+        merged.module = module.module.take();
+        extend_surface_module(&mut merged, module);
     }
     merged
 }
