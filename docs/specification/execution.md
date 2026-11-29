@@ -479,6 +479,8 @@ join reports cancellation. The effect boundary during unwinding is specified by
 [effects.md](effects.md#effect-labels). The backend transfers a successful
 `begin` value only after that region's cleanup completes.
 
+### Ordered handler lists
+
 Terminated multiple-handler expressions retain one ordered handler-entry list
 through checked core and typed IR. Their runtime behavior is equivalent to
 nested single-handler expressions. The first source entry is the outermost
@@ -494,10 +496,15 @@ case exercises both body forms, ordered context evaluation, inner shadowing,
 and non-unit result preservation through JVM execution. The checked
 [`multiple-handler-context-failure-restoration`](../../examples/specification/test/multiple-handler-context-failure-restoration/)
 case compares the flat and nested context-failure paths through the JVM
-backend. Cleanup registered by handler frames follows the same complete-list
-unwind. Every inner-to-outer cleanup runs after a successful body even when an
-inner cleanup fails; the first cleanup failure becomes primary and later
-failures are ordered related failures. An existing contract or runtime failure
+backend. The standard-library companion also compares provider capabilities
+captured by equivalent flat and nested forms and invoked after the supplying
+list exits; the
+[filesystem and byte IO specification](standard-library-filesystem-io.md#provider-bound-dispatch)
+owns their source-visible dispatch and outcome contract. Cleanup registered by
+handler frames follows the same complete-list unwind. Every inner-to-outer
+cleanup runs after a successful body even when an inner cleanup fails; the
+first cleanup failure becomes primary and later failures are ordered related
+failures. An existing contract or runtime failure
 remains primary while every cleanup failure is attached in execution order.
 Only after the complete list unwinds does the surrounding handler become active
 again. The checked

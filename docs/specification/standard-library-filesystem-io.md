@@ -412,6 +412,16 @@ the currently active same-effect handler as a fallback. Provider-created
 tokens do not perform host filesystem or network fallback. The bounded JVM
 system token described below explicitly captures real-host handlers instead.
 
+An `UpdateFile` resource registered inside a terminated ordered handler list
+captures providers from the frames established by the
+[ordered-handler execution contract](execution.md#ordered-handler-lists). When
+entries repeat one capability effect, registration captures the innermost
+matching provider. After the supplying list scope exits, the resource projects
+the same eight capabilities and facade calls return the same outcomes as in the
+equivalent nested single-handler form while the provider owner remains open.
+The shadowed outer provider and active same-effect fallback handlers receive no
+calls from those invocations.
+
 Direct `io::read` with a zero `ByteCount` validates the reader capability and
 that its provider-owner scope remains open, then returns empty `Data` without
 invoking the provider. Direct `io::write` with an empty `ByteChunk` performs the
@@ -760,7 +770,14 @@ static capability and effect boundary.
   updates, publication, namespace-token handler capture, missing-handler slot
   preservation, duplicate and wrong-owner rejection, closed-owner slot
   rejection, post-close read-only projection, and five-family registration and
-  projection behavior, two independent fake providers, shared handler-frame
+  projection behavior, flat ordered-handler `UpdateFile` capture compared with
+  its reversed-textual-order nested single-handler oracle, one outer-to-inner
+  context evaluation per entry before the registration body, a changed marked
+  context trace when the first two list entries are swapped, innermost provider
+  selection for a repeated capability effect, and all eight capability outcomes
+  and creating-handler calls after the supplying scopes exit without shadowed
+  outer-provider or active-handler fallback, two
+  independent fake providers, shared handler-frame
   registration by two owners, nested captured dispatch, foreign-identity state
   preservation, rejection of namespace registration for a non-nearest owner
   without consuming its slot, the bounded cross-provider copy outcome matrix,

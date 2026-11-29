@@ -24,6 +24,13 @@ pub handler read(calls: Sender<String>) for io::Read effects [concurrency]
 	end
 end
 
+pub handler data_read(calls: Sender<String>) for io::Read effects [concurrency]
+	read(reader, maximum) => begin
+		let _ = channel::send(calls, "read")
+		io::ReadOutcome::Data(byte_chunk([Byte(97)]))
+	end
+end
+
 pub handler write(calls: Sender<String>) for io::Write effects [concurrency]
 	write(writer, chunk) => begin
 		let _ = channel::send(calls, "write")
