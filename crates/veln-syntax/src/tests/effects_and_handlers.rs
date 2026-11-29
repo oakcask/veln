@@ -524,6 +524,62 @@ fn formatter_retains_short_handler_chain_with_grouping_comment() {
 }
 
 #[test]
+fn formatter_retains_terminated_handle_with_nested_grouping_comment() {
+    let source = concat!(
+        "fn nested_grouping_comment() -> Int\n",
+        "  handle ((value()) # grouping delimiter\n",
+        "  ) with\n",
+        "    outer()\n",
+        "  end\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, source);
+}
+
+#[test]
+fn formatter_formats_terminated_handle_with_call_delimiter_comment() {
+    let source = concat!(
+        "fn call_delimiter_comment() -> Int\n",
+        "  handle (value() # body\n",
+        "  ) with\n",
+        "    outer()\n",
+        "  end\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn call_delimiter_comment() -> Int\n",
+        "\thandle (value()  # body\n",
+        "\t) with\n",
+        "\t\touter()\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_removes_uncommented_nested_handle_body_grouping() {
+    let source = concat!(
+        "fn nested_grouping() -> Int\n",
+        "  handle ((value())) with\n",
+        "    outer()\n",
+        "  end\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn nested_grouping() -> Int\n",
+        "\thandle value() with\n",
+        "\t\touter()\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
 fn formatter_migrates_mixed_handler_chains_in_both_directions() {
     let source = SourceFile::new(
         "main.veln",

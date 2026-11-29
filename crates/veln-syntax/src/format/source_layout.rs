@@ -433,18 +433,59 @@ impl LineComments {
         let Some((_, last_kind)) = tail.next() else {
             return Vec::new();
         };
-        let Some((preceding_offset, _)) = tail.next() else {
+        let Some((preceding_offset, preceding_kind)) = tail.next() else {
             return Vec::new();
         };
-        if *last_kind != TokenKind::RParen
-            || !self
-                .owner_offsets
-                .range(span.start.offset..span.end.offset)
-                .all(|owner| owner == preceding_offset)
+        if *last_kind != TokenKind::RParen {
+            return Vec::new();
+        }
+        if self.owner_offsets.contains(preceding_offset)
+            && *preceding_kind == TokenKind::RParen
+            && self.closes_direct_inner_group(span, *preceding_offset)
+        {
+            self.force_lossless_preservation();
+            return Vec::new();
+        }
+        if !self
+            .owner_offsets
+            .range(span.start.offset..span.end.offset)
+            .all(|owner| owner == preceding_offset)
         {
             return Vec::new();
         }
         self.after.borrow_mut().take_owner(*preceding_offset)
+    }
+
+    fn closes_direct_inner_group(
+        &self,
+        span: &veln_source::SourceSpan,
+        closing_offset: usize,
+    ) -> bool {
+        let Some((direct_open_offset, direct_open_kind)) = self
+            .code_offsets
+            .range(span.start.offset..span.end.offset)
+            .nth(1)
+        else {
+            return false;
+        };
+        if *direct_open_kind != TokenKind::LParen {
+            return false;
+        }
+
+        let mut depth = 0usize;
+        for (offset, kind) in self
+            .code_offsets
+            .range(span.start.offset..=closing_offset)
+            .rev()
+        {
+            match kind {
+                TokenKind::RParen => depth += 1,
+                TokenKind::LParen if depth == 1 => return offset == direct_open_offset,
+                TokenKind::LParen if depth > 1 => depth -= 1,
+                _ => {}
+            }
+        }
+        false
     }
 
     pub(super) fn take_after_subject_end(&self, span: &veln_source::SourceSpan) -> Vec<String> {

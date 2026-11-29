@@ -1,0 +1,14 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer() for Ask
+  value() => 1
+end
+
+fn retain_nested_grouping_body_comment() -> Int
+  handle ((1) # grouping delimiter
+  ) with
+    outer()
+  end
+end
