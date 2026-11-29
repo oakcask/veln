@@ -101,6 +101,23 @@ fn migrate_existing_block() -> Int
   end) with outer(first())
 end
 
+fn migrate_match_short_chain() -> Int
+  handle (handle (match value()
+    0 => handle (handle value() with inner(second())) with outer(first())
+    _ => 2
+  end) with inner(second())) with outer(first())
+end
+
+fn migrate_match_mixed_chain() -> Int
+  handle (handle (match value()
+    0 => 1
+    _ => 2
+  end) with
+    outer(first()),
+    inner(second())
+  end) with handler()
+end
+
 fn preserve_inner_closing_comment() -> Int
   wrap(handle (handle value() with
     inner(second())

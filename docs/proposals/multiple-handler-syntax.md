@@ -11,7 +11,7 @@ lists. The [effects specification](../specification/effects.md) defines their
 outermost-first ordered semantics, and the
 [format specification](../specification/command-fmt.md) defines canonical
 formatting for directly written lists and the implemented short, mixed-chain,
-direct-`begin`, and existing-block migration.
+direct-`begin`, existing-block, and terminal delimited-`match` migration.
 
 This proposal now covers only the remaining migration forms.
 
@@ -21,15 +21,17 @@ The current [format specification](../specification/command-fmt.md) defines the
 implemented migration for comment-free single-line and eligible multiline
 short chains and for eligible mixtures of short and terminated
 expression-body forms. It also defines migration of a direct terminal `begin`
-and of outer expression-bodied handlers around an existing handled block.
-Remaining migration should support other multiline expression bodies and
-comment forms without crossing a statement, `defer`, function call, branch, or
-postfix operator.
+and of outer expression-bodied handlers around an existing handled block, plus
+short-only and mixed chains whose terminal expression is a delimited multiline
+`match`. Remaining migration should support multiline expression bodies other
+than that `match` form and comment forms without crossing a statement, `defer`,
+function call, branch, or postfix operator.
 
 The migrated output should use the short single-handler form when one handler
 and a one-line body remain. Multiple handlers with a one-line body should use
-the terminated expression form. Any remaining multiline expression body should
-become the body of a handled block without removing its own delimiters.
+the terminated expression form. Any eligible multiline expression body that
+remains unimplemented should become the body of a handled block without
+removing its own delimiters.
 Comments that need the list header or an entry line should keep a terminated
 list even when only one handler remains.
 
@@ -48,7 +50,8 @@ remaining eligible forms.
 ## Acceptance evidence
 
 Implementation is complete when checked formatter cases cover migration of the
-remaining single-entry, multiline-expression, and comment-preserving inputs.
+remaining multiline-expression inputs, including eligible single-entry forms,
+and comment-preserving inputs.
 The current parse-before-write gate must continue to leave every selected file
 unchanged when any file has a parse diagnostic.
 

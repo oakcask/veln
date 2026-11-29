@@ -68,11 +68,22 @@ The formatter migrates a comment-free chain of two or more directly nested
 short handler expressions. It also migrates a directly nested chain that mixes
 the short form with terminated expression-body handler lists. The complete
 chain may span source lines and may use grouping parentheses, but its handled
-body must format on one line. The result is one terminated expression-body
-list whose entries run from the outermost handler to the innermost handler;
-entries already grouped in one list retain their written order. The migration
-preserves the handled body and each handler context expression. Reformatting
-the migrated result produces identical bytes.
+body must format on one line unless it is the delimited `match` case below. For
+a one-line body, the result is one terminated expression-body list whose
+entries run from the outermost handler to the innermost handler; entries
+already grouped in one list retain their written order. The migration preserves
+the handled body and each handler context expression. Reformatting the migrated
+result produces identical bytes.
+
+When the terminal handled expression is a delimited multiline `match`, the
+formatter emits one terminated block-body handler list. The complete
+`match ... end` is the block's sole expression. Its delimiters, branch
+ownership, result, and effects remain unchanged. This migration accepts both
+short-only and mixed short/terminated chains, including grouping parentheses.
+An independently nested handler chain inside a match arm formats independently.
+Handler contexts retain their outermost-first evaluation order and count,
+provider identity, and cleanup timing. Reformatting the block keeps the
+`match` delimiters and produces identical bytes.
 
 The formatter also migrates a comment-free directly nested chain when its
 innermost handled body is `begin Body end`, or when its innermost handler
@@ -90,13 +101,13 @@ handler scopes and runs in the same order as it does for the nested input.
 Reformatting the result produces identical bytes.
 
 During one formatting pass, the formatter leaves the chain nested if it
-contains comments, has another expression body that formats across multiple
-lines, or reaches another handler only through a statement, `defer`, call,
-branch, or postfix operator. A `begin` is eligible only as the direct terminal
-body, and a handled block is eligible only as the innermost directly nested
-handler. An ineligible comment-free multiline chain keeps a canonical
-multiline nested form that is byte-identical on a second pass. Eligibility
-applies to the complete directly nested chain:
+contains comments, has a multiline expression body other than the terminal
+`match` form above, or reaches another handler only through a statement,
+`defer`, call, branch, or postfix operator. A `begin` is eligible only as the
+direct terminal body, and a handled block is eligible only as the innermost
+directly nested handler. An ineligible comment-free multiline chain keeps a
+canonical multiline nested form that is byte-identical on a second pass.
+Eligibility applies to the complete directly nested chain:
 when an outer form is ineligible, no directly nested suffix of that chain
 migrates on its own. A statement, `defer`, call, branch, or postfix operator
 ends that direct chain, so an eligible chain inside the independent expression
@@ -176,7 +187,8 @@ case covers ordinary and effect declaration binders, trailing-comma removal,
 and idempotence. The checked
 [`multiple-handler-expressions`](../../examples/specification/fmt/multiple-handler-expressions/)
 case covers handler-list formatting, nested-chain migration, comment ownership,
-explicit block preservation, and idempotence through two command passes.
+terminal-match block migration, explicit block preservation, and idempotence
+through two command passes.
 Focused formatter and CLI tests cover the migration boundaries, context order,
 result preservation, cleanup on normal and propagated-failure paths, and the
 comment-preservation rules above. They reparse the first output, compare syntax

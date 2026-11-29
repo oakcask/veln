@@ -17,6 +17,15 @@ pub(super) fn format_match_expr(
         return format_bool_match_rewrite(scrutinee, &rewrite, indent, render_plain, &equivalent);
     }
 
+    format_match_expr_preserving_delimiters(scrutinee, arms, indent, render_contextual)
+}
+
+pub(super) fn format_match_expr_preserving_delimiters(
+    scrutinee: &Expr,
+    arms: &[crate::MatchArm],
+    indent: usize,
+    render_contextual: &impl Fn(&Expr, usize) -> String,
+) -> String {
     let mut text = format!("match {}\n", render_contextual(scrutinee, indent));
     for arm in arms {
         push_indent(&mut text, indent + 1);

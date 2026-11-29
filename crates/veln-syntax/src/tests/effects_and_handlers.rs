@@ -623,7 +623,11 @@ fn formatter_migrates_handler_chains_to_explicit_block_bodies() {
 
 #[test]
 fn formatter_preserves_parseability_at_cleanup_nesting_limit() {
-    for terminal in [HandlerChainTerminal::Begin, HandlerChainTerminal::Block] {
+    for terminal in [
+        HandlerChainTerminal::Begin,
+        HandlerChainTerminal::Block,
+        HandlerChainTerminal::Match,
+    ] {
         let safe = handler_chain_with_nested_context(terminal, 127);
         let parsed = parse(&SourceFile::new("safe.veln", safe.clone()));
         assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
@@ -667,6 +671,7 @@ fn formatter_preserves_parseability_when_migrations_combine_cleanup_depth() {
 enum HandlerChainTerminal {
     Begin,
     Block,
+    Match,
 }
 
 fn handler_chain_with_nested_context(terminal: HandlerChainTerminal, depth: usize) -> String {
@@ -676,6 +681,9 @@ fn handler_chain_with_nested_context(terminal: HandlerChainTerminal, depth: usiz
         }
         HandlerChainTerminal::Block => {
             "handle (handle\n    1\n  with\n    inner()\n  end) with outer".to_string()
+        }
+        HandlerChainTerminal::Match => {
+            "handle (handle (match 1\n    _ => 1\n  end) with inner()) with outer".to_string()
         }
     };
     format!(
@@ -738,7 +746,7 @@ fn formatter_emits_migrated_and_listed_handler_entries_identically() {
 }
 
 #[test]
-fn formatter_preserves_alternating_multiline_handler_chain_layers() {
+fn formatter_migrates_alternating_match_terminal_handler_chain_layers() {
     let source = SourceFile::new(
         "main.veln",
         concat!(
@@ -762,13 +770,16 @@ fn formatter_preserves_alternating_multiline_handler_chain_layers() {
         formatted,
         concat!(
             "fn alternating_layers() -> Int\n",
-            "\thandle handle handle handle match value()\n",
-            "\t\t0 => 1\n",
-            "\t\t_ => 2\n",
-            "\tend with inner() with\n",
-            "\t\tinner_listed()\n",
-            "\tend with middle() with\n",
-            "\t\touter_listed()\n",
+            "\thandle\n",
+            "\t\tmatch value()\n",
+            "\t\t\t0 => 1\n",
+            "\t\t\t_ => 2\n",
+            "\t\tend\n",
+            "\twith\n",
+            "\t\touter_listed(),\n",
+            "\t\tmiddle(),\n",
+            "\t\tinner_listed(),\n",
+            "\t\tinner()\n",
             "\tend\n",
             "end\n",
         )
@@ -1289,12 +1300,15 @@ fn formatter_migrates_block_terminals_and_keeps_excluded_boundaries() {
             ),
             concat!(
                 "fn multiline_mixed_body() -> Int\n",
-                "\thandle handle match value()\n",
-                "\t\t0 => 1\n",
-                "\t\t_ => 2\n",
-                "\tend with\n",
+                "\thandle\n",
+                "\t\tmatch value()\n",
+                "\t\t\t0 => 1\n",
+                "\t\t\t_ => 2\n",
+                "\t\tend\n",
+                "\twith\n",
+                "\t\touter(),\n",
                 "\t\tinner()\n",
-                "\tend with outer()\n",
+                "\tend\n",
                 "end\n",
             ),
         ),
@@ -1410,15 +1424,24 @@ fn formatter_migrates_multiline_nested_short_handler_chains() {
 }
 
 #[test]
-fn formatter_keeps_other_multiline_short_handler_operands_nested() {
+fn formatter_migrates_match_terminal_handler_chains_to_block_bodies() {
     let source = SourceFile::new(
         "main.veln",
         concat!(
-            "fn multiline_body() -> Int\n",
+            "fn short_only() -> Int\n",
             "  handle (handle (match value()\n",
-            "    0 => 1\n",
+            "    0 => handle (handle value() with arm_inner()) with arm_outer()\n",
             "    _ => 2\n",
             "  end) with inner()) with outer()\n",
+            "end\n\n",
+            "fn mixed_grouped() -> Int\n",
+            "  handle (handle (match condition()\n",
+            "    true => 3\n",
+            "    false => 4\n",
+            "  end) with\n",
+            "    middle(),\n",
+            "    inner()\n",
+            "  end) with outer()\n",
             "end\n",
         ),
     );
@@ -1426,7 +1449,37 @@ fn formatter_keeps_other_multiline_short_handler_operands_nested() {
     assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
 
     let formatted = format_tree(&output.tree);
-    assert!(!formatted.contains("outer(),\n"), "{formatted}");
+    assert_eq!(
+        formatted,
+        concat!(
+            "fn short_only() -> Int\n",
+            "\thandle\n",
+            "\t\tmatch value()\n",
+            "\t\t\t0 => handle value() with\n",
+            "\t\t\t\tarm_outer(),\n",
+            "\t\t\t\tarm_inner()\n",
+            "\t\t\tend\n",
+            "\t\t\t_ => 2\n",
+            "\t\tend\n",
+            "\twith\n",
+            "\t\touter(),\n",
+            "\t\tinner()\n",
+            "\tend\n",
+            "end\n\n",
+            "fn mixed_grouped() -> Int\n",
+            "\thandle\n",
+            "\t\tmatch condition()\n",
+            "\t\t\ttrue => 3\n",
+            "\t\t\tfalse => 4\n",
+            "\t\tend\n",
+            "\twith\n",
+            "\t\touter(),\n",
+            "\t\tmiddle(),\n",
+            "\t\tinner()\n",
+            "\tend\n",
+            "end\n",
+        )
+    );
 
     let reparsed = parse(&SourceFile::new("formatted.veln", formatted.clone()));
     assert!(
