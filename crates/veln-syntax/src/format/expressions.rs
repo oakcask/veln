@@ -611,9 +611,9 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
         TerminalBody::Expression(body) => {
             let kind = if saw_short && saw_terminated {
                 HandleChainKind::Mixed
-            } else if saw_short && levels.len() >= 2 {
-                HandleChainKind::Short
-            } else if matches!(body.kind, ExprKind::If { .. }) && !levels.is_empty() {
+            } else if (saw_short && levels.len() >= 2)
+                || (matches!(body.kind, ExprKind::If { .. }) && !levels.is_empty())
+            {
                 HandleChainKind::Short
             } else {
                 return None;
