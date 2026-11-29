@@ -14,7 +14,12 @@ fn value() -> Int effects [Ask]
 	perform Ask::value()
 end
 
-fn retain_grouping_comment() -> Int
+fn retain_opening_grouping_comment() -> Int
   handle ( # grouping delimiter
     handle value() with inner()) with outer()
+end
+
+fn retain_closing_grouping_comment() -> Int
+  handle (handle (value()) # grouping delimiter
+    with inner()) with outer()
 end

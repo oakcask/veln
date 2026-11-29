@@ -479,6 +479,7 @@ fn format_direct_handle_chain(
         let subjects = std::iter::once(body.span.clone())
             .chain(entries.iter().map(|entry| entry.span.clone()));
         if eligible_short_chain
+            && !comments.grouping_delimiter_owns_comment(&body.span)
             && comments.comments_in_span_are_owned_by_subjects(&expr.span, subjects)
         {
             return Some(format_flattened_commented_short_handle_chain(

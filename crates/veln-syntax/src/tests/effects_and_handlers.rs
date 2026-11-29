@@ -503,14 +503,24 @@ fn formatter_migrates_short_handler_chains_with_subject_comments() {
 
 #[test]
 fn formatter_retains_short_handler_chain_with_grouping_comment() {
-    let source_text = concat!(
-        "fn grouped_chain() -> Int\n",
-        "  handle ( # grouping delimiter\n",
-        "    handle value() with inner()) with outer()\n",
-        "end\n",
-    );
+    let cases = [
+        concat!(
+            "fn opening_group_comment() -> Int\n",
+            "  handle ( # grouping delimiter\n",
+            "    handle value() with inner()) with outer()\n",
+            "end\n",
+        ),
+        concat!(
+            "fn closing_group_comment() -> Int\n",
+            "  handle (handle (value()) # grouping delimiter\n",
+            "    with inner()) with outer()\n",
+            "end\n",
+        ),
+    ];
 
-    assert_commented_format_round_trip(source_text, source_text);
+    for source_text in cases {
+        assert_commented_format_round_trip(source_text, source_text);
+    }
 }
 
 #[test]

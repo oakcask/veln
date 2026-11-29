@@ -401,6 +401,20 @@ impl LineComments {
             .all(|owner| allowed.contains(owner))
     }
 
+    pub(super) fn grouping_delimiter_owns_comment(&self, span: &veln_source::SourceSpan) -> bool {
+        let mut code = self.code_offsets.range(span.start.offset..span.end.offset);
+        let Some((_, first_kind)) = code.next() else {
+            return false;
+        };
+        if *first_kind != TokenKind::LParen {
+            return false;
+        }
+        let Some((closing_offset, closing_kind)) = code.next_back() else {
+            return false;
+        };
+        *closing_kind == TokenKind::RParen && self.owner_offsets.contains(closing_offset)
+    }
+
     pub(super) fn take_before_closing_group_comments(
         &self,
         span: &veln_source::SourceSpan,
