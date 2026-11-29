@@ -1,9 +1,9 @@
 ---
 role: proposal
-update-when: Automatic migration of nested handler expressions, comment-preserving flattening, or the remaining ordered-handler acceptance matrix changes.
+update-when: Automatic migration of nested handler expressions or comment-preserving flattening changes.
 ---
 
-# Multiple-handler Migration and Acceptance
+# Multiple-handler Migration
 
 The current [source-surface specification](../specification/source-surface.md)
 defines the implemented terminated expression-body and block-body handler
@@ -13,9 +13,7 @@ outermost-first ordered semantics, and the
 formatting for directly written lists and the implemented short, mixed-chain,
 direct-`begin`, and existing-block migration.
 
-This proposal now covers only the remaining migration forms and
-ordered-contract cases that are not yet accepted by focused executable
-evidence.
+This proposal now covers only the remaining migration forms.
 
 ## Automatic migration
 
@@ -47,25 +45,12 @@ identity. Formatting the result again must produce identical bytes. The
 formatter must preserve comment ownership while extending migration to the
 remaining eligible forms.
 
-## Remaining ordered-contract acceptance
-
-The existing nested single-handler behavior remains the independent oracle.
-The following case still needs focused acceptance before this proposal is
-complete:
-
-- the motivating direct-IO chain rewritten automatically without changing its
-  companion-test outcomes.
-
-This check must use scoped Veln fake handlers where deterministic effects
-are required. Production handlers continue to use real host effects.
-
 ## Acceptance evidence
 
 Implementation is complete when checked formatter cases cover migration of the
-remaining single-entry, multiline-expression, and comment-preserving inputs,
-and semantic/backend cases cover the remaining contract above. The current
-parse-before-write gate must continue to leave every selected file unchanged
-when any file has a parse diagnostic.
+remaining single-entry, multiline-expression, and comment-preserving inputs.
+The current parse-before-write gate must continue to leave every selected file
+unchanged when any file has a parse diagnostic.
 
 After those checks pass, remove this proposal and its Ready catalog entry. The
 current specifications and executable examples must remain the authority for
