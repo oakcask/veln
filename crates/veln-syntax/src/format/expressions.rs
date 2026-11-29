@@ -472,24 +472,9 @@ fn format_direct_handle_chain(
     if let Some(comments) = comments
         && comments.has_comment_in_span(&expr.span)
     {
-        let eligible_short_chain = matches!(kind, HandleChainKind::Short)
-            && levels.len() >= 2
-            && levels.iter().all(|level| !level.terminated)
-            && !matches!(body.kind, ExprKind::Match { .. } | ExprKind::If { .. });
-        let subjects = std::iter::once(body.span.clone())
-            .chain(entries.iter().map(|entry| entry.span.clone()));
-        if eligible_short_chain
-            && !comments.grouping_delimiter_owns_comment(&body.span)
-            && comments.comments_in_span_are_owned_by_subjects(&expr.span, subjects)
-        {
-            return Some(format_flattened_commented_short_handle_chain(
-                body, &entries, indent, comments,
-            ));
-        }
-        if eligible_short_chain {
-            comments.force_lossless_preservation();
-        }
-        return None;
+        return format_commented_direct_handle_chain(
+            expr, body, &entries, &levels, kind, indent, comments,
+        );
     }
     if comments.is_some_and(|comments| comments.has_comment_in_span_or_separator(&expr.span)) {
         return None;
@@ -554,6 +539,37 @@ fn format_direct_handle_chain(
             indent,
         )),
     }
+}
+
+fn format_commented_direct_handle_chain(
+    expr: &Expr,
+    body: &Expr,
+    entries: &[&HandlerEntry],
+    levels: &[HandleChainLevel<'_>],
+    kind: HandleChainKind,
+    indent: usize,
+    comments: &LineComments,
+) -> Option<String> {
+    let eligible = matches!(kind, HandleChainKind::Short)
+        && levels.len() >= 2
+        && levels.iter().all(|level| !level.terminated)
+        && !matches!(body.kind, ExprKind::Match { .. } | ExprKind::If { .. });
+    if !eligible {
+        return None;
+    }
+
+    let subjects =
+        std::iter::once(body.span.clone()).chain(entries.iter().map(|entry| entry.span.clone()));
+    if comments.grouping_delimiter_owns_comment(&body.span)
+        || !comments.comments_in_span_are_owned_by_subjects(&expr.span, subjects)
+    {
+        comments.force_lossless_preservation();
+        return None;
+    }
+
+    Some(format_flattened_commented_short_handle_chain(
+        body, entries, indent, comments,
+    ))
 }
 
 fn format_flattened_commented_short_handle_chain(
