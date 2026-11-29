@@ -26,7 +26,8 @@ also states it.
 - [Separate Cancellation Authority From Observation](cancellation-capabilities.md):
   use `CancelOwner` for cancellation and observation-only `CancelToken` for waits.
 - [Multiple-handler Migration](multiple-handler-syntax.md): expand migration to
-  multiline bodies other than the implemented terminal `match` form and to
+  still-unimplemented multiline expression bodies other than direct `begin`,
+  existing handled blocks, and the implemented terminal `match` form, plus
   comment-preserving cases.
 - [Generic Functions](generic-functions.md): implement explicit rank-one type
   schemes, independent call instantiation, scheme-preserving aliases,

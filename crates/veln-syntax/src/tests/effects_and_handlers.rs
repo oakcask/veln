@@ -1314,6 +1314,46 @@ fn formatter_migrates_block_terminals_and_keeps_excluded_boundaries() {
         ),
         (
             concat!(
+                "fn non_match_multiline_terminal() -> Int\n",
+                "  handle (handle (if condition()\n",
+                "    value()\n",
+                "  else\n",
+                "    other()\n",
+                "  end) with inner()) with outer()\n",
+                "end\n",
+            ),
+            concat!(
+                "fn non_match_multiline_terminal() -> Int\n",
+                "\thandle (\n",
+                "\t\thandle if condition()\n",
+                "\t\t\tvalue()\n",
+                "\t\telse\n",
+                "\t\t\tother()\n",
+                "\t\tend with inner()\n",
+                "\t) with outer()\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn commented_match_terminal() -> Int\n",
+                "  handle (handle (match value()\n",
+                "    0 => 1 # keep arm comment\n",
+                "    _ => 2\n",
+                "  end) with inner()) with outer()\n",
+                "end\n",
+            ),
+            concat!(
+                "fn commented_match_terminal() -> Int\n",
+                "\thandle handle match value()\n",
+                "\t\t0 => 1  # keep arm comment\n",
+                "\t\t_ => 2\n",
+                "\tend with inner() with outer()\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
                 "fn statement_boundary() -> Int\n",
                 "  handle\n",
                 "    let ignored = prepare()\n",

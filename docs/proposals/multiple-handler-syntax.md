@@ -23,9 +23,10 @@ short chains and for eligible mixtures of short and terminated
 expression-body forms. It also defines migration of a direct terminal `begin`
 and of outer expression-bodied handlers around an existing handled block, plus
 short-only and mixed chains whose terminal expression is a delimited multiline
-`match`. Remaining migration should support multiline expression bodies other
-than that `match` form and comment forms without crossing a statement, `defer`,
-function call, branch, or postfix operator.
+`match`. Remaining migration should support still-unimplemented multiline
+expression bodies other than direct `begin`, existing handled blocks, and that
+`match` form. It should also support comment forms without crossing a
+statement, `defer`, function call, branch, or postfix operator.
 
 The migrated output should use the short single-handler form when one handler
 and a one-line body remain. Multiple handlers with a one-line body should use
