@@ -3,7 +3,7 @@ use super::cleanup::{
     format_cleanup_region_with_comments,
     format_defer_statement_with_comments as format_cleanup_defer_with_comments,
 };
-use super::match_formatting::format_match_expr;
+use super::match_formatting::{format_match_expr, format_match_expr_preserving_delimiters};
 use super::*;
 use crate::ExprChildren;
 
@@ -455,6 +455,20 @@ fn format_direct_handle_chain(
             return Some(format_flattened_block_handle_chain(body, &entries, indent));
         }
     };
+    if let ExprKind::Match { scrutinee, arms } = &body.kind {
+        let formatted_match = format_match_expr_preserving_delimiters(
+            scrutinee,
+            arms,
+            indent + 1,
+            &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
+        );
+        return Some(format_flattened_delimited_handle_chain(
+            &formatted_match,
+            &entries,
+            indent,
+        ));
+    }
+
     let body_indent = match kind {
         HandleChainKind::Short => indent + 1,
         HandleChainKind::Mixed => indent,
@@ -480,6 +494,23 @@ fn format_direct_handle_chain(
             indent,
         )),
     }
+}
+
+fn format_flattened_delimited_handle_chain(
+    formatted_body: &str,
+    entries: &[&HandlerEntry],
+    indent: usize,
+) -> String {
+    let mut text = String::from("handle\n");
+    push_indent(&mut text, indent + 1);
+    text.push_str(formatted_body);
+    text.push('\n');
+    push_indent(&mut text, indent);
+    text.push_str("with\n");
+    format_handler_entries(&mut text, entries.iter().copied(), indent, None);
+    push_indent(&mut text, indent);
+    text.push_str("end");
+    text
 }
 
 fn format_retained_mixed_handle_chain(
@@ -698,39 +729,54 @@ fn format_terminated_handle_body(
         }
         HandleBody::Block { body, block_span } => {
             text.push('\n');
-            for line in body {
-                match comments {
-                    Some(comments) => {
-                        let (source_line, through_line, content) =
-                            format_cleanup_body_line_with_comments(
+            if let [BodyLine::Expr { expr, .. }] = body.as_slice()
+                && let ExprKind::Match { scrutinee, arms } = &expr.kind
+                && comments
+                    .is_none_or(|comments| !comments.has_comment_in_span_or_separator(block_span))
+            {
+                push_indent(text, indent + 1);
+                text.push_str(&format_match_expr_preserving_delimiters(
+                    scrutinee,
+                    arms,
+                    indent + 1,
+                    &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
+                ));
+                text.push('\n');
+            } else {
+                for line in body {
+                    match comments {
+                        Some(comments) => {
+                            let (source_line, through_line, content) =
+                                format_cleanup_body_line_with_comments(
+                                    line,
+                                    indent + 1,
+                                    comments,
+                                    &|expr, child_indent| {
+                                        format_expr_at_indent_with_comments(
+                                            expr,
+                                            child_indent,
+                                            comments,
+                                        )
+                                    },
+                                );
+                            push_source_lines_through(
+                                text,
+                                comments,
+                                source_line,
+                                through_line,
+                                indent + 1,
+                                content,
+                            );
+                        }
+                        None => {
+                            push_indent(text, indent + 1);
+                            text.push_str(&format_cleanup_body_line(
                                 line,
                                 indent + 1,
-                                comments,
-                                &|expr, child_indent| {
-                                    format_expr_at_indent_with_comments(
-                                        expr,
-                                        child_indent,
-                                        comments,
-                                    )
-                                },
-                            );
-                        push_source_lines_through(
-                            text,
-                            comments,
-                            source_line,
-                            through_line,
-                            indent + 1,
-                            content,
-                        );
-                    }
-                    None => {
-                        push_indent(text, indent + 1);
-                        text.push_str(&format_cleanup_body_line(
-                            line,
-                            indent + 1,
-                            &format_expr_at_indent,
-                        ));
-                        text.push('\n');
+                                &format_expr_at_indent,
+                            ));
+                            text.push('\n');
+                        }
                     }
                 }
             }
