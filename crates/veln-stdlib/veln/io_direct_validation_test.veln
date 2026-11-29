@@ -35,45 +35,45 @@ fn slot_matches(actual: Result<Int, io::Error>, expected: Int) -> Bool
 	end
 end
 
-fn next_read(current: State, operation: String) -> {state: State, result: io::ReadOutcome}
+fn next_read(current: State, operation: String) -> { state : State, result : io::ReadOutcome }
 	match current
 		State(reads, writes, reads_at, writes_at, operations) => match reads
-			Cons(next, remaining) => {state: State(remaining, writes, reads_at, writes_at, Cons(operation, operations)), result: next}
-			Nil => {state: State(Nil, writes, reads_at, writes_at, Cons(operation, operations)), result: io::ReadOutcome::End}
+			Cons(next, remaining) => { state: State(remaining, writes, reads_at, writes_at, Cons(operation, operations)), result: next }
+			Nil => { state: State(Nil, writes, reads_at, writes_at, Cons(operation, operations)), result: io::ReadOutcome::End }
 		end
 	end
 end
 
-fn next_write(current: State, context: {operation: String, bytes: ByteChunk}) -> {state: State, result: io::WriteOutcome}
+fn next_write(current: State, context: { operation : String, bytes : ByteChunk }) -> { state : State, result : io::WriteOutcome }
 	match current
 		State(reads, writes, reads_at, writes_at, operations) => match writes
-			Cons(next, remaining) => {state: State(reads, remaining, reads_at, writes_at, Cons(context.operation, operations)), result: next}
-			Nil => {state: State(reads, Nil, reads_at, writes_at, Cons(context.operation, operations)), result: io::WriteOutcome::Written(byte_chunk_count(context.bytes))}
+			Cons(next, remaining) => { state: State(reads, remaining, reads_at, writes_at, Cons(context.operation, operations)), result: next }
+			Nil => { state: State(reads, Nil, reads_at, writes_at, Cons(context.operation, operations)), result: io::WriteOutcome::Written(byte_chunk_count(context.bytes)) }
 		end
 	end
 end
 
-fn next_read_at(current: State, operation: String) -> {state: State, result: io::ReadOutcome}
+fn next_read_at(current: State, operation: String) -> { state : State, result : io::ReadOutcome }
 	match current
 		State(reads, writes, reads_at, writes_at, operations) => match reads_at
-			Cons(next, remaining) => {state: State(reads, writes, remaining, writes_at, Cons(operation, operations)), result: next}
-			Nil => {state: State(reads, writes, Nil, writes_at, Cons(operation, operations)), result: io::ReadOutcome::End}
+			Cons(next, remaining) => { state: State(reads, writes, remaining, writes_at, Cons(operation, operations)), result: next }
+			Nil => { state: State(reads, writes, Nil, writes_at, Cons(operation, operations)), result: io::ReadOutcome::End }
 		end
 	end
 end
 
-fn next_write_at(current: State, context: {operation: String, bytes: ByteChunk}) -> {state: State, result: io::WriteOutcome}
+fn next_write_at(current: State, context: { operation : String, bytes : ByteChunk }) -> { state : State, result : io::WriteOutcome }
 	match current
 		State(reads, writes, reads_at, writes_at, operations) => match writes_at
-			Cons(next, remaining) => {state: State(reads, writes, reads_at, remaining, Cons(context.operation, operations)), result: next}
-			Nil => {state: State(reads, writes, reads_at, Nil, Cons(context.operation, operations)), result: io::WriteOutcome::Written(byte_chunk_count(context.bytes))}
+			Cons(next, remaining) => { state: State(reads, writes, reads_at, remaining, Cons(context.operation, operations)), result: next }
+			Nil => { state: State(reads, writes, reads_at, Nil, Cons(context.operation, operations)), result: io::WriteOutcome::Written(byte_chunk_count(context.bytes)) }
 		end
 	end
 end
 
-fn observe(current: State, context: ()) -> {state: State, result: Snapshot}
+fn observe(current: State, context: ()) -> { state : State, result : Snapshot }
 	match current
-		State(reads, writes, reads_at, writes_at, operations) => {state: current, result: Snapshot(operations, reads, writes, reads_at, writes_at)}
+		State(reads, writes, reads_at, writes_at, operations) => { state: current, result: Snapshot(operations, reads, writes, reads_at, writes_at) }
 	end
 end
 
@@ -87,7 +87,7 @@ end
 
 handler scripted_write(owner: io_provider::Owner, slot: Int, state: io_provider::State<State>) for io::Write effects [concurrency]
 	write(writer, bytes) => if slot_matches(io_provider::writer_slot(owner, writer), slot)
-		io_provider::update(state, {operation: "write", bytes: bytes}, next_write)
+		io_provider::update(state, { operation: "write", bytes: bytes }, next_write)
 	else
 		io::WriteOutcome::WriteFailed(zero_progress(), invalid_resource("write"))
 	end
@@ -103,7 +103,7 @@ end
 
 handler scripted_write_at(owner: io_provider::Owner, slot: Int, state: io_provider::State<State>) for io::WriteAt effects [concurrency]
 	write_at(writer, offset, bytes) => if slot_matches(io_provider::writer_at_slot(owner, writer), slot)
-		io_provider::update(state, {operation: "write_at", bytes: bytes}, next_write_at)
+		io_provider::update(state, { operation: "write_at", bytes: bytes }, next_write_at)
 	else
 		io::WriteOutcome::WriteFailed(zero_progress(), invalid_resource("write_at"))
 	end
@@ -167,26 +167,62 @@ pub fn execute_read(replies: List<io::ReadOutcome>, maximum: ByteCount) -> Resul
 	let owner = io_provider::owner()
 	let state = io_provider::state(initial(replies, list_nil(), list_nil(), list_nil()))
 	let calls = channel::bounded<String>(16)
-	handle handle handle handle handle handle handle handle read_body(owner, 920, state, maximum) with scripted_read(owner, 920, state) with scripted_write(owner, 920, state) with io_provider_test::seek(calls.tx) with scripted_read_at(owner, 920, state) with scripted_write_at(owner, 920, state) with io_provider_test::close(calls.tx) with io_provider_test::sync(calls.tx) with io_provider_test::mutate(calls.tx)
+	handle read_body(owner, 920, state, maximum) with
+		io_provider_test::mutate(calls.tx),
+		io_provider_test::sync(calls.tx),
+		io_provider_test::close(calls.tx),
+		scripted_write_at(owner, 920, state),
+		scripted_read_at(owner, 920, state),
+		io_provider_test::seek(calls.tx),
+		scripted_write(owner, 920, state),
+		scripted_read(owner, 920, state)
+	end
 end
 
 pub fn execute_write(replies: List<io::WriteOutcome>, bytes: ByteChunk) -> Result<WriteObservation, String> effects [io_provider::Scope, concurrency]
 	let owner = io_provider::owner()
 	let state = io_provider::state(initial(list_nil(), replies, list_nil(), list_nil()))
 	let calls = channel::bounded<String>(16)
-	handle handle handle handle handle handle handle handle write_body(owner, 921, state, bytes) with scripted_read(owner, 921, state) with scripted_write(owner, 921, state) with io_provider_test::seek(calls.tx) with scripted_read_at(owner, 921, state) with scripted_write_at(owner, 921, state) with io_provider_test::close(calls.tx) with io_provider_test::sync(calls.tx) with io_provider_test::mutate(calls.tx)
+	handle write_body(owner, 921, state, bytes) with
+		io_provider_test::mutate(calls.tx),
+		io_provider_test::sync(calls.tx),
+		io_provider_test::close(calls.tx),
+		scripted_write_at(owner, 921, state),
+		scripted_read_at(owner, 921, state),
+		io_provider_test::seek(calls.tx),
+		scripted_write(owner, 921, state),
+		scripted_read(owner, 921, state)
+	end
 end
 
 pub fn execute_read_at(replies: List<io::ReadOutcome>, maximum: ByteCount) -> Result<ReadObservation, String> effects [io_provider::Scope, concurrency]
 	let owner = io_provider::owner()
 	let state = io_provider::state(initial(list_nil(), list_nil(), replies, list_nil()))
 	let calls = channel::bounded<String>(16)
-	handle handle handle handle handle handle handle handle read_at_body(owner, 922, state, ByteOffset(7), maximum) with scripted_read(owner, 922, state) with scripted_write(owner, 922, state) with io_provider_test::seek(calls.tx) with scripted_read_at(owner, 922, state) with scripted_write_at(owner, 922, state) with io_provider_test::close(calls.tx) with io_provider_test::sync(calls.tx) with io_provider_test::mutate(calls.tx)
+	handle read_at_body(owner, 922, state, ByteOffset(7), maximum) with
+		io_provider_test::mutate(calls.tx),
+		io_provider_test::sync(calls.tx),
+		io_provider_test::close(calls.tx),
+		scripted_write_at(owner, 922, state),
+		scripted_read_at(owner, 922, state),
+		io_provider_test::seek(calls.tx),
+		scripted_write(owner, 922, state),
+		scripted_read(owner, 922, state)
+	end
 end
 
 pub fn execute_write_at(replies: List<io::WriteOutcome>, bytes: ByteChunk) -> Result<WriteObservation, String> effects [io_provider::Scope, concurrency]
 	let owner = io_provider::owner()
 	let state = io_provider::state(initial(list_nil(), list_nil(), list_nil(), replies))
 	let calls = channel::bounded<String>(16)
-	handle handle handle handle handle handle handle handle write_at_body(owner, 923, state, ByteOffset(7), bytes) with scripted_read(owner, 923, state) with scripted_write(owner, 923, state) with io_provider_test::seek(calls.tx) with scripted_read_at(owner, 923, state) with scripted_write_at(owner, 923, state) with io_provider_test::close(calls.tx) with io_provider_test::sync(calls.tx) with io_provider_test::mutate(calls.tx)
+	handle write_at_body(owner, 923, state, ByteOffset(7), bytes) with
+		io_provider_test::mutate(calls.tx),
+		io_provider_test::sync(calls.tx),
+		io_provider_test::close(calls.tx),
+		scripted_write_at(owner, 923, state),
+		scripted_read_at(owner, 923, state),
+		io_provider_test::seek(calls.tx),
+		scripted_write(owner, 923, state),
+		scripted_read(owner, 923, state)
+	end
 end

@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: The proposed expression/block consistency model, conditional bodies, paired defer syntax, evaluation timing, canonical formatting, acceptance requirements, or readiness classification changes.
+update-when: The proposed expression/block consistency model, conditional bodies, paired defer syntax, evaluation timing, canonical formatting, multiple-handler migration dependency boundary, acceptance requirements, or readiness classification changes.
 ---
 
 # Consistent Expression and Block Forms
@@ -102,8 +102,8 @@ The new short `defer` form is defined below with the same cleanup semantics.
 The current [handled block form](../specification/source-surface.md#executable-grammar)
 provides a direct body for `handle`. The separate
 [multiple-handler proposal](multiple-handler-syntax.md) retains only unfinished
-migration and ordered-handler acceptance work. This proposal does not depend
-on that remaining work. The direct bodies use the same lexical cleanup model.
+migration work. This proposal does not depend on that remaining work. The
+direct bodies use the same lexical cleanup model.
 
 ## Proposed source contract
 

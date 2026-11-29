@@ -25,9 +25,8 @@ also states it.
   callback values, typed errors, effects, and cleanup behavior.
 - [Separate Cancellation Authority From Observation](cancellation-capabilities.md):
   use `CancelOwner` for cancellation and observation-only `CancelToken` for waits.
-- [Multiple-handler Migration and Acceptance](multiple-handler-syntax.md):
-  expand migration to other multiline-body and comment-preserving cases, and
-  complete the remaining direct-IO acceptance case.
+- [Multiple-handler Migration](multiple-handler-syntax.md): expand migration to
+  other multiline-body and comment-preserving cases.
 - [Generic Functions](generic-functions.md): implement explicit rank-one type
   schemes, independent call instantiation, scheme-preserving aliases,
   artifacts and tooling, and backend acceptance. Current declaration syntax
