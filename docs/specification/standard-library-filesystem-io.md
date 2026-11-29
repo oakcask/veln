@@ -418,10 +418,11 @@ nested single-handler form. The list evaluates each handler context once from
 the outermost entry to the innermost entry before it evaluates the registration
 body. The explicitly equivalent nested form produces the same context trace.
 When entries repeat one capability effect, registration captures the innermost
-matching provider. After the supplying list scope exits, each capability
-returns the same outcome and invokes its creating handler as in the nested form
-while the provider owner remains open. The shadowed outer provider and active
-same-effect fallback handlers receive no calls.
+matching provider. After the supplying list scope exits, a facade call that
+requires provider invocation selects its captured creating handler and returns
+the same outcome as in the nested form while the provider owner remains open.
+The shadowed outer provider and active same-effect fallback handlers receive no
+calls from that invocation.
 
 Direct `io::read` with a zero `ByteCount` validates the reader capability and
 that its provider-owner scope remains open, then returns empty `Data` without
