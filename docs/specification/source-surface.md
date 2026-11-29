@@ -714,15 +714,19 @@ the optional retained-effect list and the boundary of the next declaration.
 
 A lexical handler expression has three source forms. The existing
 `handle Expr with Handler(arguments)` form applies one handler without a
-closing `end`. An expression body can instead put a newline after `with`, then
-write one or more handler applications on separate lines and close the list
-with `end`. A handled block starts with a newline after `handle`, contains an
-ordinary body, and uses the same newline-separated handler list. Entries are
-separated by commas; the final comma is optional. Blank lines and comments may
-occur between entries under the ordinary trivia rules. The list form rejects
-an empty list, a missing comma, a handler application without parentheses, or
-a missing closing `end`. Recovery leaves an enclosing declaration's `end` and
-the following top-level item available to their owners. `handle::member()`
+closing `end`. The short form remains one expression when a physical newline,
+with or without a trailing comment, precedes `with` while an outer grouping
+delimiter remains open. Without that delimiter, a newline after the handled
+expression does not continue the short form. An expression body can instead
+put a newline after `with`, then write one or more handler applications on
+separate lines and close the list with `end`. A handled block starts with a
+newline after `handle`, contains an ordinary body, and uses the same
+newline-separated handler list. Entries are separated by commas; the final
+comma is optional. Blank lines and comments may occur between entries under
+the ordinary trivia rules. The list form rejects an empty list, a missing
+comma, a handler application without parentheses, or a missing closing `end`.
+Recovery leaves an enclosing declaration's `end` and the following top-level
+item available to their owners. `handle::member()`
 remains a qualified call path rather than a handler expression. The contextual
 name `handler` remains available as a bare or qualified handler application in
 a terminated list. An unclosed handler-argument delimiter does not take
