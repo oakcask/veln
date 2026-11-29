@@ -87,6 +87,13 @@ fn migrate_commented_short_chain() -> Int
 	end
 end
 
+fn migrate_grouped_body_with_entry_comments() -> Int
+	handle value() with
+		outer(first()),  # outer entry
+		inner(second())  # inner entry
+	end
+end
+
 fn migrate_short_over_list() -> Int
 	handle value() with
 		handler(),

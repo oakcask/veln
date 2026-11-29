@@ -459,24 +459,46 @@ fn formatter_keeps_non_direct_short_handler_chains_nested() {
 
 #[test]
 fn formatter_migrates_short_handler_chains_with_subject_comments() {
-    let source_text = concat!(
-        "fn commented_chain() -> Int\n",
-        "  handle (handle value() # body\n",
-        "    with inner() # inner entry\n",
-        "  ) with outer() # outer entry\n",
-        "end\n",
-    );
-    let expected = concat!(
-        "fn commented_chain() -> Int\n",
-        "\thandle (value()  # body\n",
-        "\t) with\n",
-        "\t\touter(),  # outer entry\n",
-        "\t\tinner()  # inner entry\n",
-        "\tend\n",
-        "end\n",
-    );
+    let cases = [
+        (
+            concat!(
+                "fn commented_chain() -> Int\n",
+                "  handle (handle value() # body\n",
+                "    with inner() # inner entry\n",
+                "  ) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn commented_chain() -> Int\n",
+                "\thandle (value()  # body\n",
+                "\t) with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tinner()  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn grouped_body_entry_comments() -> Int\n",
+                "  handle (handle (value()) with inner() # inner entry\n",
+                "  ) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn grouped_body_entry_comments() -> Int\n",
+                "\thandle value() with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tinner()  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+    ];
 
-    assert_commented_format_round_trip(source_text, expected);
+    for (source_text, expected) in cases {
+        assert_commented_format_round_trip(source_text, expected);
+    }
 }
 
 #[test]

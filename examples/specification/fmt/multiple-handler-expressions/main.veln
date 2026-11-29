@@ -76,6 +76,11 @@ fn migrate_commented_short_chain() -> Int
   ) with outer(first()) # outer entry
 end
 
+fn migrate_grouped_body_with_entry_comments() -> Int
+  handle (handle (value()) with inner(second()) # inner entry
+  ) with outer(first()) # outer entry
+end
+
 fn migrate_short_over_list() -> Int
   handle (handle value() with
     outer(first()),
