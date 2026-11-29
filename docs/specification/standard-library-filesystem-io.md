@@ -413,16 +413,14 @@ tokens do not perform host filesystem or network fallback. The bounded JVM
 system token described below explicitly captures real-host handlers instead.
 
 An `UpdateFile` resource registered inside a terminated ordered handler list
-projects the same eight capabilities as registration inside the equivalent
-nested single-handler form. The list evaluates each handler context once from
-the outermost entry to the innermost entry before it evaluates the registration
-body. The explicitly equivalent nested form produces the same context trace.
-When entries repeat one capability effect, registration captures the innermost
-matching provider. After the supplying list scope exits, a facade call that
-requires provider invocation selects its captured creating handler and returns
-the same outcome as in the nested form while the provider owner remains open.
+captures providers from the frames established by the
+[ordered-handler execution contract](execution.md#ordered-handler-lists). When
+entries repeat one capability effect, registration captures the innermost
+matching provider. After the supplying list scope exits, the resource projects
+the same eight capabilities and facade calls return the same outcomes as in the
+equivalent nested single-handler form while the provider owner remains open.
 The shadowed outer provider and active same-effect fallback handlers receive no
-calls from that invocation.
+calls from those invocations.
 
 Direct `io::read` with a zero `ByteCount` validates the reader capability and
 that its provider-owner scope remains open, then returns empty `Data` without

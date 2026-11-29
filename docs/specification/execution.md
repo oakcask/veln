@@ -479,6 +479,8 @@ join reports cancellation. The effect boundary during unwinding is specified by
 [effects.md](effects.md#effect-labels). The backend transfers a successful
 `begin` value only after that region's cleanup completes.
 
+### Ordered handler lists
+
 Terminated multiple-handler expressions retain one ordered handler-entry list
 through checked core and typed IR. Their runtime behavior is equivalent to
 nested single-handler expressions. The first source entry is the outermost
