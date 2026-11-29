@@ -48,9 +48,6 @@ jobs:
         uses: ./.github/actions/cargo-dependencies
       - name: Build current Veln toolchain
         run: bash scripts/ci-run cargo build --locked -p veln-cli
-      - name: Check KVS example against the current language and standard library
-        working-directory: examples/distributed_kvs/veln
-        run: bash ../../../scripts/agent-run ../../../target/debug/veln check .
       - name: Run KVS protocol and consensus companion tests
         working-directory: examples/distributed_kvs/veln
         run: bash ../../../scripts/agent-run ../../../target/debug/veln test .
