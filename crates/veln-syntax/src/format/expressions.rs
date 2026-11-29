@@ -64,6 +64,15 @@ fn take_continued_begin_comments(
         return;
     }
 
+    take_continued_child_comments(expr, has_continuation, comments, continued_comments);
+}
+
+fn take_continued_child_comments(
+    expr: &Expr,
+    has_continuation: bool,
+    comments: &LineComments,
+    continued_comments: &mut Vec<String>,
+) {
     let mut visit = |child: &Expr, parent_emits_after_child: bool| {
         take_continued_begin_comments(
             child,
@@ -879,93 +888,109 @@ fn format_terminated_handle_body(
     header_trailing_comments: &[String],
 ) {
     match body {
-        HandleBody::Expression(body) => {
-            if !body_group_comments.is_empty() {
-                text.push_str(" (");
-                text.push_str(&format_expr_at_indent_ctx(body, indent + 1, comments));
-                for comment in body_group_comments {
-                    text.push_str("  ");
-                    text.push_str(comment);
-                }
-                text.push('\n');
-                push_indent(text, indent);
-                text.push_str(") with");
-                for comment in header_trailing_comments {
-                    text.push_str("  ");
-                    text.push_str(comment);
-                }
-                text.push('\n');
-                return;
-            }
-            text.push(' ');
-            text.push_str(&format_continued_handle_body(body, indent, comments));
-            text.push_str(" with");
-            for comment in header_trailing_comments {
-                text.push_str("  ");
-                text.push_str(comment);
-            }
-            text.push('\n');
-        }
+        HandleBody::Expression(body) => format_terminated_expression_handle_body(
+            text,
+            body,
+            indent,
+            comments,
+            body_group_comments,
+            header_trailing_comments,
+        ),
         HandleBody::Block { body, block_span } => {
-            text.push('\n');
-            if let [BodyLine::Expr { expr, .. }] = body.as_slice()
-                && let ExprKind::Match { scrutinee, arms } = &expr.kind
-                && comments
-                    .is_none_or(|comments| !comments.has_comment_in_span_or_separator(block_span))
-            {
-                push_indent(text, indent + 1);
-                text.push_str(&format_match_expr_preserving_delimiters(
-                    scrutinee,
-                    arms,
-                    indent + 1,
-                    &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
-                ));
-                text.push('\n');
-            } else {
-                for line in body {
-                    match comments {
-                        Some(comments) => {
-                            let (source_line, through_line, content) =
-                                format_cleanup_body_line_with_comments(
-                                    line,
-                                    indent + 1,
-                                    comments,
-                                    &|expr, child_indent| {
-                                        format_expr_at_indent_with_comments(
-                                            expr,
-                                            child_indent,
-                                            comments,
-                                        )
-                                    },
-                                );
-                            push_source_lines_through(
-                                text,
-                                comments,
-                                source_line,
-                                through_line,
-                                indent + 1,
-                                content,
-                            );
-                        }
-                        None => {
-                            push_indent(text, indent + 1);
-                            text.push_str(&format_cleanup_body_line(
-                                line,
-                                indent + 1,
-                                &format_expr_at_indent,
-                            ));
-                            text.push('\n');
-                        }
-                    }
-                }
-            }
-            if let Some(comments) = comments {
-                comments.emit_before(block_span.end.line, text, indent + 1);
-            }
-            push_indent(text, indent);
-            text.push_str("with\n");
+            format_terminated_block_handle_body(text, body, block_span, indent, comments);
         }
     }
+}
+
+fn format_terminated_expression_handle_body(
+    text: &mut String,
+    body: &Expr,
+    indent: usize,
+    comments: Option<&LineComments>,
+    body_group_comments: &[String],
+    header_trailing_comments: &[String],
+) {
+    if !body_group_comments.is_empty() {
+        text.push_str(" (");
+        text.push_str(&format_expr_at_indent_ctx(body, indent + 1, comments));
+        for comment in body_group_comments {
+            text.push_str("  ");
+            text.push_str(comment);
+        }
+        text.push('\n');
+        push_indent(text, indent);
+        text.push_str(") with");
+    } else {
+        text.push(' ');
+        text.push_str(&format_continued_handle_body(body, indent, comments));
+        text.push_str(" with");
+    }
+    for comment in header_trailing_comments {
+        text.push_str("  ");
+        text.push_str(comment);
+    }
+    text.push('\n');
+}
+
+fn format_terminated_block_handle_body(
+    text: &mut String,
+    body: &[BodyLine],
+    block_span: &veln_source::SourceSpan,
+    indent: usize,
+    comments: Option<&LineComments>,
+) {
+    text.push('\n');
+    if let [BodyLine::Expr { expr, .. }] = body
+        && let ExprKind::Match { scrutinee, arms } = &expr.kind
+        && comments.is_none_or(|comments| !comments.has_comment_in_span_or_separator(block_span))
+    {
+        push_indent(text, indent + 1);
+        text.push_str(&format_match_expr_preserving_delimiters(
+            scrutinee,
+            arms,
+            indent + 1,
+            &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
+        ));
+        text.push('\n');
+    } else {
+        for line in body {
+            match comments {
+                Some(comments) => {
+                    let (source_line, through_line, content) =
+                        format_cleanup_body_line_with_comments(
+                            line,
+                            indent + 1,
+                            comments,
+                            &|expr, child_indent| {
+                                format_expr_at_indent_with_comments(expr, child_indent, comments)
+                            },
+                        );
+                    push_source_lines_through(
+                        text,
+                        comments,
+                        source_line,
+                        through_line,
+                        indent + 1,
+                        content,
+                    );
+                }
+                None => {
+                    push_indent(text, indent + 1);
+                    text.push_str(&format_cleanup_body_line(
+                        line,
+                        indent + 1,
+                        &format_expr_at_indent,
+                    ));
+                    text.push('\n');
+                }
+            }
+        }
+    }
+    if let Some(comments) = comments {
+        comments.emit_before(block_span.end.line, text, indent + 1);
+    }
+    push_indent(text, indent);
+    text.push_str("with\n");
 }
 
 fn format_handler_entries<'a>(
