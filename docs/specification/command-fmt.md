@@ -68,22 +68,24 @@ The formatter migrates a comment-free chain of two or more directly nested
 short handler expressions. It also migrates a directly nested chain that mixes
 the short form with terminated expression-body handler lists. The complete
 chain may span source lines and may use grouping parentheses, but its handled
-body must format on one line unless it is the delimited `match` case below. For
+body must format on one line unless it is one of the delimited cases below. For
 a one-line body, the result is one terminated expression-body list whose
 entries run from the outermost handler to the innermost handler; entries
 already grouped in one list retain their written order. The migration preserves
 the handled body and each handler context expression. Reformatting the migrated
 result produces identical bytes.
 
-When the terminal handled expression is a delimited multiline `match`, the
-formatter emits one terminated block-body handler list. The complete
-`match ... end` is the block's sole expression. Its delimiters, branch
-ownership, result, and effects remain unchanged. This migration accepts both
+When the terminal handled expression is a delimited multiline `match` or
+`if ... else ... end`, the formatter emits one terminated block-body handler
+list. The complete delimited expression is the block's sole expression. Its
+delimiters, branch ownership, result, and effects remain unchanged. This migration accepts both
 short-only and mixed short/terminated chains, including grouping parentheses.
-An independently nested handler chain inside a match arm formats independently.
+A terminal conditional also accepts a single short handler or terminated
+expression-body handler list. An independently nested handler chain inside a
+match arm or conditional branch formats independently.
 Handler contexts retain their outermost-first evaluation order and count,
 provider identity, and cleanup timing. Reformatting the block keeps the
-`match` delimiters and produces identical bytes.
+terminal expression's delimiters and produces identical bytes.
 
 The formatter also migrates a comment-free directly nested chain when its
 innermost handled body is `begin Body end`, or when its innermost handler
@@ -102,7 +104,7 @@ Reformatting the result produces identical bytes.
 
 During one formatting pass, the formatter leaves the chain nested if it
 contains comments, has a multiline expression body other than the terminal
-`match` form above, or reaches another handler only through a statement,
+forms above, or reaches another handler only through a statement,
 `defer`, call, branch, or postfix operator. A `begin` is eligible only as the
 direct terminal body, and a handled block is eligible only as the innermost
 directly nested handler. An ineligible comment-free multiline chain keeps a
@@ -189,7 +191,8 @@ case covers ordinary and effect declaration binders, trailing-comma removal,
 and idempotence. The checked
 [`multiple-handler-expressions`](../../examples/specification/fmt/multiple-handler-expressions/)
 case covers handler-list formatting, nested-chain migration, comment ownership,
-terminal-match block migration, explicit block preservation, and idempotence
+terminal-match and terminal-conditional block migration, explicit block
+preservation, and idempotence
 through two command passes.
 Focused formatter and CLI tests cover the migration boundaries, context order,
 result preservation, cleanup on normal and propagated-failure paths, and the

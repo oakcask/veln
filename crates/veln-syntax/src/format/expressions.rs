@@ -468,6 +468,27 @@ fn format_direct_handle_chain(
             indent,
         ));
     }
+    if let ExprKind::If {
+        condition,
+        then_branch,
+        else_if_branches,
+        else_branch,
+    } = &body.kind
+    {
+        let formatted_if = format_if_expr(
+            condition,
+            then_branch,
+            else_if_branches,
+            else_branch,
+            indent + 1,
+            None,
+        );
+        return Some(format_flattened_delimited_handle_chain(
+            &formatted_if,
+            &entries,
+            indent,
+        ));
+    }
 
     let body_indent = match kind {
         HandleChainKind::Short => indent + 1,
@@ -591,6 +612,8 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
             let kind = if saw_short && saw_terminated {
                 HandleChainKind::Mixed
             } else if saw_short && levels.len() >= 2 {
+                HandleChainKind::Short
+            } else if matches!(body.kind, ExprKind::If { .. }) && !levels.is_empty() {
                 HandleChainKind::Short
             } else {
                 return None;
