@@ -152,19 +152,8 @@ fn consume_hex_exponent_candidate(
     }
 
     let candidate = &text[start..candidate_end];
-    let Some(marker) = candidate.rfind(['p', 'P']) else {
+    if !finish_exponent_candidate(candidate, ['p', 'P'], &mut lookahead, &mut candidate_end) {
         return false;
-    };
-    let exponent_has_digit = candidate[marker + 1..]
-        .bytes()
-        .any(|byte| byte.is_ascii_digit());
-    if !exponent_has_digit
-        && lookahead
-            .peek()
-            .is_some_and(|(_, next)| matches!(*next, '+' | '-'))
-    {
-        consume_next(&mut lookahead, &mut candidate_end);
-        consume_while(&mut lookahead, &mut candidate_end, is_ident_continue);
     }
 
     *chars = lookahead;
@@ -193,7 +182,7 @@ fn read_decimal_number(text: &str, start: usize, first: char, chars: &mut CharIt
             next.is_ascii_alphanumeric() || next == '_'
         });
     } else {
-        consume_malformed_exponent_suffix(text, start, &mut end, chars, 'e', 'E');
+        consume_malformed_decimal_exponent_suffix(text, &mut end, chars);
     }
     let kind = if has_fraction
         || malformed_trailing_point
@@ -245,57 +234,43 @@ fn consume_exponent(chars: &mut CharIter<'_>, end: &mut usize, lower: char, uppe
     true
 }
 
-fn consume_malformed_exponent_suffix(
+fn consume_malformed_decimal_exponent_suffix(
     text: &str,
-    start: usize,
     end: &mut usize,
     chars: &mut CharIter<'_>,
-    lower: char,
-    upper: char,
-) -> bool {
-    let prefix = &text[start..*end];
-    let marker = prefix.rfind([lower, upper]);
-    let mut saw_marker = marker.is_some();
-    let mut exponent_has_digit = marker.is_some_and(|offset| {
-        prefix[offset + 1..]
-            .bytes()
-            .any(|byte| byte.is_ascii_digit())
-    });
+) {
+    let suffix_start = *end;
     let mut lookahead = chars.clone();
     let mut candidate_end = *end;
-    while let Some((index, next)) = lookahead.peek().copied() {
-        if !next.is_ascii_alphanumeric() && next != '_' {
-            break;
-        }
-        lookahead.next();
-        candidate_end = index + next.len_utf8();
-        if next == lower || next == upper {
-            saw_marker = true;
-            exponent_has_digit = false;
-        } else if saw_marker && next.is_ascii_digit() {
-            exponent_has_digit = true;
-        }
-    }
-    if !saw_marker {
-        return false;
-    }
-    if !exponent_has_digit
-        && lookahead
-            .peek()
-            .is_some_and(|(_, next)| matches!(*next, '+' | '-'))
-    {
-        let (index, sign) = lookahead.next().expect("peeked exponent sign");
-        candidate_end = index + sign.len_utf8();
-        while let Some((index, next)) = lookahead.peek().copied() {
-            if !next.is_ascii_alphanumeric() && next != '_' {
-                break;
-            }
-            lookahead.next();
-            candidate_end = index + next.len_utf8();
-        }
+    consume_while(&mut lookahead, &mut candidate_end, is_ident_continue);
+    let candidate = &text[suffix_start..candidate_end];
+    if !finish_exponent_candidate(candidate, ['e', 'E'], &mut lookahead, &mut candidate_end) {
+        return;
     }
     *chars = lookahead;
     *end = candidate_end;
+}
+
+fn finish_exponent_candidate(
+    candidate: &str,
+    markers: [char; 2],
+    chars: &mut CharIter<'_>,
+    end: &mut usize,
+) -> bool {
+    let Some(marker) = candidate.rfind(markers) else {
+        return false;
+    };
+    let exponent_has_digit = candidate[marker + 1..]
+        .bytes()
+        .any(|byte| byte.is_ascii_digit());
+    if !exponent_has_digit
+        && chars
+            .peek()
+            .is_some_and(|(_, next)| matches!(*next, '+' | '-'))
+    {
+        consume_next(chars, end);
+        consume_while(chars, end, is_ident_continue);
+    }
     true
 }
 
