@@ -265,7 +265,13 @@ grammar_line(470, "MemberPath    ::= Name (\"::\" Name)*").
 
 tokens(Tokens) -->
     trivia,
-    (   one_token(Token)
+    (   comment_newline
+    ->  { Token = t(comment_nl, "#") },
+        { Tokens = [Token | Rest] },
+        tokens(Rest)
+    ;   comment_eof
+    ->  { Tokens = [] }
+    ;   one_token(Token)
     ->  { Tokens = [Token | Rest] },
         tokens(Rest)
     ;   [],
@@ -273,12 +279,12 @@ tokens(Tokens) -->
     ).
 
 trivia --> trivia_char, !, trivia.
-trivia --> comment, !, trivia.
 trivia --> [].
 
 trivia_char --> [Char], { memberchk(Char, [' ', '\t', '\r']) }.
 
-comment --> ['#'], comment_tail.
+comment_newline --> ['#'], comment_tail, ['\n'].
+comment_eof --> ['#'], comment_tail.
 comment_tail --> [Char], { Char \= '\n' }, !, comment_tail.
 comment_tail --> [].
 
@@ -1286,8 +1292,11 @@ handle_expr --> single_handle.
 single_handle -->
     tok(handle),
     expr,
-    tok(with),
+    short_handle_with,
     handler_application.
+
+short_handle_with --> tok(with).
+short_handle_with --> tok(comment_nl), nls, tok(with).
 
 expression_handle -->
     tok(handle),
@@ -1472,6 +1481,7 @@ ident_text(Expected) --> [t(ident, Expected)].
 
 nls --> nl, !, nls.
 nls --> [].
+nl --> tok(comment_nl).
 nl --> tok(nl).
 newline_opt --> nl, !.
 newline_opt --> [].
