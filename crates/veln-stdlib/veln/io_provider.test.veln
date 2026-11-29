@@ -1224,7 +1224,7 @@ fn captured_capability_observation(view: fs::UpdateFile, captured: Receiver<Stri
 			let offset = byte_offset(3)?
 			let bytes = byte_chunk_from_hex("6162")?
 			let inner_read_selected = match io::read(reader, maximum)
-				io::ReadOutcome::Data(read_bytes) => byte_count_to_int(byte_chunk_count(read_bytes)) == 1
+				io::ReadOutcome::Data(read_bytes) => byte_chunk_to_visible_ascii_string(read_bytes)? == "a"
 				_ => false
 			end
 			let written = match io::write(writer, bytes)
