@@ -1270,12 +1270,14 @@ Unsupported symbols, invalid source modules, wrong package snapshots, comments,
 strings, field labels, and out-of-scope bindings return no selected symbol,
 range, or edits. Rename rejects identifier-class changes and predictable
 namespace or lexical conflicts with a structured failure and no workspace edit.
-Formatting returns one whole-document `TextEdit` in the response; it does not
-return a multi-file workspace edit. It uses the same accepted-source formatter
-as [`veln fmt`](command-fmt.md#formatting-rules), including preservation of an
-explicit import's `as alias` clause before its optional package source and the
-same eligible migration of nested short-handler chains and chains that mix
-short and terminated expression-body forms. A terminal delimited `match` in
+Formatting returns one whole-document `TextEdit` when the formatted text
+differs from the current document and an empty edit array when it is unchanged;
+it does not return a multi-file workspace edit. It uses the same accepted-source
+formatter as [`veln fmt`](command-fmt.md#formatting-rules), including
+preservation of an explicit import's `as alias` clause before its optional
+package source and the same eligible migration of nested short-handler chains
+and chains that mix short and terminated expression-body forms. A terminal
+delimited `match` in
 such a chain becomes the sole expression in a handled block and keeps its
 delimiters. A terminal delimited `if ... else ... end` is migrated in the same
 way, including for a single handler, and keeps its branch ownership and

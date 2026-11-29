@@ -749,7 +749,9 @@ block's sole expression without losing its delimiters. A direct terminal
 delimited `if ... else ... end` can
 become the sole expression in the same way, including for one handler; its
 branch ownership and delimiters remain intact. The format command also defines
-when the formatter preserves a nested form. It owns comment
+when the formatter preserves a nested form or a complete file because a
+directly written expression body has a comment owned by a grouping delimiter
+that formatting would remove. It owns comment
 attachment across sibling expressions: expanding an earlier multiline handler
 expression does not consume a trailing comment from a later function-body
 expression, call argument, list item, record field, or dictionary entry.

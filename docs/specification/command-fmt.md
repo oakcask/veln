@@ -61,8 +61,12 @@ the closing `end` align with `handle`. The formatter writes one entry per line,
 writes commas only between entries, removes an input final comma, and preserves
 comments attached to entries. A standalone comment before a block form's
 `with` remains with the body, and a standalone comment before the terminating
-`end` remains after the final entry. Formatting the result again produces
-identical bytes.
+`end` remains after the final entry. When a trailing body comment precedes the
+closing parenthesis of the expression body, the formatter keeps an explicit
+grouping pair and the comment inside it. If a directly nested grouping pair's
+closing delimiter owns that comment and formatting would remove the delimiter,
+the complete file remains unchanged instead of reassigning the comment.
+Formatting an emitted result again produces identical bytes.
 
 The formatter migrates a comment-free chain of two or more directly nested
 short handler expressions. It also migrates a directly nested chain that mixes
@@ -201,7 +205,7 @@ and idempotence. The checked
 [`multiple-handler-expressions`](../../examples/specification/fmt/multiple-handler-expressions/)
 case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
-preservation, and idempotence
+preservation, nested grouping-delimiter comment preservation, and idempotence
 through two command passes.
 Focused formatter and CLI tests cover the migration boundaries, context order,
 result preservation, cleanup on normal and propagated-failure paths, and the
