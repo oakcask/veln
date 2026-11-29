@@ -737,8 +737,10 @@ expression-body forms, is rewritten as one terminated expression-body list
 and when a direct terminal `begin` or innermost handled block is rewritten as
 one terminated block-body list without removing its explicit scope. A direct
 terminal delimited `match` can also become the block's sole expression without
-losing its delimiters. The format command also defines when the formatter
-preserves a nested form. It owns comment
+losing its delimiters. A direct terminal delimited `if ... else ... end` can
+become the sole expression in the same way, including for one handler; its
+branch ownership and delimiters remain intact. The format command also defines
+when the formatter preserves a nested form. It owns comment
 attachment across sibling expressions: expanding an earlier multiline handler
 expression does not consume a trailing comment from a later function-body
 expression, call argument, list item, record field, or dictionary entry.

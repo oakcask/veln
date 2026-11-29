@@ -627,6 +627,7 @@ fn formatter_preserves_parseability_at_cleanup_nesting_limit() {
         HandlerChainTerminal::Begin,
         HandlerChainTerminal::Block,
         HandlerChainTerminal::Match,
+        HandlerChainTerminal::If,
     ] {
         let safe = handler_chain_with_nested_context(terminal, 127);
         let parsed = parse(&SourceFile::new("safe.veln", safe.clone()));
@@ -672,6 +673,7 @@ enum HandlerChainTerminal {
     Begin,
     Block,
     Match,
+    If,
 }
 
 fn handler_chain_with_nested_context(terminal: HandlerChainTerminal, depth: usize) -> String {
@@ -684,6 +686,10 @@ fn handler_chain_with_nested_context(terminal: HandlerChainTerminal, depth: usiz
         }
         HandlerChainTerminal::Match => {
             "handle (handle (match 1\n    _ => 1\n  end) with inner()) with outer".to_string()
+        }
+        HandlerChainTerminal::If => {
+            "handle (handle (if true\n    1\n  else\n    2\n  end) with inner()) with outer"
+                .to_string()
         }
     };
     format!(
@@ -774,6 +780,111 @@ fn formatter_migrates_alternating_match_terminal_handler_chain_layers() {
             "\t\tmatch value()\n",
             "\t\t\t0 => 1\n",
             "\t\t\t_ => 2\n",
+            "\t\tend\n",
+            "\twith\n",
+            "\t\touter_listed(),\n",
+            "\t\tmiddle(),\n",
+            "\t\tinner_listed(),\n",
+            "\t\tinner()\n",
+            "\tend\n",
+            "end\n",
+        )
+    );
+    let reparsed = parse(&SourceFile::new("formatted.veln", formatted.clone()));
+    assert!(
+        reparsed.diagnostics.is_empty(),
+        "{:#?}",
+        reparsed.diagnostics
+    );
+    assert_eq!(format_tree(&reparsed.tree), formatted);
+}
+
+#[test]
+fn formatter_migrates_terminal_if_handler_chains_to_explicit_block_bodies() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "fn single_handler() -> Int\n",
+            "  handle (if first() == 1\n",
+            "    1\n",
+            "  else\n",
+            "    2\n",
+            "  end) with outer()\n",
+            "end\n\n",
+            "fn short_chain() -> Int\n",
+            "  handle (handle (if first() == 1\n",
+            "    1\n",
+            "  else\n",
+            "    2\n",
+            "  end) with inner()) with outer()\n",
+            "end\n\n",
+            "fn alternating_layers() -> Int\n",
+            "  handle (handle (handle (handle ((if first() == 0\n",
+            "    0\n",
+            "  else if second() == 2\n",
+            "    if first() == 1\n",
+            "      handle (handle first() with branch_inner()) with branch_outer()\n",
+            "    else\n",
+            "      3\n",
+            "    end\n",
+            "  else\n",
+            "    handle (handle second() with fallback_inner()) with fallback_outer()\n",
+            "  end)) with inner()) with\n",
+            "    inner_listed()\n",
+            "  end) with middle()) with\n",
+            "    outer_listed()\n",
+            "  end\n",
+            "end\n",
+        ),
+    );
+    let output = parse(&source);
+    assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
+
+    let formatted = format_tree(&output.tree);
+    assert_eq!(
+        formatted,
+        concat!(
+            "fn single_handler() -> Int\n",
+            "\thandle\n",
+            "\t\tif first() == 1\n",
+            "\t\t\t1\n",
+            "\t\telse\n",
+            "\t\t\t2\n",
+            "\t\tend\n",
+            "\twith\n",
+            "\t\touter()\n",
+            "\tend\n",
+            "end\n\n",
+            "fn short_chain() -> Int\n",
+            "\thandle\n",
+            "\t\tif first() == 1\n",
+            "\t\t\t1\n",
+            "\t\telse\n",
+            "\t\t\t2\n",
+            "\t\tend\n",
+            "\twith\n",
+            "\t\touter(),\n",
+            "\t\tinner()\n",
+            "\tend\n",
+            "end\n\n",
+            "fn alternating_layers() -> Int\n",
+            "\thandle\n",
+            "\t\tif first() == 0\n",
+            "\t\t\t0\n",
+            "\t\telse if second() == 2\n",
+            "\t\t\tif first() == 1\n",
+            "\t\t\t\thandle first() with\n",
+            "\t\t\t\t\tbranch_outer(),\n",
+            "\t\t\t\t\tbranch_inner()\n",
+            "\t\t\t\tend\n",
+            "\t\t\telse\n",
+            "\t\t\t\t3\n",
+            "\t\t\tend\n",
+            "\t\telse\n",
+            "\t\t\thandle second() with\n",
+            "\t\t\t\tfallback_outer(),\n",
+            "\t\t\t\tfallback_inner()\n",
+            "\t\t\tend\n",
             "\t\tend\n",
             "\twith\n",
             "\t\touter_listed(),\n",
@@ -1214,11 +1325,13 @@ fn formatter_migrates_block_terminals_and_keeps_excluded_boundaries() {
             ),
             concat!(
                 "fn branch_boundary() -> Int\n",
-                "\thandle if condition()\n",
-                "\t\thandle value() with inner()\n",
-                "\telse\n",
-                "\t\tvalue()\n",
-                "\tend with\n",
+                "\thandle\n",
+                "\t\tif condition()\n",
+                "\t\t\thandle value() with inner()\n",
+                "\t\telse\n",
+                "\t\t\tvalue()\n",
+                "\t\tend\n",
+                "\twith\n",
                 "\t\touter()\n",
                 "\tend\n",
                 "end\n",
@@ -1314,7 +1427,7 @@ fn formatter_migrates_block_terminals_and_keeps_excluded_boundaries() {
         ),
         (
             concat!(
-                "fn non_match_multiline_terminal() -> Int\n",
+                "fn if_multiline_terminal() -> Int\n",
                 "  handle (handle (if condition()\n",
                 "    value()\n",
                 "  else\n",
@@ -1323,14 +1436,37 @@ fn formatter_migrates_block_terminals_and_keeps_excluded_boundaries() {
                 "end\n",
             ),
             concat!(
-                "fn non_match_multiline_terminal() -> Int\n",
-                "\thandle (\n",
-                "\t\thandle if condition()\n",
+                "fn if_multiline_terminal() -> Int\n",
+                "\thandle\n",
+                "\t\tif condition()\n",
                 "\t\t\tvalue()\n",
                 "\t\telse\n",
                 "\t\t\tother()\n",
-                "\t\tend with inner()\n",
-                "\t) with outer()\n",
+                "\t\tend\n",
+                "\twith\n",
+                "\t\touter(),\n",
+                "\t\tinner()\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn commented_if_terminal() -> Int\n",
+                "  handle (handle (if condition() # keep condition comment\n",
+                "    value()\n",
+                "  else\n",
+                "    other()\n",
+                "  end) with inner()) with outer()\n",
+                "end\n",
+            ),
+            concat!(
+                "fn commented_if_terminal() -> Int\n",
+                "\thandle handle if condition()  # keep condition comment\n",
+                "\t\tvalue()\n",
+                "\telse\n",
+                "\t\tother()\n",
+                "\tend with inner() with outer()\n",
                 "end\n",
             ),
         ),

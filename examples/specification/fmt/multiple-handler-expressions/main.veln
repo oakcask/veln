@@ -118,6 +118,39 @@ fn migrate_match_mixed_chain() -> Int
   end) with handler()
 end
 
+fn migrate_if_single_handler() -> Int
+  handle (if first() == 1
+    1
+  else
+    2
+  end) with outer(first())
+end
+
+fn migrate_if_short_chain() -> Int
+  handle (handle ((if first() == 0
+    0
+  else if second() == 2
+    if first() == 1
+      handle (handle value() with inner(second())) with outer(first())
+    else
+      3
+    end
+  else
+    handle (handle value() with inner(second())) with outer(first())
+  end)) with inner(second())) with outer(first())
+end
+
+fn migrate_if_mixed_chain() -> Int
+  handle (handle (if first() == 1
+    1
+  else
+    2
+  end) with
+    outer(first()),
+    inner(second())
+  end) with handler()
+end
+
 fn preserve_inner_closing_comment() -> Int
   wrap(handle (handle value() with
     inner(second())

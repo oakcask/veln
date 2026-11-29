@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: Automatic migration of nested handler expressions, comment-preserving flattening, or their checked formatter acceptance evidence changes.
+update-when: Comment-preserving flattening of nested handler expressions or its checked formatter acceptance evidence changes.
 ---
 
 # Multiple-handler Migration
@@ -11,30 +11,19 @@ lists. The [effects specification](../specification/effects.md) defines their
 outermost-first ordered semantics, and the
 [format specification](../specification/command-fmt.md) defines canonical
 formatting for directly written lists and the implemented short, mixed-chain,
-direct-`begin`, existing-block, and terminal delimited-`match` migration.
+direct-`begin`, existing-block, and terminal delimited-`match` and conditional
+migration.
 
-This proposal now covers only the remaining migration forms.
+This proposal now covers only comment-preserving migration.
 
 ## Automatic migration
 
-The current [format specification](../specification/command-fmt.md) defines the
-implemented migration for comment-free single-line and eligible multiline
-short chains and for eligible mixtures of short and terminated
-expression-body forms. It also defines migration of a direct terminal `begin`
-and of outer expression-bodied handlers around an existing handled block, plus
-short-only and mixed chains whose terminal expression is a delimited multiline
-`match`. Remaining migration should support still-unimplemented multiline
-expression bodies other than direct `begin`, existing handled blocks, and that
-`match` form. It should also support comment forms without crossing a
-statement, `defer`, function call, branch, or postfix operator.
-
-The migrated output should use the short single-handler form when one handler
-and a one-line body remain. Multiple handlers with a one-line body should use
-the terminated expression form. Any eligible multiline expression body that
-remains unimplemented should become the body of a handled block without
-removing its own delimiters.
-Comments that need the list header or an entry line should keep a terminated
-list even when only one handler remains.
+The current [format specification](../specification/command-fmt.md) defines all
+implemented comment-free migration, including terminal delimited `match` and
+`if ... else ... end` expressions. Remaining migration should support comments
+without crossing a statement, `defer`, function call, branch, or postfix
+operator. Comments that need the list header or an entry line should keep a
+terminated list even when only one handler remains.
 
 Parentheses that only group the direct handled body may disappear. A comment
 attached to a grouping or delimiter that would disappear prevents that local
@@ -50,9 +39,8 @@ remaining eligible forms.
 
 ## Acceptance evidence
 
-Implementation is complete when checked formatter cases cover migration of the
-remaining multiline-expression inputs, including eligible single-entry forms,
-and comment-preserving inputs.
+Implementation is complete when checked formatter cases cover the remaining
+comment-preserving inputs.
 The current parse-before-write gate must continue to leave every selected file
 unchanged when any file has a parse diagnostic.
 
