@@ -118,55 +118,20 @@ fn read_prefixed_number_candidate(
     }
     if prefix == Some('x') {
         consume_while(chars, &mut end, |next| next.is_ascii_hexdigit());
-        let has_point = consume_hex_point(chars, &mut end);
-        let has_exponent = consume_exponent(chars, &mut end, 'p', 'P');
-        if has_point || has_exponent {
-            if !consume_malformed_exponent_suffix(text, start, &mut end, chars, 'p', 'P') {
-                consume_while(chars, &mut end, |next| {
-                    next.is_ascii_alphanumeric() || next == '_'
-                });
-            }
+        if consume_hex_point(chars, &mut end) {
+            consume_while(chars, &mut end, is_ident_continue);
             return token(TokenKind::Float, &text[start..end], start, end);
         }
-        if chars.peek().is_some_and(|(_, next)| *next == '_') {
-            if !consume_malformed_exponent_suffix(text, start, &mut end, chars, 'p', 'P') {
-                consume_while(chars, &mut end, |next| {
-                    next.is_ascii_alphanumeric() || next == '_'
-                });
-            }
-            let candidate = &text[start..end];
-            let kind = if candidate[2..]
-                .bytes()
-                .any(|byte| matches!(byte, b'p' | b'P'))
-            {
-                TokenKind::Float
-            } else {
-                TokenKind::MalformedInt
-            };
-            return token(kind, candidate, start, end);
-        }
-        consume_while(chars, &mut end, |next| {
-            next.is_ascii_alphanumeric() || next == '_'
-        });
     } else {
-        consume_while(chars, &mut end, |next| {
-            next.is_ascii_alphanumeric() || next == '_'
-        });
+        consume_while(chars, &mut end, is_ident_continue);
         consume_fraction(chars, &mut end);
     }
 
+    consume_while(chars, &mut end, is_ident_continue);
     let candidate = &text[start..end];
-    let kind = if matches!(prefix, Some('x' | 'X'))
-        && candidate[2..]
-            .bytes()
-            .any(|byte| matches!(byte, b'p' | b'P'))
-    {
-        TokenKind::Float
-    } else {
-        match parse_integer_literal(candidate) {
-            Ok(_) | Err(IntegerLiteralError::OutOfRange { .. }) => TokenKind::Int,
-            Err(_) => TokenKind::MalformedInt,
-        }
+    let kind = match parse_integer_literal(candidate) {
+        Ok(_) | Err(IntegerLiteralError::OutOfRange { .. }) => TokenKind::Int,
+        Err(_) => TokenKind::MalformedInt,
     };
     token(kind, candidate, start, end)
 }
@@ -179,15 +144,11 @@ fn consume_hex_exponent_candidate(
 ) -> bool {
     let mut lookahead = chars.clone();
     let mut candidate_end = *end;
-    consume_while(&mut lookahead, &mut candidate_end, |next| {
-        next.is_ascii_alphanumeric() || next == '_'
-    });
+    consume_while(&mut lookahead, &mut candidate_end, is_ident_continue);
     let marker_before_point = text[start..candidate_end].contains(['p', 'P']);
     if !marker_before_point && lookahead.peek().is_some_and(|(_, next)| *next == '.') {
         consume_next(&mut lookahead, &mut candidate_end);
-        consume_while(&mut lookahead, &mut candidate_end, |next| {
-            next.is_ascii_alphanumeric() || next == '_'
-        });
+        consume_while(&mut lookahead, &mut candidate_end, is_ident_continue);
     }
 
     let candidate = &text[start..candidate_end];
@@ -203,9 +164,7 @@ fn consume_hex_exponent_candidate(
             .is_some_and(|(_, next)| matches!(*next, '+' | '-'))
     {
         consume_next(&mut lookahead, &mut candidate_end);
-        consume_while(&mut lookahead, &mut candidate_end, |next| {
-            next.is_ascii_alphanumeric() || next == '_'
-        });
+        consume_while(&mut lookahead, &mut candidate_end, is_ident_continue);
     }
 
     *chars = lookahead;
