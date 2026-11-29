@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: Automatic migration of nested handler expressions or comment-preserving flattening changes.
+update-when: Automatic migration of nested handler expressions, comment-preserving flattening, or their checked formatter acceptance evidence changes.
 ---
 
 # Multiple-handler Migration

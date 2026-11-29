@@ -419,6 +419,10 @@ entries repeat one capability effect, registration captures the innermost
 matching provider. After the supplying list scope exits, the resource projects
 the same eight capabilities and facade calls return the same outcomes as in the
 equivalent nested single-handler form while the provider owner remains open.
+Direct `io::read`, `io::write`, `io::read_at`, and `io::write_at` calls through
+those projected capabilities retain the request and reply validation,
+single-dispatch behavior, and scripted-provider state outcomes specified below.
+The handler-list source form does not change those outcomes.
 The shadowed outer provider and active same-effect fallback handlers receive no
 calls from those invocations.
 

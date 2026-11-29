@@ -498,7 +498,9 @@ and non-unit result preservation through JVM execution. The checked
 case compares the flat and nested context-failure paths through the JVM
 backend. The standard-library companion also compares provider capabilities
 captured by equivalent flat and nested forms and invoked after the supplying
-list exits; the
+list exits. Its direct byte-transfer companion runs the corresponding read,
+write, positional-read, and positional-write validation through a terminated
+handler list while preserving the specified dispatch and reply outcomes. The
 [filesystem and byte IO specification](standard-library-filesystem-io.md#provider-bound-dispatch)
 owns their source-visible dispatch and outcome contract. Cleanup registered by
 handler frames follows the same complete-list unwind. Every inner-to-outer
