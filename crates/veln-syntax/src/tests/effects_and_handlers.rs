@@ -516,6 +516,12 @@ fn formatter_retains_short_handler_chain_with_grouping_comment() {
             "    with inner()) with outer()\n",
             "end\n",
         ),
+        concat!(
+            "fn nonleading_group_comment() -> Int\n",
+            "  handle (handle 1 + (2) # grouping delimiter\n",
+            "    with inner()) with outer()\n",
+            "end\n",
+        ),
     ];
 
     for source_text in cases {
@@ -538,6 +544,65 @@ fn formatter_retains_terminated_handle_with_nested_grouping_comment() {
 }
 
 #[test]
+fn formatter_retains_terminated_handle_with_nonleading_grouping_comment() {
+    let cases = [
+        concat!(
+            "fn nonleading_grouping_comment() -> Int\n",
+            "  handle (1 + (2) # grouping delimiter\n",
+            "  ) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn interior_grouping_comment() -> Int\n",
+            "  handle ((1) # grouping delimiter\n",
+            "    + 2) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn call_argument_grouping_comment() -> Int\n",
+            "  handle value((1) # grouping delimiter\n",
+            "  ) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn opening_grouping_comment() -> Int\n",
+            "  handle ( # grouping delimiter\n",
+            "    1 + 2) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn grouping_comment_with_other_body_comment() -> Int\n",
+            "  handle (1 # left operand\n",
+            "    * (2 + 3) # grouped operand\n",
+            "  ) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn ungrouped_handle_body_grouping_comment() -> Int\n",
+            "  [handle 1 * (2 + 3) # grouped operand\n",
+            "    with\n",
+            "      outer()\n",
+            "    end]\n",
+            "end\n",
+        ),
+    ];
+
+    for source in cases {
+        assert_commented_format_round_trip(source, source);
+    }
+}
+
+#[test]
 fn formatter_formats_terminated_handle_with_call_delimiter_comment() {
     let source = concat!(
         "fn call_delimiter_comment() -> Int\n",
@@ -551,6 +616,28 @@ fn formatter_formats_terminated_handle_with_call_delimiter_comment() {
         "fn call_delimiter_comment() -> Int\n",
         "\thandle (value()  # body\n",
         "\t) with\n",
+        "\t\touter()\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_formats_terminated_handle_with_required_grouping_comment() {
+    let source = concat!(
+        "fn required_grouping_comment() -> Int\n",
+        "  handle (1 * (2 + 3) # grouped operand\n",
+        "  ) with # with header\n",
+        "    outer()\n",
+        "  end\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn required_grouping_comment() -> Int\n",
+        "\thandle (1 * (2 + 3)  # grouped operand\n",
+        "\t) with  # with header\n",
         "\t\touter()\n",
         "\tend\n",
         "end\n",

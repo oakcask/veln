@@ -384,7 +384,18 @@ fn format_handle_expr(
 
     let body_group_comments = match (body, comments) {
         (HandleBody::Expression(body), Some(comments)) => {
-            comments.take_before_closing_group_comments(&body.span)
+            let formatted_body = comments
+                .grouping_delimiter_owns_comment_in_span(&body.span)
+                .then(|| format_expr_at_indent_ctx(body, indent + 1, None));
+            if let Some(formatted_body) = formatted_body.as_deref()
+                && comments.removed_grouping_delimiter_owns_comment(&body.span, formatted_body)
+            {
+                comments.force_lossless_preservation();
+            }
+            comments.take_before_closing_group_comments(
+                &body.span,
+                formatted_body.as_deref().unwrap_or_default(),
+            )
         }
         _ => Vec::new(),
     };
@@ -560,7 +571,12 @@ fn format_commented_direct_handle_chain(
 
     let subjects =
         std::iter::once(body.span.clone()).chain(entries.iter().map(|entry| entry.span.clone()));
-    if comments.grouping_delimiter_owns_comment(&body.span)
+    let removed_grouping_comment = comments.grouping_delimiter_owns_comment_in_span(&body.span)
+        && comments.removed_grouping_delimiter_owns_comment(
+            &body.span,
+            &format_expr_at_indent_ctx(body, indent + 1, None),
+        );
+    if removed_grouping_comment
         || !comments.comments_in_span_are_owned_by_subjects(&expr.span, subjects)
     {
         comments.force_lossless_preservation();
@@ -854,7 +870,12 @@ fn format_terminated_handle_body(
                 }
                 text.push('\n');
                 push_indent(text, indent);
-                text.push_str(") with\n");
+                text.push_str(") with");
+                for comment in header_trailing_comments {
+                    text.push_str("  ");
+                    text.push_str(comment);
+                }
+                text.push('\n');
                 return;
             }
             text.push(' ');

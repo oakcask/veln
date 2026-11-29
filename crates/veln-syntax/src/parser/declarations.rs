@@ -19,6 +19,7 @@ impl<'a> Parser<'a> {
             recovering_to_top_level_item: false,
             top_level_boundary_cache: Cell::new(None),
             module_value_suffixes: ModuleValueSuffixClassifier::new(),
+            grouping_open_by_close: std::collections::BTreeMap::new(),
             diagnostics,
             float_literals,
         }
@@ -68,6 +69,7 @@ impl<'a> Parser<'a> {
                 adr_lite_records,
                 uses,
                 items,
+                grouping_open_by_close: self.grouping_open_by_close,
             },
             diagnostics: self.diagnostics,
         }

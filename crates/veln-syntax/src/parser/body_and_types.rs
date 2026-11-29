@@ -514,9 +514,14 @@ impl<'a> Parser<'a> {
             };
         }
 
-        let (pattern, diagnostics) =
-            ExprParser::new(self.source, "let_statement", &tokens, &self.float_literals)
-                .parse_pattern_only();
+        let (pattern, diagnostics) = ExprParser::new(
+            self.source,
+            "let_statement",
+            &tokens,
+            &self.float_literals,
+            &mut self.grouping_open_by_close,
+        )
+        .parse_pattern_only();
         self.diagnostics.extend(diagnostics);
         pattern
     }
@@ -556,6 +561,7 @@ impl<'a> Parser<'a> {
             context,
             &collector.tokens,
             &self.float_literals,
+            &mut self.grouping_open_by_close,
         )
         .with_cleanup_depth(self.cleanup_depth)
         .with_recovery_end(recovery_end)

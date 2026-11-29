@@ -370,6 +370,7 @@ struct Parser<'a> {
     recovering_to_top_level_item: bool,
     top_level_boundary_cache: Cell<Option<(usize, bool)>>,
     module_value_suffixes: ModuleValueSuffixClassifier,
+    grouping_open_by_close: std::collections::BTreeMap<usize, usize>,
     diagnostics: Vec<ParseDiagnostic>,
     float_literals:
         std::collections::HashMap<(usize, usize), Result<u64, veln_literals::FloatLiteralError>>,
@@ -446,6 +447,7 @@ struct ExprParser<'a> {
     control_blocks: Vec<TokenKind>,
     diagnostics: Vec<ParseDiagnostic>,
     float_literals: &'a HashMap<(usize, usize), Result<u64, veln_literals::FloatLiteralError>>,
+    grouping_open_by_close: &'a mut std::collections::BTreeMap<usize, usize>,
 }
 
 fn is_cleanup_block(kind: TokenKind) -> bool {
