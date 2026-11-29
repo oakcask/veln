@@ -472,6 +472,22 @@ fn test_human_prints_blocked_cases_and_static_gate_diagnostics() {
 }
 
 #[test]
+fn test_human_explicit_project_root_blocks_semantic_errors_before_jdk_execution() {
+    let project = TestProject::new("test-human-project-root-static-gate");
+    project.write("main.veln", "fn helper() -> Int\n  \"wrong\"\nend\n");
+    project.write("main_test.veln", "test project_case() -> ()\n  ()\nend\n");
+
+    let output = project.test(&["."]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "blocked project_case\n");
+    assert_contains_all(
+        stderr(&output),
+        &["main.veln:2:3: error[type.mismatch]: expected `Int`, but found `String`"],
+    );
+}
+
+#[test]
 fn test_human_reports_passed_and_failed_cases_when_jdk_is_available() {
     if !jdk_is_available() {
         return;
