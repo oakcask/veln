@@ -382,6 +382,12 @@ fn format_handle_expr(
         return format_unterminated_handle(body, entries, indent, comments);
     }
 
+    let body_group_comments = match (body, comments) {
+        (HandleBody::Expression(body), Some(comments)) => {
+            comments.take_before_closing_group_comments(&body.span)
+        }
+        _ => Vec::new(),
+    };
     let header_trailing_comments = match (body, entries.first(), comments) {
         (HandleBody::Expression(body), Some(first_entry), Some(comments)) => {
             comments.take_after_in_range(body.span.end.offset, first_entry.span.start.offset)
@@ -389,7 +395,14 @@ fn format_handle_expr(
         _ => Vec::new(),
     };
     let mut text = String::from("handle");
-    format_terminated_handle_body(&mut text, body, indent, comments, &header_trailing_comments);
+    format_terminated_handle_body(
+        &mut text,
+        body,
+        indent,
+        comments,
+        &body_group_comments,
+        &header_trailing_comments,
+    );
     format_handler_entries(&mut text, entries.iter(), indent, comments);
     if let Some(comments) = comments {
         comments.emit_before(expr_end_line(expr), &mut text, indent + 1);
@@ -440,10 +453,6 @@ fn format_direct_handle_chain(
         super::record_mixed_handle_chain_candidate();
     }
 
-    if comments.is_some_and(|comments| comments.has_comment_in_span_or_separator(&expr.span)) {
-        return None;
-    }
-
     let (body, entries, levels, kind) = match chain {
         DirectHandleChain::Expression {
             body,
@@ -452,9 +461,39 @@ fn format_direct_handle_chain(
             kind,
         } => (body, entries, levels, kind),
         DirectHandleChain::Block { body, entries } => {
+            if comments
+                .is_some_and(|comments| comments.has_comment_in_span_or_separator(&expr.span))
+            {
+                return None;
+            }
             return Some(format_flattened_block_handle_chain(body, &entries, indent));
         }
     };
+    if let Some(comments) = comments
+        && comments.has_comment_in_span(&expr.span)
+    {
+        let eligible_short_chain = matches!(kind, HandleChainKind::Short)
+            && levels.len() >= 2
+            && levels.iter().all(|level| !level.terminated)
+            && !matches!(body.kind, ExprKind::Match { .. } | ExprKind::If { .. });
+        let subjects = std::iter::once(body.span.clone())
+            .chain(entries.iter().map(|entry| entry.span.clone()));
+        if eligible_short_chain
+            && !comments.span_starts_with_grouping_delimiter(&body.span)
+            && comments.comments_in_span_are_owned_by_subjects(&expr.span, subjects)
+        {
+            return Some(format_flattened_commented_short_handle_chain(
+                body, &entries, indent, comments,
+            ));
+        }
+        if eligible_short_chain {
+            comments.force_lossless_preservation();
+        }
+        return None;
+    }
+    if comments.is_some_and(|comments| comments.has_comment_in_span_or_separator(&expr.span)) {
+        return None;
+    }
     if let ExprKind::Match { scrutinee, arms } = &body.kind {
         let formatted_match = format_match_expr_preserving_delimiters(
             scrutinee,
@@ -514,6 +553,54 @@ fn format_direct_handle_chain(
             &levels,
             indent,
         )),
+    }
+}
+
+fn format_flattened_commented_short_handle_chain(
+    body: &Expr,
+    entries: &[&HandlerEntry],
+    indent: usize,
+    comments: &LineComments,
+) -> String {
+    let formatted_body = format_expr_at_indent_ctx(body, indent + 1, None);
+    let body_comments = comments.take_after_subject_end(&body.span);
+    let mut text = if body_comments.is_empty() {
+        format!("handle {formatted_body} with\n")
+    } else {
+        let mut text = format!("handle ({formatted_body}");
+        for comment in body_comments {
+            text.push_str("  ");
+            text.push_str(&comment);
+        }
+        text.push('\n');
+        push_indent(&mut text, indent);
+        text.push_str(") with\n");
+        text
+    };
+    format_migrated_commented_handler_entries(&mut text, entries, indent, comments);
+    push_indent(&mut text, indent);
+    text.push_str("end");
+    text
+}
+
+fn format_migrated_commented_handler_entries(
+    text: &mut String,
+    entries: &[&HandlerEntry],
+    indent: usize,
+    comments: &LineComments,
+) {
+    for (index, entry) in entries.iter().enumerate() {
+        let trailing_comments = comments.take_after_subject_end(&entry.span);
+        push_indent(text, indent + 1);
+        text.push_str(&format_handler_entry(entry, indent, None));
+        if index + 1 < entries.len() {
+            text.push(',');
+        }
+        for comment in trailing_comments {
+            text.push_str("  ");
+            text.push_str(&comment);
+        }
+        text.push('\n');
     }
 }
 
@@ -737,10 +824,23 @@ fn format_terminated_handle_body(
     body: &HandleBody,
     indent: usize,
     comments: Option<&LineComments>,
+    body_group_comments: &[String],
     header_trailing_comments: &[String],
 ) {
     match body {
         HandleBody::Expression(body) => {
+            if !body_group_comments.is_empty() {
+                text.push_str(" (");
+                text.push_str(&format_expr_at_indent_ctx(body, indent + 1, comments));
+                for comment in body_group_comments {
+                    text.push_str("  ");
+                    text.push_str(comment);
+                }
+                text.push('\n');
+                push_indent(text, indent);
+                text.push_str(") with\n");
+                return;
+            }
             text.push(' ');
             text.push_str(&format_continued_handle_body(body, indent, comments));
             text.push_str(" with");

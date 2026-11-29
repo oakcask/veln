@@ -937,14 +937,21 @@ fn fmt_rejects_unknown_flags_before_writing_files() {
 #[test]
 fn fmt_preserves_files_when_any_input_has_parse_errors() {
     let project = TestProject::new("fmt-parse-error");
+    let good = concat!(
+        "fn good() -> Int\n",
+        "  handle (handle value() # body\n",
+        "    with inner() # inner entry\n",
+        "  ) with outer() # outer entry\n",
+        "end\n",
+    );
     project.write("bad.veln", "fn bad() -> ()\n  @\nend\n");
-    project.write("good.veln", "fn   ok ( ) -> ()\n()\nend\n");
+    project.write("good.veln", good);
 
     let output = project.fmt(&["bad.veln", "good.veln"]);
 
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert_eq!(project.read("bad.veln"), "fn bad() -> ()\n  @\nend\n");
-    assert_eq!(project.read("good.veln"), "fn   ok ( ) -> ()\n()\nend\n");
+    assert_eq!(project.read("good.veln"), good);
     assert_contains_all(
         stderr(&output),
         &["bad.veln:2:3: error[parse.invalid_token]: invalid token in expression"],

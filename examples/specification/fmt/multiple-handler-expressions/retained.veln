@@ -1,0 +1,20 @@
+effect Ask
+	value() -> Int
+end
+
+handler outer() for Ask
+	value() => 1
+end
+
+handler inner() for Ask
+	value() => 2
+end
+
+fn value() -> Int effects [Ask]
+	perform Ask::value()
+end
+
+fn retain_grouping_comment() -> Int
+  handle ( # grouping delimiter
+    handle value() with inner()) with outer()
+end

@@ -437,33 +437,15 @@ fn parses_and_formats_terminated_multiple_handler_forms() {
 }
 
 #[test]
-fn formatter_keeps_ineligible_nested_short_handler_chains_nested() {
-    let cases = [
-        (
-            concat!(
-                "fn commented() -> Int\n",
-                "  handle (handle value() with inner()) with outer() # retain nested\n",
-                "end\n",
-            ),
-            "handle handle value() with inner() with outer()  # retain nested",
+fn formatter_keeps_non_direct_short_handler_chains_nested() {
+    let cases = [(
+        concat!(
+            "fn call_boundary() -> Int\n",
+            "  handle wrap(handle value() with inner()) with outer()\n",
+            "end\n",
         ),
-        (
-            concat!(
-                "fn commented_complete_chain() -> Int\n",
-                "  handle (handle (handle value() with inner()) with middle()) with outer() # retain all\n",
-                "end\n",
-            ),
-            "handle handle handle value() with inner() with middle() with outer()  # retain all",
-        ),
-        (
-            concat!(
-                "fn call_boundary() -> Int\n",
-                "  handle wrap(handle value() with inner()) with outer()\n",
-                "end\n",
-            ),
-            "handle wrap(handle value() with inner()) with outer()",
-        ),
-    ];
+        "handle wrap(handle value() with inner()) with outer()",
+    )];
 
     for (source_text, retained) in cases {
         let source = SourceFile::new("main.veln", source_text);
@@ -473,6 +455,40 @@ fn formatter_keeps_ineligible_nested_short_handler_chains_nested() {
         let formatted = format_tree(&output.tree);
         assert!(formatted.contains(retained), "{formatted}");
     }
+}
+
+#[test]
+fn formatter_migrates_short_handler_chains_with_subject_comments() {
+    let source_text = concat!(
+        "fn commented_chain() -> Int\n",
+        "  handle (handle value() # body\n",
+        "    with inner() # inner entry\n",
+        "  ) with outer() # outer entry\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn commented_chain() -> Int\n",
+        "\thandle (value()  # body\n",
+        "\t) with\n",
+        "\t\touter(),  # outer entry\n",
+        "\t\tinner()  # inner entry\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source_text, expected);
+}
+
+#[test]
+fn formatter_retains_short_handler_chain_with_grouping_comment() {
+    let source_text = concat!(
+        "fn grouped_chain() -> Int\n",
+        "  handle ( # grouping delimiter\n",
+        "    handle value() with inner()) with outer()\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source_text, source_text);
 }
 
 #[test]

@@ -14,16 +14,20 @@ formatting for directly written lists and the implemented short, mixed-chain,
 direct-`begin`, existing-block, and terminal delimited-`match` and conditional
 migration.
 
-This proposal now covers only comment-preserving migration.
+The current format specification also defines comment-preserving migration for
+short-only chains with an ordinary terminal expression. This proposal covers
+the remaining comment-bearing forms: mixed short and terminated chains, block
+bodies, and terminal `begin`, `match`, and `if` bodies.
 
 ## Automatic migration
 
 The current [format specification](../specification/command-fmt.md) defines all
-implemented comment-free migration, including terminal delimited `match` and
-`if ... else ... end` expressions. Remaining migration should support comments
-without crossing a statement, `defer`, function call, branch, or postfix
-operator. Comments that need the list header or an entry line should keep a
-terminated list even when only one handler remains.
+implemented comment-free migration and the implemented ordinary-expression
+short-chain comment subset. Remaining migration should preserve comments in
+mixed chains and in the excluded block and terminal-delimited forms without
+crossing a statement, `defer`, function call, branch, or postfix operator.
+Comments that need the list header or an entry line should keep a terminated
+list even when only one handler remains.
 
 Parentheses that only group the direct handled body may disappear. A comment
 attached to a grouping or delimiter that would disappear prevents that local
@@ -40,7 +44,7 @@ remaining eligible forms.
 ## Acceptance evidence
 
 Implementation is complete when checked formatter cases cover the remaining
-comment-preserving inputs.
+comment-preserving mixed, block-body, and terminal-delimited inputs.
 The current parse-before-write gate must continue to leave every selected file
 unchanged when any file has a parse diagnostic.
 

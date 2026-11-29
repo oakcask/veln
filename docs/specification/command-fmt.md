@@ -75,6 +75,15 @@ already grouped in one list retain their written order. The migration preserves
 the handled body and each handler context expression. Reformatting the migrated
 result produces identical bytes.
 
+The formatter also migrates a chain of two or more short handler expressions
+when comments trail the ordinary terminal body or a handler application. The
+result keeps a body comment inside an explicit grouping pair before `with` and
+keeps each handler-entry comment with that entry after the entries move into
+outermost-to-innermost order. Comments on a grouping delimiter or another
+syntax token that disappears during flattening make the complete file remain
+unchanged. This comment-preserving subset excludes mixed short and terminated
+chains, block bodies, and terminal `begin`, `match`, and `if` bodies.
+
 When the terminal handled expression is a delimited multiline `match` or
 `if ... else ... end`, the formatter emits one terminated block-body handler
 list. The complete delimited expression is the block's sole expression. Its
@@ -102,9 +111,9 @@ If a propagated failure exits the migrated body, cleanup observes the same
 handler scopes and runs in the same order as it does for the nested input.
 Reformatting the result produces identical bytes.
 
-During one formatting pass, the formatter leaves the chain nested if it
-contains comments, has a multiline expression body other than the terminal
-forms above, or reaches another handler only through a statement,
+During one formatting pass, the formatter leaves the chain nested if it has
+comments outside the short-chain subset above, has a multiline expression body
+other than the terminal forms above, or reaches another handler only through a statement,
 `defer`, call, branch, or postfix operator. A `begin` is eligible only as the
 direct terminal body, and a handled block is eligible only as the innermost
 directly nested handler. An ineligible comment-free multiline chain keeps a

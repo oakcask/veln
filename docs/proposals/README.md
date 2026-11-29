@@ -26,7 +26,8 @@ also states it.
 - [Separate Cancellation Authority From Observation](cancellation-capabilities.md):
   use `CancelOwner` for cancellation and observation-only `CancelToken` for waits.
 - [Multiple-handler Migration](multiple-handler-syntax.md): expand migration to
-  preserve comment ownership while flattening eligible nested handler chains.
+  preserve comment ownership in mixed short and terminated chains, block
+  bodies, and terminal `begin`, `match`, and `if` bodies.
 - [Generic Functions](generic-functions.md): implement explicit rank-one type
   schemes, independent call instantiation, scheme-preserving aliases,
   artifacts and tooling, and backend acceptance. Current declaration syntax

@@ -79,6 +79,14 @@ fn migrate_multiline_short_chain() -> Int
 	end
 end
 
+fn migrate_commented_short_chain() -> Int
+	handle (value()  # body
+	) with
+		outer(first()),  # outer entry
+		inner(second())  # inner entry
+	end
+end
+
 fn migrate_short_over_list() -> Int
 	handle value() with
 		handler(),
