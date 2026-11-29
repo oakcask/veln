@@ -85,8 +85,11 @@ result keeps a body comment inside an explicit grouping pair before `with` and
 keeps each handler-entry comment with that entry after the entries move into
 outermost-to-innermost order. Comments on a grouping delimiter or another
 syntax token that disappears during flattening make the complete file remain
-unchanged. This comment-preserving subset excludes mixed short and terminated
-chains, block bodies, and terminal `begin`, `match`, and `if` bodies.
+unchanged. The migration preserves the handled value and effects. Each handler
+context keeps its evaluation order, evaluation count, lexical scope, dispatch,
+provider identity, and cleanup timing. This comment-preserving subset excludes
+mixed short and terminated chains, block bodies, and terminal `begin`, `match`,
+and `if` bodies.
 
 When the terminal handled expression is a delimited multiline `match` or
 `if ... else ... end`, the formatter emits one terminated block-body handler
