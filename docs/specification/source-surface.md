@@ -750,10 +750,11 @@ delimited `if ... else ... end` can
 become the sole expression in the same way, including for one handler; its
 branch ownership and delimiters remain intact. The format command also defines
 when the formatter preserves a nested form or a complete file because a
-directly written expression body has a comment owned by a grouping delimiter
-that formatting would remove. It owns comment
-attachment across sibling expressions: expanding an earlier multiline handler
-expression does not consume a trailing comment from a later function-body
+directly written expression body has a comment owned by any grouping delimiter
+that formatting would remove. The delimiter can wrap the body or group an
+operand or call argument within a larger body expression. The formatter owns
+comment attachment across sibling expressions: expanding an earlier multiline
+handler expression does not consume a trailing comment from a later function-body
 expression, call argument, list item, record field, or dictionary entry.
 Comments owned by an inner handler delimiter remain with that handler, while a
 comment owned by an enclosing call remains outside its arguments. When a final

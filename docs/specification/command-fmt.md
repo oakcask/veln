@@ -63,9 +63,11 @@ comments attached to entries. A standalone comment before a block form's
 `with` remains with the body, and a standalone comment before the terminating
 `end` remains after the final entry. When a trailing body comment precedes the
 closing parenthesis of the expression body, the formatter keeps an explicit
-grouping pair and the comment inside it. If a directly nested grouping pair's
-closing delimiter owns that comment and formatting would remove the delimiter,
-the complete file remains unchanged instead of reassigning the comment.
+grouping pair and the comment inside it. If any grouping pair inside the
+handled body owns that comment and formatting would remove the delimiter, the
+complete file remains unchanged instead of reassigning the comment. This
+applies both when the pair directly wraps the body and when it groups an
+operand or call argument inside a larger body expression.
 Formatting an emitted result again produces identical bytes.
 
 The formatter migrates a comment-free chain of two or more directly nested
@@ -208,8 +210,8 @@ and idempotence. The checked
 [`multiple-handler-expressions`](../../examples/specification/fmt/multiple-handler-expressions/)
 case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
-preservation, nested grouping-delimiter comment preservation, and idempotence
-through two command passes.
+preservation, direct and nonleading grouping-delimiter comment preservation,
+and idempotence through two command passes.
 Focused formatter and CLI tests cover the migration boundaries, context order,
 result preservation, cleanup on normal and propagated-failure paths, and the
 comment-preservation rules above. They reparse the first output, compare syntax

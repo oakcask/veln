@@ -15,10 +15,13 @@ direct-`begin`, existing-block, and terminal delimited-`match` and conditional
 migration.
 
 The current format specification also defines comment-preserving migration for
-short-only chains with an ordinary terminal expression. This proposal covers
-the remaining comment-bearing forms: single-handler lists whose comments need a
-terminated layout, mixed short and terminated chains, block bodies, and terminal
-`begin`, `match`, and `if` bodies.
+short-only chains with an ordinary terminal expression. It also defines
+unchanged-file preservation when a comment belongs to any handled-body
+grouping delimiter that canonical formatting would remove, whether that
+grouping directly wraps the body or occurs within a larger body expression.
+This proposal covers the remaining comment-bearing forms: single-handler lists
+whose comments need a terminated layout, mixed short and terminated chains,
+block bodies, and terminal `begin`, `match`, and `if` bodies.
 
 ## Automatic migration
 
@@ -46,7 +49,9 @@ remaining eligible forms.
 
 Implementation is complete when checked formatter cases cover the remaining
 comment-preserving single-handler, mixed, block-body, and terminal-delimited
-inputs.
+inputs. Existing checked cases already cover unchanged-file preservation for
+direct and nonleading handled-body grouping delimiters; that preservation is
+current behavior rather than part of the remaining migration.
 The current parse-before-write gate must continue to leave every selected file
 unchanged when any file has a parse diagnostic.
 
