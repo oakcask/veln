@@ -494,11 +494,60 @@ fn formatter_migrates_short_handler_chains_with_subject_comments() {
                 "end\n",
             ),
         ),
+        (
+            concat!(
+                "fn grouped_body_comment() -> Int\n",
+                "  handle (handle (value() # body\n",
+                "  ) with inner() # inner entry\n",
+                "  ) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn grouped_body_comment() -> Int\n",
+                "\thandle (value()  # body\n",
+                "\t) with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tinner()  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn begin_entry_comment() -> Int\n",
+                "  handle (handle value() with inner(begin\n",
+                "    1\n",
+                "  end) # inner entry\n",
+                "  ) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn begin_entry_comment() -> Int\n",
+                "\thandle value() with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tinner(begin\n",
+                "\t\t\t1\n",
+                "\t\tend)  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
     ];
 
     for (source_text, expected) in cases {
         assert_commented_format_round_trip(source_text, expected);
     }
+}
+
+#[test]
+fn formatter_retains_commented_short_chain_with_multiline_ordinary_body() {
+    let source = concat!(
+        "fn sample() -> Int\n",
+        "  handle handle wrap(handle handle value() with first() with second()) with inner() with outer() # outer\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, source);
 }
 
 #[test]

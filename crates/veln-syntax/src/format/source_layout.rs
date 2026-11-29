@@ -396,12 +396,7 @@ impl LineComments {
     ) -> bool {
         let allowed = subjects
             .into_iter()
-            .filter_map(|subject| {
-                self.code_offsets
-                    .range(subject.start.offset..subject.end.offset)
-                    .next_back()
-                    .map(|(offset, _)| *offset)
-            })
+            .filter_map(|subject| self.semantic_subject_owner(&subject))
             .collect::<std::collections::BTreeSet<_>>();
         self.owner_offsets
             .range(span.start.offset..span.end.offset)
@@ -522,15 +517,24 @@ impl LineComments {
     }
 
     pub(super) fn take_after_subject_end(&self, span: &veln_source::SourceSpan) -> Vec<String> {
-        let Some(owner) = self
-            .code_offsets
-            .range(span.start.offset..span.end.offset)
-            .next_back()
-            .map(|(offset, _)| *offset)
-        else {
+        let Some(owner) = self.semantic_subject_owner(span) else {
             return Vec::new();
         };
         self.after.borrow_mut().take_owner(owner)
+    }
+
+    fn semantic_subject_owner(&self, span: &veln_source::SourceSpan) -> Option<usize> {
+        let mut start = span.start.offset;
+        let mut end = span.end.offset;
+        loop {
+            let first = self.code_offsets.range(start..end).next()?.0;
+            let last = self.code_offsets.range(start..end).next_back()?.0;
+            if self.grouping_open_by_close.get(last) != Some(first) {
+                return Some(*last);
+            }
+            start = first.saturating_add(1);
+            end = *last;
+        }
     }
 
     pub(super) fn force_lossless_preservation(&self) {

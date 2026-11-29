@@ -94,6 +94,23 @@ fn migrate_grouped_body_with_entry_comments() -> Int
 	end
 end
 
+fn migrate_grouped_body_comment() -> Int
+	handle (value()  # body
+	) with
+		outer(first()),  # outer entry
+		inner(second())  # inner entry
+	end
+end
+
+fn migrate_begin_entry_comment() -> Int
+	handle value() with
+		outer(first()),  # outer entry
+		inner(begin
+			1
+		end)  # inner entry
+	end
+end
+
 fn migrate_short_over_list() -> Int
 	handle value() with
 		handler(),

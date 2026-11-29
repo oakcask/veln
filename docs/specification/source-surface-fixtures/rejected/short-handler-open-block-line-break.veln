@@ -1,0 +1,6 @@
+fn invalid() -> Int
+	(begin
+		handle value() # body
+		with handler()
+	end)
+end

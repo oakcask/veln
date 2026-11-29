@@ -944,17 +944,17 @@ fn fmt_preserves_files_when_any_input_has_parse_errors() {
         "  ) with outer() # outer entry\n",
         "end\n",
     );
-    project.write("bad.veln", "fn bad() -> ()\n  @\nend\n");
-    project.write("good.veln", good);
+    project.write("a-good.veln", good);
+    project.write("z-bad.veln", "fn bad() -> ()\n  @\nend\n");
 
-    let output = project.fmt(&["bad.veln", "good.veln"]);
+    let output = project.fmt(&["a-good.veln", "z-bad.veln"]);
 
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert_eq!(project.read("bad.veln"), "fn bad() -> ()\n  @\nend\n");
-    assert_eq!(project.read("good.veln"), good);
+    assert_eq!(project.read("a-good.veln"), good);
+    assert_eq!(project.read("z-bad.veln"), "fn bad() -> ()\n  @\nend\n");
     assert_contains_all(
         stderr(&output),
-        &["bad.veln:2:3: error[parse.invalid_token]: invalid token in expression"],
+        &["z-bad.veln:2:3: error[parse.invalid_token]: invalid token in expression"],
     );
 }
 

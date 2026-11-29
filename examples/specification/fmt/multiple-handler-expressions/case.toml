@@ -1,4 +1,4 @@
-command = ["fmt", "main.veln", "retained.veln", "retained_nested_group.veln", "retained_nonleading_group.veln"]
+command = ["fmt", "main.veln", "retained.veln", "retained_nested_group.veln", "retained_nonleading_group.veln", "retained_multiline_body.veln"]
 repeat = 2
 exit = 0
 
@@ -23,3 +23,7 @@ equals_file = "case-text/file-assert-equals-3.txt"
 [[file_assert]]
 path = "retained_nonleading_group.veln"
 equals_file = "case-text/file-assert-equals-4.txt"
+
+[[file_assert]]
+path = "retained_multiline_body.veln"
+equals_file = "case-text/file-assert-equals-5.txt"

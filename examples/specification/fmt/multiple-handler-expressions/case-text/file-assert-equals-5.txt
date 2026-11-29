@@ -1,0 +1,31 @@
+effect Ask
+	value() -> Int
+end
+
+handler first() for Ask
+	value() => 1
+end
+
+handler second() for Ask
+	value() => 2
+end
+
+handler inner() for Ask
+	value() => 3
+end
+
+handler outer() for Ask
+	value() => 4
+end
+
+fn value() -> Int effects [Ask]
+	perform Ask::value()
+end
+
+fn wrap(value: Int) -> Int
+	value
+end
+
+fn retain_commented_multiline_body() -> Int
+  handle handle wrap(handle handle value() with first() with second()) with inner() with outer() # outer entry
+end

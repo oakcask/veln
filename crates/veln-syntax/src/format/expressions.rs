@@ -51,6 +51,19 @@ fn take_continued_begin_comments(
         return;
     }
 
+    if let Some(DirectHandleChain::Expression {
+        body,
+        levels,
+        kind: HandleChainKind::Short,
+        ..
+    }) = direct_handle_chain(expr)
+        && levels.len() >= 2
+        && levels.iter().all(|level| !level.terminated)
+    {
+        take_continued_begin_comments(body, true, comments, continued_comments);
+        return;
+    }
+
     let mut visit = |child: &Expr, parent_emits_after_child: bool| {
         take_continued_begin_comments(
             child,
@@ -569,13 +582,15 @@ fn format_commented_direct_handle_chain(
         return None;
     }
 
+    let formatted_body = format_expr_at_indent_ctx(body, indent + 1, None);
+    if formatted_body.contains('\n') {
+        comments.force_lossless_preservation();
+        return None;
+    }
     let subjects =
         std::iter::once(body.span.clone()).chain(entries.iter().map(|entry| entry.span.clone()));
     let removed_grouping_comment = comments.grouping_delimiter_owns_comment_in_span(&body.span)
-        && comments.removed_grouping_delimiter_owns_comment(
-            &body.span,
-            &format_expr_at_indent_ctx(body, indent + 1, None),
-        );
+        && comments.removed_grouping_delimiter_owns_comment(&body.span, &formatted_body);
     if removed_grouping_comment
         || !comments.comments_in_span_are_owned_by_subjects(&expr.span, subjects)
     {
@@ -584,18 +599,22 @@ fn format_commented_direct_handle_chain(
     }
 
     Some(format_flattened_commented_short_handle_chain(
-        body, entries, indent, comments,
+        &formatted_body,
+        &body.span,
+        entries,
+        indent,
+        comments,
     ))
 }
 
 fn format_flattened_commented_short_handle_chain(
-    body: &Expr,
+    formatted_body: &str,
+    body_span: &veln_source::SourceSpan,
     entries: &[&HandlerEntry],
     indent: usize,
     comments: &LineComments,
 ) -> String {
-    let formatted_body = format_expr_at_indent_ctx(body, indent + 1, None);
-    let body_comments = comments.take_after_subject_end(&body.span);
+    let body_comments = comments.take_after_subject_end(body_span);
     let mut text = if body_comments.is_empty() {
         format!("handle {formatted_body} with\n")
     } else {

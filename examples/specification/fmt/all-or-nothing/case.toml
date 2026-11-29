@@ -1,4 +1,4 @@
-command = ["fmt", "bad.veln", "good.veln"]
+command = ["fmt", "a-good.veln", "z-bad.veln"]
 exit = 1
 
 [stdout]
@@ -8,9 +8,9 @@ format = "empty"
 contains = ["bad.veln:3:3: error[parse.invalid_token]: invalid token in expression"]
 
 [[file_assert]]
-path = "bad.veln"
+path = "z-bad.veln"
 equals_file = "case-text/file-assert-equals-1.txt"
 
 [[file_assert]]
-path = "good.veln"
+path = "a-good.veln"
 equals_file = "case-text/file-assert-equals-2.txt"
