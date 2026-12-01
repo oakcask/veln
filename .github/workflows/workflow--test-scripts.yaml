@@ -5,44 +5,28 @@ on:
     branches:
       - main
     paths:
-      - .agents/skills/veln-language/**
       - .github/actions/cargo-dependencies/action.yaml
       - .github/workflows/test--vscode-extension.yaml
       - .github/workflows/workflow--test-scripts.yaml
-      - crates/veln-mcp/schemas/mcp/v1/*.json
-      - crates/veln-project/testdata/case_folding_17_c_f.txt
       - crates/veln-stdlib/schemas/observability/v1/json-lines-exporter-health.schema.json
       - crates/veln-stdlib/schemas/observability/v1/json-lines-record.schema.json
-      - docs/README.md
-      - docs/specification/mcp.md
       - examples/specification/run/observability-json-lines-encoder/case-text/records.jsonl
       - examples/specification/run/observability-json-lines-host-boundary/case-text/health.jsonl
       - scripts/agent-test
       - scripts/ci-run
-      - tools/veln-repo-language-reference/generated/language-reference-catalog-v1.json
-      - tools/veln-repo-language-reference/generated/language-reference-catalog-v1.sha256
-      - workflow-scripts/fixtures/veln-language/**
       - workflow-scripts/**/*.mjs
       - workflow-scripts/run-nextest.sh
   pull_request:
     paths:
-      - .agents/skills/veln-language/**
       - .github/actions/cargo-dependencies/action.yaml
       - .github/workflows/test--vscode-extension.yaml
       - .github/workflows/workflow--test-scripts.yaml
-      - crates/veln-mcp/schemas/mcp/v1/*.json
-      - crates/veln-project/testdata/case_folding_17_c_f.txt
       - crates/veln-stdlib/schemas/observability/v1/json-lines-exporter-health.schema.json
       - crates/veln-stdlib/schemas/observability/v1/json-lines-record.schema.json
-      - docs/README.md
-      - docs/specification/mcp.md
       - examples/specification/run/observability-json-lines-encoder/case-text/records.jsonl
       - examples/specification/run/observability-json-lines-host-boundary/case-text/health.jsonl
       - scripts/agent-test
       - scripts/ci-run
-      - tools/veln-repo-language-reference/generated/language-reference-catalog-v1.json
-      - tools/veln-repo-language-reference/generated/language-reference-catalog-v1.sha256
-      - workflow-scripts/fixtures/veln-language/**
       - workflow-scripts/**/*.mjs
       - workflow-scripts/run-nextest.sh
 

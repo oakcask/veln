@@ -34,6 +34,16 @@ fn list_language_topics_returns_the_complete_checked_snapshot_in_uri_order() {
                 .is_some_and(|summary| !summary.is_empty())
     }));
 
+    for topic in topics {
+        let document = assert_doc_tool_equals_resource(&mut server, topic["uri"].as_str().unwrap());
+        assert_eq!(document["title"], topic["title"]);
+        assert!(
+            document["text"]
+                .as_str()
+                .is_some_and(|text| !text.is_empty())
+        );
+    }
+
     refresh_workspace(&mut server);
     assert_eq!(list_language_topics(&mut server), listed);
 }

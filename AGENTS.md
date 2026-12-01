@@ -18,6 +18,8 @@
   `$effect-handler-maintenance`.
 * Name repository-maintenance Cargo packages `veln-repo-*` and place them
   under `tools/`. Reserve other `veln-*` package names for toolchain components.
+  Check workspace naming and placement with
+  `bash scripts/agent-test -p veln-repo-workflow-scripts package_layout`.
 * Do not write calendar dates in durable documentation, source, comments, or
   filenames unless testing date-pattern behavior or preserving an externally
   defined identifier such as a URL. Machine-maintained cache metadata may use

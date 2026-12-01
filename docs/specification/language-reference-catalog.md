@@ -236,7 +236,8 @@ digest, or size-limit drift. The
 freshness command for pull requests and main-branch pushes whose path filters
 can affect catalog generation.
 
-A catalog content change also changes the snapshot URIs recorded by the
-checked agent-routing scenarios. The
-[agent language routing verification](agent-language-routing.md#verification)
-owns the current and archived snapshot-fixture refresh contract.
+Catalog content changes produce new snapshot URIs. Clients discover the
+current URIs through the published topic tools; they must not hard-code a
+snapshot digest in agent instructions. The
+[agent language routing policy](agent-language-routing.md) explains source
+selection and the distinction between executable checks and agent review.
