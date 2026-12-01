@@ -5,81 +5,24 @@ description: Audit a symbol, field, output key, metric, or diagnostic rename or 
 
 # Symbol Rename Audit
 
-## Goal
+For public APIs, serialized fields, CLI output, diagnostics, or generated
+interfaces, identify the old and new names and affected consumers. Backward
+compatibility is not required by this project; retain an alias only when the
+chosen contract calls for it.
 
-Make rename and removal work verifiable. A rename is not complete just because the build passes or the edited call sites compile; the old and new names must be searched, and every residual hit must be classified.
+Search exact names and relevant spelling or family variants before and after
+the change. Inspect implementation, consumers, tests, schemas, generated
+artifacts, and current documentation. Review remaining old-name hits for
+intentional aliases, absence assertions, external identifiers, or missed work.
+A successful build alone does not cover these surfaces.
 
-## Workflow
+Use the relevant contract tests to check the new observable shape and, when
+material, removal of the old shape. Do not add negative assertions for every
+private symbol or introduce a permanent ban on an old internal name.
 
-1. Write a small migration map before editing:
-   - old name
-   - new name or removal target
-   - affected surface: source, tests, docs, public JSON, exported TypeScript, CLI output, generated samples, or workflow output
-   - compatibility policy: remove, keep as alias, historical docs only, or follow-up
-2. Search for exact old names and type-name variants before and after editing.
-3. Search for broader prefixes when the old name family is patterned, such as `phase11`, `Phase11`, `phase13V`, or a common suffix.
-4. Search current names too, so tests and docs prove the new primary path exists and is not only added beside unreviewed old paths.
-5. Split search results by ownership surface:
-   - implementation code
-   - test code
-   - public contract or schema tests
-   - CLI or generated output shape
-   - current reference docs
-   - phase, review, or other historical docs
-6. Classify every residual old-name hit as one of:
-   - `removed`: should no longer appear
-   - `compatibility-alias`: intentionally emitted or exported for consumers
-   - `historical-doc`: describes past phases, old reviews, or migration history
-   - `test-assertion`: asserts absence, alias equality, or migration behavior
-   - `follow-up-required`: outside the current PR scope but not safe to ignore
-7. Update tests according to the compatibility policy:
-   - Removed public fields need negative assertions.
-   - Compatibility aliases need equality or shape assertions proving they point to the same data as the current name.
-   - New primary names need positive assertions in the relevant public contract, CLI, or schema tests.
-8. Do not report the rename as complete until there are no unclassified residual old-name hits in the touched surfaces.
+For an ordinary private rename, use scoped searches and compiler checks;
+a migration inventory and per-hit completion report are unnecessary.
 
-## Search Guidance
-
-Prefer `rg` for working tree searches and `git grep` when inspecting a branch or commit.
-
-Search examples should be adapted to the actual migration map:
-
-```sh
-rg -n '\b(oldName|OldName|oldPrefix[A-Z][A-Za-z0-9_]*)\b' packages docs
-rg -n '\b(newName|NewName)\b' packages docs
-git grep -n -E '\b(oldName|OldName)\b' branch-name -- packages docs
-```
-
-For JSON field removals, include string-literal searches such as:
-
-```sh
-rg -n '"oldFieldName"|Object\.hasOwn\(.*"oldFieldName"' packages docs
-```
-
-Do not rely on a broad prefix search alone. It is useful for discovery, but it will include allowed historical and compatibility references that still need classification.
-
-## Completion Report
-
-When finishing a rename or removal, summarize:
-
-- the migration map
-- the search patterns used
-- the residual old-name classification
-- the tests or checks that enforce the intended contract
-- any follow-up-required hits
-
-Avoid saying "complete" if the only evidence is compilation, linting, or tests without residual-name classification.
-
-## PR Description Guidance
-
-For PRs that change public contracts, generated output, exported types, or CLI schemas, include a short compatibility note:
-
-```markdown
-## Compatibility
-
-- Removed: `oldField`
-- Current path: `newField`
-- Remaining old-name hits: compatibility aliases in tests and historical docs only
-```
-
-If old names intentionally remain, say where and why. If follow-up work remains, name it directly instead of implying the rename is finished.
+Report material residual old names or follow-up work. For a public breaking
+change, explain the removed and replacement contracts under Consequences in
+the PR template, using the `!` title marker and `BREAKING CHANGE:` line.

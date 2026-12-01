@@ -8,6 +8,9 @@ use std::thread;
 mod duplication;
 mod nextest_suites;
 
+#[cfg(test)]
+mod package_layout;
+
 pub use duplication::{escape_annotation_message, render_duplication_summary};
 pub use nextest_suites::{
     SuiteShardPlan, plan_nextest_suites, render_suite_shard_outputs, render_suite_shard_summary,
