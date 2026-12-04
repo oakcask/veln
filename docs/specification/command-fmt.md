@@ -223,8 +223,9 @@ and idempotence. The checked
 case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
 preservation, direct and nonleading grouping-delimiter comment preservation,
-retained leading body comments, indivisible commented mixed chains, and
-idempotence through two command passes. The checked
+retained leading body comments, indivisible commented mixed chains, migration
+of an ordinary handled body with a multiline canonical layout, and idempotence
+through two command passes. The checked
 [`all-or-nothing`](../../examples/specification/fmt/all-or-nothing/) case puts a
 valid earlier file before an invalid later file and verifies that the parse
 gate leaves both unchanged.

@@ -1276,8 +1276,9 @@ it does not return a multi-file workspace edit. It uses the same accepted-source
 formatter as [`veln fmt`](command-fmt.md#formatting-rules), including
 preservation of an explicit import's `as alias` clause before its optional
 package source and the same eligible migration of nested short-handler chains
-and chains that mix short and terminated expression-body forms. A terminal
-delimited `match` in
+and chains that mix short and terminated expression-body forms. Eligible
+comment-bearing short-only chains also migrate when an ordinary handled
+expression retains multiline delimiters. A terminal delimited `match` in
 such a chain becomes the sole expression in a handled block and keeps its
 delimiters. A terminal delimited `if ... else ... end` is migrated in the same
 way, including for a single handler, and keeps its branch ownership and
