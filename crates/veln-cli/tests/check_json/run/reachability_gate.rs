@@ -405,6 +405,23 @@ fn run_reports_semantic_diagnostics_before_lowering() {
 }
 
 #[test]
+fn run_explicit_project_root_reports_semantic_diagnostics_before_jdk_execution() {
+    let project = TestProject::new("run-project-root-semantic-diagnostics");
+    project.write("main.veln", "pub fn main() -> Int\n  \"no\"\nend\n");
+
+    let output = project.run_with_path(&["main", "."], "");
+    let stderr = stderr(&output);
+
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert_eq!(stdout(&output), "");
+    assert_contains_all(
+        stderr,
+        &["main.veln:2:3: error[type.mismatch]: expected `Int`, but found `String`"],
+    );
+    assert!(!stderr.contains("java` was not found"), "{stderr}");
+}
+
+#[test]
 fn run_rejects_invalid_remainder_contract_before_jdk_execution() {
     let project = TestProject::new("run-invalid-remainder-contract");
     project.write(
