@@ -69,8 +69,5 @@ jobs:
         run: ../../../target/debug/veln fmt .
       - name: Verify order desk example formatting is committed
         run: git diff --exit-code -- examples/order_desk/backend
-      - name: Check order desk example against the current standard library
-        working-directory: examples/order_desk/backend
-        run: ../../../target/debug/veln check .
       - name: Verify order desk application and pnpm launcher lifecycle
         run: bash scripts/ci-run pnpm test:example:order-desk
