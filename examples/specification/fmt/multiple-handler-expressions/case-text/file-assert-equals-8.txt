@@ -1,0 +1,22 @@
+effect Ask
+	value() -> Int
+end
+
+handler outer() for Ask
+	value() => 1
+end
+
+handler inner() for Ask
+	value() => 2
+end
+
+fn value() -> Int effects [Ask]
+	perform Ask::value()
+end
+
+fn terminal_begin() -> Int
+	handle handle begin
+		let result = value()
+		result  # terminal body
+	end with inner() with outer()  # outer entry
+end

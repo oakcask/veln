@@ -492,7 +492,10 @@ fn commented_direct_handle_chain_is_structurally_eligible(
     matches!(kind, HandleChainKind::Short)
         && levels.len() >= 2
         && levels.iter().all(|level| !level.terminated)
-        && !matches!(body.kind, ExprKind::Match { .. } | ExprKind::If { .. })
+        && !matches!(
+            body.kind,
+            ExprKind::Begin { .. } | ExprKind::Match { .. } | ExprKind::If { .. }
+        )
 }
 
 fn commented_direct_handle_chain_has_unambiguous_ownership(

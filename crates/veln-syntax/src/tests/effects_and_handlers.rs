@@ -590,6 +590,29 @@ fn formatter_migrates_commented_short_chain_with_multiline_ordinary_body() {
 }
 
 #[test]
+fn formatter_retains_commented_short_chain_with_terminal_begin() {
+    let source = concat!(
+        "fn terminal_begin() -> Int\n",
+        "  handle (handle begin\n",
+        "    let result = value()\n",
+        "    result # terminal body\n",
+        "  end with inner()) with outer() # outer entry\n",
+        "end\n",
+    );
+
+    let expected = concat!(
+        "fn terminal_begin() -> Int\n",
+        "\thandle handle begin\n",
+        "\t\tlet result = value()\n",
+        "\t\tresult  # terminal body\n",
+        "\tend with inner() with outer()  # outer entry\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
 fn formatter_retains_short_chain_and_preserves_multiline_handler_argument_comment() {
     let source = concat!(
         "fn sample() -> Int\n",
