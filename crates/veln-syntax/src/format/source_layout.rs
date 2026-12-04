@@ -494,8 +494,11 @@ impl LineComments {
         span: &veln_source::SourceSpan,
         formatted_body: &str,
     ) -> Vec<String> {
-        let mut code = self.code_offsets.range(span.start.offset..span.end.offset);
-        let Some((first_offset, first_kind)) = code.next() else {
+        let Some((first_offset, first_kind)) = self
+            .code_offsets
+            .range(span.start.offset..span.end.offset)
+            .next()
+        else {
             return Vec::new();
         };
         let mut tail = self
@@ -505,22 +508,60 @@ impl LineComments {
         let Some((last_offset, last_kind)) = tail.next() else {
             return Vec::new();
         };
-        if (*first_kind != TokenKind::LParen
-            || self.grouping_open_by_close.get(last_offset) != Some(first_offset))
-            && *last_kind == TokenKind::RParen
-            && self.grouping_open_by_close.contains_key(last_offset)
-            && self
+        if let Some(comments) = self.take_trailing_inner_group_comments(
+            span,
+            formatted_body,
+            (first_offset, first_kind),
+            (last_offset, last_kind),
+        ) {
+            return comments;
+        }
+
+        self.take_outer_group_inner_comments(
+            span,
+            formatted_body,
+            (first_offset, first_kind),
+            (last_offset, last_kind),
+            tail.next(),
+        )
+    }
+
+    fn take_trailing_inner_group_comments(
+        &self,
+        span: &veln_source::SourceSpan,
+        formatted_body: &str,
+        (first_offset, first_kind): (&usize, &TokenKind),
+        (last_offset, last_kind): (&usize, &TokenKind),
+    ) -> Option<Vec<String>> {
+        let outer_group_wraps_span = *first_kind == TokenKind::LParen
+            && self.grouping_open_by_close.get(last_offset) == Some(first_offset);
+        if outer_group_wraps_span
+            || *last_kind != TokenKind::RParen
+            || !self.grouping_open_by_close.contains_key(last_offset)
+            || !self
                 .owner_offsets
                 .range(span.start.offset..span.end.offset)
                 .all(|owner| owner == last_offset)
-            && !self.removed_grouping_delimiter_owns_comment(span, formatted_body)
+            || self.removed_grouping_delimiter_owns_comment(span, formatted_body)
         {
-            return self.after.borrow_mut().take_owner(*last_offset);
+            return None;
         }
+
+        Some(self.after.borrow_mut().take_owner(*last_offset))
+    }
+
+    fn take_outer_group_inner_comments(
+        &self,
+        span: &veln_source::SourceSpan,
+        formatted_body: &str,
+        (first_offset, first_kind): (&usize, &TokenKind),
+        (last_offset, last_kind): (&usize, &TokenKind),
+        preceding: Option<(&usize, &TokenKind)>,
+    ) -> Vec<String> {
         if *first_kind != TokenKind::LParen {
             return Vec::new();
         }
-        let Some((preceding_offset, preceding_kind)) = tail.next() else {
+        let Some((preceding_offset, preceding_kind)) = preceding else {
             return Vec::new();
         };
         if *last_kind != TokenKind::RParen {
