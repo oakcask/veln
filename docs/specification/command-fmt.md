@@ -67,7 +67,12 @@ grouping pair and the comment inside it. If any grouping pair inside the
 handled body owns that comment and formatting would remove the delimiter, the
 complete file remains unchanged instead of reassigning the comment. This
 applies both when the pair directly wraps the body and when it groups an
-operand or call argument inside a larger body expression.
+operand or call argument inside a larger body expression. When a
+precedence-required inner grouping owns the sole comment trailing the final
+body token, the formatter retains that grouping, adds the explicit outer body
+grouping needed to keep the comment before `with`, and canonicalizes the
+handler list. If another comment also occurs in that body, the complete file
+remains unchanged instead of choosing a new attachment.
 Formatting an emitted result again produces identical bytes.
 
 The formatter migrates a comment-free chain of two or more directly nested
@@ -218,7 +223,11 @@ and idempotence. The checked
 case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
 preservation, direct and nonleading grouping-delimiter comment preservation,
-and idempotence through two command passes.
+retained leading body comments, indivisible commented mixed chains, and
+idempotence through two command passes. The checked
+[`all-or-nothing`](../../examples/specification/fmt/all-or-nothing/) case puts a
+valid earlier file before an invalid later file and verifies that the parse
+gate leaves both unchanged.
 Focused formatter and CLI tests cover the migration boundaries, context order,
 result preservation, cleanup on normal and propagated-failure paths, and the
 comment-preservation rules above. They reparse the first output, compare syntax

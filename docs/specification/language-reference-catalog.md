@@ -141,9 +141,12 @@ validation, execution, and nesting limits.
 The complete grammar also publishes the three implemented handler-expression
 forms. `SingleHandle` accepts one handler application without a closing `end`.
 Its body remains one expression when `DelimitedNL` occurs before `with` while
-an outer grouping delimiter remains open and no expression block is open; an
-ungrouped newline or a newline inside an open expression block does not
-continue the short form. `ExpressionHandle` accepts an expression followed by
+an outer grouping delimiter remains open and no expression block opened during
+collection of that handled expression remains open. An enclosing function,
+test, or direct `defer` body is outside that collection and does not block the
+continuation; an ungrouped newline or a newline inside an expression block
+opened within the handled expression does not continue the short form.
+`ExpressionHandle` accepts an expression followed by
 a terminated, nonempty handler-entry list, including a grouping-delimited
 newline before `with`. `BlockHandle` accepts a body followed by the same list.
 `HandlerEntries` requires newline-separated applications, commas between

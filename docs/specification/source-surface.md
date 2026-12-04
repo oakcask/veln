@@ -716,8 +716,11 @@ A lexical handler expression has three source forms. The existing
 `handle Expr with Handler(arguments)` form applies one handler without a
 closing `end`. The short form remains one expression when a physical newline,
 with or without a trailing comment, precedes `with` while an outer grouping
-delimiter remains open and no `begin`, `match`, `if`, or handler block is open.
-An open expression block keeps the newline as a body boundary even inside
+delimiter remains open and no `begin`, `match`, `if`, or handler block opened
+during collection of that handled expression remains open. An enclosing
+function, test, or direct `defer` body is outside that expression collection
+and does not by itself prevent the continuation. An expression block opened
+within the handled expression keeps the newline as a body boundary even inside
 parentheses, brackets, or braces. Without an eligible grouping delimiter, a
 newline after the handled expression does not continue the short form. An
 expression body can instead put a newline after `with`, then write one or more
@@ -948,6 +951,12 @@ MemberPath    ::= Name ("::" Name)*
   `crates/veln-syntax/src/format/declarations.rs` and
   `crates/veln-syntax/src/tests/import_aliases.rs`.
 - Source identity and companion visibility: `crates/veln-analysis/src/surface/`.
+- Handler newline boundaries: the accepted
+  [direct-defer case](source-surface-fixtures/accepted/short-handler-direct-defer-grouped-line-break.veln)
+  and the rejected
+  [open-expression-block case](source-surface-fixtures/rejected/short-handler-after-defer-group-line-break.veln)
+  corroborate whether a grouping-delimited newline can continue to `with`.
+
 ## Read by task
 
 - Updating parser behavior, AST source shape, source metadata, declaration
