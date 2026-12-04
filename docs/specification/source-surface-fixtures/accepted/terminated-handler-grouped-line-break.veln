@@ -1,0 +1,6 @@
+fn grouped_terminated_handler() -> Vec<Int>
+	[handle 1 * (2 + 3) # grouped operand
+	with
+		outer()
+	end]
+end

@@ -1,0 +1,4 @@
+fn grouped_comment_line_break() -> Int
+	(handle value() # handled value
+		with handler())
+end

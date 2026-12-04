@@ -70,6 +70,37 @@ fn migrate_multiline_short_chain() -> Int
   ) with handler()
 end
 
+fn migrate_commented_short_chain() -> Int
+  handle (handle value() # body
+    with inner(second()) # inner entry
+  ) with outer(first()) # outer entry
+end
+
+fn migrate_grouped_body_with_entry_comments() -> Int
+  handle (handle (value()) with inner(second()) # inner entry
+  ) with outer(first()) # outer entry
+end
+
+fn migrate_grouped_body_comment() -> Int
+  handle (handle (value() # body
+  ) with inner(second()) # inner entry
+  ) with outer(first()) # outer entry
+end
+
+fn migrate_begin_entry_comment() -> Int
+  handle (handle value() with inner(begin
+    1
+  end) # inner entry
+  ) with outer(first()) # outer entry
+end
+
+fn format_required_inner_grouping_comment() -> Vec<Int>
+  [handle 1 * (2 + 3) # grouped operand
+    with
+      outer()
+    end]
+end
+
 fn migrate_short_over_list() -> Int
   handle (handle value() with
     outer(first()),

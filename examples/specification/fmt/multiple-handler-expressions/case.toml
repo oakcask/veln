@@ -1,4 +1,4 @@
-command = ["fmt", "main.veln"]
+command = ["fmt", "main.veln", "retained.veln", "retained_nested_group.veln", "retained_nonleading_group.veln", "migrated_multiline_body.veln", "retained_leading_body_comment.veln", "retained_commented_mixed_chain.veln", "retained_terminal_begin.veln"]
 repeat = 2
 exit = 0
 
@@ -11,3 +11,31 @@ format = "empty"
 [[file_assert]]
 path = "main.veln"
 equals_file = "case-text/file-assert-equals-1.txt"
+
+[[file_assert]]
+path = "retained.veln"
+equals_file = "case-text/file-assert-equals-2.txt"
+
+[[file_assert]]
+path = "retained_nested_group.veln"
+equals_file = "case-text/file-assert-equals-3.txt"
+
+[[file_assert]]
+path = "retained_nonleading_group.veln"
+equals_file = "case-text/file-assert-equals-4.txt"
+
+[[file_assert]]
+path = "migrated_multiline_body.veln"
+equals_file = "case-text/migrated-multiline-body.txt"
+
+[[file_assert]]
+path = "retained_leading_body_comment.veln"
+equals_file = "case-text/file-assert-equals-6.txt"
+
+[[file_assert]]
+path = "retained_commented_mixed_chain.veln"
+equals_file = "case-text/file-assert-equals-7.txt"
+
+[[file_assert]]
+path = "retained_terminal_begin.veln"
+equals_file = "case-text/file-assert-equals-8.txt"

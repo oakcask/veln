@@ -12,6 +12,7 @@ pub struct SyntaxTree {
     pub adr_lite_records: Vec<crate::AdrLiteRecord>,
     pub uses: Vec<UseDecl>,
     pub items: Vec<SyntaxItem>,
+    pub(crate) grouping_open_by_close: std::collections::BTreeMap<usize, usize>,
 }
 
 impl SyntaxTree {

@@ -437,33 +437,15 @@ fn parses_and_formats_terminated_multiple_handler_forms() {
 }
 
 #[test]
-fn formatter_keeps_ineligible_nested_short_handler_chains_nested() {
-    let cases = [
-        (
-            concat!(
-                "fn commented() -> Int\n",
-                "  handle (handle value() with inner()) with outer() # retain nested\n",
-                "end\n",
-            ),
-            "handle handle value() with inner() with outer()  # retain nested",
+fn formatter_keeps_non_direct_short_handler_chains_nested() {
+    let cases = [(
+        concat!(
+            "fn call_boundary() -> Int\n",
+            "  handle wrap(handle value() with inner()) with outer()\n",
+            "end\n",
         ),
-        (
-            concat!(
-                "fn commented_complete_chain() -> Int\n",
-                "  handle (handle (handle value() with inner()) with middle()) with outer() # retain all\n",
-                "end\n",
-            ),
-            "handle handle handle value() with inner() with middle() with outer()  # retain all",
-        ),
-        (
-            concat!(
-                "fn call_boundary() -> Int\n",
-                "  handle wrap(handle value() with inner()) with outer()\n",
-                "end\n",
-            ),
-            "handle wrap(handle value() with inner()) with outer()",
-        ),
-    ];
+        "handle wrap(handle value() with inner()) with outer()",
+    )];
 
     for (source_text, retained) in cases {
         let source = SourceFile::new("main.veln", source_text);
@@ -473,6 +455,407 @@ fn formatter_keeps_ineligible_nested_short_handler_chains_nested() {
         let formatted = format_tree(&output.tree);
         assert!(formatted.contains(retained), "{formatted}");
     }
+}
+
+#[test]
+fn formatter_migrates_short_handler_chains_with_subject_comments() {
+    let cases = [
+        (
+            concat!(
+                "fn commented_chain() -> Int\n",
+                "  handle (handle value() # body\n",
+                "    with inner() # inner entry\n",
+                "  ) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn commented_chain() -> Int\n",
+                "\thandle (value()  # body\n",
+                "\t) with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tinner()  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn grouped_body_entry_comments() -> Int\n",
+                "  handle (handle (value()) with inner() # inner entry\n",
+                "  ) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn grouped_body_entry_comments() -> Int\n",
+                "\thandle value() with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tinner()  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn grouped_body_comment() -> Int\n",
+                "  handle (handle (value() # body\n",
+                "  ) with inner() # inner entry\n",
+                "  ) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn grouped_body_comment() -> Int\n",
+                "\thandle (value()  # body\n",
+                "\t) with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tinner()  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn begin_entry_comment() -> Int\n",
+                "  handle (handle value() with inner(begin\n",
+                "    1\n",
+                "  end) # inner entry\n",
+                "  ) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn begin_entry_comment() -> Int\n",
+                "\thandle value() with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tinner(begin\n",
+                "\t\t\t1\n",
+                "\t\tend)  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+    ];
+
+    for (source_text, expected) in cases {
+        assert_commented_format_round_trip(source_text, expected);
+    }
+}
+
+#[test]
+fn formatter_migrates_commented_short_chain_with_multiline_ordinary_body() {
+    let cases = [
+        (
+            concat!(
+                "fn sample() -> Int\n",
+                "  handle handle wrap(begin\n",
+                "    1\n",
+                "  end) with inner() with outer() # outer\n",
+                "end\n",
+            ),
+            concat!(
+                "fn sample() -> Int\n",
+                "\thandle wrap(begin\n",
+                "\t\t1\n",
+                "\tend) with\n",
+                "\t\touter(),  # outer\n",
+                "\t\tinner()\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn body_comment() -> Int\n",
+                "  handle (handle wrap(begin\n",
+                "    3\n",
+                "  end) # body\n",
+                "    with inner()) with outer()\n",
+                "end\n",
+            ),
+            concat!(
+                "fn body_comment() -> Int\n",
+                "\thandle (wrap(begin\n",
+                "\t\t\t3\n",
+                "\t\tend)  # body\n",
+                "\t) with\n",
+                "\t\touter(),\n",
+                "\t\tinner()\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+    ];
+
+    for (source, expected) in cases {
+        assert_commented_format_round_trip(source, expected);
+    }
+}
+
+#[test]
+fn formatter_retains_commented_short_chain_with_terminal_begin() {
+    let source = concat!(
+        "fn terminal_begin() -> Int\n",
+        "  handle (handle begin\n",
+        "    let result = value()\n",
+        "    result # terminal body\n",
+        "  end with inner()) with outer() # outer entry\n",
+        "end\n",
+    );
+
+    let expected = concat!(
+        "fn terminal_begin() -> Int\n",
+        "\thandle handle begin\n",
+        "\t\tlet result = value()\n",
+        "\t\tresult  # terminal body\n",
+        "\tend with inner() with outer()  # outer entry\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_retains_short_chain_and_preserves_multiline_handler_argument_comment() {
+    let source = concat!(
+        "fn sample() -> Int\n",
+        "handle handle if true\n",
+        "1\n",
+        "else\n",
+        "2\n",
+        "end with inner() with outer(begin\n",
+        "1\n",
+        "end # argument\n",
+        ")\n",
+        "end\n",
+    );
+
+    let expected = concat!(
+        "fn sample() -> Int\n",
+        "\thandle handle if true\n",
+        "\t\t1\n",
+        "\telse\n",
+        "\t\t2\n",
+        "\tend with inner() with outer(begin\n",
+        "\t\t1\n",
+        "\tend)  # argument\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_retains_short_handler_chain_with_leading_body_comment() {
+    let source = concat!(
+        "fn start() -> Int\n",
+        "  handle (handle (\n",
+        "    # body before only token\n",
+        "    1\n",
+        "  ) with inner()) with outer()\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, source);
+}
+
+#[test]
+fn formatter_keeps_commented_mixed_handler_chain_indivisible() {
+    let source = concat!(
+        "fn start() -> Int\n",
+        "  handle (handle (handle 1 with innermost()) with middle() # middle handler\n",
+        "  ) with\n",
+        "    outermost()\n",
+        "  end\n",
+        "end\n",
+    );
+
+    let expected = concat!(
+        "fn start() -> Int\n",
+        "\thandle (handle handle 1 with innermost() with middle()  # middle handler\n",
+        "\t) with\n",
+        "\t\toutermost()\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_retains_short_handler_chain_with_grouping_comment() {
+    let cases = [
+        concat!(
+            "fn opening_group_comment() -> Int\n",
+            "  handle ( # grouping delimiter\n",
+            "    handle value() with inner()) with outer()\n",
+            "end\n",
+        ),
+        concat!(
+            "fn closing_group_comment() -> Int\n",
+            "  handle (handle (value()) # grouping delimiter\n",
+            "    with inner()) with outer()\n",
+            "end\n",
+        ),
+        concat!(
+            "fn nonleading_group_comment() -> Int\n",
+            "  handle (handle 1 + (2) # grouping delimiter\n",
+            "    with inner()) with outer()\n",
+            "end\n",
+        ),
+    ];
+
+    for source_text in cases {
+        assert_commented_format_round_trip(source_text, source_text);
+    }
+}
+
+#[test]
+fn formatter_retains_terminated_handle_with_nested_grouping_comment() {
+    let source = concat!(
+        "fn nested_grouping_comment() -> Int\n",
+        "  handle ((value()) # grouping delimiter\n",
+        "  ) with\n",
+        "    outer()\n",
+        "  end\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, source);
+}
+
+#[test]
+fn formatter_retains_terminated_handle_with_nonleading_grouping_comment() {
+    let cases = [
+        concat!(
+            "fn nonleading_grouping_comment() -> Int\n",
+            "  handle (1 + (2) # grouping delimiter\n",
+            "  ) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn interior_grouping_comment() -> Int\n",
+            "  handle ((1) # grouping delimiter\n",
+            "    + 2) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn call_argument_grouping_comment() -> Int\n",
+            "  handle value((1) # grouping delimiter\n",
+            "  ) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn opening_grouping_comment() -> Int\n",
+            "  handle ( # grouping delimiter\n",
+            "    1 + 2) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn grouping_comment_with_other_body_comment() -> Int\n",
+            "  handle (1 # left operand\n",
+            "    * (2 + 3) # grouped operand\n",
+            "  ) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+    ];
+
+    for source in cases {
+        assert_commented_format_round_trip(source, source);
+    }
+}
+
+#[test]
+fn formatter_formats_required_inner_handle_body_grouping_comment() {
+    let source = concat!(
+        "fn required_inner_grouping_comment() -> Int\n",
+        "  [handle 1 * (2 + 3) # grouped operand\n",
+        "    with\n",
+        "      outer()\n",
+        "    end]\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn required_inner_grouping_comment() -> Int\n",
+        "\t[handle (1 * (2 + 3)  # grouped operand\n",
+        "\t) with\n",
+        "\t\touter()\n",
+        "\tend]\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_formats_terminated_handle_with_call_delimiter_comment() {
+    let source = concat!(
+        "fn call_delimiter_comment() -> Int\n",
+        "  handle (value() # body\n",
+        "  ) with\n",
+        "    outer()\n",
+        "  end\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn call_delimiter_comment() -> Int\n",
+        "\thandle (value()  # body\n",
+        "\t) with\n",
+        "\t\touter()\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_formats_terminated_handle_with_required_grouping_comment() {
+    let source = concat!(
+        "fn required_grouping_comment() -> Int\n",
+        "  handle (1 * (2 + 3) # grouped operand\n",
+        "  ) with # with header\n",
+        "    outer()\n",
+        "  end\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn required_grouping_comment() -> Int\n",
+        "\thandle (1 * (2 + 3)  # grouped operand\n",
+        "\t) with  # with header\n",
+        "\t\touter()\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_removes_uncommented_nested_handle_body_grouping() {
+    let source = concat!(
+        "fn nested_grouping() -> Int\n",
+        "  handle ((value())) with\n",
+        "    outer()\n",
+        "  end\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn nested_grouping() -> Int\n",
+        "\thandle value() with\n",
+        "\t\touter()\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
 }
 
 #[test]

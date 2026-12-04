@@ -61,8 +61,19 @@ the closing `end` align with `handle`. The formatter writes one entry per line,
 writes commas only between entries, removes an input final comma, and preserves
 comments attached to entries. A standalone comment before a block form's
 `with` remains with the body, and a standalone comment before the terminating
-`end` remains after the final entry. Formatting the result again produces
-identical bytes.
+`end` remains after the final entry. When a trailing body comment precedes the
+closing parenthesis of the expression body, the formatter keeps an explicit
+grouping pair and the comment inside it. If any grouping pair inside the
+handled body owns that comment and formatting would remove the delimiter, the
+complete file remains unchanged instead of reassigning the comment. This
+applies both when the pair directly wraps the body and when it groups an
+operand or call argument inside a larger body expression. When a
+precedence-required inner grouping owns the sole comment trailing the final
+body token, the formatter retains that grouping, adds the explicit outer body
+grouping needed to keep the comment before `with`, and canonicalizes the
+handler list. If another comment also occurs in that body, the complete file
+remains unchanged instead of choosing a new attachment.
+Formatting an emitted result again produces identical bytes.
 
 The formatter migrates a comment-free chain of two or more directly nested
 short handler expressions. It also migrates a directly nested chain that mixes
@@ -74,6 +85,23 @@ entries run from the outermost handler to the innermost handler; entries
 already grouped in one list retain their written order. The migration preserves
 the handled body and each handler context expression. Reformatting the migrated
 result produces identical bytes.
+
+The formatter also migrates a chain of two or more short handler expressions
+when comments trail the ordinary terminal body or a handler application. The
+result keeps a body comment inside an explicit grouping pair before `with` and
+keeps each handler-entry comment with that entry after the entries move into
+outermost-to-innermost order. Retained grouping around the body does not take
+ownership from a comment on the body expression. Comments on a grouping
+delimiter or another syntax token that disappears during flattening make the
+complete file remain unchanged. An ordinary terminal expression may retain its
+own multiline delimiters after migration; physical line count does not turn it
+into a handler block body. A standalone comment before the terminal body is
+not treated as a trailing body comment; the complete file remains unchanged so
+the comment stays before its body expression. The migration preserves the
+handled value and effects. Each handler context keeps its evaluation order,
+evaluation count, lexical scope, dispatch, provider identity, and cleanup
+timing. This comment-preserving subset excludes mixed short and terminated
+chains, block bodies, and terminal `begin`, `match`, and `if` bodies.
 
 When the terminal handled expression is a delimited multiline `match` or
 `if ... else ... end`, the formatter emits one terminated block-body handler
@@ -102,18 +130,20 @@ If a propagated failure exits the migrated body, cleanup observes the same
 handler scopes and runs in the same order as it does for the nested input.
 Reformatting the result produces identical bytes.
 
-During one formatting pass, the formatter leaves the chain nested if it
-contains comments, has a multiline expression body other than the terminal
-forms above, or reaches another handler only through a statement,
+During one formatting pass, the formatter leaves the chain nested if it has
+comments outside the short-chain subset above, has a multiline expression body
+other than the terminal forms above, or reaches another handler only through a statement,
 `defer`, call, branch, or postfix operator. A `begin` is eligible only as the
 direct terminal body, and a handled block is eligible only as the innermost
 directly nested handler. An ineligible comment-free multiline chain keeps a
 canonical multiline nested form that is byte-identical on a second pass.
 Eligibility applies to the complete directly nested chain:
 when an outer form is ineligible, no directly nested suffix of that chain
-migrates on its own. A statement, `defer`, call, branch, or postfix operator
-ends that direct chain, so an eligible chain inside the independent expression
-may migrate without changing the ineligible outer form.
+migrates on its own. This includes a comment-bearing short suffix inside an
+ineligible terminated outer form; the suffix remains nested and its comments
+stay with their source subjects. A statement, `defer`, call, branch, or postfix
+operator ends that direct chain, so an eligible chain inside the independent
+expression may migrate without changing the ineligible outer form.
 If flattening one or more chains would make the output exceed the parser's
 cleanup-nesting limit, the formatter preserves the file unchanged instead of
 writing source that a later command cannot parse.
@@ -192,8 +222,13 @@ and idempotence. The checked
 [`multiple-handler-expressions`](../../examples/specification/fmt/multiple-handler-expressions/)
 case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
-preservation, and idempotence
-through two command passes.
+preservation, direct and nonleading grouping-delimiter comment preservation,
+retained leading body comments, indivisible commented mixed chains, migration
+of an ordinary handled body with a multiline canonical layout, and idempotence
+through two command passes. The checked
+[`all-or-nothing`](../../examples/specification/fmt/all-or-nothing/) case puts a
+valid earlier file before an invalid later file and verifies that the parse
+gate leaves both unchanged.
 Focused formatter and CLI tests cover the migration boundaries, context order,
 result preservation, cleanup on normal and propagated-failure paths, and the
 comment-preservation rules above. They reparse the first output, compare syntax

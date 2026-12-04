@@ -1,0 +1,4 @@
+fn grouped_line_break() -> Int
+	(handle value()
+		with handler())
+end

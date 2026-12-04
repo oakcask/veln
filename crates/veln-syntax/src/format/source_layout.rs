@@ -74,10 +74,15 @@ pub(super) struct LineComments {
     before: std::cell::RefCell<std::collections::BTreeMap<usize, Vec<String>>>,
     after: std::cell::RefCell<TrailingComments>,
     owner_offsets: std::collections::BTreeSet<usize>,
+    leading_owner_offsets: std::collections::BTreeSet<usize>,
+    code_offsets: std::collections::BTreeMap<usize, TokenKind>,
     owner_start_by_end: std::collections::BTreeMap<usize, usize>,
     end_token_offsets: std::collections::BTreeSet<usize>,
     separator_owner_by_preceding_end: std::collections::BTreeMap<usize, usize>,
+    grouping_open_by_close: std::collections::BTreeMap<usize, usize>,
+    grouping_open_offsets: std::collections::BTreeSet<usize>,
     pub(super) requires_lossless_preservation: bool,
+    force_lossless_preservation: std::cell::Cell<bool>,
 }
 
 struct OwnedTrailingComment {
@@ -99,6 +104,8 @@ struct LineCommentCollector {
     before: std::collections::BTreeMap<usize, Vec<String>>,
     after: TrailingComments,
     owner_offsets: std::collections::BTreeSet<usize>,
+    leading_owner_offsets: std::collections::BTreeSet<usize>,
+    code_offsets: std::collections::BTreeMap<usize, TokenKind>,
     owner_start_by_end: std::collections::BTreeMap<usize, usize>,
     end_token_offsets: std::collections::BTreeSet<usize>,
     separator_owner_by_preceding_end: std::collections::BTreeMap<usize, usize>,
@@ -114,6 +121,8 @@ impl Default for LineCommentCollector {
             before: std::collections::BTreeMap::new(),
             after: TrailingComments::default(),
             owner_offsets: std::collections::BTreeSet::new(),
+            leading_owner_offsets: std::collections::BTreeSet::new(),
+            code_offsets: std::collections::BTreeMap::new(),
             owner_start_by_end: std::collections::BTreeMap::new(),
             end_token_offsets: std::collections::BTreeSet::new(),
             separator_owner_by_preceding_end: std::collections::BTreeMap::new(),
@@ -155,11 +164,13 @@ impl LineCommentCollector {
     }
 
     fn push_code(&mut self, token: &Token) {
+        self.code_offsets.insert(token.range.start, token.kind);
         if token.kind == TokenKind::End {
             self.end_token_offsets.insert(token.range.start);
         }
         if self.last_code.is_none() && !self.pending.is_empty() {
             self.owner_offsets.insert(token.range.start);
+            self.leading_owner_offsets.insert(token.range.start);
             self.before
                 .entry(self.line)
                 .or_default()
@@ -179,10 +190,15 @@ impl LineCommentCollector {
             before: std::cell::RefCell::new(self.before),
             after: std::cell::RefCell::new(self.after),
             owner_offsets: self.owner_offsets,
+            leading_owner_offsets: self.leading_owner_offsets,
+            code_offsets: self.code_offsets,
             owner_start_by_end: self.owner_start_by_end,
             end_token_offsets: self.end_token_offsets,
             separator_owner_by_preceding_end: self.separator_owner_by_preceding_end,
+            grouping_open_by_close: std::collections::BTreeMap::new(),
+            grouping_open_offsets: std::collections::BTreeSet::new(),
             requires_lossless_preservation: !self.pending.is_empty(),
+            force_lossless_preservation: std::cell::Cell::new(false),
         }
     }
 }
@@ -266,7 +282,10 @@ impl LineComments {
         for token in tree.lossless_tokens() {
             collector.push(token);
         }
-        collector.finish()
+        let mut comments = collector.finish();
+        comments.grouping_open_by_close = tree.grouping_open_by_close.clone();
+        comments.grouping_open_offsets = tree.grouping_open_by_close.values().copied().collect();
+        comments
     }
 
     pub(super) fn emit_before(&self, source_line: usize, out: &mut String, indent: usize) {
@@ -375,9 +394,251 @@ impl LineComments {
                 .contains_key(&span.end.offset)
     }
 
-    pub(super) fn all_emitted(&self) -> bool {
-        self.before.borrow().is_empty() && self.after.borrow().is_empty()
+    pub(super) fn comments_in_span_are_owned_by_subjects(
+        &self,
+        span: &veln_source::SourceSpan,
+        subjects: impl IntoIterator<Item = veln_source::SourceSpan>,
+    ) -> bool {
+        let allowed = subjects
+            .into_iter()
+            .filter_map(|subject| self.semantic_subject_owner(&subject))
+            .collect::<std::collections::BTreeSet<_>>();
+        self.leading_owner_offsets
+            .range(span.start.offset..span.end.offset)
+            .next()
+            .is_none()
+            && self
+                .owner_offsets
+                .range(span.start.offset..span.end.offset)
+                .all(|owner| allowed.contains(owner))
     }
+
+    pub(super) fn removed_grouping_delimiter_owns_comment(
+        &self,
+        span: &veln_source::SourceSpan,
+        formatted_body: &str,
+    ) -> bool {
+        let mut code = self.code_offsets.range(span.start.offset..span.end.offset);
+        let Some((first_offset, _)) = code.next() else {
+            return false;
+        };
+        let Some((last_offset, _)) = code.next_back() else {
+            return false;
+        };
+        if self.grouping_open_by_close.get(last_offset) != Some(first_offset) {
+            if self.owner_offsets.contains(last_offset)
+                && self.grouping_open_by_close.contains_key(last_offset)
+            {
+                let formatted_trailing_closers = formatted_body
+                    .trim_end()
+                    .chars()
+                    .rev()
+                    .take_while(|character| *character == ')')
+                    .count();
+                let source_trailing_closers = trailing_closing_parentheses_before(
+                    &self.code_offsets,
+                    span.start.offset,
+                    span.end.offset,
+                );
+                if source_trailing_closers <= formatted_trailing_closers {
+                    return false;
+                }
+            }
+            return true;
+        }
+        let Some((effective_last_offset, _)) = self
+            .code_offsets
+            .range(span.start.offset..*last_offset)
+            .next_back()
+        else {
+            return true;
+        };
+        if !self
+            .owner_offsets
+            .range(span.start.offset..span.end.offset)
+            .all(|owner| owner == effective_last_offset)
+            || !self
+                .grouping_open_by_close
+                .contains_key(effective_last_offset)
+        {
+            return true;
+        }
+        let formatted_trailing_closers = formatted_body
+            .trim_end()
+            .chars()
+            .rev()
+            .take_while(|character| *character == ')')
+            .count();
+        let source_trailing_closers = trailing_closing_parentheses_before(
+            &self.code_offsets,
+            span.start.offset,
+            *last_offset,
+        );
+        source_trailing_closers > formatted_trailing_closers
+    }
+
+    pub(super) fn grouping_delimiter_owns_comment_in_span(
+        &self,
+        span: &veln_source::SourceSpan,
+    ) -> bool {
+        self.owner_offsets
+            .range(span.start.offset..span.end.offset)
+            .any(|owner| {
+                self.grouping_open_by_close.contains_key(owner)
+                    || self.grouping_open_offsets.contains(owner)
+            })
+    }
+
+    pub(super) fn take_before_closing_group_comments(
+        &self,
+        span: &veln_source::SourceSpan,
+        formatted_body: &str,
+    ) -> Vec<String> {
+        let Some((first_offset, first_kind)) = self
+            .code_offsets
+            .range(span.start.offset..span.end.offset)
+            .next()
+        else {
+            return Vec::new();
+        };
+        let mut tail = self
+            .code_offsets
+            .range(span.start.offset..span.end.offset)
+            .rev();
+        let Some((last_offset, last_kind)) = tail.next() else {
+            return Vec::new();
+        };
+        if let Some(comments) = self.take_trailing_inner_group_comments(
+            span,
+            formatted_body,
+            (first_offset, first_kind),
+            (last_offset, last_kind),
+        ) {
+            return comments;
+        }
+
+        self.take_outer_group_inner_comments(
+            span,
+            formatted_body,
+            (first_offset, first_kind),
+            (last_offset, last_kind),
+            tail.next(),
+        )
+    }
+
+    fn take_trailing_inner_group_comments(
+        &self,
+        span: &veln_source::SourceSpan,
+        formatted_body: &str,
+        (first_offset, first_kind): (&usize, &TokenKind),
+        (last_offset, last_kind): (&usize, &TokenKind),
+    ) -> Option<Vec<String>> {
+        let outer_group_wraps_span = *first_kind == TokenKind::LParen
+            && self.grouping_open_by_close.get(last_offset) == Some(first_offset);
+        if outer_group_wraps_span
+            || *last_kind != TokenKind::RParen
+            || !self.grouping_open_by_close.contains_key(last_offset)
+            || !self
+                .owner_offsets
+                .range(span.start.offset..span.end.offset)
+                .all(|owner| owner == last_offset)
+            || self.removed_grouping_delimiter_owns_comment(span, formatted_body)
+        {
+            return None;
+        }
+
+        Some(self.after.borrow_mut().take_owner(*last_offset))
+    }
+
+    fn take_outer_group_inner_comments(
+        &self,
+        span: &veln_source::SourceSpan,
+        formatted_body: &str,
+        (first_offset, first_kind): (&usize, &TokenKind),
+        (last_offset, last_kind): (&usize, &TokenKind),
+        preceding: Option<(&usize, &TokenKind)>,
+    ) -> Vec<String> {
+        if *first_kind != TokenKind::LParen {
+            return Vec::new();
+        }
+        let Some((preceding_offset, preceding_kind)) = preceding else {
+            return Vec::new();
+        };
+        if *last_kind != TokenKind::RParen {
+            return Vec::new();
+        }
+        if self.grouping_open_by_close.get(last_offset) != Some(first_offset) {
+            return Vec::new();
+        }
+        if self.owner_offsets.contains(preceding_offset)
+            && *preceding_kind == TokenKind::RParen
+            && self.grouping_open_by_close.contains_key(preceding_offset)
+            && trailing_closing_parentheses_before(
+                &self.code_offsets,
+                span.start.offset,
+                *last_offset,
+            ) > formatted_body
+                .trim_end()
+                .chars()
+                .rev()
+                .take_while(|character| *character == ')')
+                .count()
+        {
+            self.force_lossless_preservation();
+            return Vec::new();
+        }
+        if !self
+            .owner_offsets
+            .range(span.start.offset..span.end.offset)
+            .all(|owner| owner == preceding_offset)
+        {
+            return Vec::new();
+        }
+        self.after.borrow_mut().take_owner(*preceding_offset)
+    }
+
+    pub(super) fn take_after_subject_end(&self, span: &veln_source::SourceSpan) -> Vec<String> {
+        let Some(owner) = self.semantic_subject_owner(span) else {
+            return Vec::new();
+        };
+        self.after.borrow_mut().take_owner(owner)
+    }
+
+    fn semantic_subject_owner(&self, span: &veln_source::SourceSpan) -> Option<usize> {
+        let mut start = span.start.offset;
+        let mut end = span.end.offset;
+        loop {
+            let first = self.code_offsets.range(start..end).next()?.0;
+            let last = self.code_offsets.range(start..end).next_back()?.0;
+            if self.grouping_open_by_close.get(last) != Some(first) {
+                return Some(*last);
+            }
+            start = first.saturating_add(1);
+            end = *last;
+        }
+    }
+
+    pub(super) fn force_lossless_preservation(&self) {
+        self.force_lossless_preservation.set(true);
+    }
+
+    pub(super) fn all_emitted(&self) -> bool {
+        !self.force_lossless_preservation.get()
+            && self.before.borrow().is_empty()
+            && self.after.borrow().is_empty()
+    }
+}
+
+fn trailing_closing_parentheses_before(
+    code_offsets: &std::collections::BTreeMap<usize, TokenKind>,
+    start_offset: usize,
+    end_offset: usize,
+) -> usize {
+    code_offsets
+        .range(start_offset..end_offset)
+        .rev()
+        .take_while(|(_, kind)| **kind == TokenKind::RParen)
+        .count()
 }
 
 fn set_has_key_in_range(set: &std::collections::BTreeSet<usize>, start: usize, end: usize) -> bool {

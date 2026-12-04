@@ -238,8 +238,9 @@ grammar_line(307, "SchemaEncode  ::= \"encode\" MemberPath \"from\" Expr").
 grammar_line(309, "SchemaValidate ::= \"validate\" MemberPath \"from\" Expr \"at\" Expr").
 grammar_line(308, "Perform       ::= \"perform\" MemberPath \"::\" Name \"(\" ArgList? \")\"").
 grammar_line(309, "Handle        ::= SingleHandle | ExpressionHandle | BlockHandle").
-grammar_line(309, "SingleHandle  ::= \"handle\" Expr \"with\" HandlerApplication").
-grammar_line(309, "ExpressionHandle ::= \"handle\" Expr \"with\" NL+ HandlerEntries \"end\"").
+grammar_line(309, "SingleHandle  ::= \"handle\" Expr DelimitedNL* \"with\" HandlerApplication").
+grammar_line(309, "DelimitedNL   ::= NL while a grouping delimiter is open and no expression block is open").
+grammar_line(309, "ExpressionHandle ::= \"handle\" Expr DelimitedNL* \"with\" NL+ HandlerEntries \"end\"").
 grammar_line(309, "BlockHandle   ::= \"handle\" NL+ Body \"with\" NL+ HandlerEntries \"end\"").
 grammar_line(309, "HandlerApplication ::= MemberPath \"(\" ArgList? \")\"").
 grammar_line(309, "HandlerEntries ::= HandlerApplication (\",\" NL+ HandlerApplication)* \",\"? NL+").
@@ -264,13 +265,199 @@ grammar_line(460, "PatternField  ::= Name \":\" Pattern").
 grammar_line(470, "MemberPath    ::= Name (\"::\" Name)*").
 
 tokens(Tokens) -->
+    raw_tokens(RawTokens),
+    { classify_structural_tokens(RawTokens, Tokens) }.
+
+raw_tokens(Tokens) -->
     trivia,
-    (   one_token(Token)
-    ->  { Tokens = [Token | Rest] },
-        tokens(Rest)
+    (   one_token(Token0)
+    ->  { Tokens = [Token0 | Rest] },
+        raw_tokens(Rest)
     ;   [],
         { Tokens = [] }
     ).
+
+classify_structural_tokens(RawTokens, Tokens) :-
+    classify_structural_tokens(
+        RawTokens,
+        structural_state(0, [], [], none, none, false),
+        Tokens
+    ).
+
+classify_structural_tokens([], _, []).
+classify_structural_tokens([Token0 | Rest], State0, [Token | Tokens]) :-
+    Rest = [Next | _],
+    !,
+    classify_structural_token(Token0, Next, State0, Token, State),
+    classify_structural_tokens(Rest, State, Tokens).
+classify_structural_tokens([Token0], State0, [Token]) :-
+    classify_structural_token(Token0, none, State0, Token, _).
+
+classify_structural_token(
+    t(nl, Text),
+    _,
+    structural_state(Depth, Blocks0, Candidates0, Continued0, Previous, PreviousHandle),
+    t(NewlineKind, Text),
+    structural_state(Depth, Blocks, Candidates, Continued, nl, false)
+) :-
+    structural_newline_kind(Depth, Blocks0, Continued0, Previous, PreviousHandle, NewlineKind),
+    structural_newline_state(
+        Depth,
+        Blocks0,
+        Candidates0,
+        Continued0,
+        Previous,
+        PreviousHandle,
+        Blocks,
+        Candidates,
+        Continued
+    ),
+    !.
+classify_structural_token(
+    Token,
+    Next,
+    structural_state(Depth0, Blocks0, Candidates0, Continued0, Previous, _),
+    Token,
+    structural_state(Depth, Blocks, Candidates, Continued, Kind, HandleStarted)
+) :-
+    Token = t(Kind, _),
+    structural_non_newline_state(
+        Kind,
+        Next,
+        Depth0,
+        Blocks0,
+        Candidates0,
+        Continued0,
+        Previous,
+        Depth,
+        Blocks,
+        Candidates,
+        Continued,
+        HandleStarted
+    ).
+
+structural_newline_kind(_, [_ | _], _, _, _, nl) :- !.
+structural_newline_kind(_, _, _, _, true, nl) :- !.
+structural_newline_kind(_, _, false, with, _, nl) :- !.
+structural_newline_kind(Depth, _, _, _, _, delimited_nl) :- Depth > 0, !.
+structural_newline_kind(_, _, _, _, _, nl).
+
+structural_newline_state(
+    Depth,
+    Blocks0,
+    [candidate(_, CandidateDepth) | Candidates],
+    Continued,
+    _,
+    true,
+    [block(handle, Depth) | Blocks0],
+    [candidate(true, CandidateDepth) | Candidates],
+    Continued
+) :- !.
+structural_newline_state(
+    Depth,
+    Blocks0,
+    Candidates,
+    false,
+    with,
+    false,
+    [block(handle, Depth) | Blocks0],
+    Candidates,
+    none
+) :- !.
+structural_newline_state(
+    0,
+    [],
+    _,
+    _,
+    _,
+    false,
+    [],
+    [],
+    none
+) :- !.
+structural_newline_state(_, Blocks, Candidates, Continued, _, _, Blocks, Candidates, Continued).
+
+structural_non_newline_state(
+    Kind,
+    Next,
+    Depth0,
+    Blocks0,
+    Candidates0,
+    Continued0,
+    Previous,
+    Depth,
+    Blocks,
+    Candidates,
+    Continued,
+    HandleStarted
+) :-
+    token_delimiter_depth(Kind, Depth0, Depth1),
+    structural_block_state(Kind, Previous, Depth1, Blocks0, Blocks1),
+    structural_handle_state(
+        Kind,
+        Next,
+        Blocks1,
+        Candidates0,
+        Continued0,
+        Previous,
+        Candidates,
+        Continued,
+        HandleStarted
+    ),
+    Depth = Depth1,
+    Blocks = Blocks1.
+
+structural_block_state(end, _, Depth, [block(_, Depth) | Blocks], Blocks) :- !.
+structural_block_state(begin, _, Depth, Blocks, [block(begin, Depth) | Blocks]) :- !.
+structural_block_state(
+    defer,
+    nl,
+    Depth,
+    [Parent | Blocks],
+    [block(defer, Depth), Parent | Blocks]
+) :- !.
+structural_block_state(match, _, Depth, Blocks, [block(match, Depth) | Blocks]) :- !.
+structural_block_state(if, else, _, Blocks, Blocks) :- !.
+structural_block_state(if, _, Depth, Blocks, [block(if, Depth) | Blocks]) :- !.
+structural_block_state(_, _, _, Blocks, Blocks).
+structural_handle_state(
+    handle,
+    Next,
+    Blocks,
+    Candidates,
+    Continued,
+    Previous,
+    [candidate(false, BlockDepth) | Candidates],
+    Continued,
+    true
+) :-
+    Previous \= dot,
+    Previous \= double_colon,
+    Next \= t(double_colon, _),
+    length(Blocks, BlockDepth),
+    !.
+structural_handle_state(
+    with,
+    _,
+    _,
+    [candidate(Started, _) | Candidates],
+    _,
+    _,
+    Candidates,
+    Started,
+    false
+) :- !.
+structural_handle_state(_, _, _, Candidates, Continued, _, Candidates, Continued, false).
+
+token_delimiter_depth(Kind, Depth0, Depth) :-
+    memberchk(Kind, [lparen, lbracket, lbrace]),
+    !,
+    Depth is Depth0 + 1.
+token_delimiter_depth(Kind, Depth0, Depth) :-
+    memberchk(Kind, [rparen, rbracket, rbrace]),
+    !,
+    Depth is max(0, Depth0 - 1).
+token_delimiter_depth(_, Depth, Depth).
 
 trivia --> trivia_char, !, trivia.
 trivia --> comment, !, trivia.
@@ -1286,13 +1473,16 @@ handle_expr --> single_handle.
 single_handle -->
     tok(handle),
     expr,
-    tok(with),
+    short_handle_with,
     handler_application.
+
+short_handle_with --> tok(with).
+short_handle_with --> tok(delimited_nl), nls, tok(with).
 
 expression_handle -->
     tok(handle),
     expr,
-    tok(with),
+    short_handle_with,
     nl,
     nls,
     handler_entries,
@@ -1472,6 +1662,7 @@ ident_text(Expected) --> [t(ident, Expected)].
 
 nls --> nl, !, nls.
 nls --> [].
+nl --> tok(delimited_nl).
 nl --> tok(nl).
 newline_opt --> nl, !.
 newline_opt --> [].

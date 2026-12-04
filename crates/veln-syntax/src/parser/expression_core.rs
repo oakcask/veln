@@ -15,6 +15,7 @@ impl<'a> ExprParser<'a> {
         context: &'static str,
         tokens: &'a [Token],
         float_literals: &'a HashMap<(usize, usize), Result<u64, veln_literals::FloatLiteralError>>,
+        grouping_open_by_close: &'a mut std::collections::BTreeMap<usize, usize>,
     ) -> Self {
         Self {
             source,
@@ -26,6 +27,7 @@ impl<'a> ExprParser<'a> {
             control_blocks: Vec::new(),
             diagnostics: Vec::new(),
             float_literals,
+            grouping_open_by_close,
         }
     }
 

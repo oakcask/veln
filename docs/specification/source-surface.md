@@ -714,15 +714,26 @@ the optional retained-effect list and the boundary of the next declaration.
 
 A lexical handler expression has three source forms. The existing
 `handle Expr with Handler(arguments)` form applies one handler without a
-closing `end`. An expression body can instead put a newline after `with`, then
-write one or more handler applications on separate lines and close the list
-with `end`. A handled block starts with a newline after `handle`, contains an
-ordinary body, and uses the same newline-separated handler list. Entries are
-separated by commas; the final comma is optional. Blank lines and comments may
-occur between entries under the ordinary trivia rules. The list form rejects
-an empty list, a missing comma, a handler application without parentheses, or
-a missing closing `end`. Recovery leaves an enclosing declaration's `end` and
-the following top-level item available to their owners. `handle::member()`
+closing `end`. The short form remains one expression when a physical newline,
+with or without a trailing comment, precedes `with` while an outer grouping
+delimiter remains open and no `begin`, `match`, `if`, or handler block opened
+during collection of that handled expression remains open. An enclosing
+function, test, or direct `defer` body is outside that expression collection
+and does not by itself prevent the continuation. An expression block opened
+within the handled expression keeps the newline as a body boundary even inside
+parentheses, brackets, or braces. Without an eligible grouping delimiter, a
+newline after the handled expression does not continue the short form. An
+expression body can instead put a newline after `with`, then write one or more
+handler applications on separate lines and close the list with `end`. The
+newline before `with` may occur inside an eligible grouping delimiter for this
+terminated form. A handled block starts with a newline after `handle`, contains
+an ordinary body, and uses the same newline-separated handler list. Entries
+are separated by commas; the final comma is optional. Blank lines and comments
+may occur between entries under the ordinary trivia rules. The list form
+rejects an empty list, a missing comma, a handler application without
+parentheses, or a missing closing `end`.
+Recovery leaves an enclosing declaration's `end` and the following top-level
+item available to their owners. `handle::member()`
 remains a qualified call path rather than a handler expression. The contextual
 name `handler` remains available as a bare or qualified handler application in
 a terminated list. An unclosed handler-argument delimiter does not take
@@ -735,14 +746,22 @@ All three forms remain accepted after formatting. The
 nested chain of short forms, or a chain that mixes short and terminated
 expression-body forms, is rewritten as one terminated expression-body list
 and when a direct terminal `begin` or innermost handled block is rewritten as
-one terminated block-body list without removing its explicit scope. A direct
-terminal delimited `match` can also become the block's sole expression without
-losing its delimiters. A direct terminal delimited `if ... else ... end` can
+one terminated block-body list without removing its explicit scope. A
+short-form chain with an ordinary terminal expression can remain eligible when
+trailing comments belong to the handled body or handler applications. The
+rewrite keeps those comments with their source subjects. A comment on a
+grouping delimiter or another token removed by flattening preserves the
+nested source instead. A direct terminal delimited `match` can also become the
+block's sole expression without losing its delimiters. A direct terminal
+delimited `if ... else ... end` can
 become the sole expression in the same way, including for one handler; its
 branch ownership and delimiters remain intact. The format command also defines
-when the formatter preserves a nested form. It owns comment
-attachment across sibling expressions: expanding an earlier multiline handler
-expression does not consume a trailing comment from a later function-body
+when the formatter preserves a nested form or a complete file because a
+directly written expression body has a comment owned by any grouping delimiter
+that formatting would remove. The delimiter can wrap the body or group an
+operand or call argument within a larger body expression. The formatter owns
+comment attachment across sibling expressions: expanding an earlier multiline
+handler expression does not consume a trailing comment from a later function-body
 expression, call argument, list item, record field, or dictionary entry.
 Comments owned by an inner handler delimiter remain with that handler, while a
 comment owned by an enclosing call remains outside its arguments. When a final
@@ -896,8 +915,9 @@ SchemaEncode  ::= "encode" MemberPath "from" Expr
 SchemaValidate ::= "validate" MemberPath "from" Expr "at" Expr
 Perform       ::= "perform" MemberPath "::" Name "(" ArgList? ")"
 Handle        ::= SingleHandle | ExpressionHandle | BlockHandle
-SingleHandle  ::= "handle" Expr "with" HandlerApplication
-ExpressionHandle ::= "handle" Expr "with" NL+ HandlerEntries "end"
+SingleHandle  ::= "handle" Expr DelimitedNL* "with" HandlerApplication
+DelimitedNL   ::= NL while a grouping delimiter is open and no expression block is open
+ExpressionHandle ::= "handle" Expr DelimitedNL* "with" NL+ HandlerEntries "end"
 BlockHandle   ::= "handle" NL+ Body "with" NL+ HandlerEntries "end"
 HandlerApplication ::= MemberPath "(" ArgList? ")"
 HandlerEntries ::= HandlerApplication ("," NL+ HandlerApplication)* ","? NL+
@@ -931,6 +951,12 @@ MemberPath    ::= Name ("::" Name)*
   `crates/veln-syntax/src/format/declarations.rs` and
   `crates/veln-syntax/src/tests/import_aliases.rs`.
 - Source identity and companion visibility: `crates/veln-analysis/src/surface/`.
+- Handler newline boundaries: the accepted
+  [direct-defer case](source-surface-fixtures/accepted/short-handler-direct-defer-grouped-line-break.veln)
+  and the rejected
+  [open-expression-block case](source-surface-fixtures/rejected/short-handler-after-defer-group-line-break.veln)
+  corroborate whether a grouping-delimited newline can continue to `with`.
+
 ## Read by task
 
 - Updating parser behavior, AST source shape, source metadata, declaration
