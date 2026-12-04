@@ -26,6 +26,8 @@ fn wrap(value: Int) -> Int
 	value
 end
 
-fn retain_commented_multiline_body() -> Int
-  handle handle wrap(handle handle value() with first() with second()) with inner() with outer() # outer entry
+fn migrate_commented_multiline_body() -> Int
+  handle handle wrap(begin
+    1
+  end) with inner() with outer() # outer entry
 end

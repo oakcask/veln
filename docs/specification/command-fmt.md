@@ -93,15 +93,15 @@ keeps each handler-entry comment with that entry after the entries move into
 outermost-to-innermost order. Retained grouping around the body does not take
 ownership from a comment on the body expression. Comments on a grouping
 delimiter or another syntax token that disappears during flattening make the
-complete file remain unchanged. A body whose canonical ordinary-expression
-layout spans multiple lines also remains unchanged instead of using a second
-handler-list indentation. A standalone comment before the terminal body is not
-treated as a trailing body comment; the complete file remains unchanged so the
-comment stays before its body expression. The migration preserves the handled
-value and effects. Each handler context keeps its evaluation order, evaluation
-count, lexical scope, dispatch, provider identity, and cleanup timing. This
-comment-preserving subset excludes mixed short and terminated chains, block
-bodies, and terminal `begin`, `match`, and `if` bodies.
+complete file remain unchanged. An ordinary terminal expression may retain its
+own multiline delimiters after migration; physical line count does not turn it
+into a handler block body. A standalone comment before the terminal body is
+not treated as a trailing body comment; the complete file remains unchanged so
+the comment stays before its body expression. The migration preserves the
+handled value and effects. Each handler context keeps its evaluation order,
+evaluation count, lexical scope, dispatch, provider identity, and cleanup
+timing. This comment-preserving subset excludes mixed short and terminated
+chains, block bodies, and terminal `begin`, `match`, and `if` bodies.
 
 When the terminal handled expression is a delimited multiline `match` or
 `if ... else ... end`, the formatter emits one terminated block-body handler

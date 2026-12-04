@@ -53,14 +53,19 @@ fn take_continued_begin_comments(
 
     if let Some(DirectHandleChain::Expression {
         body,
+        entries,
         levels,
-        kind: HandleChainKind::Short,
-        ..
+        kind,
     }) = direct_handle_chain(expr)
-        && levels.len() >= 2
-        && levels.iter().all(|level| !level.terminated)
+        && commented_direct_handle_chain_is_structurally_eligible(body, &levels, kind)
+        && commented_direct_handle_chain_has_unambiguous_ownership(
+            expr,
+            body,
+            &entries,
+            &format_expr_at_indent_ctx(body, 0, None),
+            comments,
+        )
     {
-        take_continued_begin_comments(body, true, comments, continued_comments);
         return;
     }
 
@@ -469,6 +474,31 @@ enum DirectHandleChain<'a> {
     },
 }
 
+fn commented_direct_handle_chain_is_structurally_eligible(
+    body: &Expr,
+    levels: &[HandleChainLevel<'_>],
+    kind: HandleChainKind,
+) -> bool {
+    matches!(kind, HandleChainKind::Short)
+        && levels.len() >= 2
+        && levels.iter().all(|level| !level.terminated)
+        && !matches!(body.kind, ExprKind::Match { .. } | ExprKind::If { .. })
+}
+
+fn commented_direct_handle_chain_has_unambiguous_ownership(
+    expr: &Expr,
+    body: &Expr,
+    entries: &[&HandlerEntry],
+    formatted_body: &str,
+    comments: &LineComments,
+) -> bool {
+    let subjects =
+        std::iter::once(body.span.clone()).chain(entries.iter().map(|entry| entry.span.clone()));
+    !(comments.grouping_delimiter_owns_comment_in_span(&body.span)
+        && comments.removed_grouping_delimiter_owns_comment(&body.span, formatted_body))
+        && comments.comments_in_span_are_owned_by_subjects(&expr.span, subjects)
+}
+
 fn format_direct_handle_chain(
     expr: &Expr,
     indent: usize,
@@ -583,32 +613,25 @@ fn format_commented_direct_handle_chain(
     indent: usize,
     comments: &LineComments,
 ) -> Option<String> {
-    let eligible = matches!(kind, HandleChainKind::Short)
-        && levels.len() >= 2
-        && levels.iter().all(|level| !level.terminated)
-        && !matches!(body.kind, ExprKind::Match { .. } | ExprKind::If { .. });
-    if !eligible {
+    if !commented_direct_handle_chain_is_structurally_eligible(body, levels, kind) {
         return None;
     }
 
-    let formatted_body = format_expr_at_indent_ctx(body, indent + 1, None);
-    if formatted_body.contains('\n') {
-        comments.force_lossless_preservation();
-        return None;
-    }
-    let subjects =
-        std::iter::once(body.span.clone()).chain(entries.iter().map(|entry| entry.span.clone()));
-    let removed_grouping_comment = comments.grouping_delimiter_owns_comment_in_span(&body.span)
-        && comments.removed_grouping_delimiter_owns_comment(&body.span, &formatted_body);
-    if removed_grouping_comment
-        || !comments.comments_in_span_are_owned_by_subjects(&expr.span, subjects)
-    {
+    let formatted_body = format_expr_at_indent_ctx(body, indent, None);
+    if !commented_direct_handle_chain_has_unambiguous_ownership(
+        expr,
+        body,
+        entries,
+        &formatted_body,
+        comments,
+    ) {
         comments.force_lossless_preservation();
         return None;
     }
 
     Some(format_flattened_commented_short_handle_chain(
         &formatted_body,
+        body,
         &body.span,
         entries,
         indent,
@@ -618,6 +641,7 @@ fn format_commented_direct_handle_chain(
 
 fn format_flattened_commented_short_handle_chain(
     formatted_body: &str,
+    body: &Expr,
     body_span: &veln_source::SourceSpan,
     entries: &[&HandlerEntry],
     indent: usize,
@@ -627,7 +651,12 @@ fn format_flattened_commented_short_handle_chain(
     let mut text = if body_comments.is_empty() {
         format!("handle {formatted_body} with\n")
     } else {
-        let mut text = format!("handle ({formatted_body}");
+        let grouped_body = if formatted_body.contains('\n') {
+            format_expr_at_indent_ctx(body, indent + 1, None)
+        } else {
+            formatted_body.to_string()
+        };
+        let mut text = format!("handle ({grouped_body}");
         for comment in body_comments {
             text.push_str("  ");
             text.push_str(&comment);

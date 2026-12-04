@@ -540,14 +540,57 @@ fn formatter_migrates_short_handler_chains_with_subject_comments() {
 }
 
 #[test]
-fn formatter_retains_commented_short_chain_with_multiline_ordinary_body() {
+fn formatter_migrates_commented_short_chain_with_multiline_ordinary_body() {
     let source = concat!(
         "fn sample() -> Int\n",
-        "  handle handle wrap(handle handle value() with first() with second()) with inner() with outer() # outer\n",
+        "  handle handle wrap(begin\n",
+        "    1\n",
+        "  end) with inner() with outer() # outer\n",
         "end\n",
     );
 
-    assert_commented_format_round_trip(source, source);
+    let expected = concat!(
+        "fn sample() -> Int\n",
+        "\thandle wrap(begin\n",
+        "\t\t1\n",
+        "\tend) with\n",
+        "\t\touter(),  # outer\n",
+        "\t\tinner()\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_retains_short_chain_and_preserves_multiline_handler_argument_comment() {
+    let source = concat!(
+        "fn sample() -> Int\n",
+        "handle handle if true\n",
+        "1\n",
+        "else\n",
+        "2\n",
+        "end with inner() with outer(begin\n",
+        "1\n",
+        "end # argument\n",
+        ")\n",
+        "end\n",
+    );
+
+    let expected = concat!(
+        "fn sample() -> Int\n",
+        "\thandle handle if true\n",
+        "\t\t1\n",
+        "\telse\n",
+        "\t\t2\n",
+        "\tend with inner() with outer(begin\n",
+        "\t\t1\n",
+        "\tend)  # argument\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
 }
 
 #[test]

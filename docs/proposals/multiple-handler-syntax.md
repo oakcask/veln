@@ -56,9 +56,9 @@ inputs. Existing checked cases already cover unchanged-file preservation for
 direct and nonleading handled-body grouping delimiters, migration of a body
 comment through retained grouping, formatting a comment on required inner
 grouping, retention of a leading body comment and an indivisible commented
-mixed chain, and unchanged-file preservation when an ordinary handled body has
-a multiline canonical layout. Those cases are current behavior rather than
-part of the remaining migration.
+mixed chain, and migration when an ordinary handled body has a multiline
+canonical layout. Those cases are current behavior rather than part of the
+remaining migration.
 The current parse-before-write gate must continue to leave every selected file
 unchanged when any file has a parse diagnostic.
 
