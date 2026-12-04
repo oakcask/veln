@@ -37,3 +37,19 @@ every selected file unchanged when any selected file has a parse diagnostic.
 After those checks pass, remove this proposal and its Ready catalog entry. The
 current specifications and executable examples must remain the authority for
 the implemented behavior.
+
+## Related work
+
+Koka's
+[`with` statement](https://koka-lang.github.io/koka/doc/book.html#sec-with)
+passes the remaining lexical scope as a final function argument. That model can
+present nested handler application as a flat sequence, but it is broader than
+Veln's named handler list. Veln keeps an explicit handled body and does not add
+a general scope-passing statement.
+
+Koka's
+[combining-handlers example](https://koka-lang.github.io/koka/doc/book.html#sec-combine)
+shows that reversing state and failure handlers changes whether a failure
+retains the state reached before it. This supports preserving written handler
+order during migration. Veln's exact ordering and result-preservation rules
+remain defined by its current handler semantics.
