@@ -409,6 +409,13 @@ structural_non_newline_state(
 
 structural_block_state(end, _, Depth, [block(_, Depth) | Blocks], Blocks) :- !.
 structural_block_state(begin, _, Depth, Blocks, [block(begin, Depth) | Blocks]) :- !.
+structural_block_state(
+    defer,
+    nl,
+    Depth,
+    [Parent | Blocks],
+    [block(defer, Depth), Parent | Blocks]
+) :- !.
 structural_block_state(match, _, Depth, Blocks, [block(match, Depth) | Blocks]) :- !.
 structural_block_state(if, else, _, Blocks, Blocks) :- !.
 structural_block_state(if, _, Depth, Blocks, [block(if, Depth) | Blocks]) :- !.

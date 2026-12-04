@@ -74,6 +74,7 @@ pub(super) struct LineComments {
     before: std::cell::RefCell<std::collections::BTreeMap<usize, Vec<String>>>,
     after: std::cell::RefCell<TrailingComments>,
     owner_offsets: std::collections::BTreeSet<usize>,
+    leading_owner_offsets: std::collections::BTreeSet<usize>,
     code_offsets: std::collections::BTreeMap<usize, TokenKind>,
     owner_start_by_end: std::collections::BTreeMap<usize, usize>,
     end_token_offsets: std::collections::BTreeSet<usize>,
@@ -103,6 +104,7 @@ struct LineCommentCollector {
     before: std::collections::BTreeMap<usize, Vec<String>>,
     after: TrailingComments,
     owner_offsets: std::collections::BTreeSet<usize>,
+    leading_owner_offsets: std::collections::BTreeSet<usize>,
     code_offsets: std::collections::BTreeMap<usize, TokenKind>,
     owner_start_by_end: std::collections::BTreeMap<usize, usize>,
     end_token_offsets: std::collections::BTreeSet<usize>,
@@ -119,6 +121,7 @@ impl Default for LineCommentCollector {
             before: std::collections::BTreeMap::new(),
             after: TrailingComments::default(),
             owner_offsets: std::collections::BTreeSet::new(),
+            leading_owner_offsets: std::collections::BTreeSet::new(),
             code_offsets: std::collections::BTreeMap::new(),
             owner_start_by_end: std::collections::BTreeMap::new(),
             end_token_offsets: std::collections::BTreeSet::new(),
@@ -167,6 +170,7 @@ impl LineCommentCollector {
         }
         if self.last_code.is_none() && !self.pending.is_empty() {
             self.owner_offsets.insert(token.range.start);
+            self.leading_owner_offsets.insert(token.range.start);
             self.before
                 .entry(self.line)
                 .or_default()
@@ -186,6 +190,7 @@ impl LineCommentCollector {
             before: std::cell::RefCell::new(self.before),
             after: std::cell::RefCell::new(self.after),
             owner_offsets: self.owner_offsets,
+            leading_owner_offsets: self.leading_owner_offsets,
             code_offsets: self.code_offsets,
             owner_start_by_end: self.owner_start_by_end,
             end_token_offsets: self.end_token_offsets,
@@ -398,9 +403,14 @@ impl LineComments {
             .into_iter()
             .filter_map(|subject| self.semantic_subject_owner(&subject))
             .collect::<std::collections::BTreeSet<_>>();
-        self.owner_offsets
+        self.leading_owner_offsets
             .range(span.start.offset..span.end.offset)
-            .all(|owner| allowed.contains(owner))
+            .next()
+            .is_none()
+            && self
+                .owner_offsets
+                .range(span.start.offset..span.end.offset)
+                .all(|owner| allowed.contains(owner))
     }
 
     pub(super) fn removed_grouping_delimiter_owns_comment(
@@ -416,6 +426,24 @@ impl LineComments {
             return false;
         };
         if self.grouping_open_by_close.get(last_offset) != Some(first_offset) {
+            if self.owner_offsets.contains(last_offset)
+                && self.grouping_open_by_close.contains_key(last_offset)
+            {
+                let formatted_trailing_closers = formatted_body
+                    .trim_end()
+                    .chars()
+                    .rev()
+                    .take_while(|character| *character == ')')
+                    .count();
+                let source_trailing_closers = trailing_closing_parentheses_before(
+                    &self.code_offsets,
+                    span.start.offset,
+                    span.end.offset,
+                );
+                if source_trailing_closers <= formatted_trailing_closers {
+                    return false;
+                }
+            }
             return true;
         }
         let Some((effective_last_offset, _)) = self
@@ -470,9 +498,6 @@ impl LineComments {
         let Some((first_offset, first_kind)) = code.next() else {
             return Vec::new();
         };
-        if *first_kind != TokenKind::LParen {
-            return Vec::new();
-        }
         let mut tail = self
             .code_offsets
             .range(span.start.offset..span.end.offset)
@@ -480,6 +505,21 @@ impl LineComments {
         let Some((last_offset, last_kind)) = tail.next() else {
             return Vec::new();
         };
+        if (*first_kind != TokenKind::LParen
+            || self.grouping_open_by_close.get(last_offset) != Some(first_offset))
+            && *last_kind == TokenKind::RParen
+            && self.grouping_open_by_close.contains_key(last_offset)
+            && self
+                .owner_offsets
+                .range(span.start.offset..span.end.offset)
+                .all(|owner| owner == last_offset)
+            && !self.removed_grouping_delimiter_owns_comment(span, formatted_body)
+        {
+            return self.after.borrow_mut().take_owner(*last_offset);
+        }
+        if *first_kind != TokenKind::LParen {
+            return Vec::new();
+        }
         let Some((preceding_offset, preceding_kind)) = tail.next() else {
             return Vec::new();
         };

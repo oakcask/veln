@@ -1,0 +1,18 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer() for Ask
+  value() => 1
+end
+
+handler inner() for Ask
+  value() => 2
+end
+
+fn retain_leading_body_comment() -> Int
+  handle (handle (
+    # body before only token
+    1
+  ) with inner()) with outer()
+end

@@ -94,6 +94,13 @@ fn migrate_begin_entry_comment() -> Int
   ) with outer(first()) # outer entry
 end
 
+fn format_required_inner_grouping_comment() -> Vec<Int>
+  [handle 1 * (2 + 3) # grouped operand
+    with
+      outer()
+    end]
+end
+
 fn migrate_short_over_list() -> Int
   handle (handle value() with
     outer(first()),

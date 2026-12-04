@@ -1,0 +1,11 @@
+fn start() -> Int
+	(begin
+		defer
+			()
+		end
+		(handle 1
+		with
+			ask()
+		end)
+	end)
+end

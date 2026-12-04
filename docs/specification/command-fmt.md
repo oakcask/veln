@@ -90,9 +90,11 @@ ownership from a comment on the body expression. Comments on a grouping
 delimiter or another syntax token that disappears during flattening make the
 complete file remain unchanged. A body whose canonical ordinary-expression
 layout spans multiple lines also remains unchanged instead of using a second
-handler-list indentation. The migration preserves the handled value and
-effects. Each handler context keeps its evaluation order, evaluation count,
-lexical scope, dispatch, provider identity, and cleanup timing. This
+handler-list indentation. A standalone comment before the terminal body is not
+treated as a trailing body comment; the complete file remains unchanged so the
+comment stays before its body expression. The migration preserves the handled
+value and effects. Each handler context keeps its evaluation order, evaluation
+count, lexical scope, dispatch, provider identity, and cleanup timing. This
 comment-preserving subset excludes mixed short and terminated chains, block
 bodies, and terminal `begin`, `match`, and `if` bodies.
 
@@ -132,9 +134,11 @@ directly nested handler. An ineligible comment-free multiline chain keeps a
 canonical multiline nested form that is byte-identical on a second pass.
 Eligibility applies to the complete directly nested chain:
 when an outer form is ineligible, no directly nested suffix of that chain
-migrates on its own. A statement, `defer`, call, branch, or postfix operator
-ends that direct chain, so an eligible chain inside the independent expression
-may migrate without changing the ineligible outer form.
+migrates on its own. This includes a comment-bearing short suffix inside an
+ineligible terminated outer form; the suffix remains nested and its comments
+stay with their source subjects. A statement, `defer`, call, branch, or postfix
+operator ends that direct chain, so an eligible chain inside the independent
+expression may migrate without changing the ineligible outer form.
 If flattening one or more chains would make the output exceed the parser's
 cleanup-nesting limit, the formatter preserves the file unchanged instead of
 writing source that a later command cannot parse.

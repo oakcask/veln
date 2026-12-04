@@ -912,7 +912,14 @@ fn format_terminated_expression_handle_body(
 ) {
     if !body_group_comments.is_empty() {
         text.push_str(" (");
-        text.push_str(&format_expr_at_indent_ctx(body, indent + 1, comments));
+        text.push_str(&format_expr_prec_ctx(
+            body,
+            0,
+            ExprSide::Root,
+            indent + 1,
+            comments,
+            false,
+        ));
         for comment in body_group_comments {
             text.push_str("  ");
             text.push_str(comment);

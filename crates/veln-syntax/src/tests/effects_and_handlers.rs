@@ -551,6 +551,43 @@ fn formatter_retains_commented_short_chain_with_multiline_ordinary_body() {
 }
 
 #[test]
+fn formatter_retains_short_handler_chain_with_leading_body_comment() {
+    let source = concat!(
+        "fn start() -> Int\n",
+        "  handle (handle (\n",
+        "    # body before only token\n",
+        "    1\n",
+        "  ) with inner()) with outer()\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, source);
+}
+
+#[test]
+fn formatter_keeps_commented_mixed_handler_chain_indivisible() {
+    let source = concat!(
+        "fn start() -> Int\n",
+        "  handle (handle (handle 1 with innermost()) with middle() # middle handler\n",
+        "  ) with\n",
+        "    outermost()\n",
+        "  end\n",
+        "end\n",
+    );
+
+    let expected = concat!(
+        "fn start() -> Int\n",
+        "\thandle (handle handle 1 with innermost() with middle()  # middle handler\n",
+        "\t) with\n",
+        "\t\toutermost()\n",
+        "\tend\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
 fn formatter_retains_short_handler_chain_with_grouping_comment() {
     let cases = [
         concat!(
@@ -636,19 +673,33 @@ fn formatter_retains_terminated_handle_with_nonleading_grouping_comment() {
             "  end\n",
             "end\n",
         ),
-        concat!(
-            "fn ungrouped_handle_body_grouping_comment() -> Int\n",
-            "  [handle 1 * (2 + 3) # grouped operand\n",
-            "    with\n",
-            "      outer()\n",
-            "    end]\n",
-            "end\n",
-        ),
     ];
 
     for source in cases {
         assert_commented_format_round_trip(source, source);
     }
+}
+
+#[test]
+fn formatter_formats_required_inner_handle_body_grouping_comment() {
+    let source = concat!(
+        "fn required_inner_grouping_comment() -> Int\n",
+        "  [handle 1 * (2 + 3) # grouped operand\n",
+        "    with\n",
+        "      outer()\n",
+        "    end]\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn required_inner_grouping_comment() -> Int\n",
+        "\t[handle (1 * (2 + 3)  # grouped operand\n",
+        "\t) with\n",
+        "\t\touter()\n",
+        "\tend]\n",
+        "end\n",
+    );
+
+    assert_commented_format_round_trip(source, expected);
 }
 
 #[test]
