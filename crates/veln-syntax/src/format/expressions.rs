@@ -51,6 +51,16 @@ fn take_continued_begin_comments(
         return;
     }
 
+    if matches!(
+        expr.kind,
+        ExprKind::Handle {
+            terminated: true,
+            ..
+        }
+    ) {
+        return;
+    }
+
     if let Some(DirectHandleChain::Expression {
         body,
         entries,

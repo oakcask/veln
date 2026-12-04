@@ -34,3 +34,13 @@ fn migrate_commented_multiline_body() -> Int
 		inner()
 	end
 end
+
+fn migrate_multiline_body_comment() -> Int
+	handle (wrap(begin
+			3
+		end)  # body
+	) with
+		outer(),
+		inner()
+	end
+end

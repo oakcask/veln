@@ -31,3 +31,10 @@ fn migrate_commented_multiline_body() -> Int
     1
   end) with inner() with outer() # outer entry
 end
+
+fn migrate_multiline_body_comment() -> Int
+  handle (handle wrap(begin
+    3
+  end) # body
+    with inner()) with outer()
+end
