@@ -1,4 +1,5 @@
 .bibliography-cache/
+.pnpm-store/
 *.vsix
 *.class
 node_modules/
