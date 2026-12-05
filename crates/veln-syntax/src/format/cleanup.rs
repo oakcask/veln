@@ -55,27 +55,18 @@ pub(super) fn format_cleanup_region_with_comments(
     text
 }
 
-fn format_defer_statement(
-    body: &[BodyLine],
-    indent: usize,
-    render_expr: &impl Fn(&Expr, usize) -> String,
-) -> String {
-    format_cleanup_region("defer", body, indent, render_expr)
-}
-
-pub(super) fn format_defer_statement_with_comments(
-    body: &[BodyLine],
-    span: &veln_source::SourceSpan,
-    indent: usize,
-    comments: &LineComments,
-    render_expr: &impl Fn(&Expr, usize) -> String,
-) -> String {
-    format_cleanup_region_with_comments("defer", body, span, indent, comments, render_expr)
-}
-
 pub(super) fn format_cleanup_body_line(
     line: &BodyLine,
     indent: usize,
+    render_expr: &impl Fn(&Expr, usize) -> String,
+) -> String {
+    format_cleanup_body_line_ctx(line, indent, None, render_expr)
+}
+
+fn format_cleanup_body_line_ctx(
+    line: &BodyLine,
+    indent: usize,
+    comments: Option<&LineComments>,
     render_expr: &impl Fn(&Expr, usize) -> String,
 ) -> String {
     match line {
@@ -95,7 +86,17 @@ pub(super) fn format_cleanup_body_line(
             text
         }
         BodyLine::Expr { expr, .. } => render_expr(expr, indent),
-        BodyLine::Defer { body, .. } => format_defer_statement(body, indent, render_expr),
+        BodyLine::Defer { body, span, .. } => match comments {
+            Some(comments) => format_cleanup_region_with_comments(
+                "defer",
+                body,
+                span,
+                indent,
+                comments,
+                render_expr,
+            ),
+            None => format_cleanup_region("defer", body, indent, render_expr),
+        },
     }
 }
 
@@ -105,32 +106,14 @@ pub(super) fn format_cleanup_body_line_with_comments(
     comments: &LineComments,
     render_expr: &impl Fn(&Expr, usize) -> String,
 ) -> (usize, usize, String) {
-    match line {
-        BodyLine::Let {
-            pattern,
-            annotation,
-            expr,
-            span,
-            ..
-        } => {
-            let mut text = format!("let {}", format_pattern(pattern));
-            if let Some(annotation) = annotation {
-                text.push_str(": ");
-                text.push_str(&canonical_type_text(annotation));
-            }
-            text.push_str(" = ");
-            text.push_str(&render_expr(expr, indent));
-            (span.start.line, span_end_line(span), text)
+    let span = match line {
+        BodyLine::Let { span, .. } | BodyLine::Expr { span, .. } | BodyLine::Defer { span, .. } => {
+            span
         }
-        BodyLine::Expr { expr, span } => (
-            span.start.line,
-            span_end_line(span),
-            render_expr(expr, indent),
-        ),
-        BodyLine::Defer { body, span, .. } => (
-            span.start.line,
-            span_end_line(span),
-            format_defer_statement_with_comments(body, span, indent, comments, render_expr),
-        ),
-    }
+    };
+    (
+        span.start.line,
+        span_end_line(span),
+        format_cleanup_body_line_ctx(line, indent, Some(comments), render_expr),
+    )
 }

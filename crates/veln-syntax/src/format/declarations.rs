@@ -1,3 +1,4 @@
+use super::cleanup::format_cleanup_body_line_with_comments;
 use super::*;
 use veln_source::SourceFile;
 
@@ -593,44 +594,11 @@ fn format_function_contracts(out: &mut String, comments: &LineComments, function
 
 fn format_function_body(out: &mut String, comments: &LineComments, function: &FunctionDecl) {
     for line in &function.body {
-        let (source_line, through_line, content) = format_body_line(line, 1, comments);
+        let (source_line, through_line, content) =
+            format_cleanup_body_line_with_comments(line, 1, comments, &|expr, indent| {
+                format_expr_at_indent_with_comments(expr, indent, comments)
+            });
         push_source_lines_through(out, comments, source_line, through_line, 1, content);
-    }
-}
-
-fn format_body_line(
-    line: &BodyLine,
-    indent: usize,
-    comments: &LineComments,
-) -> (usize, usize, String) {
-    match line {
-        BodyLine::Let {
-            pattern,
-            annotation,
-            expr,
-            span,
-            ..
-        } => {
-            let mut content = String::from("let ");
-            content.push_str(&format_pattern(pattern));
-            if let Some(annotation) = annotation {
-                content.push_str(": ");
-                content.push_str(&canonical_type_text(annotation));
-            }
-            content.push_str(" = ");
-            content.push_str(&format_expr_at_indent_with_comments(expr, indent, comments));
-            (span.start.line, span_end_line(span), content)
-        }
-        BodyLine::Expr { expr, span } => (
-            span.start.line,
-            span_end_line(span),
-            format_expr_at_indent_with_comments(expr, indent, comments),
-        ),
-        BodyLine::Defer { body, span, .. } => (
-            span.start.line,
-            span_end_line(span),
-            format_defer_statement_with_comments(body, span, indent, comments),
-        ),
     }
 }
 

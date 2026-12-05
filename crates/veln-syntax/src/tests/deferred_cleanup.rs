@@ -99,6 +99,108 @@ fn formats_cleanup_regions_stably() {
 }
 
 #[test]
+fn formats_body_lines_consistently_across_function_and_cleanup_bodies() {
+    let body = concat!(
+        "# binding\n",
+        "let { value: local }: Box<Int> = acquire( 1 ) # binding tail\n",
+        "defer # defer header\n",
+        "  # deferred binding\n",
+        "  let saved:Int=local # saved\n",
+        "  release( saved ) # release\n",
+        "  # before defer end\n",
+        "end # defer end\n",
+        "let result = begin # begin header\n",
+        "  let nested:Int=local # nested\n",
+        "  nested\n",
+        "end # begin end\n",
+        "consume( result ) # expression\n",
+    );
+    let expected_body = concat!(
+        "# binding\n",
+        "let { value: local }: Box<Int> = acquire(1)  # binding tail\n",
+        "defer  # defer header\n",
+        "\t# deferred binding\n",
+        "\tlet saved: Int = local  # saved\n",
+        "\trelease(saved)  # release\n",
+        "\t# before defer end\n",
+        "end  # defer end\n",
+        "let result = begin  # begin header\n",
+        "\tlet nested: Int = local  # nested\n",
+        "\tnested\n",
+        "end  # begin end\n",
+        "consume(result)  # expression\n",
+    );
+    let contexts = [
+        ("", "", "", "", 1),
+        ("  begin\n", "  end\n", "\tbegin\n", "\tend\n", 2),
+        ("  defer\n", "  end\n", "\tdefer\n", "\tend\n", 2),
+        (
+            "  handle\n",
+            "  with\n    outer()\n  end\n",
+            "\thandle\n",
+            "\twith\n\t\touter()\n\tend\n",
+            2,
+        ),
+    ];
+    let migrations = [
+        (
+            "  handle handle begin\n",
+            "  end with inner() with outer()\n",
+            "\thandle\n",
+            "\twith\n\t\touter(),\n\t\tinner()\n\tend\n",
+            2,
+        ),
+        (
+            "  handle handle\n",
+            "  with\n    inner()\n  end with outer()\n",
+            "\thandle\n",
+            "\twith\n\t\touter(),\n\t\tinner()\n\tend\n",
+            2,
+        ),
+    ];
+    for with_comments in [false, true] {
+        // Block-chain migration is deliberately limited to comment-free input.
+        for (prefix, suffix, expected_prefix, expected_suffix, indent) in contexts
+            .iter()
+            .chain(migrations.iter().filter(|_| !with_comments))
+        {
+            let prepare = |text: &str, indentation: &str| {
+                text.lines()
+                    .filter_map(|line| {
+                        let line = if with_comments {
+                            line
+                        } else {
+                            line.split('#').next().unwrap().trim_end()
+                        };
+                        if line.is_empty() {
+                            None
+                        } else {
+                            Some(format!("{indentation}{line}\n"))
+                        }
+                    })
+                    .collect::<String>()
+            };
+            let input = format!("fn sample()\n{prefix}{}{suffix}end\n", prepare(body, "  "));
+            let expected = format!(
+                "fn sample()\n{expected_prefix}{}{expected_suffix}end\n",
+                prepare(expected_body, &"\t".repeat(*indent)),
+            );
+            let parsed = parse(&SourceFile::new("body.veln", input));
+            assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+            let formatted = format_tree(&parsed.tree);
+            assert_eq!(formatted, expected);
+            let reparsed = parse(&SourceFile::new("formatted.veln", formatted.clone()));
+            assert!(
+                reparsed.diagnostics.is_empty(),
+                "{:#?}",
+                reparsed.diagnostics
+            );
+            assert_eq!(format_tree(&reparsed.tree), formatted);
+        }
+    }
+}
+
+#[test]
 fn embedded_begin_expressions_preserve_blocks_and_surrounding_expression_tokens() {
     let input = concat!(
         "fn embedded()\n",
