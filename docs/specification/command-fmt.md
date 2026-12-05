@@ -180,7 +180,16 @@ entry. Moving an outer entry from the same source line as that `end` does not
 move these closing comments with it. Standalone comments before a body line
 following the complete chain remain before that line, outside the migrated
 handler. Leading entry comments and comments on an entry or its comma move
-with that entry, including when the final comma is removed.
+with that entry, including when the final comma is removed. A multiline
+`begin` in a handler context retains comments on its header and body lines
+with those subjects.
+
+An outer entry can share a source line with a later call argument, list item,
+record field, or dictionary entry outside the chain. A comment on that later
+element stays with that element rather than moving with the handler entry.
+Such a comment does not prevent an otherwise eligible migration. It differs
+from a comment on the chain's enclosing separator, which requires whole-file
+preservation as described below.
 
 For example, formatting this short-over-block chain:
 
@@ -340,4 +349,9 @@ The focused
 [`commented_block_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_block_migration.rs)
 regressions compare comment subjects before and after migration, including
 closing comments when an outer entry originally shares the inner `end` line
-and leading comments on body lines following the chain.
+and leading comments on body lines following the chain. They also verify that
+comments on later call arguments, list items, record fields, and dictionary
+entries stay outside moved handler entries, while multiline context-header
+and body-line comments retain their subjects. The checked existing-block migration examples
+include later call and list elements that share a source line with an outer
+entry, with a multiline context in the list example.
