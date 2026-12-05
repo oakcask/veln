@@ -10,11 +10,7 @@ pub(super) fn format_cleanup_region(
     render_expr: &impl Fn(&Expr, usize) -> String,
 ) -> String {
     let mut text = format!("{keyword}\n");
-    for line in body {
-        push_indent(&mut text, indent + 1);
-        text.push_str(&format_cleanup_body_line(line, indent + 1, render_expr));
-        text.push('\n');
-    }
+    push_cleanup_body_lines(&mut text, body, indent + 1, None, render_expr);
     push_indent(&mut text, indent);
     text.push_str("end");
     text
@@ -31,18 +27,7 @@ pub(super) fn format_cleanup_region_with_comments(
     let mut text = keyword.to_string();
     comments.emit_after(span.start.line, &mut text);
     text.push('\n');
-    for line in body {
-        let (source_line, through_line, content) =
-            format_cleanup_body_line_with_comments(line, indent + 1, comments, render_expr);
-        push_source_lines_through(
-            &mut text,
-            comments,
-            source_line,
-            through_line,
-            indent + 1,
-            content,
-        );
-    }
+    push_cleanup_body_lines(&mut text, body, indent + 1, Some(comments), render_expr);
     let end_line = if span.end.column == 1 {
         span.end.line.saturating_sub(1)
     } else {
@@ -55,12 +40,35 @@ pub(super) fn format_cleanup_region_with_comments(
     text
 }
 
-pub(super) fn format_cleanup_body_line(
-    line: &BodyLine,
+pub(super) fn push_cleanup_body_lines(
+    text: &mut String,
+    body: &[BodyLine],
     indent: usize,
+    comments: Option<&LineComments>,
     render_expr: &impl Fn(&Expr, usize) -> String,
-) -> String {
-    format_cleanup_body_line_ctx(line, indent, None, render_expr)
+) {
+    for line in body {
+        let content = format_cleanup_body_line_ctx(line, indent, comments, render_expr);
+        if let Some(comments) = comments {
+            let span = match line {
+                BodyLine::Let { span, .. }
+                | BodyLine::Expr { span, .. }
+                | BodyLine::Defer { span, .. } => span,
+            };
+            push_source_lines_through(
+                text,
+                comments,
+                span.start.line,
+                span_end_line(span),
+                indent,
+                content,
+            );
+        } else {
+            push_indent(text, indent);
+            text.push_str(&content);
+            text.push('\n');
+        }
+    }
 }
 
 fn format_cleanup_body_line_ctx(
@@ -98,22 +106,4 @@ fn format_cleanup_body_line_ctx(
             None => format_cleanup_region("defer", body, indent, render_expr),
         },
     }
-}
-
-pub(super) fn format_cleanup_body_line_with_comments(
-    line: &BodyLine,
-    indent: usize,
-    comments: &LineComments,
-    render_expr: &impl Fn(&Expr, usize) -> String,
-) -> (usize, usize, String) {
-    let span = match line {
-        BodyLine::Let { span, .. } | BodyLine::Expr { span, .. } | BodyLine::Defer { span, .. } => {
-            span
-        }
-    };
-    (
-        span.start.line,
-        span_end_line(span),
-        format_cleanup_body_line_ctx(line, indent, Some(comments), render_expr),
-    )
 }

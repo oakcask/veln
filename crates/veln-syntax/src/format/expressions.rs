@@ -1,6 +1,5 @@
 use super::cleanup::{
-    format_cleanup_body_line, format_cleanup_body_line_with_comments, format_cleanup_region,
-    format_cleanup_region_with_comments,
+    format_cleanup_region, format_cleanup_region_with_comments, push_cleanup_body_lines,
 };
 use super::match_formatting::{format_match_expr, format_match_expr_preserving_delimiters};
 use super::*;
@@ -800,15 +799,7 @@ fn format_flattened_block_handle_chain(
     indent: usize,
 ) -> String {
     let mut text = String::from("handle\n");
-    for line in body {
-        push_indent(&mut text, indent + 1);
-        text.push_str(&format_cleanup_body_line(
-            line,
-            indent + 1,
-            &format_expr_at_indent,
-        ));
-        text.push('\n');
-    }
+    push_cleanup_body_lines(&mut text, body, indent + 1, None, &format_expr_at_indent);
     push_indent(&mut text, indent);
     text.push_str("with\n");
     format_handler_entries(&mut text, handle_chain_entries(levels), indent, None);
@@ -979,38 +970,12 @@ fn format_terminated_block_handle_body(
         ));
         text.push('\n');
     } else {
-        for line in body {
+        push_cleanup_body_lines(text, body, indent + 1, comments, &|expr, child_indent| {
             match comments {
-                Some(comments) => {
-                    let (source_line, through_line, content) =
-                        format_cleanup_body_line_with_comments(
-                            line,
-                            indent + 1,
-                            comments,
-                            &|expr, child_indent| {
-                                format_expr_at_indent_with_comments(expr, child_indent, comments)
-                            },
-                        );
-                    push_source_lines_through(
-                        text,
-                        comments,
-                        source_line,
-                        through_line,
-                        indent + 1,
-                        content,
-                    );
-                }
-                None => {
-                    push_indent(text, indent + 1);
-                    text.push_str(&format_cleanup_body_line(
-                        line,
-                        indent + 1,
-                        &format_expr_at_indent,
-                    ));
-                    text.push('\n');
-                }
+                Some(comments) => format_expr_at_indent_with_comments(expr, child_indent, comments),
+                None => format_expr_at_indent(expr, child_indent),
             }
-        }
+        });
     }
     if let Some(comments) = comments {
         comments.emit_before(block_span.end.line, text, indent + 1);

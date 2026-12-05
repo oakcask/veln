@@ -1,4 +1,4 @@
-use super::cleanup::format_cleanup_body_line_with_comments;
+use super::cleanup::push_cleanup_body_lines;
 use super::*;
 use veln_source::SourceFile;
 
@@ -593,13 +593,9 @@ fn format_function_contracts(out: &mut String, comments: &LineComments, function
 }
 
 fn format_function_body(out: &mut String, comments: &LineComments, function: &FunctionDecl) {
-    for line in &function.body {
-        let (source_line, through_line, content) =
-            format_cleanup_body_line_with_comments(line, 1, comments, &|expr, indent| {
-                format_expr_at_indent_with_comments(expr, indent, comments)
-            });
-        push_source_lines_through(out, comments, source_line, through_line, 1, content);
-    }
+    push_cleanup_body_lines(out, &function.body, 1, Some(comments), &|expr, indent| {
+        format_expr_at_indent_with_comments(expr, indent, comments)
+    });
 }
 
 fn format_function_end(out: &mut String, comments: &LineComments, function: &FunctionDecl) {
