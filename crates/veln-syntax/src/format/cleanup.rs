@@ -6,37 +6,26 @@ use crate::{BodyLine, Expr};
 pub(super) fn format_cleanup_region(
     keyword: &str,
     body: &[BodyLine],
-    indent: usize,
-    render_expr: &impl Fn(&Expr, usize) -> String,
-) -> String {
-    let mut text = format!("{keyword}\n");
-    push_cleanup_body_lines(&mut text, body, indent + 1, None, render_expr);
-    push_indent(&mut text, indent);
-    text.push_str("end");
-    text
-}
-
-pub(super) fn format_cleanup_region_with_comments(
-    keyword: &str,
-    body: &[BodyLine],
     span: &veln_source::SourceSpan,
     indent: usize,
-    comments: &LineComments,
+    comments: Option<&LineComments>,
     render_expr: &impl Fn(&Expr, usize) -> String,
 ) -> String {
     let mut text = keyword.to_string();
-    comments.emit_after(span.start.line, &mut text);
+    if let Some(comments) = comments {
+        comments.emit_after(span.start.line, &mut text);
+    }
     text.push('\n');
-    push_cleanup_body_lines(&mut text, body, indent + 1, Some(comments), render_expr);
-    let end_line = if span.end.column == 1 {
-        span.end.line.saturating_sub(1)
-    } else {
-        span.end.line
-    };
-    comments.emit_before(end_line, &mut text, indent + 1);
+    push_cleanup_body_lines(&mut text, body, indent + 1, comments, render_expr);
+    let end_line = span_end_line(span);
+    if let Some(comments) = comments {
+        comments.emit_before(end_line, &mut text, indent + 1);
+    }
     push_indent(&mut text, indent);
     text.push_str("end");
-    comments.emit_after(end_line, &mut text);
+    if let Some(comments) = comments {
+        comments.emit_after(end_line, &mut text);
+    }
     text
 }
 
@@ -94,16 +83,8 @@ fn format_cleanup_body_line_ctx(
             text
         }
         BodyLine::Expr { expr, .. } => render_expr(expr, indent),
-        BodyLine::Defer { body, span, .. } => match comments {
-            Some(comments) => format_cleanup_region_with_comments(
-                "defer",
-                body,
-                span,
-                indent,
-                comments,
-                render_expr,
-            ),
-            None => format_cleanup_region("defer", body, indent, render_expr),
-        },
+        BodyLine::Defer { body, span, .. } => {
+            format_cleanup_region("defer", body, span, indent, comments, render_expr)
+        }
     }
 }

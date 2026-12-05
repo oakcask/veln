@@ -268,6 +268,86 @@ fn body_emission_keeps_multiline_sibling_and_closing_comments_in_their_region() 
 }
 
 #[test]
+fn cleanup_regions_keep_empty_nested_boundaries_and_comments() {
+    let body = concat!(
+        "defer # defer header\n",
+        "begin # empty begin header\n",
+        "# before empty begin end\n",
+        "end # empty begin end\n",
+        "# before defer end\n",
+        "end # defer end\n",
+        "begin # begin header\n",
+        "defer # empty defer header\n",
+        "# before empty defer end\n",
+        "end # empty defer end\n",
+        "# before begin end\n",
+        "end # begin end\n",
+        "consume( 1 ) # sibling\n",
+    );
+    let expected_body = concat!(
+        "defer  # defer header\n",
+        "\tbegin  # empty begin header\n",
+        "\t\t# before empty begin end\n",
+        "\tend  # empty begin end\n",
+        "\t# before defer end\n",
+        "end  # defer end\n",
+        "begin  # begin header\n",
+        "\tdefer  # empty defer header\n",
+        "\t\t# before empty defer end\n",
+        "\tend  # empty defer end\n",
+        "\t# before begin end\n",
+        "end  # begin end\n",
+        "consume(1)  # sibling\n",
+    );
+    for with_comments in [true, false] {
+        for migrate in [false, true] {
+            if with_comments && migrate {
+                continue;
+            }
+            let prepare = |text: &str, indent: usize| {
+                text.lines()
+                    .filter_map(|line| {
+                        let line = if with_comments {
+                            line
+                        } else {
+                            line.split('#').next().unwrap().trim_end()
+                        };
+                        (!line.is_empty()).then(|| format!("{}{line}\n", "\t".repeat(indent)))
+                    })
+                    .collect::<String>()
+            };
+            let (prefix, suffix, expected_prefix, expected_suffix, indent) = if migrate {
+                (
+                    "handle handle begin\n",
+                    "end with inner() with outer()\n",
+                    "\thandle\n",
+                    "\twith\n\t\touter(),\n\t\tinner()\n\tend\n",
+                    2,
+                )
+            } else {
+                ("", "", "", "", 1)
+            };
+            let input = format!("fn sample()\n{prefix}{}{suffix}end\n", prepare(body, 0));
+            let expected = format!(
+                "fn sample()\n{expected_prefix}{}{expected_suffix}end\n",
+                prepare(expected_body, indent),
+            );
+            let parsed = parse(&SourceFile::new("empty-cleanup.veln", input));
+            assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+            let formatted = format_tree(&parsed.tree);
+            assert_eq!(formatted, expected);
+            let reparsed = parse(&SourceFile::new("empty-cleanup.veln", formatted.clone()));
+            assert!(
+                reparsed.diagnostics.is_empty(),
+                "{:#?}",
+                reparsed.diagnostics
+            );
+            assert_eq!(format_tree(&reparsed.tree), formatted);
+        }
+    }
+}
+
+#[test]
 fn embedded_begin_expressions_preserve_blocks_and_surrounding_expression_tokens() {
     let input = concat!(
         "fn embedded()\n",
