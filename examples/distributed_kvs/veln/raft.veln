@@ -253,7 +253,15 @@ end
 
 fn follower(s: State, term: Int, now: Int) -> State
 	if term > node_term(s)
-		Follower(FollowerState(with_election(data(s), term, None), None, election_due(id(s), term, now)))
+		begin
+			# A denied vote must not let a stale candidate postpone our election.
+			let due = match s
+				Follower(FollowerState(_, _, due)) => due
+				Candidate(CandidateState(_, _, due)) => due
+				Leader(_) => election_due(id(s), term, now)
+			end
+			Follower(FollowerState(with_election(data(s), term, None), None, due))
+		end
 	else
 		s
 	end
