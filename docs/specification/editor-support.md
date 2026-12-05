@@ -1276,12 +1276,17 @@ it does not return a multi-file workspace edit. It uses the same accepted-source
 formatter as [`veln fmt`](command-fmt.md#formatting-rules), including
 preservation of an explicit import's `as alias` clause before its optional
 package source and the same eligible migration of nested short-handler chains
-and chains that mix short and terminated expression-body forms. Eligible
-comment-bearing short-only and mixed chains also migrate when an ordinary
-handled expression retains multiline delimiters. For a comment-free chain, a
-terminal delimited `match` becomes the sole expression in a handled block and
-keeps its delimiters. A terminal delimited `if ... else ... end` is migrated in
-the same way, including for a single comment-free handler, and keeps its branch
+and chains that mix short and terminated expression-body forms. A single short
+handler with eligible body or handler-entry comments also becomes a terminated
+expression-body list. A comment-free single short handler around an ordinary
+expression stays short; comments on later sibling expressions do not trigger
+migration. Eligible comment-bearing single short handlers and short-only or
+mixed chains also migrate when an ordinary handled expression retains multiline delimiters. The
+same comment-ownership retention boundaries apply as in the format command.
+For a comment-free chain, a terminal delimited `match` becomes the sole
+expression in a handled block and keeps its delimiters. A terminal delimited
+`if ... else ... end` is migrated in the same way, including for a single
+comment-free handler, and keeps its branch
 ownership and delimiters. The shared formatter also preserves whether a
 trailing comment belongs to an inner handler's closing `end`, a handler argument,
 or the enclosing call when a handler expands across lines. It also preserves a

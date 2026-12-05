@@ -195,24 +195,62 @@ fn fmt_migrates_commented_mixed_handlers_without_changing_observable_behavior() 
         "9\n",
         "migration failure\n",
     );
-    let chains = [
-        concat!(
-            "  let result = handle (handle (body(fail) # body\n",
-            "  ) with\n",
-            "    ask(inner_context(\"middle context\", 1)), # middle entry\n",
-            "    ask(inner_context(\"inner context\", 1)) # inner entry\n",
-            "  end) with ask(context(\"outer context\", 1)) # outer entry\n",
+    let cases = [
+        (
+            concat!(
+                "  let result = handle (handle (body(fail) # body\n",
+                "  ) with\n",
+                "    ask(inner_context(\"middle context\", 1)), # middle entry\n",
+                "    ask(inner_context(\"inner context\", 1)) # inner entry\n",
+                "  end) with ask(context(\"outer context\", 1)) # outer entry\n",
+            ),
+            expected_chain,
+            expected_output,
         ),
-        concat!(
-            "  let result = handle (handle body(fail) # body\n",
-            "    with ask(inner_context(\"inner context\", 1)) # inner entry\n",
-            "  ) with\n",
-            "    ask(context(\"outer context\", 1)), # outer entry\n",
-            "    ask(inner_context(\"middle context\", 1)) # middle entry\n",
-            "  end\n",
+        (
+            concat!(
+                "  let result = handle (handle body(fail) # body\n",
+                "    with ask(inner_context(\"inner context\", 1)) # inner entry\n",
+                "  ) with\n",
+                "    ask(context(\"outer context\", 1)), # outer entry\n",
+                "    ask(inner_context(\"middle context\", 1)) # middle entry\n",
+                "  end\n",
+            ),
+            expected_chain,
+            expected_output,
+        ),
+        // Single-short migration uses the same execution oracle. Its context
+        // sees the caller's provider, while body cleanup sees the new provider.
+        (
+            concat!(
+                "  let result = handle (body(fail) # body\n",
+                "  ) with ask(inner_context(\"single context\", 1)) # single entry\n",
+            ),
+            concat!(
+                "\tlet result = handle (body(fail)  # body\n",
+                "\t) with\n",
+                "\t\task(inner_context(\"single context\", 1))  # single entry\n",
+                "\tend\n",
+            ),
+            concat!(
+                "single context\n",
+                "body\n",
+                "body cleanup\n",
+                "10\n",
+                "caller cleanup\n",
+                "9\n",
+                "10\n",
+                "single context\n",
+                "body\n",
+                "body cleanup\n",
+                "10\n",
+                "caller cleanup\n",
+                "9\n",
+                "migration failure\n",
+            ),
         ),
     ];
-    for chain in chains {
+    for (chain, expected_chain, expected_output) in cases {
         let project = TestProject::new("fmt-commented-mixed-handler-migration");
         project.write(
             "veln.toml",

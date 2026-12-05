@@ -1,0 +1,87 @@
+effect Ask
+	value() -> Int
+end
+
+handler outer() for Ask
+	value() => 1
+end
+
+fn value() -> Int effects [Ask]
+	perform Ask::value()
+end
+
+handler outer_with(value: Int) for Ask
+	value() => value
+end
+
+fn wrap(value: Int) -> Int
+	value
+end
+
+fn pair(first: Int, second: Int) -> Int
+	first + second
+end
+
+fn later() -> Int
+	2
+end
+
+fn next() -> Int
+	3
+end
+
+fn body_comment() -> Int
+	handle (value()  # body
+	) with
+		outer()
+	end
+end
+
+fn entry_comment() -> Int
+	handle value() with
+		outer()  # entry
+	end
+end
+
+fn both_comments() -> Int
+	handle (value()  # body
+	) with
+		outer()  # entry
+	end
+end
+
+fn multiline_body() -> Int
+	handle (wrap(begin
+			3
+		end)  # body
+	) with
+		outer()  # entry
+	end
+end
+
+fn multiline_context() -> Int
+	handle value() with
+		outer_with(begin
+			1
+		end)  # entry
+	end
+end
+
+fn neighbors() -> Int
+	pair(handle value() with
+		outer()  # entry
+	end, later()  # sibling
+	)  # enclosing
+	next()  # next
+end
+
+fn no_comment() -> Int
+	handle value() with outer()
+end
+
+fn uncommented_handler_neighbor() -> Int
+	pair(handle wrap(begin
+		3
+	end) with outer(), later()  # sibling
+	)  # enclosing
+end
