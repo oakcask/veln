@@ -1,0 +1,32 @@
+effect ContextAsk
+	value() -> Int
+end
+
+handler inner(value: Int) for ContextAsk
+	value() => value
+end
+
+handler middle(value: Int) for ContextAsk
+	value() => value
+end
+
+handler outer(value: Int) for ContextAsk
+	value() => value
+end
+
+fn wrap(value: Int) -> Int
+	value
+end
+
+fn sample() -> Int
+	handle
+		1  # body
+	with
+		outer(wrap(2)  # outer call
+		),
+		middle(wrap(3)  # middle call
+		),
+		inner(wrap(4)  # inner call
+		)
+	end
+end

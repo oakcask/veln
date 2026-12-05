@@ -296,8 +296,14 @@ fn commented_block_terminal_queries(count: usize, closing_comments: bool) -> (us
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
 
     crate::format::reset_before_comment_queries();
+    crate::format::reset_commented_block_validation();
     let formatted = format_tree(&parsed.tree);
     let queries = crate::format::before_comment_queries();
+    assert_eq!(
+        crate::format::commented_block_validation(),
+        (1, formatted.len()),
+        "validate the candidate once per file, not once per chain",
+    );
     assert_eq!(formatted.matches("\thandle\n").count(), count);
     assert_eq!(
         formatted.matches("\t\touter(),\n\t\tinner()\n").count(),

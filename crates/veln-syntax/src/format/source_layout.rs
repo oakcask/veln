@@ -90,6 +90,7 @@ pub(super) struct LineComments {
     grouping_open_offsets: std::collections::BTreeSet<usize>,
     pub(super) requires_lossless_preservation: bool,
     force_lossless_preservation: std::cell::Cell<bool>,
+    migrated_commented_block: std::cell::Cell<bool>,
 }
 
 #[derive(Clone, Copy)]

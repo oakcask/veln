@@ -1,6 +1,17 @@
 use super::*;
 
 #[test]
+fn formatter_retains_block_chain_with_nested_call_argument_comment() {
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/specification/fmt/multiple-handler-expressions/retained_nested_context_comments.veln"
+    ));
+    for text in [source, source.trim_end_matches('\n')] {
+        assert_block_migration_preserves_comment_subjects(text, text);
+    }
+}
+
+#[test]
 fn formatter_migrates_commented_existing_blocks_with_their_owners() {
     let source = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -279,7 +290,7 @@ fn formatter_keeps_terminal_comments_before_same_source_line_outer_entry_moves()
     assert_block_migration_preserves_comment_subjects(source, expected);
 }
 
-fn assert_block_migration_preserves_comment_subjects(source: &str, expected: &str) {
+pub(super) fn assert_block_migration_preserves_comment_subjects(source: &str, expected: &str) {
     let before = parse(&SourceFile::new("before.veln", source));
     assert!(before.diagnostics.is_empty(), "{:#?}", before.diagnostics);
     let formatted = format_tree(&before.tree);

@@ -29,6 +29,9 @@ use type_text::{canonical_predicate_text, canonical_schema_field_type_text};
 
 #[cfg(test)]
 thread_local! {
+    static COMMENTED_BLOCK_VALIDATION: std::cell::Cell<(usize, usize)> = const {
+        std::cell::Cell::new((0, 0))
+    };
     static COMMENT_RANGE_QUERIES: std::cell::Cell<usize> = const {
         std::cell::Cell::new(0)
     };
@@ -131,4 +134,20 @@ fn record_before_comment_query() {
 #[cfg(test)]
 fn record_before_comment_key_inspected() {
     BEFORE_COMMENT_KEYS_INSPECTED.set(BEFORE_COMMENT_KEYS_INSPECTED.get().saturating_add(1));
+}
+
+#[cfg(test)]
+pub(crate) fn reset_commented_block_validation() {
+    COMMENTED_BLOCK_VALIDATION.set((0, 0));
+}
+
+#[cfg(test)]
+pub(crate) fn commented_block_validation() -> (usize, usize) {
+    COMMENTED_BLOCK_VALIDATION.get()
+}
+
+#[cfg(test)]
+fn record_commented_block_validation(bytes: usize) {
+    let (count, total_bytes) = COMMENTED_BLOCK_VALIDATION.get();
+    COMMENTED_BLOCK_VALIDATION.set((count + 1, total_bytes + bytes));
 }

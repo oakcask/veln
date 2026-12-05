@@ -218,6 +218,16 @@ fn block_chain() -> Int
 end
 ```
 
+A context must also remain valid in the destination handler list. A comment
+on a completed nested call can stay between that call and the handler's closing
+argument delimiter. In contrast, a comment inside a nested call or collection
+can require an argument newline that is not accepted in the destination list.
+When the candidate layout has a parse diagnostic, the complete file remains
+byte-for-byte unchanged, including unrelated formatting. The formatter does
+not add arguments or scope boundaries to make such a context migrate. Safe
+multiline contexts, including a call containing a delimited `begin`, can still
+migrate.
+
 This migration does not reinterpret comments on grouping delimiters or the
 chain's handler headers, `with`, or closing `end` tokens as body or entry
 comments. Such comments keep the complete file unchanged. A standalone comment

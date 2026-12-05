@@ -209,6 +209,7 @@ fn format_commented_block_handle_chain(
     text.push_str(&closing_comments);
     push_indent(&mut text, indent);
     text.push_str("end");
+    comments.record_commented_block_migration();
     Some(text)
 }
 

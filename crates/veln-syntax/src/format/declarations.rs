@@ -31,7 +31,20 @@ pub fn format_tree(tree: &SyntaxTree) -> String {
     if !out.is_empty() && !out.ends_with('\n') {
         out.push('\n');
     }
-    if source != out
+    // Moving a context under a terminated handler can change which argument
+    // newlines the parser retains. Comment ownership alone does not establish
+    // that the rendered context is valid in its destination. Validate the full
+    // candidate once, not each chain, and never redraw with consumed comments.
+    if source != out && comments.has_commented_block_migration() {
+        #[cfg(test)]
+        super::record_commented_block_validation(out.len());
+        if !crate::parse(&SourceFile::new("formatted.veln", out.clone()))
+            .diagnostics
+            .is_empty()
+        {
+            return source;
+        }
+    } else if source != out
         && cleanup_form_count(tree) >= crate::parser::MAX_CLEANUP_NESTING
         && introduces_cleanup_nesting_limit(&source, &out)
     {

@@ -1,6 +1,14 @@
 use super::LineComments;
 
 impl LineComments {
+    pub(in super::super) fn record_commented_block_migration(&self) {
+        self.migrated_commented_block.set(true);
+    }
+
+    pub(in super::super) fn has_commented_block_migration(&self) -> bool {
+        self.migrated_commented_block.get()
+    }
+
     pub(in super::super) fn block_chain_comments_have_retained_owners<'a>(
         &self,
         chain: &veln_source::SourceSpan,
