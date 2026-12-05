@@ -99,16 +99,9 @@ struct LineCodeToken {
 }
 
 struct LineCommentCollector {
+    comments: LineComments,
     line: usize,
     pending: Vec<String>,
-    before: std::collections::BTreeMap<usize, Vec<String>>,
-    after: TrailingComments,
-    owner_offsets: std::collections::BTreeSet<usize>,
-    leading_owner_offsets: std::collections::BTreeSet<usize>,
-    code_offsets: std::collections::BTreeMap<usize, TokenKind>,
-    owner_start_by_end: std::collections::BTreeMap<usize, usize>,
-    end_token_offsets: std::collections::BTreeSet<usize>,
-    separator_owner_by_preceding_end: std::collections::BTreeMap<usize, usize>,
     last_code: Option<LineCodeToken>,
     previous_code_end: Option<usize>,
 }
@@ -116,16 +109,9 @@ struct LineCommentCollector {
 impl Default for LineCommentCollector {
     fn default() -> Self {
         Self {
+            comments: LineComments::default(),
             line: 1,
             pending: Vec::new(),
-            before: std::collections::BTreeMap::new(),
-            after: TrailingComments::default(),
-            owner_offsets: std::collections::BTreeSet::new(),
-            leading_owner_offsets: std::collections::BTreeSet::new(),
-            code_offsets: std::collections::BTreeMap::new(),
-            owner_start_by_end: std::collections::BTreeMap::new(),
-            end_token_offsets: std::collections::BTreeSet::new(),
-            separator_owner_by_preceding_end: std::collections::BTreeMap::new(),
             last_code: None,
             previous_code_end: None,
         }
@@ -152,26 +138,34 @@ impl LineCommentCollector {
             return;
         };
 
-        self.owner_offsets.insert(owner.start);
-        self.owner_start_by_end.insert(owner.end, owner.start);
+        let comments = &mut self.comments;
+        comments.owner_offsets.insert(owner.start);
+        comments.owner_start_by_end.insert(owner.end, owner.start);
         if owner.kind == TokenKind::Comma
             && let Some(preceding_end) = owner.preceding_end
         {
-            self.separator_owner_by_preceding_end
+            comments
+                .separator_owner_by_preceding_end
                 .insert(preceding_end, owner.start);
         }
-        self.after.insert(self.line, owner.start, text);
+        comments
+            .after
+            .get_mut()
+            .insert(self.line, owner.start, text);
     }
 
     fn push_code(&mut self, token: &Token) {
-        self.code_offsets.insert(token.range.start, token.kind);
+        let comments = &mut self.comments;
+        comments.code_offsets.insert(token.range.start, token.kind);
         if token.kind == TokenKind::End {
-            self.end_token_offsets.insert(token.range.start);
+            comments.end_token_offsets.insert(token.range.start);
         }
         if self.last_code.is_none() && !self.pending.is_empty() {
-            self.owner_offsets.insert(token.range.start);
-            self.leading_owner_offsets.insert(token.range.start);
-            self.before
+            comments.owner_offsets.insert(token.range.start);
+            comments.leading_owner_offsets.insert(token.range.start);
+            comments
+                .before
+                .get_mut()
                 .entry(self.line)
                 .or_default()
                 .append(&mut self.pending);
@@ -185,21 +179,9 @@ impl LineCommentCollector {
         self.previous_code_end = Some(token.range.end);
     }
 
-    fn finish(self) -> LineComments {
-        LineComments {
-            before: std::cell::RefCell::new(self.before),
-            after: std::cell::RefCell::new(self.after),
-            owner_offsets: self.owner_offsets,
-            leading_owner_offsets: self.leading_owner_offsets,
-            code_offsets: self.code_offsets,
-            owner_start_by_end: self.owner_start_by_end,
-            end_token_offsets: self.end_token_offsets,
-            separator_owner_by_preceding_end: self.separator_owner_by_preceding_end,
-            grouping_open_by_close: std::collections::BTreeMap::new(),
-            grouping_open_offsets: std::collections::BTreeSet::new(),
-            requires_lossless_preservation: !self.pending.is_empty(),
-            force_lossless_preservation: std::cell::Cell::new(false),
-        }
+    fn finish(mut self) -> LineComments {
+        self.comments.requires_lossless_preservation = !self.pending.is_empty();
+        self.comments
     }
 }
 
