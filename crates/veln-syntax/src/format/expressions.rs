@@ -1,6 +1,4 @@
-use super::cleanup::{
-    format_cleanup_region, format_cleanup_region_with_comments, push_cleanup_body_lines,
-};
+use super::cleanup::{format_cleanup_region, push_cleanup_body_lines};
 use super::match_formatting::{format_match_expr, format_match_expr_preserving_delimiters};
 use super::*;
 use crate::ExprChildren;
@@ -1086,19 +1084,19 @@ fn format_control_expr(
             indent,
             comments,
         ),
-        ExprKind::Begin { body, .. } => match comments {
-            Some(comments) => format_cleanup_region_with_comments(
-                "begin",
-                body,
-                &expr.span,
-                indent,
-                comments,
-                &|child, child_indent| {
+        ExprKind::Begin { body, .. } => format_cleanup_region(
+            "begin",
+            body,
+            &expr.span,
+            indent,
+            comments,
+            &|child, child_indent| match comments {
+                Some(comments) => {
                     format_expr_at_indent_with_comments(child, child_indent, comments)
-                },
-            ),
-            None => format_cleanup_region("begin", body, indent, &format_expr_at_indent),
-        },
+                }
+                None => format_expr_at_indent(child, child_indent),
+            },
+        ),
         _ => unreachable!("control formatter received a non-control expression"),
     }
 }
