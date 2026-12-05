@@ -18,6 +18,7 @@ fn first_function(output: &ParseOutput) -> &FunctionDecl {
 }
 
 mod calls_and_generics;
+mod child_search;
 mod continuation_comments;
 mod declarations_and_aliases;
 mod deferred_cleanup;
@@ -27,6 +28,7 @@ mod function_binders;
 mod import_aliases;
 mod lexer_and_fixtures;
 mod literals_and_numbers;
+mod match_comment_preservation;
 mod match_formatting;
 mod modules_and_contracts;
 mod patterns_and_comments;

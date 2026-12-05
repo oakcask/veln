@@ -1,67 +1,82 @@
-use crate::{BodyLine, Expr, ExprChildren, HandleBody};
+use crate::{BodyLine, Expr, ExprChildren, HandleBody, HandlerEntry, IfBranch};
 
 impl Expr {
     /// Visits immediate expression children in source order, without recursing.
     /// Body-line structure inside `begin` expressions is transparent to the visitor.
     pub fn for_each_child<'a>(&'a self, visitor: &mut impl FnMut(&'a Expr)) {
+        self.any_child(&mut |child| {
+            visitor(child);
+            false
+        });
+    }
+
+    pub(crate) fn any_child<'a>(&'a self, predicate: &mut impl FnMut(&'a Expr) -> bool) -> bool {
         match self.children() {
-            ExprChildren::None => {}
-            ExprChildren::One { child, .. } => visitor(child),
-            ExprChildren::Pair { first, second, .. } => {
-                visitor(first);
-                visitor(second);
-            }
-            ExprChildren::Slice(children) => children.iter().for_each(visitor),
+            ExprChildren::None => false,
+            ExprChildren::One { child, .. } => predicate(child),
+            ExprChildren::Pair { first, second, .. } => predicate(first) || predicate(second),
+            ExprChildren::Slice(children) => children.iter().any(predicate),
             ExprChildren::HeadAndSlice(head, children) => {
-                visitor(head);
-                children.iter().for_each(visitor);
+                predicate(head) || children.iter().any(predicate)
             }
-            ExprChildren::Handle(body, entries) => {
-                match body {
-                    HandleBody::Expression(expr) => visitor(expr),
-                    HandleBody::Block { body, .. } => visit_body_exprs(body, visitor),
-                }
-                for entry in entries {
-                    entry.args.iter().for_each(&mut *visitor);
-                }
-            }
-            ExprChildren::Record(fields) => {
-                fields.iter().for_each(|field| visitor(&field.expr));
-            }
-            ExprChildren::Dict(entries) => {
-                for entry in entries {
-                    visitor(&entry.key);
-                    visitor(&entry.value);
-                }
-            }
+            ExprChildren::Handle(body, entries) => handle_children_any(body, entries, predicate),
+            ExprChildren::Record(fields) => fields.iter().any(|field| predicate(&field.expr)),
+            ExprChildren::Dict(entries) => entries
+                .iter()
+                .any(|entry| predicate(&entry.key) || predicate(&entry.value)),
             ExprChildren::Match(scrutinee, arms) => {
-                visitor(scrutinee);
-                arms.iter().for_each(|arm| visitor(&arm.expr));
+                predicate(scrutinee) || arms.iter().any(|arm| predicate(&arm.expr))
             }
             ExprChildren::If {
                 condition,
                 then_branch,
                 else_if_branches,
                 else_branch,
-            } => {
-                visitor(condition);
-                visitor(then_branch);
-                for branch in else_if_branches {
-                    visitor(&branch.condition);
-                    visitor(&branch.expr);
-                }
-                visitor(else_branch);
-            }
-            ExprChildren::BeginBody(body) => visit_body_exprs(body, visitor),
+            } => if_children_any(
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+                predicate,
+            ),
+            ExprChildren::BeginBody(body) => body_exprs_any(body, predicate),
         }
     }
 }
 
-fn visit_body_exprs<'a>(body: &'a [BodyLine], visitor: &mut impl FnMut(&'a Expr)) {
-    for line in body {
-        match line {
-            BodyLine::Let { expr, .. } | BodyLine::Expr { expr, .. } => visitor(expr),
-            BodyLine::Defer { body, .. } => visit_body_exprs(body, visitor),
-        }
-    }
+fn body_exprs_any<'a>(body: &'a [BodyLine], predicate: &mut impl FnMut(&'a Expr) -> bool) -> bool {
+    body.iter().any(|line| match line {
+        BodyLine::Let { expr, .. } | BodyLine::Expr { expr, .. } => predicate(expr),
+        BodyLine::Defer { body, .. } => body_exprs_any(body, predicate),
+    })
+}
+
+fn handle_children_any<'a>(
+    body: &'a HandleBody,
+    entries: &'a [HandlerEntry],
+    predicate: &mut impl FnMut(&'a Expr) -> bool,
+) -> bool {
+    let body_has = match body {
+        HandleBody::Expression(expr) => predicate(expr),
+        HandleBody::Block { body, .. } => body_exprs_any(body, predicate),
+    };
+    body_has
+        || entries
+            .iter()
+            .any(|entry| entry.args.iter().any(&mut *predicate))
+}
+
+fn if_children_any<'a>(
+    condition: &'a Expr,
+    then_branch: &'a Expr,
+    else_if_branches: &'a [IfBranch],
+    else_branch: &'a Expr,
+    predicate: &mut impl FnMut(&'a Expr) -> bool,
+) -> bool {
+    predicate(condition)
+        || predicate(then_branch)
+        || else_if_branches
+            .iter()
+            .any(|branch| predicate(&branch.condition) || predicate(&branch.expr))
+        || predicate(else_branch)
 }
