@@ -222,19 +222,14 @@ pub(super) fn format_handler_entries<'a>(
             line.push_str(&comment);
         }
         if let Some(comments) = comments {
-            push_source_lines_through(
-                text,
-                comments,
-                entry.span.start.line,
-                span_end_line(&entry.span),
-                indent + 1,
-                line,
-            );
-        } else {
-            push_indent(text, indent + 1);
-            text.push_str(&line);
-            text.push('\n');
+            comments.emit_before(entry.span.start.line, text, indent + 1);
         }
+        // Argument renderers consume context comments, and the entry's end
+        // and comma comments were taken by owner above. Do not collect the
+        // source line again: a moved entry may share it with a later sibling.
+        push_indent(text, indent + 1);
+        text.push_str(&line);
+        text.push('\n');
     }
 }
 

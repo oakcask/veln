@@ -250,8 +250,14 @@ impl LineComments {
         }
     }
 
-    pub(super) fn take_after(&self, source_line: usize) -> Vec<String> {
-        self.after.borrow_mut().take_line(source_line)
+    pub(super) fn take_after_line_in_span(
+        &self,
+        source_line: usize,
+        span: &veln_source::SourceSpan,
+    ) -> Vec<String> {
+        self.after
+            .borrow_mut()
+            .take_line_in_range(source_line, span.start.offset, span.end.offset)
     }
 
     pub(super) fn take_after_in_span_or_separator(

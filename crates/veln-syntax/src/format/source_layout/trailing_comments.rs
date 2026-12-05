@@ -28,6 +28,25 @@ impl TrailingComments {
         self.take_owner_offsets(owner_offsets)
     }
 
+    pub(super) fn take_line_in_range(
+        &mut self,
+        source_line: usize,
+        start_offset: usize,
+        end_offset: usize,
+    ) -> Vec<String> {
+        if start_offset >= end_offset {
+            return Vec::new();
+        }
+        let Some(owners) = self.owners_by_line.get(&source_line) else {
+            return Vec::new();
+        };
+        let owners = owners
+            .range(start_offset..end_offset)
+            .copied()
+            .collect::<Vec<_>>();
+        self.take_owner_offsets(owners)
+    }
+
     pub(super) fn take_range(&mut self, start_offset: usize, end_offset: usize) -> Vec<String> {
         let owner_offsets = self
             .by_owner
@@ -73,5 +92,30 @@ impl TrailingComments {
 
     pub(super) fn is_empty(&self) -> bool {
         self.by_owner.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scoped_line_takes_preserve_other_owners_and_both_indexes() {
+        let mut comments = TrailingComments::default();
+        comments.insert(2, 10, "# before subject".into());
+        comments.insert(2, 20, "# subject".into());
+        comments.insert(2, 30, "# sibling".into());
+        comments.insert(3, 25, "# other line".into());
+
+        for (start, end) in [(20, 20), (30, 20), (usize::MAX, 0)] {
+            assert!(comments.take_line_in_range(2, start, end).is_empty());
+        }
+        assert!(comments.take_line_in_range(1, 20, 30).is_empty());
+        assert_eq!(comments.take_line_in_range(2, 20, 30), ["# subject"]);
+        assert!(comments.take_owner(20).is_empty());
+        assert_eq!(comments.take_line(2), ["# before subject", "# sibling"]);
+        assert_eq!(comments.take_range(20, 30), ["# other line"]);
+        assert!(comments.is_empty());
+        assert!(comments.owners_by_line.is_empty());
     }
 }

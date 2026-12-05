@@ -65,3 +65,32 @@ fn multiline_context_over_block() -> Int
 		inner()
 	end
 end
+
+fn wrap(first: Int, later: Int) -> Int
+	first + later
+end
+
+fn call_sibling_over_block() -> Int
+	wrap(handle
+		1  # call block body
+	with
+		outer(),
+		inner()
+	end, 2  # call sibling
+	)
+end
+
+fn list_sibling_with_context_over_block() -> Vec<Int>
+	[handle
+		1  # list block body
+	with
+		context_outer(begin  # list context header
+			# list context leading
+			2  # list context value
+		end),
+		middle(),  # list middle comma
+		inner()  # list inner comma
+		# list before end
+	end, 3  # list sibling
+	]
+end

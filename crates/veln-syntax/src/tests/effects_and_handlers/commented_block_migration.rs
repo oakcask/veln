@@ -64,6 +64,80 @@ fn formatter_migrates_block_chains_only_across_direct_boundaries() {
     }
 }
 
+#[test]
+fn formatter_keeps_block_chain_sibling_comments_outside_moved_entries() {
+    let chain = "handle (handle\n1 # body\nwith\ninner()\nend) with outer()";
+    let migrated = "handle\n\t\t1  # body\n\twith\n\t\touter(),\n\t\tinner()\n\tend";
+    for (prefix, sibling, close) in [
+        ("wrap(", "2", ")"),
+        ("[", "2", "]"),
+        ("{ first: ", "later: 2", "}"),
+        ("{ \"first\": ", "\"later\": 2", "}"),
+    ] {
+        let source =
+            format!("fn sample() -> Int\n{prefix}{chain}, {sibling} # sibling\n{close}\nend\n");
+        let expected = format!(
+            "fn sample() -> Int\n\t{prefix}{migrated}, {sibling}  # sibling\n\t{close}\nend\n"
+        );
+        assert_block_migration_preserves_comment_subjects(&source, &expected);
+    }
+}
+
+#[test]
+fn formatter_keeps_block_chain_context_comments_and_siblings_separate() {
+    let source = concat!(
+        "fn sample() -> Int\n",
+        "wrap(handle (handle\n",
+        "1 # body\n",
+        "with\n",
+        "inner(), # inner comma\n",
+        "# before inner end\n",
+        "end) with outer(begin # context header\n",
+        "# context leading\n",
+        "2 # context value\n",
+        "end), 3 # sibling\n",
+        ")\nend\n",
+    );
+    let expected = concat!(
+        "fn sample() -> Int\n",
+        "\twrap(handle\n",
+        "\t\t1  # body\n",
+        "\twith\n",
+        "\t\touter(begin  # context header\n",
+        "\t\t\t# context leading\n",
+        "\t\t\t2  # context value\n",
+        "\t\tend),\n",
+        "\t\tinner()  # inner comma\n",
+        "\t\t# before inner end\n",
+        "\tend, 3  # sibling\n",
+        "\t)\nend\n",
+    );
+    assert_block_migration_preserves_comment_subjects(source, expected);
+}
+
+#[test]
+fn formatter_keeps_list_and_mixed_block_chain_siblings_outside_entries() {
+    let block = "handle\n1 # body\nwith\ninner(), # inner comma\n# before inner end\nend";
+    for (chain, entries) in [
+        (
+            format!("handle ({block}) with\nouter(), # outer comma\nmiddle()\nend"),
+            "outer(),  # outer comma\n\t\tmiddle(),\n",
+        ),
+        (
+            format!(
+                "handle (handle ({block}) with\nmiddle(), # middle comma\nbridge()\nend) with outer()"
+            ),
+            "outer(),\n\t\tmiddle(),  # middle comma\n\t\tbridge(),\n",
+        ),
+    ] {
+        let source = format!("fn sample() -> Int\nwrap({chain}, later() # sibling\n)\nend\n");
+        let expected = format!(
+            "fn sample() -> Int\n\twrap(handle\n\t\t1  # body\n\twith\n\t\t{entries}\t\tinner()  # inner comma\n\t\t# before inner end\n\tend, later()  # sibling\n\t)\nend\n"
+        );
+        assert_block_migration_preserves_comment_subjects(&source, &expected);
+    }
+}
+
 // Compare token owners for body/boundary comments and AST entry identities for
 // moved entries. A removed final comma is normalized only to its own entry.
 fn comment_subjects(tree: &SyntaxTree) -> std::collections::BTreeMap<String, String> {
@@ -91,8 +165,8 @@ fn comment_subjects(tree: &SyntaxTree) -> std::collections::BTreeMap<String, Str
         }
         let (owner, leading, preceding_comma) = comment_token_owner(&tokens, index);
         let entry = entries.iter().find(|entry| {
-            (entry.span.start.offset <= owner.range.start
-                && owner.range.end <= entry.span.end.offset)
+            (leading && entry.span.start.offset == owner.range.start)
+                || entry.span.end.offset == owner.range.end
                 || preceding_comma == Some(entry.span.end.offset)
         });
         let subject = if let Some(entry) = entry {
@@ -206,11 +280,15 @@ fn formatter_keeps_terminal_comments_before_same_source_line_outer_entry_moves()
 }
 
 fn assert_block_migration_preserves_comment_subjects(source: &str, expected: &str) {
-    assert_commented_format_round_trip(source, expected);
     let before = parse(&SourceFile::new("before.veln", source));
-    let after = parse(&SourceFile::new("after.veln", expected));
+    assert!(before.diagnostics.is_empty(), "{:#?}", before.diagnostics);
+    let formatted = format_tree(&before.tree);
+    let after = parse(&SourceFile::new("after.veln", formatted.clone()));
+    assert!(after.diagnostics.is_empty(), "{:#?}", after.diagnostics);
     assert_eq!(
         comment_subjects(&before.tree),
-        comment_subjects(&after.tree)
+        comment_subjects(&after.tree),
+        "{formatted}",
     );
+    assert_commented_format_round_trip(source, expected);
 }
