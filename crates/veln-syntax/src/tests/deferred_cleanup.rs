@@ -201,6 +201,73 @@ fn formats_body_lines_consistently_across_function_and_cleanup_bodies() {
 }
 
 #[test]
+fn body_emission_keeps_multiline_sibling_and_closing_comments_in_their_region() {
+    let body = concat!(
+        "# before multiline binding\n",
+        "let value = consume(begin # begin header\n",
+        "  1 # inner value\n",
+        "end, 2) # binding tail\n",
+        "# before sibling\n",
+        "consume( value ) # sibling tail\n",
+        "# before region close\n",
+    );
+    let expected_body = concat!(
+        "# before multiline binding\n",
+        "let value = consume(begin  # begin header\n",
+        "\t1  # inner value\n",
+        "end, 2)  # binding tail\n",
+        "# before sibling\n",
+        "consume(value)  # sibling tail\n",
+        "# before region close\n",
+    );
+    let contexts = [
+        ("", "", "", "", 1),
+        (
+            "begin\n",
+            "end # region end\n",
+            "\tbegin\n",
+            "\tend  # region end\n",
+            2,
+        ),
+        (
+            "defer\n",
+            "end # region end\n",
+            "\tdefer\n",
+            "\tend  # region end\n",
+            2,
+        ),
+        (
+            "handle\n",
+            "with\n outer() # entry tail\nend # region end\n",
+            "\thandle\n",
+            "\twith\n\t\touter()  # entry tail\n\tend  # region end\n",
+            2,
+        ),
+    ];
+    for (prefix, suffix, expected_prefix, expected_suffix, indent) in contexts {
+        let input = format!("fn sample()\n{prefix}{body}{suffix}end # function end\n");
+        let indented_body = expected_body
+            .lines()
+            .map(|line| format!("{}{line}\n", "\t".repeat(indent)))
+            .collect::<String>();
+        let expected = format!(
+            "fn sample()\n{expected_prefix}{indented_body}{expected_suffix}end  # function end\n"
+        );
+        let parsed = parse(&SourceFile::new("body-comments.veln", input));
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        let formatted = format_tree(&parsed.tree);
+        assert_eq!(formatted, expected);
+        let reparsed = parse(&SourceFile::new("body-comments.veln", formatted.clone()));
+        assert!(
+            reparsed.diagnostics.is_empty(),
+            "{:#?}",
+            reparsed.diagnostics
+        );
+        assert_eq!(format_tree(&reparsed.tree), formatted);
+    }
+}
+
+#[test]
 fn embedded_begin_expressions_preserve_blocks_and_surrounding_expression_tokens() {
     let input = concat!(
         "fn embedded()\n",
