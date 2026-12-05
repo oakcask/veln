@@ -1,4 +1,4 @@
-command = ["fmt", "main.veln", "retained.veln", "retained_nested_group.veln", "retained_nonleading_group.veln", "migrated_multiline_body.veln", "retained_leading_body_comment.veln", "migrated_commented_mixed_chains.veln", "retained_terminal_begin.veln", "retained_mixed_comment_owners.veln"]
+command = ["fmt", "main.veln", "retained.veln", "retained_nested_group.veln", "retained_nonleading_group.veln", "migrated_multiline_body.veln", "retained_leading_body_comment.veln", "migrated_commented_mixed_chains.veln", "retained_terminal_begin.veln", "retained_mixed_comment_owners.veln", "migrated_commented_single_handlers.veln", "retained_single_comment_owners.veln"]
 repeat = 2
 exit = 0
 
@@ -43,3 +43,11 @@ equals_file = "case-text/file-assert-equals-8.txt"
 [[file_assert]]
 path = "retained_mixed_comment_owners.veln"
 equals_file = "case-text/retained-mixed-comment-owners.txt"
+
+[[file_assert]]
+path = "migrated_commented_single_handlers.veln"
+equals_file = "case-text/migrated-commented-single-handlers.txt"
+
+[[file_assert]]
+path = "retained_single_comment_owners.veln"
+equals_file = "case-text/retained-single-comment-owners.txt"

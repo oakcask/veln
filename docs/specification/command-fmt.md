@@ -88,26 +88,29 @@ result produces identical bytes.
 
 The formatter also migrates a chain of two or more directly nested handler
 forms, either short-only or mixed short and terminated expression-body forms,
-when comments trail the ordinary terminal body or a handler application. The
-result keeps a body comment inside an explicit grouping pair before `with` and
-keeps each handler-entry comment with that entry after the entries move into
-outermost-to-innermost order. Existing list entries retain their written order;
-a comment after an entry's comma stays with that entry even when the output
-removes the final comma. Retained grouping around the body does not take
-ownership from a comment on the body expression. Comments on a grouping
-delimiter or another syntax token that disappears during flattening make the
-complete file remain unchanged. This includes comments on a mixed chain's
-`with` or terminated `end`. A comment on an enclosing expression's separator
-also keeps an ordinary mixed chain's file unchanged, so formatting cannot turn
-that comment into a handler-entry comment on a later pass. An ordinary terminal
+when comments trail the ordinary terminal body or a handler application. A
+single short handler with these comments also migrates to a terminated
+expression-body list. A comment-free single short handler around an ordinary
+expression remains short. The result keeps a body comment inside an explicit
+grouping pair before `with` and keeps each handler-entry comment with that
+entry after the entries move into outermost-to-innermost order. Existing list
+entries retain their written order; a comment after an entry's comma stays
+with that entry even when the output removes the final comma. Retained
+grouping around the body does not take ownership from a comment on the body
+expression. Comments on a grouping delimiter or another syntax token that
+disappears during flattening make the complete file remain unchanged. This
+includes comments on a mixed chain's `with` or terminated `end`. A comment on
+an enclosing expression's separator also keeps the file unchanged for an
+ordinary mixed chain or single short handler, so formatting cannot turn that
+comment into a handler-entry comment on a later pass. An ordinary terminal
 expression may retain its own multiline delimiters after migration; physical
-line count does not turn it into a handler block body. A standalone comment before the terminal body is
-not treated as a trailing body comment; the complete file remains unchanged so
-the comment stays before its body expression. The migration preserves the
-handled value and effects. Each handler context keeps its evaluation order,
-evaluation count, lexical scope, dispatch, provider identity, and cleanup
-timing. This comment-preserving subset excludes single-handler forms, block
-bodies, and terminal `begin`, `match`, and `if` bodies.
+line count does not turn it into a handler block body. A standalone comment
+before the terminal body is not treated as a trailing body comment; the
+complete file remains unchanged so the comment stays before its body
+expression. The migration preserves the handled value and effects. Each
+handler context keeps its evaluation order, evaluation count, lexical scope,
+dispatch, provider identity, and cleanup timing. This comment-preserving
+subset excludes block bodies and terminal `begin`, `match`, and `if` bodies.
 
 When the terminal handled expression is a delimited multiline `match` or
 `if ... else ... end`, the formatter emits one terminated block-body handler
@@ -230,9 +233,10 @@ and idempotence. The checked
 case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
 preservation, direct and nonleading grouping-delimiter comment preservation,
-retained leading body comments, comment-preserving mixed-chain migration and
-indivisible retention boundaries, migration of an ordinary handled body with a
-multiline canonical layout, and idempotence through two command passes. The checked
+retained leading body comments, comment-preserving single-short and mixed-chain
+migration, indivisible retention boundaries, migration of an ordinary handled
+body with a multiline canonical layout, and idempotence through two command
+passes. The checked
 [`all-or-nothing`](../../examples/specification/fmt/all-or-nothing/) case puts a
 valid earlier file before an invalid later file and verifies that the parse
 gate leaves both unchanged.

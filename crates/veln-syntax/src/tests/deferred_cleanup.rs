@@ -607,7 +607,9 @@ fn moves_begin_continuation_comments_through_generic_and_effect_expressions() {
         "\tend)  # keep generic call\n",
         "\tlet effectful = handle perform Audit::record(begin\n",
         "\t\tvalue\n",
-        "\tend) with audit()  # keep handled effect\n",
+        "\tend) with\n",
+        "\t\taudit()  # keep handled effect\n",
+        "\tend\n",
         "\t()\n",
         "end\n",
     );
