@@ -175,6 +175,141 @@ fn fmt_migrates_nested_short_handlers_before_jvm_execution() {
 }
 
 #[test]
+fn fmt_migrates_commented_mixed_handlers_without_changing_observable_behavior() {
+    if !jdk_is_available() {
+        return;
+    }
+
+    // This is a formatter/JVM equivalence contract, not a stdlib API test.
+    // Contexts observe earlier providers; body and caller cleanup observe
+    // different scopes on both normal completion and propagated failure.
+    let common = concat!(
+        "effect Ask\n",
+        "\tvalue() -> Int\n",
+        "end\n\n",
+        "handler ask(value: Int) for Ask\n",
+        "\tvalue() => value\n",
+        "end\n\n",
+        "fn context(label: String, value: Int) -> Int effects [stdio]\n",
+        "\tstdio::println(label)\n",
+        "\tvalue\n",
+        "end\n\n",
+        "fn inner_context(label: String, offset: Int) -> Int effects [Ask, stdio]\n",
+        "\tstdio::println(label)\n",
+        "\tperform Ask::value() + offset\n",
+        "end\n\n",
+        "fn body(fail: Bool) -> Result<Int, String> effects [Ask, stdio]\n",
+        "\tdefer\n",
+        "\t\tstdio::println(\"body cleanup\")\n",
+        "\t\tstdio::println(int_to_string(perform Ask::value()))\n",
+        "\tend\n",
+        "\tstdio::println(\"body\")\n",
+        "\tif fail\n",
+        "\t\tbegin\n",
+        "\t\t\tlet ignored: () = Err(\"migration failure\")?\n",
+        "\t\t\tOk(0)\n",
+        "\t\tend\n",
+        "\telse\n",
+        "\t\tOk(perform Ask::value())\n",
+        "\tend\n",
+        "end\n\n",
+    );
+    let scenario_header = concat!(
+        "fn scenario(fail: Bool) -> Result<Int, String> effects [Ask, stdio]\n",
+        "\tdefer\n",
+        "\t\tstdio::println(\"caller cleanup\")\n",
+        "\t\tstdio::println(int_to_string(perform Ask::value()))\n",
+        "\tend\n",
+    );
+    let entry = concat!(
+        "fn report(fail: Bool) -> () effects [stdio]\n",
+        "\tmatch handle scenario(fail) with ask(9)\n",
+        "\t\tOk(value) => stdio::println(int_to_string(value))\n",
+        "\t\tErr(message) => stdio::println(message)\n",
+        "\tend\n",
+        "end\n\n",
+        "pub fn main() -> () effects [stdio]\n",
+        "\treport(false)\n",
+        "\treport(true)\n",
+        "end\n",
+    );
+    let expected_chain = concat!(
+        "\tlet result = handle (body(fail)  # body\n",
+        "\t) with\n",
+        "\t\task(context(\"outer context\", 1)),  # outer entry\n",
+        "\t\task(inner_context(\"middle context\", 1)),  # middle entry\n",
+        "\t\task(inner_context(\"inner context\", 1))  # inner entry\n",
+        "\tend\n",
+    );
+    let expected_output = concat!(
+        "outer context\n",
+        "middle context\n",
+        "inner context\n",
+        "body\n",
+        "body cleanup\n",
+        "3\n",
+        "caller cleanup\n",
+        "9\n",
+        "3\n",
+        "outer context\n",
+        "middle context\n",
+        "inner context\n",
+        "body\n",
+        "body cleanup\n",
+        "3\n",
+        "caller cleanup\n",
+        "9\n",
+        "migration failure\n",
+    );
+    let chains = [
+        concat!(
+            "  let result = handle (handle (body(fail) # body\n",
+            "  ) with\n",
+            "    ask(inner_context(\"middle context\", 1)), # middle entry\n",
+            "    ask(inner_context(\"inner context\", 1)) # inner entry\n",
+            "  end) with ask(context(\"outer context\", 1)) # outer entry\n",
+        ),
+        concat!(
+            "  let result = handle (handle body(fail) # body\n",
+            "    with ask(inner_context(\"inner context\", 1)) # inner entry\n",
+            "  ) with\n",
+            "    ask(context(\"outer context\", 1)), # outer entry\n",
+            "    ask(inner_context(\"middle context\", 1)) # middle entry\n",
+            "  end\n",
+        ),
+    ];
+    for chain in chains {
+        let project = TestProject::new("fmt-commented-mixed-handler-migration");
+        project.write(
+            "veln.toml",
+            "[package]\nname = \"fmt-commented-mixed-handler-migration\"\n",
+        );
+        let scenario_tail = "\tOk(result?)\nend\n\n";
+        project.write(
+            "main.veln",
+            &format!("{common}{scenario_header}{chain}{scenario_tail}{entry}"),
+        );
+        let nested_output = project.run(&["main", "main.veln"]);
+        assert!(nested_output.status.success(), "{}", stderr(&nested_output));
+        assert_eq!(stdout(&nested_output), expected_output);
+        assert_eq!(stderr(&nested_output), "");
+
+        let expected = format!("{common}{scenario_header}{expected_chain}{scenario_tail}{entry}");
+        project.assert_fmt_idempotent(&["main.veln"], &[("main.veln", &expected)]);
+
+        let migrated_output = project.run(&["main", "main.veln"]);
+        assert!(
+            migrated_output.status.success(),
+            "{}",
+            stderr(&migrated_output)
+        );
+        assert_eq!(migrated_output.status.code(), nested_output.status.code());
+        assert_eq!(migrated_output.stdout, nested_output.stdout);
+        assert_eq!(migrated_output.stderr, nested_output.stderr);
+    }
+}
+
+#[test]
 fn fmt_migrates_match_terminal_handlers_without_changing_observable_behavior() {
     if !jdk_is_available() {
         return;

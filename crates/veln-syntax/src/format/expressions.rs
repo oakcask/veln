@@ -46,8 +46,11 @@ fn take_continued_begin_comments(
         return;
     }
 
+    // Avoid rendering a mixed chain's body speculatively when it has no
+    // comments. That body can contain more chains across call boundaries.
     if let Some(DirectHandleChain::Expression { body, levels, kind }) = direct_handle_chain(expr)
-        && commented_direct_handle_chain_is_structurally_eligible(body, &levels, kind)
+        && (matches!(kind, HandleChainKind::Short) || comments.has_comment_in_span(&expr.span))
+        && commented_direct_handle_chain_is_structurally_eligible(body, &levels)
         && commented_direct_handle_chain_has_unambiguous_ownership(
             expr,
             body,
@@ -472,11 +475,8 @@ fn handle_chain_entries<'a>(
 fn commented_direct_handle_chain_is_structurally_eligible(
     body: &Expr,
     levels: &[HandleChainLevel<'_>],
-    kind: HandleChainKind,
 ) -> bool {
-    matches!(kind, HandleChainKind::Short)
-        && levels.len() >= 2
-        && levels.iter().all(|level| !level.terminated)
+    levels.len() >= 2
         && !matches!(
             body.kind,
             ExprKind::Begin { .. } | ExprKind::Match { .. } | ExprKind::If { .. }
@@ -525,10 +525,20 @@ fn format_direct_handle_chain(
             return Some(format_flattened_block_handle_chain(body, &levels, indent));
         }
     };
+    if matches!(kind, HandleChainKind::Mixed)
+        && commented_direct_handle_chain_is_structurally_eligible(body, &levels)
+        && let Some(comments) = comments
+        && comments.separator_owns_comment_after_span(&expr.span)
+    {
+        // Removing an enclosing final comma would make its comment look like
+        // an entry comment on the next pass. Keep its original owner instead.
+        comments.force_lossless_preservation();
+        return None;
+    }
     if let Some(comments) = comments
         && comments.has_comment_in_span(&expr.span)
     {
-        return format_commented_direct_handle_chain(expr, body, &levels, kind, indent, comments);
+        return format_commented_direct_handle_chain(expr, body, &levels, indent, comments);
     }
     if comments.is_some_and(|comments| comments.has_comment_in_span_or_separator(&expr.span)) {
         return None;
@@ -599,11 +609,10 @@ fn format_commented_direct_handle_chain(
     expr: &Expr,
     body: &Expr,
     levels: &[HandleChainLevel<'_>],
-    kind: HandleChainKind,
     indent: usize,
     comments: &LineComments,
 ) -> Option<String> {
-    if !commented_direct_handle_chain_is_structurally_eligible(body, levels, kind) {
+    if !commented_direct_handle_chain_is_structurally_eligible(body, levels) {
         return None;
     }
 
@@ -619,7 +628,7 @@ fn format_commented_direct_handle_chain(
         return None;
     }
 
-    Some(format_flattened_commented_short_handle_chain(
+    Some(format_flattened_commented_expression_handle_chain(
         &formatted_body,
         body,
         &body.span,
@@ -629,7 +638,7 @@ fn format_commented_direct_handle_chain(
     ))
 }
 
-fn format_flattened_commented_short_handle_chain(
+fn format_flattened_commented_expression_handle_chain(
     formatted_body: &str,
     body: &Expr,
     body_span: &veln_source::SourceSpan,
@@ -668,9 +677,20 @@ fn format_migrated_commented_handler_entries(
     indent: usize,
     comments: &LineComments,
 ) {
-    let mut entries = handle_chain_entries(levels).peekable();
-    while let Some(entry) = entries.next() {
-        let trailing_comments = comments.take_after_subject_end(&entry.span);
+    let mut entries = levels
+        .iter()
+        .flat_map(|level| {
+            level
+                .entries
+                .iter()
+                .map(move |entry| (entry, level.terminated))
+        })
+        .peekable();
+    while let Some((entry, terminated)) = entries.next() {
+        let mut trailing_comments = comments.take_after_subject_end(&entry.span);
+        if terminated {
+            trailing_comments.extend(comments.take_after_separator(&entry.span));
+        }
         push_indent(text, indent + 1);
         text.push_str(&format_handler_entry(entry, indent, None));
         if entries.peek().is_some() {

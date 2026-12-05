@@ -86,22 +86,28 @@ already grouped in one list retain their written order. The migration preserves
 the handled body and each handler context expression. Reformatting the migrated
 result produces identical bytes.
 
-The formatter also migrates a chain of two or more short handler expressions
+The formatter also migrates a chain of two or more directly nested handler
+forms, either short-only or mixed short and terminated expression-body forms,
 when comments trail the ordinary terminal body or a handler application. The
 result keeps a body comment inside an explicit grouping pair before `with` and
 keeps each handler-entry comment with that entry after the entries move into
-outermost-to-innermost order. Retained grouping around the body does not take
+outermost-to-innermost order. Existing list entries retain their written order;
+a comment after an entry's comma stays with that entry even when the output
+removes the final comma. Retained grouping around the body does not take
 ownership from a comment on the body expression. Comments on a grouping
 delimiter or another syntax token that disappears during flattening make the
-complete file remain unchanged. An ordinary terminal expression may retain its
-own multiline delimiters after migration; physical line count does not turn it
-into a handler block body. A standalone comment before the terminal body is
+complete file remain unchanged. This includes comments on a mixed chain's
+`with` or terminated `end`. A comment on an enclosing expression's separator
+also keeps an ordinary mixed chain's file unchanged, so formatting cannot turn
+that comment into a handler-entry comment on a later pass. An ordinary terminal
+expression may retain its own multiline delimiters after migration; physical
+line count does not turn it into a handler block body. A standalone comment before the terminal body is
 not treated as a trailing body comment; the complete file remains unchanged so
 the comment stays before its body expression. The migration preserves the
 handled value and effects. Each handler context keeps its evaluation order,
 evaluation count, lexical scope, dispatch, provider identity, and cleanup
-timing. This comment-preserving subset excludes mixed short and terminated
-chains, block bodies, and terminal `begin`, `match`, and `if` bodies.
+timing. This comment-preserving subset excludes single-handler forms, block
+bodies, and terminal `begin`, `match`, and `if` bodies.
 
 When the terminal handled expression is a delimited multiline `match` or
 `if ... else ... end`, the formatter emits one terminated block-body handler
@@ -131,9 +137,9 @@ handler scopes and runs in the same order as it does for the nested input.
 Reformatting the result produces identical bytes.
 
 During one formatting pass, the formatter leaves the chain nested if it has
-comments outside the short-chain subset above, has a multiline expression body
-other than the terminal forms above, or reaches another handler only through a statement,
-`defer`, call, branch, or postfix operator. A `begin` is eligible only as the
+comments outside the comment-preserving subset above, has a multiline
+expression body other than the terminal forms above, or reaches another handler
+only through a statement, `defer`, call, branch, or postfix operator. A `begin` is eligible only as the
 direct terminal body, and a handled block is eligible only as the innermost
 directly nested handler. An ineligible comment-free multiline chain keeps a
 canonical multiline nested form that is byte-identical on a second pass.
@@ -188,9 +194,10 @@ Expanding a multiline handler expression does not
 consume a trailing comment from a later sibling expression, including the next
 function-body expression, call argument, list item, record field, or dictionary
 entry. A comment owned by the enclosing call remains outside its argument.
-When a terminated inner handler's closing `end` owns a trailing comment, the
-formatter groups that inner handler so the comment remains immediately after
-the `end` before the outer handler or enclosing expression continues.
+Outside the ordinary mixed-chain subset above, when a terminated inner
+handler's closing `end` owns a trailing comment, the formatter groups that
+inner handler so the comment remains immediately after the `end` before the
+outer handler or enclosing expression continues.
 Slash-prefixed comment-like text is not migrated.
 
 ## Limits and errors
@@ -223,9 +230,9 @@ and idempotence. The checked
 case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
 preservation, direct and nonleading grouping-delimiter comment preservation,
-retained leading body comments, indivisible commented mixed chains, migration
-of an ordinary handled body with a multiline canonical layout, and idempotence
-through two command passes. The checked
+retained leading body comments, comment-preserving mixed-chain migration and
+indivisible retention boundaries, migration of an ordinary handled body with a
+multiline canonical layout, and idempotence through two command passes. The checked
 [`all-or-nothing`](../../examples/specification/fmt/all-or-nothing/) case puts a
 valid earlier file before an invalid later file and verifies that the parse
 gate leaves both unchanged.

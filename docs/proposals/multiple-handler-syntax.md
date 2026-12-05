@@ -15,7 +15,6 @@ proposal covers only the remaining comment-preserving migration work.
 Extend automatic migration to comments in:
 
 - single-handler forms that require a terminated handler list;
-- mixed short and terminated handler chains;
 - handler forms with a block body; and
 - handler forms whose terminal body is `begin`, `match`, or `if`.
 

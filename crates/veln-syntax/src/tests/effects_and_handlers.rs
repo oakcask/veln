@@ -705,7 +705,7 @@ fn formatter_retains_short_handler_chain_with_leading_body_comment() {
 }
 
 #[test]
-fn formatter_keeps_commented_mixed_handler_chain_indivisible() {
+fn formatter_migrates_commented_mixed_handler_chain_as_a_whole() {
     let source = concat!(
         "fn start() -> Int\n",
         "  handle (handle (handle 1 with innermost()) with middle() # middle handler\n",
@@ -717,9 +717,10 @@ fn formatter_keeps_commented_mixed_handler_chain_indivisible() {
 
     let expected = concat!(
         "fn start() -> Int\n",
-        "\thandle (handle handle 1 with innermost() with middle()  # middle handler\n",
-        "\t) with\n",
-        "\t\toutermost()\n",
+        "\thandle 1 with\n",
+        "\t\toutermost(),\n",
+        "\t\tmiddle(),  # middle handler\n",
+        "\t\tinnermost()\n",
         "\tend\n",
         "end\n",
     );
@@ -1363,102 +1364,33 @@ fn formatter_migrates_terminal_if_handler_chains_to_explicit_block_bodies() {
 
 #[test]
 fn formatter_preserves_following_mixed_chain_comment_ownership() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn adjacent_mixed_chains() -> Int\n",
-            "  handle (handle first() with\n",
-            "    first_inner()\n",
-            "  end) with first_outer()\n",
-            "  handle (handle second() with # next header\n",
-            "    second_inner()\n",
-            "  end) with second_outer()\n",
-            "end\n",
-        ),
+    let source = concat!(
+        "fn adjacent_mixed_chains() -> Int\n",
+        "  handle (handle first() with\n",
+        "    first_inner()\n",
+        "  end) with first_outer()\n",
+        "  handle (handle second() with # next header\n",
+        "    second_inner()\n",
+        "  end) with second_outer()\n",
+        "end\n",
     );
-    let output = parse(&source);
-    assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
-
-    let formatted = format_tree(&output.tree);
-    assert_eq!(
-        formatted,
-        concat!(
-            "fn adjacent_mixed_chains() -> Int\n",
-            "\thandle first() with\n",
-            "\t\tfirst_outer(),\n",
-            "\t\tfirst_inner()\n",
-            "\tend\n",
-            "\thandle handle second() with  # next header\n",
-            "\t\tsecond_inner()\n",
-            "\tend with second_outer()\n",
-            "end\n",
-        )
-    );
-
-    let reparsed = parse(&SourceFile::new("formatted.veln", formatted.clone()));
-    assert!(
-        reparsed.diagnostics.is_empty(),
-        "{:#?}",
-        reparsed.diagnostics
-    );
-    let reformatted = format_tree(&reparsed.tree);
-    let reparsed_again = parse(&SourceFile::new("reformatted.veln", reformatted.clone()));
-    assert!(
-        reparsed_again.diagnostics.is_empty(),
-        "{:#?}",
-        reparsed_again.diagnostics
-    );
-    assert_eq!(reformatted, formatted);
+    assert_commented_format_round_trip(source, source);
 }
 
 #[test]
 fn formatter_preserves_nested_argument_mixed_chain_comment_ownership() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn nested_arguments() -> Int\n",
-            "  wrap(\n",
-            "    handle (handle first() with\n",
-            "      first_inner()\n",
-            "    end) with first_outer(), handle (handle second() with # next header\n",
-            "      second_inner()\n",
-            "    end) with second_outer()\n",
-            "  )\n",
-            "end\n",
-        ),
+    let source = concat!(
+        "fn nested_arguments() -> Int\n",
+        "  wrap(\n",
+        "    handle (handle first() with\n",
+        "      first_inner()\n",
+        "    end) with first_outer(), handle (handle second() with # next header\n",
+        "      second_inner()\n",
+        "    end) with second_outer()\n",
+        "  )\n",
+        "end\n",
     );
-    let output = parse(&source);
-    assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
-
-    let formatted = format_tree(&output.tree);
-    assert_eq!(
-        formatted,
-        concat!(
-            "fn nested_arguments() -> Int\n",
-            "\twrap(handle first() with\n",
-            "\t\tfirst_outer(),\n",
-            "\t\tfirst_inner()\n",
-            "\tend, handle handle second() with  # next header\n",
-            "\t\tsecond_inner()\n",
-            "\tend with second_outer())\n",
-            "end\n",
-        )
-    );
-
-    let reparsed = parse(&SourceFile::new("formatted.veln", formatted.clone()));
-    assert!(
-        reparsed.diagnostics.is_empty(),
-        "{:#?}",
-        reparsed.diagnostics
-    );
-    let reformatted = format_tree(&reparsed.tree);
-    let reparsed_again = parse(&SourceFile::new("reformatted.veln", reformatted.clone()));
-    assert!(
-        reparsed_again.diagnostics.is_empty(),
-        "{reformatted}\n{:#?}",
-        reparsed_again.diagnostics,
-    );
-    assert_eq!(reformatted, formatted);
+    assert_commented_format_round_trip(source, source);
 }
 
 #[test]
@@ -1473,14 +1405,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 ") with outer())\n",
                 "end\n",
             ),
-            concat!(
-                "fn sample() -> Int\n",
-                "\twrap(handle (handle value() with\n",
-                "\t\tinner()\n",
-                "\tend  # inner closing\n",
-                "\t) with outer())\n",
-                "end\n",
-            ),
+            None,
         ),
         (
             concat!(
@@ -1491,7 +1416,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 ")\n",
                 "end\n",
             ),
-            concat!(
+            Some(concat!(
                 "fn call_siblings() -> Int\n",
                 "\twrap(handle first() with\n",
                 "\t\tfirst_outer(),\n",
@@ -1499,7 +1424,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "\tend, later()  # later argument\n",
                 "\t)\n",
                 "end\n",
-            ),
+            )),
         ),
         (
             concat!(
@@ -1509,14 +1434,14 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "end) with outer()) # call\n",
                 "end\n",
             ),
-            concat!(
+            Some(concat!(
                 "fn enclosing_call() -> Int\n",
                 "\twrap(handle value() with\n",
                 "\t\touter(),\n",
                 "\t\tinner()\n",
                 "\tend)  # call\n",
                 "end\n",
-            ),
+            )),
         ),
         (
             concat!(
@@ -1529,16 +1454,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "end) with second_outer())\n",
                 "end\n",
             ),
-            concat!(
-                "fn same_line_siblings() -> Int\n",
-                "\twrap(handle (handle first() with\n",
-                "\t\tfirst_inner()\n",
-                "\tend  # first closing\n",
-                "\t) with first_outer(), handle handle second() with  # second header\n",
-                "\t\tsecond_inner()\n",
-                "\tend with second_outer())\n",
-                "end\n",
-            ),
+            None,
         ),
         (
             concat!(
@@ -1549,7 +1465,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "]\n",
                 "end\n",
             ),
-            concat!(
+            Some(concat!(
                 "fn list_sibling() -> Int\n",
                 "\t[handle first() with\n",
                 "\t\tfirst_outer(),\n",
@@ -1557,7 +1473,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "\tend, later()  # later item\n",
                 "\t]\n",
                 "end\n",
-            ),
+            )),
         ),
         (
             concat!(
@@ -1568,7 +1484,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "}\n",
                 "end\n",
             ),
-            concat!(
+            Some(concat!(
                 "fn record_sibling() -> Int\n",
                 "\t{ first: handle value() with\n",
                 "\t\touter(),\n",
@@ -1576,7 +1492,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "\tend, later: later()  # later field\n",
                 "\t}\n",
                 "end\n",
-            ),
+            )),
         ),
         (
             concat!(
@@ -1587,7 +1503,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "}\n",
                 "end\n",
             ),
-            concat!(
+            Some(concat!(
                 "fn dictionary_sibling() -> Int\n",
                 "\t{ \"first\": handle value() with\n",
                 "\t\touter(),\n",
@@ -1595,7 +1511,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "\tend, \"later\": later()  # later entry\n",
                 "\t}\n",
                 "end\n",
-            ),
+            )),
         ),
         (
             concat!(
@@ -1606,14 +1522,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "later())\n",
                 "end\n",
             ),
-            concat!(
-                "fn spaced_separator_comment() -> Int\n",
-                "\twrap(handle handle value() with\n",
-                "\t\tinner()\n",
-                "\tend with outer(),  # first argument\n",
-                "\t\tlater())\n",
-                "end\n",
-            ),
+            None,
         ),
         (
             concat!(
@@ -1624,14 +1533,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 ")\n",
                 "end\n",
             ),
-            concat!(
-                "fn final_argument_comment() -> Int\n",
-                "\twrap(handle handle value() with\n",
-                "\t\tinner()\n",
-                "\tend with outer()  # final argument\n",
-                "\t)\n",
-                "end\n",
-            ),
+            None,
         ),
         (
             concat!(
@@ -1643,14 +1545,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "later())\n",
                 "end\n",
             ),
-            concat!(
-                "fn next_line_separator_comment() -> Int\n",
-                "\twrap(handle handle value() with\n",
-                "\t\tinner()\n",
-                "\tend with outer(),  # first argument\n",
-                "\t\tlater())\n",
-                "end\n",
-            ),
+            None,
         ),
         (
             concat!(
@@ -1661,14 +1556,7 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "]\n",
                 "end\n",
             ),
-            concat!(
-                "fn final_list_comment() -> Int\n",
-                "\t[handle handle value() with\n",
-                "\t\tinner()\n",
-                "\tend with outer()  # final item\n",
-                "\t]\n",
-                "end\n",
-            ),
+            None,
         ),
         (
             concat!(
@@ -1679,19 +1567,12 @@ fn formatter_preserves_delimited_mixed_chain_comment_ownership() {
                 "}.value\n",
                 "end\n",
             ),
-            concat!(
-                "fn final_record_comment() -> Int\n",
-                "\t{ value: handle handle value() with\n",
-                "\t\tinner()\n",
-                "\tend with outer()  # final field\n",
-                "\t}.value\n",
-                "end\n",
-            ),
+            None,
         ),
     ];
 
     for (source_text, expected) in cases {
-        assert_commented_format_round_trip(source_text, expected);
+        assert_commented_format_round_trip(source_text, expected.unwrap_or(source_text));
     }
 }
 
@@ -1833,27 +1714,6 @@ fn formatter_migrates_block_terminals_and_keeps_excluded_boundaries() {
                 "\t\touter(),\n",
                 "\t\tinner()\n",
                 "\tend\n",
-                "end\n",
-            ),
-        ),
-        (
-            concat!(
-                "fn commented_context_boundary() -> Int\n",
-                "  handle (handle value() with\n",
-                "    inner()\n",
-                "  end) with outer(begin\n",
-                "    value()\n",
-                "  end # retain context\n",
-                "  )\n",
-                "end\n",
-            ),
-            concat!(
-                "fn commented_context_boundary() -> Int\n",
-                "\thandle handle value() with\n",
-                "\t\tinner()\n",
-                "\tend with outer(begin\n",
-                "\t\tvalue()\n",
-                "\tend)  # retain context\n",
                 "end\n",
             ),
         ),
@@ -3120,4 +2980,239 @@ fn records_recovery_for_effect_rows_and_handled_effects() {
     assert!(handler.effect_recovered);
     assert!(!row_broken.effect_recovered);
     assert!(row_broken.effects_recovered);
+}
+
+#[test]
+fn formatter_migrates_commented_mixed_chains_in_both_directions() {
+    let cases = [
+        (
+            concat!(
+                "fn short_over_list() -> Int\n",
+                "  handle (handle (value() # body\n",
+                "  ) with\n",
+                "    middle(), # middle entry\n",
+                "    inner() # inner entry\n",
+                "  end) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn short_over_list() -> Int\n",
+                "\thandle (value()  # body\n",
+                "\t) with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tmiddle(),  # middle entry\n",
+                "\t\tinner()  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn list_over_short() -> Int\n",
+                "  handle (handle value() # body\n",
+                "    with inner() # inner entry\n",
+                "  ) with\n",
+                "    outer(), # outer entry\n",
+                "    middle(), # middle entry\n",
+                "  end\n",
+                "end\n",
+            ),
+            concat!(
+                "fn list_over_short() -> Int\n",
+                "\thandle (value()  # body\n",
+                "\t) with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tmiddle(),  # middle entry\n",
+                "\t\tinner()  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn multiline_body() -> Int\n",
+                "handle (handle wrap(begin\n",
+                "3\n",
+                "end) # body\n",
+                "with\n",
+                "inner()\n",
+                "end) with outer() # outer entry\n",
+                "end\n",
+            ),
+            concat!(
+                "fn multiline_body() -> Int\n",
+                "\thandle (wrap(begin\n",
+                "\t\t\t3\n",
+                "\t\tend)  # body\n",
+                "\t) with\n",
+                "\t\touter(),  # outer entry\n",
+                "\t\tinner()\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+        (
+            concat!(
+                "fn multiline_without_body_comment() -> Int\n",
+                "  handle (handle wrap(begin\n",
+                "    3\n",
+                "  end) with inner() # inner entry\n",
+                "  ) with\n",
+                "    outer()\n",
+                "  end\n",
+                "end\n",
+            ),
+            concat!(
+                "fn multiline_without_body_comment() -> Int\n",
+                "\thandle wrap(begin\n",
+                "\t\t3\n",
+                "\tend) with\n",
+                "\t\touter(),\n",
+                "\t\tinner()  # inner entry\n",
+                "\tend\n",
+                "end\n",
+            ),
+        ),
+    ];
+    for (source, expected) in cases {
+        assert_commented_format_round_trip(source, expected);
+    }
+}
+
+#[test]
+fn formatter_retains_commented_mixed_chain_with_disappearing_token_owners() {
+    let cases = [
+        // The directly nested short suffix must not migrate on its own.
+        concat!(
+            "fn with_comment() -> Int\n",
+            "  handle (handle (handle value() with inner()) with middle()) with # with owner\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn end_comment() -> Int\n",
+            "  handle (handle (handle value() with inner()) with\n",
+            "    middle()\n",
+            "  end # inner closing\n",
+            "  ) with outer()\n",
+            "end\n",
+        ),
+        concat!(
+            "fn opening_comment() -> Int\n",
+            "  handle ( # opening delimiter\n",
+            "    handle value() with\n",
+            "      inner()\n",
+            "    end) with outer()\n",
+            "end\n",
+        ),
+        concat!(
+            "fn closing_comment() -> Int\n",
+            "  handle (handle (value()) # closing delimiter\n",
+            "    with inner()) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn leading_body_comment() -> Int\n",
+            "  handle (handle (\n",
+            "    # before body\n",
+            "    value()\n",
+            "  ) with inner()) with\n",
+            "    outer()\n",
+            "  end\n",
+            "end\n",
+        ),
+        concat!(
+            "fn leading_entry_comment() -> Int\n",
+            "  handle (handle value() with\n",
+            "    # before entry\n",
+            "    inner()\n",
+            "  end) with outer()\n",
+            "end\n",
+        ),
+        concat!(
+            "fn commented_context_boundary() -> Int\n",
+            "  handle (handle value() with\n",
+            "    inner()\n",
+            "  end) with outer(begin\n",
+            "    value()\n",
+            "  end # retain context\n",
+            "  )\n",
+            "end\n",
+        ),
+    ];
+    for source in cases {
+        assert_commented_format_round_trip(source, source);
+    }
+}
+
+#[test]
+fn formatter_keeps_neighbor_comments_outside_migrated_mixed_chain() {
+    let source = concat!(
+        "fn neighbors() -> Int\n",
+        "  wrap(handle (handle value() with inner() # entry\n",
+        "  ) with\n",
+        "    outer()\n",
+        "  end, other() # sibling argument\n",
+        "  ) # enclosing call\n",
+        "  next() # next statement\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn neighbors() -> Int\n",
+        "\twrap(handle value() with\n",
+        "\t\touter(),\n",
+        "\t\tinner()  # entry\n",
+        "\tend, other()  # sibling argument\n",
+        "\t)  # enclosing call\n",
+        "\tnext()  # next statement\n",
+        "end\n",
+    );
+    assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn formatter_migrates_commented_mixed_chain_inside_independent_handler_body() {
+    // A handled block is not a directly nested chain. Its statement and defer
+    // expressions remain independent candidates even though the outer form
+    // and the inner entries carry comments.
+    let source = concat!(
+        "fn independent() -> Int\n",
+        "  handle\n",
+        "    defer\n",
+        "      handle (handle release() with\n",
+        "        inner() # cleanup entry\n",
+        "      end) with middle()\n",
+        "    end\n",
+        "    let result = handle (handle value() with\n",
+        "      inner() # result entry\n",
+        "    end) with middle()\n",
+        "    result\n",
+        "  with\n",
+        "    outer() # outer block entry\n",
+        "  end\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn independent() -> Int\n",
+        "\thandle\n",
+        "\t\tdefer\n",
+        "\t\t\thandle release() with\n",
+        "\t\t\t\tmiddle(),\n",
+        "\t\t\t\tinner()  # cleanup entry\n",
+        "\t\t\tend\n",
+        "\t\tend\n",
+        "\t\tlet result = handle value() with\n",
+        "\t\t\tmiddle(),\n",
+        "\t\t\tinner()  # result entry\n",
+        "\t\tend\n",
+        "\t\tresult\n",
+        "\twith\n",
+        "\t\touter()  # outer block entry\n",
+        "\tend\n",
+        "end\n",
+    );
+    assert_commented_format_round_trip(source, expected);
 }

@@ -234,13 +234,6 @@ fn migrate_if_mixed_chain() -> Int
 	end
 end
 
-fn preserve_inner_closing_comment() -> Int
-	wrap(handle (handle value() with
-		inner(second())
-	end  # inner closing
-	) with outer(first()))
-end
-
 fn preserve_list_sibling_comment() -> Vec<Int>
 	[handle value() with
 		outer(first()),

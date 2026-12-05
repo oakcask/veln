@@ -1,0 +1,64 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer() for Ask
+  value() => 1
+end
+
+handler inner() for Ask
+  value() => 1
+end
+
+handler middle() for Ask
+  value() => 1
+end
+
+handler outermost() for Ask
+  value() => 1
+end
+
+fn value() -> Int effects [Ask]
+  perform Ask::value()
+end
+
+fn wrap(value: Int) -> Int
+  value
+end
+
+# Comments on disappearing syntax keep this complete file unchanged.
+fn preserve_inner_closing_comment() -> Int
+  wrap(handle (handle value() with
+    inner()
+  end # inner closing
+  ) with outer())
+end
+
+fn retain_with_comment() -> Int
+  handle (handle (handle value() with inner()) with middle()) with # with owner
+    outermost()
+  end
+end
+
+fn retain_group_comment() -> Int
+  handle ( # grouping delimiter
+    handle value() with
+      inner()
+    end) with outer()
+end
+
+fn retain_leading_body_comment() -> Int
+  handle (handle (
+    # before body
+    value()
+  ) with inner()) with
+    outer()
+  end
+end
+
+fn retain_enclosing_separator_comment() -> Int
+  wrap(handle (handle value() with
+    inner()
+  end) with outer(), # final argument
+  )
+end

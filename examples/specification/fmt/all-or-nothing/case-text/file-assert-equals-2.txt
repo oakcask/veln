@@ -4,3 +4,11 @@ fn good() -> Int
     with inner() # inner entry
   ) with outer() # outer entry
 end
+
+fn mixed() -> Int
+  handle (handle value() # body
+    with inner() # inner entry
+  ) with
+    outer() # outer entry
+  end
+end
