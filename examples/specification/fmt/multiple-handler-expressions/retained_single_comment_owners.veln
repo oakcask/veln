@@ -1,0 +1,39 @@
+effect Ask
+	value() -> Int
+end
+
+handler outer() for Ask
+	value() => 1
+end
+
+fn value() -> Int effects [Ask]
+	perform Ask::value()
+end
+
+handler inner() for Ask
+	value() => 2
+end
+
+fn grouping_owner() -> Int
+  (handle (value()) # grouping delimiter
+    with outer())
+end
+
+fn leading_owner() -> Int
+  handle (
+    # before body
+    value()
+  ) with outer()
+end
+
+fn separator_owner() -> Vec<Int>
+  [handle value() with outer(), # enclosing separator
+  ]
+end
+
+fn indivisible_chain() -> Int
+  handle (handle value() with inner() # entry
+  ) with # outer header
+    outer()
+  end
+end

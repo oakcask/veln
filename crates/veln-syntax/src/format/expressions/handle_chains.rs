@@ -12,6 +12,12 @@ pub(super) fn commented_chain_preserves_continuation_ownership(
     else {
         return false;
     };
+    // An ordinary single short form without its own comments stays short.
+    // Its multiline children must not collect a later sibling's line comment.
+    // No speculative body rendering is needed to establish that boundary.
+    if matches!(kind, HandleChainKind::SingleShort) && !comments.has_comment_in_span(&expr.span) {
+        return commented_direct_handle_chain_is_structurally_eligible(body, &levels);
+    }
     (matches!(kind, HandleChainKind::Short) || comments.has_comment_in_span(&expr.span))
         && commented_direct_handle_chain_is_structurally_eligible(body, &levels)
         && commented_direct_handle_chain_has_unambiguous_ownership(
@@ -26,6 +32,7 @@ pub(super) fn commented_chain_preserves_continuation_ownership(
 #[derive(Clone, Copy)]
 enum HandleChainKind {
     Short,
+    SingleShort,
     Mixed,
 }
 
@@ -56,7 +63,7 @@ fn commented_direct_handle_chain_is_structurally_eligible(
     body: &Expr,
     levels: &[HandleChainLevel<'_>],
 ) -> bool {
-    levels.len() >= 2
+    !levels.is_empty()
         && !matches!(
             body.kind,
             ExprKind::Begin { .. } | ExprKind::Match { .. } | ExprKind::If { .. }
@@ -105,13 +112,14 @@ pub(super) fn format_direct_handle_chain(
             return Some(format_flattened_block_handle_chain(body, &levels, indent));
         }
     };
-    if matches!(kind, HandleChainKind::Mixed)
+    if matches!(kind, HandleChainKind::Mixed | HandleChainKind::SingleShort)
         && commented_direct_handle_chain_is_structurally_eligible(body, &levels)
         && let Some(comments) = comments
         && comments.separator_owns_comment_after_span(&expr.span)
     {
         // Removing an enclosing final comma would make its comment look like
-        // an entry comment on the next pass. Keep its original owner instead.
+        // an entry comment on the next pass, possibly triggering single-short
+        // migration. Keep its original owner instead.
         comments.force_lossless_preservation();
         return None;
     }
@@ -132,6 +140,15 @@ fn format_comment_free_handle_chain(
     kind: HandleChainKind,
     indent: usize,
 ) -> Option<String> {
+    // Keep a comment-free single form short. Render without the enclosing
+    // comment map so a multiline child cannot consume a sibling's comment.
+    if matches!(kind, HandleChainKind::SingleShort) {
+        return Some(format_retained_mixed_handle_chain(
+            format_expr_at_indent_ctx(body, indent, None),
+            levels,
+            indent,
+        ));
+    }
     if let ExprKind::Match { scrutinee, arms } = &body.kind {
         let formatted_match = format_match_expr_preserving_delimiters(
             scrutinee,
@@ -168,7 +185,7 @@ fn format_comment_free_handle_chain(
     }
 
     let body_indent = match kind {
-        HandleChainKind::Short => indent + 1,
+        HandleChainKind::Short | HandleChainKind::SingleShort => indent + 1,
         HandleChainKind::Mixed => indent,
     };
     let formatted_body = format_expr_at_indent_ctx(body, body_indent, None);
@@ -181,11 +198,9 @@ fn format_comment_free_handle_chain(
     }
 
     match kind {
-        HandleChainKind::Short => Some(format_retained_short_handle_chain(
-            formatted_body,
-            levels,
-            indent,
-        )),
+        HandleChainKind::Short | HandleChainKind::SingleShort => Some(
+            format_retained_short_handle_chain(formatted_body, levels, indent),
+        ),
         HandleChainKind::Mixed => Some(format_retained_mixed_handle_chain(
             formatted_body,
             levels,
@@ -392,6 +407,8 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
                 || (matches!(body.kind, ExprKind::If { .. }) && !levels.is_empty())
             {
                 HandleChainKind::Short
+            } else if saw_short && levels.len() == 1 {
+                HandleChainKind::SingleShort
             } else {
                 return None;
             };

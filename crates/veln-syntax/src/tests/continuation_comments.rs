@@ -95,9 +95,11 @@ fn handler_continuation_comments_stay_inside_terminated_lists() {
     );
     let expected = concat!(
         "fn handlers()\n",
-        "\thandle value() with outer(begin\n",
-        "\t\t1\n",
-        "\tend)  # short context\n",
+        "\thandle value() with\n",
+        "\t\touter(begin\n",
+        "\t\t\t1\n",
+        "\t\tend)  # short context\n",
+        "\tend\n",
         "\thandle value() with\n",
         "\t\touter(begin\n",
         "\t\t\t2\n",
