@@ -911,6 +911,32 @@ fn formatter_migrates_mixed_handler_chains_in_both_directions() {
 }
 
 #[test]
+fn formatter_preserves_multi_entry_level_order_across_short_and_block_chains() {
+    for (terminal, expected_body) in [
+        (
+            "value() with\n    inner_first(),\n    inner_last()\n  end",
+            "handle value() with\n",
+        ),
+        (
+            "begin\n    value()\n  end with\n    inner_first(),\n    inner_last()\n  end",
+            "handle\n\t\tvalue()\n\twith\n",
+        ),
+        (
+            "\n    value()\n  with\n    inner_first(),\n    inner_last()\n  end",
+            "handle\n\t\tvalue()\n\twith\n",
+        ),
+    ] {
+        let source = format!(
+            "fn ordered() -> Int\n  handle (handle (handle {terminal}) with middle()) with\n    outer_first(),\n    outer_last()\n  end\nend\n"
+        );
+        let expected = format!(
+            "fn ordered() -> Int\n\t{expected_body}\t\touter_first(),\n\t\touter_last(),\n\t\tmiddle(),\n\t\tinner_first(),\n\t\tinner_last()\n\tend\nend\n"
+        );
+        assert_commented_format_round_trip(&source, &expected);
+    }
+}
+
+#[test]
 fn formatter_migrates_handler_chains_to_explicit_block_bodies() {
     let source = SourceFile::new(
         "main.veln",

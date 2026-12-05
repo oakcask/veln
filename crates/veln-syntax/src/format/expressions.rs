@@ -61,17 +61,12 @@ fn take_continued_begin_comments(
         return;
     }
 
-    if let Some(DirectHandleChain::Expression {
-        body,
-        entries,
-        levels,
-        kind,
-    }) = direct_handle_chain(expr)
+    if let Some(DirectHandleChain::Expression { body, levels, kind }) = direct_handle_chain(expr)
         && commented_direct_handle_chain_is_structurally_eligible(body, &levels, kind)
         && commented_direct_handle_chain_has_unambiguous_ownership(
             expr,
             body,
-            &entries,
+            &levels,
             &format_expr_at_indent_ctx(body, 0, None),
             comments,
         )
@@ -474,14 +469,19 @@ struct HandleChainLevel<'a> {
 enum DirectHandleChain<'a> {
     Expression {
         body: &'a Expr,
-        entries: Vec<&'a HandlerEntry>,
         levels: Vec<HandleChainLevel<'a>>,
         kind: HandleChainKind,
     },
     Block {
         body: &'a [BodyLine],
-        entries: Vec<&'a HandlerEntry>,
+        levels: Vec<HandleChainLevel<'a>>,
     },
+}
+
+fn handle_chain_entries<'a>(
+    levels: &'a [HandleChainLevel<'a>],
+) -> impl DoubleEndedIterator<Item = &'a HandlerEntry> {
+    levels.iter().flat_map(|level| level.entries)
 }
 
 fn commented_direct_handle_chain_is_structurally_eligible(
@@ -501,12 +501,12 @@ fn commented_direct_handle_chain_is_structurally_eligible(
 fn commented_direct_handle_chain_has_unambiguous_ownership(
     expr: &Expr,
     body: &Expr,
-    entries: &[&HandlerEntry],
+    levels: &[HandleChainLevel<'_>],
     formatted_body: &str,
     comments: &LineComments,
 ) -> bool {
-    let subjects =
-        std::iter::once(body.span.clone()).chain(entries.iter().map(|entry| entry.span.clone()));
+    let subjects = std::iter::once(body.span.clone())
+        .chain(handle_chain_entries(levels).map(|entry| entry.span.clone()));
     !(comments.grouping_delimiter_owns_comment_in_span(&body.span)
         && comments.removed_grouping_delimiter_owns_comment(&body.span, formatted_body))
         && comments.comments_in_span_are_owned_by_subjects(&expr.span, subjects)
@@ -529,28 +529,21 @@ fn format_direct_handle_chain(
         super::record_mixed_handle_chain_candidate();
     }
 
-    let (body, entries, levels, kind) = match chain {
-        DirectHandleChain::Expression {
-            body,
-            entries,
-            levels,
-            kind,
-        } => (body, entries, levels, kind),
-        DirectHandleChain::Block { body, entries } => {
+    let (body, levels, kind) = match chain {
+        DirectHandleChain::Expression { body, levels, kind } => (body, levels, kind),
+        DirectHandleChain::Block { body, levels } => {
             if comments
                 .is_some_and(|comments| comments.has_comment_in_span_or_separator(&expr.span))
             {
                 return None;
             }
-            return Some(format_flattened_block_handle_chain(body, &entries, indent));
+            return Some(format_flattened_block_handle_chain(body, &levels, indent));
         }
     };
     if let Some(comments) = comments
         && comments.has_comment_in_span(&expr.span)
     {
-        return format_commented_direct_handle_chain(
-            expr, body, &entries, &levels, kind, indent, comments,
-        );
+        return format_commented_direct_handle_chain(expr, body, &levels, kind, indent, comments);
     }
     if comments.is_some_and(|comments| comments.has_comment_in_span_or_separator(&expr.span)) {
         return None;
@@ -564,7 +557,7 @@ fn format_direct_handle_chain(
         );
         return Some(format_flattened_delimited_handle_chain(
             &formatted_match,
-            &entries,
+            &levels,
             indent,
         ));
     }
@@ -585,7 +578,7 @@ fn format_direct_handle_chain(
         );
         return Some(format_flattened_delimited_handle_chain(
             &formatted_if,
-            &entries,
+            &levels,
             indent,
         ));
     }
@@ -598,7 +591,7 @@ fn format_direct_handle_chain(
     if !formatted_body.contains('\n') {
         return Some(format_flattened_short_handle_chain(
             &formatted_body,
-            &entries,
+            &levels,
             indent,
         ));
     }
@@ -606,7 +599,7 @@ fn format_direct_handle_chain(
     match kind {
         HandleChainKind::Short => Some(format_retained_short_handle_chain(
             formatted_body,
-            &entries,
+            &levels,
             indent,
         )),
         HandleChainKind::Mixed => Some(format_retained_mixed_handle_chain(
@@ -620,7 +613,6 @@ fn format_direct_handle_chain(
 fn format_commented_direct_handle_chain(
     expr: &Expr,
     body: &Expr,
-    entries: &[&HandlerEntry],
     levels: &[HandleChainLevel<'_>],
     kind: HandleChainKind,
     indent: usize,
@@ -634,7 +626,7 @@ fn format_commented_direct_handle_chain(
     if !commented_direct_handle_chain_has_unambiguous_ownership(
         expr,
         body,
-        entries,
+        levels,
         &formatted_body,
         comments,
     ) {
@@ -646,7 +638,7 @@ fn format_commented_direct_handle_chain(
         &formatted_body,
         body,
         &body.span,
-        entries,
+        levels,
         indent,
         comments,
     ))
@@ -656,7 +648,7 @@ fn format_flattened_commented_short_handle_chain(
     formatted_body: &str,
     body: &Expr,
     body_span: &veln_source::SourceSpan,
-    entries: &[&HandlerEntry],
+    levels: &[HandleChainLevel<'_>],
     indent: usize,
     comments: &LineComments,
 ) -> String {
@@ -679,7 +671,7 @@ fn format_flattened_commented_short_handle_chain(
         text.push_str(") with\n");
         text
     };
-    format_migrated_commented_handler_entries(&mut text, entries, indent, comments);
+    format_migrated_commented_handler_entries(&mut text, levels, indent, comments);
     push_indent(&mut text, indent);
     text.push_str("end");
     text
@@ -687,15 +679,16 @@ fn format_flattened_commented_short_handle_chain(
 
 fn format_migrated_commented_handler_entries(
     text: &mut String,
-    entries: &[&HandlerEntry],
+    levels: &[HandleChainLevel<'_>],
     indent: usize,
     comments: &LineComments,
 ) {
-    for (index, entry) in entries.iter().enumerate() {
+    let mut entries = handle_chain_entries(levels).peekable();
+    while let Some(entry) = entries.next() {
         let trailing_comments = comments.take_after_subject_end(&entry.span);
         push_indent(text, indent + 1);
         text.push_str(&format_handler_entry(entry, indent, None));
-        if index + 1 < entries.len() {
+        if entries.peek().is_some() {
             text.push(',');
         }
         for comment in trailing_comments {
@@ -708,7 +701,7 @@ fn format_migrated_commented_handler_entries(
 
 fn format_flattened_delimited_handle_chain(
     formatted_body: &str,
-    entries: &[&HandlerEntry],
+    levels: &[HandleChainLevel<'_>],
     indent: usize,
 ) -> String {
     let mut text = String::from("handle\n");
@@ -717,7 +710,7 @@ fn format_flattened_delimited_handle_chain(
     text.push('\n');
     push_indent(&mut text, indent);
     text.push_str("with\n");
-    format_handler_entries(&mut text, entries.iter().copied(), indent, None);
+    format_handler_entries(&mut text, handle_chain_entries(levels), indent, None);
     push_indent(&mut text, indent);
     text.push_str("end");
     text
@@ -755,7 +748,6 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
     }
 
     let mut current = expr;
-    let mut entries = Vec::new();
     let mut levels = Vec::new();
     let mut saw_short = false;
     let mut saw_terminated = false;
@@ -772,7 +764,6 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
                 }
                 saw_short |= !terminated;
                 saw_terminated |= *terminated;
-                entries.extend(current_entries);
                 levels.push(HandleChainLevel {
                     entries: current_entries,
                     terminated: *terminated,
@@ -784,7 +775,10 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
                 entries: current_entries,
                 terminated: true,
             } if !levels.is_empty() => {
-                entries.extend(current_entries);
+                levels.push(HandleChainLevel {
+                    entries: current_entries,
+                    terminated: true,
+                });
                 break TerminalBody::Block(body);
             }
             ExprKind::Begin { body, .. } if levels.len() >= 2 => {
@@ -796,7 +790,7 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
     };
 
     match body {
-        TerminalBody::Block(body) => Some(DirectHandleChain::Block { body, entries }),
+        TerminalBody::Block(body) => Some(DirectHandleChain::Block { body, levels }),
         TerminalBody::Expression(body) => {
             let kind = if saw_short && saw_terminated {
                 HandleChainKind::Mixed
@@ -807,19 +801,14 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
             } else {
                 return None;
             };
-            Some(DirectHandleChain::Expression {
-                body,
-                entries,
-                levels,
-                kind,
-            })
+            Some(DirectHandleChain::Expression { body, levels, kind })
         }
     }
 }
 
 fn format_flattened_block_handle_chain(
     body: &[BodyLine],
-    entries: &[&HandlerEntry],
+    levels: &[HandleChainLevel<'_>],
     indent: usize,
 ) -> String {
     let mut text = String::from("handle\n");
@@ -834,7 +823,7 @@ fn format_flattened_block_handle_chain(
     }
     push_indent(&mut text, indent);
     text.push_str("with\n");
-    format_handler_entries(&mut text, entries.iter().copied(), indent, None);
+    format_handler_entries(&mut text, handle_chain_entries(levels), indent, None);
     push_indent(&mut text, indent);
     text.push_str("end");
     text
@@ -842,11 +831,11 @@ fn format_flattened_block_handle_chain(
 
 fn format_flattened_short_handle_chain(
     formatted_body: &str,
-    entries: &[&HandlerEntry],
+    levels: &[HandleChainLevel<'_>],
     indent: usize,
 ) -> String {
     let mut text = format!("handle {formatted_body} with\n");
-    format_handler_entries(&mut text, entries.iter().copied(), indent, None);
+    format_handler_entries(&mut text, handle_chain_entries(levels), indent, None);
     push_indent(&mut text, indent);
     text.push_str("end");
     text
@@ -854,23 +843,23 @@ fn format_flattened_short_handle_chain(
 
 fn format_retained_short_handle_chain(
     formatted_body: String,
-    entries: &[&HandlerEntry],
+    levels: &[HandleChainLevel<'_>],
     indent: usize,
 ) -> String {
     let mut text = String::from("handle (\n");
     push_indent(&mut text, indent + 1);
-    for _ in &entries[1..] {
+    for _ in &levels[1..] {
         text.push_str("handle ");
     }
     text.push_str(&formatted_body);
-    for entry in entries[1..].iter().rev() {
+    for entry in handle_chain_entries(&levels[1..]).rev() {
         text.push_str(" with ");
         text.push_str(&format_handler_entry(entry, indent, None));
     }
     text.push('\n');
     push_indent(&mut text, indent);
     text.push_str(") with ");
-    text.push_str(&format_handler_entry(entries[0], indent, None));
+    text.push_str(&format_handler_entry(&levels[0].entries[0], indent, None));
     text
 }
 
