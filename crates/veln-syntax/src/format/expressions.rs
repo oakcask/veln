@@ -1,7 +1,6 @@
 use super::cleanup::{
     format_cleanup_body_line, format_cleanup_body_line_with_comments, format_cleanup_region,
     format_cleanup_region_with_comments,
-    format_defer_statement_with_comments as format_cleanup_defer_with_comments,
 };
 use super::match_formatting::{format_match_expr, format_match_expr_preserving_delimiters};
 use super::*;
@@ -25,17 +24,6 @@ pub(super) fn format_expr_at_indent_with_comments(
         text.push_str(&comment);
     }
     text
-}
-
-pub(super) fn format_defer_statement_with_comments(
-    body: &[BodyLine],
-    span: &veln_source::SourceSpan,
-    indent: usize,
-    comments: &LineComments,
-) -> String {
-    format_cleanup_defer_with_comments(body, span, indent, comments, &|expr, child_indent| {
-        format_expr_at_indent_with_comments(expr, child_indent, comments)
-    })
 }
 
 fn take_continued_begin_comments(
