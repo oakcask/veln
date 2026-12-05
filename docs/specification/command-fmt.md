@@ -218,9 +218,9 @@ fn block_chain() -> Int
 end
 ```
 
-A context must also remain valid in the destination handler list. A comment
-on a completed nested call can stay between that call and the handler's closing
-argument delimiter. In contrast, a comment inside a nested call or collection
+During comment-preserving existing-block migration, a context must also remain
+valid in the destination handler list. A comment on a completed nested call
+can stay between that call and the handler's closing argument delimiter. In contrast, a comment inside a nested call or collection
 can require an argument newline that is not accepted in the destination list.
 When the candidate layout has a parse diagnostic, the complete file remains
 byte-for-byte unchanged, including unrelated formatting. The formatter does
@@ -315,9 +315,18 @@ to infinity or rounds from nonzero to zero, reports the parse diagnostic specifi
 [Float literals](source-surface.md#float-literals), so no selected file is
 written. The shared
 [command-analysis specification](command-analysis.md)
-owns that boundary. After the parse gate, files are written sequentially. A
-filesystem write error fails the command but does not roll back earlier
-successful writes.
+owns that boundary.
+
+Whole-file preservation during handler migration is not an input parse failure.
+If an existing-block migration candidate has a parse diagnostic, the formatter
+retains that file's original bytes rather than reporting the candidate's
+diagnostic. Other selected files still receive their ordinary formatting. If
+all selected inputs parse and writing succeeds, the command exits successfully
+with empty stdout and stderr, including when a file is retained. Repeating the
+command on the retained file leaves its bytes unchanged again.
+
+After the parse gate, files are written sequentially. A filesystem write error
+fails the command but does not roll back earlier successful writes.
 
 ## References
 
@@ -365,3 +374,13 @@ entries stay outside moved handler entries, while multiline context-header
 and body-line comments retain their subjects. The checked existing-block migration examples
 include later call and list elements that share a source line with an outer
 entry, with a multiline context in the list example.
+
+The focused
+`crates/veln-syntax/src/tests/effects_and_handlers/commented_context_migration.rs`
+regressions cover destination validity for nested calls and collections,
+whole-file retention including unrelated expressions, and safe multiline
+contexts that preserve argument structure and comment ownership while migrating.
+The checked handler examples include both retained and migrated nested-call
+contexts. The CLI formatter tests in
+`crates/veln-cli/tests/check_json/fmt.rs` verify successful, silent, byte-preserving
+repeat formatting of the retained context example.

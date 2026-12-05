@@ -1287,6 +1287,9 @@ A directly nested chain with an existing innermost handled block also supports
 comment-preserving migration to one block-body list. The block stays explicit,
 and body and entry comments keep their owners under the format command's rules.
 If those rules require whole-file preservation, LSP formatting returns no edits.
+This includes a comment-preserving existing-block migration whose context
+cannot parse in the destination handler list; unrelated text in the document
+also remains unchanged.
 This does not enable comment-preserving migration of terminal `begin`, `match`,
 or `if` expression bodies.
 For a comment-free chain, a terminal delimited `match` becomes the sole
