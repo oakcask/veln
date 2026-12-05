@@ -1,0 +1,27 @@
+use prelude
+use http2::hpack::huffman_table
+
+fn inverse_matches_encoding(symbol: Int) -> Result<(), String>
+	let encoded = code(symbol)
+	if option_unwrap_or(matching_symbol(value(encoded), length(encoded), 0), -1) != symbol
+		Err("Huffman inverse does not match the encoding table")
+	else if option_unwrap_or(matching_symbol(value(encoded), length(encoded), symbol + 1), -1) != -1
+		Err("Huffman inverse ignored the starting symbol")
+	else if symbol == 256
+		Ok(())
+	else
+		inverse_matches_encoding(symbol + 1)
+	end
+end
+
+test inverse_covers_all_octets_and_eos() -> Result<(), String>
+	inverse_matches_encoding(0)
+end
+
+test inverse_rejects_incomplete_prefixes_and_unknown_codes() -> Result<(), String>
+	if option_unwrap_or(matching_symbol(0, 4, 0), -1) == -1 and option_unwrap_or(matching_symbol(10, 5, 0), -1) == -1 and option_unwrap_or(matching_symbol(0, 9, 0), -1) == -1 and option_unwrap_or(matching_symbol(1073741824, 30, 0), -1) == -1
+		Ok(())
+	else
+		Err("Huffman inverse accepted an unknown code")
+	end
+end

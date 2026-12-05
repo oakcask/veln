@@ -1177,3 +1177,23 @@ test header_encoders_return_focused_failures_without_output_or_next_state() -> R
 		Err("HPACK encode failure typing or input-state preservation changed")
 	end
 end
+
+fn repeated_huffman_octet(octet: Int, count: Int, bytes: ByteChunk) -> Result<ByteChunk, String>
+	if count == 0
+		Ok(bytes)
+	else
+		repeated_huffman_octet(octet, count - 1, byte_append(bytes, byte_write_u8_be(octet)?))
+	end
+end
+
+test huffman_decoder_preserves_repeated_short_codes() -> Result<(), String>
+	# RFC 7541 Appendix B assigns five zero bits to ASCII '0'.
+	# Exercise adjacent payload sizes independently of the encoder.
+	let smaller = decode_huffman_chunk(repeated_huffman_octet(0, 20, byte_chunk([]))?)?
+	let larger = decode_huffman_chunk(repeated_huffman_octet(0, 40, byte_chunk([]))?)?
+	if chunks_equal(smaller, repeated_huffman_octet(48, 32, byte_chunk([]))?)? and chunks_equal(larger, repeated_huffman_octet(48, 64, byte_chunk([]))?)?
+		Ok(())
+	else
+		Err("repeated short Huffman codes decoded incorrectly")
+	end
+end

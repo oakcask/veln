@@ -156,3 +156,35 @@ test recovery_rejects_holes_invalid_votes_and_nonmonotone_terms() -> Result<(), 
 	let recovered = raft::restore(voted, protocol::JournalDelta(3, Some(2), protocol::LogPosition(2, 3), Some(domain::LogEntry(3, domain::NoOp))))?
 	expect(raft::persistent_term(recovered) == 3 and raft::log_size(raft::persistent_log(recovered)) == 2 and raft::persistent_term(voted) == 2 and raft::log_size(raft::persistent_log(voted)) == 1, "recovery changed its input or rejected a valid transition")
 end
+
+test stale_higher_term_candidate_cannot_postpone_a_fresh_followers_election() -> Result<(), String>
+	let saved = raft::restore(raft::empty_persistent(), protocol::JournalDelta(1, None, protocol::LogPosition(1, 1), Some(domain::LogEntry(1, domain::NoOp))))?
+	let fresh = raft::from_persistent(3, saved, 0)
+	let stale = raft::campaign(raft::campaign(raft::initial(1, 0), 0), 1600)
+	let denied = raft::incoming(fresh, raft::vote_request(stale), 1600)
+	let follower = as_follower(denied.state)?
+	let _ = expect(not accepted(denied.reply) and raft::term(follower) == 2 and raft::election_expired(follower, 1800), "denied higher-term vote postponed the fresh follower's election")?
+	let candidate = raft::campaign(follower, 1800)
+	let sent = raft::vote_request(candidate)
+	let granted = raft::incoming(stale, sent, 1801)
+	let elected = as_leader(raft::received(candidate, protocol::complete(sent, granted.reply)?, 1802))?
+	expect(raft::term(elected) == 3 and raft::size(elected) == 2, "fresh survivor could not win after rejecting a stale candidate")
+end
+
+test stale_higher_term_vote_preserves_a_candidates_election_deadline() -> Result<(), String>
+	let saved = raft::restore(raft::empty_persistent(), protocol::JournalDelta(1, None, protocol::LogPosition(1, 1), Some(domain::LogEntry(1, domain::NoOp))))?
+	let fresh = raft::campaign(raft::from_persistent(3, saved, 0), 0)
+	let refused = raft::incoming(fresh, protocol::RequestVote(3, 1, protocol::LogPosition(0, 0)), 1800)
+	let follower = as_follower(refused.state)?
+	expect(not accepted(refused.reply) and raft::term(follower) == 3 and raft::election_expired(follower, 1900), "denied vote reset a candidate's deadline while stepping down")
+end
+
+test granted_votes_and_append_entries_still_reset_the_election_deadline() -> Result<(), String>
+	let fresh = raft::initial(3, 0)
+	let granted = raft::incoming(fresh, protocol::RequestVote(1, 1, protocol::LogPosition(0, 0)), 1600)
+	let voted = as_follower(granted.state)?
+	let _ = expect(accepted(granted.reply) and not raft::election_expired(voted, 1800), "granted vote failed to reset election deadline")?
+	let appended = raft::incoming(fresh, protocol::AppendEntries(1, 1, protocol::LogPosition(0, 0), 0, None), 1600)
+	let followed = as_follower(appended.state)?
+	expect(accepted(appended.reply) and not raft::election_expired(followed, 1800), "leader heartbeat failed to reset election deadline")
+end
