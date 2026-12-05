@@ -2,8 +2,7 @@ use super::*;
 
 #[test]
 fn generated_schema_decode_helpers_resolve_subtracted_repeat_count_fields() {
-    let source = SourceFile::new(
-        "main.veln",
+    assert_repeat_count_field(
         concat!(
             "schema PacketWire\n",
             "  format binary\n",
@@ -21,26 +20,7 @@ fn generated_schema_decode_helpers_resolve_subtracted_repeat_count_fields() {
             "  byte_encode_packet_wire(packet)\n",
             "end\n",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let ir = lowered.ir.expect("typed IR should be built");
-    let schema = ir
-        .schema_decoders
-        .iter()
-        .find(|schema| schema.schema_name == "PacketWire")
-        .expect("packet schema should be emitted");
-    assert_eq!(schema.fields[2].name, "items");
-    assert_eq!(
-        schema.fields[2]
-            .repeat
-            .as_ref()
-            .map(|repeat| repeat.count_field.as_str()),
-        Some("length - padding_length")
+        "length - padding_length",
     );
 }
 
@@ -70,6 +50,7 @@ fn generated_schema_decode_helpers_accept_canonical_repeated_fields() {
         ),
     );
     let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let module = lower_surface_ast(&parsed.tree);
 
     let lowered = lower_checked_surface_module(&module);
@@ -107,8 +88,7 @@ fn generated_schema_decode_helpers_accept_canonical_repeated_fields() {
 
 #[test]
 fn generated_schema_decode_helpers_reject_canonical_repeat_count_references() {
-    let source = SourceFile::new(
-        "main.veln",
+    assert_operand_reference_rejections(
         concat!(
             "schema MissingOperandPacket\n",
             "  format binary\n",
@@ -133,49 +113,15 @@ fn generated_schema_decode_helpers_reject_canonical_repeat_count_references() {
             "  items: [uint16be; row_count * flags]\n",
             "end\n",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    for (reason, message) in [
-        (
-            "unknown_field_reference",
-            "repeat count operand `column_count` must be an earlier decoded `Int` field",
-        ),
-        (
-            "forward_field_reference",
-            "repeat count operand `column_count` must be an earlier decoded `Int` field",
-        ),
-        (
-            "incompatible_field_reference",
-            "repeat count operand `flags` decodes as `ByteView`, not `Int`",
-        ),
-    ] {
-        assert!(
-            lowered.diagnostics.iter().any(|diagnostic| {
-                diagnostic.id == "schema.repeat_reference"
-                    && diagnostic.message == message
-                    && diagnostic
-                        .details
-                        .to_json()
-                        .contains(&format!("\"reason\":\"{reason}\""))
-            }),
-            "{:#?}",
-            lowered.diagnostics
-        );
-    }
-    assert!(
-        lowered.ir.is_none(),
-        "diagnostic-bearing canonical repeat count expression should not emit typed IR"
+        "schema.repeat_reference",
+        "repeat count",
+        "column_count",
     );
 }
 
 #[test]
 fn generated_schema_decode_helpers_resolve_added_repeat_count_fields() {
-    let source = SourceFile::new(
-        "main.veln",
+    assert_repeat_count_field(
         concat!(
             "schema PacketWire\n",
             "  format binary\n",
@@ -193,33 +139,13 @@ fn generated_schema_decode_helpers_resolve_added_repeat_count_fields() {
             "  byte_encode_packet_wire(packet)\n",
             "end\n",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let ir = lowered.ir.expect("typed IR should be built");
-    let schema = ir
-        .schema_decoders
-        .iter()
-        .find(|schema| schema.schema_name == "PacketWire")
-        .expect("packet schema should be emitted");
-    assert_eq!(schema.fields[2].name, "items");
-    assert_eq!(
-        schema.fields[2]
-            .repeat
-            .as_ref()
-            .map(|repeat| repeat.count_field.as_str()),
-        Some("length + padding_length")
+        "length + padding_length",
     );
 }
 
 #[test]
 fn generated_schema_decode_helpers_resolve_product_repeat_count_fields() {
-    let source = SourceFile::new(
-        "main.veln",
+    assert_repeat_count_field(
         concat!(
             "schema PacketWire\n",
             "  format binary\n",
@@ -237,33 +163,13 @@ fn generated_schema_decode_helpers_resolve_product_repeat_count_fields() {
             "  byte_encode_packet_wire(packet)\n",
             "end\n",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let ir = lowered.ir.expect("typed IR should be built");
-    let schema = ir
-        .schema_decoders
-        .iter()
-        .find(|schema| schema.schema_name == "PacketWire")
-        .expect("packet schema should be emitted");
-    assert_eq!(schema.fields[2].name, "items");
-    assert_eq!(
-        schema.fields[2]
-            .repeat
-            .as_ref()
-            .map(|repeat| repeat.count_field.as_str()),
-        Some("row_count * column_count")
+        "row_count * column_count",
     );
 }
 
 #[test]
 fn generated_schema_decode_helpers_resolve_quotient_repeat_count_fields() {
-    let source = SourceFile::new(
-        "main.veln",
+    assert_repeat_count_field(
         concat!(
             "schema PacketWire\n",
             "  format binary\n",
@@ -281,26 +187,7 @@ fn generated_schema_decode_helpers_resolve_quotient_repeat_count_fields() {
             "  byte_encode_packet_wire(packet)\n",
             "end\n",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let ir = lowered.ir.expect("typed IR should be built");
-    let schema = ir
-        .schema_decoders
-        .iter()
-        .find(|schema| schema.schema_name == "PacketWire")
-        .expect("packet schema should be emitted");
-    assert_eq!(schema.fields[2].name, "items");
-    assert_eq!(
-        schema.fields[2]
-            .repeat
-            .as_ref()
-            .map(|repeat| repeat.count_field.as_str()),
-        Some("length / chunk_count")
+        "length / chunk_count",
     );
 }
 
@@ -319,6 +206,7 @@ fn generated_schema_decode_helpers_reject_forward_subtracted_byte_view_operands(
         ),
     );
     let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let module = lower_surface_ast(&parsed.tree);
 
     let lowered = lower_checked_surface_module(&module);
@@ -340,8 +228,7 @@ fn generated_schema_decode_helpers_reject_forward_subtracted_byte_view_operands(
 
 #[test]
 fn generated_schema_decode_helpers_reject_added_byte_view_operands() {
-    let source = SourceFile::new(
-        "main.veln",
+    assert_operand_reference_rejections(
         concat!(
             "schema MissingOperandPacket\n",
             "  format binary\n",
@@ -366,49 +253,15 @@ fn generated_schema_decode_helpers_reject_added_byte_view_operands() {
             "  payload: ByteView(length + flags)\n",
             "end\n",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    for (reason, message) in [
-        (
-            "unknown_field_reference",
-            "ByteView length operand `padding_length` must be an earlier decoded `Int` field",
-        ),
-        (
-            "forward_field_reference",
-            "ByteView length operand `padding_length` must be an earlier decoded `Int` field",
-        ),
-        (
-            "incompatible_field_reference",
-            "ByteView length operand `flags` decodes as `ByteView`, not `Int`",
-        ),
-    ] {
-        assert!(
-            lowered.diagnostics.iter().any(|diagnostic| {
-                diagnostic.id == "schema.byte_view_reference"
-                    && diagnostic.message == message
-                    && diagnostic
-                        .details
-                        .to_json()
-                        .contains(&format!("\"reason\":\"{reason}\""))
-            }),
-            "{:#?}",
-            lowered.diagnostics
-        );
-    }
-    assert!(
-        lowered.ir.is_none(),
-        "diagnostic-bearing ByteView length expression should not emit typed IR"
+        "schema.byte_view_reference",
+        "ByteView length",
+        "padding_length",
     );
 }
 
 #[test]
 fn generated_schema_decode_helpers_reject_quotient_byte_view_operands() {
-    let source = SourceFile::new(
-        "main.veln",
+    assert_operand_reference_rejections(
         concat!(
             "schema MissingOperandPacket\n",
             "  format binary\n",
@@ -433,49 +286,15 @@ fn generated_schema_decode_helpers_reject_quotient_byte_view_operands() {
             "  payload: ByteView(length / flags)\n",
             "end\n",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    for (reason, message) in [
-        (
-            "unknown_field_reference",
-            "ByteView length operand `chunk_count` must be an earlier decoded `Int` field",
-        ),
-        (
-            "forward_field_reference",
-            "ByteView length operand `chunk_count` must be an earlier decoded `Int` field",
-        ),
-        (
-            "incompatible_field_reference",
-            "ByteView length operand `flags` decodes as `ByteView`, not `Int`",
-        ),
-    ] {
-        assert!(
-            lowered.diagnostics.iter().any(|diagnostic| {
-                diagnostic.id == "schema.byte_view_reference"
-                    && diagnostic.message == message
-                    && diagnostic
-                        .details
-                        .to_json()
-                        .contains(&format!("\"reason\":\"{reason}\""))
-            }),
-            "{:#?}",
-            lowered.diagnostics
-        );
-    }
-    assert!(
-        lowered.ir.is_none(),
-        "diagnostic-bearing ByteView length expression should not emit typed IR"
+        "schema.byte_view_reference",
+        "ByteView length",
+        "chunk_count",
     );
 }
 
 #[test]
 fn generated_schema_decode_helpers_reject_subtracted_repeat_count_operands() {
-    let source = SourceFile::new(
-        "main.veln",
+    assert_operand_reference_rejections(
         concat!(
             "schema MissingOperandPacket\n",
             "  format binary\n",
@@ -500,49 +319,15 @@ fn generated_schema_decode_helpers_reject_subtracted_repeat_count_operands() {
             "  items: Repeat(length - flags, UInt16be)\n",
             "end\n",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    for (reason, message) in [
-        (
-            "unknown_field_reference",
-            "repeat count operand `padding_length` must be an earlier decoded `Int` field",
-        ),
-        (
-            "forward_field_reference",
-            "repeat count operand `padding_length` must be an earlier decoded `Int` field",
-        ),
-        (
-            "incompatible_field_reference",
-            "repeat count operand `flags` decodes as `ByteView`, not `Int`",
-        ),
-    ] {
-        assert!(
-            lowered.diagnostics.iter().any(|diagnostic| {
-                diagnostic.id == "schema.repeat_reference"
-                    && diagnostic.message == message
-                    && diagnostic
-                        .details
-                        .to_json()
-                        .contains(&format!("\"reason\":\"{reason}\""))
-            }),
-            "{:#?}",
-            lowered.diagnostics
-        );
-    }
-    assert!(
-        lowered.ir.is_none(),
-        "diagnostic-bearing Repeat count expression should not emit typed IR"
+        "schema.repeat_reference",
+        "repeat count",
+        "padding_length",
     );
 }
 
 #[test]
 fn generated_schema_decode_helpers_reject_added_repeat_count_operands() {
-    let source = SourceFile::new(
-        "main.veln",
+    assert_operand_reference_rejections(
         concat!(
             "schema MissingOperandPacket\n",
             "  format binary\n",
@@ -567,41 +352,77 @@ fn generated_schema_decode_helpers_reject_added_repeat_count_operands() {
             "  items: Repeat(length + flags, UInt16be)\n",
             "end\n",
         ),
+        "schema.repeat_reference",
+        "repeat count",
+        "padding_length",
     );
-    let parsed = parse(&source);
+}
+
+fn assert_repeat_count_field(source_text: &str, count_field: &str) {
+    let parsed = parse(&SourceFile::new("main.veln", source_text));
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let module = lower_surface_ast(&parsed.tree);
 
     let lowered = lower_checked_surface_module(&module);
 
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let ir = lowered.ir.expect("typed IR should be built");
+    let schema = ir
+        .schema_decoders
+        .iter()
+        .find(|schema| schema.schema_name == "PacketWire")
+        .expect("packet schema should be emitted");
+    assert_eq!(schema.fields[2].name, "items");
+    assert_eq!(
+        schema.fields[2]
+            .repeat
+            .as_ref()
+            .map(|repeat| repeat.count_field.as_str()),
+        Some(count_field)
+    );
+}
+
+fn assert_operand_reference_rejections(
+    source_text: &str,
+    diagnostic_id: &str,
+    operand_description: &str,
+    operand: &str,
+) {
+    let source = SourceFile::new("main.veln", source_text);
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    let lowered = lower_checked_surface_module(&module);
+
+    let missing_or_forward =
+        format!("{operand_description} operand `{operand}` must be an earlier decoded `Int` field");
+    let wrong_kind =
+        format!("{operand_description} operand `flags` decodes as `ByteView`, not `Int`");
     for (reason, message) in [
-        (
-            "unknown_field_reference",
-            "repeat count operand `padding_length` must be an earlier decoded `Int` field",
-        ),
-        (
-            "forward_field_reference",
-            "repeat count operand `padding_length` must be an earlier decoded `Int` field",
-        ),
-        (
-            "incompatible_field_reference",
-            "repeat count operand `flags` decodes as `ByteView`, not `Int`",
-        ),
+        ("unknown_field_reference", &missing_or_forward),
+        ("forward_field_reference", &missing_or_forward),
+        ("incompatible_field_reference", &wrong_kind),
     ] {
-        assert!(
-            lowered.diagnostics.iter().any(|diagnostic| {
-                diagnostic.id == "schema.repeat_reference"
-                    && diagnostic.message == message
-                    && diagnostic
-                        .details
-                        .to_json()
-                        .contains(&format!("\"reason\":\"{reason}\""))
-            }),
-            "{:#?}",
+        assert_eq!(
+            lowered
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| {
+                    diagnostic.id == diagnostic_id
+                        && diagnostic.message == *message
+                        && diagnostic
+                            .details
+                            .to_json()
+                            .contains(&format!("\"reason\":\"{reason}\""))
+                })
+                .count(),
+            1,
+            "expected exactly one {reason} diagnostic: {:#?}",
             lowered.diagnostics
         );
     }
     assert!(
         lowered.ir.is_none(),
-        "diagnostic-bearing Repeat count expression should not emit typed IR"
+        "diagnostic-bearing {operand_description} expression should not emit typed IR"
     );
 }
