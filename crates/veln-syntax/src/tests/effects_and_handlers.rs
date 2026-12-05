@@ -540,6 +540,54 @@ fn formatter_migrates_short_handler_chains_with_subject_comments() {
 }
 
 #[test]
+fn formatter_preserves_comment_owners_across_handler_forms() {
+    let source = concat!(
+        "# function header\n",
+        "fn commented() -> Int\n",
+        "  handle (handle (value()) with inner() # inner entry\n",
+        "  ) with outer() # outer entry\n",
+        "  handle\n",
+        "    # block body\n",
+        "    value() # block value\n",
+        "    # before with\n",
+        "  with\n",
+        "    # first entry\n",
+        "    outer(begin\n",
+        "      1\n",
+        "    end), # entry separator\n",
+        "    inner(), # final separator\n",
+        "    # before end\n",
+        "  end # handler end\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "# function header\n",
+        "fn commented() -> Int\n",
+        "\thandle value() with\n",
+        "\t\touter(),  # outer entry\n",
+        "\t\tinner()  # inner entry\n",
+        "\tend\n",
+        "\thandle\n",
+        "\t\t# block body\n",
+        "\t\tvalue()  # block value\n",
+        "\t\t# before with\n",
+        "\twith\n",
+        "\t\t# first entry\n",
+        "\t\touter(begin\n",
+        "\t\t\t1\n",
+        "\t\tend),  # entry separator\n",
+        "\t\tinner()  # final separator\n",
+        "\t\t# before end\n",
+        "\tend  # handler end\n",
+        "end\n",
+    );
+    assert_commented_format_round_trip(source, expected);
+
+    let pending_comment = format!("{source}# unattached final comment\n");
+    assert_commented_format_round_trip(&pending_comment, &pending_comment);
+}
+
+#[test]
 fn formatter_migrates_commented_short_chain_with_multiline_ordinary_body() {
     let cases = [
         (
