@@ -62,6 +62,8 @@ jobs:
         uses: ./.github/actions/cargo-dependencies
       - name: Install Node workspace dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify pnpm lockfile is unchanged; commit regenerated pnpm-lock.yaml if this fails
+        run: git diff --exit-code -- pnpm-lock.yaml
       - name: Build current Veln toolchain
         run: bash scripts/ci-run cargo build --locked -p veln-cli
       - name: Format order desk example source
