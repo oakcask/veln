@@ -66,5 +66,7 @@ jobs:
         uses: ./.github/actions/cargo-dependencies
       - name: Install Node dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify pnpm lockfile is unchanged; commit regenerated pnpm-lock.yaml if this fails
+        run: git diff --exit-code -- pnpm-lock.yaml
       - name: Test VSCode extension
         run: pnpm --filter veln-language test

@@ -68,6 +68,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Install code metric dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify pnpm lockfile is unchanged; commit regenerated pnpm-lock.yaml if this fails
+        run: git diff --exit-code -- pnpm-lock.yaml
       - name: Check Rust repository metrics policy
         run: |
           cargo run --locked -p veln-repo-metrics -- \
