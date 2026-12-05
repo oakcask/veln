@@ -1,0 +1,55 @@
+effect Ask
+	value() -> Int
+end
+
+handler outermost() for Ask
+	value() => 1
+end
+
+handler middle() for Ask
+	value() => 2
+end
+
+handler innermost() for Ask
+	value() => 3
+end
+
+fn migrate_commented_mixed_chain() -> Int
+	handle 1 with
+		outermost(),
+		middle(),  # middle handler
+		innermost()
+	end
+end
+
+fn migrate_short_over_list() -> Int
+	handle (1  # body
+	) with
+		outermost(),  # outer entry
+		middle(),  # middle entry
+		innermost()  # inner entry
+	end
+end
+
+fn migrate_list_over_short() -> Int
+	handle (1  # body
+	) with
+		outermost(),  # outer entry
+		middle(),  # middle entry
+		innermost()  # inner entry
+	end
+end
+
+fn migrate_multiline_body() -> Int
+	handle (identity(begin
+			3
+		end)  # multiline body
+	) with
+		outermost(),  # outer entry
+		innermost()
+	end
+end
+
+fn identity(value: Int) -> Int
+	value
+end

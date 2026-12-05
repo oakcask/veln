@@ -376,6 +376,11 @@ impl LineComments {
                 .contains_key(&span.end.offset)
     }
 
+    pub(super) fn separator_owns_comment_after_span(&self, span: &veln_source::SourceSpan) -> bool {
+        self.separator_owner_by_preceding_end
+            .contains_key(&span.end.offset)
+    }
+
     pub(super) fn comments_in_span_are_owned_by_subjects(
         &self,
         span: &veln_source::SourceSpan,
@@ -383,7 +388,15 @@ impl LineComments {
     ) -> bool {
         let allowed = subjects
             .into_iter()
-            .filter_map(|subject| self.semantic_subject_owner(&subject))
+            .flat_map(|subject| {
+                // A terminated handler entry's comma keeps the entry's comment.
+                // Separators outside the candidate span are not checked below.
+                self.semantic_subject_owner(&subject).into_iter().chain(
+                    self.separator_owner_by_preceding_end
+                        .get(&subject.end.offset)
+                        .copied(),
+                )
+            })
             .collect::<std::collections::BTreeSet<_>>();
         self.leading_owner_offsets
             .range(span.start.offset..span.end.offset)

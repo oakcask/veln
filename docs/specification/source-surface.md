@@ -747,18 +747,18 @@ nested chain of short forms, or a chain that mixes short and terminated
 expression-body forms, is rewritten as one terminated expression-body list
 and when a direct terminal `begin` or innermost handled block is rewritten as
 one terminated block-body list without removing its explicit scope. A
-short-form chain with an ordinary terminal expression can remain eligible when
-trailing comments belong to the handled body or handler applications. The
-rewrite keeps those comments with their source subjects. A comment on a
-grouping delimiter or another token removed by flattening preserves the
-nested source instead. A direct terminal delimited `match` can also become the
-block's sole expression without losing its delimiters. A direct terminal
-delimited `if ... else ... end` can
-become the sole expression in the same way, including for one handler; its
-branch ownership and delimiters remain intact. The format command also defines
-when the formatter preserves a nested form or a complete file because a
-directly written expression body has a comment owned by any grouping delimiter
-that formatting would remove. The delimiter can wrap the body or group an
+short-only or mixed short/terminated chain with an ordinary terminal expression
+can remain eligible when trailing comments belong to the handled body or
+handler applications. The rewrite keeps those comments with their source
+subjects. A comment on a grouping delimiter or another token removed by
+flattening leaves the complete file unchanged instead. For a comment-free
+chain, a direct terminal delimited `match` can also become the block's sole
+expression without losing its delimiters. A direct terminal delimited
+`if ... else ... end` can become the sole expression in the same way, including
+for one comment-free handler; its branch ownership and delimiters remain
+intact. The format command also defines when the formatter preserves a nested
+form or a complete file because a directly written expression body has a comment
+owned by any grouping delimiter that formatting would remove. The delimiter can wrap the body or group an
 operand or call argument within a larger body expression. The formatter owns
 comment attachment across sibling expressions: expanding an earlier multiline
 handler expression does not consume a trailing comment from a later function-body
