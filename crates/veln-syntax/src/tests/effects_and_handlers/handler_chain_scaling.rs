@@ -253,12 +253,6 @@ fn formatter_preserves_cleanup_limit_for_commented_existing_blocks() {
         assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
         let formatted = format_tree(&parsed.tree);
         assert_eq!(formatted != source, migrates);
-        let reparsed = parse(&SourceFile::new("formatted.veln", formatted.clone()));
-        assert!(
-            reparsed.diagnostics.is_empty(),
-            "{:#?}",
-            reparsed.diagnostics
-        );
-        assert_eq!(format_tree(&reparsed.tree), formatted);
+        assert_commented_format_round_trip(&source, &formatted);
     }
 }

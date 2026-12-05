@@ -1,6 +1,8 @@
 use super::*;
 use crate::Token;
 
+mod block_comment_ownership;
+
 pub(super) fn lossless_text(tree: &SyntaxTree) -> String {
     tree.lossless_tokens()
         .filter(|token| token.kind != TokenKind::Eof)
@@ -406,55 +408,6 @@ impl LineComments {
                 .owner_offsets
                 .range(span.start.offset..span.end.offset)
                 .all(|owner| allowed.contains(owner))
-    }
-
-    pub(super) fn block_chain_comments_have_retained_owners<'a>(
-        &self,
-        chain: &veln_source::SourceSpan,
-        block: &veln_source::SourceSpan,
-        terminal_handler: &veln_source::SourceSpan,
-        entries: impl Iterator<Item = &'a veln_source::SourceSpan>,
-    ) -> bool {
-        // Body lines and entry internals stay intact. Entries move as units,
-        // including their leading comments and comments on their commas.
-        let mut regions = std::collections::BTreeMap::new();
-        regions.insert(block.start.offset, block.end.offset);
-        let mut separators = std::collections::BTreeSet::new();
-        for entry in entries {
-            regions.insert(entry.start.offset, entry.end.offset);
-            separators.extend(
-                self.separator_owner_by_preceding_end
-                    .get(&entry.end.offset)
-                    .copied(),
-            );
-        }
-        let retained_region = |owner: &usize| {
-            regions
-                .range(..=*owner)
-                .next_back()
-                .is_some_and(|(_, end)| owner < end)
-        };
-        let terminal_end = self
-            .end_token_offsets
-            .range(terminal_handler.start.offset..terminal_handler.end.offset)
-            .next_back();
-        let leading_boundary =
-            |owner: &usize| *owner == block.end.offset || Some(owner) == terminal_end;
-        // Delimiter-owned comments are not reassigned to a body or context
-        // expression. Retention is lossless even for nested grouping pairs.
-        !self.grouping_delimiter_owns_comment_in_span(chain)
-            && self
-                .leading_owner_offsets
-                .range(chain.start.offset..chain.end.offset)
-                .all(|owner| retained_region(owner) || leading_boundary(owner))
-            && self
-                .owner_offsets
-                .range(chain.start.offset..chain.end.offset)
-                .all(|owner| {
-                    retained_region(owner)
-                        || separators.contains(owner)
-                        || (self.leading_owner_offsets.contains(owner) && leading_boundary(owner))
-                })
     }
 
     pub(super) fn removed_grouping_delimiter_owns_comment(

@@ -95,35 +95,7 @@ fn comment_subjects(tree: &SyntaxTree) -> std::collections::BTreeMap<String, Str
         if token.kind != TokenKind::Comment {
             continue;
         }
-        let previous = tokens[..index]
-            .iter()
-            .rev()
-            .find(|token| token.kind != TokenKind::Whitespace)
-            .unwrap();
-        let leading = previous.kind == TokenKind::Newline;
-        let owner = if leading {
-            tokens[index + 1..]
-                .iter()
-                .find(|token| {
-                    !matches!(
-                        token.kind,
-                        TokenKind::Whitespace | TokenKind::Newline | TokenKind::Comment
-                    )
-                })
-                .unwrap()
-        } else {
-            previous
-        };
-        let preceding_comma = if owner.kind == TokenKind::Comma {
-            tokens[..index]
-                .iter()
-                .rev()
-                .skip_while(|token| token.range.start >= owner.range.start)
-                .find(|token| !matches!(token.kind, TokenKind::Whitespace | TokenKind::Newline))
-                .map(|token| token.range.end)
-        } else {
-            None
-        };
+        let (owner, leading, preceding_comma) = comment_token_owner(&tokens, index);
         let entry = entries.iter().find(|entry| {
             (entry.span.start.offset <= owner.range.start
                 && owner.range.end <= entry.span.end.offset)
@@ -141,6 +113,42 @@ fn comment_subjects(tree: &SyntaxTree) -> std::collections::BTreeMap<String, Str
         );
     }
     owners
+}
+
+fn comment_token_owner<'a>(
+    tokens: &[&'a crate::Token],
+    index: usize,
+) -> (&'a crate::Token, bool, Option<usize>) {
+    let previous = tokens[..index]
+        .iter()
+        .rev()
+        .find(|token| token.kind != TokenKind::Whitespace)
+        .unwrap();
+    let leading = previous.kind == TokenKind::Newline;
+    let owner = if leading {
+        tokens[index + 1..]
+            .iter()
+            .find(|token| {
+                !matches!(
+                    token.kind,
+                    TokenKind::Whitespace | TokenKind::Newline | TokenKind::Comment
+                )
+            })
+            .unwrap()
+    } else {
+        previous
+    };
+    let preceding_comma = if owner.kind == TokenKind::Comma {
+        tokens[..index]
+            .iter()
+            .rev()
+            .skip_while(|token| token.range.start >= owner.range.start)
+            .find(|token| !matches!(token.kind, TokenKind::Whitespace | TokenKind::Newline))
+            .map(|token| token.range.end)
+    } else {
+        None
+    };
+    (owner, leading, preceding_comma)
 }
 
 #[test]

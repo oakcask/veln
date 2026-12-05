@@ -134,46 +134,9 @@ pub(super) fn format_direct_handle_chain(
                 && comments.has_comment_in_span_or_separator(&expr.span)
             {
                 // A terminal begin still has a separate migration boundary.
-                let existing = existing?;
-                if comments.separator_owns_comment_after_span(&expr.span)
-                    || !comments.block_chain_comments_have_retained_owners(
-                        &expr.span,
-                        existing.block_span,
-                        existing.handler_span,
-                        handle_chain_entries(&levels).map(|entry| &entry.span),
-                    )
-                {
-                    comments.force_lossless_preservation();
-                    return None;
-                }
-                let mut text = String::from("handle");
-                handlers::format_terminated_block_handle_body(
-                    &mut text,
-                    body,
-                    existing.block_span,
-                    indent,
-                    Some(comments),
+                return format_commented_block_handle_chain(
+                    expr, body, &levels, existing?, indent, comments,
                 );
-                // Take the end's leading comments before visiting moved entries:
-                // an outer short entry can share the source line of that end.
-                let last_entry = handle_chain_entries(&levels).next_back()?;
-                let mut closing_comments = String::new();
-                comments.emit_before_first_after(
-                    span_end_line(&last_entry.span),
-                    span_end_line(existing.handler_span),
-                    &mut closing_comments,
-                    indent + 1,
-                );
-                format_handler_entries(
-                    &mut text,
-                    handle_chain_entries(&levels),
-                    indent,
-                    Some(comments),
-                );
-                text.push_str(&closing_comments);
-                push_indent(&mut text, indent);
-                text.push_str("end");
-                return Some(text);
             }
             return Some(format_flattened_block_handle_chain(body, &levels, indent));
         }
@@ -198,6 +161,55 @@ pub(super) fn format_direct_handle_chain(
         return None;
     }
     format_comment_free_handle_chain(body, &levels, kind, indent)
+}
+
+fn format_commented_block_handle_chain(
+    expr: &Expr,
+    body: &[BodyLine],
+    levels: &[HandleChainLevel<'_>],
+    existing: ExistingHandleBlock<'_>,
+    indent: usize,
+    comments: &LineComments,
+) -> Option<String> {
+    if comments.separator_owns_comment_after_span(&expr.span)
+        || !comments.block_chain_comments_have_retained_owners(
+            &expr.span,
+            existing.block_span,
+            existing.handler_span,
+            handle_chain_entries(levels).map(|entry| &entry.span),
+        )
+    {
+        comments.force_lossless_preservation();
+        return None;
+    }
+    let mut text = String::from("handle");
+    handlers::format_terminated_block_handle_body(
+        &mut text,
+        body,
+        existing.block_span,
+        indent,
+        Some(comments),
+    );
+    // Take the end's leading comments before visiting moved entries:
+    // an outer short entry can share the source line of that end.
+    let last_entry = handle_chain_entries(levels).next_back()?;
+    let mut closing_comments = String::new();
+    comments.emit_before_first_after(
+        span_end_line(&last_entry.span),
+        span_end_line(existing.handler_span),
+        &mut closing_comments,
+        indent + 1,
+    );
+    format_handler_entries(
+        &mut text,
+        handle_chain_entries(levels),
+        indent,
+        Some(comments),
+    );
+    text.push_str(&closing_comments);
+    push_indent(&mut text, indent);
+    text.push_str("end");
+    Some(text)
 }
 
 fn format_comment_free_handle_chain(
