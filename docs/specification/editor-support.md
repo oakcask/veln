@@ -1283,6 +1283,12 @@ expression stays short; comments on later sibling expressions do not trigger
 migration. Eligible comment-bearing single short handlers and short-only or
 mixed chains also migrate when an ordinary handled expression retains multiline delimiters. The
 same comment-ownership retention boundaries apply as in the format command.
+A directly nested chain with an existing innermost handled block also supports
+comment-preserving migration to one block-body list. The block stays explicit,
+and body and entry comments keep their owners under the format command's rules.
+If those rules require whole-file preservation, LSP formatting returns no edits.
+This does not enable comment-preserving migration of terminal `begin`, `match`,
+or `if` expression bodies.
 For a comment-free chain, a terminal delimited `match` becomes the sole
 expression in a handled block and keeps its delimiters. A terminal delimited
 `if ... else ... end` is migrated in the same way, including for a single

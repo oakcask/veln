@@ -756,10 +756,14 @@ with their source subjects, including when the ordinary body has its own
 multiline delimiters.
 A comment on a grouping delimiter or another token removed by flattening
 leaves the complete file unchanged instead. The format command defines the
-additional ownership-preserving retention boundaries. For a comment-free
-chain, a direct terminal delimited `match` can also become the block's sole
-expression without losing its delimiters. A direct terminal delimited
-`if ... else ... end` can become the sole expression in the same way, including
+additional ownership-preserving retention boundaries. A directly nested chain
+with an existing innermost handled block can also migrate with comments under
+the format command's existing-block ownership rules. The block remains explicit
+even when it contains only one expression. Comment-preserving migration of a
+terminal `begin`, `match`, or `if` expression remains outside that subset.
+For a comment-free chain, a direct terminal delimited `match` can also become
+the block's sole expression without losing its delimiters. A direct terminal
+delimited `if ... else ... end` can become the sole expression in the same way, including
 for one comment-free handler; its branch ownership and delimiters remain
 intact. The format command also defines when the formatter preserves a nested
 form or a complete file because a directly written expression body has a comment

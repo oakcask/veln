@@ -168,10 +168,10 @@ If a propagated failure exits the migrated body, cleanup observes the same
 handler scopes and runs in the same order as it does for the nested input.
 Reformatting the result produces identical bytes.
 
-A directly nested chain whose innermost handler already has a block body also
-migrates with comments. Outer forms may be short handlers, terminated
-expression-body lists, or a mixture of both. The result keeps the existing
-block even when it contains only one expression. Entries move in
+A chain of two or more directly nested handler forms whose innermost handler
+already has a block body also migrates with comments. Outer forms may be short
+handlers, terminated expression-body lists, or a mixture of both. The result
+keeps the existing block even when it contains only one expression. Entries move in
 outermost-to-innermost order and retain the order within each existing list.
 Leading and trailing body-line comments remain with their body lines. A
 standalone comment before the block's `with` remains after the body, and a
@@ -208,10 +208,9 @@ end
 
 This migration does not reinterpret comments on grouping delimiters or the
 chain's handler headers, `with`, or closing `end` tokens as body or entry
-comments. Such comments
-keep the complete file unchanged. A standalone comment before an outer list's
-`end`, or a comment on an enclosing separator, also keeps the file unchanged:
-removing that boundary would not preserve its attachment. No directly nested
+comments. Such comments keep the complete file unchanged. A standalone comment
+before an outer list's `end`, or a comment on an enclosing separator, also keeps
+the file unchanged: removing that boundary would not preserve its attachment. No directly nested
 suffix migrates separately. Independently nested expressions inside the block
 retain their ordinary formatting and migration boundaries. The migrated block
 preserves its result, lexical scope, effects, context evaluation order and
@@ -279,8 +278,8 @@ Expanding a multiline handler expression does not
 consume a trailing comment from a later sibling expression, including the next
 function-body expression, call argument, list item, record field, or dictionary
 entry. A comment owned by the enclosing call remains outside its argument.
-Outside the ordinary mixed-chain subset above, when a terminated inner
-handler's closing `end` owns a trailing comment, the formatter groups that
+When the whole-file retention boundaries above do not apply and a terminated
+inner handler's closing `end` owns a trailing comment, the formatter groups that
 inner handler so the comment remains immediately after the `end` before the
 outer handler or enclosing expression continues.
 Slash-prefixed comment-like text is not migrated.
