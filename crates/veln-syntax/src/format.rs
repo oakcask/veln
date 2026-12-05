@@ -35,6 +35,12 @@ thread_local! {
     static COMMENT_RANGE_KEYS_INSPECTED: std::cell::Cell<usize> = const {
         std::cell::Cell::new(0)
     };
+    static BEFORE_COMMENT_QUERIES: std::cell::Cell<usize> = const {
+        std::cell::Cell::new(0)
+    };
+    static BEFORE_COMMENT_KEYS_INSPECTED: std::cell::Cell<usize> = const {
+        std::cell::Cell::new(0)
+    };
     static TRAILING_COMMENT_ENTRIES_INSPECTED: std::cell::Cell<usize> = const {
         std::cell::Cell::new(0)
     };
@@ -101,4 +107,28 @@ pub(crate) fn mixed_handle_chain_candidates() -> usize {
 #[cfg(test)]
 fn record_mixed_handle_chain_candidate() {
     MIXED_HANDLE_CHAIN_CANDIDATES.set(MIXED_HANDLE_CHAIN_CANDIDATES.get().saturating_add(1));
+}
+
+#[cfg(test)]
+pub(crate) fn reset_before_comment_queries() {
+    BEFORE_COMMENT_QUERIES.set(0);
+    BEFORE_COMMENT_KEYS_INSPECTED.set(0);
+}
+
+#[cfg(test)]
+pub(crate) fn before_comment_queries() -> (usize, usize) {
+    (
+        BEFORE_COMMENT_QUERIES.get(),
+        BEFORE_COMMENT_KEYS_INSPECTED.get(),
+    )
+}
+
+#[cfg(test)]
+fn record_before_comment_query() {
+    BEFORE_COMMENT_QUERIES.set(BEFORE_COMMENT_QUERIES.get().saturating_add(1));
+}
+
+#[cfg(test)]
+fn record_before_comment_key_inspected() {
+    BEFORE_COMMENT_KEYS_INSPECTED.set(BEFORE_COMMENT_KEYS_INSPECTED.get().saturating_add(1));
 }

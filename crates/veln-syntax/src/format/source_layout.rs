@@ -2,6 +2,8 @@ use super::*;
 use crate::Token;
 
 mod block_comment_ownership;
+#[cfg(test)]
+mod tests;
 
 pub(super) fn lossless_text(tree: &SyntaxTree) -> String {
     tree.lossless_tokens()
@@ -290,12 +292,26 @@ impl LineComments {
         out: &mut String,
         indent: usize,
     ) {
+        #[cfg(test)]
+        super::record_before_comment_query();
+        if after_line >= through_line {
+            return;
+        }
+        // Only the first owner in (after_line, through_line] can belong to
+        // this end. Do not visit unrelated later owners for every handler.
         let Some(line) = self
             .before
             .borrow()
-            .keys()
-            .copied()
-            .find(|line| *line > after_line && *line <= through_line)
+            .range((
+                std::ops::Bound::Excluded(after_line),
+                std::ops::Bound::Included(through_line),
+            ))
+            .inspect(|_| {
+                #[cfg(test)]
+                super::record_before_comment_key_inspected();
+            })
+            .next()
+            .map(|(line, _)| *line)
         else {
             return;
         };

@@ -256,3 +256,62 @@ fn formatter_preserves_cleanup_limit_for_commented_existing_blocks() {
         assert_commented_format_round_trip(&source, &formatted);
     }
 }
+
+#[test]
+fn commented_block_terminal_lookup_does_not_scan_unrelated_later_comments() {
+    for closing_comments in [false, true] {
+        let original = commented_block_terminal_queries(32, closing_comments);
+        let larger = commented_block_terminal_queries(64, closing_comments);
+        assert_eq!(
+            original.0, 33,
+            "each block and the function query their end"
+        );
+        assert_eq!(larger.0, 65, "each block and the function query their end");
+        assert!(larger.0 <= original.0 * 2);
+        assert_eq!(original.1, if closing_comments { 32 } else { 0 });
+        assert_eq!(larger.1, if closing_comments { 64 } else { 0 });
+        assert!(larger.1 <= original.1 * 2);
+    }
+}
+
+fn commented_block_terminal_queries(count: usize, closing_comments: bool) -> (usize, usize) {
+    // All candidates and unrelated comments share a function: declaration-end
+    // emission must not consume the later comments before the block lookups.
+    let mut source = String::from("fn sample() -> Int\n");
+    for index in 0..count {
+        source.push_str(&format!(
+            "handle (handle\n1 # body {index}\nwith\ninner()\n{}end) with outer()\n",
+            if closing_comments {
+                format!("# closing {index}\n")
+            } else {
+                String::new()
+            },
+        ));
+    }
+    for index in 0..count {
+        source.push_str(&format!("# later {index}\n1\n"));
+    }
+    source.push_str("end\n");
+    let parsed = parse(&SourceFile::new("sample.veln", source.clone()));
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+
+    crate::format::reset_before_comment_queries();
+    let formatted = format_tree(&parsed.tree);
+    let queries = crate::format::before_comment_queries();
+    assert_eq!(formatted.matches("\thandle\n").count(), count);
+    assert_eq!(
+        formatted.matches("\t\touter(),\n\t\tinner()\n").count(),
+        count
+    );
+    for index in 0..count {
+        assert!(formatted.contains(&format!("\t\t1  # body {index}\n")));
+        assert!(formatted.contains(&format!("\t# later {index}\n\t1\n")));
+        if closing_comments {
+            assert!(formatted.contains(&format!("\t\tinner()\n\t\t# closing {index}\n\tend\n")));
+        }
+    }
+    assert_eq!(formatted.matches("# later ").count(), count);
+    assert_commented_format_round_trip(&source, &formatted);
+    eprintln!("block terminal lookup count={count} closing={closing_comments}: {queries:?}");
+    queries
+}

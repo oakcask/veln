@@ -178,3 +178,41 @@ fn formatter_keeps_multiline_block_chain_context_comments_with_their_entry() {
     );
     assert_commented_format_round_trip(source, expected);
 }
+
+#[test]
+fn formatter_keeps_terminal_comments_before_same_source_line_outer_entry_moves() {
+    let source = concat!(
+        "fn sample() -> Int\n",
+        "handle (handle\n",
+        "1 # body\n",
+        "with\n",
+        "inner()\n",
+        "# closing first\n",
+        "# closing second\n",
+        "end) with outer()\n",
+        "# later expression\n",
+        "2\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "fn sample() -> Int\n",
+        "\thandle\n",
+        "\t\t1  # body\n",
+        "\twith\n",
+        "\t\touter(),\n",
+        "\t\tinner()\n",
+        "\t\t# closing first\n",
+        "\t\t# closing second\n",
+        "\tend\n",
+        "\t# later expression\n",
+        "\t2\n",
+        "end\n",
+    );
+    assert_commented_format_round_trip(source, expected);
+    let before = parse(&SourceFile::new("before.veln", source));
+    let after = parse(&SourceFile::new("after.veln", expected));
+    assert_eq!(
+        comment_subjects(&before.tree),
+        comment_subjects(&after.tree)
+    );
+}
