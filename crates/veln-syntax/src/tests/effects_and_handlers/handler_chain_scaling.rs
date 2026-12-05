@@ -243,3 +243,22 @@ fn short_handler_comment_range_queries(comment_count: usize, chain_count: usize)
         crate::format::comment_range_keys_inspected(),
     )
 }
+
+#[test]
+fn formatter_preserves_cleanup_limit_for_commented_existing_blocks() {
+    for (depth, migrates) in [(127, true), (128, false)] {
+        let source = handler_chain_with_nested_context(HandlerChainTerminal::Block, depth)
+            .replacen("    1\n", "    1 # retained body\n", 1);
+        let parsed = parse(&SourceFile::new("commented.veln", source.clone()));
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        let formatted = format_tree(&parsed.tree);
+        assert_eq!(formatted != source, migrates);
+        let reparsed = parse(&SourceFile::new("formatted.veln", formatted.clone()));
+        assert!(
+            reparsed.diagnostics.is_empty(),
+            "{:#?}",
+            reparsed.diagnostics
+        );
+        assert_eq!(format_tree(&reparsed.tree), formatted);
+    }
+}

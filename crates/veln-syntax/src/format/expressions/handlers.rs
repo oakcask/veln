@@ -169,7 +169,7 @@ fn format_terminated_expression_handle_body(
     text.push('\n');
 }
 
-fn format_terminated_block_handle_body(
+pub(super) fn format_terminated_block_handle_body(
     text: &mut String,
     body: &[BodyLine],
     block_span: &veln_source::SourceSpan,

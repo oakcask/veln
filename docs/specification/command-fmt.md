@@ -110,7 +110,8 @@ complete file remains unchanged so the comment stays before its body
 expression. The migration preserves the handled value and effects. Each
 handler context keeps its evaluation order, evaluation count, lexical scope,
 dispatch, provider identity, and cleanup timing. This comment-preserving
-subset excludes block bodies and terminal `begin`, `match`, and `if` bodies.
+subset excludes terminal `begin`, `match`, and `if` expression bodies.
+Existing block bodies support the separate migration below.
 
 For example, this single short handler has both a body comment and an entry
 comment:
@@ -166,6 +167,59 @@ order. The migrated body keeps its result, effects, and cleanup timing.
 If a propagated failure exits the migrated body, cleanup observes the same
 handler scopes and runs in the same order as it does for the nested input.
 Reformatting the result produces identical bytes.
+
+A directly nested chain whose innermost handler already has a block body also
+migrates with comments. Outer forms may be short handlers, terminated
+expression-body lists, or a mixture of both. The result keeps the existing
+block even when it contains only one expression. Entries move in
+outermost-to-innermost order and retain the order within each existing list.
+Leading and trailing body-line comments remain with their body lines. A
+standalone comment before the block's `with` remains after the body, and a
+standalone comment before the innermost handler's `end` remains after the final
+entry. Leading entry comments and comments on an entry or its comma move with
+that entry, including when the final comma is removed.
+
+For example, formatting this short-over-block chain:
+
+```veln
+fn block_chain() -> Int
+  handle (handle
+    1 # body
+  with
+    inner(), # inner entry
+    # after entries
+  end) with outer() # outer entry
+end
+```
+
+produces one block-body list:
+
+```veln
+fn block_chain() -> Int
+	handle
+		1  # body
+	with
+		outer(),  # outer entry
+		inner()  # inner entry
+		# after entries
+	end
+end
+```
+
+This migration does not reinterpret comments on grouping delimiters or the
+chain's handler headers, `with`, or closing `end` tokens as body or entry
+comments. Such comments
+keep the complete file unchanged. A standalone comment before an outer list's
+`end`, or a comment on an enclosing separator, also keeps the file unchanged:
+removing that boundary would not preserve its attachment. No directly nested
+suffix migrates separately. Independently nested expressions inside the block
+retain their ordinary formatting and migration boundaries. The migrated block
+preserves its result, lexical scope, effects, context evaluation order and
+count, dispatch, provider identity, and cleanup timing on both normal completion
+and propagated failure. Formatting the result again produces identical bytes.
+This does not extend comment-preserving migration to a terminal `begin`,
+`match`, or `if` expression; those expressions may still occur inside an
+existing block.
 
 During one formatting pass, the formatter leaves the chain nested if it has
 comments outside the comment-preserving subset above, has a multiline
@@ -262,7 +316,8 @@ case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
 preservation, direct and nonleading grouping-delimiter comment preservation,
 retained leading body comments, comment-preserving single-short and mixed-chain
-migration, indivisible retention boundaries, migration of an ordinary handled
+migration, comment-preserving existing-block chain migration, indivisible
+retention boundaries, migration of an ordinary handled
 body with a multiline canonical layout, and idempotence through two command
 passes. The checked
 [`all-or-nothing`](../../examples/specification/fmt/all-or-nothing/) case puts a

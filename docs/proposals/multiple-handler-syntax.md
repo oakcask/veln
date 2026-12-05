@@ -12,10 +12,8 @@ proposal covers only the remaining comment-preserving migration work.
 
 ## Remaining migration
 
-Extend automatic migration to comments in:
-
-- handler forms with a block body; and
-- handler forms whose terminal body is `begin`, `match`, or `if`.
+Extend automatic migration to comments in handler forms whose terminal
+expression body is `begin`, `match`, or `if`.
 
 For these forms, migration must preserve body, handler-entry,
 grouping-delimiter, and trailing comment ownership. If ownership cannot be
