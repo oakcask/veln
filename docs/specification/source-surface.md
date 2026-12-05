@@ -749,9 +749,14 @@ and when a direct terminal `begin` or innermost handled block is rewritten as
 one terminated block-body list without removing its explicit scope. A
 short-only or mixed short/terminated chain with an ordinary terminal expression
 can remain eligible when trailing comments belong to the handled body or
-handler applications. The rewrite keeps those comments with their source
-subjects. A comment on a grouping delimiter or another token removed by
-flattening leaves the complete file unchanged instead. For a comment-free
+handler applications. A single short handler with those comments also migrates
+to a terminated expression-body list. A comment-free single short handler
+around an ordinary expression remains short. The rewrite keeps those comments
+with their source subjects, including when the ordinary body has its own
+multiline delimiters.
+A comment on a grouping delimiter or another token removed by flattening
+leaves the complete file unchanged instead. The format command defines the
+additional ownership-preserving retention boundaries. For a comment-free
 chain, a direct terminal delimited `match` can also become the block's sole
 expression without losing its delimiters. A direct terminal delimited
 `if ... else ... end` can become the sole expression in the same way, including

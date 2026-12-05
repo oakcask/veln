@@ -112,6 +112,34 @@ handler context keeps its evaluation order, evaluation count, lexical scope,
 dispatch, provider identity, and cleanup timing. This comment-preserving
 subset excludes block bodies and terminal `begin`, `match`, and `if` bodies.
 
+For example, this single short handler has both a body comment and an entry
+comment:
+
+```veln
+fn both_comments() -> Int
+  handle ((value() # body
+  )) with outer() # entry
+end
+```
+
+Formatting produces an expression-body list, not a block body. The body
+comment remains inside the grouping before `with`, and the entry comment
+remains after `outer()`:
+
+```veln
+fn both_comments() -> Int
+	handle (value()  # body
+	) with
+		outer()  # entry
+	end
+end
+```
+
+In contrast, `handle (value()) # grouping delimiter` followed by
+`with outer()` inside an enclosing grouping pair stays unchanged. That comment
+belongs to a grouping delimiter, not to the `value()` call, so removing the
+pair would change its owner.
+
 When the terminal handled expression is a delimited multiline `match` or
 `if ... else ... end`, the formatter emits one terminated block-body handler
 list. The complete delimited expression is the block's sole expression. Its
