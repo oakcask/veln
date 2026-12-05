@@ -176,8 +176,11 @@ outermost-to-innermost order and retain the order within each existing list.
 Leading and trailing body-line comments remain with their body lines. A
 standalone comment before the block's `with` remains after the body, and a
 standalone comment before the innermost handler's `end` remains after the final
-entry. Leading entry comments and comments on an entry or its comma move with
-that entry, including when the final comma is removed.
+entry. Moving an outer entry from the same source line as that `end` does not
+move these closing comments with it. Standalone comments before a body line
+following the complete chain remain before that line, outside the migrated
+handler. Leading entry comments and comments on an entry or its comma move
+with that entry, including when the final comma is removed.
 
 For example, formatting this short-over-block chain:
 
@@ -299,7 +302,11 @@ successful writes.
 
 ## References
 
-Implementation: `crates/veln-cli/src/commands/fmt.rs`. The checked
+The CLI selection and write gate are implemented in
+`crates/veln-cli/src/commands/fmt.rs`. Direct-chain migration is implemented in
+[`handle_chains.rs`](../../crates/veln-syntax/src/format/expressions/handle_chains.rs);
+[`block_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/block_comment_ownership.rs)
+checks retained comment owners for existing-block chains. The checked
 [`explicit-import-alias`](../../examples/specification/fmt/explicit-import-alias/)
 case covers alias placement and idempotence. Formatter golden tests cover
 precedence, comments, schema spellings, multi-file atomicity, and other
@@ -328,3 +335,9 @@ comment-preservation rules above. They reparse the first output, compare syntax
 ownership where formatting moves delimiters, execute nested and migrated forms
 where behavior is observable, and require byte-identical output on the second
 pass.
+
+The focused
+[`commented_block_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_block_migration.rs)
+regressions compare comment subjects before and after migration, including
+closing comments when an outer entry originally shares the inner `end` line
+and leading comments on body lines following the chain.
