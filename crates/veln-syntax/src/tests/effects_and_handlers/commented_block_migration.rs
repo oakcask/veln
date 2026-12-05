@@ -10,13 +10,7 @@ fn formatter_migrates_commented_existing_blocks_with_their_owners() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../examples/specification/fmt/multiple-handler-expressions/case-text/migrated-commented-blocks.txt"
     ));
-    assert_commented_format_round_trip(source, expected);
-    let before = parse(&SourceFile::new("before.veln", source));
-    let after = parse(&SourceFile::new("after.veln", expected));
-    assert_eq!(
-        comment_subjects(&before.tree),
-        comment_subjects(&after.tree)
-    );
+    assert_block_migration_preserves_comment_subjects(source, expected);
 }
 
 #[test]
@@ -208,6 +202,10 @@ fn formatter_keeps_terminal_comments_before_same_source_line_outer_entry_moves()
         "\t2\n",
         "end\n",
     );
+    assert_block_migration_preserves_comment_subjects(source, expected);
+}
+
+fn assert_block_migration_preserves_comment_subjects(source: &str, expected: &str) {
     assert_commented_format_round_trip(source, expected);
     let before = parse(&SourceFile::new("before.veln", source));
     let after = parse(&SourceFile::new("after.veln", expected));
