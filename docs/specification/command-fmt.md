@@ -218,9 +218,14 @@ the chain are checked, including outer entries merged into an existing
 sole-conditional handler block.
 
 A context closing-`end` comment cannot migrate if entry formatting would move
-it outside its `begin`; a closing comment shielded inside a terminated handler's
-block body can stay there. A candidate whose context layout is invalid in the
-destination also keeps the file unchanged.
+it outside its `begin`. This includes a `begin` inside a call or collection,
+or in a nested handler's context arguments. A terminated handler shields a
+closing comment inside its block body, but not inside its entries' context
+arguments. These checks cover every entry in the complete chain, including
+outer short handlers or terminated expression-body lists merged into an
+existing sole-conditional handler block. An unsafe context in either an outer
+entry or an existing block entry keeps the complete file unchanged. A candidate
+whose context layout is invalid in the destination also keeps the file unchanged.
 
 A handler block already containing only that conditional uses the same
 conditional, entry, and context ownership checks on subsequent passes. Its own

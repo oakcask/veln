@@ -1346,6 +1346,10 @@ would take another subject's comment from the same physical line. This includes
 conflicts between context arguments and applies to every entry, including outer
 entries merged into an existing sole-conditional handler block. The same checks
 apply when the conditional is already the sole expression of a handler block.
+A context's `begin` closing-`end` comment also requires no edits if formatting
+would move it outside that `begin`. This includes contexts in merged outer
+entries and nested handler entries; a nested terminated handler can shield
+comments in its block body, not in its entries' context arguments.
 Retention includes unrelated declarations and final-newline presence. Sharing a
 source line without an ownership conflict does not itself require retention. This does not extend
 migration to arbitrary commented conditionals inside `begin` or other statements.

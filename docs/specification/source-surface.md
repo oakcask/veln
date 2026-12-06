@@ -830,7 +830,11 @@ unchanged if formatting a condition, branch, or context argument would move
 another subject's comment from the same physical line. This includes conflicts
 between context arguments, not just comments on a retained conditional boundary
 or a following context. The check covers every entry, including outer entries
-merged into an existing sole-conditional handler block. Sharing a line without
+merged into an existing sole-conditional handler block. A context's `begin`
+closing-`end` comment also keeps the file unchanged if formatting would move it
+outside that `begin`, including in merged outer entries and nested handler
+context arguments. A terminated handler can shield a closing comment in its
+block body, but not in its entries' context arguments. Sharing a line without
 an ownership conflict does not itself prevent migration. This dedicated terminal
 conditional path does not authorize arbitrary conditional comments inside
 `begin` or other body statements. Branch ownership, delimiters, value,
