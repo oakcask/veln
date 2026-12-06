@@ -31,16 +31,28 @@ impl LineComments {
         terminal_handler: Option<&veln_source::SourceSpan>,
         entries: impl Iterator<Item = &'a crate::HandlerEntry>,
     ) -> bool {
+        let terminal_if = terminal_handler.is_some()
+            && matches!(body, [crate::BodyLine::Expr { expr, .. }]
+                if matches!(expr.kind, crate::ExprKind::If { .. }));
         let mut retained = RetainedCommentOwners::default();
         self.collect_retained_body_comments(body, &mut retained);
         for entry in entries {
+            // A merged block renders outer entries as well as the entries
+            // already in its destination. Neither set belongs to the sole
+            // conditional's child subtree.
+            if terminal_if && !self.if_entry_contexts_have_scoped_line_comments(entry) {
+                return false;
+            }
             self.collect_retained_entry_comments(entry, &mut retained);
         }
         if terminal_handler.is_some()
             && let [crate::BodyLine::Expr { expr, .. }] = body
-            && matches!(expr.kind, crate::ExprKind::Match { .. })
+            && matches!(
+                expr.kind,
+                crate::ExprKind::Match { .. } | crate::ExprKind::If { .. }
+            )
         {
-            // The inner match-block gate proves only its own entries. Apply
+            // The inner terminal-block gate proves only its own entries. Apply
             // the same context-continuation exclusion to every entry merged
             // into that block, after all collectors have authorized owners.
             // Keep the general block's body and boundary eligibility unchanged.
@@ -162,6 +174,137 @@ impl LineComments {
         // the older general block migration keeps its continuation behavior.
         retained.exclude_context_continuations();
         retained
+    }
+
+    pub(in super::super) fn if_chain_comments_have_retained_owners<'a>(
+        &self,
+        chain: &veln_source::SourceSpan,
+        body: &crate::Expr,
+        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
+    ) -> bool {
+        self.retained_if_chain_owners(body, entries)
+            .is_some_and(|retained| self.comments_have_retained_owners(chain, &retained, |_| false))
+    }
+
+    pub(in super::super) fn if_block_comments_have_retained_owners(
+        &self,
+        handler: &crate::Expr,
+    ) -> bool {
+        let crate::ExprKind::Handle {
+            body: crate::HandleBody::Block { body, block_span },
+            entries,
+            ..
+        } = &handler.kind
+        else {
+            return true;
+        };
+        let [crate::BodyLine::Expr { expr, .. }] = body.as_slice() else {
+            return true;
+        };
+        if !matches!(expr.kind, crate::ExprKind::If { .. })
+            || !self.has_comment_in_span(&handler.span)
+        {
+            return true;
+        }
+        // The destination must keep these owners on subsequent passes too.
+        // This does not authorize conditionals inside arbitrary block lines.
+        let Some(mut retained) = self.retained_if_chain_owners(expr, entries.iter()) else {
+            return false;
+        };
+        self.collect_completed_expression_owners(handler.span.end.offset, &mut retained);
+        let terminal_end = self
+            .end_token_offsets
+            .range(handler.span.start.offset..handler.span.end.offset)
+            .next_back();
+        self.comments_have_retained_owners(&handler.span, &retained, |owner| {
+            *owner == handler.span.start.offset
+                || *owner == block_span.end.offset
+                || Some(owner) == terminal_end
+        })
+    }
+
+    fn retained_if_chain_owners<'a>(
+        &self,
+        body: &crate::Expr,
+        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
+    ) -> Option<RetainedCommentOwners> {
+        let crate::ExprKind::If {
+            condition,
+            then_branch,
+            else_if_branches,
+            else_branch,
+        } = &body.kind
+        else {
+            unreachable!("retained conditional owners require an if");
+        };
+        if !self.if_children_have_scoped_line_comments(body) {
+            return None;
+        }
+        let mut retained = RetainedCommentOwners::default();
+        let mut preceding_end = body.span.start.offset;
+        for (condition, branch) in std::iter::once((condition.as_ref(), then_branch.as_ref()))
+            .chain(
+                else_if_branches
+                    .iter()
+                    .map(|branch| (&branch.condition, &branch.expr)),
+            )
+        {
+            // The renderer emits leading if/else-if boundaries separately from
+            // branch values, and takes only completed condition/value owners.
+            for (offset, kind) in self
+                .code_offsets
+                .range(preceding_end..condition.span.start.offset)
+            {
+                if matches!(kind, crate::TokenKind::If | crate::TokenKind::Else) {
+                    retained.leading_boundaries.insert(*offset);
+                }
+            }
+            for child in [condition, branch] {
+                self.collect_retained_if_child_comments(child, &mut retained);
+            }
+            retained.leading_boundaries.insert(branch.span.start.offset);
+            preceding_end = branch.span.end.offset;
+        }
+        for (offset, kind) in self
+            .code_offsets
+            .range(preceding_end..else_branch.span.start.offset)
+        {
+            if *kind == crate::TokenKind::Else {
+                retained.leading_boundaries.insert(*offset);
+                retained.trailing_owners.insert(*offset);
+            }
+        }
+        retained
+            .leading_boundaries
+            .insert(else_branch.span.start.offset);
+        self.collect_retained_if_child_comments(else_branch, &mut retained);
+        if let Some(end) = self
+            .end_token_offsets
+            .range(else_branch.span.end.offset..body.span.end.offset)
+            .next_back()
+        {
+            retained.leading_boundaries.insert(*end);
+            retained.trailing_owners.insert(*end);
+        }
+        for entry in entries {
+            if !self.if_entry_contexts_have_scoped_line_comments(entry) {
+                return None;
+            }
+            self.collect_retained_entry_comments(entry, &mut retained);
+        }
+        retained.exclude_context_continuations();
+        Some(retained)
+    }
+
+    fn collect_retained_if_child_comments(
+        &self,
+        child: &crate::Expr,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        if self.body_continuations_have_retained_owners(child, &child.span) {
+            self.collect_retained_expression_comments(child, retained);
+        }
+        self.collect_completed_expression_owners(child.span.end.offset, retained);
     }
 
     fn comments_have_retained_owners(

@@ -52,9 +52,11 @@ A handler header places `for` between its formatted parameter list and nominal
 effect path, followed by any retained-effect list. Reformatting that output is
 idempotent and preserves the same effect path and retained effects.
 
-A directly written terminated handler list that is not part of an eligible
-nested-chain migration keeps its body form and entry order. An expression body
-begins on the `handle` header and retains any of its own multiline delimiters
+A directly written terminated handler list that is not eligible for migration
+keeps its body form and entry order. A terminal conditional can migrate even
+without an enclosing handler, under the
+[terminal-conditional rules](#terminal-conditional-comment-ownership).
+An expression body begins on the `handle` header and retains any of its own multiline delimiters
 before `with`. A block body begins on the next line.
 Body lines and handler entries use one additional tab; `with` for a block and
 the closing `end` align with `handle`. The formatter writes one entry per line,
@@ -111,9 +113,9 @@ expression. The migration preserves the handled value and effects. Each
 handler context keeps its evaluation order, evaluation count, lexical scope,
 dispatch, provider identity, and cleanup timing. This comment-preserving
 ordinary-expression subset excludes terminal `match` and `if` bodies. Terminal
-`match` chains support the comment-preserving block migration below; terminal
-`if` migration remains comment-free. Terminal `begin` expressions and existing
-block bodies also support the block migration below.
+`match` and `if` bodies use the comment-preserving block migrations below.
+Terminal `begin` expressions and existing block bodies also support the block
+migration below.
 
 For example, this single short handler has both a body comment and an entry
 comment:
@@ -154,6 +156,88 @@ match arm or conditional branch formats independently.
 Handler contexts retain their outermost-first evaluation order and count,
 provider identity, and cleanup timing. Reformatting the block keeps the
 terminal expression's delimiters and produces identical bytes.
+
+### Terminal conditional comment ownership
+
+A terminal `if` also migrates with comments for a single short handler, a
+terminated expression-body list, or a directly nested chain of either form.
+The complete conditional remains the block's sole expression. Leading comments
+on `if`, `else if`, `else`, branch values, and the closing `end` remain on those
+subjects. Trailing comments on completed conditions, branch values, `else`,
+and the conditional's `end` stay inside the conditional. Entry-leading and
+entry-end/comma comments move with their entries in outermost-to-innermost
+order; entries within an existing list retain their written order. Supported
+comments inside retained branch expressions and contexts keep their owners.
+
+For example, this single short handler:
+
+```veln
+fn conditional_comments() -> Int
+  handle (if ready() # condition
+    1 # then value
+  else # fallback
+    2
+  end # conditional end
+  ) with outer() # entry
+end
+```
+
+formats as a block-body list:
+
+```veln
+fn conditional_comments() -> Int
+	handle
+		if ready()  # condition
+			1  # then value
+		else  # fallback
+			2
+		end  # conditional end
+	with
+		outer()  # entry
+	end
+end
+```
+
+A grouping-delimiter comment, a comment on a disappearing handler boundary,
+an enclosing separator comment, or an unsupported internal owner keeps the
+complete file byte-for-byte unchanged. This includes unrelated declarations
+and the presence or absence of a final newline. The formatter never migrates
+only a safe suffix of an ineligible direct chain.
+
+Even a supported comment owner requires whole-file preservation if formatting
+a condition, branch, or context argument would take another subject's comment
+from the same physical line. For example, in `2 end end # conditional end`, a branch `begin`
+must not turn the conditional's closing comment into a comment on `2`. A branch
+and a following context sharing a source line must likewise keep their distinct
+owners. Sharing a line without such a conflict does not by itself prevent
+migration. The same rule applies between context arguments: in
+`3 end, begin # second context header`, rendering the first `begin` must not
+move the second `begin`'s header comment onto `3`. Putting `3` on its own line
+avoids this conflict even when `end, begin` still share a line. All entries in
+the chain are checked, including outer entries merged into an existing
+sole-conditional handler block.
+
+A context closing-`end` comment cannot migrate if entry formatting would move
+it outside its `begin`. This includes a `begin` inside a call or collection,
+or in a nested handler's context arguments. A terminated handler shields a
+closing comment inside its block body, but not inside its entries' context
+arguments. These checks cover every entry in the complete chain, including
+outer short handlers or terminated expression-body lists merged into an
+existing sole-conditional handler block. An unsafe context in either an outer
+entry or an existing block entry keeps the complete file unchanged. A candidate
+whose context layout is invalid in the destination also keeps the file unchanged.
+
+A handler block already containing only that conditional uses the same
+conditional, entry, and context ownership checks on subsequent passes. Its own
+`with` and closing `end` remain retained boundaries. These rules also apply in
+nominal handler operation bodies. They do not enable arbitrary comments on conditionals inside `begin`, body statements, or other
+expressions. Independent branch chains keep their own boundaries; they do not
+merge into the enclosing list. Nested matches retain their independent rewrite
+boundaries. The value, scope, context-evaluation order and count, effects,
+dispatch, provider identity, and cleanup guarantees of the comment-free
+terminal-conditional migration apply unchanged.
+
+### Terminal match comment ownership
 
 A terminal `match` chain also migrates with comments when it contains at least
 two directly nested handler forms, either short-only or mixed short and
@@ -261,6 +345,8 @@ The checked
 `examples/specification/fmt/multiple-handler-expressions/` case verifies
 successful comment migration and whole-file retention through two formatting
 passes.
+
+### Terminal begin and existing block bodies
 
 The formatter also migrates a comment-free directly nested chain when its
 innermost handled body is `begin Body end`, or when its innermost handler
@@ -382,6 +468,10 @@ Comment-preserving block-chain migration requires supported comment subjects
 inside the body as well as on the moved entries. Body-line, completed-argument,
 and retained cleanup-boundary comments keep their subjects. Merely occurring
 inside the body's delimiters does not make an internal comment eligible.
+The dedicated [terminal-conditional rules](#terminal-conditional-comment-ownership)
+allow supported branch and boundary comments when migrating an expression-body
+handler around `if`, or when reformatting its resulting block. They do not
+relax the general block-chain rules below.
 The following unsupported subjects keep the complete file byte-for-byte
 unchanged instead of moving the comment to a completed entry or an enclosing
 handler or function boundary:
@@ -469,7 +559,9 @@ count, dispatch, provider identity, and cleanup timing on both normal completion
 and propagated failure. Formatting the result again produces identical bytes.
 These existing-block rules do not authorize arbitrary comments inside a nested
 `match` or `if`. Terminal `match` chains use the dedicated ownership-preserving
-migration above; terminal `if` migration still requires a comment-free chain.
+migration above. Direct terminal `if` expressions use their own
+comment-preserving path above, without extending the general block-chain
+ownership rules to conditionals inside other body lines.
 
 ### Direct-chain boundaries
 
@@ -511,7 +603,8 @@ header and body comments. Outside the whole-file retention boundaries above,
 a comment following the closing `end` of an embedded `begin` moves after the
 complete call, collection, record, postfix, decode, or binary expression that
 continues from that `begin`. In particular, this continuation rule does not
-make a context closing-`end` comment eligible for terminal-match migration.
+make a context closing-`end` comment eligible for terminal-match or terminal-if
+migration.
 
 A `match` line uses its parent indentation; arms use one deeper level and its
 closing `end` aligns with the `match`. Normally, a two-arm boolean match becomes
@@ -590,8 +683,11 @@ The CLI selection and write gate are implemented in
 [`handle_chains.rs`](../../crates/veln-syntax/src/format/expressions/handle_chains.rs);
 [`block_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/block_comment_ownership.rs)
 checks retained comment owners for existing-block, terminal-`begin`, and
-terminal-`match` chains, and for a match already written as the sole expression
-of a handled block.
+terminal-`match` and terminal-`if` chains, and for a match or conditional
+already written as the sole expression of a handled block.
+[`if_child_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/if_child_comment_ownership.rs)
+checks for competing same-line comment owners when formatting conditions and
+branches, including in an already written conditional handler block.
 The checked
 [`explicit-import-alias`](../../examples/specification/fmt/explicit-import-alias/)
 case covers alias placement and idempotence. Formatter golden tests cover
@@ -609,7 +705,7 @@ terminal-match and terminal-conditional block migration, explicit block
 preservation, direct and nonleading grouping-delimiter comment preservation,
 retained leading body comments, comment-preserving single-short and mixed-chain
 migration, comment-preserving existing-block, terminal-`begin`, and
-terminal-`match` chain migration,
+terminal-`match` and terminal-`if` chain migration,
 indivisible retention boundaries, migration of an ordinary handled body with a multiline canonical layout, and idempotence through two command
 passes. The checked
 [`all-or-nothing`](../../examples/specification/fmt/all-or-nothing/) case puts a
@@ -621,6 +717,22 @@ comment-preservation rules above. They reparse the first output, compare syntax
 ownership where formatting moves delimiters, execute nested and migrated forms
 where behavior is observable, and require byte-identical output on the second
 pass.
+
+The focused
+[`commented_if_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_if_migration.rs)
+regressions compare conditional, branch, entry, context, and sibling comment
+subjects, reparse migrated outputs, and require second-pass byte stability.
+The checked
+[`conditional migration example`](../../examples/specification/fmt/multiple-handler-expressions/migrated_commented_ifs.veln)
+covers single-short, terminated-list, and mixed-chain input. The adjacent
+retained conditional examples verify whole-file preservation for grouping,
+handler-boundary, context, and separator owners, including absent final
+newlines. The CLI
+[`terminal-handler execution test`](../../crates/veln-cli/tests/check_json/fmt/terminal_handler_execution.rs)
+compares nested and migrated conditional forms with and without comments. Its
+trace observes context order, one condition evaluation under the active inner
+handler, independent branch dispatch, result values, and scoped cleanup on
+success and failure-result paths.
 
 The focused
 [`commented_match_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_match_migration.rs)

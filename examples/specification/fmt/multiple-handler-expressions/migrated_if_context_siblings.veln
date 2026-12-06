@@ -1,0 +1,30 @@
+effect Ask
+  value() -> Int
+end
+
+handler pair(left: Int, right: Int) for Ask
+  value() => left + right
+end
+
+handler inner() for Ask
+  value() => 1
+end
+
+fn sample() -> Int
+  handle (if true
+    1
+  else
+    2
+  end) with
+    inner(),
+    pair(begin
+    3
+  end, begin # second context header
+    4
+  end)
+  end
+end
+
+fn   unrelated( )->Int
+  1+2
+end

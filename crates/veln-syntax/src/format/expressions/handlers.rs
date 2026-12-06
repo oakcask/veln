@@ -14,7 +14,8 @@ pub(super) fn format_handle_expr(
     allow_handle_chain_migration: bool,
 ) -> String {
     if let Some(comments) = comments
-        && !comments.match_block_comments_have_retained_owners(expr)
+        && (!comments.match_block_comments_have_retained_owners(expr)
+            || !comments.if_block_comments_have_retained_owners(expr))
     {
         comments.force_lossless_preservation();
     }
@@ -28,23 +29,7 @@ pub(super) fn format_handle_expr(
         return format_unterminated_handle(body, entries, indent, comments);
     }
 
-    let body_group_comments = match (body, comments) {
-        (HandleBody::Expression(body), Some(comments)) => {
-            let formatted_body = comments
-                .grouping_delimiter_owns_comment_in_span(&body.span)
-                .then(|| format_expr_at_indent_ctx(body, indent + 1, None));
-            if let Some(formatted_body) = formatted_body.as_deref()
-                && comments.removed_grouping_delimiter_owns_comment(&body.span, formatted_body)
-            {
-                comments.force_lossless_preservation();
-            }
-            comments.take_before_closing_group_comments(
-                &body.span,
-                formatted_body.as_deref().unwrap_or_default(),
-            )
-        }
-        _ => Vec::new(),
-    };
+    let body_group_comments = take_handle_body_group_comments(body, indent, comments);
     let header_trailing_comments = match (body, entries.first(), comments) {
         (HandleBody::Expression(body), Some(first_entry), Some(comments)) => {
             comments.take_after_in_range(body.span.end.offset, first_entry.span.start.offset)
@@ -67,6 +52,30 @@ pub(super) fn format_handle_expr(
     push_indent(&mut text, indent);
     text.push_str("end");
     text
+}
+
+fn take_handle_body_group_comments(
+    body: &HandleBody,
+    indent: usize,
+    comments: Option<&LineComments>,
+) -> Vec<String> {
+    match (body, comments) {
+        (HandleBody::Expression(body), Some(comments)) => {
+            let formatted_body = comments
+                .grouping_delimiter_owns_comment_in_span(&body.span)
+                .then(|| format_expr_at_indent_ctx(body, indent + 1, None));
+            if let Some(formatted_body) = formatted_body.as_deref()
+                && comments.removed_grouping_delimiter_owns_comment(&body.span, formatted_body)
+            {
+                comments.force_lossless_preservation();
+            }
+            comments.take_before_closing_group_comments(
+                &body.span,
+                formatted_body.as_deref().unwrap_or_default(),
+            )
+        }
+        _ => Vec::new(),
+    }
 }
 
 fn format_unterminated_handle(
@@ -208,6 +217,12 @@ pub(super) fn format_terminated_block_handle_body(
                 &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
             ));
         }
+        text.push('\n');
+    } else if let [BodyLine::Expr { expr, .. }] = body
+        && matches!(expr.kind, ExprKind::If { .. })
+        && let Some(comments) = comments
+    {
+        super::commented_if::push_commented_if(text, expr, indent + 1, comments);
         text.push('\n');
     } else {
         push_cleanup_body_lines(text, body, indent + 1, comments, &|expr, child_indent| {

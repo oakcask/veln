@@ -1,0 +1,19 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer(ctx: Int) for Ask
+  value() => ctx
+end
+
+fn sample() -> Int
+  handle (if true
+    1
+  else begin
+    2 end end # conditional end
+  ) with outer(3)
+end
+
+fn   unrelated( )->Int
+  1+2
+end

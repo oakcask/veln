@@ -232,7 +232,12 @@ grammar_line(290, "PrimaryExpr   ::= Hole | Literal | NamePath | Perform | Handl
 grammar_line(300, "                  | Record | Dict | List | Match | If").
 grammar_line(300, "Hole          ::= (\"_\" | HoleName) SatisfyClause?").
 grammar_line(300, "SatisfyClause ::= \"satisfy\" Name \"=>\" SatisfyPredicate").
-grammar_line(301, "BeginExpr     ::= \"begin\" NL Body \"end\"").
+grammar_line(301, "BeginExpr     ::= \"begin\" NL CleanupBody \"end\"").
+grammar_line(302, "CleanupBody   ::= (CleanupLetLine | CleanupDefer | CleanupExprLine)*").
+grammar_line(302, "CleanupLetLine ::= \"let\" LetPattern (\":\" TypeText)? \"=\" CleanupExprLine").
+grammar_line(302, "CleanupDefer  ::= \"defer\" NL CleanupBody \"end\" NL?").
+grammar_line(302, "CleanupExprLine ::= Expr CleanupLineEnd").
+grammar_line(302, "CleanupLineEnd ::= NL | lookahead(\"end\")").
 grammar_line(305, "SchemaDecode  ::= \"decode\" MemberPath \"from\" Expr \"at\" Expr").
 grammar_line(307, "SchemaEncode  ::= \"encode\" MemberPath \"from\" Expr").
 grammar_line(309, "SchemaValidate ::= \"validate\" MemberPath \"from\" Expr \"at\" Expr").
@@ -1089,13 +1094,14 @@ body_line --> expr_line.
 
 defer_statement --> tok(defer), nl, body, tok(end), newline_opt.
 
-let_line -->
+let_line --> let_binding, expr_line.
+
+let_binding -->
     tok(let),
     pattern_text_until([colon, equal], PatternTokens),
     { PatternTokens \= [], phrase(let_pattern, PatternTokens) },
     let_annotation_opt,
-    tok(equal),
-    expr_line.
+    tok(equal).
 
 let_annotation_opt --> tok(colon), type_text_until([equal, nl]), !.
 let_annotation_opt --> [].
@@ -1409,7 +1415,23 @@ primary_expr --> match_expr.
 primary_expr --> if_expr.
 primary_expr --> begin_expr.
 
-begin_expr --> tok(begin), nl, body, tok(end).
+begin_expr --> tok(begin), nl, cleanup_body, tok(end).
+
+cleanup_body(S0, S) :-
+    nls(S0, S1),
+    (   S1 = [t(end, _) | _]
+    ->  S = S1
+    ;   cleanup_body_line(S1, S2),
+        cleanup_body(S2, S)
+    ).
+
+cleanup_body_line --> tok(defer), nl, cleanup_body, tok(end), newline_opt.
+cleanup_body_line --> let_binding, cleanup_expr_line.
+cleanup_body_line --> cleanup_expr_line.
+
+cleanup_expr_line --> expr, cleanup_line_end.
+cleanup_line_end --> nl, !.
+cleanup_line_end(S, S) :- S = [t(end, _) | _].
 
 satisfy_opt(S0, S) :-
     phrase(satisfy_clause, S0, S),

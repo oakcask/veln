@@ -261,7 +261,12 @@ selected finite initializer data without invoking user code.
 ### Cleanup-region forms
 
 `begin` is a value-producing expression whose body introduces a lexical scope.
-Its body accepts the same direct body lines as a function or test. A `defer`
+Its body accepts the same direct body-line kinds as a function or test. The
+last expression or `let` initializer in a `begin` body may share its physical
+line with the closing `end`; the same rule applies inside a `defer` nested in
+that body. The closing token still delimits the body, and adjacent expressions
+without a newline remain invalid. The `begin` header requires a newline before
+its body. A `defer`
 statement is a direct body line of a function, test, or `begin`; its own block
 therefore also parses as a body. A `defer` token in an expression position
 reports `parse.expected_expression` at that token. Recovery skips the invalid
@@ -812,11 +817,32 @@ do not. The
 boolean and non-boolean matches. Matches nested in its scrutinee,
 arm values, or handler contexts keep their independent formatting boundaries;
 retaining the terminal match does not authorize comment-moving rewrites there.
-Comment-preserving migration of a terminal `if` remains unsupported. A direct
-terminal delimited `if ... else ... end` can become the sole expression in the
-same way, including for one comment-free handler; its branch ownership and
-delimiters remain intact. The format command also defines when the formatter preserves a nested
-form or a complete file because a directly written expression body has a comment
+A direct terminal delimited `if ... else ... end` can become the sole expression
+in the same way, including for a single short handler or terminated
+expression-body list and directly nested chains of either form. Supported
+comments on conditions, branch values, `if`/`else if`/`else`/`end` boundaries,
+entries, and retained contexts keep their subjects. The same ownership checks
+apply when the conditional is already the sole expression of a handled block.
+Grouping-delimiter, disappearing-boundary, enclosing-separator, and unsupported
+internal comments keep the complete file byte-for-byte unchanged, including
+unrelated declarations and final-newline presence. The file also remains
+unchanged if formatting a condition, branch, or context argument would move
+another subject's comment from the same physical line. This includes conflicts
+between context arguments, not just comments on a retained conditional boundary
+or a following context. The check covers every entry, including outer entries
+merged into an existing sole-conditional handler block. A context's `begin`
+closing-`end` comment also keeps the file unchanged if formatting would move it
+outside that `begin`, including in merged outer entries and nested handler
+context arguments. A terminated handler can shield a closing comment in its
+block body, but not in its entries' context arguments. Sharing a line without
+an ownership conflict does not itself prevent migration. This dedicated terminal
+conditional path does not authorize arbitrary conditional comments inside
+`begin` or other body statements. Branch ownership, delimiters, value,
+evaluation order and count, scope, effects, dispatch, cleanup timing, and
+provider identity remain intact. The
+[terminal-conditional formatting rules](command-fmt.md#terminal-conditional-comment-ownership)
+define the supported owners and destination-validity boundaries. The format
+command also defines when the formatter preserves a nested form or a complete file because a directly written expression body has a comment
 owned by any grouping delimiter that formatting would remove. The delimiter can wrap the body or group an
 operand or call argument within a larger body expression. The formatter owns
 comment attachment across sibling expressions: expanding an earlier multiline
@@ -968,7 +994,12 @@ PrimaryExpr   ::= Hole | Literal | NamePath | Perform | Handle | SchemaDecode | 
                   | Record | Dict | List | Match | If
 Hole          ::= ("_" | HoleName) SatisfyClause?
 SatisfyClause ::= "satisfy" Name "=>" SatisfyPredicate
-BeginExpr     ::= "begin" NL Body "end"
+BeginExpr     ::= "begin" NL CleanupBody "end"
+CleanupBody   ::= (CleanupLetLine | CleanupDefer | CleanupExprLine)*
+CleanupLetLine ::= "let" LetPattern (":" TypeText)? "=" CleanupExprLine
+CleanupDefer  ::= "defer" NL CleanupBody "end" NL?
+CleanupExprLine ::= Expr CleanupLineEnd
+CleanupLineEnd ::= NL | lookahead("end")
 SchemaDecode  ::= "decode" MemberPath "from" Expr "at" Expr
 SchemaEncode  ::= "encode" MemberPath "from" Expr
 SchemaValidate ::= "validate" MemberPath "from" Expr "at" Expr

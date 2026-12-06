@@ -1,0 +1,9 @@
+fn cleanup() -> Int
+  begin
+    let value = 1 end
+  begin
+    defer
+      () end
+    begin
+      2 end end
+end

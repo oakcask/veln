@@ -2,6 +2,7 @@ use super::cleanup::format_cleanup_region;
 use super::conditionals::format_conditional_chain;
 use super::match_formatting::format_match_expr;
 use super::*;
+mod commented_if;
 mod continued_comments;
 mod delimited;
 mod handle_chains;

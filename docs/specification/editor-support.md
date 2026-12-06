@@ -1332,9 +1332,27 @@ result applies when terminal-match migration would move a context's `begin`
 closing-`end` comment onto a handler entry, under the format command's ownership
 rules. Supported context header and body comments still allow migration.
 
-Comment-preserving migration of a terminal `if` remains unsupported. A
-terminal delimited `if ... else ... end` migrates for a comment-free chain,
-including for a single handler, and keeps its branch ownership and delimiters.
+A terminal delimited `if ... else ... end` also migrates with comments for a
+single short handler, a terminated expression-body list, or a direct chain of
+either form. Its complete conditional remains the sole block expression, with
+branch ownership and delimiters intact. The
+[format command's terminal-conditional ownership rules](command-fmt.md#terminal-conditional-comment-ownership)
+keep condition, branch, boundary, entry, and supported context comments with
+their subjects, including on subsequent passes over the resulting block.
+Unsupported grouping, disappearing-boundary, context, or enclosing-separator
+owners leave the complete document unchanged and return no edits. The same
+no-edit result applies if formatting a condition, branch, or context argument
+would take another subject's comment from the same physical line. This includes
+conflicts between context arguments and applies to every entry, including outer
+entries merged into an existing sole-conditional handler block. The same checks
+apply when the conditional is already the sole expression of a handler block.
+A context's `begin` closing-`end` comment also requires no edits if formatting
+would move it outside that `begin`. This includes contexts in merged outer
+entries and nested handler entries; a nested terminated handler can shield
+comments in its block body, not in its entries' context arguments.
+Retention includes unrelated declarations and final-newline presence. Sharing a
+source line without an ownership conflict does not itself require retention. This does not extend
+migration to arbitrary commented conditionals inside `begin` or other statements.
 The shared formatter also preserves whether a
 trailing comment belongs to an inner handler's closing `end`, a handler argument,
 or the enclosing call when a handler expands across lines. It also preserves a

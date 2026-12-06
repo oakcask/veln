@@ -1,0 +1,25 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer() for Ask
+  value() => 1
+end
+
+handler inner() for Ask
+  value() => 2
+end
+
+fn sample() -> Int
+  handle (handle (if true
+    1 # branch value
+  else
+    2
+  end) with inner()) with # disappearing with
+  outer()
+  end
+end
+
+fn   unrelated( )->Int
+  1+2
+end
