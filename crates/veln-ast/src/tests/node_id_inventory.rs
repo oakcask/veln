@@ -98,7 +98,7 @@ fn collect_expr_child_node_ids(expr: &Expr, ids: &mut Vec<u32>) {
             else_if_branches,
             else_branch,
         } => collect_if_node_ids(condition, then_branch, else_if_branches, else_branch, ids),
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             for line in body {
                 collect_body_line_node_ids(line, ids);
             }

@@ -198,7 +198,9 @@ impl<'a> FunctionChecker<'a> {
                 else_branch,
                 expected,
             ),
-            ExprKind::Begin { body, .. } => self.infer_begin_body(body, expected),
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+                self.infer_begin_body(body, expected)
+            }
             ExprKind::Prefix { op, expr } => self.infer_prefix(*op, expr, expected),
             ExprKind::Binary { op, left, right } => self.infer_binary(*op, left, right, expected),
             ExprKind::Missing

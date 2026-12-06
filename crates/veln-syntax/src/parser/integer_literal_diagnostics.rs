@@ -19,6 +19,7 @@ pub(super) fn integer_literal_diagnostics(
                     (RecoveryStrategy::SkipToken, 1)
                 };
             Some(ParseDiagnostic {
+                related: Vec::new(),
                 id: "parse.integer_literal",
                 message,
                 span: Some(source.span(range)),

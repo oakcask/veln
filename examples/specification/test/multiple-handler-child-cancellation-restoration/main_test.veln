@@ -66,7 +66,11 @@ fn nested_scope() -> Result<(), String> effects [concurrency, fixture_effects::S
 end
 
 fn run_case(flat: Bool) -> Result<(), String> effects [concurrency, fixture_effects::Selected, fixture_effects::Trace]
-	let outcome = if flat flat_scope() else nested_scope() end
+	let outcome = if flat
+		flat_scope()
+	else
+		nested_scope()
+	end
 	fixture_effects::record(string::concat("after ", fixture_effects::selected_value()))
 	outcome
 end

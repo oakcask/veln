@@ -677,6 +677,11 @@ pub enum ExprKind {
         body: Vec<BodyLine>,
         block_span: SourceSpan,
     },
+    /// A conditional branch's implicit lexical and cleanup scope.
+    BranchBody {
+        body: Vec<BodyLine>,
+        block_span: SourceSpan,
+    },
     Prefix {
         op: PrefixOp,
         expr: Box<Expr>,

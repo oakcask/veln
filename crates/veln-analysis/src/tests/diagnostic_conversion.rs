@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn parse_diagnostic_conversion_preserves_complete_json_shape() {
     let diagnostic = ParseDiagnostic {
+        related: Vec::new(),
         id: "parse.expected_item",
         message: "expected a function or test declaration".to_string(),
         span: Some(span("main.veln", 2, 3, 4, 2, 4, 5)),

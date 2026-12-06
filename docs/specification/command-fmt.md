@@ -22,9 +22,15 @@ closing `end` lines use level zero, and function body lines use level one.
 
 An `if` / `else if` chain keeps an omitted final `else` omitted. An explicit
 `else` containing `()` remains explicit; formatting does not infer value
-discard or synthesize a fallback. Each branch remains one expression, including
-an explicit `begin` with its own scope and closing `end`. Conditions, branch
+discard or synthesize a fallback. Branch headers and `else` / `end` delimiters
+align; direct body lines use one additional tab. Body expressions, `let`, and
+both `defer` forms are formatted directly, without adding a `begin` wrapper.
+An explicit `begin` retains its own scope and closing `end`; its body is never
+spliced into the implicit branch scope. Conditions, branch
 values, branch boundaries, and closing delimiters retain their comment owners.
+The [`direct-conditional-bodies`](../../examples/specification/fmt/direct-conditional-bodies/)
+converges without changing bindings, effects, result capture, or cleanup timing;
+its canonical output is also the direct-body runtime example's source.
 The [conditional comment rules](#other-source-forms) below define when
 formatting retains the complete file instead of changing comment ownership.
 

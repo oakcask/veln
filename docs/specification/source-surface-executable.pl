@@ -258,9 +258,12 @@ grammar_line(360, "Dict          ::= \"{\" Expr \":\" Expr (\",\" Expr \":\" Exp
 grammar_line(370, "List          ::= \"[\" ArgList? \"]\"").
 grammar_line(380, "Match         ::= \"match\" Expr NL MatchArm+ \"end\"").
 grammar_line(390, "MatchArm      ::= Pattern \"=>\" Expr NL+").
-grammar_line(400, "If            ::= \"if\" Expr NL Expr NL ElseIf* Else? \"end\"").
-grammar_line(410, "ElseIf        ::= \"else\" \"if\" Expr NL Expr NL").
-grammar_line(415, "Else          ::= \"else\" NL Expr NL").
+grammar_line(400, "If            ::= \"if\" Expr NL BranchBody ElseIf* Else? \"end\"").
+grammar_line(410, "ElseIf        ::= \"else\" \"if\" Expr NL BranchBody").
+grammar_line(415, "Else          ::= \"else\" NL BranchBody").
+grammar_line(421, "BranchBody    ::= BranchLine+").
+grammar_line(422, "BranchLine    ::= \"let\" LetPattern (\":\" TypeText)? \"=\" Expr BranchLineEnd | \"defer\" Expr BranchLineEnd | \"defer\" NL CleanupBody \"end\" NL? | Expr BranchLineEnd").
+grammar_line(423, "BranchLineEnd ::= NL | lookahead(\"else\") | lookahead(\"end\")").
 grammar_line(420, "Pattern       ::= \"_\" | BindingName | Literal | ConstructorPattern | RecordPattern").
 grammar_line(430, "ConstructorPattern ::= ConstructorName \"(\" PatternList? \")\" | ConstructorName").
 grammar_line(440, "ConstructorName ::= UpperName | Name \"::\" Name (\"::\" Name)*").
@@ -1591,10 +1594,19 @@ match_arm -->
     expr_line,
     nls.
 
-if_expr --> tok(if), expr, nls, expr, nls, else_if_tail, final_else, tok(end).
-final_else --> tok(else), nls, expr, nls.
+if_expr --> tok(if), expr, nl, nls, branch_body, else_if_tail, final_else, tok(end).
+branch_body --> branch_body_line, !, branch_body_tail.
+branch_body_tail --> branch_body_line, !, branch_body_tail.
+branch_body_tail --> [].
+branch_body_line --> let_binding, expr, branch_line_end.
+branch_body_line --> tok(defer), nl, cleanup_body, tok(end), newline_opt.
+branch_body_line --> tok(defer), expr, branch_line_end.
+branch_body_line --> expr, branch_line_end.
+branch_line_end --> nl, nls, !.
+branch_line_end(S, S) :- S = [t(Kind, _) | _], memberchk(Kind, [else, end]).
+final_else --> tok(else), nl, nls, branch_body.
 final_else --> [].
-else_if_tail --> tok(else), tok(if), expr, nls, expr, nls, !, else_if_tail.
+else_if_tail --> tok(else), tok(if), expr, nl, nls, branch_body, !, else_if_tail.
 else_if_tail --> [].
 
 let_pattern --> tok(underscore).

@@ -187,7 +187,7 @@ pub(super) fn collect_valid_segments_from_expr(
                 );
             }
         }
-        veln_ast::ExprKind::Begin { body, .. } => {
+        veln_ast::ExprKind::Begin { body, .. } | veln_ast::ExprKind::BranchBody { body, .. } => {
             for line in body {
                 collect_valid_segments_from_body_line(
                     line,

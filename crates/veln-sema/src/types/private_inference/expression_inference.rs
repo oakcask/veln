@@ -206,7 +206,9 @@ fn infer_private_branch_type(
             expected,
             context,
         )),
-        ExprKind::Begin { body, .. } => Some(context.infer_body(body, expected)),
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+            Some(context.infer_body(body, expected))
+        }
         _ => None,
     }
 }
@@ -935,19 +937,7 @@ impl PrivateSignatureInferContext<'_, '_> {
     pub(super) fn infer_body(&mut self, body: &[BodyLine], expected: Option<&Type>) -> Type {
         let binding_count = self.bindings.len();
         record_scoped_binding_count(self.bindings);
-        let outcome = infer_private_body_type(
-            body,
-            expected,
-            self.current_module,
-            self.current_package,
-            self.uses,
-            self.type_parameters,
-            self.bindings,
-            self.signatures_by_path,
-            self.returns_by_path,
-            self.adts,
-            self.failures,
-        );
+        let outcome = infer_private_body_lines(body, expected, self);
         self.bindings.truncate(binding_count);
         outcome.ty
     }

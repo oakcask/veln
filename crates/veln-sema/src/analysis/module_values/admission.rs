@@ -267,7 +267,7 @@ pub(super) fn collect_dependencies(
                 bindings.truncate(binding_count);
             }
         }
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = bindings.len();
             collect_body_dependencies(
                 body,

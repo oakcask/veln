@@ -218,6 +218,7 @@ pub struct ParseOutput {
 
 #[derive(Clone, Debug)]
 pub struct ParseDiagnostic {
+    pub related: Vec<(String, SourceSpan)>,
     pub id: &'static str,
     pub message: String,
     pub span: Option<SourceSpan>,
@@ -296,6 +297,7 @@ fn diagnostic_at_token(
     request: DiagnosticRequest,
 ) -> ParseDiagnostic {
     ParseDiagnostic {
+        related: Vec::new(),
         id: request.id,
         message: request.message,
         span: Some(source.span(token.range)),
@@ -321,6 +323,7 @@ fn invalid_expression_token_diagnostic(
     recovery_anchor: &'static str,
 ) -> ParseDiagnostic {
     ParseDiagnostic {
+        related: Vec::new(),
         id: "parse.invalid_token",
         message: "invalid token in expression".to_string(),
         span: Some(source.span(token.range)),

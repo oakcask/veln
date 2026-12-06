@@ -81,7 +81,9 @@ impl Expr {
                 else_if_branches,
                 else_branch: else_branch.as_deref(),
             },
-            ExprKind::Begin { body, .. } => ExprChildren::BeginBody(body),
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+                ExprChildren::BeginBody(body)
+            }
             ExprKind::Missing
             | ExprKind::Hole { .. }
             | ExprKind::NamePath { .. }

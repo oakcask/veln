@@ -133,7 +133,7 @@ pub(crate) fn topic_descriptors() -> Vec<Descriptor> {
             body: &[
                 "The expression grammar selection is production-based and does not duplicate a hand-maintained grammar.",
                 "The selected examples cover typed operators and lexical cleanup-region formatting.",
-                "An if or else-if chain may omit its final else only when every written branch has type (). The complete expression also has type (), including in discarded positions. Conditions remain Bool, are evaluated in order, and select at most one branch. If none is true, the omitted fallback performs no branch work or cleanup registration. Each branch remains one nonempty expression; use begin ... end for a statement sequence. Formatting preserves omission, explicit unit fallbacks, comments, and explicit scopes.",
+                "An if or else-if chain may omit its final else only when every written branch has type (). The complete expression also has type (), including in discarded positions. Conditions remain Bool, are evaluated in order, and select at most one branch. If none is true, the omitted fallback performs no branch work or cleanup registration. Each written branch has a nonempty direct body containing expression lines, let, and either defer form. Each selected body is a lexical cleanup scope: its final expression supplies the result, a final let or defer supplies (), and cleanup runs in reverse order before leaving the branch. Locals do not escape to siblings, later conditions, or following code. Explicit begin ... end remains an independent inner scope. Formatting preserves omission, explicit unit fallbacks, comments, and explicit scopes.",
                 "A defer statement accepts either one expression beginning on the same logical line or a newline-delimited block ending in end. Both forms are canonical. The whole deferred expression, including its callee and arguments, evaluates at cleanup rather than registration; both forms retain the same unit-result, effect, binding-identity, and unwind rules.",
                 "The begin and defer forms share a public static, tooling, and executable surface. Checked core, typed IR, and the JVM backend preserve registration-time local snapshots and run registered cleanup in reverse order on normal completion, postfix `?` propagation, contract or runtime failure, and task cancellation. Every registered cleanup runs after another cleanup fails. An existing contract failure, runtime failure, or cancellation remains primary with ordered related cleanup failures. Otherwise, the first cleanup failure becomes primary.",
             ],
@@ -146,9 +146,20 @@ pub(crate) fn topic_descriptors() -> Vec<Descriptor> {
                 "PrefixExpr",
                 "PrimaryExpr",
                 "BeginExpr",
+                "If",
+                "ElseIf",
+                "Else",
+                "BranchBody",
+                "BranchLine",
+                "BranchLineEnd",
                 "Pattern",
             ],
             examples: &[
+                ExampleSelection {
+                    case: "run/direct-conditional-bodies",
+                    display_name: "Direct conditional bodies and cleanup scopes",
+                    files: &["main.veln", "fixture_trace.veln"],
+                },
                 ExampleSelection {
                     case: "run/unit-conditionals",
                     display_name: "Unit conditionals without final else",

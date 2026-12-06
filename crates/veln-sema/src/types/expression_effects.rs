@@ -81,7 +81,7 @@ impl ExprEffectDependencyCollector<'_, '_, '_> {
             } => self.collect_pipeline(left, right),
             ExprKind::Handle { body, entries } => self.collect_handle(body, entries),
             ExprKind::NamePath { segments, .. } => self.collect_name_path(segments),
-            ExprKind::Begin { .. } => {}
+            ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
             _ => expr.for_each_child(&mut |child| self.collect(child)),
         }
     }
@@ -187,7 +187,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             } => self.collect_pipeline(left, right),
             ExprKind::Perform { effect, args, .. } => self.collect_perform(effect, args),
             ExprKind::Handle { body, entries } => self.collect_handle(body, entries),
-            ExprKind::Begin { .. } => {}
+            ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
             _ => expr.for_each_child(&mut |child| self.collect(child)),
         }
     }

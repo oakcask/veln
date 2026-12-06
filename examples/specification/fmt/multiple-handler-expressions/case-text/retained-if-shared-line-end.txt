@@ -9,7 +9,8 @@ end
 fn sample() -> Int
   handle (if true
     1
-  else begin
+  else
+begin
     2 end end # conditional end
   ) with outer(3)
 end

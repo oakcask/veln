@@ -98,7 +98,9 @@ fn collect_expr(expr: &Expr, classifications: &mut BTreeMap<usize, SemanticToken
                 collect_refinements(refinements, classifications);
             }
         }
-        ExprKind::Begin { body, .. } => collect_body(body, classifications),
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+            collect_body(body, classifications)
+        }
         ExprKind::Handle { body, entries, .. } => {
             match body {
                 veln_syntax::HandleBody::Expression(expr) => collect_expr(expr, classifications),

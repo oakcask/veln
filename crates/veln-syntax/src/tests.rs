@@ -24,6 +24,7 @@ mod conditional_layout;
 mod continuation_comments;
 mod declarations_and_aliases;
 mod deferred_cleanup;
+mod direct_conditional_bodies;
 mod effects_and_handlers;
 mod expressions;
 mod function_binders;

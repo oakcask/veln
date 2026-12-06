@@ -394,6 +394,9 @@ impl LineComments {
         // visitor alone says nothing about parent syntax (patterns, operators,
         // names, argument delimiters, etc.). Unlisted owners fail closed.
         match &expr.kind {
+            crate::ExprKind::BranchBody { body, .. } => {
+                self.collect_retained_body_comments(body, retained)
+            }
             crate::ExprKind::Begin { body, .. } => {
                 if self.code_offsets.get(&expr.span.start.offset) == Some(&crate::TokenKind::Begin)
                 {
@@ -532,6 +535,9 @@ impl LineComments {
         // separate from ordinary expression traversal: argument rendering alone
         // does not authorize arbitrary internal names or delimiters.
         match &expr.kind {
+            crate::ExprKind::BranchBody { body, .. } => {
+                self.collect_retained_body_comments(body, retained)
+            }
             crate::ExprKind::Begin { body, .. } => {
                 // Cleanup rendering uses the expression's start/end lines for
                 // boundary comments. Grouping can move those lines away from the

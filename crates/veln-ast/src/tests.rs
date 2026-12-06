@@ -616,14 +616,18 @@ fn preserves_if_expression_as_surface_ast_node() {
     assert!(
         matches!(&condition.kind, ExprKind::NamePath { segments, .. } if segments == &vec!["first".to_string()])
     );
-    assert!(matches!(&then_branch.kind, ExprKind::IntLiteral(value) if value == "1"));
+    assert!(
+        matches!(&conditional_tail(then_branch).kind, ExprKind::IntLiteral(value) if value == "1")
+    );
     assert_eq!(else_if_branches.len(), 1);
     assert!(
         matches!(&else_if_branches[0].condition.kind, ExprKind::NamePath { segments, .. } if segments == &vec!["second".to_string()])
     );
-    assert!(matches!(&else_if_branches[0].expr.kind, ExprKind::IntLiteral(value) if value == "2"));
     assert!(
-        matches!(&else_branch.as_ref().unwrap().kind, ExprKind::IntLiteral(value) if value == "3")
+        matches!(&conditional_tail(&else_if_branches[0].expr).kind, ExprKind::IntLiteral(value) if value == "2")
+    );
+    assert!(
+        matches!(&conditional_tail(else_branch.as_ref().unwrap()).kind, ExprKind::IntLiteral(value) if value == "3")
     );
 }
 
@@ -684,4 +688,14 @@ fn lowers_missing_let_initializers_to_missing_expressions() {
     let (_, _, expr) = let_line(&module.functions[0], 0);
 
     assert!(matches!(&expr.kind, ExprKind::Missing));
+}
+
+fn conditional_tail(expr: &Expr) -> &Expr {
+    let ExprKind::BranchBody { body, .. } = &expr.kind else {
+        panic!("expected branch body")
+    };
+    let BodyLineKind::Expr { expr } = &body.last().expect("nonempty branch").kind else {
+        panic!("expected result")
+    };
+    expr
 }

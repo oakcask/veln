@@ -1293,10 +1293,11 @@ fn flat_captured_capability_observation(owner: io_provider::Owner, contexts: {tx
 		Err(_) => Err("flat handler list did not register the UpdateFile resource")
 		Ok(resource) => if not handler_entry_order_matches(contexts.rx)
 			Err("flat handler contexts did not evaluate once in outer-to-inner order before the body")
-		else match io_provider::update_file(resource)
-			Err(_) => Err("flat handler list resource did not project UpdateFile capabilities")
-			Ok(view) => observe_captured_capabilities(view, captured.rx, outer_read.rx, fallback)
-		end
+		else
+			match io_provider::update_file(resource)
+				Err(_) => Err("flat handler list resource did not project UpdateFile capabilities")
+				Ok(view) => observe_captured_capabilities(view, captured.rx, outer_read.rx, fallback)
+			end
 		end
 	end
 end
@@ -1306,10 +1307,11 @@ fn nested_captured_capability_observation(owner: io_provider::Owner, contexts: {
 		Err(_) => Err("nested handler oracle did not register the UpdateFile resource")
 		Ok(resource) => if not handler_entry_order_matches(contexts.rx)
 			Err("nested handler contexts did not evaluate once in outer-to-inner order before the body")
-		else match io_provider::update_file(resource)
-			Err(_) => Err("nested handler oracle resource did not project UpdateFile capabilities")
-			Ok(view) => observe_captured_capabilities(view, captured.rx, outer_read.rx, fallback)
-		end
+		else
+			match io_provider::update_file(resource)
+				Err(_) => Err("nested handler oracle resource did not project UpdateFile capabilities")
+				Ok(view) => observe_captured_capabilities(view, captured.rx, outer_read.rx, fallback)
+			end
 		end
 	end
 end
@@ -1328,18 +1330,19 @@ fn multiple_handler_resource_capture_observations() -> Result<(), String> effect
 		Err(error) => Err(error)
 		Ok(flat) => if not captured_capability_observation_matches_expected(flat)
 			Err("flat handler list produced unexpected captured capability outcomes")
-		else match nested_captured_capability_observation(owner, nested_contexts, nested_captured, nested_outer_read, nested_fallback)
-			Err(error) => Err(error)
-			Ok(nested) => if not captured_capability_observation_matches_expected(nested)
-				Err("nested handler oracle produced unexpected captured capability outcomes")
-			else if not captured_capability_observations_match(flat, nested)
-				Err("flat handler list changed captured capability outcomes from the nested oracle")
-			else if swapped_entry_order_is_rejected(owner)
-				Ok(())
-			else
-				Err("handler entry-order assertion accepted swapped adjacent flat entries")
+		else
+			match nested_captured_capability_observation(owner, nested_contexts, nested_captured, nested_outer_read, nested_fallback)
+				Err(error) => Err(error)
+				Ok(nested) => if not captured_capability_observation_matches_expected(nested)
+					Err("nested handler oracle produced unexpected captured capability outcomes")
+				else if not captured_capability_observations_match(flat, nested)
+					Err("flat handler list changed captured capability outcomes from the nested oracle")
+				else if swapped_entry_order_is_rejected(owner)
+					Ok(())
+				else
+					Err("handler entry-order assertion accepted swapped adjacent flat entries")
+				end
 			end
-		end
 		end
 	end
 end
@@ -1416,43 +1419,45 @@ fn f2_inner_provider_observations(outer_owner: io_provider::Owner, outer_filesys
 						Err("foreign namespace token changed the outer fake provider state")
 					else if not f2_snapshot_matches(before_inner, "innersource", "", 0, "") or not f2_snapshot_matches(after_foreign_inner, "innersource", "", 0, "")
 						Err("foreign namespace token changed the inner fake provider state")
-					else begin
-						let outer_open = handle fs::open_read(outer_filesystem, path::root()) with filesystem_provider_test::filesystem(inner_owner, 2, inner_state)
-						match outer_open
-							Err(_) => Err("nested handler shadowing redirected the outer filesystem token")
-							Ok(fs::ReadFile(outer_reader, _, _, _)) => begin
-								let before_capability_outer = filesystem_provider_test::snapshot(outer_state)
-								let before_capability_inner = filesystem_provider_test::snapshot(inner_state)
-								let foreign_capability = handle perform io::Read::read(outer_reader, expected_count) with filesystem_provider_test::reader(inner_owner, 102, inner_state)
-								let after_capability_outer = filesystem_provider_test::snapshot(outer_state)
-								let after_capability_inner = filesystem_provider_test::snapshot(inner_state)
-								if not f2_foreign_reader_rejected(foreign_capability)
-									Err("foreign byte capability was not rejected as InvalidResource")
-								else if not f2_snapshot_matches(before_capability_outer, "outerbytes", "", 0, "open_read;") or not f2_snapshot_matches(after_capability_outer, "outerbytes", "", 0, "open_read;")
-									Err("foreign byte capability changed the outer fake provider state")
-								else if not f2_snapshot_matches(before_capability_inner, "innersource", "", 0, "") or not f2_snapshot_matches(after_capability_inner, "innersource", "", 0, "")
-									Err("foreign byte capability changed the inner fake provider state")
-								else begin
-									match fs::open_write(inner_mutable, path::root(), fs::WriteMode::WriteMode(fs::CreateMode::CreateIfMissing, true))
-										Err(_) => Err("inner writer allocation failed")
-										Ok(fs::WriteFile(inner_writer, _, _, _, _, _)) => match handle handle io::copy(outer_reader, inner_writer, expected_count) with filesystem_provider_test::reader(inner_owner, 102, inner_state) with filesystem_provider_test::writer(outer_owner, 201, outer_state)
-											io::CopyOutcome::Copied(count) => begin
-												let outer_after = filesystem_provider_test::snapshot(outer_state)
-												let inner_after = filesystem_provider_test::snapshot(inner_state)
-												if byte_count_to_int(count) == byte_count_to_int(expected_count) and f2_snapshot_matches(outer_after, "outerbytes", "", 1, "open_read;read;end;") and f2_snapshot_matches(inner_after, "innersource", "outerbytes", 0, "open_write;partial-write;write;") and f2_snapshot_write_inputs_match(inner_after, "uterbytes", "outerbytes")
-													Ok(())
-												else
-													Err("cross-provider copy did not preserve distinct bytes and operation logs")
+					else
+						begin
+							let outer_open = handle fs::open_read(outer_filesystem, path::root()) with filesystem_provider_test::filesystem(inner_owner, 2, inner_state)
+							match outer_open
+								Err(_) => Err("nested handler shadowing redirected the outer filesystem token")
+								Ok(fs::ReadFile(outer_reader, _, _, _)) => begin
+									let before_capability_outer = filesystem_provider_test::snapshot(outer_state)
+									let before_capability_inner = filesystem_provider_test::snapshot(inner_state)
+									let foreign_capability = handle perform io::Read::read(outer_reader, expected_count) with filesystem_provider_test::reader(inner_owner, 102, inner_state)
+									let after_capability_outer = filesystem_provider_test::snapshot(outer_state)
+									let after_capability_inner = filesystem_provider_test::snapshot(inner_state)
+									if not f2_foreign_reader_rejected(foreign_capability)
+										Err("foreign byte capability was not rejected as InvalidResource")
+									else if not f2_snapshot_matches(before_capability_outer, "outerbytes", "", 0, "open_read;") or not f2_snapshot_matches(after_capability_outer, "outerbytes", "", 0, "open_read;")
+										Err("foreign byte capability changed the outer fake provider state")
+									else if not f2_snapshot_matches(before_capability_inner, "innersource", "", 0, "") or not f2_snapshot_matches(after_capability_inner, "innersource", "", 0, "")
+										Err("foreign byte capability changed the inner fake provider state")
+									else
+										begin
+										match fs::open_write(inner_mutable, path::root(), fs::WriteMode::WriteMode(fs::CreateMode::CreateIfMissing, true))
+											Err(_) => Err("inner writer allocation failed")
+											Ok(fs::WriteFile(inner_writer, _, _, _, _, _)) => match handle handle io::copy(outer_reader, inner_writer, expected_count) with filesystem_provider_test::reader(inner_owner, 102, inner_state) with filesystem_provider_test::writer(outer_owner, 201, outer_state)
+												io::CopyOutcome::Copied(count) => begin
+													let outer_after = filesystem_provider_test::snapshot(outer_state)
+													let inner_after = filesystem_provider_test::snapshot(inner_state)
+													if byte_count_to_int(count) == byte_count_to_int(expected_count) and f2_snapshot_matches(outer_after, "outerbytes", "", 1, "open_read;read;end;") and f2_snapshot_matches(inner_after, "innersource", "outerbytes", 0, "open_write;partial-write;write;") and f2_snapshot_write_inputs_match(inner_after, "uterbytes", "outerbytes")
+														Ok(())
+													else
+														Err("cross-provider copy did not preserve distinct bytes and operation logs")
+													end
 												end
+												io::CopyOutcome::CopyFailed(_, _, _) => Err("cross-provider copy failed")
 											end
-											io::CopyOutcome::CopyFailed(_, _, _) => Err("cross-provider copy failed")
 										end
 									end
-								end
+									end
 								end
 							end
 						end
-					end
 					end
 				end
 			end
@@ -1563,40 +1568,42 @@ fn f2_shared_inner_observations(first_owner: io_provider::Owner, first_filesyste
 				Err("shared-frame foreign namespace token changed the first provider")
 			else if not f2_snapshot_matches(before_foreign_second, "second", "", 0, "") or not f2_snapshot_matches(after_foreign_second, "second", "", 0, "")
 				Err("shared-frame foreign namespace token changed the second provider")
-			else match fs::open_read(first_filesystem, path::root())
-				Err(_) => Err("shared namespace handler did not dispatch the first owner")
-				Ok(fs::ReadFile(first_reader, _, _, _)) => match fs::open_read(second_filesystem, path::root())
-					Err(_) => Err("shared namespace handler did not dispatch the second owner")
-					Ok(fs::ReadFile(second_reader, _, _, _)) => match byte_count(6)
-						Err(_) => Err("could not construct the shared-provider read bound")
-						Ok(maximum) => begin
-							let before_foreign_capability_first = filesystem_provider_test::snapshot(first_state)
-							let before_foreign_capability_second = filesystem_provider_test::snapshot(second_state)
-							let foreign_capability = perform io::Read::read(first_reader, maximum)
-							let after_foreign_capability_first = filesystem_provider_test::snapshot(first_state)
-							let after_foreign_capability_second = filesystem_provider_test::snapshot(second_state)
-							if not f2_foreign_reader_rejected(foreign_capability)
-								Err("shared-frame foreign byte capability was not rejected")
-							else if not f2_snapshot_matches(before_foreign_capability_first, "first", "", 0, "open_read;") or not f2_snapshot_matches(after_foreign_capability_first, "first", "", 0, "open_read;")
-								Err("shared-frame foreign byte capability changed the first provider")
-							else if not f2_snapshot_matches(before_foreign_capability_second, "second", "", 0, "open_read;") or not f2_snapshot_matches(after_foreign_capability_second, "second", "", 0, "open_read;")
-								Err("shared-frame foreign byte capability changed the second provider")
-							else begin
-								let first_read = io::read(first_reader, maximum)
-								let second_read = io::read(second_reader, maximum)
-								let final_first = filesystem_provider_test::snapshot(first_state)
-								let final_second = filesystem_provider_test::snapshot(second_state)
-								if f2_read_matches(first_read, "first") and f2_read_matches(second_read, "second") and f2_snapshot_matches(final_first, "first", "", 1, "open_read;read;") and f2_snapshot_matches(final_second, "second", "", 1, "open_read;read;")
-									Ok(())
+			else
+				match fs::open_read(first_filesystem, path::root())
+					Err(_) => Err("shared namespace handler did not dispatch the first owner")
+					Ok(fs::ReadFile(first_reader, _, _, _)) => match fs::open_read(second_filesystem, path::root())
+						Err(_) => Err("shared namespace handler did not dispatch the second owner")
+						Ok(fs::ReadFile(second_reader, _, _, _)) => match byte_count(6)
+							Err(_) => Err("could not construct the shared-provider read bound")
+							Ok(maximum) => begin
+								let before_foreign_capability_first = filesystem_provider_test::snapshot(first_state)
+								let before_foreign_capability_second = filesystem_provider_test::snapshot(second_state)
+								let foreign_capability = perform io::Read::read(first_reader, maximum)
+								let after_foreign_capability_first = filesystem_provider_test::snapshot(first_state)
+								let after_foreign_capability_second = filesystem_provider_test::snapshot(second_state)
+								if not f2_foreign_reader_rejected(foreign_capability)
+									Err("shared-frame foreign byte capability was not rejected")
+								else if not f2_snapshot_matches(before_foreign_capability_first, "first", "", 0, "open_read;") or not f2_snapshot_matches(after_foreign_capability_first, "first", "", 0, "open_read;")
+									Err("shared-frame foreign byte capability changed the first provider")
+								else if not f2_snapshot_matches(before_foreign_capability_second, "second", "", 0, "open_read;") or not f2_snapshot_matches(after_foreign_capability_second, "second", "", 0, "open_read;")
+									Err("shared-frame foreign byte capability changed the second provider")
 								else
-									Err("shared handler frames did not preserve independent provider bytes and logs")
+									begin
+									let first_read = io::read(first_reader, maximum)
+									let second_read = io::read(second_reader, maximum)
+									let final_first = filesystem_provider_test::snapshot(first_state)
+									let final_second = filesystem_provider_test::snapshot(second_state)
+									if f2_read_matches(first_read, "first") and f2_read_matches(second_read, "second") and f2_snapshot_matches(final_first, "first", "", 1, "open_read;read;") and f2_snapshot_matches(final_second, "second", "", 1, "open_read;read;")
+										Ok(())
+									else
+										Err("shared handler frames did not preserve independent provider bytes and logs")
+									end
 								end
-							end
+								end
 							end
 						end
 					end
 				end
-			end
 		end
 	end
 end
@@ -1876,14 +1883,15 @@ test cancelled_owner_exit_runs_restricted_cleanup() -> Result<(), String> effect
 	let joined: Result<(), JoinError> = task::join(worker)
 	if started == None
 		Err("cancelled owner task did not reach its gate")
-	else match joined
-		Err(error) => if task::join_error_is_cancelled(error) and f3_release_event_matches(events.rx) and io_provider_lifecycle_test::observe_state(state) == 17
-			Ok(())
-		else
-			Err("cancelled owner exit did not preserve cancellation, release access, and unrelated state")
+	else
+		match joined
+			Err(error) => if task::join_error_is_cancelled(error) and f3_release_event_matches(events.rx) and io_provider_lifecycle_test::observe_state(state) == 17
+				Ok(())
+			else
+				Err("cancelled owner exit did not preserve cancellation, release access, and unrelated state")
+			end
+			Ok(_) => Err("cancelled owner task completed normally")
 		end
-		Ok(_) => Err("cancelled owner task completed normally")
-	end
 end
 end
 
@@ -1908,14 +1916,15 @@ test cancellation_first_delivered_by_release_remains_primary() -> Result<(), Str
 		Err("cancelled owner release did not preserve its remaining release attempt")
 	else if io_provider_lifecycle_test::observe_state(state) != 17
 		Err("release-delivered cancellation allowed post-scope continuation or changed unrelated state")
-	else match joined
-		Err(error) => if task::join_error_is_cancelled(error)
-			Ok(())
-		else
-			Err("release-delivered cancellation changed its terminal failure")
+	else
+		match joined
+			Err(error) => if task::join_error_is_cancelled(error)
+				Ok(())
+			else
+				Err("release-delivered cancellation changed its terminal failure")
+			end
+			Ok(_) => Err("release-delivered cancellation completed normally")
 		end
-		Ok(_) => Err("release-delivered cancellation completed normally")
-	end
 end
 end
 

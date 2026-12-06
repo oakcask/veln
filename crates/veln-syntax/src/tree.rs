@@ -82,6 +82,7 @@ pub enum SyntaxNodeKind {
     ExprLine,
     DeferStatement,
     BeginExpr,
+    BranchBody,
     CleanupBody,
 }
 
@@ -350,11 +351,13 @@ fn build_expr_container_node(
 }
 
 fn build_begin_expr_node(expr: &Expr, tokens: &[Token]) -> SyntaxNode {
-    let ExprKind::Begin { body, block_span } = &expr.kind else {
-        unreachable!("begin-expression node requires begin expression")
+    let (kind, body, block_span) = match &expr.kind {
+        ExprKind::Begin { body, block_span } => (SyntaxNodeKind::BeginExpr, body, block_span),
+        ExprKind::BranchBody { body, block_span } => (SyntaxNodeKind::BranchBody, body, block_span),
+        _ => unreachable!("scoped-body node requires a scoped body"),
     };
     build_cleanup_region_node(
-        SyntaxNodeKind::BeginExpr,
+        kind,
         span_range(&expr.span),
         span_range(block_span),
         tokens,
@@ -407,7 +410,7 @@ fn collect_outer_begin_exprs<'a>(expr: &'a Expr, begins: &mut Vec<&'a Expr>) {
     let mut pending = vec![expr];
     while let Some(expr) = pending.pop() {
         match &expr.kind {
-            ExprKind::Begin { .. } => begins.push(expr),
+            ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => begins.push(expr),
             ExprKind::Handle {
                 body: crate::HandleBody::Block { body, .. },
                 entries,

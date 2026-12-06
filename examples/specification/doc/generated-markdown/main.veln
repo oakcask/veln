@@ -29,7 +29,13 @@ end
 pub fn double(value: Int) -> result: Int
 	require value >= 0
 	ensure result >= value
-	value + value
+	if value >= 0
+		let doubled = value + value
+		doubled
+	else
+		let doubled = value + value
+		doubled
+	end
 end
 
 ## Collects labeled values.

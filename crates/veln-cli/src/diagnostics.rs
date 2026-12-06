@@ -23,6 +23,15 @@ pub(crate) fn print_parse_diagnostic_human(diagnostic: &ParseDiagnostic) {
     } else {
         eprintln!("error[{}]: {}", diagnostic.id, diagnostic.message);
     }
+    for (message, span) in &diagnostic.related {
+        eprintln!(
+            "{}:{}:{}: note: {}",
+            span.file.as_str(),
+            span.start.line,
+            span.start.column,
+            message
+        );
+    }
 }
 
 pub(crate) fn print_human(envelope: &DiagnosticEnvelope) {
@@ -146,6 +155,7 @@ mod tests {
     #[test]
     fn parse_diagnostic_envelope_preserves_recovery_details() {
         let diagnostic = ParseDiagnostic {
+            related: Vec::new(),
             id: "parse.expected_item",
             message: "expected a function or test declaration".to_string(),
             span: Some(span("main.veln", 2, 3)),
@@ -186,6 +196,7 @@ mod tests {
     #[test]
     fn parse_diagnostic_envelope_uses_contract_kind_for_contract_predicates() {
         let diagnostic = ParseDiagnostic {
+            related: Vec::new(),
             id: "parse.contract_predicate",
             message: "unsupported contract predicate syntax".to_string(),
             span: None,

@@ -76,6 +76,7 @@ pub(super) fn any_private_constraint_child<'a>(
         | ExprKind::NamePath { .. }
         | ExprKind::Match { .. }
         | ExprKind::Begin { .. }
+        | ExprKind::BranchBody { .. }
         | ExprKind::Missing
         | ExprKind::Hole { .. }
         | ExprKind::StringLiteral(_)

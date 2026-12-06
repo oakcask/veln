@@ -2753,7 +2753,7 @@ fn collect_expr_with_context(
             );
         }
     }
-    if let ExprKind::Begin { body, .. } = &expr.kind {
+    if let ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } = &expr.kind {
         for line in body {
             collect_body_line(
                 line,

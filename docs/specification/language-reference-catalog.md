@@ -66,8 +66,9 @@ The `expressions-patterns` topic projects both `defer Expr` and newline-delimite
 binding-snapshot, and unwind contract. The source-surface and execution
 specifications own those rules; the chosen form remains visible in canonical
 formatting. The same topic publishes the unit-only optional-final-`else`
-contract and selects an executable conditional example with its separate trace
-support source. The [conditional source contract](source-surface.md#conditional-expressions),
+contract and the nonempty direct-branch-body grammar. It publishes lexical
+and cleanup scope, body-tail results, and branch-local binding boundaries, and
+selects executable conditional examples with separate trace support sources. The [conditional source contract](source-surface.md#conditional-expressions),
 [type rules](types.md#inference-rules), and [execution specification](execution.md)
 own branch typing, selection, no-op fallback, and cleanup behavior. The checked
 catalog and rendered-resource digests include that descriptor text, example,

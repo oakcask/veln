@@ -106,7 +106,9 @@ fn expr_contribution(expr: &Expr) -> ExprContribution {
 
 fn count_expr_children(expr: &Expr, vector: &mut AbcVector) {
     match &expr.kind {
-        ExprKind::Begin { body, .. } => count_body(body, vector),
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+            count_body(body, vector)
+        }
         ExprKind::Handle { body, entries, .. } => {
             match body {
                 veln_syntax::HandleBody::Expression(expr) => count_expr(expr, vector),

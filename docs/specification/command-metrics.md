@@ -52,6 +52,12 @@ project-relative paths, excludes source text and absolute paths, refuses an
 existing target, and refuses incomplete reports. It conflicts with
 `--check` and `--json`.
 
+Direct conditional bodies contribute their body lines to ABC metrics exactly
+once: each `let` counts as an assignment, and expression and deferred work
+contribute the ordinary call and conditional counts. An implicit branch scope
+adds no assignment or call of its own; the conditional still counts its `if`
+and `else if` conditions.
+
 ## Limits
 
 Similarity is advisory and never creates a policy violation. Human output may

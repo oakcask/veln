@@ -332,6 +332,7 @@ impl<'a> Parser<'a> {
         duplicate_span: SourceSpan,
     ) -> ParseDiagnostic {
         ParseDiagnostic {
+            related: Vec::new(),
             id: "parse.duplicate_callsite_modifier",
             message: "duplicate `callsite` function modifier".to_string(),
             span: Some(duplicate_span.clone()),

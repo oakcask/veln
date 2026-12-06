@@ -131,7 +131,23 @@ impl<'a> FunctionChecker<'a> {
         for (index, line) in body.iter().enumerate() {
             if let Some(expr) = self.check_statement_line(line) {
                 let tail_expected = (index + 1 == body.len()).then_some(expected).flatten();
-                let actual = self.infer_expr(expr, tail_expected);
+                let projected_expected = tail_expected
+                    .filter(|expected| {
+                        matches!(expected.source, ExpectedTypeSource::AdmittedAggregate)
+                    })
+                    .map(|expected| {
+                        let mut projected = expected.clone();
+                        projected.ty = crate::aggregate_type_join::expression_admitted_context(
+                            expr,
+                            &expected.ty,
+                            &self.environment.adts,
+                            self.function.module_name.as_deref(),
+                            &self.resolution_uses,
+                            &|name| self.projection_local_context(name),
+                        );
+                        projected
+                    });
+                let actual = self.infer_expr(expr, projected_expected.as_ref().or(tail_expected));
                 if index + 1 == body.len() {
                     result = actual;
                 }

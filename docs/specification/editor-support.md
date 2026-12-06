@@ -1167,6 +1167,15 @@ comment or string literal do not identify the private target function. Wrong
 companions, `_test.veln` integration modules, and references through a target
 dependency do not receive private-function definition or rename results.
 
+Direct conditional bodies introduce branch-local binding scopes for definition,
+references, and rename. A local enters scope after its initializer line and
+leaves at the next sibling header or conditional `end`; a later `else if`
+condition sees enclosing bindings, not the preceding branch's locals. Direct
+block `defer` is recognized as a block opener in any conditional body, including
+inside grouped expressions. Its closing `end` does not terminate the enclosing
+function's navigation range. Deferred references keep registration-point
+binding identity.
+
 Definition and rename use the same open-document overlays as workspace
 diagnostics. Unsaved target or companion text can provide the declaration and
 reference locations used in the response.

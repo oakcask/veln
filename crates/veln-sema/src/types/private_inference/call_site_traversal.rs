@@ -257,7 +257,7 @@ pub(crate) fn collect_private_call_site_expr_constraints(
                 collect_private_call_site_expr_constraints(&arm.expr, expected, context);
             }
         }
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = context.bindings.len();
             record_scoped_binding_count(context.bindings);
             collect_private_call_site_body_constraints(

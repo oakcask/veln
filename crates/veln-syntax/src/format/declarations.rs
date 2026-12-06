@@ -58,7 +58,7 @@ fn cleanup_form_count(tree: &SyntaxTree) -> usize {
         .filter(|token| {
             matches!(
                 token.kind,
-                TokenKind::Begin | TokenKind::Defer | TokenKind::Handle
+                TokenKind::Begin | TokenKind::Defer | TokenKind::Handle | TokenKind::If
             )
         })
         .count()

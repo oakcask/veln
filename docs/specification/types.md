@@ -800,7 +800,15 @@ parse error. The [`unit-conditionals`](../../examples/specification/check/unit-c
 and [`unit-conditionals-human`](../../examples/specification/check/unit-conditionals-human/)
 exercise these boundaries.
 
-With an explicit final `else`, branch body expressions share the expected
+Every conditional branch checks its direct body in a separate local scope.
+Only the final expression receives the branch's expected result type; earlier
+expressions are checked without it. A final `let` or `defer` has result type
+`()`, regardless of earlier values. Expected constructor and variant-refinement
+context flows through the body to that expression. Earlier locals can supply
+the tail, but do not escape the branch or enter a later condition. Private
+result inference observes the same body-tail and scope rules.
+
+With an explicit final `else`, branch body tails share the expected
 result type when one is available. Without one, branch results use the same
 recursive aggregate join as `match`,
 including compiler-owned immutable constructors and checked covariant

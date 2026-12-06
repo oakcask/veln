@@ -434,7 +434,7 @@ fn collect_invalid_remaining_expr_names(
                 enclosing,
             );
         }
-        SyntaxExprKind::Begin { body, .. } => {
+        SyntaxExprKind::Begin { body, .. } | SyntaxExprKind::BranchBody { body, .. } => {
             for line in body {
                 collect_invalid_body_line_names(line, invalid, enclosing.clone());
             }

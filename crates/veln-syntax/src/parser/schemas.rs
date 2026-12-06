@@ -170,6 +170,7 @@ impl<'a> Parser<'a> {
         if schema_repeated_field_type_missing_semicolon(&ty) {
             let type_end = self.previous().map_or(type_start, |token| token.range);
             self.diagnostics.push(ParseDiagnostic {
+                related: Vec::new(),
                 id: "parse.schema_repeat_semicolon",
                 message: "expected `;` between repeated schema payload and count expression"
                     .to_string(),

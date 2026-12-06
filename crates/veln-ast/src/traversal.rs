@@ -107,7 +107,7 @@ fn visit_remaining_expr_kind_children<'a, B>(
                 visitor(else_branch)?;
             }
         }
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             visit_body_exprs(body, visitor)?;
         }
         ExprKind::Call { .. }

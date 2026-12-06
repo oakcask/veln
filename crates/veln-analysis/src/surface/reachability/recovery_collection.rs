@@ -206,7 +206,7 @@ impl<'a> ReachableInvalidNameSelector<'a> {
                     spans,
                 );
             }
-            ExprKind::Begin { body, .. } => {
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
                 let binding_count = local_bindings.len();
                 self.collect_body(body, current_module, local_bindings, spans);
                 local_bindings.truncate(binding_count);

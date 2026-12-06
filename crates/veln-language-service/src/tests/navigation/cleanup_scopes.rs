@@ -253,3 +253,18 @@ fn cleanup_match_satisfy_arrow_keeps_candidate_and_callable_identities_separate(
         assert_location(&callable.definition, "main.veln", 1, 4);
     }
 }
+
+#[test]
+fn direct_conditional_locals_keep_branch_and_registration_scope_for_navigation_and_rename() {
+    let sources = vec![source("main.veln", "fn choose(flag: Bool) -> Int\n  let outside = 0\n  if flag\n    let value = 1\n    defer\n      let _ = value\n    end\n    value\n  else if outside == 0\n    let value = 2\n    value\n  else\n    outside\n  end\n  outside\nend\n")];
+    let captured = query(sources.clone(), "main.veln", 6, 16).unwrap();
+    assert_location(&captured.definition, "main.veln", 4, 9);
+    assert_eq!(locations(&captured.references), [("main.veln", 6, 15), ("main.veln", 8, 5)]);
+    assert!(validate_rename(&captured, "saved").is_ok());
+    let sibling = query(sources.clone(), "main.veln", 11, 6).unwrap();
+    assert_location(&sibling.definition, "main.veln", 10, 9);
+    assert_eq!(locations(&sibling.references), [("main.veln", 11, 5)]);
+    let outer = query(sources, "main.veln", 15, 4).unwrap();
+    assert_location(&outer.definition, "main.veln", 2, 7);
+    assert_eq!(locations(&outer.references), [("main.veln", 9, 11), ("main.veln", 13, 5), ("main.veln", 15, 3)]);
+}

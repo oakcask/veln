@@ -15,7 +15,11 @@ end
 fn relay(value: QualifiedReading) -> Reading effects [ClockRelay]
 	let echoed = perform ClockRelay::round_trip(value)
 	let fresh = perform ClockRelay::read()
-	if fresh.nanosecond >= 0 echoed else fresh end
+	if fresh.nanosecond >= 0
+		echoed
+	else
+		fresh
+	end
 end
 
 pub fn timestamp_seconds() -> Int effects [time]

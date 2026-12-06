@@ -540,7 +540,9 @@ fn collect_expr_annotation_paths<'a>(
     type_parameters: &HashSet<&str>,
     paths: &mut Vec<&'a veln_ast::TypePathSegments>,
 ) {
-    if let veln_ast::ExprKind::Begin { body, .. } = &expr.kind {
+    if let veln_ast::ExprKind::Begin { body, .. } | veln_ast::ExprKind::BranchBody { body, .. } =
+        &expr.kind
+    {
         collect_body_annotation_paths(body, type_parameters, paths);
     } else {
         expr.for_each_child(&mut |child| {

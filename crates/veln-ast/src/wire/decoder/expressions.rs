@@ -22,6 +22,10 @@ impl<'a> Reader<'a> {
                 body: self.vec(Self::body_line)?,
                 block_span: self.span()?,
             }),
+            25 => Ok(ExprKind::BranchBody {
+                body: self.vec(Self::body_line)?,
+                block_span: self.span()?,
+            }),
             value => Err(format!("invalid expr kind tag {value}")),
         }
     }

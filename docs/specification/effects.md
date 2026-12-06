@@ -255,11 +255,17 @@ frame after withdrawing only the child's inherited innermost frame. The child
 then dispatches to the inherited outer frame while the parent continues to
 dispatch to its innermost frame.
 
-Effects in a `begin` body and in every deferred computation contribute to the
+Effects in a direct conditional body, a `begin` body, and every deferred
+computation contribute to the
 enclosing function, test, or handler operation clause. `defer Expr` infers the
 same effects as a deferred block containing that expression; those effects
 occur at cleanup, not registration. A cleanup-region boundary does not
-discharge or hide an effect. A `begin` used as a handler operation clause
+discharge or hide an effect. Each selected conditional body is such a boundary:
+its deferred operations run after evaluating its result and before subsequent
+outer work. Non-selected branches register nothing, although all branch bodies
+participate in static effect inference. An inner handled expression restores
+its handler before subsequent branch lines and branch cleanup; a handler
+surrounding the conditional stays active throughout branch cleanup. A `begin` used as a handler operation clause
 expression therefore contributes both its direct effects and
 the effects of calls made from its body and deferred blocks to that handler's
 retained effect set.

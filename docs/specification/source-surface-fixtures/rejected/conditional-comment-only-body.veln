@@ -1,0 +1,7 @@
+fn broken()
+if true
+# no body
+else
+()
+end
+end

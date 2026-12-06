@@ -15,6 +15,7 @@ mod contract_rejections_and_result_scope;
 mod contract_static_boolean_proofs;
 mod declarations_and_names;
 mod deferred_cleanup;
+mod direct_conditional_bodies;
 mod effect_rows;
 mod generic_function_semantic_annotation_resolution;
 mod generic_function_semantic_annotation_scaling;

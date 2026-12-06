@@ -53,7 +53,7 @@ column = 9
 id = "parse.if_branch"
 severity = "error"
 kind = "parse"
-message = "if branch is missing an expression"
+message = "if branch is missing a body line"
 
 [diagnostics.span]
 file = "malformed_else.veln"

@@ -13,7 +13,7 @@ use crate::{
     VariantRefinementTypeArgument, Visibility,
 };
 
-const MAGIC: &[u8; 9] = b"VLNAST30\n";
+const MAGIC: &[u8; 9] = b"VLNAST31\n";
 
 mod decoder;
 mod encoder;

@@ -166,14 +166,15 @@ fn checked_target(base: Int, displacement: Int) -> Result<Int, io::Error>
 		end
 	else if displacement == minimum_int()
 		Err(invalid_input("seek", "seek target is negative"))
-	else begin
-		let magnitude = 0 - displacement
-		if base < magnitude
-			Err(invalid_input("seek", "seek target is negative"))
-		else
-			Ok(base - magnitude)
+	else
+		begin
+			let magnitude = 0 - displacement
+			if base < magnitude
+				Err(invalid_input("seek", "seek target is negative"))
+			else
+				Ok(base - magnitude)
+			end
 		end
-	end
 	end
 end
 
@@ -232,8 +233,16 @@ fn next_seek(state: State, context: {slot: Int, origin: io::SeekOrigin}) -> {sta
 end
 
 fn bounded_count(requested: Int, planned: Int, available: Int) -> Int
-	let request_bound = if requested < planned requested else planned end
-	if request_bound < available request_bound else available end
+	let request_bound = if requested < planned
+		requested
+	else
+		planned
+	end
+	if request_bound < available
+		request_bound
+	else
+		available
+	end
 end
 
 fn slice(bytes: ByteChunk, offset: Int, count: Int) -> Result<ByteChunk, String>
@@ -241,10 +250,10 @@ fn slice(bytes: ByteChunk, offset: Int, count: Int) -> Result<ByteChunk, String>
 		Ok(byte_chunk([]))
 	else
 		begin
-			let suffix = byte_drop(bytes, ByteCount(offset))?
-			byte_take(suffix, ByteCount(count))
+				let suffix = byte_drop(bytes, ByteCount(offset))?
+				byte_take(suffix, ByteCount(count))
+			end
 		end
-	end
 end
 
 fn replace(bytes: ByteChunk, offset: Int, input: ByteChunk, count: Int) -> Result<ByteChunk, String>
@@ -259,16 +268,17 @@ fn zero_gap(count: Int) -> ByteChunk
 		byte_chunk([])
 	else if count == 1
 		byte_chunk([Byte(0)])
-	else begin
-		let half_count = count / 2
-		let half = zero_gap(half_count)
-		let doubled = byte_append(half, half)
-		if half_count * 2 == count
-			doubled
-		else
-			byte_append(doubled, byte_chunk([Byte(0)]))
+	else
+		begin
+			let half_count = count / 2
+			let half = zero_gap(half_count)
+			let doubled = byte_append(half, half)
+			if half_count * 2 == count
+				doubled
+			else
+				byte_append(doubled, byte_chunk([Byte(0)]))
+			end
 		end
-	end
 	end
 end
 
@@ -277,15 +287,28 @@ fn replace_or_extend(bytes: ByteChunk, offset: Int, input: ByteChunk, count: Int
 		Ok(bytes)
 	else if offset > maximum_int() - count
 		Err("cursor fake write end overflows Int")
-	else begin
-		let size = byte_count_to_int(byte_chunk_count(bytes))
-		let prefix = if offset < size byte_take(bytes, ByteCount(offset))? else bytes end
-		let gap = if offset > size zero_gap(offset - size) else byte_chunk([]) end
-		let committed = byte_take(input, ByteCount(count))?
-		let end_offset = offset + count
-		let suffix = if end_offset < size byte_drop(bytes, ByteCount(end_offset))? else byte_chunk([]) end
-		Ok(byte_append(byte_append(byte_append(prefix, gap), committed), suffix))
-	end
+	else
+		begin
+			let size = byte_count_to_int(byte_chunk_count(bytes))
+			let prefix = if offset < size
+					byte_take(bytes, ByteCount(offset))?
+				else
+					bytes
+				end
+			let gap = if offset > size
+					zero_gap(offset - size)
+				else
+					byte_chunk([])
+				end
+			let committed = byte_take(input, ByteCount(count))?
+			let end_offset = offset + count
+			let suffix = if end_offset < size
+					byte_drop(bytes, ByteCount(end_offset))?
+				else
+					byte_chunk([])
+				end
+			Ok(byte_append(byte_append(byte_append(prefix, gap), committed), suffix))
+		end
 	end
 end
 
@@ -299,18 +322,27 @@ fn next_read(state: State, context: {slot: Int, maximum: ByteCount}) -> {state: 
 				Ok(KnownCursor(cursor)) => match actions
 					Cons(ReadSucceeds(planned), remaining) => begin
 						let available = byte_count_to_int(byte_chunk_count(bytes)) - cursor
-						let count = if available <= 0 0 else bounded_count(byte_count_to_int(context.maximum), planned, available) end
+						let count = if available <= 0
+							0
+						else
+							bounded_count(byte_count_to_int(context.maximum), planned, available)
+						end
 						if count == 0
 							{state: replace_cursor(state, context.slot, KnownCursor(cursor), remaining, next_operations), result: io::ReadOutcome::End}
-						else match slice(bytes, cursor, count)
-							Ok(delivered) => {state: replace_cursor(state, context.slot, KnownCursor(cursor + count), remaining, next_operations), result: io::ReadOutcome::Data(delivered)}
-							Err(_) => {state: preserve_with_log(state, next_operations), result: io::ReadOutcome::ReadFailed(byte_chunk([]), zero_progress(), invalid_resource("read", "cursor fake could not slice bytes"))}
-						end
+						else
+							match slice(bytes, cursor, count)
+								Ok(delivered) => {state: replace_cursor(state, context.slot, KnownCursor(cursor + count), remaining, next_operations), result: io::ReadOutcome::Data(delivered)}
+								Err(_) => {state: preserve_with_log(state, next_operations), result: io::ReadOutcome::ReadFailed(byte_chunk([]), zero_progress(), invalid_resource("read", "cursor fake could not slice bytes"))}
+							end
 						end
 					end
 					Cons(ReadFails(planned), remaining) => begin
 						let available = byte_count_to_int(byte_chunk_count(bytes)) - cursor
-						let count = if available <= 0 0 else bounded_count(byte_count_to_int(context.maximum), planned, available) end
+						let count = if available <= 0
+							0
+						else
+							bounded_count(byte_count_to_int(context.maximum), planned, available)
+						end
 						match slice(bytes, cursor, count)
 							Ok(delivered) => {state: replace_cursor(state, context.slot, KnownCursor(cursor + count), remaining, next_operations), result: io::ReadOutcome::ReadFailed(delivered, io::Progress::Known(ByteCount(count)), scripted_failure("read", "scripted read failure"))}
 							Err(_) => {state: preserve_with_log(state, next_operations), result: io::ReadOutcome::ReadFailed(byte_chunk([]), zero_progress(), invalid_resource("read", "cursor fake could not slice failed read bytes"))}
@@ -341,9 +373,17 @@ fn next_write(state: State, context: {slot: Int, bytes: ByteChunk}) -> {state: S
 end
 
 fn apply_write(state: State, slot: Int, current: ByteChunk, cursor: Int, input: ByteChunk, planned: Int, remaining: List<Action>, operations: String, success: Bool) -> {state: State, result: io::WriteOutcome}
-	let count = if planned < byte_count_to_int(byte_chunk_count(input)) planned else byte_count_to_int(byte_chunk_count(input)) end
+	let count = if planned < byte_count_to_int(byte_chunk_count(input))
+		planned
+	else
+		byte_count_to_int(byte_chunk_count(input))
+	end
 	let size = byte_count_to_int(byte_chunk_count(current))
-	let update = if cursor > size replace_or_extend(current, cursor, input, count) else replace(current, cursor, input, count) end
+	let update = if cursor > size
+		replace_or_extend(current, cursor, input, count)
+	else
+		replace(current, cursor, input, count)
+	end
 	match update
 		Err(_) => {state: preserve_with_log(state, operations), result: io::WriteOutcome::WriteFailed(zero_progress(), invalid_resource("write", "cursor fake write exceeded the current file"))}
 		Ok(updated) => if success
@@ -370,14 +410,22 @@ fn next_read_at(state: State, context: {offset: ByteOffset, maximum: ByteCount})
 end
 
 fn apply_read_at(state: State, bytes: ByteChunk, offset: Int, maximum: ByteCount, planned: Int, remaining: List<Action>, operations: String, success: Bool, available: Int) -> {state: State, result: io::ReadOutcome}
-	let count = if available <= 0 0 else bounded_count(byte_count_to_int(maximum), planned, available) end
+	let count = if available <= 0
+		0
+	else
+		bounded_count(byte_count_to_int(maximum), planned, available)
+	end
 	match slice(bytes, offset, count)
 		Err(_) => {state: preserve_with_log(state, operations), result: io::ReadOutcome::ReadFailed(byte_chunk([]), zero_progress(), invalid_resource("read_at", "cursor fake could not slice positional bytes"))}
 		Ok(delivered) => match state
 			State(current, first, second, _, _) => begin
 				let next = State(current, first, second, remaining, operations)
 				if success
-					{state: next, result: if count == 0 io::ReadOutcome::End else io::ReadOutcome::Data(delivered) end}
+					{state: next, result: if count == 0
+						io::ReadOutcome::End
+					else
+						io::ReadOutcome::Data(delivered)
+					end}
 				else
 					{state: next, result: io::ReadOutcome::ReadFailed(delivered, io::Progress::Known(ByteCount(count)), scripted_failure("read_at", "scripted positional read failure"))}
 				end
@@ -401,7 +449,11 @@ fn next_write_at(state: State, context: {offset: ByteOffset, bytes: ByteChunk}) 
 end
 
 fn apply_write_at(state: State, current: ByteChunk, first: CursorState, second: CursorState, offset: Int, input: ByteChunk, planned: Int, remaining: List<Action>, operations: String, success: Bool) -> {state: State, result: io::WriteOutcome}
-	let count = if planned < byte_count_to_int(byte_chunk_count(input)) planned else byte_count_to_int(byte_chunk_count(input)) end
+	let count = if planned < byte_count_to_int(byte_chunk_count(input))
+		planned
+	else
+		byte_count_to_int(byte_chunk_count(input))
+	end
 	match replace(current, offset, input, count)
 		Err(_) => {state: preserve_with_log(state, operations), result: io::WriteOutcome::WriteFailed(zero_progress(), invalid_resource("write_at", "cursor fake positional write exceeded the current file"))}
 		Ok(updated) => begin

@@ -420,6 +420,7 @@ impl<'a> ContractPredicateParser<'a> {
             .cloned()
             .unwrap_or_else(|| Token::eof(self.source.len()));
         self.diagnostics.push(ParseDiagnostic {
+            related: Vec::new(),
             id: self.diagnostic_id,
             message: message.into(),
             span: Some(self.source.span(token.range)),

@@ -115,7 +115,7 @@ pub(super) fn collect_recovered_qualified_segments_from_expr(
                 invalid,
             );
         }
-        veln_ast::ExprKind::Begin { body, .. } => {
+        veln_ast::ExprKind::Begin { body, .. } | veln_ast::ExprKind::BranchBody { body, .. } => {
             for line in body {
                 collect_recovered_qualified_segments_from_body_line(
                     line,
@@ -253,7 +253,7 @@ pub(super) fn collect_recovered_qualified_function_segments_from_expr(
                 );
             }
         }
-        veln_ast::ExprKind::Begin { body, .. } => {
+        veln_ast::ExprKind::Begin { body, .. } | veln_ast::ExprKind::BranchBody { body, .. } => {
             for line in body {
                 collect_recovered_qualified_function_segments_from_body_line(
                     line,
@@ -342,7 +342,7 @@ pub(super) fn collect_recovered_qualified_type_segments_from_expr(
                 invalid,
             );
         }
-        veln_ast::ExprKind::Begin { body, .. } => {
+        veln_ast::ExprKind::Begin { body, .. } | veln_ast::ExprKind::BranchBody { body, .. } => {
             for line in body {
                 collect_recovered_qualified_type_segments_from_body_line(
                     line,

@@ -1,0 +1,7 @@
+fn bad() -> ()
+if true
+# not a body
+else
+()
+end
+end

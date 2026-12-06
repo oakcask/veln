@@ -288,7 +288,7 @@ pub(super) fn collect_function_callees(
                 local_bindings.truncate(binding_count);
             }
         }
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = local_bindings.len();
             collect_body_callees(body, context, local_bindings, callees);
             local_bindings.truncate(binding_count);

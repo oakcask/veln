@@ -260,28 +260,47 @@ selected finite initializer data without invoking user code.
 
 ### Conditional expressions
 
-An `if` has a `Bool` condition and one nonempty expression in each written
-branch. An `else if` adds another condition and branch expression. The final
-`else` is optional; its omission means a unit-valued fallback, not an empty
-written branch. Every written branch of a conditional without a final `else`
-must have type `()`, even when the expression's value is discarded. The
-[type rules](types.md#inference-rules) check this restriction after parsing;
-the parser also accepts non-unit branch expressions for type checking.
+An `if` has a `Bool` condition and a nonempty direct body in each written
+branch. An `else if` adds another condition and body; `else` supplies a final
+body. Separate each header from its body with a logical newline. Each body
+accepts expression lines, local `let`, and both `defer` forms. At the current
+nesting level, `else if`, `else`, and `end` delimit branches; nested expressions
+consume their own delimiters. Leading indentation does not determine membership.
+As with cleanup bodies, a final line may end immediately before a branch
+separator or closing `end`; canonical formatting puts delimiters on their own
+lines.
 
 ```veln
 fn act(flag: Bool) -> ()
 	if flag
+		let value = 1
+		defer ()
+		let copied = value
 		()
 	end
 end
 ```
 
+Each selected branch is a separate lexical and cleanup scope. Evaluate its
+lines in source order. The final expression supplies the result; a final
+`let` or `defer` supplies `()`. Locals are visible only to later lines of that
+body, not to sibling branches, later conditions, or code after the conditional.
+Existing duplicate-binding rules still apply. Evaluate the result once before
+running registered cleanup in reverse order, then leave the branch. An
+explicit `begin ... end` remains an independent inner scope; neither parsing
+nor formatting flattens it.
+
 Evaluate conditions in source order until one is true, and evaluate only its
-branch. When all are false and the final `else` is omitted, return `()` without
-branch work or cleanup registration. A branch remains one expression: use
-`begin ... end` for multiple statements, local `let`, or `defer`. The
-conditional introduces no implicit branch scope; explicit `begin` retains its
-existing lexical scope, value, effects, and cleanup behavior.
+body. Non-selected branches neither evaluate nor register cleanup. The final
+`else` is optional; its omission means a unit-valued fallback, not an empty
+written branch. Every written branch without a final `else` must have type
+`()`, even when the conditional's value is discarded. The
+[type rules](types.md#inference-rules) enforce that restriction after parsing.
+When all conditions are false and `else` is omitted, return `()` without
+entering a branch. The [`direct-conditional-bodies`](../../examples/specification/run/direct-conditional-bodies/)
+checks sequential evaluation, result capture, implicit and explicit cleanup
+boundaries, and early exit. Match arms and handler clauses still take one
+expression after `=>`; a bare newline does not introduce a statement sequence.
 
 Reject empty or comment-only written branches, missing conditions, and missing
 `end`. In particular, `else` followed by `end` is not an omitted fallback. Nested
@@ -362,8 +381,9 @@ closing `end` available to that declaration. Within an `if` or `match`, it also
 leaves the following `else` branch or match arm available to the enclosing
 expression. It preserves the next top-level declaration as a separate item,
 including when nested cleanup forms are both unterminated. The lossless tree
-retains every source token. At most 128 `begin`, block `defer`, and handled-block
-cleanup forms may be nested in total; all three forms share this limit. The
+retains every source token. At most 128 `begin`, block `defer`, handled-block,
+and `if` cleanup constructs may be nested in total; these forms share the limit.
+An `else if` remains part of its conditional, not an additional nested scope. The
 next level reports `parse.cleanup_nesting_limit` without aborting lossless-tree
 construction. Formatting a file that exceeds this limit reports the parse
 failure and leaves the file unchanged.
@@ -584,10 +604,12 @@ bits. A rejected literal carries its invalid-syntax, overflow, or underflow
 result so diagnostic recovery can cross the public lowering boundary without
 inventing a value. Contract and `satisfy` predicate-token records retain the
 optional conversion result for each Float token. The AST wire form serializes
-the spellings and tagged results. The current wire header is `VLNAST30`, and
+the spellings and tagged results. The current wire header is `VLNAST31`, and
 the decoder rejects the preceding layout. Conditional AST nodes and their wire
 form also preserve whether a final `else` was written, along with the written
-branch expressions and source spans. An omitted branch is not a synthetic
+branch bodies and source spans. Direct bodies have a distinct `BranchBody`
+node in syntax and surface AST, including body-line and block spans; explicit
+`Begin` nodes remain distinct. Wire round trips retain this distinction. An omitted branch is not a synthetic
 source child. AST round-trip tests cover these structural distinctions as well
 as Float spelling and conversion results.
 
@@ -1118,9 +1140,12 @@ Dict          ::= "{" Expr ":" Expr ("," Expr ":" Expr)* ","? "}"
 List          ::= "[" ArgList? "]"
 Match         ::= "match" Expr NL MatchArm+ "end"
 MatchArm      ::= Pattern "=>" Expr NL+
-If            ::= "if" Expr NL Expr NL ElseIf* Else? "end"
-ElseIf        ::= "else" "if" Expr NL Expr NL
-Else          ::= "else" NL Expr NL
+If            ::= "if" Expr NL BranchBody ElseIf* Else? "end"
+ElseIf        ::= "else" "if" Expr NL BranchBody
+Else          ::= "else" NL BranchBody
+BranchBody    ::= BranchLine+
+BranchLine    ::= "let" LetPattern (":" TypeText)? "=" Expr BranchLineEnd | "defer" Expr BranchLineEnd | "defer" NL CleanupBody "end" NL? | Expr BranchLineEnd
+BranchLineEnd ::= NL | lookahead("else") | lookahead("end")
 Pattern       ::= "_" | BindingName | Literal | ConstructorPattern | RecordPattern
 ConstructorPattern ::= ConstructorName "(" PatternList? ")" | ConstructorName
 ConstructorName ::= UpperName | Name "::" Name ("::" Name)*

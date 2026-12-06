@@ -78,7 +78,7 @@ pub(crate) fn tail_expr_can_use_expected(
                         )
                     })
         }
-        ExprKind::Begin { body, .. } => matches!(
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => matches!(
             body.last().map(|line| &line.kind),
             Some(BodyLineKind::Expr { expr })
                 if tail_expr_can_use_expected(expr, expected, current_module, current_package, uses, adts)
@@ -213,7 +213,7 @@ pub(super) fn infer_private_body_type(
     infer_private_body_lines(body, expected, &mut context)
 }
 
-fn infer_private_body_lines(
+pub(super) fn infer_private_body_lines(
     body: &[BodyLine],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
@@ -222,8 +222,24 @@ fn infer_private_body_lines(
     let mut body_may_contribute = true;
     for (index, line) in body.iter().enumerate() {
         let line_expected = (index + 1 == body.len()).then_some(expected).flatten();
-        let (line_tail, line_may_contribute) =
-            infer_private_body_line(line, line_expected, context);
+        let (line_tail, line_may_contribute) = if context.expected_is_admitted
+            && let Some(expected) = line_expected
+            && let BodyLineKind::Expr { expr } = &line.kind
+        {
+            // Resolve completion context only after preceding branch locals
+            // have their own inferred types, not against the enclosing scope.
+            let projected = crate::aggregate_type_join::expression_admitted_context(
+                expr,
+                expected,
+                context.adts,
+                context.current_module,
+                context.uses,
+                &|name| context.projection_local_context(name),
+            );
+            (context.infer_admitted_outcome(expr, &projected), true)
+        } else {
+            infer_private_body_line(line, line_expected, context)
+        };
         tail = line_tail;
         body_may_contribute &= line_may_contribute;
     }
@@ -245,7 +261,10 @@ fn infer_private_body_line(
         } => infer_private_let_line(pattern, annotation.as_deref(), expr, context),
         BodyLineKind::Expr { expr } => (infer_private_body_expr(expr, expected, context), true),
         BodyLineKind::Defer { body, .. } => {
+            let expected_is_admitted = context.expected_is_admitted;
+            context.expected_is_admitted = false;
             context.infer_body(body, Some(&Type::unit()));
+            context.expected_is_admitted = expected_is_admitted;
             (PrivateExprInference::successful(Type::unit()), true)
         }
     }

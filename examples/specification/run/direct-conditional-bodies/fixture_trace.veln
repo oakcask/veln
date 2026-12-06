@@ -1,0 +1,13 @@
+# Scoped recording support; no production effect substitution.
+pub effect Trace
+	record(label: String) -> ()
+	next_value() -> Int
+end
+
+pub handler recording() for Trace effects [stdio]
+	record(label) => stdio::println(label)
+	next_value() => begin
+		stdio::println("next_value")
+		7
+	end
+end

@@ -34,6 +34,7 @@ mod collections_and_tail_recursion;
 mod concurrency;
 mod constant_folding;
 mod deferred_cleanup;
+mod direct_conditionals;
 mod effect_boundary_policy;
 mod effect_injection;
 mod harness_constants;

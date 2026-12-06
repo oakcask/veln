@@ -85,6 +85,15 @@ pub fn parse_diagnostic_to_envelope(diagnostic: &ParseDiagnostic) -> Diagnostic 
         diagnostic.span.clone(),
         JsonValue::object(details),
     );
+    envelope
+        .related
+        .extend(diagnostic.related.iter().map(|(message, span)| {
+            JsonValue::object([
+                ("kind", JsonValue::string("syntax_context")),
+                ("message", JsonValue::string(message)),
+                ("span", span_json(span)),
+            ])
+        }));
     if diagnostic.parser_context == "integer_literal"
         && let Some(expected) = diagnostic.expected.first()
     {

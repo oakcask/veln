@@ -1,4 +1,4 @@
-use super::cleanup::format_cleanup_region;
+use super::cleanup::{format_cleanup_region, push_cleanup_body_lines};
 use super::conditionals::format_conditional_chain;
 use super::match_formatting::format_match_expr;
 use super::*;
@@ -113,9 +113,10 @@ fn format_expr_inner(
         kind @ (ExprKind::Record(_) | ExprKind::Dict(_) | ExprKind::List(_)) => {
             format_collection_expr(kind, indent, comments)
         }
-        kind @ (ExprKind::Match { .. } | ExprKind::If { .. } | ExprKind::Begin { .. }) => {
-            format_control_expr(expr, kind, indent, comments)
-        }
+        kind @ (ExprKind::Match { .. }
+        | ExprKind::If { .. }
+        | ExprKind::Begin { .. }
+        | ExprKind::BranchBody { .. }) => format_control_expr(expr, kind, indent, comments),
         kind @ (ExprKind::Prefix { .. } | ExprKind::Binary { .. }) => {
             format_operator_expr(kind, prec, indent, comments)
         }
@@ -292,6 +293,21 @@ fn format_control_expr(
                 indent,
             ),
         },
+        ExprKind::BranchBody { body, .. } => {
+            let mut text = String::new();
+            push_cleanup_body_lines(&mut text, body, indent, comments, &|child, child_indent| {
+                match comments {
+                    Some(comments) => {
+                        format_expr_at_indent_with_comments(child, child_indent, comments)
+                    }
+                    None => format_expr_at_indent(child, child_indent),
+                }
+            });
+            text.strip_prefix(&"\t".repeat(indent))
+                .unwrap_or(&text)
+                .trim_end_matches('\n')
+                .to_string()
+        }
         ExprKind::Begin { body, .. } => format_cleanup_region(
             "begin",
             body,

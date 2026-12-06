@@ -177,13 +177,13 @@ fn formatter_retains_shared_line_owners_in_every_terminal_if_child_and_destinati
         "if true\nbegin\n1 end else # fallback header\n2\nend",
         "if false\n1\nelse if begin\ntrue end # else-if condition end\n2\nelse\n3\nend",
         "if false\n1\nelse if true\nbegin\n2 end else # fallback header\n3\nend",
-        "if true\n1\nelse begin\n2 end # branch end\nend",
+        "if true\n1\nelse\nbegin\n2 end # branch end\nend",
         "if check(begin\ntrue end) # completed call\n1\nelse\n2\nend",
     ];
     let mut chains = terminals
         .map(|terminal| format!("handle ({terminal}) with outer()"))
         .to_vec();
-    let terminal = "if true\n1\nelse begin\n2 end end # conditional end\n";
+    let terminal = "if true\n1\nelse\nbegin\n2 end end # conditional end\n";
     chains.extend([
         // Retain the entire direct mixed chain, not only its unsafe inner form.
         format!("handle (handle ({terminal}) with inner()) with\nouter()\nend"),

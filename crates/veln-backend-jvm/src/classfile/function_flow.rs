@@ -560,11 +560,41 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
                 true
             }
             IrExprKind::Match { scrutinee, arms } => self.emit_tail_match(code, scrutinee, arms),
+            IrExprKind::CleanupRegion { region }
+                if !region
+                    .iter()
+                    .any(|stmt| matches!(stmt.kind, IrStmtKind::Defer(_))) =>
+            {
+                self.emit_tail_cleanup_free_region(code, region)
+            }
             _ => {
                 self.emit_expr(code, expr);
                 false
             }
         }
+    }
+
+    fn emit_tail_cleanup_free_region(&mut self, code: &mut MethodCode, body: &[IrStmt]) -> bool {
+        // A lexical region without direct registrations has no cleanup to
+        // postpone across a tail jump. Nested regions complete independently.
+        let locals_mark = self.locals.mark();
+        let saved_next = self.next_local;
+        let mut tail = false;
+        let mut has_result = false;
+        for stmt in body {
+            if let IrStmtKind::Return { value } = &stmt.kind {
+                tail = self.emit_tail_expr(code, value);
+                has_result = true;
+                break;
+            }
+            self.emit_protected_stmt(code, stmt);
+        }
+        if !has_result {
+            self.emit_unit(code);
+        }
+        self.locals.rollback(locals_mark);
+        self.next_local = saved_next;
+        tail
     }
 
     pub(super) fn emit_tail_self_call(

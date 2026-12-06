@@ -117,13 +117,21 @@ pub handler cancellation_release(plan: CancellationReleasePlan) for io::Close ef
 			end
 			match slot
 				Ok(501) => begin
-					let _ = channel::send(events, if boundary == "valid" "release-checkpoint" else boundary end)
+					let _ = channel::send(events, if boundary == "valid"
+						"release-checkpoint"
+					else
+						boundary
+					end)
 					let _ = channel::send(entered, ())
 					let _: Option<()> = channel::recv(blocked)
 					io::CloseOutcome::Closed
 				end
 				Ok(502) => begin
-					let _ = channel::send(events, if boundary == "valid" "remaining-release" else boundary end)
+					let _ = channel::send(events, if boundary == "valid"
+						"remaining-release"
+					else
+						boundary
+					end)
 					io::CloseOutcome::Closed
 				end
 				_ => io::CloseOutcome::CloseFailed(io::Commit::No, io::Error::Error("close", io::ErrorKind::InvalidResource, None, None, None, Some(io::Commit::No), "unexpected cancellation release slot"))

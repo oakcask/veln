@@ -456,8 +456,20 @@ The focused declaration and propagation contract is specified by
 
 Conditionals without a final `else` execute conditions in order and only the
 first selected branch. All-false evaluation returns `()` without entering a
-branch or registering its deferred work. A branch's explicit `begin` retains
-normal and early-exit cleanup. The
+branch or registering its deferred work. Each selected direct body evaluates
+its lines in order in an implicit cleanup region. Its result is evaluated once
+before reverse-order cleanup, and transferred only after that cleanup finishes.
+A final `let` or `defer` returns `()`. An explicit `begin` remains a separate
+inner region: the trace for inner cleanup, subsequent branch work, and branch
+cleanup is `inner`, `after`, `outer`. Postfix `?`, failure, and cancellation
+unwind the entered branch before enclosing regions, skip later body lines,
+and retain the same cleanup-failure precedence and handler restoration as
+explicit cleanup regions. A cleanup-free branch region does not obstruct an
+otherwise eligible direct self tail call. A branch with pending `defer` work
+must retain that work until its recursive call returns and cannot use that
+cleanup-free tail jump. The [`direct-conditional-bodies`](../../examples/specification/run/direct-conditional-bodies/)
+checks this trace and early propagation; the failure-order and gated task
+cancellation examples exercise unwinding through implicit branch regions. The
 [source contract](source-surface.md#conditional-expressions) and
 [`unit-conditionals`](../../examples/specification/run/unit-conditionals/)
 define and check these observations.

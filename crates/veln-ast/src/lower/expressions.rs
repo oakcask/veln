@@ -238,6 +238,10 @@ impl AstBuilder {
                 body: body.iter().map(|line| self.lower_body_line(line)).collect(),
                 block_span: block_span.clone(),
             }),
+            SyntaxExprKind::BranchBody { body, block_span } => Some(ExprKind::BranchBody {
+                body: body.iter().map(|line| self.lower_body_line(line)).collect(),
+                block_span: block_span.clone(),
+            }),
             _ => None,
         }
     }

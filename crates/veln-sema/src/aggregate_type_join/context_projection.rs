@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use veln_ast::{Expr, ExprKind, UseDecl};
+use veln_ast::{BodyLineKind, Expr, ExprKind, UseDecl};
 
 use crate::adt::descriptors::{AdtConstructor, AdtPayloadType};
 use crate::adt::registry::{AdtRegistry, ConstructorLookup};
@@ -57,6 +57,9 @@ pub(crate) fn expression_has_compiler_covariant_root(
     uses: &[UseDecl],
 ) -> bool {
     let segments = match &expr.kind {
+        ExprKind::BranchBody { body, .. } => return body.last().is_some_and(|line| {
+            matches!(&line.kind, BodyLineKind::Expr { expr } if expression_has_compiler_covariant_root(expr, adts, current_module, uses))
+        }),
         ExprKind::List(_) | ExprKind::Dict(_) => return true,
         ExprKind::NamePath { segments, .. } => segments,
         ExprKind::Call { callee, .. } => {
@@ -489,6 +492,19 @@ impl<'expr, 'registry> ContextProjection<'expr, 'registry> {
     fn evaluate(&mut self, expr: &'expr Expr, admitted: Rc<Type>) {
         record_context_classification_work(1);
         match &expr.kind {
+            // Projection happens before branch-local bindings are introduced.
+            // Pass the admitted context into the scope; its tail checker can
+            // project against the actual local environment without confusing
+            // a shadowing branch local with an outer binding of the same name.
+            ExprKind::BranchBody { body, .. } => {
+                if body.iter().any(|line| matches!(line.kind, BodyLineKind::Let { .. })) {
+                    self.results.push(admitted);
+                } else if let Some(BodyLineKind::Expr { expr }) = body.last().map(|line| &line.kind) {
+                    self.tasks.push(ProjectionTask::Evaluate(expr, admitted));
+                } else {
+                    self.results.push(Rc::new(Type::Unknown));
+                }
+            }
             ExprKind::List(items) => self.evaluate_list(items, admitted),
             ExprKind::Dict(entries) => self.evaluate_dict(entries, admitted),
             ExprKind::Record(fields) => self.results.push(if fields.is_empty() {

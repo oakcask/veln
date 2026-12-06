@@ -816,7 +816,7 @@ fn visit_nested_effect_regions(
     visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects),
 ) {
     match &expr.kind {
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = bindings.len();
             record_scoped_binding_count(bindings);
             visit_effect_body_expressions(
