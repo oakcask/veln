@@ -277,30 +277,34 @@ fn build_lossless_function(function: &FunctionDecl, tokens: &[Token]) -> SyntaxN
     }
 
     if !function.body.is_empty() {
-        let mut body_children = Vec::new();
-        for line in &function.body {
-            let line_range = body_line_range(line);
-            push_body_tokens_before(tokens, &mut cursor, line_range.start, &mut body_children);
-            let line_tokens = take_tokens_in_range(tokens, &mut cursor, line_range);
-            body_children.push(SyntaxElement::Node(build_body_line_node(line, line_tokens)));
-        }
-        while tokens
-            .get(cursor)
-            .is_some_and(|token| token.kind != TokenKind::End && token.kind != TokenKind::Eof)
-        {
-            body_children.push(SyntaxElement::Token(tokens[cursor].clone()));
-            cursor += 1;
-        }
-        let body_range = element_children_range(&body_children);
-        children.push(SyntaxElement::Node(SyntaxNode::new(
-            SyntaxNodeKind::Body,
-            body_range,
-            body_children,
+        children.push(SyntaxElement::Node(build_function_body_node(
+            &function.body,
+            tokens,
+            &mut cursor,
         )));
     }
 
     push_remaining_tokens(tokens, &mut cursor, &mut children);
     SyntaxNode::new(SyntaxNodeKind::FunctionDecl, range, children)
+}
+
+fn build_function_body_node(body: &[BodyLine], tokens: &[Token], cursor: &mut usize) -> SyntaxNode {
+    let mut body_children = Vec::new();
+    for line in body {
+        let line_range = body_line_range(line);
+        push_body_tokens_before(tokens, cursor, line_range.start, &mut body_children);
+        let line_tokens = take_tokens_in_range(tokens, cursor, line_range);
+        body_children.push(SyntaxElement::Node(build_body_line_node(line, line_tokens)));
+    }
+    while tokens
+        .get(*cursor)
+        .is_some_and(|token| token.kind != TokenKind::End && token.kind != TokenKind::Eof)
+    {
+        body_children.push(SyntaxElement::Token(tokens[*cursor].clone()));
+        *cursor += 1;
+    }
+    let body_range = element_children_range(&body_children);
+    SyntaxNode::new(SyntaxNodeKind::Body, body_range, body_children)
 }
 
 fn build_body_line_node(line: &BodyLine, tokens: &[Token]) -> SyntaxNode {

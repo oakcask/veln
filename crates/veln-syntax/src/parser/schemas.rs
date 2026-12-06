@@ -140,25 +140,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_schema_field(&mut self) -> SchemaField {
         let start = self.current().range;
-        let name = if self.at(TokenKind::Hole) {
-            let token = self.bump();
-            self.error_at_token(
-                &token,
-                DiagnosticRequest {
-                    id: "parse.schema_field_name",
-                    message: "schema field name cannot start with `_`".to_string(),
-                    parser_context: "schema_field",
-                    expected: vec!["field name"],
-                    strategy: RecoveryStrategy::SkipToken,
-                    anchor: Some(":"),
-                    repair_candidates: Vec::new(),
-                },
-            );
-            token.text
-        } else {
-            self.expect_ident("schema_field", "schema field name")
-                .unwrap_or_else(|| "<missing>".to_string())
-        };
+        let name = self.parse_schema_field_name();
         self.expect(TokenKind::Colon, "schema_field", vec![":"]);
         let type_start = self.current().range;
         let type_cursor_start = self.cursor;
@@ -200,6 +182,28 @@ impl<'a> Parser<'a> {
             ty_refinements,
             where_clause,
             span: self.source.span(start.cover(end)),
+        }
+    }
+
+    fn parse_schema_field_name(&mut self) -> String {
+        if self.at(TokenKind::Hole) {
+            let token = self.bump();
+            self.error_at_token(
+                &token,
+                DiagnosticRequest {
+                    id: "parse.schema_field_name",
+                    message: "schema field name cannot start with `_`".to_string(),
+                    parser_context: "schema_field",
+                    expected: vec!["field name"],
+                    strategy: RecoveryStrategy::SkipToken,
+                    anchor: Some(":"),
+                    repair_candidates: Vec::new(),
+                },
+            );
+            token.text
+        } else {
+            self.expect_ident("schema_field", "schema field name")
+                .unwrap_or_else(|| "<missing>".to_string())
         }
     }
 

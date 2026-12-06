@@ -497,9 +497,13 @@ impl<'expr, 'registry> ContextProjection<'expr, 'registry> {
             // project against the actual local environment without confusing
             // a shadowing branch local with an outer binding of the same name.
             ExprKind::BranchBody { body, .. } => {
-                if body.iter().any(|line| matches!(line.kind, BodyLineKind::Let { .. })) {
+                if body
+                    .iter()
+                    .any(|line| matches!(line.kind, BodyLineKind::Let { .. }))
+                {
                     self.results.push(admitted);
-                } else if let Some(BodyLineKind::Expr { expr }) = body.last().map(|line| &line.kind) {
+                } else if let Some(BodyLineKind::Expr { expr }) = body.last().map(|line| &line.kind)
+                {
                     self.tasks.push(ProjectionTask::Evaluate(expr, admitted));
                 } else {
                     self.results.push(Rc::new(Type::Unknown));
@@ -816,60 +820,8 @@ fn merge_projected_type_slots(slot: &mut Type, projected: &Type) {
         }
         match slot {
             slot @ Type::Unknown => *slot = clone_context_type(projected),
-            Type::Named {
-                name,
-                identity,
-                args,
-            } => {
-                let Type::Named {
-                    name: projected_name,
-                    identity: projected_identity,
-                    args: projected_args,
-                } = projected
-                else {
-                    continue;
-                };
-                if args.len() == projected_args.len()
-                    && crate::type_relations::same_type_identity(
-                        name,
-                        identity,
-                        projected_name,
-                        projected_identity,
-                    )
-                {
-                    pending.extend(args.iter_mut().zip(projected_args.iter()));
-                }
-            }
-            Type::VariantRefinement {
-                name,
-                identity,
-                args,
-                ..
-            } => {
-                let (projected_name, projected_identity, projected_args) = match projected {
-                    Type::Named {
-                        name,
-                        identity,
-                        args,
-                    }
-                    | Type::VariantRefinement {
-                        name,
-                        identity,
-                        args,
-                        ..
-                    } => (name, identity, args),
-                    _ => continue,
-                };
-                if args.len() == projected_args.len()
-                    && crate::type_relations::same_type_identity(
-                        name,
-                        identity,
-                        projected_name,
-                        projected_identity,
-                    )
-                {
-                    pending.extend(args.iter_mut().zip(projected_args.iter()));
-                }
+            Type::Named { .. } | Type::VariantRefinement { .. } => {
+                queue_projected_adt_slots(slot, projected, &mut pending);
             }
             Type::Record(fields) => {
                 let Type::Record(projected_fields) = projected else {
@@ -877,37 +829,84 @@ fn merge_projected_type_slots(slot: &mut Type, projected: &Type) {
                 };
                 queue_projected_record_slots(fields, projected_fields, &mut pending);
             }
-            Type::Function {
-                params,
-                variadic,
-                return_type,
-                ..
-            } => {
-                let Type::Function {
-                    params: projected_params,
-                    variadic: projected_variadic,
-                    return_type: projected_return,
-                    ..
-                } = projected
-                else {
-                    continue;
-                };
-                if params.len() != projected_params.len()
-                    || variadic.is_some() != projected_variadic.is_some()
-                {
-                    continue;
-                }
-                record_structural_merge_probes(params.len() + usize::from(variadic.is_some()) + 1);
-                pending.extend(params.iter_mut().zip(projected_params));
-                if let (Some(slot), Some(projected)) =
-                    (variadic.as_deref_mut(), projected_variadic.as_deref())
-                {
-                    pending.push((slot, projected));
-                }
-                pending.push((return_type, projected_return));
+            Type::Function { .. } => {
+                queue_projected_function_slots(slot, projected, &mut pending);
             }
         }
     }
+}
+
+fn queue_projected_adt_slots<'slot, 'projected>(
+    slot: &'slot mut Type,
+    projected: &'projected Type,
+    pending: &mut Vec<(&'slot mut Type, &'projected Type)>,
+) {
+    // Named slots accept only named projections; refinements accept either ADT shape.
+    if matches!(slot, Type::Named { .. }) && !matches!(projected, Type::Named { .. }) {
+        return;
+    }
+    let Some(projected) = adt_type_parts(projected) else {
+        return;
+    };
+    let (Type::Named {
+        name,
+        identity,
+        args,
+    }
+    | Type::VariantRefinement {
+        name,
+        identity,
+        args,
+        ..
+    }) = slot
+    else {
+        return;
+    };
+    if args.len() == projected.args.len()
+        && crate::type_relations::same_type_identity(
+            name,
+            identity,
+            projected.name,
+            projected.identity,
+        )
+    {
+        pending.extend(args.iter_mut().zip(projected.args.iter()));
+    }
+}
+
+fn queue_projected_function_slots<'slot, 'projected>(
+    slot: &'slot mut Type,
+    projected: &'projected Type,
+    pending: &mut Vec<(&'slot mut Type, &'projected Type)>,
+) {
+    let (
+        Type::Function {
+            params,
+            variadic,
+            return_type,
+            ..
+        },
+        Type::Function {
+            params: projected_params,
+            variadic: projected_variadic,
+            return_type: projected_return,
+            ..
+        },
+    ) = (slot, projected)
+    else {
+        return;
+    };
+    if params.len() != projected_params.len() || variadic.is_some() != projected_variadic.is_some()
+    {
+        return;
+    }
+    record_structural_merge_probes(params.len() + usize::from(variadic.is_some()) + 1);
+    pending.extend(params.iter_mut().zip(projected_params));
+    if let (Some(slot), Some(projected)) = (variadic.as_deref_mut(), projected_variadic.as_deref())
+    {
+        pending.push((slot, projected));
+    }
+    pending.push((return_type, projected_return));
 }
 
 fn queue_projected_record_slots<'slot, 'projected>(

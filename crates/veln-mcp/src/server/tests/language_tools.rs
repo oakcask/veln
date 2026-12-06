@@ -358,61 +358,8 @@ fn language_doc_tool_inputs_use_checked_schema_rejection() {
 #[test]
 fn search_docs_scopes_package_candidates_and_orders_all_by_rank_then_uri() {
     let workspace = TempWorkspace::new("package-tool-scopes");
-    write_documented_workspace(&workspace);
-    let mut server = initialized_server(&workspace);
-
-    let before = search(&mut server, json!({"query": "depfixture"}));
-    assert!(
-        before["structuredContent"]["results"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|result| !result["uri"]
-                .as_str()
-                .unwrap()
-                .starts_with("veln-doc:///package/example%2Fdep/"))
-    );
-
-    let check = server.check_project_tool(&json!({"project":"."}));
-    assert_eq!(check["isError"], false, "{check:#}");
-
-    let package = search(
-        &mut server,
-        json!({"query": "depfixture", "scope": "package", "limit": 20}),
-    );
-    let package_results = package["structuredContent"]["results"].as_array().unwrap();
-    assert_eq!(package["structuredContent"]["scope"], "package");
-    assert!(package_results.iter().all(|result| {
-        result["uri"]
-            .as_str()
-            .unwrap()
-            .starts_with("veln-doc:///package/example%2Fdep/snapshot/")
-    }));
-    assert!(package_results.iter().any(|result| {
-        result["title"] == "Veln package documentation: example/dep"
-            && result["summary"] == "Transport dependency documentation."
-    }));
-
-    let stdlib = search(
-        &mut server,
-        json!({"query": "depfixture", "scope": "stdlib"}),
-    );
-    assert_eq!(stdlib["structuredContent"]["results"], json!([]));
-
-    let language = search(
-        &mut server,
-        json!({"query": "depfixture", "scope": "language"}),
-    );
-    assert!(
-        language["structuredContent"]["results"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|result| !result["uri"]
-                .as_str()
-                .unwrap()
-                .starts_with("veln-doc:///package/"))
-    );
+    let mut server = checked_documented_workspace_server(&workspace);
+    assert_dependency_search_scope_isolation(&mut server);
 
     let all = search(
         &mut server,
@@ -429,6 +376,62 @@ fn search_docs_scopes_package_candidates_and_orders_all_by_rank_then_uri() {
     let mut sorted = all_uris.clone();
     sorted.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
     assert_eq!(all_uris, sorted);
+}
+
+fn checked_documented_workspace_server(workspace: &TempWorkspace) -> Server {
+    write_documented_workspace(workspace);
+    let mut server = initialized_server(workspace);
+
+    let before = search(&mut server, json!({"query": "depfixture"}));
+    assert!(
+        before["structuredContent"]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|result| !result["uri"]
+                .as_str()
+                .unwrap()
+                .starts_with("veln-doc:///package/example%2Fdep/"))
+    );
+
+    let check = server.check_project_tool(&json!({"project":"."}));
+    assert_eq!(check["isError"], false, "{check:#}");
+
+    server
+}
+
+fn assert_dependency_search_scope_isolation(server: &mut Server) {
+    let package = search(
+        server,
+        json!({"query": "depfixture", "scope": "package", "limit": 20}),
+    );
+    let package_results = package["structuredContent"]["results"].as_array().unwrap();
+    assert_eq!(package["structuredContent"]["scope"], "package");
+    assert!(package_results.iter().all(|result| {
+        result["uri"]
+            .as_str()
+            .unwrap()
+            .starts_with("veln-doc:///package/example%2Fdep/snapshot/")
+    }));
+    assert!(package_results.iter().any(|result| {
+        result["title"] == "Veln package documentation: example/dep"
+            && result["summary"] == "Transport dependency documentation."
+    }));
+
+    let stdlib = search(server, json!({"query": "depfixture", "scope": "stdlib"}));
+    assert_eq!(stdlib["structuredContent"]["results"], json!([]));
+
+    let language = search(server, json!({"query": "depfixture", "scope": "language"}));
+    assert!(
+        language["structuredContent"]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|result| !result["uri"]
+                .as_str()
+                .unwrap()
+                .starts_with("veln-doc:///package/"))
+    );
 }
 
 #[test]

@@ -20,6 +20,7 @@ use crate::{
 
 mod adr_lite;
 mod body_and_types;
+mod conditional_bodies;
 mod contract_predicates;
 mod declarations;
 mod diagnostics_and_tokens;
