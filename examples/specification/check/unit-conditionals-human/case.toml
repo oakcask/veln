@@ -1,0 +1,10 @@
+# Diagnostic contract: report the non-unit branch, with the omitted-else requirement as related context.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = ["main.veln:3:3: error[type.mismatch]: expected `()`, but found `Int`", "An if without a final `else` requires unit-valued branches."]
+
+[stderr]
+format = "empty"

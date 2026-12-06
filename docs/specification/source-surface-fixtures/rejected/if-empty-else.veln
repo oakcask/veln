@@ -1,0 +1,7 @@
+fn invalid() -> ()
+if true
+()
+else
+# no expression
+end
+end

@@ -1,0 +1,20 @@
+fn discarded(flag: Bool) -> ()
+	if flag
+		1
+	end
+	()
+end
+
+fn chain(flag: Bool) -> ()
+	if flag
+		()
+	else if flag
+		2
+	end
+end
+
+fn condition() -> ()
+	if 1
+		()
+	end
+end

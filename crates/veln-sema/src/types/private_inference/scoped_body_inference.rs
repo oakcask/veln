@@ -32,30 +32,13 @@ pub(crate) fn tail_expr_can_use_expected(
         ExprKind::List(_) => expected.vec_part().is_some(),
         ExprKind::Dict(_) => expected.dict_parts().is_some(),
         ExprKind::Record(fields) => record_tail_can_use_expected(fields, expected),
-        ExprKind::NamePath { segments, .. } => {
-            if segments.len() == 1
-                && adts
-                    .descriptor_for_type_prefer_module(expected, current_module)
-                    .and_then(|descriptor| {
-                        adts.constructor_for_descriptor(segments, descriptor, current_module, uses)
-                    })
-                    .is_some_and(|constructor| constructor.variant.payload_fields.is_empty())
-            {
-                return true;
-            }
-            match adts.nullary_constructor(segments, current_module, uses) {
-                ConstructorLookup::Found(constructor) => {
-                    unification::adt_args(expected, constructor.descriptor).is_some()
-                }
-                ConstructorLookup::Ambiguous => adts
-                    .descriptor_for_type_prefer_module(expected, current_module)
-                    .and_then(|descriptor| {
-                        adts.constructor_for_descriptor(segments, descriptor, current_module, uses)
-                    })
-                    .is_some_and(|constructor| constructor.variant.payload_fields.is_empty()),
-                ConstructorLookup::Missing => false,
-            }
-        }
+        ExprKind::NamePath { segments, .. } => nullary_constructor_tail_can_use_expected(
+            segments,
+            expected,
+            current_module,
+            uses,
+            adts,
+        ),
         ExprKind::Call { callee, .. } => constructor_tail_can_use_expected(
             callee,
             expected,
@@ -79,25 +62,59 @@ pub(crate) fn tail_expr_can_use_expected(
             else_if_branches,
             else_branch,
             ..
-        } => std::iter::once(then_branch.as_ref())
-            .chain(else_if_branches.iter().map(|branch| &branch.expr))
-            .chain(std::iter::once(else_branch.as_ref()))
-            .all(|branch| {
-                tail_expr_can_use_expected(
-                    branch,
-                    expected,
-                    current_module,
-                    current_package,
-                    uses,
-                    adts,
-                )
-            }),
+        } => {
+            else_branch.is_some()
+                && std::iter::once(then_branch.as_ref())
+                    .chain(else_if_branches.iter().map(|branch| &branch.expr))
+                    .chain(else_branch.as_deref())
+                    .all(|branch| {
+                        tail_expr_can_use_expected(
+                            branch,
+                            expected,
+                            current_module,
+                            current_package,
+                            uses,
+                            adts,
+                        )
+                    })
+        }
         ExprKind::Begin { body, .. } => matches!(
             body.last().map(|line| &line.kind),
             Some(BodyLineKind::Expr { expr })
                 if tail_expr_can_use_expected(expr, expected, current_module, current_package, uses, adts)
         ),
         _ => false,
+    }
+}
+
+fn nullary_constructor_tail_can_use_expected(
+    segments: &[String],
+    expected: &Type,
+    current_module: Option<&str>,
+    uses: &[UseDecl],
+    adts: &AdtRegistry,
+) -> bool {
+    if segments.len() == 1
+        && adts
+            .descriptor_for_type_prefer_module(expected, current_module)
+            .and_then(|descriptor| {
+                adts.constructor_for_descriptor(segments, descriptor, current_module, uses)
+            })
+            .is_some_and(|constructor| constructor.variant.payload_fields.is_empty())
+    {
+        return true;
+    }
+    match adts.nullary_constructor(segments, current_module, uses) {
+        ConstructorLookup::Found(constructor) => {
+            unification::adt_args(expected, constructor.descriptor).is_some()
+        }
+        ConstructorLookup::Ambiguous => adts
+            .descriptor_for_type_prefer_module(expected, current_module)
+            .and_then(|descriptor| {
+                adts.constructor_for_descriptor(segments, descriptor, current_module, uses)
+            })
+            .is_some_and(|constructor| constructor.variant.payload_fields.is_empty()),
+        ConstructorLookup::Missing => false,
     }
 }
 

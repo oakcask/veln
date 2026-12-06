@@ -274,13 +274,7 @@ impl<'a> FunctionChecker<'a> {
             &expected_facts,
             &exclusion_facts,
         );
-        if let Some(origin_span) = &expected_source.origin_span {
-            diagnostic.related.push(JsonValue::object([
-                ("kind", JsonValue::string("expected_type_origin")),
-                ("message", JsonValue::string(expected_source.origin_message)),
-                ("span", span_json(origin_span)),
-            ]));
-        }
+        append_expected_type_origin(&mut diagnostic, expected_source);
         self.diagnostics.push(diagnostic);
     }
 
@@ -317,6 +311,12 @@ impl<'a> FunctionChecker<'a> {
         );
         if let Some(failure) = nested_failure {
             append_nested_type_mismatch_context(&mut diagnostic, &failure, expected_source);
+        }
+        if matches!(
+            expected_source.source,
+            ExpectedTypeSource::ImplicitUnitFallback
+        ) {
+            append_expected_type_origin(&mut diagnostic, expected_source);
         }
         if constraint == "call_argument" {
             append_distinct_rigid_type_parameter_context(
@@ -913,31 +913,11 @@ impl<'a> FunctionChecker<'a> {
             return direct_constraint;
         }
         let candidate = satisfy.candidate.as_ref()?;
-        let required_contracts = self
-            .function
-            .contracts
-            .iter()
-            .filter(|contract| contract.kind != ContractKind::Ensure)
-            .filter(|contract| {
-                matches!(
-                    self.validate_contract_predicate(contract),
-                    ContractValidation::Valid
-                )
-            })
-            .collect::<Vec<_>>();
-        let required_predicates = required_contracts
-            .iter()
-            .map(|contract| contract.text.clone())
-            .collect::<Vec<_>>();
-        let proof_context = (!has_float_literal
-            && !required_contracts.iter().any(|contract| {
-                contract
-                    .predicate_tokens
-                    .iter()
-                    .any(|token| token.float_bits.is_some())
-            })
-            && !required_predicates.is_empty())
-        .then(|| RequiredPredicateProofContext::new(&required_predicates));
+        let required_predicates = self.satisfy_required_predicates();
+        let proof_context = required_predicates
+            .as_deref()
+            .filter(|_| !has_float_literal)
+            .map(RequiredPredicateProofContext::new);
         let allowed_bindings = self.satisfy_allowed_bindings(
             &folded_satisfy,
             candidate,
@@ -956,6 +936,37 @@ impl<'a> FunctionChecker<'a> {
                 "satisfy_tautology"
             },
         })
+    }
+
+    fn satisfy_required_predicates(&self) -> Option<Vec<String>> {
+        let required_contracts = self
+            .function
+            .contracts
+            .iter()
+            .filter(|contract| contract.kind != ContractKind::Ensure)
+            .filter(|contract| {
+                matches!(
+                    self.validate_contract_predicate(contract),
+                    ContractValidation::Valid
+                )
+            })
+            .collect::<Vec<_>>();
+        if required_contracts.is_empty()
+            || required_contracts.iter().any(|contract| {
+                contract
+                    .predicate_tokens
+                    .iter()
+                    .any(|token| token.float_bits.is_some())
+            })
+        {
+            return None;
+        }
+        Some(
+            required_contracts
+                .iter()
+                .map(|contract| contract.text.clone())
+                .collect(),
+        )
     }
 
     fn satisfy_allowed_bindings(
@@ -988,6 +999,16 @@ impl<'a> FunctionChecker<'a> {
                 })
             })
             .collect()
+    }
+}
+
+fn append_expected_type_origin(diagnostic: &mut Diagnostic, expected_source: &ExpectedType) {
+    if let Some(origin_span) = &expected_source.origin_span {
+        diagnostic.related.push(JsonValue::object([
+            ("kind", JsonValue::string("expected_type_origin")),
+            ("message", JsonValue::string(expected_source.origin_message)),
+            ("span", span_json(origin_span)),
+        ]));
     }
 }
 

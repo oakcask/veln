@@ -452,3 +452,70 @@ fn descriptor_routed_try_keeps_return_error_constraint_with_omitted_local_type()
     );
     assert_diagnostic_span(diagnostic, 5, 15, 5, 25);
 }
+
+#[test]
+fn unit_conditionals_without_else_check_and_lower_through_core_and_ir() {
+    let source = SourceFile::new(
+        "unit.veln",
+        concat!(
+            "fn act(first: Bool, second: Bool) -> ()\n",
+            " if first\n begin\n let local = 1\n ()\n end\n else if second\n ()\n end\nend\n",
+            "fn inferred(flag: Bool)\n if flag\n ()\n end\nend\n",
+            "fn explicit(flag: Bool) -> Int\n if flag\n 1\n else\n 2\n end\nend\n",
+            "fn nested(flag: Bool) -> ()\n match flag\n true => if flag\n ()\n end\n false => ()\n end\nend\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let lowered = lower_checked_surface_module(&lower_surface_ast(&parsed.tree));
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.expect("checked core");
+    let act = core.functions.iter().find(|f| f.name == "act").unwrap();
+    let CoreStmtKind::Return { expr } = &act.body[0].kind else {
+        panic!("conditional result")
+    };
+    assert_eq!(expr.ty, CoreType::unit());
+    let CoreExprKind::Match { arms, .. } = &expr.kind else {
+        panic!("lowered conditional")
+    };
+    let CoreExprKind::Match { arms, .. } = &arms[1].expr.kind else {
+        panic!("lowered else-if")
+    };
+    assert!(matches!(arms[1].expr.kind, CoreExprKind::Unit));
+    assert_eq!(arms[1].expr.ty, CoreType::unit());
+    assert!(lowered.ir.is_some());
+}
+
+#[test]
+fn omitted_else_requires_unit_even_when_the_value_is_discarded() {
+    for (body, expected, line) in [
+        ("if flag\n1\nend", "()", 3),
+        ("if flag\n1\nend\n()", "()", 3),
+        ("accept_int(if flag\n()\nend)\n()", "Int", 2),
+        ("accept_unit(if flag\n1\nend)", "()", 3),
+        ("if flag\n()\nelse if flag\n2\nend\n()", "()", 5),
+        ("if 1\n()\nend", "Bool", 2),
+        ("if flag\n()\nelse if 1\n()\nend", "Bool", 4),
+        ("let value: Int = if flag\n()\nend\n()", "Int", 2),
+    ] {
+        let source = SourceFile::new(
+            "reject.veln",
+            format!(
+                "fn reject(flag: Bool) -> ()\n{body}\nend\nfn accept_int(value: Int) -> ()\n()\nend\nfn accept_unit(value: ()) -> ()\n()\nend\n"
+            ),
+        );
+        let parsed = parse(&source);
+        assert!(
+            parsed.diagnostics.is_empty(),
+            "{body}: {:#?}",
+            parsed.diagnostics
+        );
+        let diagnostics = analyze_surface_module(&lower_surface_ast(&parsed.tree));
+        assert!(
+            diagnostics.iter().any(|d| d.id == "type.mismatch"
+                && d.message.contains(&format!("expected `{expected}`"))
+                && d.span.as_ref().unwrap().start.line == line),
+            "{body}: {diagnostics:#?}"
+        );
+    }
+}

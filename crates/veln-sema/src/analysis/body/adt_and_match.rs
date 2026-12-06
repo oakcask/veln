@@ -2019,10 +2019,23 @@ impl<'a> FunctionChecker<'a> {
         condition: &Expr,
         then_branch: &Expr,
         else_if_branches: &[IfBranch],
-        else_branch: &Expr,
+        else_branch: &Option<Box<Expr>>,
         expected: Option<&ExpectedType>,
     ) -> Type {
         self.check_if_condition(expr, condition);
+        let unit_expected = ExpectedType {
+            ty: Type::unit(),
+            source: ExpectedTypeSource::ImplicitUnitFallback,
+            origin_node_id: expr.node_id,
+            origin_span: Some(expr.span.clone()),
+            declaration_span: None,
+            origin_message: "An if without a final `else` requires unit-valued branches.",
+        };
+        let expected = if else_branch.is_none() {
+            Some(&unit_expected)
+        } else {
+            expected
+        };
 
         let mut result = ControlFlowResultJoin::new(
             expected
@@ -2034,7 +2047,9 @@ impl<'a> FunctionChecker<'a> {
             self.check_if_condition(expr, &branch.condition);
             self.infer_if_branch(expr, &branch.expr, expected, &mut result);
         }
-        self.infer_if_branch(expr, else_branch, expected, &mut result);
+        if let Some(else_branch) = else_branch {
+            self.infer_if_branch(expr, else_branch, expected, &mut result);
+        }
         result.materialize()
     }
 }

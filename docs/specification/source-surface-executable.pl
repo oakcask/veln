@@ -258,8 +258,9 @@ grammar_line(360, "Dict          ::= \"{\" Expr \":\" Expr (\",\" Expr \":\" Exp
 grammar_line(370, "List          ::= \"[\" ArgList? \"]\"").
 grammar_line(380, "Match         ::= \"match\" Expr NL MatchArm+ \"end\"").
 grammar_line(390, "MatchArm      ::= Pattern \"=>\" Expr NL+").
-grammar_line(400, "If            ::= \"if\" Expr NL Expr NL ElseIf* \"else\" NL Expr NL \"end\"").
+grammar_line(400, "If            ::= \"if\" Expr NL Expr NL ElseIf* Else? \"end\"").
 grammar_line(410, "ElseIf        ::= \"else\" \"if\" Expr NL Expr NL").
+grammar_line(415, "Else          ::= \"else\" NL Expr NL").
 grammar_line(420, "Pattern       ::= \"_\" | BindingName | Literal | ConstructorPattern | RecordPattern").
 grammar_line(430, "ConstructorPattern ::= ConstructorName \"(\" PatternList? \")\" | ConstructorName").
 grammar_line(440, "ConstructorName ::= UpperName | Name \"::\" Name (\"::\" Name)*").
@@ -1590,7 +1591,9 @@ match_arm -->
     expr_line,
     nls.
 
-if_expr --> tok(if), expr, nls, expr, nls, else_if_tail, tok(else), nls, expr, nls, tok(end).
+if_expr --> tok(if), expr, nls, expr, nls, else_if_tail, final_else, tok(end).
+final_else --> tok(else), nls, expr, nls.
+final_else --> [].
 else_if_tail --> tok(else), tok(if), expr, nls, expr, nls, !, else_if_tail.
 else_if_tail --> [].
 

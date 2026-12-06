@@ -290,7 +290,7 @@ impl<'a> ReachableInvalidNameSelector<'a> {
         &mut self,
         then_branch: &Expr,
         else_if_branches: &[veln_ast::IfBranch],
-        else_branch: &Expr,
+        else_branch: &Option<Box<Expr>>,
         current_module: Option<&str>,
         local_bindings: &mut Vec<LocalNameBinding>,
         spans: &mut Vec<ReachableInvalidNameSpan>,
@@ -300,7 +300,9 @@ impl<'a> ReachableInvalidNameSelector<'a> {
             self.collect_expr(&branch.condition, current_module, local_bindings, spans);
             self.collect_expr(&branch.expr, current_module, local_bindings, spans);
         }
-        self.collect_expr(else_branch, current_module, local_bindings, spans);
+        if let Some(else_branch) = else_branch {
+            self.collect_expr(else_branch, current_module, local_bindings, spans);
+        }
     }
 
     pub(super) fn collect_pattern(

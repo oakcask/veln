@@ -70,7 +70,7 @@ fn if_children_any<'a>(
     condition: &'a Expr,
     then_branch: &'a Expr,
     else_if_branches: &'a [IfBranch],
-    else_branch: &'a Expr,
+    else_branch: Option<&'a Expr>,
     predicate: &mut impl FnMut(&'a Expr) -> bool,
 ) -> bool {
     predicate(condition)
@@ -78,5 +78,5 @@ fn if_children_any<'a>(
         || else_if_branches
             .iter()
             .any(|branch| predicate(&branch.condition) || predicate(&branch.expr))
-        || predicate(else_branch)
+        || else_branch.is_some_and(predicate)
 }

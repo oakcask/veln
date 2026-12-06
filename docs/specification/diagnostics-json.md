@@ -353,6 +353,22 @@ including `parse.begin_missing_end`, `parse.match_missing_end`, or
 Recovery preserves a following top-level declaration and the lossless source
 tokens rather than absorbing the declaration into the operand.
 
+An omitted final `else` is valid syntax and does not produce
+`parse.if_missing_else`. Empty or comment-only written branches still report
+`parse.if_branch`, and a missing conditional `end` reports
+`parse.if_missing_end`. The [conditional source contract](source-surface.md#conditional-expressions)
+distinguishes omission from an empty explicit fallback.
+
+A non-unit branch in a conditional without a final `else` reports
+`type.mismatch` at the incompatible expression. The primary message names the
+expected `()` and actual type. A related entry with kind
+`expected_type_origin` points to the enclosing conditional and explains that
+omitting the final `else` requires unit-valued branches. A non-`Bool` condition
+instead reports `type.mismatch` at that condition with expected type `Bool`.
+The checked `examples/specification/check/unit-conditionals/` and
+`examples/specification/check/unit-conditionals-human/` examples exercise the
+type failures and the rendered omitted-else context.
+
 Malformed handler expressions use focused parse diagnostics:
 
 | Failure | Diagnostic |

@@ -777,6 +777,13 @@ project remain part of the identity. The declaration and each included handler
 name select one identity, and every returned range covers only the handler-name
 token.
 
+Handler applications inside an `if` / `else if` chain without a final `else`
+retain the same definition and reference behavior. Only written applications
+contribute source reference ranges; the implicit unit fallback creates no
+handler reference or navigation target. The
+[conditional source contract](source-surface.md#conditional-expressions) owns
+that structural distinction.
+
 A definition request at an eligible application returns the workspace
 declaration or the canonical retained `veln-pkg:` declaration. LSP references
 contain only matching saved-workspace applications from the selected project.

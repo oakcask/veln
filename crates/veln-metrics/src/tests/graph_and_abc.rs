@@ -184,6 +184,15 @@ fn counts_abc_constructs_from_function_bodies() {
             },
         ),
         (
+            "unit if without fallback",
+            "fn subject() -> ()\n if ready()\n  work()\n else if fallback()\n  cleanup()\n end\nend\n",
+            AbcVector {
+                assignments: 0,
+                branches: 4,
+                conditionals: 2,
+            },
+        ),
+        (
             "if else-if and short circuit",
             "fn subject() -> Int\n  if left() and right()\n    1\n  else if fallback() or other()\n    2\n  else\n    3\n  end\nend\n",
             AbcVector {

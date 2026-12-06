@@ -25,11 +25,16 @@ pub(crate) fn infer_private_if_result_type(
     condition: &Expr,
     then_branch: &Expr,
     else_if_branches: &[IfBranch],
-    else_branch: &Expr,
+    else_branch: &Option<Box<Expr>>,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
-    let expected = expected.filter(|expected| !is_incomplete_compiler_covariant(expected));
+    let unit = Type::unit();
+    let expected = if else_branch.is_none() {
+        Some(&unit)
+    } else {
+        expected.filter(|expected| !is_incomplete_compiler_covariant(expected))
+    };
     context.infer_expected_outcome(condition, &Type::bool());
     for branch in else_if_branches {
         context.infer_expected_outcome(&branch.condition, &Type::bool());
@@ -37,7 +42,7 @@ pub(crate) fn infer_private_if_result_type(
     infer_private_control_flow_results(
         std::iter::once(then_branch)
             .chain(else_if_branches.iter().map(|branch| &branch.expr))
-            .chain(std::iter::once(else_branch)),
+            .chain(else_branch.as_deref()),
         expected,
         context,
         true,

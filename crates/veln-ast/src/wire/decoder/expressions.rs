@@ -131,7 +131,7 @@ impl<'a> Reader<'a> {
                 condition: Box::new(self.expr()?),
                 then_branch: Box::new(self.expr()?),
                 else_if_branches: self.vec(Self::if_branch)?,
-                else_branch: Box::new(self.expr()?),
+                else_branch: self.option(|reader| reader.expr().map(Box::new))?,
             }),
             _ => unreachable!("non-aggregate tag passed to aggregate wire decoder"),
         }

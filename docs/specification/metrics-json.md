@@ -170,6 +170,14 @@ expressions contribute recursively. Declaration signatures, result bindings,
 type and effect annotations, and contract text do not contribute.
 `contracts_included` is `false` for every ABC subject.
 
+An omitted final `else` adds no ABC component or synthetic branch work. Its
+written conditions and branch expressions contribute under the same rules as
+an explicit-fallback conditional. For example, a chain with calls to `ready()`
+and `fallback()` as conditions and calls to `work()` and `cleanup()` as their
+respective branches contributes four `branches` and two `conditionals`, with
+no assignments. The implicit unit result does not enter
+whole-body similarity; similarity still compares the written tokens.
+
 ## Similarity records
 
 Each similarity record describes one experimental exact whole-body similarity

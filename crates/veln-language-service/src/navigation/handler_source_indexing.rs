@@ -43,9 +43,7 @@ impl HandlerDiagnosticIndex {
         let range_count = self
             .ranges
             .partition_point(|range| range.0 < span.end.offset);
-        if range_count > 0
-            && self.range_prefix_max_ends[range_count - 1] > span.start.offset
-        {
+        if range_count > 0 && self.range_prefix_max_ends[range_count - 1] > span.start.offset {
             return true;
         }
         let point_index = self
@@ -194,13 +192,7 @@ fn collect_handler_reference_ranges(
 ) {
     record_handler_reference_range(expr, diagnostics, tokens, argument_delimiters, ranges);
 
-    collect_nested_handler_reference_ranges(
-        expr,
-        diagnostics,
-        tokens,
-        argument_delimiters,
-        ranges,
-    );
+    collect_nested_handler_reference_ranges(expr, diagnostics, tokens, argument_delimiters, ranges);
 }
 
 fn record_handler_reference_range(
@@ -220,9 +212,8 @@ fn record_handler_reference_range(
                     tokens,
                 )
             {
-                let insertion = tokens.partition_point(|token| {
-                    token.range.end <= entry.handler_span.end.offset
-                });
+                let insertion = tokens
+                    .partition_point(|token| token.range.end <= entry.handler_span.end.offset);
                 if let Some(leaf) = insertion.checked_sub(1).and_then(|index| tokens.get(index))
                     && entry.handler_span.start.offset <= leaf.range.start
                     && leaf.kind.is_contextual_identifier()
@@ -317,9 +308,7 @@ fn collect_nested_handler_reference_ranges(
         }
         ExprKind::SchemaDecode { input, base, .. }
         | ExprKind::SchemaValidate {
-            value: input,
-            base,
-            ..
+            value: input, base, ..
         }
         | ExprKind::Binary {
             left: input,
@@ -424,13 +413,15 @@ fn collect_nested_handler_reference_ranges(
                     ranges,
                 );
             }
-            collect_handler_reference_ranges(
-                else_branch,
-                diagnostics,
-                tokens,
-                argument_delimiters,
-                ranges,
-            );
+            if let Some(else_branch) = else_branch {
+                collect_handler_reference_ranges(
+                    else_branch,
+                    diagnostics,
+                    tokens,
+                    argument_delimiters,
+                    ranges,
+                );
+            }
         }
         ExprKind::Begin { body, .. } => collect_body_handler_reference_ranges(
             body,

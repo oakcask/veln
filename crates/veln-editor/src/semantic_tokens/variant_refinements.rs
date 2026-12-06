@@ -157,7 +157,9 @@ fn collect_expr(expr: &Expr, classifications: &mut BTreeMap<usize, SemanticToken
                 collect_expr(&branch.condition, classifications);
                 collect_expr(&branch.expr, classifications);
             }
-            collect_expr(else_branch, classifications);
+            if let Some(else_branch) = else_branch {
+                collect_expr(else_branch, classifications);
+            }
         }
         ExprKind::Begin { body, .. } => collect_body(body, classifications),
         ExprKind::Binary { left, right, .. } => {

@@ -20,6 +20,16 @@ prefix and binary operators, postfix `?`, and supported binary-schema primitive
 compatibility spellings. Indentation is one tab per level: top-level items and
 closing `end` lines use level zero, and function body lines use level one.
 
+An `if` / `else if` chain keeps an omitted final `else` omitted. An explicit
+`else` containing `()` remains explicit; formatting does not infer value
+discard or synthesize a fallback. Each branch remains one expression, including
+an explicit `begin` with its own scope and closing `end`. Conditions, branch
+values, branch boundaries, and closing delimiters retain their comment owners.
+The [`unit-conditionals`](../../examples/specification/fmt/unit-conditionals/)
+checks canonical nesting, explicit scopes, the two fallback spellings, and
+identical bytes on the second pass. Its canonical program is also exercised by
+the [`unit-conditionals`](../../examples/specification/run/unit-conditionals/).
+
 For an explicit import alias, the formatter writes `as alias` after the target
 module path and before an optional `from "package"` source. Reformatting the
 accepted declaration preserves that order and is idempotent. The

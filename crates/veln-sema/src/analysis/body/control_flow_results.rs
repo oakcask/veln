@@ -54,7 +54,9 @@ impl<'a> FunctionChecker<'a> {
             && expected.is_none_or(|expected| {
                 matches!(
                     expected.source,
-                    ExpectedTypeSource::Inferred | ExpectedTypeSource::AdmittedAggregate
+                    ExpectedTypeSource::Inferred
+                        | ExpectedTypeSource::AdmittedAggregate
+                        | ExpectedTypeSource::ImplicitUnitFallback
                 )
             })
         {

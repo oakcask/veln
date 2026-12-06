@@ -1,0 +1,18 @@
+fn act(first: Bool, second: Bool) -> ()
+	if first
+		begin
+			let local = 1
+			if second
+				()
+			end
+		end
+	else if second
+		()
+	end
+end
+
+fn syntax_only(flag: Bool) -> Int
+	if flag
+		1
+	end
+end

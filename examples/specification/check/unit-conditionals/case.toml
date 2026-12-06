@@ -1,0 +1,37 @@
+# Compiler contract: missing final else forces each written branch to unit, even in discarded positions.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 3
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `()`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 3
+column = 3
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `()`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 12
+column = 3
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 17
+column = 5

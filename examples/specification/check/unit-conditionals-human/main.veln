@@ -1,0 +1,5 @@
+fn act(flag: Bool) -> ()
+	if flag
+		1
+	end
+end

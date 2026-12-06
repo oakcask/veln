@@ -147,7 +147,7 @@ fn collect_if_node_ids(
     condition: &Expr,
     then_branch: &Expr,
     else_if_branches: &[crate::IfBranch],
-    else_branch: &Expr,
+    else_branch: &Option<Box<Expr>>,
     ids: &mut Vec<u32>,
 ) {
     collect_expr_node_ids(condition, ids);
@@ -157,7 +157,9 @@ fn collect_if_node_ids(
         collect_expr_node_ids(&branch.condition, ids);
         collect_expr_node_ids(&branch.expr, ids);
     }
-    collect_expr_node_ids(else_branch, ids);
+    if let Some(else_branch) = else_branch {
+        collect_expr_node_ids(else_branch, ids);
+    }
 }
 
 fn collect_pattern_node_ids(pattern: &Pattern, ids: &mut Vec<u32>) {

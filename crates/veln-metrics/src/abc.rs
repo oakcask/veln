@@ -170,7 +170,9 @@ fn count_expr_children(expr: &Expr, vector: &mut AbcVector) {
                     .flat_map(|branch| [&branch.condition, &branch.expr]),
                 vector,
             );
-            count_expr(else_branch, vector);
+            if let Some(else_branch) = else_branch {
+                count_expr(else_branch, vector);
+            }
         }
         ExprKind::Begin { body, .. } => count_body(body, vector),
     }
