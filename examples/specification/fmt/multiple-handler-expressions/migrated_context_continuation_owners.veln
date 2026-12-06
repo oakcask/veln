@@ -55,3 +55,43 @@ fn existing_block() -> Int
   end with nested() # existing block context entry
   )
 end
+
+fn terminated_block_context() -> Int
+handle (handle begin
+1
+end with inner()) with outer(handle
+2
+with
+nested() # terminated block entry
+end)
+end
+
+fn terminated_block_context_owners() -> Int
+  handle (handle begin
+    1
+  end with inner()) with
+    outer(handle
+      # context body leading
+      2 # context body value
+      # context before with
+    with
+      # context entry leading
+      nested(), # context entry comma
+      inner() # context final entry
+      # context before end
+    end)
+  end
+end
+
+fn terminated_expression_context_owners() -> Int
+  handle (handle
+    1
+  with
+    inner()
+  end) with outer(handle 2 with
+    # expression context entry leading
+    nested(), # expression context entry comma
+    inner() # expression context final entry
+    # expression context before end
+  end)
+end

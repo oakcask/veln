@@ -284,23 +284,31 @@ impl LineComments {
         if !self.has_comment_in_span(&expr.span) {
             return;
         }
-        // Delimited argument rendering consumes completed argument/comma
-        // comments, not arbitrary comments inside that argument. Retained
-        // begin contexts have their own header/body/closing renderer, even
-        // when nested in a call. Do not authorize a whole argument span:
-        // unrendered name or delimiter comments could escape to line fallback.
-        if let crate::ExprKind::Begin { body, .. } = &expr.kind {
-            // Cleanup rendering uses the expression's start/end lines for
-            // boundary comments. Grouping can move those lines away from the
-            // actual begin/end; do not let argument fallback reassign them.
-            if self.code_offsets.get(&expr.span.start.offset) != Some(&crate::TokenKind::Begin) {
-                return;
+        // Context continuation collection stops at terminated handlers. Their
+        // dedicated body/entry renderers can therefore consume internal owners
+        // without those comments escaping to the enclosing entry. Keep this
+        // separate from ordinary expression traversal: argument rendering alone
+        // does not authorize arbitrary internal names or delimiters.
+        match &expr.kind {
+            crate::ExprKind::Begin { body, .. } => {
+                // Cleanup rendering uses the expression's start/end lines for
+                // boundary comments. Grouping can move those lines away from the
+                // actual begin/end; do not let argument fallback reassign them.
+                if self.code_offsets.get(&expr.span.start.offset) != Some(&crate::TokenKind::Begin)
+                {
+                    return;
+                }
+                self.collect_retained_cleanup_comments(body, &expr.span, retained);
             }
-            self.collect_retained_cleanup_comments(body, &expr.span, retained);
-        } else {
-            expr.for_each_child(&mut |child| {
+            crate::ExprKind::Handle {
+                body,
+                entries,
+                terminated: true,
+                ..
+            } => self.collect_retained_handler_comments(&expr.span, body, entries, true, retained),
+            _ => expr.for_each_child(&mut |child| {
                 self.collect_retained_context_regions(child, retained);
-            });
+            }),
         }
     }
 }

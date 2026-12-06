@@ -215,3 +215,134 @@ fn formatter_keeps_actual_begin_closing_comment_continuation_behavior() {
     // intentionally handled by the pre-existing continuation renderer.
     assert_commented_format_round_trip(source, expected);
 }
+
+#[test]
+fn formatter_migrates_terminated_context_handler_entry_comments() {
+    for (context, rendered_context, nested_entries) in [
+        (
+            "handle\n2\nwith\nnested() # nested entry\nend",
+            "handle\n\t\t\t2\n\t\twith\n\t\t\tnested()  # nested entry\n\t\tend",
+            &["nested"][..],
+        ),
+        (
+            "handle 2 with\nnested() # nested entry\nend",
+            "handle 2 with\n\t\t\tnested()  # nested entry\n\t\tend",
+            &["nested"][..],
+        ),
+        (
+            "handle\n# body leading\n2 # body value\n# before with\nwith\n# entry leading\nnested(), # entry comma\nsecond() # final entry\n# before end\nend",
+            "handle\n\t\t\t# body leading\n\t\t\t2  # body value\n\t\t\t# before with\n\t\twith\n\t\t\t# entry leading\n\t\t\tnested(),  # entry comma\n\t\t\tsecond()  # final entry\n\t\t\t# before end\n\t\tend",
+            &["nested", "second"][..],
+        ),
+        (
+            "handle 2 with\n# entry leading\nnested(), # entry comma\nsecond() # final entry\n# before end\nend",
+            "handle 2 with\n\t\t\t# entry leading\n\t\t\tnested(),  # entry comma\n\t\t\tsecond()  # final entry\n\t\t\t# before end\n\t\tend",
+            &["nested", "second"][..],
+        ),
+    ] {
+        for terminal in ["begin\n1\nend with inner()", "\n1\nwith\ninner()\nend"] {
+            for (outer_prefix, outer_suffix) in [(" ", ""), ("\n", "\nend")] {
+                // No leading indentation: token boundaries, not indentation,
+                // distinguish the nested end from the enclosing handler list.
+                let source = format!(
+                    "fn sample() -> Int\nhandle (handle {terminal}) with{outer_prefix}outer({context}){outer_suffix}\nend\n"
+                );
+                let expected = format!(
+                    "fn sample() -> Int\n\thandle\n\t\t1\n\twith\n\t\touter({rendered_context}),\n\t\tinner()\n\tend\nend\n"
+                );
+                assert_block_migration_preserves_comment_subjects(&source, &expected);
+                parse_complete_context_handler(&source);
+                assert_terminated_context_structure(&expected, nested_entries);
+            }
+        }
+    }
+}
+
+fn parse_complete_context_handler(text: &str) -> Expr {
+    fn assert_complete(expr: &Expr) {
+        assert!(!matches!(expr.kind, ExprKind::Missing), "{expr:?}");
+        expr.for_each_child(&mut assert_complete);
+    }
+    let parsed = parse(&SourceFile::new("contexts.veln", text));
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let SyntaxItem::Function(function) = parsed.tree.items.last().unwrap() else {
+        panic!("expected sample function");
+    };
+    let [BodyLine::Expr { expr, .. }] = function.body.as_slice() else {
+        panic!("expected handler chain");
+    };
+    assert_complete(expr);
+    expr.clone()
+}
+
+fn assert_terminated_context_structure(text: &str, nested_entries: &[&str]) {
+    let expr = parse_complete_context_handler(text);
+    let ExprKind::Handle {
+        body: HandleBody::Block { body, .. },
+        entries,
+        terminated: true,
+        ..
+    } = &expr.kind
+    else {
+        panic!("expected migrated block list");
+    };
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.handler.join("::"))
+            .collect::<Vec<_>>(),
+        ["outer", "inner"],
+    );
+    assert!(
+        matches!(body.as_slice(), [BodyLine::Expr { expr, .. }] if matches!(&expr.kind, ExprKind::IntLiteral(value) if value == "1"))
+    );
+    let [context] = entries[0].args.as_slice() else {
+        panic!("expected one context argument");
+    };
+    let ExprKind::Handle {
+        body,
+        entries,
+        terminated: true,
+        ..
+    } = &context.kind
+    else {
+        panic!("expected retained terminated context handler");
+    };
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.handler.join("::"))
+            .collect::<Vec<_>>(),
+        nested_entries,
+    );
+    let value = match body {
+        HandleBody::Block { body, .. } => {
+            let [BodyLine::Expr { expr, .. }] = body.as_slice() else {
+                panic!("expected one context body line");
+            };
+            expr
+        }
+        HandleBody::Expression(expr) => expr,
+    };
+    assert!(matches!(&value.kind, ExprKind::IntLiteral(value) if value == "2"));
+}
+
+#[test]
+fn formatter_retains_unsupported_terminated_context_handler_owners() {
+    for context in [
+        "handle\n2\nwith\nnested( # entry opening delimiter\n)\nend",
+        "handle 2 with\nnested(\n# before entry closing delimiter\n)\nend",
+        "(handle\n2\nwith\nnested()\n# grouped closing boundary\nend)",
+        "handle\nmatch 2\n# match pattern\n_ => 2\nend\nwith\nnested()\nend",
+        "handle\nwrap(begin\n2\nend, begin # competing continuation\n3\nend)\nwith\nnested()\nend",
+    ] {
+        for terminal in ["begin\n1\nend with inner()", "\n1\nwith\ninner()\nend"] {
+            let source = format!(
+                "fn sample() -> Int\n  handle (handle {terminal}) with outer({context})\nend\n\nfn   independent( )->Int\nhandle (handle begin\n3 # independent body\nend with other_inner()) with other_outer()\nend\n"
+            );
+            for text in [source.as_str(), source.trim_end_matches('\n')] {
+                assert_block_migration_preserves_comment_subjects(text, text);
+            }
+        }
+    }
+}
