@@ -588,22 +588,7 @@ fn conditional_delimiter_comments_stay_in_independent_branch_subjects() {
         ("consume(\n", ")\n", 1),
     ] {
         let source = format!("fn demo()\n{prefix}{operand}{suffix}() # next\nend\n");
-        let mut expected = String::from("fn demo()\n");
-        if prefix.ends_with('\n') {
-            expected.push_str(&format!("\t{prefix}"));
-        }
-        for (index, line) in canonical.lines().enumerate() {
-            expected.push_str(&"\t".repeat(indent));
-            if index == 0 && prefix == "defer " {
-                expected.push_str(prefix);
-            }
-            expected.push_str(line);
-            expected.push('\n');
-        }
-        if !suffix.is_empty() {
-            expected.push_str(&format!("\t{suffix}"));
-        }
-        expected.push_str("\t()  # next\nend\n");
+        let mut expected = conditional_context_output(canonical, prefix, suffix, indent);
         let parsed = parse(&SourceFile::new("conditional.veln", source));
         assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
         let formatted = format_tree(&parsed.tree);
@@ -621,6 +606,31 @@ fn conditional_delimiter_comments_stay_in_independent_branch_subjects() {
         );
         assert_eq!(format_tree(&reparsed.tree), formatted);
     }
+}
+
+fn conditional_context_output(
+    canonical: &str,
+    prefix: &str,
+    suffix: &str,
+    indent: usize,
+) -> String {
+    let mut expected = String::from("fn demo()\n");
+    if prefix.ends_with('\n') {
+        expected.push_str(&format!("\t{prefix}"));
+    }
+    for (index, line) in canonical.lines().enumerate() {
+        expected.push_str(&"\t".repeat(indent));
+        if index == 0 && prefix == "defer " {
+            expected.push_str(prefix);
+        }
+        expected.push_str(line);
+        expected.push('\n');
+    }
+    if !suffix.is_empty() {
+        expected.push_str(&format!("\t{suffix}"));
+    }
+    expected.push_str("\t()  # next\nend\n");
+    expected
 }
 
 #[test]

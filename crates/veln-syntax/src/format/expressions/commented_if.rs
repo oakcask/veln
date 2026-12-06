@@ -52,6 +52,17 @@ pub(super) fn push_commented_if(
     }
     text.push('\n');
     push_branch(text, else_branch, indent + 1, comments);
+    push_conditional_end(text, expr, else_branch, indent, comments, standalone);
+}
+
+fn push_conditional_end(
+    text: &mut String,
+    expr: &Expr,
+    else_branch: &Expr,
+    indent: usize,
+    comments: &LineComments,
+    standalone: bool,
+) {
     comments.emit_before_in_range(
         else_branch.span.end.offset,
         expr.span.end.offset,

@@ -37,31 +37,7 @@ fn multiline_deferred_operands_keep_body_boundaries_in_every_position() {
                     "{text}: {:#?}",
                     parsed.diagnostics
                 );
-                let body = match &parsed.tree.items[0] {
-                    SyntaxItem::Function(function) => match function.body.as_slice() {
-                        [BodyLine::Expr { expr, .. }] => match &expr.kind {
-                            ExprKind::Begin { body, .. } => body,
-                            ExprKind::Handle {
-                                body: crate::HandleBody::Block { body, .. },
-                                ..
-                            } => body,
-                            _ => panic!("expected body region"),
-                        },
-                        [
-                            BodyLine::Defer {
-                                form: DeferForm::Block,
-                                body,
-                                ..
-                            },
-                        ] => body,
-                        _ => &function.body,
-                    },
-                    SyntaxItem::Handler(handler) => match &handler.operation_clauses[0].body.kind {
-                        ExprKind::Begin { body, .. } => body,
-                        _ => panic!("expected operation block"),
-                    },
-                    _ => panic!("expected declaration"),
-                };
+                let body = deferred_body_in_first_declaration(&parsed.tree.items[0]);
                 let [
                     BodyLine::Defer {
                         form: DeferForm::Expression,
@@ -75,7 +51,7 @@ fn multiline_deferred_operands_keep_body_boundaries_in_every_position() {
                         ..
                     },
                     BodyLine::Expr { expr: next, .. },
-                ] = body.as_slice()
+                ] = body
                 else {
                     panic!("operand must not consume later lines: {body:#?}");
                 };
@@ -126,6 +102,34 @@ fn multiline_deferred_operands_keep_body_boundaries_in_every_position() {
                 );
             }
         }
+    }
+}
+
+fn deferred_body_in_first_declaration(item: &SyntaxItem) -> &[BodyLine] {
+    match item {
+        SyntaxItem::Function(function) => match function.body.as_slice() {
+            [BodyLine::Expr { expr, .. }] => match &expr.kind {
+                ExprKind::Begin { body, .. } => body,
+                ExprKind::Handle {
+                    body: crate::HandleBody::Block { body, .. },
+                    ..
+                } => body,
+                _ => panic!("expected body region"),
+            },
+            [
+                BodyLine::Defer {
+                    form: DeferForm::Block,
+                    body,
+                    ..
+                },
+            ] => body,
+            _ => &function.body,
+        },
+        SyntaxItem::Handler(handler) => match &handler.operation_clauses[0].body.kind {
+            ExprKind::Begin { body, .. } => body,
+            _ => panic!("expected operation block"),
+        },
+        _ => panic!("expected declaration"),
     }
 }
 
