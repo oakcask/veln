@@ -757,12 +757,13 @@ multiline delimiters.
 A comment on a grouping delimiter or another token removed by flattening
 leaves the complete file unchanged instead. The format command defines the
 additional ownership-preserving retention boundaries. A directly nested chain
-with an existing innermost handled block can also migrate with comments under
-the format command's existing-block ownership and destination-validity rules.
-If the candidate cannot parse in the destination handler list, the complete file
-remains byte-for-byte unchanged. The block remains explicit even when it
-contains only one expression. Comment-preserving migration of a
-terminal `begin`, `match`, or `if` expression remains outside that subset.
+ending in `begin Body end`, or with an existing innermost handled block, can
+also migrate with comments under the format command's block-chain ownership
+and destination-validity rules. If the candidate cannot parse in the destination
+handler list, the complete file remains byte-for-byte unchanged. The block
+remains explicit even when it contains only one expression. A single handler
+around `begin` keeps its expression form. Comment-preserving migration of a
+terminal `match` or `if` expression remains outside that subset.
 For a comment-free chain, a direct terminal delimited `match` can also become
 the block's sole expression without losing its delimiters. A direct terminal
 delimited `if ... else ... end` can become the sole expression in the same way, including
