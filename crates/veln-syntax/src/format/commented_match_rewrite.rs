@@ -89,7 +89,9 @@ fn expr_has_commented_match_rewrite_at_boundary(
     // Only a terminal match retains delimiters here. Its scrutinee and arms
     // still use their own independent formatting and rewrite boundaries.
     let preserved = match boundary {
-        // The enclosing handler's full body/entry/context gate has passed.
+        // The enclosing handler's own body/entry/context gate has passed.
+        // If outer handlers merge into it, the continuation and chain renderer
+        // additionally check all moved entries before accepting the result.
         MatchBoundary::SoleBlockBody => true,
         MatchBoundary::DirectChain {
             levels: 2..,

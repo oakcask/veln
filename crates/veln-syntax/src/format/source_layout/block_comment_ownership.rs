@@ -7,6 +7,13 @@ struct RetainedCommentOwners {
     continued_context_owners: std::collections::BTreeSet<usize>,
 }
 
+impl RetainedCommentOwners {
+    fn exclude_context_continuations(&mut self) {
+        self.trailing_owners
+            .retain(|owner| !self.continued_context_owners.contains(owner));
+    }
+}
+
 impl LineComments {
     pub(in super::super) fn record_commented_block_migration(&self) {
         self.migrated_commented_block.set(true);
@@ -28,6 +35,16 @@ impl LineComments {
         self.collect_retained_body_comments(body, &mut retained);
         for entry in entries {
             self.collect_retained_entry_comments(entry, &mut retained);
+        }
+        if terminal_handler.is_some()
+            && let [crate::BodyLine::Expr { expr, .. }] = body
+            && matches!(expr.kind, crate::ExprKind::Match { .. })
+        {
+            // The inner match-block gate proves only its own entries. Apply
+            // the same context-continuation exclusion to every entry merged
+            // into that block, after all collectors have authorized owners.
+            // Keep the general block's body and boundary eligibility unchanged.
+            retained.exclude_context_continuations();
         }
         let terminal_end = terminal_handler.and_then(|handler| {
             self.end_token_offsets
@@ -143,9 +160,7 @@ impl LineComments {
         // collection: completed arguments/call children can authorize them too.
         // This guarantee covers migrated and existing terminal-match blocks;
         // the older general block migration keeps its continuation behavior.
-        retained
-            .trailing_owners
-            .retain(|owner| !retained.continued_context_owners.contains(owner));
+        retained.exclude_context_continuations();
         retained
     }
 

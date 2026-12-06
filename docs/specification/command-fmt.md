@@ -243,6 +243,12 @@ owner keeps the complete file byte-for-byte unchanged, including unrelated
 declarations and the presence or absence of a final newline. The existing
 block retains its own `with` and closing `end`; supported comments on those
 retained boundaries do not prevent canonical formatting.
+When outer handler forms merge into such a block, ownership checks also cover
+all moved entries and their context expressions. An unsupported owner in an
+outer context keeps the complete file unchanged even if the inner block is
+safe on its own. Only the existing inner block's `with` and closing `end` are
+retained boundaries; comments on disappearing outer boundaries prevent
+migration.
 
 These migration and retention rules apply in function bodies, module-value
 initializers, and nominal handler operation bodies. A safe commented terminal

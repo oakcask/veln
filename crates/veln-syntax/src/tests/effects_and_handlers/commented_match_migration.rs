@@ -319,3 +319,122 @@ fn formatter_retains_checked_existing_match_block_context_owners() {
         assert_block_migration_preserves_comment_subjects(source, source);
     }
 }
+
+#[test]
+fn formatter_retains_merged_match_block_outer_context_owners() {
+    // A safe inner block is not a proof for the outer entries that merge into
+    // it. In particular, entry continuations must not steal a context's end.
+    for terminal in [
+        "match true\ntrue => 1\nfalse => 2\nend # match end",
+        // Adjacent delimiter-preserving path, independent of boolean rewrites.
+        "match 1\n0 => 1\n_ => 2\nend # match end",
+    ] {
+        for context in [
+            "begin\n11\nend # context end\n",
+            "handle 11 with\nnested(begin\n12\nend # context end\n)\nend",
+        ] {
+            let block = format!("handle\n{terminal}\nwith\ninner()\nend");
+            for chain in [
+                format!("handle ({block}) with outer({context})"),
+                format!("handle ({block}) with\nouter({context}),\nmiddle()\nend"),
+                format!("handle (handle ({block}) with middle()) with\nouter({context})\nend"),
+            ] {
+                for unrelated in ["", "\nfn   unrelated( )->Int\n  1+2\nend\n"] {
+                    let source = format!("fn sample() -> Int\n  {chain}\nend\n{unrelated}");
+                    for text in [source.as_str(), source.trim_end_matches('\n')] {
+                        assert_block_migration_preserves_comment_subjects(text, text);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn formatter_migrates_safe_commented_match_block_chains() {
+    let source = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/migrated_commented_match_blocks.veln"
+    );
+    let expected = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/case-text/migrated-commented-match-blocks.txt"
+    );
+    assert_block_migration_preserves_comment_subjects(source, expected);
+    let unindented = source
+        .lines()
+        .map(str::trim_start)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_block_migration_preserves_comment_subjects(&unindented, expected);
+}
+
+#[test]
+fn formatter_retains_merged_match_block_disappearing_boundary_owners() {
+    let block = "handle\nmatch true\ntrue => 1\nfalse => 2\nend # match end\nwith\ninner()\nend";
+    for chain in [
+        format!("handle ({block}) with # outer with\nouter()\nend"),
+        format!("handle ({block}) with\nouter()\nend # outer end\n"),
+        format!("handle ({block}) with\nouter()\n# before outer end\nend"),
+        format!("handle ( # outer grouping\n{block}) with outer()"),
+        format!("handle (({block}) # closing grouping\n) with outer()"),
+        format!("handle ({block}) with outer( # entry delimiter\n)"),
+        format!("[handle ({block}) with outer(), # enclosing separator\n]"),
+    ] {
+        let source =
+            format!("fn sample() -> Int\n  {chain}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n");
+        for text in [source.as_str(), source.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+    }
+}
+
+#[test]
+fn merged_match_block_retention_does_not_cross_independent_match_boundaries() {
+    let independent = "match true\ntrue => 11\nfalse => 12\nend # independent match end\n";
+    for (terminal, context) in [
+        (
+            format!("match {independent}\n_ => 1\nend"),
+            "11".to_string(),
+        ),
+        (
+            format!("match true\ntrue => {independent}\nfalse => 2\nend"),
+            "11".to_string(),
+        ),
+        (
+            "match true\ntrue => 1\nfalse => 2\nend".to_string(),
+            independent.to_string(),
+        ),
+    ] {
+        let source = format!(
+            "fn sample() -> Int\n  handle (handle\n{terminal}\nwith\ninner()\nend) with outer({context})\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+        );
+        for text in [source.as_str(), source.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+    }
+}
+
+#[test]
+fn formatter_retains_checked_merged_match_block_context_owners() {
+    for source in [
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_match_block_short.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_match_block_short_no_final_newline.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_match_block_list.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_match_block_list_no_final_newline.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_match_block_nested.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_match_block_nested_no_final_newline.veln"
+        ),
+    ] {
+        assert_block_migration_preserves_comment_subjects(source, source);
+    }
+}

@@ -1,0 +1,49 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer(ctx: Int) for Ask
+  value() => ctx
+end
+
+handler middle() for Ask
+  value() => 3
+end
+
+handler inner() for Ask
+  value() => 2
+end
+
+handler nested(ctx: Int) for Ask
+  value() => ctx
+end
+
+fn short_over_block() -> Int
+  handle (handle
+    match true
+      true => 1
+      false => 2
+    end # match end
+  with
+    inner() # inner entry
+  end) with outer(begin # context header
+    11 # context value
+  end) # outer entry
+end
+
+fn list_over_block() -> Int
+  handle (handle
+    match 1
+      0 => 1
+      _ => 2
+    end # literal match end
+    # before retained with
+  with
+    inner(), # inner comma
+    # before retained end
+  end) with
+    # first outer entry
+    outer(11), # outer comma
+    middle() # middle entry
+  end
+end
