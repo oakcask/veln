@@ -209,6 +209,14 @@ inside the scrutinee, an arm value, or a handler context still has its own
 rewrite boundary. If that inner match would require a comment-moving rewrite,
 the complete file remains unchanged; retaining the terminal match does not
 authorize rewriting the inner one.
+
+These migration and retention rules apply in function bodies, module-value
+initializers, and nominal handler operation bodies. A safe commented terminal
+match chain in an operation body migrates normally. If an independently nested
+match requires retention, the entire file stays unchanged, including unrelated
+declarations and the presence or absence of a final newline. A comment on that
+inner match's closing `end` does not authorize replacing it with an `if`.
+
 The checked
 `examples/specification/fmt/multiple-handler-expressions/` case verifies
 successful comment migration and whole-file retention through two formatting
@@ -581,8 +589,14 @@ ownership and token-delimited migration without leading indentation. For an
 already written handled block whose sole expression is a match, they verify
 whole-file retention of grouping-delimiter comments in both the scrutinee and
 arm values, for boolean and non-boolean matches, with and without a final
-newline. The checked formatting case also covers these retention boundaries
-and canonical formatting of supported comments in an existing block.
+newline. They also check independent rewrite boundaries in nominal handler
+operation bodies, with a successful commented terminal-match migration as a
+control. The checked formatting case also covers these retention boundaries
+and canonical formatting of supported comments in an existing block. Its
+[`operation-body example`](../../examples/specification/fmt/multiple-handler-expressions/retained_operation_match_rewrite.veln)
+verifies whole-file retention when a nested boolean match's closing `end` owns
+a comment, including unrelated unformatted declarations, through both CLI
+passes.
 
 The focused
 [`commented_begin_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_begin_migration.rs)

@@ -1313,7 +1313,10 @@ expression of a handled block also keeps its delimiters, including with
 supported comments. If a scrutinee or arm-value grouping delimiter owns a
 comment that formatting would move, the whole document remains unchanged and
 LSP returns no edits. Matches nested in the scrutinee, arm values, or handler
-contexts keep their independent rewrite boundaries.
+contexts keep their independent rewrite boundaries. These migration and
+retention rules also apply inside nominal handler operation bodies. An
+independent match that requires whole-file retention makes LSP return no edits,
+even when unrelated declarations could otherwise be formatted.
 
 Comment-preserving migration of a terminal `if` remains unsupported. A
 terminal delimited `if ... else ... end` migrates for a comment-free chain,
