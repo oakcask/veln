@@ -7,10 +7,10 @@ pub(crate) mod package;
 pub(crate) mod repair;
 pub(crate) mod run;
 mod run_report;
+#[cfg(test)]
+mod runnable_entry_tests;
 pub(crate) mod test;
 pub(crate) mod test_scheduler;
-#[cfg(test)]
-mod tests;
 
 use std::env;
 use std::path::PathBuf;
