@@ -14,8 +14,7 @@ pub(super) fn format_handle_expr(
     allow_handle_chain_migration: bool,
 ) -> String {
     if let Some(comments) = comments
-        && (!comments.match_block_comments_have_retained_owners(expr)
-            || !comments.if_block_comments_have_retained_owners(expr))
+        && !comments.delimited_block_comments_have_retained_owners(expr)
     {
         comments.force_lossless_preservation();
     }

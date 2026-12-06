@@ -73,7 +73,7 @@ impl LineComments {
         self.comments_have_retained_owners(chain, &retained, leading_boundary)
     }
 
-    pub(in super::super) fn match_block_comments_have_retained_owners(
+    pub(in super::super) fn delimited_block_comments_have_retained_owners(
         &self,
         handler: &crate::Expr,
     ) -> bool {
@@ -88,15 +88,19 @@ impl LineComments {
         let [crate::BodyLine::Expr { expr, .. }] = body.as_slice() else {
             return true;
         };
-        if !matches!(expr.kind, crate::ExprKind::Match { .. })
-            || !self.has_comment_in_span(&handler.span)
+        if !matches!(
+            expr.kind,
+            crate::ExprKind::Match { .. } | crate::ExprKind::If { .. }
+        ) || !self.has_comment_in_span(&handler.span)
         {
             return true;
         }
         // Unlike a migration, an existing block keeps its with/end. Validate
         // the entire handler, including entries and their context expressions,
-        // before relaxing retention for its sole match body.
-        let mut retained = self.retained_match_chain_owners(expr, entries.iter());
+        // before relaxing retention for its sole delimited body.
+        let Some(mut retained) = self.retained_delimited_chain_owners(expr, entries.iter()) else {
+            return false;
+        };
         // The enclosing expression renderer consumes the completed handler's
         // trailing comment; unlike migration, its closing end does not vanish.
         self.collect_completed_expression_owners(handler.span.end.offset, &mut retained);
@@ -111,17 +115,26 @@ impl LineComments {
         })
     }
 
-    pub(in super::super) fn match_chain_comments_have_retained_owners<'a>(
+    pub(in super::super) fn delimited_chain_comments_have_retained_owners<'a>(
         &self,
         chain: &veln_source::SourceSpan,
         body: &crate::Expr,
         entries: impl Iterator<Item = &'a crate::HandlerEntry>,
     ) -> bool {
-        if !matches!(body.kind, crate::ExprKind::Match { .. }) {
-            return false;
+        self.retained_delimited_chain_owners(body, entries)
+            .is_some_and(|retained| self.comments_have_retained_owners(chain, &retained, |_| false))
+    }
+
+    fn retained_delimited_chain_owners<'a>(
+        &self,
+        body: &crate::Expr,
+        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
+    ) -> Option<RetainedCommentOwners> {
+        match &body.kind {
+            crate::ExprKind::Match { .. } => Some(self.retained_match_chain_owners(body, entries)),
+            crate::ExprKind::If { .. } => self.retained_if_chain_owners(body, entries),
+            _ => None,
         }
-        let retained = self.retained_match_chain_owners(body, entries);
-        self.comments_have_retained_owners(chain, &retained, |_| false)
     }
 
     fn retained_match_chain_owners<'a>(
@@ -174,53 +187,6 @@ impl LineComments {
         // the older general block migration keeps its continuation behavior.
         retained.exclude_context_continuations();
         retained
-    }
-
-    pub(in super::super) fn if_chain_comments_have_retained_owners<'a>(
-        &self,
-        chain: &veln_source::SourceSpan,
-        body: &crate::Expr,
-        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
-    ) -> bool {
-        self.retained_if_chain_owners(body, entries)
-            .is_some_and(|retained| self.comments_have_retained_owners(chain, &retained, |_| false))
-    }
-
-    pub(in super::super) fn if_block_comments_have_retained_owners(
-        &self,
-        handler: &crate::Expr,
-    ) -> bool {
-        let crate::ExprKind::Handle {
-            body: crate::HandleBody::Block { body, block_span },
-            entries,
-            ..
-        } = &handler.kind
-        else {
-            return true;
-        };
-        let [crate::BodyLine::Expr { expr, .. }] = body.as_slice() else {
-            return true;
-        };
-        if !matches!(expr.kind, crate::ExprKind::If { .. })
-            || !self.has_comment_in_span(&handler.span)
-        {
-            return true;
-        }
-        // The destination must keep these owners on subsequent passes too.
-        // This does not authorize conditionals inside arbitrary block lines.
-        let Some(mut retained) = self.retained_if_chain_owners(expr, entries.iter()) else {
-            return false;
-        };
-        self.collect_completed_expression_owners(handler.span.end.offset, &mut retained);
-        let terminal_end = self
-            .end_token_offsets
-            .range(handler.span.start.offset..handler.span.end.offset)
-            .next_back();
-        self.comments_have_retained_owners(&handler.span, &retained, |owner| {
-            *owner == handler.span.start.offset
-                || *owner == block_span.end.offset
-                || Some(owner) == terminal_end
-        })
     }
 
     fn retained_if_chain_owners<'a>(

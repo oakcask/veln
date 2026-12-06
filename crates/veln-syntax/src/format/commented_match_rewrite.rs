@@ -44,7 +44,11 @@ fn expr_has_commented_match_rewrite_at_boundary(
         terminated,
     } = &expr.kind
     {
-        if !comments.match_block_comments_have_retained_owners(expr) {
+        if let HandleBody::Block { body, .. } = body
+            && matches!(body.as_slice(), [BodyLine::Expr { expr, .. }]
+                if matches!(expr.kind, ExprKind::Match { .. }))
+            && !comments.delimited_block_comments_have_retained_owners(expr)
+        {
             return true;
         }
         // Track direct nesting once per level instead of rediscovering a
