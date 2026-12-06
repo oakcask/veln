@@ -11,6 +11,19 @@ impl LineComments {
         !expr.any_child(&mut |child| !self.if_child_has_scoped_line_comments(child))
     }
 
+    pub(super) fn if_entry_contexts_have_scoped_line_comments(
+        &self,
+        entry: &crate::HandlerEntry,
+    ) -> bool {
+        // Entry arguments are siblings of the handled conditional, not its
+        // children. Validate each renderer's full subtree against immutable
+        // owners before any argument consumes the shared comment map.
+        entry
+            .args
+            .iter()
+            .all(|arg| self.if_child_has_scoped_line_comments(arg))
+    }
+
     fn if_child_has_scoped_line_comments(&self, expr: &Expr) -> bool {
         match &expr.kind {
             ExprKind::Begin { body, .. } => self.cleanup_has_scoped_line_comments(body, &expr.span),

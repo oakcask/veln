@@ -35,6 +35,12 @@ fn formatter_retains_checked_terminal_if_comment_boundaries() {
         include_str!(
             "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_separator.veln"
         ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_context_siblings.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_merged_context_siblings.veln"
+        ),
     ] {
         assert_block_migration_preserves_comment_subjects(source, source);
     }
@@ -180,4 +186,69 @@ fn formatter_retains_shared_line_owners_in_every_terminal_if_child_and_destinati
             assert_block_migration_preserves_comment_subjects(text, text);
         }
     }
+}
+
+#[test]
+fn formatter_checks_context_siblings_across_the_complete_terminal_if_handler() {
+    let terminal = "if true\n1\nelse\n2\nend";
+    let context = "begin\n3 end, begin # second context header\n4\nend";
+    let rendered_context =
+        "begin\n\t\t\t3\n\t\tend, begin  # second context header\n\t\t\t4\n\t\tend";
+    let entry = format!("outer({context})");
+    let rendered_entry = format!("outer({rendered_context})");
+    // Cover each entry-collection path, including entries outside the terminal
+    // conditional's subtree and entries merged into an existing sole-if block.
+    for (chain, entries) in [
+        (
+            format!("handle ({terminal}) with {entry}"),
+            rendered_entry.clone(),
+        ),
+        (
+            format!("handle ({terminal}) with\ninner(),\n{entry}\nend"),
+            format!("inner(),\n\t\t{rendered_entry}"),
+        ),
+        (
+            format!("handle (handle ({terminal}) with inner()) with\n{entry},\nbridge()\nend"),
+            format!("{rendered_entry},\n\t\tbridge(),\n\t\tinner()"),
+        ),
+        (
+            format!("handle\n{terminal}\nwith\n{entry}\nend"),
+            rendered_entry.clone(),
+        ),
+        (
+            format!("handle (handle\n{terminal}\nwith\ninner()\nend) with {entry}"),
+            format!("{rendered_entry},\n\t\tinner()"),
+        ),
+        (
+            format!("handle (handle\n{terminal}\nwith\ninner(),\n{entry}\nend) with bridge()"),
+            format!("bridge(),\n\t\tinner(),\n\t\t{rendered_entry}"),
+        ),
+    ] {
+        let source =
+            format!("fn sample() -> Int\n  {chain}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n");
+        for text in [source.as_str(), source.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+
+        // Keep the same shared `end, begin` line, but put the preceding value
+        // on its own line. No renderer can now take the second begin's owner.
+        let safe = source.replace("3 end", "3\nend");
+        let expected = format!(
+            "fn sample() -> Int\n\thandle\n\t\tif true\n\t\t\t1\n\t\telse\n\t\t\t2\n\t\tend\n\twith\n\t\t{entries}\n\tend\nend\n\nfn unrelated() -> Int\n\t1 + 2\nend\n"
+        );
+        for text in [safe.as_str(), safe.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, &expected);
+        }
+    }
+}
+
+#[test]
+fn formatter_migrates_noncompeting_context_siblings_with_their_subjects() {
+    let source = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/migrated_if_context_siblings.veln"
+    );
+    let expected = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/case-text/migrated-if-context-siblings.txt"
+    );
+    assert_block_migration_preserves_comment_subjects(source, expected);
 }

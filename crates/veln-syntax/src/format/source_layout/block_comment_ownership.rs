@@ -31,9 +31,18 @@ impl LineComments {
         terminal_handler: Option<&veln_source::SourceSpan>,
         entries: impl Iterator<Item = &'a crate::HandlerEntry>,
     ) -> bool {
+        let terminal_if = terminal_handler.is_some()
+            && matches!(body, [crate::BodyLine::Expr { expr, .. }]
+                if matches!(expr.kind, crate::ExprKind::If { .. }));
         let mut retained = RetainedCommentOwners::default();
         self.collect_retained_body_comments(body, &mut retained);
         for entry in entries {
+            // A merged block renders outer entries as well as the entries
+            // already in its destination. Neither set belongs to the sole
+            // conditional's child subtree.
+            if terminal_if && !self.if_entry_contexts_have_scoped_line_comments(entry) {
+                return false;
+            }
             self.collect_retained_entry_comments(entry, &mut retained);
         }
         if terminal_handler.is_some()
@@ -170,8 +179,8 @@ impl LineComments {
         body: &crate::Expr,
         entries: impl Iterator<Item = &'a crate::HandlerEntry>,
     ) -> bool {
-        let retained = self.retained_if_chain_owners(body, entries);
-        self.comments_have_retained_owners(chain, &retained, |_| false)
+        self.retained_if_chain_owners(body, entries)
+            .is_some_and(|retained| self.comments_have_retained_owners(chain, &retained, |_| false))
     }
 
     pub(in super::super) fn if_block_comments_have_retained_owners(
@@ -196,7 +205,9 @@ impl LineComments {
         }
         // The destination must keep these owners on subsequent passes too.
         // This does not authorize conditionals inside arbitrary block lines.
-        let mut retained = self.retained_if_chain_owners(expr, entries.iter());
+        let Some(mut retained) = self.retained_if_chain_owners(expr, entries.iter()) else {
+            return false;
+        };
         self.collect_completed_expression_owners(handler.span.end.offset, &mut retained);
         let terminal_end = self
             .end_token_offsets
@@ -213,7 +224,7 @@ impl LineComments {
         &self,
         body: &crate::Expr,
         entries: impl Iterator<Item = &'a crate::HandlerEntry>,
-    ) -> RetainedCommentOwners {
+    ) -> Option<RetainedCommentOwners> {
         let crate::ExprKind::If {
             condition,
             then_branch,
@@ -223,6 +234,9 @@ impl LineComments {
         else {
             unreachable!("retained conditional owners require an if");
         };
+        if !self.if_children_have_scoped_line_comments(body) {
+            return None;
+        }
         let mut retained = RetainedCommentOwners::default();
         let mut preceding_end = body.span.start.offset;
         for (condition, branch) in std::iter::once((condition.as_ref(), then_branch.as_ref()))
@@ -270,10 +284,13 @@ impl LineComments {
             retained.trailing_owners.insert(*end);
         }
         for entry in entries {
+            if !self.if_entry_contexts_have_scoped_line_comments(entry) {
+                return None;
+            }
             self.collect_retained_entry_comments(entry, &mut retained);
         }
         retained.exclude_context_continuations();
-        retained
+        Some(retained)
     }
 
     fn collect_retained_if_child_comments(

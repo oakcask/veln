@@ -205,12 +205,17 @@ and the presence or absence of a final newline. The formatter never migrates
 only a safe suffix of an ineligible direct chain.
 
 Even a supported comment owner requires whole-file preservation if formatting
-a condition or branch would take another subject's comment from the same
-physical line. For example, in `2 end end # conditional end`, a branch `begin`
+a condition, branch, or context argument would take another subject's comment
+from the same physical line. For example, in `2 end end # conditional end`, a branch `begin`
 must not turn the conditional's closing comment into a comment on `2`. A branch
 and a following context sharing a source line must likewise keep their distinct
 owners. Sharing a line without such a conflict does not by itself prevent
-migration.
+migration. The same rule applies between context arguments: in
+`3 end, begin # second context header`, rendering the first `begin` must not
+move the second `begin`'s header comment onto `3`. Putting `3` on its own line
+avoids this conflict even when `end, begin` still share a line. All entries in
+the chain are checked, including outer entries merged into an existing
+sole-conditional handler block.
 
 A context closing-`end` comment cannot migrate if entry formatting would move
 it outside its `begin`; a closing comment shielded inside a terminated handler's
