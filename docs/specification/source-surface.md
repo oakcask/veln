@@ -826,11 +826,13 @@ apply when the conditional is already the sole expression of a handled block.
 Grouping-delimiter, disappearing-boundary, enclosing-separator, and unsupported
 internal comments keep the complete file byte-for-byte unchanged, including
 unrelated declarations and final-newline presence. The file also remains
-unchanged if formatting a condition or branch would move another subject's
-comment from the same physical line, even when that subject is a retained
-conditional boundary or context. Sharing a line without an ownership conflict
-does not itself prevent migration. This dedicated terminal conditional path
-does not authorize arbitrary conditional comments inside
+unchanged if formatting a condition, branch, or context argument would move
+another subject's comment from the same physical line. This includes conflicts
+between context arguments, not just comments on a retained conditional boundary
+or a following context. The check covers every entry, including outer entries
+merged into an existing sole-conditional handler block. Sharing a line without
+an ownership conflict does not itself prevent migration. This dedicated terminal
+conditional path does not authorize arbitrary conditional comments inside
 `begin` or other body statements. Branch ownership, delimiters, value,
 evaluation order and count, scope, effects, dispatch, cleanup timing, and
 provider identity remain intact. The
