@@ -36,8 +36,8 @@ fn surface_wire_preserves_interleaved_source_and_generated_origin_paths() {
 #[test]
 fn surface_wire_rejects_the_previous_layout_header() {
     let mut encoded = encode_surface_module(&lower_source("fn main() -> ()\n  ()\nend\n"));
-    assert_eq!(&encoded[..9], b"VLNAST30\n");
-    encoded.splice(..9, b"VLNAST29\n".iter().copied());
+    assert_eq!(&encoded[..9], b"VLNAST31\n");
+    encoded.splice(..9, b"VLNAST30\n".iter().copied());
 
     let error =
         decode_surface_module(&encoded).expect_err("previous wire layout should be rejected");
@@ -614,4 +614,24 @@ fn surface_wire_distinguishes_omitted_else_and_written_unit() {
             node_id_inventory::collect_module_node_ids(&decoded)
         );
     }
+}
+
+#[test]
+fn surface_wire_preserves_direct_conditional_body_and_explicit_inner_scope() {
+    let module = lower_source(
+        "fn choose(flag: Bool) -> Int\nif flag\nlet value = 1\ndefer ()\nbegin\nvalue\nend\nelse\n2\nend\nend\n",
+    );
+    let encoded = encode_surface_module(&module);
+    let decoded = decode_surface_module(&encoded).expect("branch body wire round trip");
+    assert_eq!(encode_surface_module(&decoded), encoded);
+    let ExprKind::If { then_branch, .. } = &expr_line(&decoded.functions[0], 0).kind else {
+        panic!("conditional")
+    };
+    let ExprKind::BranchBody { body, .. } = &then_branch.kind else {
+        panic!("implicit branch")
+    };
+    assert_eq!(body.len(), 3);
+    assert!(
+        matches!(&body[2].kind, BodyLineKind::Expr { expr } if matches!(expr.kind, ExprKind::Begin { .. }))
+    );
 }

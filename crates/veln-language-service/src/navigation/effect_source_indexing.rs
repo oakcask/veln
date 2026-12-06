@@ -394,7 +394,7 @@ fn collect_perform_effect_regions(expr: &Expr, regions: &mut Vec<(usize, usize)>
             ..
         } => extend_spans(&clause.perform_effect_spans, regions),
         // Expression children alone do not include local type annotations.
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             for line in body {
                 collect_body_line_effect_reference_regions(line, regions);
             }

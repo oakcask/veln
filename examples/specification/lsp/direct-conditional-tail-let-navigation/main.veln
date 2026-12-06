@@ -1,0 +1,14 @@
+fn work() -> ()
+()
+end
+fn after(flag: Bool) -> ()
+if flag
+let work = 1 end
+work()
+end
+fn sibling(flag: Bool) -> ()
+if flag
+let work = 1 else
+work()
+end
+end

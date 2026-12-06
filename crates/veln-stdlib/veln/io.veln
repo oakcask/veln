@@ -185,17 +185,18 @@ end
 pub fn read(reader: Reader, maximum: ByteCount) -> ReadOutcome effects [Read]
 	if byte_count_to_int(maximum) < 0
 		invalid_read_request("read")
-	else begin
-		let outcome: ReadOutcome = validate_read_reply("read", maximum, prelude_builtin::io_provider_dispatch2("std::io::Read", "read", reader, maximum))
-		match outcome
-			ReadOutcome::Data(bytes) => if byte_count_to_int(maximum) > 0 and byte_count_to_int(byte_chunk_count(bytes)) == 0
-				ReadOutcome::ReadFailed(bytes, Progress::Known(byte_chunk_count(bytes)), no_progress("read"))
-			else
-				outcome
+	else
+		begin
+			let outcome: ReadOutcome = validate_read_reply("read", maximum, prelude_builtin::io_provider_dispatch2("std::io::Read", "read", reader, maximum))
+			match outcome
+				ReadOutcome::Data(bytes) => if byte_count_to_int(maximum) > 0 and byte_count_to_int(byte_chunk_count(bytes)) == 0
+					ReadOutcome::ReadFailed(bytes, Progress::Known(byte_chunk_count(bytes)), no_progress("read"))
+				else
+					outcome
+				end
+				_ => outcome
 			end
-			_ => outcome
 		end
-	end
 	end
 end
 

@@ -1,0 +1,19 @@
+# CLI formatter contract: do not partially rewrite an invocation after a branch parse failure.
+command = ["fmt", "good.veln", "bad.veln"]
+exit = 1
+source_errors = "expected"
+
+[stdout]
+format = "empty"
+
+[stderr]
+format = "text"
+contains = ["if branch is missing a body line", "This conditional starts here", "use `()`"]
+
+[[file_assert]]
+path = "good.veln"
+equals_file = "good.veln"
+
+[[file_assert]]
+path = "bad.veln"
+equals_file = "bad.veln"

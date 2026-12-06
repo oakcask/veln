@@ -45,7 +45,10 @@ full-written-path, and bare calls retain the selected module identity through
 JVM execution when distinct imported modules export the same function name.
 The selected entry also retains its declaring-module identity when a reachable
 imported module exports a function with the same name; the imported function
-cannot replace the JVM launch target.
+cannot replace the JVM launch target. The
+[runnable-entry effect gate](effects.md#effect-labels) likewise uses the
+selected entry's retained effects rather than an imported declaration's effects;
+a retained user-defined effect blocks execution before JVM launch.
 
 Named-generic and function variance failures are an exception to the local
 reachability boundary. A `type.mismatch` whose nested incompatibility path

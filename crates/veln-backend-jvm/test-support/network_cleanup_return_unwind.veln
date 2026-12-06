@@ -5,13 +5,21 @@ handler failing_cleanup_network(listens: { tx : Sender<Int>, rx : Receiver<Int> 
 		match channel::recv(listens.rx)
 			Some(count) => begin
 				let _ = channel::send(listens.tx, count + 1)
-				{ status: "ok", value: if count == 0 "outer" else "inner" end, local: "127.0.0.1:41000", peer: "", bytes: byte_chunk([]), resolved_endpoints: list_nil(), bytes_committed: 0, category: "", phase: "", input_committed: 0, output_committed: 0, ownership_committed: 0, cause: "" }
+				{ status: "ok", value: if count == 0
+					"outer"
+				else
+					"inner"
+				end, local: "127.0.0.1:41000", peer: "", bytes: byte_chunk([]), resolved_endpoints: list_nil(), bytes_committed: 0, category: "", phase: "", input_committed: 0, output_committed: 0, ownership_committed: 0, cause: "" }
 			end
 			None => { status: "error", value: "", local: "", peer: "", bytes: byte_chunk([]), resolved_endpoints: list_nil(), bytes_committed: 0, category: "invalid_input", phase: "during_operation", input_committed: 0, output_committed: 0, ownership_committed: 0, cause: "missing listen count" }
 		end
 	else if operation == "close_listener"
 		begin
-			stdio::println(if subject == "inner" "inner close" else "outer close" end)
+			stdio::println(if subject == "inner"
+				"inner close"
+			else
+				"outer close"
+			end)
 			{ status: "error", value: "", local: "", peer: "", bytes: byte_chunk([]), resolved_endpoints: list_nil(), bytes_committed: 0, category: "forced_failure", phase: "during_operation", input_committed: 0, output_committed: 0, ownership_committed: -1, cause: "persistent close failure" }
 		end
 	else

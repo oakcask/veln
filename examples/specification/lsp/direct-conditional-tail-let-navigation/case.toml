@@ -1,0 +1,38 @@
+# LSP contract: same-line branch delimiters do not leak locals into
+# definition, references, or rename; a declaration-only rename stays local.
+command = ["lsp"]
+stdin_jsonrpc_file = "requests.json"
+exit = 0
+
+[stderr]
+format = "empty"
+
+[[lsp_assert]]
+id = 2
+path = "/result/range"
+equals = {"start":{"line":0,"character":3},"end":{"line":0,"character":7}}
+
+[[lsp_assert]]
+id = 3
+path = "/result/range"
+equals = {"start":{"line":0,"character":3},"end":{"line":0,"character":7}}
+
+[[lsp_assert]]
+id = 4
+path = "/result/changes/$workspace_file_uri:main.veln"
+length = 1
+
+[[lsp_assert]]
+id = 4
+path = "/result/changes/$workspace_file_uri:main.veln/0"
+equals = {"range":{"start":{"line":5,"character":4},"end":{"line":5,"character":8}},"newText":"saved"}
+
+[[lsp_assert]]
+id = 5
+path = "/result/changes/$workspace_file_uri:main.veln"
+length = 1
+
+[[lsp_assert]]
+id = 5
+path = "/result/changes/$workspace_file_uri:main.veln/0"
+equals = {"range":{"start":{"line":10,"character":4},"end":{"line":10,"character":8}},"newText":"saved"}

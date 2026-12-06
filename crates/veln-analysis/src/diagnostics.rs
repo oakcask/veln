@@ -85,10 +85,26 @@ pub fn parse_diagnostic_to_envelope(diagnostic: &ParseDiagnostic) -> Diagnostic 
         diagnostic.span.clone(),
         JsonValue::object(details),
     );
+    envelope.related = parse_related_notes(diagnostic);
+    envelope
+}
+
+fn parse_related_notes(diagnostic: &ParseDiagnostic) -> Vec<JsonValue> {
+    let mut related: Vec<_> = diagnostic
+        .related
+        .iter()
+        .map(|(message, span)| {
+            JsonValue::object([
+                ("kind", JsonValue::string("syntax_context")),
+                ("message", JsonValue::string(message)),
+                ("span", span_json(span)),
+            ])
+        })
+        .collect();
     if diagnostic.parser_context == "integer_literal"
         && let Some(expected) = diagnostic.expected.first()
     {
-        envelope.related.push(JsonValue::object([(
+        related.push(JsonValue::object([(
             "message",
             JsonValue::string(format!("Accepted integer form: {expected}.")),
         )]));
@@ -96,7 +112,7 @@ pub fn parse_diagnostic_to_envelope(diagnostic: &ParseDiagnostic) -> Diagnostic 
     if diagnostic.id == "parse.duplicate_callsite_modifier"
         && let Some(span) = &diagnostic.span
     {
-        envelope.related.push(JsonValue::object([
+        related.push(JsonValue::object([
             ("kind", JsonValue::string("repair_hint")),
             (
                 "message",
@@ -105,7 +121,7 @@ pub fn parse_diagnostic_to_envelope(diagnostic: &ParseDiagnostic) -> Diagnostic 
             ("span", span_json(span)),
         ]));
     }
-    envelope
+    related
 }
 
 fn parse_repair_candidate_json(candidate: &ParseRepairCandidate) -> JsonValue {

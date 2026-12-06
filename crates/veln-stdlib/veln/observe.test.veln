@@ -762,16 +762,17 @@ fn exercise_buffered_busy_batches_step(exporter: BufferedJsonLinesExporter, line
 			let _ = channel::send(release, ())
 			Ok(())
 		end
-	else match handle observe::buffered_export_observation(exporter, buffered_log("busy-batch")) with observe_test::clock(0)
-		observe::Accepted => begin
-			let _ = channel::send(release, ())
-			match channel::recv(lines)
-				Some(_) => Ok(())
-				None => Err("buffered busy-batch destination closed")
+	else
+		match handle observe::buffered_export_observation(exporter, buffered_log("busy-batch")) with observe_test::clock(0)
+			observe::Accepted => begin
+				let _ = channel::send(release, ())
+				match channel::recv(lines)
+					Some(_) => Ok(())
+					None => Err("buffered busy-batch destination closed")
+				end
 			end
+			_ => Err("buffered busy-batch producer was rejected")
 		end
-		_ => Err("buffered busy-batch producer was rejected")
-	end
 	end
 end
 
@@ -1954,15 +1955,16 @@ end
 test buffered_record_contract_failure_accounts_unsettled_records_and_stops_later_writes() -> Result<(), String> effects [time, concurrency]
 	let lines = observe_test::export_lines(2)
 	let outcomes = channel::bounded<ExportWriteOutcome>(2)
-	let _ = channel::send(outcomes.tx, observe_test::ContractFailWrite)
-	let _ = channel::send(outcomes.tx, observe_test::AcceptWrite)
 	let constructed = handle new_buffered_failure_for_test(0, observe::DiagnosticDestination::Disabled) with observe_test::scheduled_exporter(lines.tx, outcomes.rx)
 	match constructed
 		observe::BufferedJsonLines(exporter) => begin
 			let first = handle observe::buffered_export_observation(exporter, buffered_log("contract")) with observe_test::clock(0)
-			let second = handle observe::buffered_export_observation(exporter, buffered_log("later")) with observe_test::clock(0)
-			let report = observe::shutdown_buffered(exporter)
 			let attempted = channel::recv(lines.rx)
+			let second = handle observe::buffered_export_observation(exporter, buffered_log("later")) with observe_test::clock(0)
+			# Keep the worker in the fake write until both records are admitted.
+			let _ = channel::send(outcomes.tx, observe_test::ContractFailWrite)
+			let _ = channel::send(outcomes.tx, observe_test::AcceptWrite)
+			let report = observe::shutdown_buffered(exporter)
 			let no_more: Option<{ index : Int, value : String }> = channel::select_many_timeout(list_cons(lines.rx, list_nil()), 0)
 			match first
 				observe::Accepted => match second
@@ -2537,20 +2539,21 @@ test interruption_freezes_metric_health_after_atomic_admission() -> Result<(), S
 			let no_call: Option<{ index : Int, value : String }> = channel::select_many_timeout(list_cons(lines.rx, list_nil()), 0)
 			if not buffered_unit_received(ready) or not buffered_unit_received(interruption_waiting) or emitted != 1
 				Err("metric admission and interruption did not reach the atomic boundary")
-			else match interruption_result
-				Ok(()) => match report
-					observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(1, 0, 0, 0, observe::ProductionHealth(1, 1, 0)), observe::BufferedSummaryOutcome::NotAttempted) => match health
-						observe::ExporterHealth(1, 0, 0, 0, observe::ProductionHealth(1, 1, 0)) => if buffered_no_selected_line(no_call)
-							Ok(())
-						else
-							Err("atomic interruption started a destination call")
+			else
+				match interruption_result
+					Ok(()) => match report
+						observe::BufferedShutdownReport(observe::Interrupted, observe::ExporterHealth(1, 0, 0, 0, observe::ProductionHealth(1, 1, 0)), observe::BufferedSummaryOutcome::NotAttempted) => match health
+							observe::ExporterHealth(1, 0, 0, 0, observe::ProductionHealth(1, 1, 0)) => if buffered_no_selected_line(no_call)
+								Ok(())
+							else
+								Err("atomic interruption started a destination call")
+							end
+							_ => Err("atomic interruption exposed stale metric health")
 						end
-						_ => Err("atomic interruption exposed stale metric health")
+						_ => Err("atomic interruption froze stale metric health")
 					end
-					_ => Err("atomic interruption froze stale metric health")
+					Err(_) => Err("atomic interruption task did not complete normally")
 				end
-				Err(_) => Err("atomic interruption task did not complete normally")
-			end
 			end
 		end
 		_ => Err("atomic metric interruption exporter construction failed")

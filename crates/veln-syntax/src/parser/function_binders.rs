@@ -45,6 +45,7 @@ impl<'a> Parser<'a> {
             return;
         };
         self.diagnostics.push(ParseDiagnostic {
+            related: Vec::new(),
             id: "parse.generic_function_callsite",
             message: "ordinary generic functions cannot use the `callsite` modifier".to_string(),
             span: Some(callsite.clone()),
@@ -76,6 +77,7 @@ impl<'a> Parser<'a> {
             return;
         };
         self.diagnostics.push(ParseDiagnostic {
+            related: Vec::new(),
             id: "parse.generic_function_variadic",
             message: "ordinary generic functions cannot be variadic".to_string(),
             span: Some(param.span.clone()),
@@ -321,6 +323,7 @@ impl<'a> Parser<'a> {
         }
         let binder = &binders[0];
         self.diagnostics.push(ParseDiagnostic {
+            related: Vec::new(),
             id: "parse.generic_test_declaration",
             message: "test declarations cannot declare ordinary type binders".to_string(),
             span: Some(binder.span.clone()),

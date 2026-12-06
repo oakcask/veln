@@ -1,0 +1,26 @@
+first?
+next_value
+inner
+after
+next_value
+outer
+14
+first?
+second?
+second body
+second two
+second one
+2
+first?
+second?
+else body
+else two
+else one
+3
+branch cleanup
+function cleanup
+stopped
+handled body
+handled cleanup
+after handler
+restored outer

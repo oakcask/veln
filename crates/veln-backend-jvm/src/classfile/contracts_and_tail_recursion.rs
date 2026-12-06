@@ -116,7 +116,7 @@ fn scan_expr_tail_recursion(
             scan_expr_tail_recursion(right, function, false, facts);
         }
         IrExprKind::CleanupRegion { region } => {
-            scan_cleanup_region_tail_recursion(region, function, facts);
+            scan_cleanup_region_tail_recursion(region, function, tail_position, facts);
         }
         IrExprKind::Local(_)
         | IrExprKind::ModuleValue(_)
@@ -190,14 +190,19 @@ fn scan_non_tail_exprs(exprs: &[IrExpr], function: &str, facts: &mut TailRecursi
 fn scan_cleanup_region_tail_recursion(
     region: &[IrStmt],
     function: &str,
+    tail_position: bool,
     facts: &mut TailRecursionFacts,
 ) {
+    let has_cleanup = region
+        .iter()
+        .any(|stmt| matches!(stmt.kind, IrStmtKind::Defer(_)));
     for stmt in region {
         match &stmt.kind {
-            IrStmtKind::Let { value, .. }
-            | IrStmtKind::Expr { value }
-            | IrStmtKind::Return { value } => {
+            IrStmtKind::Let { value, .. } | IrStmtKind::Expr { value } => {
                 scan_expr_tail_recursion(value, function, false, facts);
+            }
+            IrStmtKind::Return { value } => {
+                scan_expr_tail_recursion(value, function, tail_position && !has_cleanup, facts);
             }
             IrStmtKind::Defer(block) => {
                 for stmt in &block.body {

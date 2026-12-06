@@ -140,25 +140,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_schema_field(&mut self) -> SchemaField {
         let start = self.current().range;
-        let name = if self.at(TokenKind::Hole) {
-            let token = self.bump();
-            self.error_at_token(
-                &token,
-                DiagnosticRequest {
-                    id: "parse.schema_field_name",
-                    message: "schema field name cannot start with `_`".to_string(),
-                    parser_context: "schema_field",
-                    expected: vec!["field name"],
-                    strategy: RecoveryStrategy::SkipToken,
-                    anchor: Some(":"),
-                    repair_candidates: Vec::new(),
-                },
-            );
-            token.text
-        } else {
-            self.expect_ident("schema_field", "schema field name")
-                .unwrap_or_else(|| "<missing>".to_string())
-        };
+        let name = self.parse_schema_field_name();
         self.expect(TokenKind::Colon, "schema_field", vec![":"]);
         let type_start = self.current().range;
         let type_cursor_start = self.cursor;
@@ -170,6 +152,7 @@ impl<'a> Parser<'a> {
         if schema_repeated_field_type_missing_semicolon(&ty) {
             let type_end = self.previous().map_or(type_start, |token| token.range);
             self.diagnostics.push(ParseDiagnostic {
+                related: Vec::new(),
                 id: "parse.schema_repeat_semicolon",
                 message: "expected `;` between repeated schema payload and count expression"
                     .to_string(),
@@ -199,6 +182,28 @@ impl<'a> Parser<'a> {
             ty_refinements,
             where_clause,
             span: self.source.span(start.cover(end)),
+        }
+    }
+
+    fn parse_schema_field_name(&mut self) -> String {
+        if self.at(TokenKind::Hole) {
+            let token = self.bump();
+            self.error_at_token(
+                &token,
+                DiagnosticRequest {
+                    id: "parse.schema_field_name",
+                    message: "schema field name cannot start with `_`".to_string(),
+                    parser_context: "schema_field",
+                    expected: vec!["field name"],
+                    strategy: RecoveryStrategy::SkipToken,
+                    anchor: Some(":"),
+                    repair_candidates: Vec::new(),
+                },
+            );
+            token.text
+        } else {
+            self.expect_ident("schema_field", "schema field name")
+                .unwrap_or_else(|| "<missing>".to_string())
         }
     }
 
@@ -437,62 +442,50 @@ impl<'a> Parser<'a> {
         let mut fields = Vec::new();
         let mut positional_index = 0usize;
         while !self.at(close) && !self.at(TokenKind::Eof) {
-            let start = self.current().range;
-            let (positional, name, ty, ty_span, ty_paths, ty_refinements) =
-                if matches!(self.current().kind, TokenKind::Ident | TokenKind::Callsite)
-                    && self.peek_at(TokenKind::Colon)
-                {
-                    let name = self
-                        .expect_ident("type_variant", "variant field name")
-                        .unwrap_or_default();
-                    self.expect(TokenKind::Colon, "type_variant", vec![":"]);
-                    let ty_start = self.current().range;
-                    let (ty, ty_paths, ty_refinements) =
-                        self.collect_type_paths_until("type_variant", &[TokenKind::Comma, close]);
-                    let ty_end = self.previous().map_or(ty_start, |token| token.range);
-                    (
-                        false,
-                        name,
-                        ty,
-                        self.source.span(ty_start.cover(ty_end)),
-                        ty_paths,
-                        ty_refinements,
-                    )
-                } else {
-                    let name = if positional_index == 0 {
-                        "value".to_string()
-                    } else {
-                        format!("_{positional_index}")
-                    };
-                    let ty_start = self.current().range;
-                    let (ty, ty_paths, ty_refinements) =
-                        self.collect_type_paths_until("type_variant", &[TokenKind::Comma, close]);
-                    positional_index += 1;
-                    let ty_end = self.previous().map_or(ty_start, |token| token.range);
-                    (
-                        true,
-                        name,
-                        ty,
-                        self.source.span(ty_start.cover(ty_end)),
-                        ty_paths,
-                        ty_refinements,
-                    )
-                };
-            let end = self.previous().map_or(start, |token| token.range);
-            fields.push(TypeVariantField {
-                positional,
-                name,
-                ty,
-                ty_span,
-                ty_paths,
-                ty_refinements,
-                span: self.source.span(start.cover(end)),
-            });
+            fields.push(self.parse_type_variant_field(close, &mut positional_index));
             if self.eat(TokenKind::Comma).is_none() {
                 break;
             }
         }
         fields
+    }
+
+    fn parse_type_variant_field(
+        &mut self,
+        close: TokenKind,
+        positional_index: &mut usize,
+    ) -> TypeVariantField {
+        let start = self.current().range;
+        let positional = !(matches!(self.current().kind, TokenKind::Ident | TokenKind::Callsite)
+            && self.peek_at(TokenKind::Colon));
+        let name = if positional {
+            let name = if *positional_index == 0 {
+                "value".to_string()
+            } else {
+                format!("_{positional_index}")
+            };
+            *positional_index += 1;
+            name
+        } else {
+            let name = self
+                .expect_ident("type_variant", "variant field name")
+                .unwrap_or_default();
+            self.expect(TokenKind::Colon, "type_variant", vec![":"]);
+            name
+        };
+        let ty_start = self.current().range;
+        let (ty, ty_paths, ty_refinements) =
+            self.collect_type_paths_until("type_variant", &[TokenKind::Comma, close]);
+        let end = self.previous().map_or(ty_start, |token| token.range);
+        TypeVariantField {
+            positional,
+            name,
+            ty,
+            ty_span: self.source.span(ty_start.cover(end)),
+            ty_paths,
+            ty_refinements,
+            span: self.source.span(start.cover(end)),
+        }
     }
 
     pub(super) fn parse_named_header(

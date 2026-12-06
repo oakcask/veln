@@ -155,3 +155,24 @@ fn handler_operation_navigation_exposes_begin_region() {
 }
 
 mod paired_forms;
+
+#[test]
+fn begin_header_at_eof_reports_missing_newline_and_end() {
+    let input = "fn broken()\nbegin";
+    let source = SourceFile::new("eof.veln", input);
+    let parsed = parse(&source);
+    for id in ["parse.expected_newline", "parse.begin_missing_end"] {
+        let diagnostic = parsed
+            .diagnostics
+            .iter()
+            .find(|d| d.id == id)
+            .unwrap_or_else(|| panic!("missing {id}: {:#?}", parsed.diagnostics));
+        let span = diagnostic.span.as_ref().expect("EOF diagnostic span");
+        assert_eq!(span.start.offset, input.len());
+        assert_eq!(span.end.offset, input.len());
+    }
+    assert_eq!(
+        parsed.tree.lossless_tokens().cloned().collect::<Vec<_>>(),
+        lex(&source).tokens
+    );
+}

@@ -1,0 +1,81 @@
+use fixture_trace
+
+fn condition(label: String, flag: Bool) -> Bool effects [fixture_trace::Trace]
+	perform fixture_trace::Trace::record(label)
+	flag
+end
+
+fn choose(first: Bool, second: Bool) -> Int effects [fixture_trace::Trace]
+	if condition("first?", first)
+		let value = perform fixture_trace::Trace::next_value()
+		defer perform fixture_trace::Trace::record("outer")
+		begin
+			defer
+				perform fixture_trace::Trace::record("inner")
+			end
+			()
+		end
+		perform fixture_trace::Trace::record("after")
+		value + perform fixture_trace::Trace::next_value()
+	else if condition("second?", second)
+		let value = 2
+		defer perform fixture_trace::Trace::record("second one")
+		defer
+			perform fixture_trace::Trace::record("second two")
+		end
+		perform fixture_trace::Trace::record("second body")
+		value
+	else
+		let value = 3
+		defer perform fixture_trace::Trace::record("else one")
+		defer
+			perform fixture_trace::Trace::record("else two")
+		end
+		perform fixture_trace::Trace::record("else body")
+		value
+	end
+end
+
+fn propagate() -> Result<(), String> effects [fixture_trace::Trace]
+	defer perform fixture_trace::Trace::record("function cleanup")
+	if true
+		defer perform fixture_trace::Trace::record("branch cleanup")
+		Err("stopped")?
+		perform fixture_trace::Trace::record("unreachable branch")
+	end
+	perform fixture_trace::Trace::record("unreachable function")
+	Ok(())
+end
+
+fn restored_handlers() -> () effects [fixture_trace::Trace]
+	if true
+		defer perform fixture_trace::Trace::record("restored outer")
+		handle
+			if true
+				defer perform fixture_trace::Trace::record("handled cleanup")
+				perform fixture_trace::Trace::record("handled body")
+			end
+		with
+			fixture_trace::recording()
+		end
+		perform fixture_trace::Trace::record("after handler")
+	end
+end
+
+pub fn main() -> () effects [stdio]
+	handle
+		let first = choose(true, true)
+		perform fixture_trace::Trace::record(int_to_string(first))
+		let second = choose(false, true)
+		perform fixture_trace::Trace::record(int_to_string(second))
+		let fallback = choose(false, false)
+		perform fixture_trace::Trace::record(int_to_string(fallback))
+		match propagate()
+			Err(message) => perform fixture_trace::Trace::record(message)
+			Ok(_) => perform fixture_trace::Trace::record("unexpected success")
+		end
+		restored_handlers()
+	with
+		fixture_trace::recording()
+	end
+end

@@ -147,6 +147,8 @@ impl<'a> FunctionChecker<'a> {
         origin_message: &'static str,
         constraint: &'static str,
     ) {
+        let branch_result = conditional_result_for_diagnostic(branch_expr);
+        let branch_expr = branch_result.as_ref();
         if let Some(expected) = expected {
             self.check_assignable(branch_expr, &expected.ty, actual, expected, constraint);
             return;
@@ -248,4 +250,22 @@ impl ControlFlowResultJoin {
     pub(super) fn failed(&self) -> bool {
         self.failed
     }
+}
+
+fn conditional_result_for_diagnostic(expr: &Expr) -> std::borrow::Cow<'_, Expr> {
+    if let ExprKind::BranchBody { body, .. } = &expr.kind
+        && let Some(line) = body.last()
+    {
+        return match &line.kind {
+            BodyLineKind::Expr { expr } => std::borrow::Cow::Borrowed(expr),
+            BodyLineKind::Let { .. } | BodyLineKind::Defer { .. } => {
+                std::borrow::Cow::Owned(Expr {
+                    node_id: line.node_id,
+                    kind: ExprKind::Unit,
+                    span: line.span.clone(),
+                })
+            }
+        };
+    }
+    std::borrow::Cow::Borrowed(expr)
 }

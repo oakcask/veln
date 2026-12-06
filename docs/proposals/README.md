@@ -42,15 +42,6 @@ also states it.
   current [filesystem and byte IO specification](../specification/standard-library-filesystem-io.md).
   The target does not require the production filesystem API to be implemented
   first.
-- [Consistent Expression and Block Forms](control-flow-bodies.md): implement
-  the remaining direct conditional bodies, including direct `let` / `defer`
-  and implicit branch cleanup scopes, while preserving expression boundaries
-  and canonical formatting. Unit conditionals without final `else` are
-  implemented in the current
-  [conditional source contract](../specification/source-surface.md#conditional-expressions),
-  as are paired `defer` forms in the
-  [cleanup-region source contract](../specification/source-surface.md#cleanup-region-forms).
-  Parser/backend/formatter checks establish direct-body completion.
 - [Filesystem And Shared Byte IO](filesystem-io.md): implement the remaining
   production filesystem, shared IO, and adapter rollout under the fixed
   capability, outcome, and ownership contract. Complete and reuse F4–F5

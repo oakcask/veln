@@ -76,6 +76,7 @@ impl<'a> Parser<'a> {
         name: &str,
     ) {
         self.diagnostics.push(ParseDiagnostic {
+            related: Vec::new(),
             id: "parse.effect_operation_parameter_type",
             message: "effect operation parameter is missing a type annotation".to_string(),
             span: Some(self.source.span(range)),

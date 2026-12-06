@@ -770,6 +770,16 @@ A wildcard let target, `_`, evaluates its expression without declaring a local
 name. It can be annotated for type checking, but it is never a resolvable
 binding.
 
+Each direct conditional body introduces a separate lexical scope. Its `let`
+bindings become visible only after their complete initializers and remain
+visible to later lines in that body, including deferred computations registered
+there. They are not visible in sibling bodies, later `else if` conditions, or
+code after the conditional. Those positions continue to resolve enclosing
+bindings. An explicit `begin` inside a branch introduces another nested scope,
+not an extension of the branch scope. The
+[conditional source contract](source-surface.md#conditional-expressions)
+defines body boundaries and cleanup timing.
+
 Each `begin` body and each handled block introduces a nested lexical scope.
 Bindings declared in that body stop at its closing `end`. A handled block sees
 the bindings that are visible at its `handle` header. Its local bindings are

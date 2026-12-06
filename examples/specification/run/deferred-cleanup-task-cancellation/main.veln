@@ -2,16 +2,18 @@
 use fixture_tasks
 
 fn worker(context: { ready : Sender<String>, body_gate : Receiver<String>, cleanup_started : Sender<String>, cleanup_gate : Receiver<String>, cleanup_finished : Sender<String> }) -> () effects [concurrency, stdio]
-	let snapshot = "registered"
-	defer
-		let _ = channel::send(context.cleanup_started, "cleanup started")
-		let _ = channel::recv(context.cleanup_gate)
-		let _ = channel::send(context.cleanup_finished, string::concat("cleanup finished: ", snapshot))
+	if true
+		let snapshot = "registered"
+		defer
+			let _ = channel::send(context.cleanup_started, "cleanup started")
+			let _ = channel::recv(context.cleanup_gate)
+			let _ = channel::send(context.cleanup_finished, string::concat("cleanup finished: ", snapshot))
+		end
+		let snapshot = "changed"
+		let _ = channel::send(context.ready, "ready")
+		let _ = channel::recv(context.body_gate)
+		stdio::println("unexpected continuation")
 	end
-	let snapshot = "changed"
-	let _ = channel::send(context.ready, "ready")
-	let _ = channel::recv(context.body_gate)
-	stdio::println("unexpected continuation")
 end
 
 fn observe_cancelled_join(context: { worker : Task<()>, started : Sender<String>, completed : Sender<String> }) -> () effects [concurrency]

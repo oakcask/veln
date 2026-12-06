@@ -290,14 +290,16 @@ fn parses_if_else_expression_chain_as_distinct_surface_expr() {
     assert!(
         matches!(&condition.kind, ExprKind::NamePath { segments, .. } if segments == &vec!["first".to_string()])
     );
-    assert!(matches!(&then_branch.kind, ExprKind::IntLiteral(value) if value == "1"));
+    assert!(matches!(&branch_tail(then_branch).kind, ExprKind::IntLiteral(value) if value == "1"));
     assert_eq!(else_if_branches.len(), 1);
     assert!(
         matches!(&else_if_branches[0].condition.kind, ExprKind::NamePath { segments, .. } if segments == &vec!["second".to_string()])
     );
-    assert!(matches!(&else_if_branches[0].expr.kind, ExprKind::IntLiteral(value) if value == "2"));
     assert!(
-        matches!(&else_branch.as_ref().unwrap().kind, ExprKind::IntLiteral(value) if value == "3")
+        matches!(&branch_tail(&else_if_branches[0].expr).kind, ExprKind::IntLiteral(value) if value == "2")
+    );
+    assert!(
+        matches!(&branch_tail(else_branch.as_ref().unwrap()).kind, ExprKind::IntLiteral(value) if value == "3")
     );
 }
 
@@ -356,7 +358,10 @@ fn omitted_else_nested_boundaries_ignore_indentation() {
         };
         assert!(else_branch.is_none());
         assert_eq!(else_if_branches.len(), 1);
-        assert!(matches!(then_branch.kind, ExprKind::Begin { .. }));
+        assert!(matches!(
+            branch_tail(then_branch).kind,
+            ExprKind::Begin { .. }
+        ));
         formatted.push(format_tree(&parsed.tree));
     }
     assert_eq!(formatted[0], formatted[1]);
@@ -434,4 +439,14 @@ fn missing_if_end_in_match_preserves_following_arm_and_declaration() {
             lex(&source).tokens.len()
         );
     }
+}
+
+fn branch_tail(expr: &Expr) -> &Expr {
+    let ExprKind::BranchBody { body, .. } = &expr.kind else {
+        panic!("expected branch body")
+    };
+    let Some(BodyLine::Expr { expr, .. }) = body.last() else {
+        panic!("expected branch result")
+    };
+    expr
 }

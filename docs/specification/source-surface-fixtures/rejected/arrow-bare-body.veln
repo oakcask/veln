@@ -1,0 +1,7 @@
+fn broken(value: Int)
+match value
+_ =>
+let local = 1
+local
+end
+end

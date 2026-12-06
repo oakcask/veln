@@ -35,6 +35,7 @@ impl LineComments {
             // collect them at the child's end instead. A comment-free match
             // remains eligible for ordinary formatting and rewrites.
             ExprKind::Match { .. } => !self.has_comment_in_span(&expr.span),
+            ExprKind::BranchBody { body, .. } => self.body_has_scoped_line_comments(body, true),
             ExprKind::Begin { body, .. } => self.cleanup_has_scoped_line_comments(body, &expr.span),
             ExprKind::Handle {
                 body: HandleBody::Block { body, .. },
@@ -89,6 +90,11 @@ impl LineComments {
                     BodyLine::Let { expr, .. } | BodyLine::Expr { expr, .. } => {
                         self.if_child_has_scoped_line_comments(expr)
                     }
+                    BodyLine::Defer {
+                        form: crate::DeferForm::Expression,
+                        body,
+                        ..
+                    } => self.body_has_scoped_line_comments(body, false),
                     BodyLine::Defer { body, span, .. } => {
                         self.cleanup_has_scoped_line_comments(body, span)
                     }

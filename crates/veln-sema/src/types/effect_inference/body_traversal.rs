@@ -1,0 +1,305 @@
+use super::*;
+
+pub(super) fn visit_function_body_expressions(
+    function: &Function,
+    context: &FunctionEffectContext<'_>,
+    track_handled_effects: bool,
+    mut visit: impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects),
+) {
+    let mut bindings = function_parameter_bindings(function);
+    for binding in bindings.iter_mut() {
+        canonicalize_binding_effects(
+            &mut binding.ty,
+            function.module_name.as_deref(),
+            function.package_name.as_deref(),
+            context,
+        );
+    }
+    let mut handled_effects = ActiveHandledEffects::default();
+    visit_effect_body_expressions(
+        &function.body,
+        function.module_name.as_deref(),
+        function.package_name.as_deref(),
+        context,
+        &mut bindings,
+        &mut handled_effects,
+        track_handled_effects,
+        &mut visit,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn visit_effect_body_expressions(
+    body: &[veln_ast::BodyLine],
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    context: &FunctionEffectContext<'_>,
+    bindings: &mut PrivateBindings,
+    handled_effects: &mut ActiveHandledEffects,
+    track_handled_effects: bool,
+    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects),
+) {
+    for line in body {
+        match &line.kind {
+            BodyLineKind::Let {
+                pattern,
+                annotation,
+                expr,
+                ..
+            } => {
+                let (initializer_type, call_bound_effect_row) = {
+                    let expr_context =
+                        context.expression_context(current_module, current_package, bindings);
+                    (
+                        function_type_for_expr(expr, &expr_context),
+                        call_bound_effect_row_for_expr(expr, &expr_context),
+                    )
+                };
+                visit_effect_expr(
+                    expr,
+                    current_module,
+                    current_package,
+                    context,
+                    bindings,
+                    handled_effects,
+                    track_handled_effects,
+                    visit,
+                );
+                let mut ty = parse_type_or_unknown(annotation.as_deref());
+                if ty == Type::Unknown
+                    && let Some(initializer_type) = initializer_type
+                {
+                    ty = initializer_type;
+                }
+                canonicalize_binding_effects(&mut ty, current_module, current_package, context);
+                let binding_count = bindings.len();
+                collect_pattern_bindings(pattern, &ty, bindings);
+                if matches!(pattern.kind, PatternKind::Binding(_))
+                    && let Some(binding) = bindings.get_mut(binding_count)
+                {
+                    binding.call_bound_effect_row = call_bound_effect_row;
+                }
+            }
+            BodyLineKind::Expr { expr } => {
+                visit_effect_expr(
+                    expr,
+                    current_module,
+                    current_package,
+                    context,
+                    bindings,
+                    handled_effects,
+                    track_handled_effects,
+                    visit,
+                );
+            }
+            BodyLineKind::Defer { body, .. } => {
+                let binding_count = bindings.len();
+                record_scoped_binding_count(bindings);
+                visit_effect_body_expressions(
+                    body,
+                    current_module,
+                    current_package,
+                    context,
+                    bindings,
+                    handled_effects,
+                    track_handled_effects,
+                    visit,
+                );
+                bindings.truncate(binding_count);
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn visit_effect_expr(
+    expr: &Expr,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    context: &FunctionEffectContext<'_>,
+    bindings: &mut PrivateBindings,
+    handled_effects: &mut ActiveHandledEffects,
+    track_handled_effects: bool,
+    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects),
+) {
+    let expr_context = context.expression_context(current_module, current_package, bindings);
+    visit(expr, &expr_context, handled_effects);
+    visit_nested_effect_regions(
+        expr,
+        current_module,
+        current_package,
+        context,
+        bindings,
+        handled_effects,
+        track_handled_effects,
+        visit,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn visit_nested_effect_regions(
+    expr: &Expr,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    context: &FunctionEffectContext<'_>,
+    bindings: &mut PrivateBindings,
+    handled_effects: &mut ActiveHandledEffects,
+    track_handled_effects: bool,
+    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects),
+) {
+    match &expr.kind {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+            let binding_count = bindings.len();
+            record_scoped_binding_count(bindings);
+            visit_effect_body_expressions(
+                body,
+                current_module,
+                current_package,
+                context,
+                bindings,
+                handled_effects,
+                track_handled_effects,
+                visit,
+            );
+            bindings.truncate(binding_count);
+        }
+        ExprKind::Handle { body, entries } => {
+            let handled_effect_count = handled_effects.len();
+            for entry in entries {
+                for arg in &entry.args {
+                    visit_nested_effect_regions(
+                        arg,
+                        current_module,
+                        current_package,
+                        context,
+                        bindings,
+                        handled_effects,
+                        track_handled_effects,
+                        visit,
+                    );
+                }
+                if track_handled_effects {
+                    let expr_context =
+                        context.expression_context(current_module, current_package, bindings);
+                    if let Some(handler) = handler_for_path(&entry.handler, &expr_context) {
+                        #[cfg(test)]
+                        effect_inference_counters::record_handled_effect_stack_work(1);
+                        handled_effects.push(handler.effect.clone());
+                    }
+                }
+            }
+            visit_nested_effect_regions(
+                body,
+                current_module,
+                current_package,
+                context,
+                bindings,
+                handled_effects,
+                track_handled_effects,
+                visit,
+            );
+            handled_effects.truncate(handled_effect_count);
+        }
+        _ => expr.for_each_child(&mut |child| {
+            visit_nested_effect_regions(
+                child,
+                current_module,
+                current_package,
+                context,
+                bindings,
+                handled_effects,
+                track_handled_effects,
+                visit,
+            );
+        }),
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ActiveHandledEffects {
+    stack: Vec<String>,
+    ref_counts: HashMap<String, usize>,
+}
+
+impl ActiveHandledEffects {
+    pub(super) fn is_empty(&self) -> bool {
+        self.stack.is_empty()
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.stack.len()
+    }
+
+    pub(super) fn contains(&self, effect: &str) -> bool {
+        #[cfg(test)]
+        effect_inference_counters::record_handled_effect_membership_work();
+        self.ref_counts.contains_key(effect)
+    }
+
+    pub(super) fn push(&mut self, effect: String) {
+        *self.ref_counts.entry(effect.clone()).or_default() += 1;
+        self.stack.push(effect);
+    }
+
+    pub(super) fn truncate(&mut self, len: usize) {
+        while self.stack.len() > len {
+            let effect = self.stack.pop().expect("handled effect stack is non-empty");
+            let count = self
+                .ref_counts
+                .get_mut(&effect)
+                .expect("handled effect ref count exists");
+            *count -= 1;
+            if *count == 0 {
+                self.ref_counts.remove(&effect);
+            }
+        }
+    }
+}
+
+fn canonicalize_binding_effects(
+    ty: &mut Type,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    context: &FunctionEffectContext<'_>,
+) {
+    match ty {
+        Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
+            for arg in args {
+                canonicalize_binding_effects(arg, current_module, current_package, context);
+            }
+        }
+        Type::Record(fields) => {
+            for (_, field) in fields {
+                canonicalize_binding_effects(field, current_module, current_package, context);
+            }
+        }
+        Type::Function {
+            params,
+            variadic,
+            return_type,
+            effects,
+        } => {
+            for param in params {
+                canonicalize_binding_effects(param, current_module, current_package, context);
+            }
+            if let Some(variadic) = variadic {
+                canonicalize_binding_effects(variadic, current_module, current_package, context);
+            }
+            canonicalize_binding_effects(return_type, current_module, current_package, context);
+            for effect in effects {
+                let segments = effect.split("::").map(str::to_string).collect::<Vec<_>>();
+                if let Some(canonical) = canonical_user_effect_label(
+                    &segments,
+                    context.uses,
+                    current_module,
+                    current_package,
+                    context.user_effects,
+                    context.companion_effect_access_targets,
+                ) {
+                    *effect = canonical;
+                }
+            }
+        }
+        Type::Unknown => {}
+    }
+}

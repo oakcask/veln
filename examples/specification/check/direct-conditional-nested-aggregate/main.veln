@@ -1,0 +1,20 @@
+# Compiler contract: private direct-body results recursively join immutable
+# aggregates, just like explicit begin scopes, without fixing the first variant.
+type State
+	Ready
+	Closed
+end
+
+fn choose(flag: Bool)
+	if flag
+		let value = Ready
+		[Some(value)]
+	else
+		let value = Closed
+		[Some(value)]
+	end
+end
+
+fn checked(flag: Bool) -> Vec<Option<State>::Some>
+	choose(flag)
+end

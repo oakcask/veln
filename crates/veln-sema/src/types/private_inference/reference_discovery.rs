@@ -173,7 +173,7 @@ fn visit_private_expr_references(
             }
             ControlFlow::Continue(())
         }
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = bindings.len();
             record_scoped_binding_count(bindings);
             for line in body {

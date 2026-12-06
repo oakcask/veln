@@ -43,6 +43,7 @@ pub(super) fn float_literal_diagnostics(
                 ),
             };
             Some(ParseDiagnostic {
+                related: Vec::new(),
                 id: "parse.float_literal",
                 message: message.to_string(),
                 span: Some(source.span(token.range)),

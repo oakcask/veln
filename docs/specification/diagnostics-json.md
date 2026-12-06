@@ -368,7 +368,52 @@ An omitted final `else` is valid syntax and does not produce
 `parse.if_missing_else`. Empty or comment-only written branches still report
 `parse.if_branch`, and a missing conditional `end` reports
 `parse.if_missing_end`. The [conditional source contract](source-surface.md#conditional-expressions)
-distinguishes omission from an empty explicit fallback.
+distinguishes omission from an empty explicit fallback. Conditional headers
+require a logical newline before their direct body; a missing boundary reports
+`parse.expected_newline` at the unexpected token, or at a zero-width end-of-input
+span when the header ends there. Missing-condition, missing-body, missing-end,
+and conditional newline diagnostics keep the primary message on the failed
+fact. They provide the conditional opener and repair guidance in a related
+entry with `kind: "syntax_context"`, `message`, and the opener's `span`; human
+output renders that entry as a located note.
+
+If input ends immediately after `if`, an `if` or `else if` condition, or `else`,
+the parser reports the missing newline, body, and conditional `end` at end of
+input. A bare
+`if` also reports `parse.if_condition`. The parser preserves the lossless source
+tokens for these incomplete inputs. Branch-result type mismatches identify the
+tail expression, or the final unit-valued `let` / `defer` line, rather than the
+whole sequence.
+
+An incomplete `satisfy` clause in a branch-local `let` reports ordinary syntax
+diagnostics even when the source ends without a final newline. A missing
+candidate reports `parse.satisfy_candidate`, a missing `=>` reports
+`parse.satisfy_arrow`, and an empty predicate reports `parse.satisfy_predicate`.
+The unclosed conditional also reports `parse.if_missing_end` with its opener
+context. Diagnostic spans remain within the input, and lossless tokens are
+preserved. If a sibling branch or a following declaration is present, recovery
+keeps it available. The example at
+`examples/specification/fmt/direct-conditional-satisfy-eof-parse-gate/` checks
+syntax-error exit status, human opener context, and preservation of all
+selected files through the [format command's parse gate](command-fmt.md).
+
+An incomplete `perform` operand in a branch-local `let` or short `defer`
+reports syntax diagnostics rather than aborting parsing, including at end of
+input without a final newline. The failed part determines the diagnostic:
+
+| Incomplete part | Diagnostic |
+| --- | --- |
+| Missing effect or operation path | `parse.perform_expression` with message ``perform expression requires `Effect::operation` ``; a missing path segment also reports `parse.name_path` |
+| Missing opening argument delimiter | `parse.perform_expression` with message ``perform expression is missing `(` `` |
+| Missing closing argument delimiter | `parse.perform_expression` with message ``perform expression is missing `)` `` |
+| Missing separator between arguments | `parse.perform_argument` with message ``perform argument is missing `,` or `)` `` |
+
+Several failures can be reported for the same incomplete operand. An unclosed
+conditional still reports `parse.if_missing_end` with its opener context.
+Diagnostic spans remain within the input, and lossless tokens are preserved.
+Recovery leaves a following sibling branch and top-level declaration available
+rather than consuming them as arguments. Nested, complete argument expressions
+retain their own delimiters.
 
 When a conditional inside a function has only one closing `end` before the
 next function or handler declaration, recovery reserves that `end` for the

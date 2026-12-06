@@ -28,7 +28,8 @@ impl<'a> CoreLowerer<'a> {
             | ExprKind::List(_)
             | ExprKind::Match { .. }
             | ExprKind::If { .. }
-            | ExprKind::Begin { .. } => self.lower_structured_expr(expr, expected),
+            | ExprKind::Begin { .. }
+            | ExprKind::BranchBody { .. } => self.lower_structured_expr(expr, expected),
             ExprKind::Prefix { .. } | ExprKind::Binary { .. } => {
                 self.lower_operator_expr(expr, expected)
             }
@@ -111,7 +112,7 @@ impl<'a> CoreLowerer<'a> {
                 else_branch,
                 expected,
             ),
-            ExprKind::Begin { body, .. } => {
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
                 let (body, ty) = self.lower_scoped_body(body, expected);
                 self.core_expr(
                     expr,

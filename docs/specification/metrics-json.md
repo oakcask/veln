@@ -164,14 +164,17 @@ Expressions in its handled body and handler arguments
 contribute recursively. Body lines in its block body follow the ordinary body
 rules. Each `if` condition, `else if` condition, `match` expression, match arm,
 short-circuit `and` or `or`, and `?` expression increments `conditionals`.
-Nested expressions contribute to the containing declaration. `begin` and
+Direct conditional bodies recursively contribute their `let`, expression, and
+deferred body lines, including branch-local assignments. The implicit scope
+adds no separate ABC component. Nested expressions contribute to the containing
+declaration. `begin` and
 `defer` do not add a component by themselves; their nested body lines and
 expressions contribute recursively. Declaration signatures, result bindings,
 type and effect annotations, and contract text do not contribute.
 `contracts_included` is `false` for every ABC subject.
 
 An omitted final `else` adds no ABC component or synthetic branch work. Its
-written conditions and branch expressions contribute under the same rules as
+written conditions and branch bodies contribute under the same rules as
 an explicit-fallback conditional. For example, a chain with calls to `ready()`
 and `fallback()` as conditions and calls to `work()` and `cleanup()` as their
 respective branches contributes four `branches` and two `conditionals`, with

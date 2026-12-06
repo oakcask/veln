@@ -82,6 +82,7 @@ pub enum SyntaxNodeKind {
     ExprLine,
     DeferStatement,
     BeginExpr,
+    BranchBody,
     CleanupBody,
 }
 
@@ -276,30 +277,34 @@ fn build_lossless_function(function: &FunctionDecl, tokens: &[Token]) -> SyntaxN
     }
 
     if !function.body.is_empty() {
-        let mut body_children = Vec::new();
-        for line in &function.body {
-            let line_range = body_line_range(line);
-            push_body_tokens_before(tokens, &mut cursor, line_range.start, &mut body_children);
-            let line_tokens = take_tokens_in_range(tokens, &mut cursor, line_range);
-            body_children.push(SyntaxElement::Node(build_body_line_node(line, line_tokens)));
-        }
-        while tokens
-            .get(cursor)
-            .is_some_and(|token| token.kind != TokenKind::End && token.kind != TokenKind::Eof)
-        {
-            body_children.push(SyntaxElement::Token(tokens[cursor].clone()));
-            cursor += 1;
-        }
-        let body_range = element_children_range(&body_children);
-        children.push(SyntaxElement::Node(SyntaxNode::new(
-            SyntaxNodeKind::Body,
-            body_range,
-            body_children,
+        children.push(SyntaxElement::Node(build_function_body_node(
+            &function.body,
+            tokens,
+            &mut cursor,
         )));
     }
 
     push_remaining_tokens(tokens, &mut cursor, &mut children);
     SyntaxNode::new(SyntaxNodeKind::FunctionDecl, range, children)
+}
+
+fn build_function_body_node(body: &[BodyLine], tokens: &[Token], cursor: &mut usize) -> SyntaxNode {
+    let mut body_children = Vec::new();
+    for line in body {
+        let line_range = body_line_range(line);
+        push_body_tokens_before(tokens, cursor, line_range.start, &mut body_children);
+        let line_tokens = take_tokens_in_range(tokens, cursor, line_range);
+        body_children.push(SyntaxElement::Node(build_body_line_node(line, line_tokens)));
+    }
+    while tokens
+        .get(*cursor)
+        .is_some_and(|token| token.kind != TokenKind::End && token.kind != TokenKind::Eof)
+    {
+        body_children.push(SyntaxElement::Token(tokens[*cursor].clone()));
+        *cursor += 1;
+    }
+    let body_range = element_children_range(&body_children);
+    SyntaxNode::new(SyntaxNodeKind::Body, body_range, body_children)
 }
 
 fn build_body_line_node(line: &BodyLine, tokens: &[Token]) -> SyntaxNode {
@@ -350,11 +355,13 @@ fn build_expr_container_node(
 }
 
 fn build_begin_expr_node(expr: &Expr, tokens: &[Token]) -> SyntaxNode {
-    let ExprKind::Begin { body, block_span } = &expr.kind else {
-        unreachable!("begin-expression node requires begin expression")
+    let (kind, body, block_span) = match &expr.kind {
+        ExprKind::Begin { body, block_span } => (SyntaxNodeKind::BeginExpr, body, block_span),
+        ExprKind::BranchBody { body, block_span } => (SyntaxNodeKind::BranchBody, body, block_span),
+        _ => unreachable!("scoped-body node requires a scoped body"),
     };
     build_cleanup_region_node(
-        SyntaxNodeKind::BeginExpr,
+        kind,
         span_range(&expr.span),
         span_range(block_span),
         tokens,
@@ -407,7 +414,7 @@ fn collect_outer_begin_exprs<'a>(expr: &'a Expr, begins: &mut Vec<&'a Expr>) {
     let mut pending = vec![expr];
     while let Some(expr) = pending.pop() {
         match &expr.kind {
-            ExprKind::Begin { .. } => begins.push(expr),
+            ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => begins.push(expr),
             ExprKind::Handle {
                 body: crate::HandleBody::Block { body, .. },
                 entries,

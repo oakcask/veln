@@ -303,7 +303,7 @@ impl<'a> ExprParser<'a> {
         );
     }
 
-    fn expect_begin_newline(&mut self, message: &'static str) -> TextRange {
+    pub(super) fn expect_begin_newline(&mut self, message: &'static str) -> TextRange {
         if let Some(token) = self.eat(TokenKind::Newline) {
             token.range
         } else {
@@ -315,22 +315,40 @@ impl<'a> ExprParser<'a> {
                 Some("newline"),
             );
             self.previous()
-                .map_or(self.current().range, |token| token.range)
+                .or_else(|| self.tokens.get(self.cursor))
+                .map_or_else(
+                    || TextRange::at(self.recovery_end.unwrap_or_else(|| self.source.len())),
+                    |token| token.range,
+                )
         }
     }
 
     fn finish_cleanup_body_line(&mut self, expr: &Expr) -> TextRange {
-        if !self.at(TokenKind::Newline) && !self.at(TokenKind::End) && !self.is_at_end() {
+        if !self.at_cleanup_line_boundary() && !self.is_at_end() {
             self.report_trailing_tokens(
                 "parse.expected_newline",
                 "expected a newline before this token",
             );
-            while !self.at(TokenKind::Newline) && !self.at(TokenKind::End) && !self.is_at_end() {
+            while !self.at_cleanup_line_boundary() && !self.is_at_end() {
                 self.bump();
             }
         }
         self.eat(TokenKind::Newline)
             .map_or_else(|| lhs_range(expr), |token| token.range)
+    }
+
+    fn at_cleanup_line_boundary(&self) -> bool {
+        matches!(
+            self.tokens.get(self.cursor).map(|t| t.kind),
+            Some(
+                TokenKind::Newline
+                    | TokenKind::End
+                    | TokenKind::With
+                    | TokenKind::RParen
+                    | TokenKind::RBracket
+                    | TokenKind::RBrace
+            )
+        ) || self.at_cleanup_region_boundary()
     }
 
     pub(super) fn at_cleanup_region_boundary(&self) -> bool {
@@ -400,112 +418,6 @@ impl<'a> ExprParser<'a> {
         )
     }
 
-    pub(super) fn parse_if(&mut self) -> Expr {
-        let start = self.bump().range;
-        let condition = self.parse_if_condition("if condition is missing an expression");
-        self.eat_newlines();
-        self.control_blocks.push(TokenKind::If);
-        let then_branch = self.parse_if_branch_expr();
-        self.eat_newlines();
-        let (else_if_branches, else_branch) = self.parse_else_branches();
-        let last_branch = else_branch.as_ref().unwrap_or_else(|| {
-            else_if_branches
-                .last()
-                .map_or(&then_branch, |branch| &branch.expr)
-        });
-        let end = self.close_if_expression(last_branch);
-        self.control_blocks.pop();
-
-        Expr {
-            kind: ExprKind::If {
-                condition: Box::new(condition),
-                then_branch: Box::new(then_branch),
-                else_if_branches,
-                else_branch: else_branch.map(Box::new),
-            },
-            span: self.source.span(start.cover(end)),
-        }
-    }
-
-    fn parse_else_branches(&mut self) -> (Vec<IfBranch>, Option<Expr>) {
-        let mut else_if_branches = Vec::new();
-        while self.at(TokenKind::Else) {
-            let else_token = self.bump();
-            if self.at(TokenKind::If) {
-                self.bump();
-                let condition =
-                    self.parse_if_condition("else if condition is missing an expression");
-                self.eat_newlines();
-                let expr = self.parse_if_branch_expr();
-                let span = self.source.span(else_token.range.cover(lhs_range(&expr)));
-                else_if_branches.push(IfBranch {
-                    condition,
-                    expr,
-                    span,
-                });
-                self.eat_newlines();
-                continue;
-            }
-
-            self.eat_newlines();
-            let else_branch = self.parse_if_branch_expr();
-            self.eat_newlines();
-            return (else_if_branches, Some(else_branch));
-        }
-        (else_if_branches, None)
-    }
-
-    fn close_if_expression(&mut self, last_branch: &Expr) -> TextRange {
-        if let Some(token) = self.eat(TokenKind::End) {
-            token.range
-        } else {
-            self.error_current(
-                "parse.if_missing_end",
-                "if expression is missing `end`",
-                vec!["end"],
-                RecoveryStrategy::CloseBlock,
-                Some("end"),
-            );
-            lhs_range(last_branch)
-        }
-    }
-
-    pub(super) fn parse_if_condition(&mut self, message: &'static str) -> Expr {
-        if self.at(TokenKind::Newline)
-            || self.at(TokenKind::Else)
-            || self.at(TokenKind::End)
-            || self.is_at_end()
-        {
-            self.error_current(
-                "parse.if_condition",
-                message,
-                vec!["condition"],
-                RecoveryStrategy::InsertToken,
-                Some("condition"),
-            );
-            return self.missing_expr_at_current();
-        }
-        self.parse_expr(0)
-    }
-
-    pub(super) fn parse_if_branch_expr(&mut self) -> Expr {
-        if self.at(TokenKind::Else)
-            || self.at(TokenKind::End)
-            || self.at_cleanup_region_boundary()
-            || self.is_at_end()
-        {
-            self.error_current(
-                "parse.if_branch",
-                "if branch is missing an expression",
-                vec!["expression"],
-                RecoveryStrategy::InsertToken,
-                Some("expression"),
-            );
-            return self.missing_expr_at_current();
-        }
-        self.parse_expr(0)
-    }
-
     pub(super) fn parse_satisfy_clause(&mut self) -> Option<SatisfyClause> {
         if !self.at_ident_text(crate::SATISFY_MARKER) {
             return None;
@@ -513,8 +425,8 @@ impl<'a> ExprParser<'a> {
         let mut clause_recovered = false;
         let start = self.bump().range;
         let (candidate, candidate_span) = if matches!(
-            self.current().kind,
-            TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole
+            self.peek_kind(0),
+            Some(TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole)
         ) {
             let token = self.bump();
             let span = self.source.span(token.range);
@@ -584,6 +496,10 @@ impl<'a> ExprParser<'a> {
                 && matches!(
                     token.kind,
                     TokenKind::Comma
+                        | TokenKind::Newline
+                        | TokenKind::Else
+                        | TokenKind::End
+                        | TokenKind::With
                         | TokenKind::RParen
                         | TokenKind::RBracket
                         | TokenKind::RBrace

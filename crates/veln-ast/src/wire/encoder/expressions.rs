@@ -36,6 +36,11 @@ impl Writer {
                 self.vec(body, Self::body_line);
                 self.span(block_span);
             }
+            ExprKind::BranchBody { body, block_span } => {
+                self.u8(25);
+                self.vec(body, Self::body_line);
+                self.span(block_span);
+            }
             ExprKind::Prefix { .. } | ExprKind::Binary { .. } => self.operator_expr_kind(value),
         }
     }

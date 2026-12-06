@@ -50,7 +50,10 @@ fn defer_block_openers_require_a_direct_cleanup_body_line() {
         .filter(|(index, token)| token.kind == TokenKind::Defer && openers[*index])
         .map(|(_, token)| token.range.start)
         .collect::<Vec<_>>();
-    let mut expected = vec![source.text().find("  defer\n    ()").unwrap() + 2];
+    let mut expected = vec![
+        source.text().find("    defer\n  end").unwrap() + 4,
+        source.text().find("  defer\n    ()").unwrap() + 2,
+    ];
     expected.extend(
         source
             .text()

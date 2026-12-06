@@ -6,7 +6,8 @@ fn explicit(flag: Bool) -> Int
 	match 0
 		_ => wrap(if flag
 			1
-		else 2 end, match 1 _ => 3
+		else
+2 end, match 1 _ => 3
 		end)
 	end
 end

@@ -27,7 +27,9 @@ constructors, public schemas, public module immutable values, public member
 aliases, public functions, attached documentation comments, and function
 contract clauses. A public module value is rendered as its name and written
 type annotation. Its initializer is not rendered. ADR-lite records have a
-separate section and retain their parsed anchor.
+separate section and retain their parsed anchor. Direct conditional bodies
+are parsed and checked as implementation bodies; their local `let` and `defer`
+lines do not become public declarations or appear in generated signatures.
 
 Canonical public declaration signatures preserve accepted singleton and
 finite-union variant-refinement annotations. They also canonicalize the

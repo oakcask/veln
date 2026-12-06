@@ -10,13 +10,15 @@ fn fail(message: String) -> ()
 end
 
 pub fn main() -> () effects [stdio]
-	defer
-		stdio::println("second cleanup")
-		fail("second cleanup failure")
+	if true
+		defer
+			stdio::println("second cleanup")
+			fail("second cleanup failure")
+		end
+		defer
+			stdio::println("first cleanup")
+			fail("first cleanup failure")
+		end
+		fail("body failure")
 	end
-	defer
-		stdio::println("first cleanup")
-		fail("first cleanup failure")
-	end
-	fail("body failure")
 end

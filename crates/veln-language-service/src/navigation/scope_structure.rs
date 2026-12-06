@@ -165,7 +165,7 @@ impl ScopeStructureScanner {
             && self.defer_blocks.last().is_some_and(|context| {
                 matches!(
                     context.kind,
-                    TokenKind::Fn | TokenKind::Test | TokenKind::Begin | TokenKind::Defer
+                    TokenKind::Fn | TokenKind::Test | TokenKind::Begin | TokenKind::Defer | TokenKind::If
                 ) && context.delimiter_depths == self.delimiter_depths
             })
     }

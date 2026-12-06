@@ -22,9 +22,15 @@ closing `end` lines use level zero, and function body lines use level one.
 
 An `if` / `else if` chain keeps an omitted final `else` omitted. An explicit
 `else` containing `()` remains explicit; formatting does not infer value
-discard or synthesize a fallback. Each branch remains one expression, including
-an explicit `begin` with its own scope and closing `end`. Conditions, branch
+discard or synthesize a fallback. Branch headers and `else` / `end` delimiters
+align; direct body lines use one additional tab. Body expressions, `let`, and
+both `defer` forms are formatted directly, without adding a `begin` wrapper.
+An explicit `begin` retains its own scope and closing `end`; its body is never
+spliced into the implicit branch scope. Conditions, branch
 values, branch boundaries, and closing delimiters retain their comment owners.
+The [`direct-conditional-bodies`](../../examples/specification/fmt/direct-conditional-bodies/)
+converges without changing bindings, effects, result capture, or cleanup timing;
+its canonical output is also the direct-body runtime example's source.
 The [conditional comment rules](#other-source-forms) below define when
 formatting retains the complete file instead of changing comment ownership.
 
@@ -705,7 +711,15 @@ to infinity or rounds from nonzero to zero, reports the parse diagnostic specifi
 [Float literals](source-surface.md#float-literals), so no selected file is
 written. The shared
 [command-analysis specification](command-analysis.md)
-owns that boundary.
+owns that boundary. An incomplete conditional header or branch-local operand
+at end of input also fails the parse gate. This includes an unfinished
+branch-local `satisfy` clause and a `perform` operand in a `let` or short
+`defer`. A final newline is not required to report the syntax error. The
+command exits with status 1, reports syntax diagnostics and the related conditional-opener note, and leaves
+every selected file byte-for-byte unchanged, including any file that would
+otherwise need formatting. The
+[diagnostic contract](diagnostics-json.md#diagnostic-families) defines the
+end-of-input spans and the missing header, body, path, or delimiter diagnostics.
 
 Whole-file preservation during handler migration is not an input parse failure.
 If a comment-preserving block-chain migration candidate has a parse diagnostic,
@@ -721,7 +735,23 @@ fails the command but does not roll back earlier successful writes.
 ## References
 
 The CLI selection and write gate are implemented in
-`crates/veln-cli/src/commands/fmt.rs`. Direct-chain migration is implemented in
+`crates/veln-cli/src/commands/fmt.rs`. The
+[`direct-body parse gate`](../../examples/specification/fmt/direct-conditional-parse-gate/)
+and [`end-of-input parse gate`](../../examples/specification/fmt/direct-conditional-eof-parse-gate/)
+examples check human related context and unchanged bytes for both a valid file
+needing formatting and an invalid conditional in the same invocation. Parser
+regressions in
+[`direct_conditional_bodies.rs`](../../crates/veln-syntax/src/tests/direct_conditional_bodies.rs)
+check representative incomplete headers at actual end of input, diagnostic spans,
+conditional-opener notes, and lossless tokens. The
+[`perform parse gate`](../../examples/specification/fmt/direct-conditional-perform-eof-parse-gate/)
+checks the same CLI contract for an unfinished branch-local operand without a
+final newline. The focused
+[`perform recovery tests`](../../crates/veln-syntax/src/tests/direct_conditional_perform_recovery.rs)
+check path and argument boundaries at actual end of input, preservation of
+sibling bodies and following declarations, and valid nested arguments.
+
+Direct-chain migration is implemented in
 [`handle_chains.rs`](../../crates/veln-syntax/src/format/expressions/handle_chains.rs);
 [`block_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/block_comment_ownership.rs)
 checks retained comment owners for existing-block, terminal-`begin`, and

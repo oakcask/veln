@@ -192,7 +192,9 @@ fn prepare_expr_children(expr: &mut Expr, source: &str) {
                 prepare_expr(else_branch, source);
             }
         }
-        ExprKind::Begin { body, .. } => prepare_body(body, source),
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+            prepare_body(body, source)
+        }
         ExprKind::Missing
         | ExprKind::Hole { .. }
         | ExprKind::NamePath { .. }

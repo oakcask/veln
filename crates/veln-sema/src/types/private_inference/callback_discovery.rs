@@ -520,7 +520,7 @@ pub(crate) fn private_prelude_callback_expr_references_slot(
                     private_prelude_callback_expr_references_slot(&arm.expr, expected, context)
                 })
         }
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = context.bindings.len();
             record_scoped_binding_count(context.bindings);
             let discovery_context = PrivatePreludeCallbackDiscoveryContext {

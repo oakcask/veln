@@ -675,8 +675,12 @@ an existing cursor. A later request for an earlier valid saved selection reads
 the same retained snapshot and produces the same navigation result.
 
 Saved definition, references, and rename use cleanup-region lexical scopes
-from the shared language service. A local binding is selectable from a nested
-`begin` or block `defer` body only while its scope contains that occurrence.
+from the shared language service. Each direct conditional body has its own
+binding scope: references and rename edits for a branch local stay within that
+body, including its registered deferred computations. A later `else if`
+condition, sibling body, or following expression resolves enclosing bindings
+instead. A local binding is selectable from a nested `begin` or block `defer`
+body only while its scope contains that occurrence.
 These boundaries apply when `begin` appears in a call argument, list element,
 or record field value. References from either deferred form keep the
 registration-point binding identity after a later `let` shadows its name, as

@@ -922,37 +922,38 @@ fn buffered_export_payload_with_hooks(exporter: BufferedJsonLinesExporter, paylo
 									commit_buffered_state(state.tx, current, committed.tx)
 									InvalidRecord
 								end
-							else match production_health(production)
-								ProductionHealth(_, admitted_metrics, dropped_metrics) => begin
-									let wall_time = time::wall_time()
-									let encoded: { valid : Bool, line : String, dropped : Int, truncated : Int, redacted : Int } = prelude_builtin::observation_json_line(payload, wall_time, sequence, resource, scope, limits, failed, admitted_metrics, dropped_metrics)
-									if not encoded.valid
-										begin
-											commit_buffered_state(state.tx, BufferedExporterState(bounded_increment(sequence), bounded_increment(failed), dropped, truncated, redacted, outstanding, queued, worker_active, BufferedLifecycle::Open), committed.tx)
-											InvalidRecord
-										end
-									else if outstanding >= capacity
-										begin
-											commit_buffered_state(state.tx, BufferedExporterState(bounded_increment(sequence), bounded_increment(failed), dropped, truncated, redacted, outstanding, queued, worker_active, BufferedLifecycle::Open), committed.tx)
-											Full
-										end
-									else
-										begin
-											let next_queued = list_cons(BufferedExportWork(encoded.line, encoded.dropped, encoded.truncated, encoded.redacted), queued)
-											commit_buffered_state(state.tx, BufferedExporterState(bounded_increment(sequence), failed, bounded_add(dropped, encoded.dropped), bounded_add(truncated, encoded.truncated), bounded_add(redacted, encoded.redacted), outstanding + 1, next_queued, true, BufferedLifecycle::Open), committed.tx)
-											if not worker_active
-												begin
-													let _ = channel::send(ready, ())
+							else
+								match production_health(production)
+									ProductionHealth(_, admitted_metrics, dropped_metrics) => begin
+										let wall_time = time::wall_time()
+										let encoded: { valid : Bool, line : String, dropped : Int, truncated : Int, redacted : Int } = prelude_builtin::observation_json_line(payload, wall_time, sequence, resource, scope, limits, failed, admitted_metrics, dropped_metrics)
+										if not encoded.valid
+											begin
+												commit_buffered_state(state.tx, BufferedExporterState(bounded_increment(sequence), bounded_increment(failed), dropped, truncated, redacted, outstanding, queued, worker_active, BufferedLifecycle::Open), committed.tx)
+												InvalidRecord
+											end
+										else if outstanding >= capacity
+											begin
+												commit_buffered_state(state.tx, BufferedExporterState(bounded_increment(sequence), bounded_increment(failed), dropped, truncated, redacted, outstanding, queued, worker_active, BufferedLifecycle::Open), committed.tx)
+												Full
+											end
+										else
+											begin
+												let next_queued = list_cons(BufferedExportWork(encoded.line, encoded.dropped, encoded.truncated, encoded.redacted), queued)
+												commit_buffered_state(state.tx, BufferedExporterState(bounded_increment(sequence), failed, bounded_add(dropped, encoded.dropped), bounded_add(truncated, encoded.truncated), bounded_add(redacted, encoded.redacted), outstanding + 1, next_queued, true, BufferedLifecycle::Open), committed.tx)
+												if not worker_active
+													begin
+														let _ = channel::send(ready, ())
+														()
+													end
+												else
 													()
 												end
-											else
-												()
+												Accepted
 											end
-											Accepted
 										end
 									end
 								end
-							end
 							end
 						end
 						BufferedExporterState(_, _, _, _, _, _, _, _, _) => begin

@@ -250,7 +250,7 @@ fn collect_type_references_in_cleanup<'a>(
                 );
             }
             CleanupReferenceWork::Expr(expr) => match &expr.kind {
-                ExprKind::Begin { body, .. } => {
+                ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
                     pending.extend(body.iter().rev().map(CleanupReferenceWork::BodyLine));
                 }
                 _ => queue_cleanup_expr_children(expr, &mut pending),
@@ -341,7 +341,7 @@ fn queue_structured_cleanup_expr_children<'a>(
                 pending.push(CleanupReferenceWork::Expr(else_branch));
             }
         }
-        ExprKind::Begin { .. }
+        ExprKind::Begin { .. } | ExprKind::BranchBody { .. }
         | ExprKind::Missing
         | ExprKind::Hole { .. }
         | ExprKind::NamePath { .. }

@@ -142,7 +142,7 @@ fn check_expr_schema_type_references(
     type_parameters: Option<&crate::types::TypeParameterIdentityContext<'_>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    if let ExprKind::Begin { body, .. } = &expr.kind {
+    if let ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } = &expr.kind {
         check_body_schema_type_references(
             module,
             current_module,

@@ -55,42 +55,38 @@ fn collect_expr_child_node_ids(expr: &Expr, ids: &mut Vec<u32>) {
     match &expr.kind {
         ExprKind::Call { callee, args } => {
             collect_expr_node_ids(callee, ids);
-            for arg in args {
-                collect_expr_node_ids(arg, ids);
-            }
+            collect_exprs_node_ids(args, ids);
         }
         ExprKind::TypeApply { callee, .. } => collect_expr_node_ids(callee, ids),
-        ExprKind::Perform { args, .. } => {
-            for arg in args {
-                collect_expr_node_ids(arg, ids);
-            }
+        ExprKind::Perform { args, .. } | ExprKind::List(args) => {
+            collect_exprs_node_ids(args, ids);
         }
         ExprKind::Handle { body, entries } => {
             collect_expr_node_ids(body, ids);
             for entry in entries {
-                for arg in &entry.args {
-                    collect_expr_node_ids(arg, ids);
-                }
+                collect_exprs_node_ids(&entry.args, ids);
             }
         }
-        ExprKind::SchemaDecode { input, base, .. } => {
-            collect_expr_node_ids(input, ids);
-            collect_expr_node_ids(base, ids);
+        ExprKind::SchemaDecode {
+            input: left,
+            base: right,
+            ..
         }
-        ExprKind::SchemaEncode { value, .. } => collect_expr_node_ids(value, ids),
-        ExprKind::SchemaValidate { value, base, .. } => {
-            collect_expr_node_ids(value, ids);
-            collect_expr_node_ids(base, ids);
+        | ExprKind::SchemaValidate {
+            value: left,
+            base: right,
+            ..
         }
-        ExprKind::FieldAccess { base, .. } => collect_expr_node_ids(base, ids),
-        ExprKind::Try { expr, .. } => collect_expr_node_ids(expr, ids),
+        | ExprKind::Binary { left, right, .. } => {
+            collect_expr_node_ids(left, ids);
+            collect_expr_node_ids(right, ids);
+        }
+        ExprKind::SchemaEncode { value: expr, .. }
+        | ExprKind::FieldAccess { base: expr, .. }
+        | ExprKind::Try { expr, .. }
+        | ExprKind::Prefix { expr, .. } => collect_expr_node_ids(expr, ids),
         ExprKind::Record(fields) => collect_record_field_node_ids(fields, ids),
         ExprKind::Dict(entries) => collect_dict_entry_node_ids(entries, ids),
-        ExprKind::List(items) => {
-            for item in items {
-                collect_expr_node_ids(item, ids);
-            }
-        }
         ExprKind::Match { scrutinee, arms } => collect_match_node_ids(scrutinee, arms, ids),
         ExprKind::If {
             condition,
@@ -98,15 +94,10 @@ fn collect_expr_child_node_ids(expr: &Expr, ids: &mut Vec<u32>) {
             else_if_branches,
             else_branch,
         } => collect_if_node_ids(condition, then_branch, else_if_branches, else_branch, ids),
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             for line in body {
                 collect_body_line_node_ids(line, ids);
             }
-        }
-        ExprKind::Prefix { expr, .. } => collect_expr_node_ids(expr, ids),
-        ExprKind::Binary { left, right, .. } => {
-            collect_expr_node_ids(left, ids);
-            collect_expr_node_ids(right, ids);
         }
         ExprKind::Missing
         | ExprKind::Hole { .. }
@@ -116,6 +107,12 @@ fn collect_expr_child_node_ids(expr: &Expr, ids: &mut Vec<u32>) {
         | ExprKind::FloatLiteral { .. }
         | ExprKind::BoolLiteral(_)
         | ExprKind::Unit => {}
+    }
+}
+
+fn collect_exprs_node_ids(expressions: &[Expr], ids: &mut Vec<u32>) {
+    for expr in expressions {
+        collect_expr_node_ids(expr, ids);
     }
 }
 

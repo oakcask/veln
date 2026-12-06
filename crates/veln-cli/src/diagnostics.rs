@@ -23,6 +23,15 @@ pub(crate) fn print_parse_diagnostic_human(diagnostic: &ParseDiagnostic) {
     } else {
         eprintln!("error[{}]: {}", diagnostic.id, diagnostic.message);
     }
+    for (message, span) in &diagnostic.related {
+        eprintln!(
+            "{}:{}:{}: note: {}",
+            span.file.as_str(),
+            span.start.line,
+            span.start.column,
+            message
+        );
+    }
 }
 
 pub(crate) fn print_human(envelope: &DiagnosticEnvelope) {
@@ -146,6 +155,7 @@ mod tests {
     #[test]
     fn parse_diagnostic_envelope_preserves_recovery_details() {
         let diagnostic = ParseDiagnostic {
+            related: Vec::new(),
             id: "parse.expected_item",
             message: "expected a function or test declaration".to_string(),
             span: Some(span("main.veln", 2, 3)),
@@ -186,6 +196,7 @@ mod tests {
     #[test]
     fn parse_diagnostic_envelope_uses_contract_kind_for_contract_predicates() {
         let diagnostic = ParseDiagnostic {
+            related: Vec::new(),
             id: "parse.contract_predicate",
             message: "unsupported contract predicate syntax".to_string(),
             span: None,
@@ -258,43 +269,7 @@ mod tests {
             None,
             JsonValue::object(Vec::<(String, JsonValue)>::new()),
         );
-        diagnostic
-            .related
-            .push(JsonValue::String("not an object".to_string()));
-        diagnostic.related.push(JsonValue::object([(
-            "message",
-            JsonValue::string("Add a source file or pass an explicit target."),
-        )]));
-        diagnostic.related.push(JsonValue::object([
-            ("message", JsonValue::string("Malformed span is ignored.")),
-            ("span", JsonValue::String("not a span".to_string())),
-        ]));
-        diagnostic.related.push(JsonValue::object([
-            ("message", JsonValue::string("Malformed start is ignored.")),
-            (
-                "span",
-                JsonValue::object([
-                    ("file", JsonValue::string("main.veln")),
-                    ("start", JsonValue::String("not a point".to_string())),
-                ]),
-            ),
-        ]));
-        diagnostic.related.push(JsonValue::object([
-            ("message", JsonValue::string("Malformed line is ignored.")),
-            (
-                "span",
-                JsonValue::object([
-                    ("file", JsonValue::string("main.veln")),
-                    (
-                        "start",
-                        JsonValue::object([
-                            ("line", JsonValue::string("one")),
-                            ("column", JsonValue::Number(1)),
-                        ]),
-                    ),
-                ]),
-            ),
-        ]));
+        diagnostic.related = malformed_related_notes();
 
         assert_eq!(
             diagnostic_human_lines(&diagnostic),
@@ -346,6 +321,46 @@ mod tests {
                 "\"by_kind\":{\"toolchain\":1}}}"
             )
         );
+    }
+
+    fn malformed_related_notes() -> Vec<JsonValue> {
+        vec![
+            JsonValue::String("not an object".to_string()),
+            JsonValue::object([(
+                "message",
+                JsonValue::string("Add a source file or pass an explicit target."),
+            )]),
+            JsonValue::object([
+                ("message", JsonValue::string("Malformed span is ignored.")),
+                ("span", JsonValue::String("not a span".to_string())),
+            ]),
+            JsonValue::object([
+                ("message", JsonValue::string("Malformed start is ignored.")),
+                (
+                    "span",
+                    JsonValue::object([
+                        ("file", JsonValue::string("main.veln")),
+                        ("start", JsonValue::String("not a point".to_string())),
+                    ]),
+                ),
+            ]),
+            JsonValue::object([
+                ("message", JsonValue::string("Malformed line is ignored.")),
+                (
+                    "span",
+                    JsonValue::object([
+                        ("file", JsonValue::string("main.veln")),
+                        (
+                            "start",
+                            JsonValue::object([
+                                ("line", JsonValue::string("one")),
+                                ("column", JsonValue::Number(1)),
+                            ]),
+                        ),
+                    ]),
+                ),
+            ]),
+        ]
     }
 
     fn span(file: &str, line: usize, column: usize) -> SourceSpan {

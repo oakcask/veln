@@ -93,7 +93,11 @@ fn scripted_network_reply(mode: String, request: ByteChunk, trace: { tx : Sender
 end
 
 fn service_network_reply(status: String, value: String, bytes: ByteChunk, resolved_endpoints: List<{ network : String, address : String }>, bytes_committed: Int, category: String, ownership_committed: Int, cause: String) -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String }
-	{ status: status, value: value, local: "192.0.2.11:50000", peer: "192.0.2.10:443", bytes: bytes, resolved_endpoints: resolved_endpoints, bytes_committed: bytes_committed, category: category, phase: "during_operation", input_committed: 0, output_committed: if status == "error" bytes_committed else 0 end, ownership_committed: ownership_committed, cause: cause }
+	{ status: status, value: value, local: "192.0.2.11:50000", peer: "192.0.2.10:443", bytes: bytes, resolved_endpoints: resolved_endpoints, bytes_committed: bytes_committed, category: category, phase: "during_operation", input_committed: 0, output_committed: if status == "error"
+		bytes_committed
+	else
+		0
+	end, ownership_committed: ownership_committed, cause: cause }
 end
 
 fn later_connection_network_reply(mode: String, request: ByteChunk, trace: { tx : Sender<List<String>>, rx : Receiver<List<String>> }, operation: String, subject: String, bytes: ByteChunk) -> { status : String, value : String, local : String, peer : String, bytes : ByteChunk, resolved_endpoints : List<{ network : String, address : String }>, bytes_committed : Int, category : String, phase : String, input_committed : Int, output_committed : Int, ownership_committed : Int, cause : String } effects [concurrency]
@@ -123,7 +127,11 @@ fn later_connection_network_reply(mode: String, request: ByteChunk, trace: { tx 
 		end
 	else if operation == "read"
 		begin
-			let trace_operation = if subject == "later-service-stream-first" "read-first" else "read-second" end
+			let trace_operation = if subject == "later-service-stream-first"
+				"read-first"
+			else
+				"read-second"
+			end
 			let observed = trace_push(trace, trace_operation)
 			if subject == "later-service-stream-second" and (mode == "later-read-failure" or mode == "later-all-failure")
 				service_network_reply("error", "", byte_chunk([]), list_nil(), 0, "connection_reset", 0, "scripted later read failure")
@@ -135,7 +143,11 @@ fn later_connection_network_reply(mode: String, request: ByteChunk, trace: { tx 
 		end
 	else if operation == "write"
 		begin
-			let trace_operation = if subject == "later-service-stream-first" "write-first" else "write-second" end
+			let trace_operation = if subject == "later-service-stream-first"
+				"write-first"
+			else
+				"write-second"
+			end
 			let _ = trace_push(trace, trace_operation)
 			if subject == "later-service-stream-second" and mode == "later-write-failure"
 				service_network_reply("error", "", byte_chunk([]), list_nil(), 0, "connection_reset", 0, "scripted later write failure")
@@ -145,7 +157,11 @@ fn later_connection_network_reply(mode: String, request: ByteChunk, trace: { tx 
 		end
 	else if operation == "close_stream"
 		begin
-			let trace_operation = if subject == "later-service-stream-first" "close-first" else "close-second" end
+			let trace_operation = if subject == "later-service-stream-first"
+				"close-first"
+			else
+				"close-second"
+			end
 			let _ = trace_push(trace, trace_operation)
 			if subject == "later-service-stream-second" and (mode == "later-close-failure" or mode == "later-all-failure")
 				service_network_reply("error", "", byte_chunk([]), list_nil(), 0, "connection_reset", 1, "scripted later stream close failure")
@@ -193,7 +209,11 @@ fn many_connections_network_reply(limit: Int, request: ByteChunk, accepted: { tx
 		begin
 			let ready = option_unwrap_or(channel::recv(read_ready.rx), false)
 			let _ = channel::send(read_ready.tx, false)
-			if ready service_network_reply("ok", "", request, list_nil(), 0, "", 0, "") else service_network_reply("end", "", byte_chunk([]), list_nil(), 0, "", 0, "") end
+			if ready
+				service_network_reply("ok", "", request, list_nil(), 0, "", 0, "")
+			else
+				service_network_reply("end", "", byte_chunk([]), list_nil(), 0, "", 0, "")
+			end
 		end
 	else if operation == "write"
 		service_network_reply("ok", "", byte_chunk([]), list_nil(), byte_count_to_int(byte_chunk_count(bytes)), "", 0, "")

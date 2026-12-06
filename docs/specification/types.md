@@ -800,14 +800,32 @@ parse error. The [`unit-conditionals`](../../examples/specification/check/unit-c
 and [`unit-conditionals-human`](../../examples/specification/check/unit-conditionals-human/)
 exercise these boundaries.
 
-With an explicit final `else`, branch body expressions share the expected
+Every conditional branch checks its direct body in a separate local scope.
+Only the final expression receives the branch's expected result type; earlier
+expressions are checked without it. A final `let` or `defer` has result type
+`()`, regardless of earlier values. Expected constructor and variant-refinement
+context flows through the body to that expression. Earlier locals can supply
+the tail, but do not escape the branch or enter a later condition. Private
+result inference observes the same body-tail and scope rules. A direct body and
+an explicit `begin` with the same lines infer the same result type. For example,
+if `State` has only `Ready` and `Closed` variants, two branches that bind
+`value` to those respective variants and return `[Some(value)]` infer
+`Vec<Option<State>::Some>`. The first branch's complete payload type does not
+constrain the second branch to `State::Ready`. Context can still complete an
+otherwise unknown argument, such as the element type of an empty vec. The
+example at `examples/specification/check/direct-conditional-nested-aggregate/`
+checks the inferred private result through a typed caller.
+
+With an explicit final `else`, branch body tails share the expected
 result type when one is available. Without one, branch results use the same
 recursive aggregate join as `match`,
 including compiler-owned immutable constructors and checked covariant
 source-ADT parameters. Typed holes in conditions therefore receive `Bool`. A
-hole in a branch receives `()` when the final `else` is omitted. With an
-explicit final `else`, it receives the enclosing expected result type when one
-exists.
+hole in a branch's final expression receives `()` when the final `else` is
+omitted. With an explicit final `else`, it receives the enclosing expected
+result type when one exists. Earlier holes do not inherit that branch-result
+expectation; their own expression or annotation context determines it, as
+specified by [hole diagnostics](holes.md#hole-diagnostics-and-expected-types).
 A branch or match arm that emits a diagnostic does not contribute its result
 type to an inferred control-flow join. Later successful results continue from
 the last admitted join state, so the inferred result does not retain a nominal

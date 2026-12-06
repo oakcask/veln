@@ -239,6 +239,7 @@ pub(super) fn diagnostic(
     expected: Vec<&'static str>,
 ) -> ParseDiagnostic {
     ParseDiagnostic {
+        related: Vec::new(),
         id: "parse.invalid",
         message: "invalid syntax".to_string(),
         span: None,

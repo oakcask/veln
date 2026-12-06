@@ -292,7 +292,7 @@ fn collect_expr_references(
                 bindings.truncate(binding_count);
             }
         }
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = bindings.len();
             collect_body_references(
                 body,

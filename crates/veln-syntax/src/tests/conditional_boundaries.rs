@@ -10,7 +10,8 @@ fn without_indentation(text: &str) -> String {
 
 #[test]
 fn conditional_argument_does_not_treat_later_match_argument_as_sibling_arm() {
-    for (ty, branch, fallback, other) in [("Int", "1", "else 2 ", "3"), ("()", "()", "", "()")] {
+    for (ty, branch, fallback, other) in [("Int", "1", "else\n 2\n ", "3"), ("()", "()", "", "()")]
+    {
         let text = format!(
             "fn wrap(left: {ty}, right: {ty}) -> {ty}\n left\nend\nfn f(flag: Bool) -> {ty}\n match 0\n  _ => wrap(if flag\n   {branch}\n  {fallback}end, match 1 _ => {other}\n  end)\n end\nend\n"
         );

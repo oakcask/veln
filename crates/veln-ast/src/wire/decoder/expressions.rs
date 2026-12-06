@@ -15,10 +15,15 @@ impl<'a> Reader<'a> {
             0..=7 => self.scalar_expr_kind(tag),
             8..=9 => self.invocation_expr_kind(tag),
             10..=11 => self.effect_expr_kind(tag),
-            12..=15 | 24 => self.schema_and_access_expr_kind(tag),
+            12..=13 | 24 => self.schema_expr_kind(tag),
+            14..=15 => self.access_expr_kind(tag),
             16..=20 => self.aggregate_expr_kind(tag),
             21..=22 => self.operator_expr_kind(tag),
             23 => Ok(ExprKind::Begin {
+                body: self.vec(Self::body_line)?,
+                block_span: self.span()?,
+            }),
+            25 => Ok(ExprKind::BranchBody {
                 body: self.vec(Self::body_line)?,
                 block_span: self.span()?,
             }),
@@ -88,7 +93,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn schema_and_access_expr_kind(&mut self, tag: u8) -> Result<ExprKind, String> {
+    fn schema_expr_kind(&mut self, tag: u8) -> Result<ExprKind, String> {
         match tag {
             12 => Ok(ExprKind::SchemaDecode {
                 schema: self.vec(Self::string)?,
@@ -99,6 +104,18 @@ impl<'a> Reader<'a> {
                 schema: self.vec(Self::string)?,
                 value: Box::new(self.expr()?),
             }),
+            24 => Ok(ExprKind::SchemaValidate {
+                schema: self.vec(Self::string)?,
+                schema_spans: self.vec(Self::span)?,
+                value: Box::new(self.expr()?),
+                base: Box::new(self.expr()?),
+            }),
+            _ => unreachable!("non-schema tag passed to schema wire decoder"),
+        }
+    }
+
+    fn access_expr_kind(&mut self, tag: u8) -> Result<ExprKind, String> {
+        match tag {
             14 => Ok(ExprKind::FieldAccess {
                 base: Box::new(self.expr()?),
                 field: self.string()?,
@@ -108,13 +125,7 @@ impl<'a> Reader<'a> {
                 expr: Box::new(self.expr()?),
                 question_span: self.span()?,
             }),
-            24 => Ok(ExprKind::SchemaValidate {
-                schema: self.vec(Self::string)?,
-                schema_spans: self.vec(Self::span)?,
-                value: Box::new(self.expr()?),
-                base: Box::new(self.expr()?),
-            }),
-            _ => unreachable!("non-schema or access tag passed to schema wire decoder"),
+            _ => unreachable!("non-access tag passed to access wire decoder"),
         }
     }
 
@@ -209,29 +220,33 @@ impl<'a> Reader<'a> {
     }
 
     fn binary_op(&mut self) -> Result<BinaryOp, String> {
-        match self.u8()? {
-            0 => Ok(BinaryOp::PipeGreater),
-            1 => Ok(BinaryOp::Or),
-            2 => Ok(BinaryOp::And),
-            3 => Ok(BinaryOp::BitwiseOr),
-            4 => Ok(BinaryOp::BitwiseXor),
-            5 => Ok(BinaryOp::BitwiseAnd),
-            6 => Ok(BinaryOp::Equal),
-            7 => Ok(BinaryOp::NotEqual),
-            8 => Ok(BinaryOp::Less),
-            9 => Ok(BinaryOp::LessEqual),
-            10 => Ok(BinaryOp::Greater),
-            11 => Ok(BinaryOp::GreaterEqual),
-            12 => Ok(BinaryOp::ShiftLeft),
-            13 => Ok(BinaryOp::ShiftRight),
-            14 => Ok(BinaryOp::ShiftRightLogical),
-            15 => Ok(BinaryOp::Add),
-            16 => Ok(BinaryOp::Subtract),
-            17 => Ok(BinaryOp::Multiply),
-            18 => Ok(BinaryOp::Divide),
-            19 => Ok(BinaryOp::Remainder),
-            value => Err(format!("invalid binary op tag {value}")),
-        }
+        const OPERATORS: [BinaryOp; 20] = [
+            BinaryOp::PipeGreater,
+            BinaryOp::Or,
+            BinaryOp::And,
+            BinaryOp::BitwiseOr,
+            BinaryOp::BitwiseXor,
+            BinaryOp::BitwiseAnd,
+            BinaryOp::Equal,
+            BinaryOp::NotEqual,
+            BinaryOp::Less,
+            BinaryOp::LessEqual,
+            BinaryOp::Greater,
+            BinaryOp::GreaterEqual,
+            BinaryOp::ShiftLeft,
+            BinaryOp::ShiftRight,
+            BinaryOp::ShiftRightLogical,
+            BinaryOp::Add,
+            BinaryOp::Subtract,
+            BinaryOp::Multiply,
+            BinaryOp::Divide,
+            BinaryOp::Remainder,
+        ];
+        let tag = self.u8()?;
+        OPERATORS
+            .get(usize::from(tag))
+            .copied()
+            .ok_or_else(|| format!("invalid binary op tag {tag}"))
     }
 
     pub(super) fn pattern(&mut self) -> Result<Pattern, String> {
@@ -243,9 +258,23 @@ impl<'a> Reader<'a> {
     }
 
     fn pattern_kind(&mut self) -> Result<PatternKind, String> {
-        match self.u8()? {
+        let tag = self.u8()?;
+        match tag {
             0 => Ok(PatternKind::Wildcard),
             1 => Ok(PatternKind::Binding(self.string()?)),
+            2..=6 => self.literal_pattern_kind(tag),
+            7 => Ok(PatternKind::Record(self.vec(Self::pattern_field)?)),
+            8 => Ok(PatternKind::Constructor {
+                name: self.vec(Self::string)?,
+                name_spans: self.vec(Self::span)?,
+                args: self.vec(Self::pattern)?,
+            }),
+            value => Err(format!("invalid pattern kind tag {value}")),
+        }
+    }
+
+    fn literal_pattern_kind(&mut self, tag: u8) -> Result<PatternKind, String> {
+        match tag {
             2 => Ok(PatternKind::StringLiteral(self.string()?)),
             3 => Ok(PatternKind::IntLiteral(self.string()?)),
             4 => Ok(PatternKind::FloatLiteral {
@@ -254,13 +283,7 @@ impl<'a> Reader<'a> {
             }),
             5 => Ok(PatternKind::BoolLiteral(self.bool()?)),
             6 => Ok(PatternKind::Unit),
-            7 => Ok(PatternKind::Record(self.vec(Self::pattern_field)?)),
-            8 => Ok(PatternKind::Constructor {
-                name: self.vec(Self::string)?,
-                name_spans: self.vec(Self::span)?,
-                args: self.vec(Self::pattern)?,
-            }),
-            value => Err(format!("invalid pattern kind tag {value}")),
+            _ => unreachable!("non-literal tag passed to literal pattern wire decoder"),
         }
     }
 

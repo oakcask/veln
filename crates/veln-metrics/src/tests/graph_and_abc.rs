@@ -414,3 +414,18 @@ fn render_human_keeps_empty_section_messages_in_report_order() {
         "\nWhole-body similarity (experimental)\n",
     );
 }
+
+#[test]
+fn direct_conditional_body_lines_count_assignments_calls_and_deferred_work_once() {
+    let vector = first_function_vector(
+        "fn subject(flag: Bool)\nif flag\nlet value = acquire()\ndefer release(value)\ndefer\nlet saved = copy(value)\nfinish(saved)\nend\nuse_value(value)\nelse if flag\nlet other = fallback()\nother\nelse\n()\nend\nend\n",
+    );
+    assert_eq!(
+        vector,
+        AbcVector {
+            assignments: 3,
+            branches: 6,
+            conditionals: 2
+        }
+    );
+}

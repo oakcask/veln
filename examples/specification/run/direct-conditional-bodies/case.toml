@@ -1,0 +1,14 @@
+# JVM contract: selected branch sequencing, result capture, nested cleanup timing,
+# reverse registration, early propagation, and handler restoration.
+command = ["run", "main", "main.veln", "fixture_trace.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

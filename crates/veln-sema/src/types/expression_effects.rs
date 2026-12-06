@@ -81,7 +81,7 @@ impl ExprEffectDependencyCollector<'_, '_, '_> {
             } => self.collect_pipeline(left, right),
             ExprKind::Handle { body, entries } => self.collect_handle(body, entries),
             ExprKind::NamePath { segments, .. } => self.collect_name_path(segments),
-            ExprKind::Begin { .. } => {}
+            ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
             _ => expr.for_each_child(&mut |child| self.collect(child)),
         }
     }
@@ -187,7 +187,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             } => self.collect_pipeline(left, right),
             ExprKind::Perform { effect, args, .. } => self.collect_perform(effect, args),
             ExprKind::Handle { body, entries } => self.collect_handle(body, entries),
-            ExprKind::Begin { .. } => {}
+            ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
             _ => expr.for_each_child(&mut |child| self.collect(child)),
         }
     }
@@ -204,6 +204,11 @@ impl ExprEffectCollector<'_, '_, '_> {
             self.collect_all(args);
             return;
         };
+        self.collect_named_call_effects(segments, args);
+        self.collect_all(args);
+    }
+
+    fn collect_named_call_effects(&mut self, segments: &[String], args: &[Expr]) {
         if segments.len() > 1
             && let Some(signature) = effect_function_signature_path(
                 segments,
@@ -214,15 +219,12 @@ impl ExprEffectCollector<'_, '_, '_> {
             if let Some(effects) = instantiate_call_effect_rows(signature, args, self.context) {
                 self.push_all(&effects);
             }
-        } else if is_stdio_call(segments) {
-            push_unique_effect(self.inferred, "stdio");
-        } else if let Some(effects) = concurrency_effects_for_call(segments, args, self.context) {
-            self.push_all(&effects);
-        } else if let Some(effects) = standard_library_effects(segments) {
-            for effect in effects {
-                push_unique_effect(self.inferred, effect);
-            }
-        } else if let [name] = segments
+            return;
+        }
+        if self.collect_builtin_call_effects(segments, args) {
+            return;
+        }
+        if let [name] = segments
             && local_call_has_bound_effect_row(name, self.context)
         {
             if let Some(effects) = instantiate_local_call_effect_rows(name, args, self.context) {
@@ -262,7 +264,21 @@ impl ExprEffectCollector<'_, '_, '_> {
                 self.push_all(effects);
             }
         }
-        self.collect_all(args);
+    }
+
+    fn collect_builtin_call_effects(&mut self, segments: &[String], args: &[Expr]) -> bool {
+        if is_stdio_call(segments) {
+            push_unique_effect(self.inferred, "stdio");
+        } else if let Some(effects) = concurrency_effects_for_call(segments, args, self.context) {
+            self.push_all(&effects);
+        } else if let Some(effects) = standard_library_effects(segments) {
+            for effect in effects {
+                push_unique_effect(self.inferred, effect);
+            }
+        } else {
+            return false;
+        }
+        true
     }
 
     fn collect_pipeline(&mut self, left: &Expr, right: &Expr) {

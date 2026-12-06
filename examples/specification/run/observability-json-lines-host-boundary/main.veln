@@ -12,8 +12,16 @@ pub fn main() -> () effects [fs, stdio, time, concurrency]
 	let failed = configured(observe::FileDestination("."), observe::DiagnosticDestination::File("health.jsonl"))
 	let application_result = handle handle failing_application() with observe::json_lines(failed) with clock::fixed()
 	stdio::println(application_result)
-	stdio::println(if failed_once(failed) "health-bounded" else "health-unexpected" end)
-	stdio::println(if observe::report_exporter_health(failed) "health-reported" else "health-rejected" end)
+	stdio::println(if failed_once(failed)
+		"health-bounded"
+	else
+		"health-unexpected"
+	end)
+	stdio::println(if observe::report_exporter_health(failed)
+		"health-reported"
+	else
+		"health-rejected"
+	end)
 	inspect_files(identities)
 end
 
@@ -54,9 +62,21 @@ end
 fn inspect_files(identities: { trace_id : String, span_id : String }) -> () effects [fs, stdio]
 	match fs::read_to_string(fs::path("records.jsonl"))
 		Ok(records) => begin
-			stdio::println(if records_appended(records) "records-created-appended" else "records-invalid" end)
-			stdio::println(if identities_valid(identities, records) "host-identities" else "identities-invalid" end)
-			stdio::println(if not has(records, "\"kind\":\"exporter_health\"") "health-separated" else "health-leaked" end)
+			stdio::println(if records_appended(records)
+				"records-created-appended"
+			else
+				"records-invalid"
+			end)
+			stdio::println(if identities_valid(identities, records)
+				"host-identities"
+			else
+				"identities-invalid"
+			end)
+			stdio::println(if not has(records, "\"kind\":\"exporter_health\"")
+				"health-separated"
+			else
+				"health-leaked"
+			end)
 		end
 		Err(_) => begin
 			stdio::println("records-missing")

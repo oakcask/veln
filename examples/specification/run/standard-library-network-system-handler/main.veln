@@ -33,9 +33,21 @@ end
 fn require_kind(result: Result<net::Stream, net::NetError>, kind: String) -> Result<(), net::NetError>
 	match result
 		Ok(_) => Err(net::NetError("require_kind", None, None, net::Other, "operation unexpectedly succeeded"))
-		Err(net::NetError(_, _, _, net::TimedOut, _)) => if kind == "timeout" Ok(()) else Err(net::NetError("require_kind", None, None, net::Other, "unexpected timeout")) end
-		Err(net::NetError(_, _, _, net::Cancelled, _)) => if kind == "cancelled" Ok(()) else Err(net::NetError("require_kind", None, None, net::Other, "unexpected cancellation")) end
-		Err(net::NetError(_, _, _, net::Busy, _)) => if kind == "busy" Ok(()) else Err(net::NetError("require_kind", None, None, net::Other, "unexpected busy")) end
+		Err(net::NetError(_, _, _, net::TimedOut, _)) => if kind == "timeout"
+			Ok(())
+		else
+			Err(net::NetError("require_kind", None, None, net::Other, "unexpected timeout"))
+		end
+		Err(net::NetError(_, _, _, net::Cancelled, _)) => if kind == "cancelled"
+			Ok(())
+		else
+			Err(net::NetError("require_kind", None, None, net::Other, "unexpected cancellation"))
+		end
+		Err(net::NetError(_, _, _, net::Busy, _)) => if kind == "busy"
+			Ok(())
+		else
+			Err(net::NetError("require_kind", None, None, net::Other, "unexpected busy"))
+		end
 		Err(error) => Err(error)
 	end
 end
@@ -98,8 +110,16 @@ end
 
 fn require_read_kind(result: Result<net::ReadOutcome, net::NetError>, kind: String) -> Result<(), net::NetError>
 	match result
-		Err(net::NetError(_, _, _, net::TimedOut, _)) => if kind == "timeout" Ok(()) else Err(net::NetError("read", None, None, net::Other, "unexpected timeout")) end
-		Err(net::NetError(_, _, _, net::Cancelled, _)) => if kind == "cancelled" Ok(()) else Err(net::NetError("read", None, None, net::Other, "unexpected cancellation")) end
+		Err(net::NetError(_, _, _, net::TimedOut, _)) => if kind == "timeout"
+			Ok(())
+		else
+			Err(net::NetError("read", None, None, net::Other, "unexpected timeout"))
+		end
+		Err(net::NetError(_, _, _, net::Cancelled, _)) => if kind == "cancelled"
+			Ok(())
+		else
+			Err(net::NetError("read", None, None, net::Other, "unexpected cancellation"))
+		end
 		Err(error) => Err(error)
 		Ok(_) => Err(net::NetError("read", None, None, net::Other, "read unexpectedly succeeded"))
 	end
@@ -115,8 +135,16 @@ end
 
 fn require_write_kind(result: net::WriteOutcome, kind: String) -> Result<(), net::NetError>
 	match result
-		net::WriteFailed(net::ByteCount(0), net::NetError(_, _, _, net::TimedOut, _)) => if kind == "timeout" Ok(()) else Err(net::NetError("write", None, None, net::Other, "unexpected timeout")) end
-		net::WriteFailed(net::ByteCount(0), net::NetError(_, _, _, net::Cancelled, _)) => if kind == "cancelled" Ok(()) else Err(net::NetError("write", None, None, net::Other, "unexpected cancellation")) end
+		net::WriteFailed(net::ByteCount(0), net::NetError(_, _, _, net::TimedOut, _)) => if kind == "timeout"
+			Ok(())
+		else
+			Err(net::NetError("write", None, None, net::Other, "unexpected timeout"))
+		end
+		net::WriteFailed(net::ByteCount(0), net::NetError(_, _, _, net::Cancelled, _)) => if kind == "cancelled"
+			Ok(())
+		else
+			Err(net::NetError("write", None, None, net::Other, "unexpected cancellation"))
+		end
 		net::WriteFailed(_, error) => Err(error)
 		_ => Err(net::NetError("write", None, None, net::Other, "write unexpectedly succeeded"))
 	end
@@ -174,7 +202,11 @@ fn require_busy_write(stream: net::Stream, attempts: Int) -> Result<(), net::Net
 end
 
 fn grow_chunk(chunk: ByteChunk, doublings: Int) -> ByteChunk
-	if doublings == 0 chunk else grow_chunk(byte_append(chunk, chunk), doublings - 1) end
+	if doublings == 0
+		chunk
+	else
+		grow_chunk(byte_append(chunk, chunk), doublings - 1)
+	end
 end
 
 # The parent's Busy probes briefly own the operation slot themselves. A worker
@@ -183,10 +215,14 @@ end
 fn accept_after_probe(listener: net::Listener, deadline: Deadline, token: Option<CancelToken>, attempts: Int) -> Result<net::Stream, net::NetError> effects [net::IO, time]
 	let result = net::accept_with(listener, Some(deadline), token)
 	match result
-		Err(net::NetError(_, _, _, net::Busy, _)) => if attempts > 0 begin
+		Err(net::NetError(_, _, _, net::Busy, _)) => if attempts > 0
+			begin
 			time::wait_until(time::deadline_after_ms(1))
 			accept_after_probe(listener, deadline, token, attempts - 1)
-		end else result end
+		end
+		else
+			result
+		end
 		_ => result
 	end
 end
@@ -194,10 +230,14 @@ end
 fn read_after_probe(stream: net::Stream, deadline: Deadline, attempts: Int) -> Result<net::ReadOutcome, net::NetError> effects [net::IO, time]
 	let result = net::read_with(stream, Some(deadline), None)
 	match result
-		Err(net::NetError(_, _, _, net::Busy, _)) => if attempts > 0 begin
+		Err(net::NetError(_, _, _, net::Busy, _)) => if attempts > 0
+			begin
 			time::wait_until(time::deadline_after_ms(1))
 			read_after_probe(stream, deadline, attempts - 1)
-		end else result end
+		end
+		else
+			result
+		end
 		_ => result
 	end
 end
@@ -205,10 +245,14 @@ end
 fn write_after_probe(stream: net::Stream, chunk: ByteChunk, deadline: Deadline, attempts: Int) -> net::WriteOutcome effects [net::IO, time]
 	let result = net::write_with(stream, chunk, Some(deadline), None)
 	match result
-		net::WriteFailed(net::ByteCount(0), net::NetError(_, _, _, net::Busy, _)) => if attempts > 0 begin
+		net::WriteFailed(net::ByteCount(0), net::NetError(_, _, _, net::Busy, _)) => if attempts > 0
+			begin
 			time::wait_until(time::deadline_after_ms(1))
 			write_after_probe(stream, chunk, deadline, attempts - 1)
-		end else result end
+		end
+		else
+			result
+		end
 		_ => result
 	end
 end

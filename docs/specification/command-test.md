@@ -90,7 +90,11 @@ assertion. Runtime expectation matching and output comparison are independent.
 ## Gates and failures
 
 Static diagnostics block the suite before Java execution. Selected cases become
-blocked with reason `static_gate` in JSON. Reachable `begin` and `defer` forms
+blocked with reason `static_gate` in JSON. The
+[runnable-entry effect gate](effects.md#effect-labels) checks each selected
+test's own retained effects. A retained user-defined effect blocks that case
+before JVM execution; effects on another imported declaration cannot replace
+those of the test. Reachable `begin` and `defer` forms
 produce typed IR and execute; their cleanup behavior is specified by the
 [execution boundary](execution.md#runtime-readiness-and-host-boundaries).
 A module immutable value declaration in the selected analysis first reports

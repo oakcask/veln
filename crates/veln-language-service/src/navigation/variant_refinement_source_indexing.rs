@@ -219,7 +219,7 @@ fn collect_expr_refinement_ranges(
         }
         // Body traversal must also visit local type annotations, which are not
         // expression children exposed by `for_each_child`.
-        ExprKind::Begin { body, .. } => {
+        ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             collect_body_refinement_ranges(body, type_parameters, index)
         }
         ExprKind::Handle {
