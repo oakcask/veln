@@ -98,88 +98,19 @@ fn collect_expr(expr: &Expr, classifications: &mut BTreeMap<usize, SemanticToken
                 collect_refinements(refinements, classifications);
             }
         }
-        ExprKind::Call { callee, args } => {
-            collect_expr(callee, classifications);
-            collect_exprs(args, classifications);
-        }
-        ExprKind::Perform { args, .. } | ExprKind::List(args) => {
-            collect_exprs(args, classifications);
-        }
+        ExprKind::Begin { body, .. } => collect_body(body, classifications),
         ExprKind::Handle { body, entries, .. } => {
             match body {
                 veln_syntax::HandleBody::Expression(expr) => collect_expr(expr, classifications),
-                veln_syntax::HandleBody::Block { body, .. } => {
-                    collect_body(body, classifications);
+                veln_syntax::HandleBody::Block { body, .. } => collect_body(body, classifications),
+            }
+            for entry in entries {
+                for arg in &entry.args {
+                    collect_expr(arg, classifications);
                 }
             }
-            for entry in entries {
-                collect_exprs(&entry.args, classifications);
-            }
         }
-        ExprKind::SchemaDecode { input, base, .. } => {
-            collect_expr(input, classifications);
-            collect_expr(base, classifications);
-        }
-        ExprKind::SchemaValidate { value, base, .. } => {
-            collect_expr(value, classifications);
-            collect_expr(base, classifications);
-        }
-        ExprKind::SchemaEncode { value, .. }
-        | ExprKind::Prefix { expr: value, .. }
-        | ExprKind::Try { expr: value, .. }
-        | ExprKind::FieldAccess { base: value, .. } => collect_expr(value, classifications),
-        ExprKind::Record(fields) => {
-            for field in fields {
-                collect_expr(&field.expr, classifications);
-            }
-        }
-        ExprKind::Dict(entries) => {
-            for entry in entries {
-                collect_expr(&entry.key, classifications);
-                collect_expr(&entry.value, classifications);
-            }
-        }
-        ExprKind::Match { scrutinee, arms } => {
-            collect_expr(scrutinee, classifications);
-            for arm in arms {
-                collect_expr(&arm.expr, classifications);
-            }
-        }
-        ExprKind::If {
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-        } => {
-            collect_expr(condition, classifications);
-            collect_expr(then_branch, classifications);
-            for branch in else_if_branches {
-                collect_expr(&branch.condition, classifications);
-                collect_expr(&branch.expr, classifications);
-            }
-            if let Some(else_branch) = else_branch {
-                collect_expr(else_branch, classifications);
-            }
-        }
-        ExprKind::Begin { body, .. } => collect_body(body, classifications),
-        ExprKind::Binary { left, right, .. } => {
-            collect_expr(left, classifications);
-            collect_expr(right, classifications);
-        }
-        ExprKind::Missing
-        | ExprKind::Hole { .. }
-        | ExprKind::NamePath { .. }
-        | ExprKind::StringLiteral(_)
-        | ExprKind::IntLiteral(_)
-        | ExprKind::FloatLiteral { .. }
-        | ExprKind::BoolLiteral(_)
-        | ExprKind::Unit => {}
-    }
-}
-
-fn collect_exprs(exprs: &[Expr], classifications: &mut BTreeMap<usize, SemanticTokenType>) {
-    for expr in exprs {
-        collect_expr(expr, classifications);
+        _ => expr.for_each_child(&mut |child| collect_expr(child, classifications)),
     }
 }
 
