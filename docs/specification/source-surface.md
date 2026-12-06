@@ -732,6 +732,11 @@ are separated by commas; the final comma is optional. Blank lines and comments
 may occur between entries under the ordinary trivia rules. The list form
 rejects an empty list, a missing comma, a handler application without
 parentheses, or a missing closing `end`.
+A short handler application can also break between its name and `(` while
+an outer grouping delimiter remains open and no expression block remains
+open. For example, `(handle value() with handler # application` followed by
+a newline and `())` is accepted. Without that grouping delimiter, or inside
+a terminated handler list, the name and `(` must stay on the same line.
 Recovery leaves an enclosing declaration's `end` and the following top-level
 item available to their owners. `handle::member()`
 remains a qualified call path rather than a handler expression. The contextual
@@ -934,7 +939,7 @@ SingleHandle  ::= "handle" Expr DelimitedNL* "with" HandlerApplication
 DelimitedNL   ::= NL while a grouping delimiter is open and no expression block is open
 ExpressionHandle ::= "handle" Expr DelimitedNL* "with" NL+ HandlerEntries "end"
 BlockHandle   ::= "handle" NL+ Body "with" NL+ HandlerEntries "end"
-HandlerApplication ::= MemberPath "(" ArgList? ")"
+HandlerApplication ::= MemberPath DelimitedNL* "(" ArgList? ")"
 HandlerEntries ::= HandlerApplication ("," NL+ HandlerApplication)* ","? NL+
 Call          ::= "(" ArgList? ")"
 ArgList       ::= Expr ("," Expr)* ","?

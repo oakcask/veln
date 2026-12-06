@@ -1,0 +1,4 @@
+fn grouped_application() -> Int
+  (handle value() with handler # application
+    ())
+end

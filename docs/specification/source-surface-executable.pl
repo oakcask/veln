@@ -242,7 +242,7 @@ grammar_line(309, "SingleHandle  ::= \"handle\" Expr DelimitedNL* \"with\" Handl
 grammar_line(309, "DelimitedNL   ::= NL while a grouping delimiter is open and no expression block is open").
 grammar_line(309, "ExpressionHandle ::= \"handle\" Expr DelimitedNL* \"with\" NL+ HandlerEntries \"end\"").
 grammar_line(309, "BlockHandle   ::= \"handle\" NL+ Body \"with\" NL+ HandlerEntries \"end\"").
-grammar_line(309, "HandlerApplication ::= MemberPath \"(\" ArgList? \")\"").
+grammar_line(309, "HandlerApplication ::= MemberPath DelimitedNL* \"(\" ArgList? \")\"").
 grammar_line(309, "HandlerEntries ::= HandlerApplication (\",\" NL+ HandlerApplication)* \",\"? NL+").
 grammar_line(310, "Call          ::= \"(\" ArgList? \")\"").
 grammar_line(320, "ArgList       ::= Expr (\",\" Expr)* \",\"?").
@@ -1513,6 +1513,7 @@ handler_entries_tail --> trailing_comma_opt, nl, nls.
 
 handler_application -->
     member_path,
+    delimited_nls,
     tok(lparen),
     nls,
     args_opt,
@@ -1659,6 +1660,9 @@ path_segment --> tok(decode).
 path_segment --> tok(encode).
 ident_text(Text) --> [t(ident, Text)].
 ident_text(Expected) --> [t(ident, Expected)].
+
+delimited_nls --> tok(delimited_nl), !, delimited_nls.
+delimited_nls --> [].
 
 nls --> nl, !, nls.
 nls --> [].

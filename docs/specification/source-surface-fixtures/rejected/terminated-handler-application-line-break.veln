@@ -1,0 +1,6 @@
+fn invalid() -> Int
+  (handle value() with
+    handler # application
+      ()
+  end)
+end
