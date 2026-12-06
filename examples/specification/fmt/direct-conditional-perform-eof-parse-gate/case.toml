@@ -1,0 +1,21 @@
+# CLI contract: an incomplete perform reports a syntax error rather than panic 101.
+# Parse every selected file before writing, and render the conditional opener.
+# bad.veln ends at perform, without a trailing newline or synthetic end.
+command = ["fmt", "good.veln", "bad.veln"]
+exit = 1
+source_errors = "expected"
+
+[stdout]
+format = "empty"
+
+[stderr]
+format = "text"
+contains = ["error[parse.perform_expression]: perform expression requires `Effect::operation`", "error[parse.perform_expression]: perform expression is missing `)`", "error[parse.if_missing_end]: if expression is missing `end`", "This conditional starts here", "bad.veln:2:1"]
+
+[[file_assert]]
+path = "good.veln"
+equals_file = "good.veln"
+
+[[file_assert]]
+path = "bad.veln"
+equals_file = "bad.veln"

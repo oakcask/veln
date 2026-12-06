@@ -66,6 +66,15 @@ impl<'a> ExprParser<'a> {
             "parse.perform_argument",
             "perform argument is missing `,` or `)`",
         );
+        if close_recovered {
+            self.error_current(
+                "parse.perform_expression",
+                "perform expression is missing `)`",
+                vec![")"],
+                RecoveryStrategy::InsertToken,
+                Some(")"),
+            );
+        }
         Expr {
             span: self.source.span(start.cover(end)),
             kind: ExprKind::Perform {
@@ -84,7 +93,10 @@ impl<'a> ExprParser<'a> {
         perform_start: TextRange,
     ) -> (Vec<String>, SourceSpan, String, SourceSpan, bool) {
         let path_diagnostic_count = self.diagnostics.len();
-        let effect_start = self.current().range;
+        let effect_start = self.tokens.get(self.cursor).map_or_else(
+            || TextRange::at(self.recovery_end.unwrap_or_else(|| self.source.len())),
+            |token| token.range,
+        );
         let mut path = self.parse_name_path_segments("perform_expression", "effect operation path");
         if path.len() < 2 {
             self.error_current(
@@ -351,14 +363,14 @@ impl<'a> ExprParser<'a> {
     ) -> (Vec<Expr>, TextRange, bool) {
         let mut arguments = Vec::new();
         self.eat_newlines();
-        while !self.at(TokenKind::RParen) && !self.is_at_end() {
+        while !self.at_parenthesized_argument_boundary() {
             arguments.push(self.parse_expr(0));
             self.eat_newlines();
             if self.eat(TokenKind::Comma).is_some() {
                 self.eat_newlines();
                 continue;
             }
-            if self.at(TokenKind::RParen) || self.is_at_end() {
+            if self.at_parenthesized_argument_boundary() {
                 break;
             }
             self.error_current(
@@ -376,6 +388,20 @@ impl<'a> ExprParser<'a> {
             |token| token.range,
         );
         (arguments, end, close_recovered)
+    }
+
+    fn at_parenthesized_argument_boundary(&self) -> bool {
+        matches!(
+            self.peek_kind(0),
+            Some(
+                TokenKind::RParen
+                    | TokenKind::RBracket
+                    | TokenKind::RBrace
+                    | TokenKind::End
+                    | TokenKind::With
+            )
+        ) || self.at_cleanup_region_boundary()
+            || self.is_at_end()
     }
 
     pub(super) fn parse_schema_decode_primary(&mut self, token: Token) -> Expr {
