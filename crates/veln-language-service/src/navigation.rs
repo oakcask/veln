@@ -567,6 +567,10 @@ mod signature_shadow_tests {
 mod classification_tests;
 
 #[cfg(test)]
+#[path = "navigation/effect_source_indexing_tests.rs"]
+mod effect_source_indexing_tests;
+
+#[cfg(test)]
 thread_local! {
     static FUNCTION_SCOPE_COLLECTIONS: Cell<usize> = const { Cell::new(0) };
     static LOCAL_REFERENCE_SCOPE_CANDIDATE_VISITS: Cell<usize> = const { Cell::new(0) };
