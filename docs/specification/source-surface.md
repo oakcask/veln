@@ -825,9 +825,9 @@ conditional path does not authorize arbitrary conditional comments inside
 `begin` or other body statements. Branch ownership, delimiters, value,
 evaluation order and count, scope, effects, dispatch, cleanup timing, and
 provider identity remain intact. The
-[format command](command-fmt.md#formatting-rules) defines the supported owners
-and destination-validity boundaries. It also defines when the formatter preserves a nested
-form or a complete file because a directly written expression body has a comment
+[terminal-conditional formatting rules](command-fmt.md#terminal-conditional-comment-ownership)
+define the supported owners and destination-validity boundaries. The format
+command also defines when the formatter preserves a nested form or a complete file because a directly written expression body has a comment
 owned by any grouping delimiter that formatting would remove. The delimiter can wrap the body or group an
 operand or call argument within a larger body expression. The formatter owns
 comment attachment across sibling expressions: expanding an earlier multiline

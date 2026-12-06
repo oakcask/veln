@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: The proposed expression/block consistency model, conditional bodies, paired defer syntax, evaluation timing, canonical formatting, multiple-handler migration dependency boundary, acceptance requirements, or readiness classification changes.
+update-when: The proposed expression/block consistency model, conditional bodies, paired defer syntax, evaluation timing, canonical formatting, implemented handler-migration boundary, acceptance requirements, or readiness classification changes.
 ---
 
 # Consistent Expression and Block Forms
@@ -101,8 +101,8 @@ The new short `defer` form is defined below with the same cleanup semantics.
 
 The current [handled block form](../specification/source-surface.md#executable-grammar)
 provides a direct body for `handle`. Its implemented
-[handler migration](../specification/command-fmt.md#formatting-rules) preserves
-explicit conditional delimiters and comment ownership; it does not provide the
+[handler migration](../specification/command-fmt.md#terminal-conditional-comment-ownership)
+preserves explicit conditional delimiters and comment ownership; it does not provide the
 new conditional bodies proposed here. The direct bodies use the same lexical
 cleanup model.
 

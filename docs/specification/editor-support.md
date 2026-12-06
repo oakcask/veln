@@ -1336,7 +1336,7 @@ A terminal delimited `if ... else ... end` also migrates with comments for a
 single short handler, a terminated expression-body list, or a direct chain of
 either form. Its complete conditional remains the sole block expression, with
 branch ownership and delimiters intact. The
-[format command's terminal-conditional ownership rules](command-fmt.md#formatting-rules)
+[format command's terminal-conditional ownership rules](command-fmt.md#terminal-conditional-comment-ownership)
 keep condition, branch, boundary, entry, and supported context comments with
 their subjects, including on subsequent passes over the resulting block.
 Unsupported grouping, disappearing-boundary, context, or enclosing-separator
