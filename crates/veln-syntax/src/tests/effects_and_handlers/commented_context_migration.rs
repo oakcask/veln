@@ -133,3 +133,85 @@ fn formatter_migrates_block_context_calls_with_their_own_delimited_begin() {
     let expected = "fn sample() -> Int\n\thandle\n\t\t1  # body\n\twith\n\t\touter(),\n\t\tinner(wrap(begin\n\t\t\t2  # context value\n\t\tend))\n\tend\nend\n";
     assert_block_migration_preserves_comment_subjects(source, expected);
 }
+
+#[test]
+fn formatter_keeps_completed_context_comments_out_of_begin_continuations() {
+    for (context, rendered_context) in [
+        (
+            "handle begin\n2\nend with nested() # nested entry\n",
+            "handle begin\n\t\t\t2\n\t\tend with nested()  # nested entry\n\t\t",
+        ),
+        (
+            "wrap(begin\n2\nend, 3) # context call\n",
+            "wrap(begin\n\t\t\t2\n\t\tend, 3)  # context call\n\t\t",
+        ),
+        (
+            "wrap(2, 3) # context call\n",
+            "wrap(2, 3)  # context call\n\t\t",
+        ),
+    ] {
+        for terminal in ["begin\n101\nend with inner()", "\n101\nwith\ninner()\nend"] {
+            for body_comment in ["", " # body"] {
+                let terminal = terminal.replace("101", &format!("101{body_comment}"));
+                for (outer_prefix, outer_suffix) in [(" ", ""), ("\n", "\nend")] {
+                    let source = format!(
+                        "fn sample() -> Int\nhandle (handle {terminal}) with{outer_prefix}outer({context}){outer_suffix}\nend\n"
+                    );
+                    let expected = format!(
+                        "fn sample() -> Int\n\thandle\n\t\t101{comment}\n\twith\n\t\touter({rendered_context}),\n\t\tinner()\n\tend\nend\n",
+                        comment = if body_comment.is_empty() {
+                            ""
+                        } else {
+                            "  # body"
+                        },
+                    );
+                    assert_block_migration_preserves_comment_subjects(&source, &expected);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn formatter_keeps_checked_context_continuation_owners() {
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/specification/fmt/multiple-handler-expressions/migrated_context_continuation_owners.veln"
+    ));
+    let expected = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/specification/fmt/multiple-handler-expressions/case-text/migrated-context-continuation-owners.txt"
+    ));
+    assert_block_migration_preserves_comment_subjects(source, expected);
+}
+
+#[test]
+fn formatter_keeps_context_continuation_owners_in_standalone_handlers() {
+    for context in [
+        "handle begin\n2\nend with nested() # nested entry\n",
+        "wrap(begin\n2\nend, 3) # context call\n",
+        "wrap(2, 3) # context call\n",
+    ] {
+        for (expression, changes) in [
+            (format!("handle 101 with outer({context})"), false),
+            (format!("handle\n101\nwith\nouter({context})\nend"), true),
+        ] {
+            let source = format!("fn sample() -> Int\n{expression}\nend\n");
+            let parsed = parse(&SourceFile::new("before.veln", source.clone()));
+            assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+            let formatted = format_tree(&parsed.tree);
+            assert_eq!(source != formatted, changes, "{formatted}");
+            assert_block_migration_preserves_comment_subjects(&source, &formatted);
+        }
+    }
+}
+
+#[test]
+fn formatter_keeps_actual_begin_closing_comment_continuation_behavior() {
+    let source =
+        "fn sample() -> Int\nhandle\n101\nwith\nouter(begin\n2\nend # closing begin\n)\nend\nend\n";
+    let expected = "fn sample() -> Int\n\thandle\n\t\t101\n\twith\n\t\touter(begin\n\t\t\t2\n\t\tend)  # closing begin\n\tend\nend\n";
+    // Unlike a completed context call/entry, the begin closing token is
+    // intentionally handled by the pre-existing continuation renderer.
+    assert_commented_format_round_trip(source, expected);
+}

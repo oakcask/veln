@@ -1,0 +1,65 @@
+effect Ask
+	value() -> Int
+end
+
+handler inner() for Ask
+	value() => 2
+end
+
+handler outer(context: Int) for Ask
+	value() => context
+end
+
+handler nested() for Ask
+	value() => 3
+end
+
+fn wrap(first: Int, second: Int) -> Int
+	first + second
+end
+
+fn nested_entry() -> Int
+	handle
+		101
+	with
+		outer(handle begin
+			2
+		end with nested()  # nested entry
+		),
+		inner()
+	end
+end
+
+fn completed_call_with_begin() -> Int
+	handle
+		101  # body
+	with
+		outer(wrap(begin
+			2
+		end, 3)  # completed call with begin
+		),
+		inner()
+	end
+end
+
+fn completed_call_without_begin() -> Int
+	handle
+		101
+	with
+		outer(wrap(2, 3)  # completed call without begin
+		),
+		inner()
+	end
+end
+
+fn existing_block() -> Int
+	handle
+		101
+	with
+		outer(handle begin
+			2
+		end with nested()  # existing block context entry
+		),
+		inner()
+	end
+end
