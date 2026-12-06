@@ -203,7 +203,12 @@ byte-for-byte unchanged, rather than moving a comment to an entry or the new
 suffix. Independently nested arm chains retain their own expression boundaries.
 The value, scope, effects, context-evaluation, dispatch, provider-identity, and
 cleanup guarantees of the comment-free terminal-match migration apply here too.
-This does not extend migration to a single handler around `match`.
+This does not extend migration to a single handler around `match` or to a
+chain made only of terminated expression-body lists. A commented boolean match
+inside the scrutinee, an arm value, or a handler context still has its own
+rewrite boundary. If that inner match would require a comment-moving rewrite,
+the complete file remains unchanged; retaining the terminal match does not
+authorize rewriting the inner one.
 The checked
 `examples/specification/fmt/multiple-handler-expressions/` case verifies
 successful comment migration and whole-file retention through two formatting
@@ -465,7 +470,12 @@ against string, integer, float, or unit literals becomes a literal `match`
 with a wildcard fallback. The formatter keeps the `match` delimiters when the
 match is the sole expression of a directly formatted handled block, or when
 the nested-handler migration above produces that block from a direct terminal
-match. Comments make a rewritable match lossless, so it is left unchanged.
+match. This delimiter retention also applies when that sole match has
+comments: the match stays a `match`, its comments keep their subjects, and
+formatting the block again produces identical bytes. Outside these
+delimiter-retaining positions, comments inside a match that would otherwise
+rewrite to `if` or a literal match keep the complete file byte-for-byte
+unchanged.
 
 Standalone comments attach to the next parsed source line and receive that
 line's indentation. Comment-only lines do not interrupt declarations. Trailing
@@ -545,6 +555,13 @@ comment-preservation rules above. They reparse the first output, compare syntax
 ownership where formatting moves delimiters, execute nested and migrated forms
 where behavior is observable, and require byte-identical output on the second
 pass.
+
+The focused
+[`commented_match_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_match_migration.rs)
+regressions check terminal-match comment subjects, whole-file retention for
+disappearing owners and invalid destination layouts, and independent rewrite
+boundaries in arm values and handler contexts. They also verify sibling-comment
+ownership and token-delimited migration without leading indentation.
 
 The focused
 [`commented_begin_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_begin_migration.rs)
