@@ -7,6 +7,7 @@ use veln_literals::parse_integer_literal;
 
 mod cleanup;
 mod commented_match_rewrite;
+mod conditionals;
 
 use commented_match_rewrite::tree_has_commented_match_rewrite;
 mod declarations;

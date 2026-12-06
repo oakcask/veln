@@ -1,4 +1,5 @@
 use super::cleanup::format_cleanup_region;
+use super::conditionals::format_conditional_chain;
 use super::match_formatting::format_match_expr;
 use super::*;
 mod continued_comments;
@@ -359,47 +360,18 @@ fn format_if_expr(
     indent: usize,
     comments: Option<&LineComments>,
 ) -> String {
-    let mut text = String::from("if ");
-    text.push_str(&format_child_with_trailing_comments(
-        condition, indent, comments,
-    ));
-    text.push('\n');
-    push_indent(&mut text, indent + 1);
-    text.push_str(&format_expr_at_indent_ctx(
-        then_branch,
-        indent + 1,
-        comments,
-    ));
-    text.push('\n');
-    for branch in else_if_branches {
-        push_indent(&mut text, indent);
-        text.push_str("else if ");
-        text.push_str(&format_child_with_trailing_comments(
-            &branch.condition,
-            indent,
-            comments,
-        ));
-        text.push('\n');
-        push_indent(&mut text, indent + 1);
-        text.push_str(&format_expr_at_indent_ctx(
-            &branch.expr,
-            indent + 1,
-            comments,
-        ));
-        text.push('\n');
-    }
-    push_indent(&mut text, indent);
-    text.push_str("else\n");
-    push_indent(&mut text, indent + 1);
-    text.push_str(&format_expr_at_indent_ctx(
+    let branches = std::iter::once((condition, then_branch)).chain(
+        else_if_branches
+            .iter()
+            .map(|branch| (&branch.condition, &branch.expr)),
+    );
+    format_conditional_chain(
+        branches,
         else_branch,
-        indent + 1,
-        comments,
-    ));
-    text.push('\n');
-    push_indent(&mut text, indent);
-    text.push_str("end");
-    text
+        indent,
+        &|condition, indent| format_child_with_trailing_comments(condition, indent, comments),
+        &|body, indent| format_expr_at_indent_ctx(body, indent, comments),
+    )
 }
 
 fn format_child_with_trailing_comments(
