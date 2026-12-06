@@ -7,9 +7,28 @@ pub(super) fn take_continued_begin_comments(
     comments: &LineComments,
     continued_comments: &mut Vec<String>,
 ) {
+    take_continued_begin_comments_in_subject(
+        expr,
+        has_continuation,
+        &expr.span,
+        comments,
+        continued_comments,
+    );
+}
+
+fn take_continued_begin_comments_in_subject(
+    expr: &Expr,
+    has_continuation: bool,
+    subject: &veln_source::SourceSpan,
+    comments: &LineComments,
+    continued_comments: &mut Vec<String>,
+) {
     if matches!(expr.kind, ExprKind::Begin { .. }) {
         if has_continuation {
-            continued_comments.extend(comments.take_after(expr_end_line(expr)));
+            // Continuations may move a closing-line comment after the complete
+            // expression, but never take a later sibling's comment on that line.
+            continued_comments
+                .extend(comments.take_after_line_in_span(expr_end_line(expr), subject));
         }
         return;
     }
@@ -28,19 +47,27 @@ pub(super) fn take_continued_begin_comments(
         return;
     }
 
-    take_continued_child_comments(expr, has_continuation, comments, continued_comments);
+    take_continued_child_comments(
+        expr,
+        has_continuation,
+        subject,
+        comments,
+        continued_comments,
+    );
 }
 
 fn take_continued_child_comments(
     expr: &Expr,
     has_continuation: bool,
+    subject: &veln_source::SourceSpan,
     comments: &LineComments,
     continued_comments: &mut Vec<String>,
 ) {
     let mut visit = |child: &Expr, parent_emits_after_child: bool| {
-        take_continued_begin_comments(
+        take_continued_begin_comments_in_subject(
             child,
             has_continuation || parent_emits_after_child,
+            subject,
             comments,
             continued_comments,
         );

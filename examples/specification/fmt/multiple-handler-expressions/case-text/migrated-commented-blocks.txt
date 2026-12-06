@@ -1,0 +1,96 @@
+effect Ask
+	value() -> Int
+end
+
+handler outer() for Ask
+	value() => 1
+end
+
+handler middle() for Ask
+	value() => 2
+end
+
+handler inner() for Ask
+	value() => 3
+end
+
+fn short_over_block() -> Int
+	handle
+		# before body
+		let result = perform Ask::value()  # body line
+		result  # body tail
+		# before with
+	with
+		outer(),  # outer entry
+		# before inner
+		inner()  # inner comma
+		# before end
+	end
+end
+
+fn list_over_block() -> Int
+	handle
+		7  # single block expression
+	with
+		# before outer
+		outer(),  # outer comma
+		middle(),  # middle comma
+		inner()  # inner entry
+	end
+end
+
+fn mixed_over_block() -> Int
+	handle
+		begin
+			8  # nested begin
+		end
+	with
+		outer(),  # outermost
+		middle(),  # middle
+		inner()  # innermost
+	end
+end
+
+handler context_outer(value: Int) for Ask
+	value() => value
+end
+
+fn multiline_context_over_block() -> Int
+	handle
+		1  # context block body
+	with
+		context_outer(begin
+			2
+		end),  # multiline context entry
+		inner()
+	end
+end
+
+fn wrap(first: Int, later: Int) -> Int
+	first + later
+end
+
+fn call_sibling_over_block() -> Int
+	wrap(handle
+		1  # call block body
+	with
+		outer(),
+		inner()
+	end, 2  # call sibling
+	)
+end
+
+fn list_sibling_with_context_over_block() -> Vec<Int>
+	[handle
+		1  # list block body
+	with
+		context_outer(begin  # list context header
+			# list context leading
+			2  # list context value
+		end),
+		middle(),  # list middle comma
+		inner()  # list inner comma
+		# list before end
+	end, 3  # list sibling
+	]
+end

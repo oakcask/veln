@@ -1,6 +1,13 @@
 use super::*;
 use crate::Token;
 
+mod block_comment_ownership;
+#[cfg(test)]
+mod tests;
+mod trailing_comments;
+
+use trailing_comments::TrailingComments;
+
 pub(super) fn lossless_text(tree: &SyntaxTree) -> String {
     tree.lossless_tokens()
         .filter(|token| token.kind != TokenKind::Eof)
@@ -83,11 +90,7 @@ pub(super) struct LineComments {
     grouping_open_offsets: std::collections::BTreeSet<usize>,
     pub(super) requires_lossless_preservation: bool,
     force_lossless_preservation: std::cell::Cell<bool>,
-}
-
-struct OwnedTrailingComment {
-    source_line: usize,
-    text: String,
+    migrated_commented_block: std::cell::Cell<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -185,79 +188,6 @@ impl LineCommentCollector {
     }
 }
 
-#[derive(Default)]
-struct TrailingComments {
-    by_owner: std::collections::BTreeMap<usize, Vec<OwnedTrailingComment>>,
-    owners_by_line: std::collections::BTreeMap<usize, std::collections::BTreeSet<usize>>,
-}
-
-impl TrailingComments {
-    fn insert(&mut self, source_line: usize, owner_offset: usize, text: String) {
-        self.by_owner
-            .entry(owner_offset)
-            .or_default()
-            .push(OwnedTrailingComment { source_line, text });
-        self.owners_by_line
-            .entry(source_line)
-            .or_default()
-            .insert(owner_offset);
-    }
-
-    fn take_line(&mut self, source_line: usize) -> Vec<String> {
-        let Some(owner_offsets) = self.owners_by_line.remove(&source_line) else {
-            return Vec::new();
-        };
-        self.take_owner_offsets(owner_offsets)
-    }
-
-    fn take_range(&mut self, start_offset: usize, end_offset: usize) -> Vec<String> {
-        let owner_offsets = self
-            .by_owner
-            .range(start_offset..end_offset)
-            .map(|(owner_offset, _comments)| {
-                #[cfg(test)]
-                super::record_trailing_comment_entries_inspected(_comments.len());
-                *owner_offset
-            })
-            .collect::<Vec<_>>();
-        self.take_owner_offsets(owner_offsets)
-    }
-
-    fn take_owner(&mut self, owner_offset: usize) -> Vec<String> {
-        self.take_owner_offsets(std::iter::once(owner_offset))
-    }
-
-    fn take_owner_offsets(
-        &mut self,
-        owner_offsets: impl IntoIterator<Item = usize>,
-    ) -> Vec<String> {
-        let mut taken = Vec::new();
-        for owner_offset in owner_offsets {
-            let Some(comments) = self.by_owner.remove(&owner_offset) else {
-                continue;
-            };
-            for comment in comments {
-                let remove_line =
-                    if let Some(line_owners) = self.owners_by_line.get_mut(&comment.source_line) {
-                        line_owners.remove(&owner_offset);
-                        line_owners.is_empty()
-                    } else {
-                        false
-                    };
-                if remove_line {
-                    self.owners_by_line.remove(&comment.source_line);
-                }
-                taken.push(comment.text);
-            }
-        }
-        taken
-    }
-
-    fn is_empty(&self) -> bool {
-        self.by_owner.is_empty()
-    }
-}
-
 impl LineComments {
     pub(super) fn from_tree(tree: &SyntaxTree) -> Self {
         let mut collector = LineCommentCollector::default();
@@ -288,12 +218,26 @@ impl LineComments {
         out: &mut String,
         indent: usize,
     ) {
+        #[cfg(test)]
+        super::record_before_comment_query();
+        if after_line >= through_line {
+            return;
+        }
+        // Only the first owner in (after_line, through_line] can belong to
+        // this end. Do not visit unrelated later owners for every handler.
         let Some(line) = self
             .before
             .borrow()
-            .keys()
-            .copied()
-            .find(|line| *line > after_line && *line <= through_line)
+            .range((
+                std::ops::Bound::Excluded(after_line),
+                std::ops::Bound::Included(through_line),
+            ))
+            .inspect(|_| {
+                #[cfg(test)]
+                super::record_before_comment_key_inspected();
+            })
+            .next()
+            .map(|(line, _)| *line)
         else {
             return;
         };
@@ -307,8 +251,14 @@ impl LineComments {
         }
     }
 
-    pub(super) fn take_after(&self, source_line: usize) -> Vec<String> {
-        self.after.borrow_mut().take_line(source_line)
+    pub(super) fn take_after_line_in_span(
+        &self,
+        source_line: usize,
+        span: &veln_source::SourceSpan,
+    ) -> Vec<String> {
+        self.after
+            .borrow_mut()
+            .take_line_in_range(source_line, span.start.offset, span.end.offset)
     }
 
     pub(super) fn take_after_in_span_or_separator(

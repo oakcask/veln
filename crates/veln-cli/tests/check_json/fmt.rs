@@ -422,3 +422,20 @@ fn fmt_preserves_overdeep_handled_block_input() {
     assert_eq!(project.read("main.veln"), text);
     assert!(stderr(&output).contains("parse.cleanup_nesting_limit"));
 }
+
+#[test]
+fn fmt_keeps_original_bytes_when_moved_context_would_not_parse() {
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/specification/fmt/multiple-handler-expressions/retained_nested_context_comments.veln"
+    ));
+    let project = TestProject::new("fmt-context-newline-retention");
+    project.write("main.veln", source);
+    for _ in 0..2 {
+        let output = project.fmt(&["main.veln"]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        assert_eq!(stdout(&output), "");
+        assert_eq!(stderr(&output), "");
+        assert_eq!(project.read("main.veln"), source);
+    }
+}

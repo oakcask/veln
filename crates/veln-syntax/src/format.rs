@@ -29,10 +29,19 @@ use type_text::{canonical_predicate_text, canonical_schema_field_type_text};
 
 #[cfg(test)]
 thread_local! {
+    static COMMENTED_BLOCK_VALIDATION: std::cell::Cell<(usize, usize)> = const {
+        std::cell::Cell::new((0, 0))
+    };
     static COMMENT_RANGE_QUERIES: std::cell::Cell<usize> = const {
         std::cell::Cell::new(0)
     };
     static COMMENT_RANGE_KEYS_INSPECTED: std::cell::Cell<usize> = const {
+        std::cell::Cell::new(0)
+    };
+    static BEFORE_COMMENT_QUERIES: std::cell::Cell<usize> = const {
+        std::cell::Cell::new(0)
+    };
+    static BEFORE_COMMENT_KEYS_INSPECTED: std::cell::Cell<usize> = const {
         std::cell::Cell::new(0)
     };
     static TRAILING_COMMENT_ENTRIES_INSPECTED: std::cell::Cell<usize> = const {
@@ -101,4 +110,44 @@ pub(crate) fn mixed_handle_chain_candidates() -> usize {
 #[cfg(test)]
 fn record_mixed_handle_chain_candidate() {
     MIXED_HANDLE_CHAIN_CANDIDATES.set(MIXED_HANDLE_CHAIN_CANDIDATES.get().saturating_add(1));
+}
+
+#[cfg(test)]
+pub(crate) fn reset_before_comment_queries() {
+    BEFORE_COMMENT_QUERIES.set(0);
+    BEFORE_COMMENT_KEYS_INSPECTED.set(0);
+}
+
+#[cfg(test)]
+pub(crate) fn before_comment_queries() -> (usize, usize) {
+    (
+        BEFORE_COMMENT_QUERIES.get(),
+        BEFORE_COMMENT_KEYS_INSPECTED.get(),
+    )
+}
+
+#[cfg(test)]
+fn record_before_comment_query() {
+    BEFORE_COMMENT_QUERIES.set(BEFORE_COMMENT_QUERIES.get().saturating_add(1));
+}
+
+#[cfg(test)]
+fn record_before_comment_key_inspected() {
+    BEFORE_COMMENT_KEYS_INSPECTED.set(BEFORE_COMMENT_KEYS_INSPECTED.get().saturating_add(1));
+}
+
+#[cfg(test)]
+pub(crate) fn reset_commented_block_validation() {
+    COMMENTED_BLOCK_VALIDATION.set((0, 0));
+}
+
+#[cfg(test)]
+pub(crate) fn commented_block_validation() -> (usize, usize) {
+    COMMENTED_BLOCK_VALIDATION.get()
+}
+
+#[cfg(test)]
+fn record_commented_block_validation(bytes: usize) {
+    let (count, total_bytes) = COMMENTED_BLOCK_VALIDATION.get();
+    COMMENTED_BLOCK_VALIDATION.set((count + 1, total_bytes + bytes));
 }

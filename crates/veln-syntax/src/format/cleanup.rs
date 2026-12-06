@@ -24,7 +24,12 @@ pub(super) fn format_cleanup_region(
     push_indent(&mut text, indent);
     text.push_str("end");
     if let Some(comments) = comments {
-        comments.emit_after(end_line, &mut text);
+        // A continued block can share its closing line with a later argument.
+        // Keep that sibling's comments outside this cleanup region.
+        for comment in comments.take_after_line_in_span(end_line, span) {
+            text.push_str("  ");
+            text.push_str(&comment);
+        }
     }
     text
 }

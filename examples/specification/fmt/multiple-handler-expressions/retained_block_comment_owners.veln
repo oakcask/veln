@@ -1,0 +1,24 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer() for Ask
+  value() => 1
+end
+
+handler middle() for Ask
+  value() => 2
+end
+
+handler inner() for Ask
+  value() => 3
+end
+
+fn retained_block_chain() -> Int
+  handle ( # disappearing grouping
+    handle (handle
+      1 # body
+    with
+      inner()
+    end) with middle()) with outer()
+end
