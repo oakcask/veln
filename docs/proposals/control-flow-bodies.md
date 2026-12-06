@@ -95,8 +95,9 @@ expression grammar, including expressions that have their own multiline
 syntax, such as `begin`, `if`, and `match`.
 
 Direct branch bodies retain the implemented unit-only rule when the final
-`else` is omitted. This proposal does not add `if let`, guards, lambdas, loop syntax, general
-operator continuation, or changes to contract and schema predicate grammars.
+`else` is omitted. This proposal does not add `if let`, guards, lambdas, loop
+syntax, general operator continuation, or changes to contract and schema
+predicate grammars.
 Function, test, and both deferred statement forms stay as specified today.
 
 The current [handled block form](../specification/source-surface.md#executable-grammar)
@@ -140,8 +141,9 @@ new conditional branch bodies. No sibling-header sequence parser is added.
 
 Reject an empty written conditional branch, missing expression, or missing
 enclosing delimiter. Use `()` for an intentional no-op. Comments and blank
-lines alone do not satisfy the nonempty rule. An omitted `else` has the
-separate meaning below. Existing arrow-clause syntax errors remain errors.
+lines alone do not satisfy the nonempty rule. An omitted `else` retains the
+implemented [unit-valued fallback](../specification/source-surface.md#conditional-expressions).
+Existing arrow-clause syntax errors remain errors.
 
 The same boundaries remain visible with leading indentation removed. For
 example, the inner `end` closes `begin`, the next closes `match`, and the final
