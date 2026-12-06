@@ -1,0 +1,32 @@
+effect Ask
+  value() -> Int
+end
+
+handler inner() for Ask
+  value() => 1
+end
+
+handler outer(ctx: Int) for Ask
+  value() => ctx
+end
+
+fn sample() -> Int
+  handle (handle
+    if true
+      1
+    else
+      2
+    end
+  with
+    inner()
+  end) with
+    outer(begin
+    3
+  end # context closing
+  )
+  end
+end
+
+fn   unrelated( )->Int
+  1+2
+end

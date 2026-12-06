@@ -47,9 +47,12 @@ impl LineComments {
         }
         if terminal_handler.is_some()
             && let [crate::BodyLine::Expr { expr, .. }] = body
-            && matches!(expr.kind, crate::ExprKind::Match { .. })
+            && matches!(
+                expr.kind,
+                crate::ExprKind::Match { .. } | crate::ExprKind::If { .. }
+            )
         {
-            // The inner match-block gate proves only its own entries. Apply
+            // The inner terminal-block gate proves only its own entries. Apply
             // the same context-continuation exclusion to every entry merged
             // into that block, after all collectors have authorized owners.
             // Keep the general block's body and boundary eligibility unchanged.

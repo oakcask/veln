@@ -134,9 +134,21 @@ fn formatter_migrates_terminal_if_entry_only_comments_in_operation_bodies() {
 
 #[test]
 fn formatter_migrates_terminal_if_with_shielded_context_end() {
-    let source = "fn sample() -> Int\nhandle (if true\n1\nelse\n2\nend) with outer(handle\nbegin\n11\nend # shielded end\nwith\nnested()\nend)\nend\n";
-    let expected = "fn sample() -> Int\n\thandle\n\t\tif true\n\t\t\t1\n\t\telse\n\t\t\t2\n\t\tend\n\twith\n\t\touter(handle\n\t\t\tbegin\n\t\t\t\t11\n\t\t\tend  # shielded end\n\t\twith\n\t\t\tnested()\n\t\tend)\n\tend\nend\n";
-    assert_block_migration_preserves_comment_subjects(source, expected);
+    let terminal = "if true\n1\nelse\n2\nend";
+    let context = "handle\nbegin\n11\nend # shielded end\nwith\nnested()\nend";
+    for (chain, remaining_entries) in [
+        (format!("handle ({terminal}) with outer({context})"), ""),
+        (
+            format!("handle (handle\n{terminal}\nwith\ninner()\nend) with outer({context})"),
+            ",\n\t\tinner()",
+        ),
+    ] {
+        let source = format!("fn sample() -> Int\n{chain}\nend\n");
+        let expected = format!(
+            "fn sample() -> Int\n\thandle\n\t\tif true\n\t\t\t1\n\t\telse\n\t\t\t2\n\t\tend\n\twith\n\t\touter(handle\n\t\t\tbegin\n\t\t\t\t11\n\t\t\tend  # shielded end\n\t\twith\n\t\t\tnested()\n\t\tend){remaining_entries}\n\tend\nend\n"
+        );
+        assert_block_migration_preserves_comment_subjects(&source, &expected);
+    }
 }
 
 #[test]
@@ -251,4 +263,51 @@ fn formatter_migrates_noncompeting_context_siblings_with_their_subjects() {
         "../../../../../examples/specification/fmt/multiple-handler-expressions/case-text/migrated-if-context-siblings.txt"
     );
     assert_block_migration_preserves_comment_subjects(source, expected);
+}
+
+#[test]
+fn formatter_retains_checked_merged_if_block_context_end_owners() {
+    for source in [
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_if_block_short_context_end.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_if_block_short_context_end_no_final_newline.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_if_block_list_context_end.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_merged_if_block_list_context_end_no_final_newline.veln"
+        ),
+    ] {
+        assert_block_migration_preserves_comment_subjects(source, source);
+    }
+}
+
+#[test]
+fn formatter_excludes_context_continuations_across_all_merged_if_block_entries() {
+    let terminal = "if true\n1\nelse\n2\nend";
+    // Both the enclosing entry prepass and a nested entry prepass can consume
+    // a closing-end owner. A terminated context shields its body, not entries.
+    for context in [
+        "begin\n3\nend # context closing\n",
+        "handle 3 with\nnested(begin\n4\nend # context closing\n)\nend",
+    ] {
+        let entry = format!("outer({context})");
+        let block = format!("handle\n{terminal}\nwith\ninner()\nend");
+        for chain in [
+            format!("handle ({block}) with {entry}"),
+            format!("handle ({block}) with\nbridge(),\n{entry}\nend"),
+            // The unsafe entry can already belong to the destination block.
+            format!("handle (handle\n{terminal}\nwith\ninner(),\n{entry}\nend) with bridge()"),
+        ] {
+            let source = format!(
+                "fn sample() -> Int\n  {chain}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+            );
+            for text in [source.as_str(), source.trim_end_matches('\n')] {
+                assert_block_migration_preserves_comment_subjects(text, text);
+            }
+        }
+    }
 }
