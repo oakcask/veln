@@ -602,10 +602,7 @@ each nested body and align their closing `end` with the form's header. They
 retain header, body, and closing-delimiter comments. Short `defer Expr` keeps
 the expression opener on the `defer` line, even for a multiline `begin`, `if`,
 or `match` operand; its expression uses the ordinary tab-indented layout and
-retains its comments. A conditional operand's conditions and branches are
-independent comment subjects: a comment on a branch's explicit `begin` closing
-`end` stays there, not on the conditional's closing `end`. Both deferred forms
-are canonical: formatting neither
+retains its comments. Both deferred forms are canonical: formatting neither
 expands a short operand nor collapses a block, including empty or
 single-expression blocks. An explicit `begin` operand and its closing `end`
 remain explicit. Formatting twice produces the same bytes; the
@@ -614,6 +611,19 @@ checks these boundaries and comment attachment. The
 [`multiline operand case`](../../examples/specification/fmt/paired-defer-multiline/)
 checks call and grouped operands in nested body positions. The ordinary
 parse-before-write gate also applies to malformed short operands.
+
+Conditions and branches of an `if` are independent comment subjects, whether
+the conditional is a direct body expression, a short deferred operand, inside
+a deferred block, or embedded in a call. A comment on a branch's explicit
+`begin` closing `end` stays there, not on the conditional's closing `end`.
+Continuation comments within a branch still follow that branch's ordinary
+expression rules. If formatting a condition or branch would take another
+subject's comment from the same physical line, the complete file remains
+byte-for-byte unchanged, including unrelated declarations and the presence or
+absence of a final newline. Repeating formatting retains those bytes again.
+The focused
+[`cleanup formatting tests`](../../crates/veln-syntax/src/tests/deferred_cleanup/formatting.rs)
+check exact output and whole-file retention for these independent subjects.
 
 Outside the whole-file retention boundaries above,
 a comment following the closing `end` of an embedded `begin` moves after the

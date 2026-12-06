@@ -1440,12 +1440,12 @@ rename-conflict response, and an allowed equal-name rename across disjoint
 `begin` scopes. It also covers nested cleanup scopes in call arguments, list
 elements, and record field values. The
 shared-language-service tests in
-[`navigation.rs`](../../crates/veln-language-service/src/tests/navigation.rs)
+[`cleanup_scopes.rs`](../../crates/veln-language-service/src/tests/navigation/cleanup_scopes.rs)
 and
 [`navigation_rename_conflicts.rs`](../../crates/veln-language-service/src/tests/navigation_rename_conflicts.rs)
 cover short deferred references across shadowing and rename conflicts with an
 enclosing parameter. Editor classification tests in
-[`declarations.rs`](../../crates/veln-editor/src/semantic_tokens/tests/declarations.rs)
+[`handlers.rs`](../../crates/veln-editor/src/semantic_tokens/tests/declarations/handlers.rs)
 cover a short deferred operand inside a handler operation followed by another
 operation clause. The paired harness in
 [`saved_navigation_conformance.rs`](../../crates/veln-cli/tests/toolchain_harness/saved_navigation_conformance.rs)

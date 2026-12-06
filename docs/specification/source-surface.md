@@ -256,7 +256,7 @@ selected finite initializer data without invoking user code.
   and selected-command reachability:
   [names-effects.md](names-effects.md).
 - Formatter layout and canonical comment spelling:
-  [commands.md](commands.md).
+  [command-fmt.md](command-fmt.md).
 
 ### Cleanup-region forms
 
@@ -334,7 +334,10 @@ and [saved workspace navigation](mcp.md#saved-workspace-navigation).
 Parser and formatter tests in
 [`paired_forms.rs`](../../crates/veln-syntax/src/tests/deferred_cleanup/paired_forms.rs)
 check form selection, leading-whitespace independence, malformed-operand
-recovery, lossless tokens, and canonical-form retention. AST tests in
+recovery, lossless tokens, and canonical-form retention. The focused
+[`multiline_operands.rs`](../../crates/veln-syntax/src/tests/deferred_cleanup/multiline_operands.rs)
+tests check call and grouped operand boundaries across direct body positions,
+including with leading indentation removed. AST tests in
 [`wire_round_trip.rs`](../../crates/veln-ast/src/tests/wire_round_trip.rs)
 check lowered operand structure and source spans across serialization.
 

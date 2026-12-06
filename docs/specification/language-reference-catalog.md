@@ -242,8 +242,14 @@ maintenance commands, timestamps, build paths, or compiler binary versions.
 
 ## Verification
 
-The catalog and renderer tests are in
-`tools/veln-repo-language-reference/src/tests.rs`.
+The catalog validation tests are in
+[`tests.rs`](../../tools/veln-repo-language-reference/src/tests.rs).
+The focused
+[`rendering tests`](../../tools/veln-repo-language-reference/src/tests/rendering.rs)
+check Markdown resources and their publication boundaries;
+[`freshness tests`](../../tools/veln-repo-language-reference/src/tests/freshness.rs)
+check selected grammar and example input changes, checked artifact agreement,
+and catalog and rendered-resource digest drift.
 
 Run `cargo run -p veln-repo-language-reference -- . check-fresh` to execute
 the source grammar and reject artifact, catalog digest, rendered-resource
