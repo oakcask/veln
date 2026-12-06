@@ -289,12 +289,12 @@ Reject empty or comment-only written branches, missing conditions, and missing
 leading indentation does not determine ownership. A later call argument's
 match arm does not delimit an earlier conditional argument, as checked by
 [`conditional-arguments`](../../examples/specification/check/conditional-arguments/).
-When a conditional or its enclosing function is missing one `end`, a following
-function declaration remains an independent item and the missing delimiter is
-diagnosed. The
-[`recovery example`](../../examples/specification/check/unit-conditionals-recovery/)
-checks that diagnostic for both fallback spellings; parser tests also verify
-the following declaration and lossless token sequence.
+When a conditional inside a function has only one closing `end` before the
+next function declaration, recovery reserves it for the enclosing function and
+diagnoses the conditional's missing `end`. The following function remains an
+independent item and the lossless token sequence is preserved. The
+[diagnostic contract](diagnostics-json.md#diagnostic-families)
+defines the reported ID and span for both fallback spellings.
 Formatting preserves both an omitted fallback and a written `else` containing `()`. The
 [`unit-conditionals`](../../examples/specification/run/unit-conditionals/)
 checks selection, no-op fallback, explicit-scope cleanup, and early propagation;

@@ -25,16 +25,8 @@ An `if` / `else if` chain keeps an omitted final `else` omitted. An explicit
 discard or synthesize a fallback. Each branch remains one expression, including
 an explicit `begin` with its own scope and closing `end`. Conditions, branch
 values, branch boundaries, and closing delimiters retain their comment owners.
-The [`unit-conditionals`](../../examples/specification/fmt/unit-conditionals/)
-checks canonical nesting, explicit scopes, the two fallback spellings, and
-identical bytes on the second pass. If ordinary rendering cannot retain the
-internal comment owners of a match nested in a conditional's condition or
-branch, the complete file remains byte-for-byte unchanged. This includes a
-conditional used as a call argument, with either an omitted or explicit
-fallback. A comment-free nested match does not itself require retention.
-The same formatting case checks this retention boundary and a normally
-formatted control. Its canonical program is also exercised by
-the [`unit-conditionals`](../../examples/specification/run/unit-conditionals/).
+The [conditional comment rules](#other-source-forms) below define when
+formatting retains the complete file instead of changing comment ownership.
 
 For an explicit import alias, the formatter writes `as alias` after the target
 module path and before an optional `from "package"` source. Reformatting the
@@ -637,6 +629,14 @@ expression rules. If formatting a condition or branch would take another
 subject's comment from the same physical line, the complete file remains
 byte-for-byte unchanged, including unrelated declarations and the presence or
 absence of a final newline. Repeating formatting retains those bytes again.
+
+The same whole-file retention applies when an ordinary renderer cannot keep
+the internal comment owners of a `match` nested in a condition or branch.
+This includes header and arm-result comments in a non-boolean match, even
+when no match-to-conditional rewrite would occur. It also applies when the
+conditional is a call argument, with either an omitted or explicit fallback.
+A comment-free nested match does not itself require retention.
+
 The focused
 [`cleanup formatting tests`](../../crates/veln-syntax/src/tests/deferred_cleanup/formatting.rs)
 check exact output and whole-file retention for these independent subjects.
@@ -728,8 +728,14 @@ checks retained comment owners for existing-block, terminal-`begin`, and
 terminal-`match` and terminal-`if` chains, and for a match or conditional
 already written as the sole expression of a handled block.
 [`if_child_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/if_child_comment_ownership.rs)
-checks for competing same-line comment owners when formatting conditions and
-branches, including in an already written conditional handler block.
+checks for competing same-line comment owners and unsupported nested match
+comments when formatting conditions and branches, including in an already
+written conditional handler block. The
+[`conditional formatting example`](../../examples/specification/fmt/unit-conditionals/)
+checks canonical nesting, explicit scopes, both fallback spellings, whole-file
+retention of unsupported match comments, and second-pass stability. Its
+canonical program is also exercised by the
+[`conditional execution example`](../../examples/specification/run/unit-conditionals/).
 The checked
 [`explicit-import-alias`](../../examples/specification/fmt/explicit-import-alias/)
 case covers alias placement and idempotence. Formatter golden tests cover

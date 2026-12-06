@@ -359,6 +359,17 @@ An omitted final `else` is valid syntax and does not produce
 `parse.if_missing_end`. The [conditional source contract](source-surface.md#conditional-expressions)
 distinguishes omission from an empty explicit fallback.
 
+When a conditional inside a function has only one closing `end` before the
+next function declaration, recovery reserves that `end` for the enclosing
+function and reports `parse.if_missing_end` at the start of that reserved
+`end`. The next function remains a separate declaration. This recovery rule
+applies with either an omitted or an explicit final `else` and does not depend
+on indentation.
+The checked
+[`conditional recovery example`](../../examples/specification/check/unit-conditionals-recovery/)
+verifies the diagnostic IDs and spans; parser tests also check declaration
+boundaries and lossless tokens.
+
 A non-unit branch in a conditional without a final `else` reports
 `type.mismatch` at the incompatible expression. The primary message names the
 expected `()` and actual type. A related entry with kind
