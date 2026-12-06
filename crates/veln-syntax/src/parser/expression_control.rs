@@ -425,8 +425,8 @@ impl<'a> ExprParser<'a> {
         let mut clause_recovered = false;
         let start = self.bump().range;
         let (candidate, candidate_span) = if matches!(
-            self.current().kind,
-            TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole
+            self.peek_kind(0),
+            Some(TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole)
         ) {
             let token = self.bump();
             let span = self.source.span(token.range);

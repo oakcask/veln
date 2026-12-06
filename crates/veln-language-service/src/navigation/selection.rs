@@ -169,7 +169,7 @@ impl SymbolIndex {
         name: &str,
         prepared_scopes: Option<&[FunctionScope]>,
     ) -> Option<LocalSymbol> {
-        if is_field_name(tokens, token_index) || is_local_binding_name(tokens, token_index) {
+        if is_field_name(tokens, token_index) {
             return None;
         }
         let owned_scopes;
@@ -180,13 +180,28 @@ impl SymbolIndex {
                 &owned_scopes
             }
         };
-        let scope = scopes
-            .iter()
-            .find(|scope| {
-                let offset = tokens[token_index].range.start;
-                offset >= scope.body_start && offset < scope.end
-            })?;
-        let shadow = scope.shadowing_binding(name, tokens, token_index)?;
+        let scope = scopes.iter().find(|scope| {
+            let offset = tokens[token_index].range.start;
+            offset >= scope.body_start && offset < scope.end
+        })?;
+        let shadow = if is_local_binding_name(tokens, token_index) {
+            // A declaration can have no visible uses (for example a tail let
+            // immediately before `else` or `end`). Select its own identity,
+            // rather than looking for a binding visible inside its initializer.
+            scope
+                .local_bindings_by_name
+                .get(name)
+                .into_iter()
+                .flatten()
+                .map(|index| &scope.local_bindings[*index])
+                .find(|binding| {
+                    binding.declaration_start == tokens[token_index].range.start
+                        && binding.declaration_end == tokens[token_index].range.end
+                })
+                .map(ScopeShadow::LocalBinding)?
+        } else {
+            scope.shadowing_binding(name, tokens, token_index)?
+        };
         if matches!(shadow, ScopeShadow::LocalBinding(binding) if !binding.navigation_supported) {
             return None;
         }

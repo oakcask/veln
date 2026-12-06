@@ -39,22 +39,43 @@ fn local_bindings_with_defer_openers(
                 );
                 line_has_non_layout = false;
             }
-            _ => update_local_binding_scope(
-                tokens,
-                index,
-                token,
-                &mut bindings,
-                &mut scope_bindings,
-                defer_block_openers,
-            ),
+            _ => {
+                if matches!(token.kind, TokenKind::Else | TokenKind::End) {
+                    // A tail let may end at a delimiter without a newline.
+                    // Only finalize lets owned by this scope, not an outer let
+                    // whose initializer contains the scope being closed.
+                    activate_pending_lets(
+                        token.range.start,
+                        &mut bindings,
+                        &mut scope_bindings,
+                        &mut pending_lets,
+                    );
+                }
+                update_local_binding_scope(
+                    tokens,
+                    index,
+                    token,
+                    &mut bindings,
+                    &mut scope_bindings,
+                    defer_block_openers,
+                );
+            }
         }
         if !is_layout_token_kind(token.kind) {
             line_has_non_layout = true;
         }
     }
 
-    for scope in &mut scope_bindings {
-        close_local_binding_scope(&mut bindings, scope, end);
+    // The enclosing function's end is outside the scanned token range.
+    // Finalize pending declarations at that boundary as well, innermost first.
+    while !scope_bindings.is_empty() {
+        activate_pending_lets(end, &mut bindings, &mut scope_bindings, &mut pending_lets);
+        close_local_binding_scope(
+            &mut bindings,
+            scope_bindings.last_mut().expect("local binding scope"),
+            end,
+        );
+        scope_bindings.pop();
     }
     bindings.extend(match_arm_pattern_binding_names(
         tokens,

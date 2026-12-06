@@ -268,3 +268,87 @@ fn direct_conditional_locals_keep_branch_and_registration_scope_for_navigation_a
     assert_location(&outer.definition, "main.veln", 2, 7);
     assert_eq!(locations(&outer.references), [("main.veln", 9, 11), ("main.veln", 13, 5), ("main.veln", 15, 3)]);
 }
+
+#[test]
+fn direct_conditional_tail_let_delimiters_keep_navigation_and_rename_local() {
+    for (body, call_line) in [
+        ("if flag\nlet work = 1 end\nwork()", 7),
+        ("if flag\nlet work = 1 else\nwork()\nend", 7),
+        ("if flag\nlet work = 1\nend\nwork()", 8),
+        ("if flag\nlet work = 1\nelse\nwork()\nend", 8),
+    ] {
+        let snapshot = EffectiveProjectSnapshot::new(vec![source(
+            "main.veln",
+            &format!("fn work() -> ()\n()\nend\nfn choose(flag: Bool) -> ()\n{body}\nend\n"),
+        )]);
+        let position = |line, column| SourcePosition {
+            source: SourcePath::new("main.veln"),
+            line,
+            column,
+        };
+        let call = navigate(&snapshot, position(call_line, 1)).unwrap();
+        assert_eq!(call.selected_symbol.kind, SymbolKind::Function, "{body}");
+        assert_location(&call.definition, "main.veln", 1, 4);
+        let call_rename = navigate_for_rename(&snapshot, position(call_line, 1)).unwrap();
+        assert_eq!(call_rename.definition, call.definition);
+        assert_eq!(
+            locations(&call_rename.references),
+            [("main.veln", call_line, 1)]
+        );
+        assert!(validate_rename(&call_rename, "renamed_work").is_ok());
+        let local = navigate_for_rename(&snapshot, position(6, 5)).unwrap();
+        assert_eq!(local.selected_symbol.kind, SymbolKind::ValueBinding);
+        assert_location(&local.definition, "main.veln", 6, 5);
+        assert!(
+            local.references.is_empty(),
+            "{body}: {:#?}",
+            local.references
+        );
+        assert!(validate_rename(&local, "saved").is_ok());
+    }
+}
+
+#[test]
+fn pending_let_does_not_activate_at_nested_initializer_scope_boundaries() {
+    let sources = vec![source(
+        "main.veln",
+        concat!(
+            "fn work() -> Int\n1\nend\n",
+            "fn choose(flag: Bool) -> Int\n",
+            "let work = begin\n",
+            "if flag\nlet work = 1 end\n",
+            "work()\n",
+            "end\n",
+            "work\nend\n",
+        ),
+    )];
+    let initializer = query(sources.clone(), "main.veln", 8, 1).unwrap();
+    assert_eq!(initializer.selected_symbol.kind, SymbolKind::Function);
+    assert_location(&initializer.definition, "main.veln", 1, 4);
+    let local = query(sources, "main.veln", 10, 1).unwrap();
+    assert_location(&local.definition, "main.veln", 5, 5);
+    assert_eq!(locations(&local.references), [("main.veln", 10, 1)]);
+}
+
+#[test]
+fn tail_let_declaration_rename_stops_at_the_enclosing_function_boundary() {
+    let snapshot = EffectiveProjectSnapshot::new(vec![source(
+        "main.veln",
+        "fn work() -> ()\n()\nend\nfn shadow() -> ()\nlet work = 1 end\nfn after() -> ()\nwork()\nend\n",
+    )]);
+    let local = navigate_for_rename(
+        &snapshot,
+        SourcePosition {
+            source: SourcePath::new("main.veln"),
+            line: 5,
+            column: 5,
+        },
+    )
+    .unwrap();
+    assert_location(&local.definition, "main.veln", 5, 5);
+    assert!(local.references.is_empty(), "{:#?}", local.references);
+    assert!(validate_rename(&local, "saved").is_ok());
+    let call = query_snapshot(&snapshot, "main.veln", 7, 1).unwrap();
+    assert_eq!(call.selected_symbol.kind, SymbolKind::Function);
+    assert_location(&call.definition, "main.veln", 1, 4);
+}

@@ -145,3 +145,70 @@ fn direct_conditional_admitted_context_projects_after_branch_locals_enter_scope(
         "Option<Vec<Int>>::Some"
     );
 }
+
+#[test]
+fn direct_conditional_nested_aggregate_private_results_match_explicit_scopes() {
+    for (annotation, begin, end, expected) in [
+        ("", "", "", "Vec<Option<State>::Some>"),
+        ("", "begin\n", "end\n", "Vec<Option<State>::Some>"),
+        (" -> Vec<Option<State>>", "", "", "Vec<Option<State>>"),
+    ] {
+        let module = module(&format!(
+            "type State\nReady\nClosed\nend\nfn choose(flag: Bool){annotation}\nif flag\n{begin}let value = Ready\n[Some(value)]\n{end}else\n{begin}let value = Closed\n[Some(value)]\n{end}end\nend\n"
+        ));
+        let diagnostics = analyze_surface_module(&module);
+        assert!(
+            diagnostics.is_empty(),
+            "{annotation:?}/{begin:?}: {diagnostics:#?}"
+        );
+        let environment = TypeEnvironment::from_module(&module);
+        assert_eq!(
+            environment.function("choose").unwrap().return_type.render(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn direct_conditional_collection_completion_keeps_admitted_context() {
+    let module = module(
+        "type State\nReady\nClosed\nend\nfn dictionary(flag: Bool)\nif flag\nlet value = Ready\n{\"state\": Some(value)}\nelse\nlet value = Closed\n{\"state\": Some(value)}\nend\nend\nfn incomplete_collection(flag: Bool)\nif flag\nlet value = [1]\n[Some(value)]\nelse\nlet value = []\n[Some(value)]\nend\nend\n",
+    );
+    let diagnostics = analyze_surface_module(&module);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let environment = TypeEnvironment::from_module(&module);
+    assert_eq!(
+        environment
+            .function("dictionary")
+            .unwrap()
+            .return_type
+            .render(),
+        "Dict<String, Option<State>::Some>"
+    );
+    assert_eq!(
+        environment
+            .function("incomplete_collection")
+            .unwrap()
+            .return_type
+            .render(),
+        "Vec<Option<Vec<Int>>::Some>"
+    );
+}
+
+#[test]
+fn direct_conditional_nested_aggregate_keeps_duplicate_outer_binding_diagnostics() {
+    let module = module(
+        "type State\nReady\nClosed\nend\nfn choose(flag: Bool)\nlet value = Ready\nif flag\nlet value = Ready\n[Some(value)]\nelse\nlet value = Closed\n[Some(value)]\nend\nend\n",
+    );
+    let diagnostics = analyze_surface_module(&module);
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+    assert!(
+        diagnostics.iter().all(|d| d.id == "name.duplicate"),
+        "{diagnostics:#?}"
+    );
+    let environment = TypeEnvironment::from_module(&module);
+    assert_eq!(
+        environment.function("choose").unwrap().return_type.render(),
+        "Vec<Option<State>::Some>"
+    );
+}

@@ -1,0 +1,21 @@
+# CLI contract: incomplete satisfy is a normal syntax error, not panic exit 101.
+# Parse all selected files before writing any, and render the conditional opener.
+# bad.veln ends at satisfy, without a trailing newline or synthetic end.
+command = ["fmt", "good.veln", "bad.veln"]
+exit = 1
+source_errors = "expected"
+
+[stdout]
+format = "empty"
+
+[stderr]
+format = "text"
+contains = ["error[parse.satisfy_candidate]: satisfy clause is missing a candidate binding", "error[parse.satisfy_arrow]: satisfy clause is missing `=>`", "error[parse.if_missing_end]", "This conditional starts here", "bad.veln:2:1"]
+
+[[file_assert]]
+path = "good.veln"
+equals_file = "good.veln"
+
+[[file_assert]]
+path = "bad.veln"
+equals_file = "bad.veln"

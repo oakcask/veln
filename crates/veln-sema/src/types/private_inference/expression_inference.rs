@@ -304,7 +304,9 @@ pub(super) fn infer_private_list_type(
         .and_then(Type::vec_part)
         .cloned()
         .unwrap_or(Type::Unknown);
-    let has_context = expected.and_then(Type::vec_part).is_some();
+    // Admitted context completes holes; it must not fix the type of
+    // independently inferred members or suppress their aggregate join.
+    let has_context = !context.expected_is_admitted && expected.and_then(Type::vec_part).is_some();
     let mut joined_items = None;
     for item in items {
         infer_private_aggregate_component(
@@ -344,8 +346,8 @@ pub(super) fn infer_private_dict_type(
         });
     let mut joined_keys = None;
     let mut joined_values = None;
-    let has_key_context = !type_has_unknown(&key_type);
-    let has_value_context = !type_has_unknown(&value_type);
+    let has_key_context = !context.expected_is_admitted && !type_has_unknown(&key_type);
+    let has_value_context = !context.expected_is_admitted && !type_has_unknown(&value_type);
     for entry in entries {
         infer_private_aggregate_component(
             &entry.key,
@@ -406,7 +408,7 @@ fn infer_private_aggregate_component(
     );
     let admitted_context = !has_context
         && context_dependent_only
-        && joined_components.is_some()
+        && (context.expected_is_admitted || joined_components.is_some())
         && inferred_context != Type::Unknown;
     let actual = if admitted_context {
         context.infer_admitted_outcome(expr, &inferred_context)
