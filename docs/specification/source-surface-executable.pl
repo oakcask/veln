@@ -242,7 +242,7 @@ grammar_line(309, "SingleHandle  ::= \"handle\" Expr DelimitedNL* \"with\" Handl
 grammar_line(309, "DelimitedNL   ::= NL while a grouping delimiter is open and no expression block is open").
 grammar_line(309, "ExpressionHandle ::= \"handle\" Expr DelimitedNL* \"with\" NL+ HandlerEntries \"end\"").
 grammar_line(309, "BlockHandle   ::= \"handle\" NL+ Body \"with\" NL+ HandlerEntries \"end\"").
-grammar_line(309, "HandlerApplication ::= MemberPath \"(\" ArgList? \")\"").
+grammar_line(309, "HandlerApplication ::= MemberPath DelimitedNL* \"(\" ArgList? \")\"").
 grammar_line(309, "HandlerEntries ::= HandlerApplication (\",\" NL+ HandlerApplication)* \",\"? NL+").
 grammar_line(310, "Call          ::= \"(\" ArgList? \")\"").
 grammar_line(320, "ArgList       ::= Expr (\",\" Expr)* \",\"?").
@@ -252,7 +252,7 @@ grammar_line(350, "Record        ::= \"{\" (Name \":\" Expr) (\",\" Name \":\" E
 grammar_line(360, "Dict          ::= \"{\" Expr \":\" Expr (\",\" Expr \":\" Expr)* \",\"? \"}\"").
 grammar_line(370, "List          ::= \"[\" ArgList? \"]\"").
 grammar_line(380, "Match         ::= \"match\" Expr NL MatchArm+ \"end\"").
-grammar_line(390, "MatchArm      ::= Pattern \"=>\" Expr NL").
+grammar_line(390, "MatchArm      ::= Pattern \"=>\" Expr NL+").
 grammar_line(400, "If            ::= \"if\" Expr NL Expr NL ElseIf* \"else\" NL Expr NL \"end\"").
 grammar_line(410, "ElseIf        ::= \"else\" \"if\" Expr NL Expr NL").
 grammar_line(420, "Pattern       ::= \"_\" | BindingName | Literal | ConstructorPattern | RecordPattern").
@@ -1513,6 +1513,7 @@ handler_entries_tail --> trailing_comma_opt, nl, nls.
 
 handler_application -->
     member_path,
+    delimited_nls,
     tok(lparen),
     nls,
     args_opt,
@@ -1561,7 +1562,8 @@ match_arms_tail --> [].
 match_arm -->
     pattern,
     tok(fat_arrow),
-    expr_line.
+    expr_line,
+    nls.
 
 if_expr --> tok(if), expr, nls, expr, nls, else_if_tail, tok(else), nls, expr, nls, tok(end).
 else_if_tail --> tok(else), tok(if), expr, nls, expr, nls, !, else_if_tail.
@@ -1659,6 +1661,9 @@ path_segment --> tok(decode).
 path_segment --> tok(encode).
 ident_text(Text) --> [t(ident, Text)].
 ident_text(Expected) --> [t(ident, Expected)].
+
+delimited_nls --> tok(delimited_nl), !, delimited_nls.
+delimited_nls --> [].
 
 nls --> nl, !, nls.
 nls --> [].

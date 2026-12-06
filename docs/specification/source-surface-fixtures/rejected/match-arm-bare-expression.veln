@@ -1,0 +1,7 @@
+fn bare_expression() -> Int
+  match 1
+    1 => 2
+    # a new expression is not another arm
+    3
+  end
+end

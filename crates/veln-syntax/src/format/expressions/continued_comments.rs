@@ -11,6 +11,22 @@ pub(super) fn take_continued_begin_comments(
         expr,
         has_continuation,
         &expr.span,
+        false,
+        comments,
+        continued_comments,
+    );
+}
+
+pub(super) fn take_continued_handler_context_comments(
+    expr: &Expr,
+    comments: &LineComments,
+    continued_comments: &mut Vec<String>,
+) {
+    take_continued_begin_comments_in_subject(
+        expr,
+        true,
+        &expr.span,
+        true,
         comments,
         continued_comments,
     );
@@ -20,15 +36,21 @@ fn take_continued_begin_comments_in_subject(
     expr: &Expr,
     has_continuation: bool,
     subject: &veln_source::SourceSpan,
+    preserve_context_owners: bool,
     comments: &LineComments,
     continued_comments: &mut Vec<String>,
 ) {
     if matches!(expr.kind, ExprKind::Begin { .. }) {
         if has_continuation {
-            // Continuations may move a closing-line comment after the complete
-            // expression, but never take a later sibling's comment on that line.
-            continued_comments
-                .extend(comments.take_after_line_in_span(expr_end_line(expr), subject));
+            if preserve_context_owners {
+                // Handler arguments have dedicated renderers for completed
+                // calls and nested entries. Only the begin's actual end token
+                // may move into the enclosing handler entry's continuation.
+                continued_comments.extend(comments.take_after_last_end_in_span(&expr.span));
+            } else {
+                continued_comments
+                    .extend(comments.take_after_line_in_span(expr_end_line(expr), subject));
+            }
         }
         return;
     }
@@ -51,6 +73,7 @@ fn take_continued_begin_comments_in_subject(
         expr,
         has_continuation,
         subject,
+        preserve_context_owners,
         comments,
         continued_comments,
     );
@@ -60,6 +83,7 @@ fn take_continued_child_comments(
     expr: &Expr,
     has_continuation: bool,
     subject: &veln_source::SourceSpan,
+    preserve_context_owners: bool,
     comments: &LineComments,
     continued_comments: &mut Vec<String>,
 ) {
@@ -68,6 +92,7 @@ fn take_continued_child_comments(
             child,
             has_continuation || parent_emits_after_child,
             subject,
+            preserve_context_owners,
             comments,
             continued_comments,
         );

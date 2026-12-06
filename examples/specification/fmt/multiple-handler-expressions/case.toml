@@ -1,4 +1,4 @@
-command = ["fmt", "main.veln", "retained.veln", "retained_nested_group.veln", "retained_nonleading_group.veln", "migrated_multiline_body.veln", "retained_leading_body_comment.veln", "migrated_commented_mixed_chains.veln", "retained_terminal_begin.veln", "retained_mixed_comment_owners.veln", "migrated_commented_single_handlers.veln", "retained_single_comment_owners.veln", "migrated_commented_blocks.veln", "retained_block_comment_owners.veln", "retained_nested_context_comments.veln", "migrated_nested_context_comments.veln"]
+command = ["fmt", "main.veln", "retained.veln", "retained_nested_group.veln", "retained_nonleading_group.veln", "migrated_multiline_body.veln", "retained_leading_body_comment.veln", "migrated_commented_mixed_chains.veln", "migrated_terminal_begin.veln", "retained_mixed_comment_owners.veln", "migrated_commented_single_handlers.veln", "retained_single_comment_owners.veln", "migrated_commented_blocks.veln", "retained_block_comment_owners.veln", "retained_nested_context_comments.veln", "migrated_nested_context_comments.veln", "retained_terminal_begin_owners.veln", "retained_entry_open.veln", "retained_entry_application.veln", "retained_entry_inner_close.veln", "retained_entry_outer_close.veln", "retained_entry_context.veln", "migrated_context_continuation_owners.veln", "retained_conditional_body_comments.veln", "retained_body_match_owners.veln", "retained_body_handler_owners.veln", "retained_body_continuation_owners.veln"]
 repeat = 2
 exit = 0
 
@@ -37,8 +37,8 @@ path = "migrated_commented_mixed_chains.veln"
 equals_file = "case-text/migrated-commented-mixed-chains.txt"
 
 [[file_assert]]
-path = "retained_terminal_begin.veln"
-equals_file = "case-text/file-assert-equals-8.txt"
+path = "migrated_terminal_begin.veln"
+equals_file = "case-text/migrated-terminal-begin.txt"
 
 [[file_assert]]
 path = "retained_mixed_comment_owners.veln"
@@ -67,3 +67,47 @@ equals_file = "case-text/retained-nested-context-comments.txt"
 [[file_assert]]
 path = "migrated_nested_context_comments.veln"
 equals_file = "case-text/migrated-nested-context-comments.txt"
+
+[[file_assert]]
+path = "retained_terminal_begin_owners.veln"
+equals_file = "case-text/retained-terminal-begin-owners.txt"
+
+[[file_assert]]
+path = "retained_entry_open.veln"
+equals_file = "case-text/retained-entry-open.txt"
+
+[[file_assert]]
+path = "retained_entry_application.veln"
+equals_file = "case-text/retained-entry-application.txt"
+
+[[file_assert]]
+path = "retained_entry_inner_close.veln"
+equals_file = "case-text/retained-entry-inner-close.txt"
+
+[[file_assert]]
+path = "retained_entry_outer_close.veln"
+equals_file = "case-text/retained-entry-outer-close.txt"
+
+[[file_assert]]
+path = "retained_entry_context.veln"
+equals_file = "case-text/retained-entry-context.txt"
+
+[[file_assert]]
+path = "migrated_context_continuation_owners.veln"
+equals_file = "case-text/migrated-context-continuation-owners.txt"
+
+[[file_assert]]
+path = "retained_conditional_body_comments.veln"
+equals_file = "case-text/retained-conditional-body-comments.txt"
+
+[[file_assert]]
+path = "retained_body_match_owners.veln"
+equals_file = "case-text/retained-body-match-owners.txt"
+
+[[file_assert]]
+path = "retained_body_handler_owners.veln"
+equals_file = "case-text/retained-body-handler-owners.txt"
+
+[[file_assert]]
+path = "retained_body_continuation_owners.veln"
+equals_file = "case-text/retained-body-continuation-owners.txt"

@@ -1,0 +1,38 @@
+effect Ask
+  value() -> Int
+end
+
+handler inner() for Ask
+  value() => 2
+end
+
+handler outer() for Ask
+  value() => 3
+end
+
+fn opening_delimiter() -> Int
+  handle (handle begin
+    handle
+      11
+    with
+      inner( # nested opening
+      )
+    end
+  end with inner()) with outer()
+end
+
+fn closing_delimiter() -> Int
+  handle (handle begin
+    handle
+      11
+    with
+      inner(
+        # nested closing
+      )
+    end
+  end with inner()) with outer()
+end
+
+fn   unrelated( )->Int
+  1+2
+end

@@ -8,9 +8,9 @@ pub(super) fn commented_chain_preserves_continuation_ownership(
 ) -> bool {
     let chain = direct_handle_chain(expr);
     if let Some(DirectHandleChain::Block {
+        body,
         levels,
-        existing: Some(existing),
-        ..
+        block,
     }) = &chain
     {
         // Keep entry/context comments out of the enclosing continuation. The
@@ -18,9 +18,10 @@ pub(super) fn commented_chain_preserves_continuation_ownership(
         return !comments.separator_owns_comment_after_span(&expr.span)
             && comments.block_chain_comments_have_retained_owners(
                 &expr.span,
-                existing.block_span,
-                existing.handler_span,
-                handle_chain_entries(levels).map(|entry| &entry.span),
+                block.block_span,
+                body,
+                block.handler_span,
+                handle_chain_entries(levels),
             );
     }
     // Avoid rendering a mixed chain's body speculatively when it has no
@@ -66,13 +67,14 @@ enum DirectHandleChain<'a> {
     Block {
         body: &'a [BodyLine],
         levels: Vec<HandleChainLevel<'a>>,
-        existing: Option<ExistingHandleBlock<'a>>,
+        block: HandleChainBlock<'a>,
     },
 }
 
-struct ExistingHandleBlock<'a> {
+struct HandleChainBlock<'a> {
     block_span: &'a veln_source::SourceSpan,
-    handler_span: &'a veln_source::SourceSpan,
+    // Only an existing handler block retains its closing boundary comments.
+    handler_span: Option<&'a veln_source::SourceSpan>,
 }
 
 fn handle_chain_entries<'a>(
@@ -128,14 +130,13 @@ pub(super) fn format_direct_handle_chain(
         DirectHandleChain::Block {
             body,
             levels,
-            existing,
+            block,
         } => {
             if let Some(comments) = comments
                 && comments.has_comment_in_span_or_separator(&expr.span)
             {
-                // A terminal begin still has a separate migration boundary.
                 return format_commented_block_handle_chain(
-                    expr, body, &levels, existing?, indent, comments,
+                    expr, body, &levels, block, indent, comments,
                 );
             }
             return Some(format_flattened_block_handle_chain(body, &levels, indent));
@@ -167,16 +168,17 @@ fn format_commented_block_handle_chain(
     expr: &Expr,
     body: &[BodyLine],
     levels: &[HandleChainLevel<'_>],
-    existing: ExistingHandleBlock<'_>,
+    block: HandleChainBlock<'_>,
     indent: usize,
     comments: &LineComments,
 ) -> Option<String> {
     if comments.separator_owns_comment_after_span(&expr.span)
         || !comments.block_chain_comments_have_retained_owners(
             &expr.span,
-            existing.block_span,
-            existing.handler_span,
-            handle_chain_entries(levels).map(|entry| &entry.span),
+            block.block_span,
+            body,
+            block.handler_span,
+            handle_chain_entries(levels),
         )
     {
         comments.force_lossless_preservation();
@@ -186,20 +188,22 @@ fn format_commented_block_handle_chain(
     handlers::format_terminated_block_handle_body(
         &mut text,
         body,
-        existing.block_span,
+        block.block_span,
         indent,
         Some(comments),
     );
     // Take the end's leading comments before visiting moved entries:
     // an outer short entry can share the source line of that end.
-    let last_entry = handle_chain_entries(levels).next_back()?;
     let mut closing_comments = String::new();
-    comments.emit_before_first_after(
-        span_end_line(&last_entry.span),
-        span_end_line(existing.handler_span),
-        &mut closing_comments,
-        indent + 1,
-    );
+    if let Some(handler_span) = block.handler_span {
+        let last_entry = handle_chain_entries(levels).next_back()?;
+        comments.emit_before_first_after(
+            span_end_line(&last_entry.span),
+            span_end_line(handler_span),
+            &mut closing_comments,
+            indent + 1,
+        );
+    }
     format_handler_entries(
         &mut text,
         handle_chain_entries(levels),
@@ -432,7 +436,7 @@ fn format_retained_mixed_handle_chain(
 fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
     enum TerminalBody<'a> {
         Expression(&'a Expr),
-        Block(&'a [BodyLine], Option<ExistingHandleBlock<'a>>),
+        Block(&'a [BodyLine], HandleChainBlock<'a>),
     }
 
     let mut current = expr;
@@ -469,14 +473,20 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
                 });
                 break TerminalBody::Block(
                     body,
-                    Some(ExistingHandleBlock {
+                    HandleChainBlock {
                         block_span,
-                        handler_span: &current.span,
-                    }),
+                        handler_span: Some(&current.span),
+                    },
                 );
             }
-            ExprKind::Begin { body, .. } if levels.len() >= 2 => {
-                break TerminalBody::Block(body, None);
+            ExprKind::Begin { body, block_span } if levels.len() >= 2 => {
+                break TerminalBody::Block(
+                    body,
+                    HandleChainBlock {
+                        block_span,
+                        handler_span: None,
+                    },
+                );
             }
             ExprKind::Handle { .. } | ExprKind::Begin { .. } => return None,
             _ => break TerminalBody::Expression(current),
@@ -484,10 +494,10 @@ fn direct_handle_chain(expr: &Expr) -> Option<DirectHandleChain<'_>> {
     };
 
     match body {
-        TerminalBody::Block(body, existing) => Some(DirectHandleChain::Block {
+        TerminalBody::Block(body, block) => Some(DirectHandleChain::Block {
             body,
             levels,
-            existing,
+            block,
         }),
         TerminalBody::Expression(body) => {
             let kind = if saw_short && saw_terminated {

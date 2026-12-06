@@ -1,0 +1,28 @@
+effect Ask
+  value() -> Int
+end
+
+handler inner() for Ask
+  value() => 2
+end
+
+handler middle() for Ask
+  value() => 3
+end
+
+handler outer() for Ask
+  value() => 1
+end
+
+fn sample() -> Int
+  handle (handle (handle begin
+    101 # body
+  end with inner # inner application
+  ()) with middle()) with
+    outer()
+  end
+end
+
+fn   unrelated( )->Int
+  1+2
+end

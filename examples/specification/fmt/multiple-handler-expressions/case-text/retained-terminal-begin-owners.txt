@@ -1,0 +1,26 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer() for Ask
+  value() => 1
+end
+
+handler middle() for Ask
+  value() => 3
+end
+
+handler inner() for Ask
+  value() => 2
+end
+
+fn   retained_boundary( )->Int
+  handle (handle (handle begin
+    1 # retained body
+    # disappearing begin end
+  end with inner()) with middle()) with outer()
+end
+
+fn   unrelated( )->Int
+  1+2
+end

@@ -219,6 +219,28 @@ fn fmt_migrates_commented_mixed_handlers_without_changing_observable_behavior() 
             expected_chain,
             expected_output,
         ),
+        // A single-expression begin still migrates to an explicit block.
+        // The same trace checks context providers and restoration on failure.
+        (
+            concat!(
+                "  let result = handle (handle begin\n",
+                "    body(fail) # body\n",
+                "  end with\n",
+                "    ask(inner_context(\"middle context\", 1)), # middle entry\n",
+                "    ask(inner_context(\"inner context\", 1)) # inner entry\n",
+                "  end) with ask(context(\"outer context\", 1)) # outer entry\n",
+            ),
+            concat!(
+                "\tlet result = handle\n",
+                "\t\tbody(fail)  # body\n",
+                "\twith\n",
+                "\t\task(context(\"outer context\", 1)),  # outer entry\n",
+                "\t\task(inner_context(\"middle context\", 1)),  # middle entry\n",
+                "\t\task(inner_context(\"inner context\", 1))  # inner entry\n",
+                "\tend\n",
+            ),
+            expected_output,
+        ),
         // Single-short migration uses the same execution oracle. Its context
         // sees the caller's provider, while body cleanup sees the new provider.
         (
@@ -261,23 +283,8 @@ fn fmt_migrates_commented_mixed_handlers_without_changing_observable_behavior() 
             "main.veln",
             &format!("{common}{scenario_header}{chain}{scenario_tail}{entry}"),
         );
-        let nested_output = project.run(&["main", "main.veln"]);
-        assert!(nested_output.status.success(), "{}", stderr(&nested_output));
-        assert_eq!(stdout(&nested_output), expected_output);
-        assert_eq!(stderr(&nested_output), "");
-
         let expected = format!("{common}{scenario_header}{expected_chain}{scenario_tail}{entry}");
-        project.assert_fmt_idempotent(&["main.veln"], &[("main.veln", &expected)]);
-
-        let migrated_output = project.run(&["main", "main.veln"]);
-        assert!(
-            migrated_output.status.success(),
-            "{}",
-            stderr(&migrated_output)
-        );
-        assert_eq!(migrated_output.status.code(), nested_output.status.code());
-        assert_eq!(migrated_output.stdout, nested_output.stdout);
-        assert_eq!(migrated_output.stderr, nested_output.stderr);
+        assert_handler_migration_execution(&project, &expected, expected_output);
     }
 }
 
@@ -294,87 +301,86 @@ fn fmt_migrates_block_handler_chains_without_changing_cleanup_timing() {
         "veln.toml",
         "[package]\nname = \"fmt-block-handler-migration\"\n",
     );
-    project.write(
-        "main.veln",
-        concat!(
-            "effect Ask\n",
-            "  value() -> Int\n",
-            "end\n",
-            "\n",
-            "handler ask(value: Int) for Ask\n",
-            "  value() => value\n",
-            "end\n",
-            "\n",
-            "fn context(label: String, value: Int) -> Int effects [stdio]\n",
-            "  stdio::println(label)\n",
-            "  value\n",
-            "end\n",
-            "\n",
-            "fn migrated_begin() -> Int effects [stdio]\n",
-            "  let result = handle (handle begin\n",
-            "    defer\n",
-            "      stdio::println(\"begin cleanup\")\n",
-            "      ()\n",
-            "    end\n",
-            "    stdio::println(\"begin body\")\n",
-            "    perform Ask::value()\n",
-            "  end with ask(context(\"begin inner context\", 2))) with ask(context(\"begin outer context\", 1))\n",
-            "  stdio::println(\"begin after\")\n",
-            "  result\n",
-            "end\n",
-            "\n",
-            "fn migrated_existing_block() -> Int effects [stdio]\n",
-            "  let result = handle (handle\n",
-            "    defer\n",
-            "      stdio::println(\"block cleanup\")\n",
-            "      ()\n",
-            "    end\n",
-            "    # before block body\n",
-            "    stdio::println(\"block body\") # body effect\n",
-            "    perform Ask::value() # block result\n",
-            "    # before block with\n",
-            "  with\n",
-            "    ask(context(\"block inner context\", 4)), # inner provider\n",
-            "    # before block end\n",
-            "  end) with ask(context(\"block outer context\", 3)) # outer provider\n",
-            "  stdio::println(\"block after\")\n",
-            "  result\n",
-            "end\n",
-            "\n",
-            "fn migrated_failure() -> Result<(), String> effects [Ask, stdio]\n",
-            "  begin\n",
-            "    defer\n",
-            "      stdio::println(\"worker cleanup\")\n",
-            "      stdio::println(int_to_string(perform Ask::value()))\n",
-            "    end\n",
-            "    handle (handle\n",
-            "      defer\n",
-            "        stdio::println(\"body cleanup\")\n",
-            "        stdio::println(int_to_string(perform Ask::value()))\n",
-            "      end\n",
-            "      let ignored: () = Err(\"migration failure\")? # failure propagation\n",
-            "      stdio::println(\"unexpected sentinel\")\n",
-            "      Ok(())\n",
-            "    with\n",
-            "      ask(context(\"failure inner context\", 22)) # failure inner provider\n",
-            "    end) with\n",
-            "      ask(context(\"failure outer context\", 11)) # failure outer provider\n",
-            "    end\n",
-            "  end\n",
-            "end\n",
-            "\n",
-            "pub fn main() -> () effects [stdio]\n",
-            "  stdio::println(int_to_string(migrated_begin()))\n",
-            "  stdio::println(int_to_string(migrated_existing_block()))\n",
-            "  match handle migrated_failure() with ask(33)\n",
-            "    Ok(_) => stdio::println(\"unexpected success\")\n",
-            "    Err(message) => begin\n",
-            "      stdio::println(\"caller error\")\n",
-            "      stdio::println(message)\n",
-            "    end\n",
-            "  end\n",
-            "end\n",
-        ),
+    let source = concat!(
+        "effect Ask\n",
+        "  value() -> Int\n",
+        "end\n",
+        "\n",
+        "handler ask(value: Int) for Ask\n",
+        "  value() => value\n",
+        "end\n",
+        "\n",
+        "fn context(label: String, value: Int) -> Int effects [stdio]\n",
+        "  stdio::println(label)\n",
+        "  value\n",
+        "end\n",
+        "\n",
+        "fn migrated_begin() -> Int effects [stdio]\n",
+        "  let result = handle (handle begin\n",
+        "    defer\n",
+        "      stdio::println(\"begin cleanup\")\n",
+        "      ()\n",
+        "    end\n",
+        "    # before begin body\n",
+        "    stdio::println(\"begin body\") # begin body effect\n",
+        "    let value = perform Ask::value()\n",
+        "    value # begin result\n",
+        "  end with ask(context(\"begin inner context\", 2))) with ask(context(\"begin outer context\", 1)) # begin outer entry\n",
+        "  stdio::println(\"begin after\")\n",
+        "  result\n",
+        "end\n",
+        "\n",
+        "fn migrated_existing_block() -> Int effects [stdio]\n",
+        "  let result = handle (handle\n",
+        "    defer\n",
+        "      stdio::println(\"block cleanup\")\n",
+        "      ()\n",
+        "    end\n",
+        "    # before block body\n",
+        "    stdio::println(\"block body\") # body effect\n",
+        "    perform Ask::value() # block result\n",
+        "    # before block with\n",
+        "  with\n",
+        "    ask(context(\"block inner context\", 4)), # inner provider\n",
+        "    # before block end\n",
+        "  end) with ask(context(\"block outer context\", 3)) # outer provider\n",
+        "  stdio::println(\"block after\")\n",
+        "  result\n",
+        "end\n",
+        "\n",
+        "fn migrated_failure() -> Result<(), String> effects [Ask, stdio]\n",
+        "  begin\n",
+        "    defer\n",
+        "      stdio::println(\"worker cleanup\")\n",
+        "      stdio::println(int_to_string(perform Ask::value()))\n",
+        "    end\n",
+        "    handle (handle begin\n",
+        "      defer\n",
+        "        stdio::println(\"body cleanup\")\n",
+        "        stdio::println(int_to_string(perform Ask::value()))\n",
+        "      end\n",
+        "      let ignored: () = Err(\"migration failure\")? # failure propagation\n",
+        "      stdio::println(\"unexpected sentinel\")\n",
+        "      Ok(())\n",
+        "    end with\n",
+        "      ask(context(\"failure inner context\", 22)) # failure inner provider\n",
+        "    end) with\n",
+        "      ask(context(\"failure outer context\", 11)) # failure outer provider\n",
+        "    end\n",
+        "  end\n",
+        "end\n",
+        "\n",
+        "pub fn main() -> () effects [stdio]\n",
+        "  stdio::println(int_to_string(migrated_begin()))\n",
+        "  stdio::println(int_to_string(migrated_existing_block()))\n",
+        "  match handle migrated_failure() with ask(33)\n",
+        "    Ok(_) => stdio::println(\"unexpected success\")\n",
+        "    Err(message) => begin\n",
+        "      stdio::println(\"caller error\")\n",
+        "      stdio::println(message)\n",
+        "    end\n",
+        "  end\n",
+        "end\n",
     );
 
     let expected = concat!(
@@ -397,10 +403,12 @@ fn fmt_migrates_block_handler_chains_without_changing_cleanup_timing() {
         "\t\t\tstdio::println(\"begin cleanup\")\n",
         "\t\t\t()\n",
         "\t\tend\n",
-        "\t\tstdio::println(\"begin body\")\n",
-        "\t\tperform Ask::value()\n",
+        "\t\t# before begin body\n",
+        "\t\tstdio::println(\"begin body\")  # begin body effect\n",
+        "\t\tlet value = perform Ask::value()\n",
+        "\t\tvalue  # begin result\n",
         "\twith\n",
-        "\t\task(context(\"begin outer context\", 1)),\n",
+        "\t\task(context(\"begin outer context\", 1)),  # begin outer entry\n",
         "\t\task(context(\"begin inner context\", 2))\n",
         "\tend\n",
         "\tstdio::println(\"begin after\")\n",
@@ -482,12 +490,31 @@ fn fmt_migrates_block_handler_chains_without_changing_cleanup_timing() {
         "migration failure\n",
     );
 
+    // Keep the existing-block failure evidence as well as exercising failure
+    // out of the migrated begin's own defer scope. Both have the same oracle.
+    let existing_block_failure = source
+        .replace("    handle (handle begin\n", "    handle (handle\n")
+        .replace("    end with\n", "    with\n");
+    for source in [source, existing_block_failure.as_str()] {
+        project.write("main.veln", source);
+        assert_handler_migration_execution(&project, expected, expected_output);
+    }
+}
+
+// Keep the execution oracle independent of each scenario's source construction.
+// Both the original and migrated program must succeed with empty stderr and
+// the same context/provider/cleanup trace; formatting must converge in two passes.
+fn assert_handler_migration_execution(
+    project: &TestProject,
+    expected_source: &str,
+    expected_output: &str,
+) {
     let nested_output = project.run(&["main", "main.veln"]);
     assert!(nested_output.status.success(), "{}", stderr(&nested_output));
     assert_eq!(stdout(&nested_output), expected_output);
     assert_eq!(stderr(&nested_output), "");
 
-    project.assert_fmt_idempotent(&["main.veln"], &[("main.veln", expected)]);
+    project.assert_fmt_idempotent(&["main.veln"], &[("main.veln", expected_source)]);
 
     let migrated_output = project.run(&["main", "main.veln"]);
     assert!(
@@ -495,9 +522,7 @@ fn fmt_migrates_block_handler_chains_without_changing_cleanup_timing() {
         "{}",
         stderr(&migrated_output)
     );
-    assert_eq!(stdout(&migrated_output), expected_output);
-    assert_eq!(stderr(&migrated_output), "");
-    assert_eq!(nested_output.status.code(), migrated_output.status.code());
-    assert_eq!(nested_output.stdout, migrated_output.stdout);
-    assert_eq!(nested_output.stderr, migrated_output.stderr);
+    assert_eq!(migrated_output.status.code(), nested_output.status.code());
+    assert_eq!(migrated_output.stdout, nested_output.stdout);
+    assert_eq!(migrated_output.stderr, nested_output.stderr);
 }

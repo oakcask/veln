@@ -1,0 +1,65 @@
+effect Ask
+	value() -> Int
+end
+
+handler outer() for Ask
+	value() => 1
+end
+
+handler middle() for Ask
+	value() => 3
+end
+
+handler inner() for Ask
+	value() => 2
+end
+
+fn value() -> Int effects [Ask]
+	perform Ask::value()
+end
+
+fn terminal_begin() -> Int
+	handle
+		let result = value()
+		result  # terminal body
+	with
+		outer(),  # outer entry
+		inner()
+	end
+end
+
+fn body_comments_only() -> Int
+	handle
+		# leading single body
+		1  # trailing single body
+	with
+		outer(),
+		inner()
+	end
+end
+
+fn list_over_list() -> Int
+	handle
+		2  # listed body
+	with
+		# leading outer
+		outer(),  # outer comma
+		middle(),  # outer last entry
+		# leading middle
+		middle(),  # middle comma
+		inner()  # final inner comma
+	end
+end
+
+fn mixed_with_sibling() -> Int
+	handle
+		# mixed leading body
+		3  # mixed body
+	with
+		outer(),  # mixed outer
+		middle(),  # mixed middle
+		inner()  # mixed inner
+	end
+	# outside sibling
+	4  # sibling value
+end

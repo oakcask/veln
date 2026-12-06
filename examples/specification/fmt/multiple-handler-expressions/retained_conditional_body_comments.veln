@@ -1,0 +1,54 @@
+effect Ask
+  value() -> Int
+end
+
+handler inner() for Ask
+  value() => 2
+end
+
+handler outer() for Ask
+  value() => 3
+end
+
+fn short_chain() -> Int
+  handle (handle begin
+    if true
+      # then value
+      1
+    else
+      2
+    end
+  end with inner()) with outer()
+end
+
+fn terminated_chain() -> Int
+  handle (handle begin
+    if true
+      1
+    # else boundary
+    else
+      2
+    end
+  end with
+    inner()
+  end) with
+    outer()
+  end
+end
+
+fn mixed_chain() -> Int
+  handle (handle begin
+    if true
+      1
+    else
+      # else value
+      2
+    end
+  end with
+    inner()
+  end) with outer()
+end
+
+fn   unrelated( )->Int
+  1+2
+end

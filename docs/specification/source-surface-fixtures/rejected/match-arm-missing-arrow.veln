@@ -1,0 +1,7 @@
+fn missing_arrow() -> Int
+  match 1
+    1 => 2
+    # later pattern still requires an arrow
+    _ 3
+  end
+end

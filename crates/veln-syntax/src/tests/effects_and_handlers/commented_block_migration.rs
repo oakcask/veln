@@ -177,11 +177,20 @@ fn comment_subjects(tree: &SyntaxTree) -> std::collections::BTreeMap<String, Str
         let (owner, leading, preceding_comma) = comment_token_owner(&tokens, index);
         let entry = entries.iter().find(|entry| {
             (leading && entry.span.start.offset == owner.range.start)
-                || entry.span.end.offset == owner.range.end
+                || (!leading && entry.span.end.offset == owner.range.end)
                 || preceding_comma == Some(entry.span.end.offset)
         });
         let subject = if let Some(entry) = entry {
             format!("entry {} leading={leading}", entry.handler.join("::"))
+        } else if let Some(entry) = entries.iter().find(|entry| {
+            entry.span.start.offset <= owner.range.start && owner.range.end <= entry.span.end.offset
+        }) {
+            format!(
+                "entry {} internal token {:?} {} leading={leading}",
+                entry.handler.join("::"),
+                owner.kind,
+                owner.text,
+            )
         } else {
             format!("token {:?} {} leading={leading}", owner.kind, owner.text)
         };
@@ -292,7 +301,11 @@ fn formatter_keeps_terminal_comments_before_same_source_line_outer_entry_moves()
 
 pub(super) fn assert_block_migration_preserves_comment_subjects(source: &str, expected: &str) {
     let before = parse(&SourceFile::new("before.veln", source));
-    assert!(before.diagnostics.is_empty(), "{:#?}", before.diagnostics);
+    assert!(
+        before.diagnostics.is_empty(),
+        "{source}\n{:#?}",
+        before.diagnostics
+    );
     let formatted = format_tree(&before.tree);
     let after = parse(&SourceFile::new("after.veln", formatted.clone()));
     assert!(after.diagnostics.is_empty(), "{:#?}", after.diagnostics);
@@ -302,4 +315,65 @@ pub(super) fn assert_block_migration_preserves_comment_subjects(source: &str, ex
         "{formatted}",
     );
     assert_commented_format_round_trip(source, expected);
+}
+
+#[test]
+fn block_comment_oracle_distinguishes_entry_internal_owners() {
+    let subjects = |expression: &str| {
+        let source = format!("fn sample() -> Int\n{expression}\nend\n");
+        let parsed = parse(&SourceFile::new("main.veln", source));
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        comment_subjects(&parsed.tree)
+    };
+    let misplaced = subjects("handle\n101\nwith # owner\nouter(),\ninner()\nend");
+    for (inner, outer) in [
+        ("inner()", "outer( # owner\n)"),
+        ("inner # owner\n()", "outer()"),
+        ("inner(\n# owner\n)", "outer()"),
+        ("inner()", "outer(\n# owner\n)"),
+    ] {
+        let original = subjects(&format!(
+            "handle (handle begin\n101\nend with {inner}) with {outer}"
+        ));
+        assert_ne!(original, misplaced);
+    }
+    // Both comments lead a closing parenthesis. The handler identity, not
+    // just the token spelling and leading/trailing flag, must distinguish them.
+    assert_ne!(
+        subjects("handle\n101\nwith\nouter(),\ninner(\n# owner\n)\nend"),
+        subjects("handle\n101\nwith\nouter(\n# owner\n),\ninner()\nend"),
+    );
+}
+
+#[test]
+fn formatter_retains_conditional_comments_in_shared_block_regions() {
+    for conditional in [
+        "if true\n# then value\n1\nelse\n2\nend",
+        "if true\n1\n# else boundary\nelse\n2\nend",
+        "if true\n1\nelse\n# else value\n2\nend",
+    ] {
+        for expression in [
+            format!("handle (handle\n{conditional}\nwith\ninner()\nend) with outer()"),
+            format!(
+                "handle (handle begin\n1\nend with inner()) with outer(begin\n{conditional}\nend)"
+            ),
+            format!(
+                "handle (handle\n1\nwith\ninner()\nend) with outer(wrap(begin\n{conditional}\nend))"
+            ),
+            // Body-line and expression traversal must reach nested conditionals.
+            format!(
+                "handle (handle begin\ndefer\nwrap({conditional})\nend\n1\nend with inner()) with outer()"
+            ),
+            format!(
+                "handle (handle begin\nlet value = {conditional}\nvalue\nend with inner()) with outer()"
+            ),
+        ] {
+            let source = format!(
+                "fn sample() -> Int\n  {expression}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+            );
+            for text in [source.as_str(), source.trim_end_matches('\n')] {
+                assert_block_migration_preserves_comment_subjects(text, text);
+            }
+        }
+    }
 }

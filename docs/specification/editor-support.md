@@ -1283,15 +1283,27 @@ expression stays short; comments on later sibling expressions do not trigger
 migration. Eligible comment-bearing single short handlers and short-only or
 mixed chains also migrate when an ordinary handled expression retains multiline delimiters. The
 same comment-ownership retention boundaries apply as in the format command.
-A directly nested chain with an existing innermost handled block also supports
-comment-preserving migration to one block-body list. The block stays explicit,
-and body and entry comments keep their owners under the format command's rules.
-If those rules require whole-file preservation, LSP formatting returns no edits.
-This includes a comment-preserving existing-block migration whose context
-cannot parse in the destination handler list; unrelated text in the document
-also remains unchanged.
-This does not enable comment-preserving migration of terminal `begin`, `match`,
-or `if` expression bodies.
+A directly nested chain ending in `begin Body end`, or with an existing
+innermost handled block, also supports comment-preserving migration to one
+block-body list. The block stays explicit, and body and entry comments keep
+their owners under the format command's
+[block-chain ownership rules](command-fmt.md#block-chain-comment-ownership).
+A single handler around `begin` keeps its expression form. If those rules
+require whole-file preservation, LSP formatting returns no edits. This includes
+a comment on a disappearing `begin` boundary, an unsupported entry-internal comment owner such as an opening
+argument delimiter, or an unsupported internal body owner. Examples include
+branch and boundary comments in an `if`, leading `match`-pattern comments,
+and nested handler entry-delimiter comments, including inside statements or
+retained `begin` or terminated-handler contexts. Supported body-line, entry, and
+retained-boundary comments inside a terminated handler context do not themselves
+require preservation; they stay with the nested handler's subjects under the
+format command's rules. An uncommented match or nested handler does not
+itself require preservation. A block-chain migration whose context cannot parse
+in the destination handler list also requires preservation. These cases return
+an empty edit array rather than an edit that formats unrelated text in the
+document.
+This does not enable comment-preserving migration of terminal `match` or `if`
+expression bodies.
 For a comment-free chain, a terminal delimited `match` becomes the sole
 expression in a handled block and keeps its delimiters. A terminal delimited
 `if ... else ... end` is migrated in the same way, including for a single

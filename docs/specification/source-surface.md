@@ -712,6 +712,10 @@ that can start the target, recovery rejects the first `handles` as the former
 separator and retains the following member path as the target. Both forms keep
 the optional retained-effect list and the boundary of the next declaration.
 
+A `match` arm has one expression after `=>`. Blank and comment-only lines
+may separate arms or precede the closing `end`; they do not add expressions
+to an arm.
+
 A lexical handler expression has three source forms. The existing
 `handle Expr with Handler(arguments)` form applies one handler without a
 closing `end`. The short form remains one expression when a physical newline,
@@ -732,6 +736,11 @@ are separated by commas; the final comma is optional. Blank lines and comments
 may occur between entries under the ordinary trivia rules. The list form
 rejects an empty list, a missing comma, a handler application without
 parentheses, or a missing closing `end`.
+A short handler application can also break between its name and `(` while
+an outer grouping delimiter remains open and no expression block remains
+open. For example, `(handle value() with handler # application` followed by
+a newline and `())` is accepted. Without that grouping delimiter, or inside
+a terminated handler list, the name and `(` must stay on the same line.
 Recovery leaves an enclosing declaration's `end` and the following top-level
 item available to their owners. `handle::member()`
 remains a qualified call path rather than a handler expression. The contextual
@@ -757,12 +766,25 @@ multiline delimiters.
 A comment on a grouping delimiter or another token removed by flattening
 leaves the complete file unchanged instead. The format command defines the
 additional ownership-preserving retention boundaries. A directly nested chain
-with an existing innermost handled block can also migrate with comments under
-the format command's existing-block ownership and destination-validity rules.
-If the candidate cannot parse in the destination handler list, the complete file
-remains byte-for-byte unchanged. The block remains explicit even when it
-contains only one expression. Comment-preserving migration of a
-terminal `begin`, `match`, or `if` expression remains outside that subset.
+ending in `begin Body end`, or with an existing innermost handled block, can
+also migrate with comments under the format command's block-chain ownership
+and destination-validity rules. Unsupported entry-internal comment owners,
+such as an opening argument delimiter, keep the complete file byte-for-byte
+unchanged instead of moving the comment to another entry or the new block.
+Body regions do not authorize arbitrary internal comment owners. Unsupported
+branch and boundary comments in an `if`, leading `match`-pattern comments,
+and nested handler entry-delimiter comments also require whole-file retention.
+This applies inside body statements, other expressions, and retained `begin`
+or terminated-handler contexts. Supported body-line, entry, and retained-boundary
+comments inside a terminated handler context keep their subjects and do not
+prevent the enclosing chain from migrating. An uncommented conditional, match,
+or nested handler does not itself prevent migration alongside supported
+body-line comments. The [format command](command-fmt.md#block-chain-comment-ownership) defines these
+comment-ownership boundaries. A candidate that cannot parse in the destination
+handler list also keeps the complete file unchanged. The block remains explicit
+even when it contains only one expression. A single handler around `begin`
+keeps its expression form. Comment-preserving migration of a
+terminal `match` or `if` expression remains outside that subset.
 For a comment-free chain, a direct terminal delimited `match` can also become
 the block's sole expression without losing its delimiters. A direct terminal
 delimited `if ... else ... end` can become the sole expression in the same way, including
@@ -930,7 +952,7 @@ SingleHandle  ::= "handle" Expr DelimitedNL* "with" HandlerApplication
 DelimitedNL   ::= NL while a grouping delimiter is open and no expression block is open
 ExpressionHandle ::= "handle" Expr DelimitedNL* "with" NL+ HandlerEntries "end"
 BlockHandle   ::= "handle" NL+ Body "with" NL+ HandlerEntries "end"
-HandlerApplication ::= MemberPath "(" ArgList? ")"
+HandlerApplication ::= MemberPath DelimitedNL* "(" ArgList? ")"
 HandlerEntries ::= HandlerApplication ("," NL+ HandlerApplication)* ","? NL+
 Call          ::= "(" ArgList? ")"
 ArgList       ::= Expr ("," Expr)* ","?
@@ -940,7 +962,7 @@ Record        ::= "{" (Name ":" Expr) ("," Name ":" Expr)* ","? "}"
 Dict          ::= "{" Expr ":" Expr ("," Expr ":" Expr)* ","? "}"
 List          ::= "[" ArgList? "]"
 Match         ::= "match" Expr NL MatchArm+ "end"
-MatchArm      ::= Pattern "=>" Expr NL
+MatchArm      ::= Pattern "=>" Expr NL+
 If            ::= "if" Expr NL Expr NL ElseIf* "else" NL Expr NL "end"
 ElseIf        ::= "else" "if" Expr NL Expr NL
 Pattern       ::= "_" | BindingName | Literal | ConstructorPattern | RecordPattern

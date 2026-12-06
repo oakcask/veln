@@ -240,7 +240,11 @@ fn take_handler_entry_trailing_comments(
     let mut trailing_comments = Vec::new();
     if let Some(comments) = comments {
         for arg in &entry.args {
-            take_continued_begin_comments(arg, true, comments, &mut trailing_comments);
+            super::continued_comments::take_continued_handler_context_comments(
+                arg,
+                comments,
+                &mut trailing_comments,
+            );
         }
         trailing_comments.extend(comments.take_after_in_span_or_separator(&entry.span));
     }

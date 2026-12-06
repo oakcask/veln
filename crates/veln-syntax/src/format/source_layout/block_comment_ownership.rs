@@ -1,5 +1,11 @@
 use super::LineComments;
 
+#[derive(Default)]
+struct RetainedCommentOwners {
+    leading_boundaries: std::collections::BTreeSet<usize>,
+    trailing_owners: std::collections::BTreeSet<usize>,
+}
+
 impl LineComments {
     pub(in super::super) fn record_commented_block_migration(&self) {
         self.migrated_commented_block.set(true);
@@ -13,48 +19,296 @@ impl LineComments {
         &self,
         chain: &veln_source::SourceSpan,
         block: &veln_source::SourceSpan,
-        terminal_handler: &veln_source::SourceSpan,
-        entries: impl Iterator<Item = &'a veln_source::SourceSpan>,
+        body: &[crate::BodyLine],
+        terminal_handler: Option<&veln_source::SourceSpan>,
+        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
     ) -> bool {
-        // Body lines and entry internals stay intact. Entries move as units,
-        // including their leading comments and comments on their commas.
-        let mut regions = std::collections::BTreeMap::new();
-        regions.insert(block.start.offset, block.end.offset);
-        let mut separators = std::collections::BTreeSet::new();
+        let mut retained = RetainedCommentOwners::default();
+        self.collect_retained_body_comments(body, &mut retained);
         for entry in entries {
-            regions.insert(entry.start.offset, entry.end.offset);
-            separators.extend(
-                self.separator_owner_by_preceding_end
-                    .get(&entry.end.offset)
-                    .copied(),
-            );
+            self.collect_retained_entry_comments(entry, &mut retained);
         }
-        let retained_region = |owner: &usize| {
-            regions
-                .range(..=*owner)
+        let terminal_end = terminal_handler.and_then(|handler| {
+            self.end_token_offsets
+                .range(handler.start.offset..handler.end.offset)
                 .next_back()
-                .is_some_and(|(_, end)| owner < end)
+        });
+        // An existing block retains its with/end boundaries. A terminal
+        // begin loses both delimiters: even leading comments on its end
+        // must not become comments on the new handler's with.
+        let leading_boundary = |owner: &usize| {
+            terminal_handler.is_some()
+                && (*owner == block.end.offset || Some(owner) == terminal_end)
         };
-        let terminal_end = self
-            .end_token_offsets
-            .range(terminal_handler.start.offset..terminal_handler.end.offset)
-            .next_back();
-        let leading_boundary =
-            |owner: &usize| *owner == block.end.offset || Some(owner) == terminal_end;
         // Delimiter-owned comments are not reassigned to a body or context
         // expression. Retention is lossless even for nested grouping pairs.
         !self.grouping_delimiter_owns_comment_in_span(chain)
             && self
                 .leading_owner_offsets
                 .range(chain.start.offset..chain.end.offset)
-                .all(|owner| retained_region(owner) || leading_boundary(owner))
-            && self
-                .owner_offsets
-                .range(chain.start.offset..chain.end.offset)
                 .all(|owner| {
-                    retained_region(owner)
-                        || separators.contains(owner)
-                        || (self.leading_owner_offsets.contains(owner) && leading_boundary(owner))
+                    retained.leading_boundaries.contains(owner)
+                        || leading_boundary(owner)
                 })
+            // A token may own both a leading and a trailing comment. Check
+            // trailing owners independently so an allowed leading comment
+            // cannot authorize an unsupported trailing name/delimiter comment.
+            && self
+                .owner_start_by_end
+                .range(chain.start.offset..=chain.end.offset)
+                .all(|(_, owner)| {
+                    retained.trailing_owners.contains(owner)
+                })
+    }
+
+    fn collect_retained_body_comments(
+        &self,
+        body: &[crate::BodyLine],
+        retained: &mut RetainedCommentOwners,
+    ) {
+        for line in body {
+            let span = match line {
+                crate::BodyLine::Let { expr, span, .. } | crate::BodyLine::Expr { expr, span } => {
+                    if !self.has_comment_in_span(&expr.span)
+                        || self.body_continuations_have_retained_owners(expr, &expr.span)
+                    {
+                        self.collect_retained_expression_comments(expr, retained);
+                    }
+                    // The body-line renderer consumes the completed expression,
+                    // not arbitrary comments on its internal syntax.
+                    self.collect_completed_expression_owners(expr.span.end.offset, retained);
+                    span
+                }
+                crate::BodyLine::Defer { body, span, .. } => {
+                    self.collect_retained_cleanup_comments(body, span, retained);
+                    span
+                }
+            };
+            if self.leading_owner_offsets.contains(&span.start.offset) {
+                retained.leading_boundaries.insert(span.start.offset);
+            }
+        }
+    }
+
+    fn body_continuations_have_retained_owners(
+        &self,
+        expr: &crate::Expr,
+        subject: &veln_source::SourceSpan,
+    ) -> bool {
+        match &expr.kind {
+            crate::ExprKind::Begin { .. } => {
+                // The ordinary body continuation prepass takes a source line
+                // inside the entire subject, before dedicated renderers run.
+                // Until that prepass is owner-scoped, do not authorize later
+                // internal trailing owners: they might be taken as comments
+                // on this begin and appended to the completed subject instead.
+                // The subject's own final token is already the right owner.
+                expr.span.end.offset >= subject.end.offset
+                    || self
+                        .owner_start_by_end
+                        .range((
+                            std::ops::Bound::Excluded(expr.span.end.offset),
+                            std::ops::Bound::Excluded(subject.end.offset),
+                        ))
+                        .next()
+                        .is_none()
+            }
+            crate::ExprKind::Handle {
+                terminated: true, ..
+            } => true,
+            _ => !expr.any_child(&mut |child| {
+                !self.body_continuations_have_retained_owners(child, subject)
+            }),
+        }
+    }
+
+    fn collect_retained_cleanup_comments(
+        &self,
+        body: &[crate::BodyLine],
+        span: &veln_source::SourceSpan,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        self.collect_retained_body_comments(body, retained);
+        retained.trailing_owners.insert(span.start.offset);
+        self.collect_completed_expression_owners(span.end.offset, retained);
+        if let Some(end) = self
+            .end_token_offsets
+            .range(span.start.offset..span.end.offset)
+            .next_back()
+        {
+            retained.leading_boundaries.insert(*end);
+        }
+    }
+
+    fn collect_retained_expression_comments(
+        &self,
+        expr: &crate::Expr,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        if !self.has_comment_in_span(&expr.span) {
+            return;
+        }
+        // Only dedicated renderer consumption sites authorize owners. A child
+        // visitor alone says nothing about parent syntax (patterns, operators,
+        // names, argument delimiters, etc.). Unlisted owners fail closed.
+        match &expr.kind {
+            crate::ExprKind::Begin { body, .. } => {
+                if self.code_offsets.get(&expr.span.start.offset) == Some(&crate::TokenKind::Begin)
+                {
+                    self.collect_retained_cleanup_comments(body, &expr.span, retained);
+                }
+            }
+            crate::ExprKind::Handle {
+                body,
+                entries,
+                terminated,
+                ..
+            } => {
+                self.collect_retained_handler_comments(
+                    &expr.span,
+                    body,
+                    entries,
+                    *terminated,
+                    retained,
+                );
+            }
+            // These renderers can rewrite syntax and do not consume comments
+            // at arm/branch subjects. Do not authorize their child regions.
+            crate::ExprKind::Match { .. } | crate::ExprKind::If { .. } => {}
+            crate::ExprKind::Call { args, .. }
+            | crate::ExprKind::Perform { args, .. }
+            | crate::ExprKind::List(args) => {
+                for arg in args {
+                    self.collect_completed_expression_owners(arg.span.end.offset, retained);
+                }
+                expr.for_each_child(&mut |child| {
+                    self.collect_retained_expression_comments(child, retained)
+                });
+            }
+            crate::ExprKind::Record(fields) => {
+                for field in fields {
+                    self.collect_completed_expression_owners(field.span.end.offset, retained);
+                    self.collect_retained_expression_comments(&field.expr, retained);
+                }
+            }
+            crate::ExprKind::Dict(entries) => {
+                for entry in entries {
+                    self.collect_completed_expression_owners(entry.span.end.offset, retained);
+                    self.collect_retained_expression_comments(&entry.key, retained);
+                    self.collect_retained_expression_comments(&entry.value, retained);
+                }
+            }
+            // For all other forms, recursion can discover dedicated nested
+            // renderers, but never grants ownership to the parent itself.
+            _ => expr.for_each_child(&mut |child| {
+                self.collect_retained_expression_comments(child, retained)
+            }),
+        }
+    }
+
+    fn collect_retained_handler_comments(
+        &self,
+        span: &veln_source::SourceSpan,
+        body: &crate::HandleBody,
+        entries: &[crate::HandlerEntry],
+        terminated: bool,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        match body {
+            crate::HandleBody::Block { body, block_span } => {
+                self.collect_retained_body_comments(body, retained);
+                retained.leading_boundaries.insert(block_span.end.offset);
+            }
+            crate::HandleBody::Expression(body) => {
+                self.collect_retained_expression_comments(body, retained);
+            }
+        }
+        if terminated {
+            // Closing comments are consumed at expr_end_line, which
+            // grouping may move away from the actual end token.
+            if self.code_offsets.get(&span.start.offset) == Some(&crate::TokenKind::Handle)
+                && let Some(end) = self
+                    .end_token_offsets
+                    .range(span.start.offset..span.end.offset)
+                    .next_back()
+            {
+                retained.leading_boundaries.insert(*end);
+            }
+            for entry in entries {
+                self.collect_retained_entry_comments(entry, retained);
+            }
+        } else {
+            for entry in entries {
+                for arg in &entry.args {
+                    self.collect_retained_context_regions(arg, retained);
+                    self.collect_completed_expression_owners(arg.span.end.offset, retained);
+                }
+            }
+        }
+    }
+
+    fn collect_retained_entry_comments(
+        &self,
+        entry: &crate::HandlerEntry,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        // Entry names and argument delimiters are reconstructed, not copied:
+        // only entry-leading and entry-end/comma comments have dedicated
+        // rendering paths outside the context expressions.
+        retained.leading_boundaries.insert(entry.span.start.offset);
+        self.collect_completed_expression_owners(entry.span.end.offset, retained);
+        for arg in &entry.args {
+            self.collect_retained_context_regions(arg, retained);
+            self.collect_completed_expression_owners(arg.span.end.offset, retained);
+        }
+    }
+
+    fn collect_completed_expression_owners(
+        &self,
+        end: usize,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        retained
+            .trailing_owners
+            .extend(self.owner_start_by_end.get(&end).copied());
+        retained
+            .trailing_owners
+            .extend(self.separator_owner_by_preceding_end.get(&end).copied());
+    }
+
+    fn collect_retained_context_regions(
+        &self,
+        expr: &crate::Expr,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        if !self.has_comment_in_span(&expr.span) {
+            return;
+        }
+        // Context continuation collection stops at terminated handlers. Their
+        // dedicated body/entry renderers can therefore consume internal owners
+        // without those comments escaping to the enclosing entry. Keep this
+        // separate from ordinary expression traversal: argument rendering alone
+        // does not authorize arbitrary internal names or delimiters.
+        match &expr.kind {
+            crate::ExprKind::Begin { body, .. } => {
+                // Cleanup rendering uses the expression's start/end lines for
+                // boundary comments. Grouping can move those lines away from the
+                // actual begin/end; do not let argument fallback reassign them.
+                if self.code_offsets.get(&expr.span.start.offset) != Some(&crate::TokenKind::Begin)
+                {
+                    return;
+                }
+                self.collect_retained_cleanup_comments(body, &expr.span, retained);
+            }
+            crate::ExprKind::Handle {
+                body,
+                entries,
+                terminated: true,
+                ..
+            } => self.collect_retained_handler_comments(&expr.span, body, entries, true, retained),
+            _ => expr.for_each_child(&mut |child| {
+                self.collect_retained_context_regions(child, retained);
+            }),
+        }
     }
 }
