@@ -1955,15 +1955,16 @@ end
 test buffered_record_contract_failure_accounts_unsettled_records_and_stops_later_writes() -> Result<(), String> effects [time, concurrency]
 	let lines = observe_test::export_lines(2)
 	let outcomes = channel::bounded<ExportWriteOutcome>(2)
-	let _ = channel::send(outcomes.tx, observe_test::ContractFailWrite)
-	let _ = channel::send(outcomes.tx, observe_test::AcceptWrite)
 	let constructed = handle new_buffered_failure_for_test(0, observe::DiagnosticDestination::Disabled) with observe_test::scheduled_exporter(lines.tx, outcomes.rx)
 	match constructed
 		observe::BufferedJsonLines(exporter) => begin
 			let first = handle observe::buffered_export_observation(exporter, buffered_log("contract")) with observe_test::clock(0)
-			let second = handle observe::buffered_export_observation(exporter, buffered_log("later")) with observe_test::clock(0)
-			let report = observe::shutdown_buffered(exporter)
 			let attempted = channel::recv(lines.rx)
+			let second = handle observe::buffered_export_observation(exporter, buffered_log("later")) with observe_test::clock(0)
+			# Keep the worker in the fake write until both records are admitted.
+			let _ = channel::send(outcomes.tx, observe_test::ContractFailWrite)
+			let _ = channel::send(outcomes.tx, observe_test::AcceptWrite)
+			let report = observe::shutdown_buffered(exporter)
 			let no_more: Option<{ index : Int, value : String }> = channel::select_many_timeout(list_cons(lines.rx, list_nil()), 0)
 			match first
 				observe::Accepted => match second
