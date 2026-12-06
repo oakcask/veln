@@ -219,16 +219,12 @@ fn conditional_with_one_missing_end_preserves_following_handler_declaration() {
                     let reserved_end = input[..function_end].rfind("end").unwrap();
                     let source = SourceFile::new("handler-recovery.veln", input);
                     let parsed = parse(&source);
-                    let diagnostic_ids =
-                        parsed.diagnostics.iter().map(|d| d.id).collect::<Vec<_>>();
-                    if conditional_end.is_empty() {
-                        assert_eq!(diagnostic_ids, ["parse.if_missing_end"], "name={name}");
-                        let span = parsed.diagnostics[0].span.as_ref().unwrap();
-                        assert_eq!(span.start.offset, reserved_end);
-                        assert_eq!(span.end.offset, reserved_end);
-                    } else {
-                        assert!(diagnostic_ids.is_empty(), "{diagnostic_ids:?}");
-                    }
+                    assert_conditional_end_diagnostic(
+                        &parsed,
+                        conditional_end.is_empty(),
+                        reserved_end,
+                        name,
+                    );
                     let [SyntaxItem::Function(function), SyntaxItem::Handler(handler)] =
                         parsed.tree.items.as_slice()
                     else {
@@ -252,6 +248,23 @@ fn conditional_with_one_missing_end_preserves_following_handler_declaration() {
                 }
             }
         }
+    }
+}
+
+fn assert_conditional_end_diagnostic(
+    parsed: &ParseOutput,
+    missing_end: bool,
+    reserved_end: usize,
+    name: &str,
+) {
+    let diagnostic_ids = parsed.diagnostics.iter().map(|d| d.id).collect::<Vec<_>>();
+    if missing_end {
+        assert_eq!(diagnostic_ids, ["parse.if_missing_end"], "name={name}");
+        let span = parsed.diagnostics[0].span.as_ref().unwrap();
+        assert_eq!(span.start.offset, reserved_end);
+        assert_eq!(span.end.offset, reserved_end);
+    } else {
+        assert!(diagnostic_ids.is_empty(), "{diagnostic_ids:?}");
     }
 }
 
