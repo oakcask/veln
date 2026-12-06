@@ -1302,13 +1302,40 @@ itself require preservation. A block-chain migration whose context cannot parse
 in the destination handler list also requires preservation. These cases return
 an empty edit array rather than an edit that formats unrelated text in the
 document.
-This does not enable comment-preserving migration of terminal `match` or `if`
-expression bodies.
-For a comment-free chain, a terminal delimited `match` becomes the sole
-expression in a handled block and keeps its delimiters. A terminal delimited
-`if ... else ... end` is migrated in the same way, including for a single
-comment-free handler, and keeps its branch
-ownership and delimiters. The shared formatter also preserves whether a
+A direct terminal `match` also becomes the sole expression in a handled block
+and keeps its delimiters. Short-only and mixed short/terminated chains of at
+least two handler forms support comments under the
+[format command's terminal-match ownership rules](command-fmt.md#formatting-rules).
+Supported match, arm, entry, and context comments retain their subjects; this
+includes leading arm-pattern comments on that terminal match, not arbitrary
+matches nested inside a block or context. A match already written as the sole
+expression of a handled block also keeps its delimiters, including with
+supported comments. Comment ownership is checked across that complete handler,
+including entries and context expressions. If an unsupported owner would move,
+the whole document remains unchanged and LSP returns no edits, including for
+unrelated declarations and final-newline normalization. Examples include a
+comment on a removable scrutinee or arm-value grouping delimiter, or an
+unsupported argument delimiter in an entry or nested context. Supported comments
+on the existing block's retained `with` and closing `end` still allow canonical
+formatting. When outer short handlers or terminated expression-body lists merge
+into that block, the ownership check includes all merged entries and contexts.
+An unsupported owner in an outer context returns no edits for the whole
+document, even when the inner block is safe on its own. Comments on disappearing
+outer boundaries also require this no-edit result; only the inner block's
+`with` and closing `end` are retained boundaries.
+Matches nested in the scrutinee, arm values, or handler
+contexts keep their independent rewrite boundaries. These migration and
+retention rules also apply inside nominal handler operation bodies. An
+independent match that requires whole-file retention makes LSP return no edits,
+even when unrelated declarations could otherwise be formatted. The same no-edit
+result applies when terminal-match migration would move a context's `begin`
+closing-`end` comment onto a handler entry, under the format command's ownership
+rules. Supported context header and body comments still allow migration.
+
+Comment-preserving migration of a terminal `if` remains unsupported. A
+terminal delimited `if ... else ... end` migrates for a comment-free chain,
+including for a single handler, and keeps its branch ownership and delimiters.
+The shared formatter also preserves whether a
 trailing comment belongs to an inner handler's closing `end`, a handler argument,
 or the enclosing call when a handler expands across lines. It also preserves a
 field access or postfix operator after a collection whose closing delimiter

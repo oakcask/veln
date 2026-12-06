@@ -40,6 +40,70 @@ pub(super) fn format_match_expr_preserving_delimiters(
     text
 }
 
+// Used only for terminal matches whose entire expression remains the sole
+// handler block body. Do not apply ordinary boolean/literal match rewrites.
+pub(super) fn push_commented_match_preserving_delimiters(
+    text: &mut String,
+    expr: &Expr,
+    indent: usize,
+    comments: &super::source_layout::LineComments,
+    render: &impl Fn(&Expr, usize) -> String,
+) {
+    let ExprKind::Match { scrutinee, arms } = &expr.kind else {
+        unreachable!("terminal match renderer requires a match");
+    };
+    comments.emit_before_first_after(
+        expr.span.start.line.saturating_sub(1),
+        scrutinee.span.start.line,
+        text,
+        indent,
+    );
+    push_indent(text, indent);
+    text.push_str("match ");
+    text.push_str(&render(scrutinee, indent));
+    for comment in comments.take_after_in_span_or_separator(&scrutinee.span) {
+        text.push_str("  ");
+        text.push_str(&comment);
+    }
+    text.push('\n');
+    push_commented_match_arms(text, arms, indent + 1, comments, render);
+    if let Some(arm) = arms.last() {
+        comments.emit_before_first_after(
+            super::source_layout::span_end_line(&arm.expr.span),
+            super::source_layout::span_end_line(&expr.span),
+            text,
+            indent + 1,
+        );
+    }
+    push_indent(text, indent);
+    text.push_str("end");
+    for comment in comments.take_after_last_end_in_span(&expr.span) {
+        text.push_str("  ");
+        text.push_str(&comment);
+    }
+}
+
+fn push_commented_match_arms(
+    text: &mut String,
+    arms: &[MatchArm],
+    indent: usize,
+    comments: &super::source_layout::LineComments,
+    render: &impl Fn(&Expr, usize) -> String,
+) {
+    for arm in arms {
+        comments.emit_before(arm.pattern.span.start.line, text, indent);
+        push_indent(text, indent);
+        text.push_str(&format_pattern(&arm.pattern));
+        text.push_str(" => ");
+        text.push_str(&render(&arm.expr, indent));
+        for comment in comments.take_after_in_span_or_separator(&arm.expr.span) {
+            text.push_str("  ");
+            text.push_str(&comment);
+        }
+        text.push('\n');
+    }
+}
+
 pub(super) struct LiteralMatchRewrite<'a> {
     scrutinee: &'a Expr,
     arms: Vec<(String, &'a Expr)>,

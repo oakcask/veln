@@ -1,0 +1,75 @@
+effect Ask
+	value() -> Int
+end
+
+handler outer(ctx: Int) for Ask
+	value() => ctx
+end
+
+handler middle() for Ask
+	value() => 3
+end
+
+handler inner() for Ask
+	value() => 2
+end
+
+fn value() -> Int effects [Ask]
+	perform Ask::value()
+end
+
+fn short_only() -> Int
+	handle
+		# match body
+		match value()  # scrutinee
+			# first arm
+			0 => handle value() with
+				middle(),
+				inner()
+			end
+			_ => 2  # fallback value
+			# match closing boundary
+		end  # completed match
+	with
+		outer(begin  # short context header
+			# short context body
+			1  # short context value
+		end),  # outer entry
+		middle(),  # middle entry
+		inner()  # inner entry
+	end
+end
+
+fn short_over_list() -> Int
+	handle
+		match true
+			# true arm
+			true => 3  # true value
+			false => 4
+		end
+	with
+		outer(begin  # context header
+			# context body
+			1  # context value
+		end),  # outer context entry
+		# first listed entry
+		middle(),  # middle comma
+		inner()  # final comma
+	end
+end
+
+fn list_over_short() -> Int
+	handle
+		match 1
+			0 => 10
+			_ => 20  # listed fallback
+		end
+	with
+		# outer leading
+		outer(1),  # outer comma
+		middle(),  # listed middle
+		inner()  # listed inner
+	end
+	# independent sibling
+	30  # sibling value
+end

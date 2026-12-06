@@ -783,13 +783,39 @@ body-line comments. The [format command](command-fmt.md#block-chain-comment-owne
 comment-ownership boundaries. A candidate that cannot parse in the destination
 handler list also keeps the complete file unchanged. The block remains explicit
 even when it contains only one expression. A single handler around `begin`
-keeps its expression form. Comment-preserving migration of a
-terminal `match` or `if` expression remains outside that subset.
-For a comment-free chain, a direct terminal delimited `match` can also become
-the block's sole expression without losing its delimiters. A direct terminal
-delimited `if ... else ... end` can become the sole expression in the same way, including
-for one comment-free handler; its branch ownership and delimiters remain
-intact. The format command also defines when the formatter preserves a nested
+keeps its expression form. A direct terminal delimited `match` can also become
+the block's sole expression without losing its delimiters. Short-only and mixed
+chains of at least two handler forms support this migration with comments on
+the match, arms, entries, and contexts under the
+[format command's ownership rules](command-fmt.md#formatting-rules). Unsupported
+owners keep the whole file unchanged; this does not make leading pattern
+comments inside arbitrary block or context expressions eligible. The format
+command also defines the context closing-`end` retention boundary: ordinary
+`begin` comment continuation does not authorize moving such a comment onto a
+handler entry during terminal-match migration. The terminal
+match retains its delimiters even if it is a boolean match that would normally
+format as `if`. The same delimiter retention applies when a commented match is
+already the sole expression of a handled block. That existing block requires
+retained comment owners across the complete handler, including its entries
+and context expressions, not only inside the match. An unsupported owner
+keeps the complete file byte-for-byte unchanged, including unrelated declarations
+and the presence or absence of a final newline. For example, this applies to a
+comment on a removable scrutinee grouping delimiter or an unsupported argument
+delimiter in a handler entry. If outer short handlers or terminated
+expression-body lists merge into that block, the same ownership rules cover
+all merged entries and their contexts, not only the existing block's entries.
+An unsupported owner in an outer context therefore also keeps the complete
+file unchanged. Supported comments on the inner block's retained `with` and
+closing `end` still allow formatting; comments on disappearing outer boundaries
+do not. The
+[format command's retention rules](command-fmt.md#formatting-rules) apply to both
+boolean and non-boolean matches. Matches nested in its scrutinee,
+arm values, or handler contexts keep their independent formatting boundaries;
+retaining the terminal match does not authorize comment-moving rewrites there.
+Comment-preserving migration of a terminal `if` remains unsupported. A direct
+terminal delimited `if ... else ... end` can become the sole expression in the
+same way, including for one comment-free handler; its branch ownership and
+delimiters remain intact. The format command also defines when the formatter preserves a nested
 form or a complete file because a directly written expression body has a comment
 owned by any grouping delimiter that formatting would remove. The delimiter can wrap the body or group an
 operand or call argument within a larger body expression. The formatter owns

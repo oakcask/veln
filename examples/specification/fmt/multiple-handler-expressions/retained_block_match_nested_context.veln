@@ -1,0 +1,30 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer(ctx: Int) for Ask
+  value() => 1
+end
+
+handler nested() for Ask
+  value() => 11
+end
+
+fn sample() -> Int
+  handle
+    match true
+      true => 1 # arm
+      false => 2
+    end
+  with
+    outer(handle 11 with
+      nested(
+        # nested context delimiter
+      )
+    end)
+  end
+end
+
+fn   unrelated( )->Int
+  1+2
+end

@@ -1,5 +1,7 @@
 use super::super::cleanup::push_cleanup_body_lines;
-use super::super::match_formatting::format_match_expr_preserving_delimiters;
+use super::super::match_formatting::{
+    format_match_expr_preserving_delimiters, push_commented_match_preserving_delimiters,
+};
 use super::*;
 
 pub(super) fn format_handle_expr(
@@ -11,6 +13,11 @@ pub(super) fn format_handle_expr(
     comments: Option<&LineComments>,
     allow_handle_chain_migration: bool,
 ) -> String {
+    if let Some(comments) = comments
+        && !comments.match_block_comments_have_retained_owners(expr)
+    {
+        comments.force_lossless_preservation();
+    }
     if allow_handle_chain_migration
         && let Some(formatted) = format_direct_handle_chain(expr, indent, comments)
     {
@@ -179,15 +186,28 @@ pub(super) fn format_terminated_block_handle_body(
     text.push('\n');
     if let [BodyLine::Expr { expr, .. }] = body
         && let ExprKind::Match { scrutinee, arms } = &expr.kind
-        && comments.is_none_or(|comments| !comments.has_comment_in_span_or_separator(block_span))
     {
-        push_indent(text, indent + 1);
-        text.push_str(&format_match_expr_preserving_delimiters(
-            scrutinee,
-            arms,
-            indent + 1,
-            &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
-        ));
+        if let Some(comments) = comments {
+            // The enclosing handler checks its full body/entry/context scope;
+            // direct-chain migrations have their own full-chain ownership gate.
+            push_commented_match_preserving_delimiters(
+                text,
+                expr,
+                indent + 1,
+                comments,
+                &|child, child_indent| {
+                    format_expr_at_indent_ctx(child, child_indent, Some(comments))
+                },
+            );
+        } else {
+            push_indent(text, indent + 1);
+            text.push_str(&format_match_expr_preserving_delimiters(
+                scrutinee,
+                arms,
+                indent + 1,
+                &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
+            ));
+        }
         text.push('\n');
     } else {
         push_cleanup_body_lines(text, body, indent + 1, comments, &|expr, child_indent| {

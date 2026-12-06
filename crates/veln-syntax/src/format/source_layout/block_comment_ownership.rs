@@ -4,6 +4,14 @@ use super::LineComments;
 struct RetainedCommentOwners {
     leading_boundaries: std::collections::BTreeSet<usize>,
     trailing_owners: std::collections::BTreeSet<usize>,
+    continued_context_owners: std::collections::BTreeSet<usize>,
+}
+
+impl RetainedCommentOwners {
+    fn exclude_context_continuations(&mut self) {
+        self.trailing_owners
+            .retain(|owner| !self.continued_context_owners.contains(owner));
+    }
 }
 
 impl LineComments {
@@ -28,6 +36,16 @@ impl LineComments {
         for entry in entries {
             self.collect_retained_entry_comments(entry, &mut retained);
         }
+        if terminal_handler.is_some()
+            && let [crate::BodyLine::Expr { expr, .. }] = body
+            && matches!(expr.kind, crate::ExprKind::Match { .. })
+        {
+            // The inner match-block gate proves only its own entries. Apply
+            // the same context-continuation exclusion to every entry merged
+            // into that block, after all collectors have authorized owners.
+            // Keep the general block's body and boundary eligibility unchanged.
+            retained.exclude_context_continuations();
+        }
         let terminal_end = terminal_handler.and_then(|handler| {
             self.end_token_offsets
                 .range(handler.start.offset..handler.end.offset)
@@ -40,6 +58,118 @@ impl LineComments {
             terminal_handler.is_some()
                 && (*owner == block.end.offset || Some(owner) == terminal_end)
         };
+        self.comments_have_retained_owners(chain, &retained, leading_boundary)
+    }
+
+    pub(in super::super) fn match_block_comments_have_retained_owners(
+        &self,
+        handler: &crate::Expr,
+    ) -> bool {
+        let crate::ExprKind::Handle {
+            body: crate::HandleBody::Block { body, block_span },
+            entries,
+            ..
+        } = &handler.kind
+        else {
+            return true;
+        };
+        let [crate::BodyLine::Expr { expr, .. }] = body.as_slice() else {
+            return true;
+        };
+        if !matches!(expr.kind, crate::ExprKind::Match { .. })
+            || !self.has_comment_in_span(&handler.span)
+        {
+            return true;
+        }
+        // Unlike a migration, an existing block keeps its with/end. Validate
+        // the entire handler, including entries and their context expressions,
+        // before relaxing retention for its sole match body.
+        let mut retained = self.retained_match_chain_owners(expr, entries.iter());
+        // The enclosing expression renderer consumes the completed handler's
+        // trailing comment; unlike migration, its closing end does not vanish.
+        self.collect_completed_expression_owners(handler.span.end.offset, &mut retained);
+        let terminal_end = self
+            .end_token_offsets
+            .range(handler.span.start.offset..handler.span.end.offset)
+            .next_back();
+        self.comments_have_retained_owners(&handler.span, &retained, |owner| {
+            *owner == handler.span.start.offset
+                || *owner == block_span.end.offset
+                || Some(owner) == terminal_end
+        })
+    }
+
+    pub(in super::super) fn match_chain_comments_have_retained_owners<'a>(
+        &self,
+        chain: &veln_source::SourceSpan,
+        body: &crate::Expr,
+        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
+    ) -> bool {
+        if !matches!(body.kind, crate::ExprKind::Match { .. }) {
+            return false;
+        }
+        let retained = self.retained_match_chain_owners(body, entries);
+        self.comments_have_retained_owners(chain, &retained, |_| false)
+    }
+
+    fn retained_match_chain_owners<'a>(
+        &self,
+        body: &crate::Expr,
+        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
+    ) -> RetainedCommentOwners {
+        let crate::ExprKind::Match { scrutinee, arms } = &body.kind else {
+            unreachable!("retained match owners require a match");
+        };
+        let mut retained = RetainedCommentOwners::default();
+        // Unlike ordinary match formatting, this renderer retains the match
+        // and arm delimiters. Authorize only its explicit consumption sites.
+        if let Some((start, _)) = self
+            .code_offsets
+            .range(body.span.start.offset..body.span.end.offset)
+            .find(|(_, kind)| **kind == crate::TokenKind::Match)
+        {
+            retained.leading_boundaries.insert(*start);
+        }
+        if self.body_continuations_have_retained_owners(scrutinee, &scrutinee.span) {
+            self.collect_retained_expression_comments(scrutinee, &mut retained);
+        }
+        self.collect_completed_expression_owners(scrutinee.span.end.offset, &mut retained);
+        for arm in arms {
+            retained
+                .leading_boundaries
+                .insert(arm.pattern.span.start.offset);
+            if self.body_continuations_have_retained_owners(&arm.expr, &arm.expr.span) {
+                self.collect_retained_expression_comments(&arm.expr, &mut retained);
+            }
+            self.collect_completed_expression_owners(arm.expr.span.end.offset, &mut retained);
+        }
+        if let Some(end) = self
+            .end_token_offsets
+            .range(body.span.start.offset..body.span.end.offset)
+            .next_back()
+        {
+            retained.leading_boundaries.insert(*end);
+            retained.trailing_owners.insert(*end);
+        }
+        for entry in entries {
+            self.collect_retained_entry_comments(entry, &mut retained);
+        }
+        // Entry continuation collection precedes context rendering. A begin's
+        // actual closing end can therefore escape to the entry even though the
+        // cleanup renderer could retain it. Remove these owners only after all
+        // collection: completed arguments/call children can authorize them too.
+        // This guarantee covers migrated and existing terminal-match blocks;
+        // the older general block migration keeps its continuation behavior.
+        retained.exclude_context_continuations();
+        retained
+    }
+
+    fn comments_have_retained_owners(
+        &self,
+        chain: &veln_source::SourceSpan,
+        retained: &RetainedCommentOwners,
+        leading_boundary: impl Fn(&usize) -> bool,
+    ) -> bool {
         // Delimiter-owned comments are not reassigned to a body or context
         // expression. Retention is lossless even for nested grouping pairs.
         !self.grouping_delimiter_owns_comment_in_span(chain)
@@ -297,6 +427,17 @@ impl LineComments {
                 if self.code_offsets.get(&expr.span.start.offset) != Some(&crate::TokenKind::Begin)
                 {
                     return;
+                }
+                // Match take_continued_handler_context_comments: a begin
+                // stops traversal and contributes only its actual closing end.
+                // A terminated handler instead shields its body from that
+                // prepass, but its own entries still collect continuations.
+                if let Some(end) = self
+                    .end_token_offsets
+                    .range(expr.span.start.offset..expr.span.end.offset)
+                    .next_back()
+                {
+                    retained.continued_context_owners.insert(*end);
                 }
                 self.collect_retained_cleanup_comments(body, &expr.span, retained);
             }

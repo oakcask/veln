@@ -110,8 +110,10 @@ complete file remains unchanged so the comment stays before its body
 expression. The migration preserves the handled value and effects. Each
 handler context keeps its evaluation order, evaluation count, lexical scope,
 dispatch, provider identity, and cleanup timing. This comment-preserving
-subset excludes terminal `match` and `if` expression bodies. Terminal
-`begin` expressions and existing block bodies support the block migration below.
+ordinary-expression subset excludes terminal `match` and `if` bodies. Terminal
+`match` chains support the comment-preserving block migration below; terminal
+`if` migration remains comment-free. Terminal `begin` expressions and existing
+block bodies also support the block migration below.
 
 For example, this single short handler has both a body comment and an entry
 comment:
@@ -152,6 +154,113 @@ match arm or conditional branch formats independently.
 Handler contexts retain their outermost-first evaluation order and count,
 provider identity, and cleanup timing. Reformatting the block keeps the
 terminal expression's delimiters and produces identical bytes.
+
+A terminal `match` chain also migrates with comments when it contains at least
+two directly nested handler forms, either short-only or mixed short and
+terminated expression-body lists. The result retains the complete `match` as
+the block's sole expression, including a boolean match that would otherwise
+format as `if`. Leading comments on the match or an arm pattern, trailing
+comments on the completed scrutinee or arm value, and leading or trailing
+comments on the match's closing `end` keep those subjects. Supported comments
+inside retained body expressions and handler contexts remain inside those
+expressions. Leading entry comments and entry-end/comma comments move with
+their entries in outermost-to-innermost order; entries within an existing list
+retain their written order.
+
+For example, formatting this short-only chain:
+
+```veln
+fn match_comments() -> Int
+  handle (handle (match value()
+    0 => 1 # arm value
+    _ => 2
+  end) with inner() # inner entry
+  ) with outer() # outer entry
+end
+```
+
+produces a block-body list without moving the arm comment to an entry:
+
+```veln
+fn match_comments() -> Int
+	handle
+		match value()
+			0 => 1  # arm value
+			_ => 2
+		end
+	with
+		outer(),  # outer entry
+		inner()  # inner entry
+	end
+end
+```
+
+A comment on a grouping delimiter, a disappearing handler header, `with`, or
+terminated `end`, or an enclosing separator prevents this migration. Unsupported
+internal comment owners also prevent migration. In a handler context, a trailing
+comment on a `begin` closing `end` also prevents migration if entry formatting
+would move it outside that `begin`. This includes a `begin` inside a call or
+collection, or in a nested handler's context arguments. Supported header and
+body-line comments do not prevent migration. A `begin` inside a terminated
+handler context's block body can retain its closing comment inside that body.
+For unsupported owners, the complete file remains
+byte-for-byte unchanged, rather than moving a comment to an entry or the new
+`with`. Eligibility applies to the complete direct chain, not just an eligible
+suffix. Independently nested arm chains retain their own expression boundaries.
+The value, scope, effects, context-evaluation, dispatch, provider-identity, and
+cleanup guarantees of the comment-free terminal-match migration apply here too.
+This does not extend migration to a single handler around `match` or to a
+chain made only of terminated expression-body lists. A commented boolean match
+inside the scrutinee, an arm value, or a handler context still has its own
+rewrite boundary. If that inner match would require a comment-moving rewrite,
+the complete file remains unchanged; retaining the terminal match does not
+authorize rewriting the inner one.
+
+For example, this chain stays unchanged because the context's closing `end`
+comment must not become a comment after the `outer(...)` entry:
+
+```veln
+fn context_boundary() -> Int
+  handle (handle (match true
+    true => 1 # arm value
+    false => 2
+  end) with inner()) with outer(begin
+    11
+  end # context closing end
+  )
+end
+```
+
+The same retention boundary applies if the inner short handler is replaced by
+a terminated expression-body list. Retention includes unrelated declarations
+and preserves the presence or absence of a final newline.
+
+An existing handler block whose sole body expression is `match` checks comment
+ownership across the complete handler, including its entries and context
+expressions. Retaining the match delimiters does not authorize moving an
+unsupported entry or context comment to the enclosing block. An unsupported
+owner keeps the complete file byte-for-byte unchanged, including unrelated
+declarations and the presence or absence of a final newline. The existing
+block retains its own `with` and closing `end`; supported comments on those
+retained boundaries do not prevent canonical formatting.
+When outer handler forms merge into such a block, ownership checks also cover
+all moved entries and their context expressions. An unsupported owner in an
+outer context keeps the complete file unchanged even if the inner block is
+safe on its own. Only the existing inner block's `with` and closing `end` are
+retained boundaries; comments on disappearing outer boundaries prevent
+migration.
+
+These migration and retention rules apply in function bodies, module-value
+initializers, and nominal handler operation bodies. A safe commented terminal
+match chain in an operation body migrates normally. If an independently nested
+match requires retention, the entire file stays unchanged, including unrelated
+declarations and the presence or absence of a final newline. A comment on that
+inner match's closing `end` does not authorize replacing it with an `if`.
+
+The checked
+`examples/specification/fmt/multiple-handler-expressions/` case verifies
+successful comment migration and whole-file retention through two formatting
+passes.
 
 The formatter also migrates a comment-free directly nested chain when its
 innermost handled body is `begin Body end`, or when its innermost handler
@@ -358,8 +467,9 @@ retain their ordinary formatting and migration boundaries. The migrated block
 preserves its result, lexical scope, effects, context evaluation order and
 count, dispatch, provider identity, and cleanup timing on both normal completion
 and propagated failure. Formatting the result again produces identical bytes.
-This does not extend comment-preserving migration to a terminal `match` or
-`if` expression; those expressions may still occur inside an existing block.
+These existing-block rules do not authorize arbitrary comments inside a nested
+`match` or `if`. Terminal `match` chains use the dedicated ownership-preserving
+migration above; terminal `if` migration still requires a comment-free chain.
 
 ### Direct-chain boundaries
 
@@ -397,9 +507,11 @@ preserves it so a subsequent parse reports the same malformed boundary.
 
 `begin` expressions and `defer` statements use one additional tab for each
 nested body and align their closing `end` with the form's header. They retain
-header and body comments. A comment following the closing `end` of an embedded
-`begin` moves after the complete call, collection, record, postfix, decode, or
-binary expression that continues from that `begin`.
+header and body comments. Outside the whole-file retention boundaries above,
+a comment following the closing `end` of an embedded `begin` moves after the
+complete call, collection, record, postfix, decode, or binary expression that
+continues from that `begin`. In particular, this continuation rule does not
+make a context closing-`end` comment eligible for terminal-match migration.
 
 A `match` line uses its parent indentation; arms use one deeper level and its
 closing `end` aligns with the `match`. Normally, a two-arm boolean match becomes
@@ -408,7 +520,27 @@ against string, integer, float, or unit literals becomes a literal `match`
 with a wildcard fallback. The formatter keeps the `match` delimiters when the
 match is the sole expression of a directly formatted handled block, or when
 the nested-handler migration above produces that block from a direct terminal
-match. Comments make a rewritable match lossless, so it is left unchanged.
+match. This delimiter retention also applies when that sole match has
+comments, provided their owners can be retained under the terminal-match
+ownership rules above. The match stays a `match`, its comments keep their
+subjects, and formatting the block again produces identical bytes.
+
+Keeping the match delimiters does not by itself retain grouping delimiters
+inside its scrutinee or arm values. In an already written handled block whose
+sole expression is a match, an unsupported comment owner keeps the complete
+file byte-for-byte unchanged. This applies to both boolean and non-boolean
+matches. For example, `true => (1) # grouping` attaches the comment to the
+closing parenthesis, not to the arm value. Similarly, `match (1) # grouping`
+attaches it to the scrutinee's closing parenthesis. If formatting would remove
+that pair, the formatter retains the entire input, including unrelated
+unformatted declarations and the presence or absence of a final newline.
+Supported comments on the completed scrutinee, arm values, match boundaries,
+and handler entries still allow canonical formatting; comments alone do not
+require preservation.
+
+Outside these delimiter-retaining positions, comments inside a match that
+would otherwise rewrite to `if` or a literal match keep the complete file
+byte-for-byte unchanged.
 
 Standalone comments attach to the next parsed source line and receive that
 line's indentation. Comment-only lines do not interrupt declarations. Trailing
@@ -457,7 +589,9 @@ The CLI selection and write gate are implemented in
 `crates/veln-cli/src/commands/fmt.rs`. Direct-chain migration is implemented in
 [`handle_chains.rs`](../../crates/veln-syntax/src/format/expressions/handle_chains.rs);
 [`block_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/block_comment_ownership.rs)
-checks retained comment owners for existing-block and terminal-`begin` chains.
+checks retained comment owners for existing-block, terminal-`begin`, and
+terminal-`match` chains, and for a match already written as the sole expression
+of a handled block.
 The checked
 [`explicit-import-alias`](../../examples/specification/fmt/explicit-import-alias/)
 case covers alias placement and idempotence. Formatter golden tests cover
@@ -474,7 +608,8 @@ case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
 preservation, direct and nonleading grouping-delimiter comment preservation,
 retained leading body comments, comment-preserving single-short and mixed-chain
-migration, comment-preserving existing-block and terminal-`begin` chain migration,
+migration, comment-preserving existing-block, terminal-`begin`, and
+terminal-`match` chain migration,
 indivisible retention boundaries, migration of an ordinary handled body with a multiline canonical layout, and idempotence through two command
 passes. The checked
 [`all-or-nothing`](../../examples/specification/fmt/all-or-nothing/) case puts a
@@ -486,6 +621,34 @@ comment-preservation rules above. They reparse the first output, compare syntax
 ownership where formatting moves delimiters, execute nested and migrated forms
 where behavior is observable, and require byte-identical output on the second
 pass.
+
+The focused
+[`commented_match_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_match_migration.rs)
+regressions check terminal-match comment subjects, whole-file retention for
+disappearing owners and invalid destination layouts, and independent rewrite
+boundaries in arm values and handler contexts. They also verify sibling-comment
+ownership and token-delimited migration without leading indentation. For an
+already written handled block whose sole expression is a match, they verify
+whole-file retention of unsupported owners in the scrutinee, arm values,
+entries, and nested context expressions, for boolean and non-boolean matches,
+with and without a final newline. Positive controls check canonical formatting
+with supported comments on the existing handler's retained boundaries.
+They also check independent rewrite boundaries in nominal handler
+operation bodies, with a successful commented terminal-match migration as a
+control. Context closing-`end` checks cover short-only and mixed chains, nested
+context arguments, and whole-file retention with and without a final newline.
+Positive controls cover safe context header and body comments and a closing
+comment inside a retained terminated handler's block body. When outer forms
+merge into an existing match block, the regressions also compare comment
+subjects across the full merged chain, including outer contexts and disappearing
+boundaries. Safe short-over-block and list-over-block inputs remain positive
+migration controls.
+The checked formatting case also covers these retention boundaries
+and canonical formatting of supported comments in an existing block. Its
+[`operation-body example`](../../examples/specification/fmt/multiple-handler-expressions/retained_operation_match_rewrite.veln)
+verifies whole-file retention when a nested boolean match's closing `end` owns
+a comment, including unrelated unformatted declarations, through both CLI
+passes.
 
 The focused
 [`commented_begin_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_begin_migration.rs)
