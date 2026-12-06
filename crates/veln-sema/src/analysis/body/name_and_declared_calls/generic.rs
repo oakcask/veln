@@ -1,0 +1,188 @@
+use super::*;
+use crate::call_resolution::generic;
+
+impl FunctionChecker<'_> {
+    pub(super) fn infer_explicit_generic_call(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        args: &[Expr],
+    ) -> Option<Type> {
+        let function = generic::explicit_function(callee, self.function, self.environment)?;
+        let ExprKind::TypeApply {
+            type_args,
+            type_arg_paths,
+            type_arg_refinements,
+            ..
+        } = &callee.kind
+        else {
+            return None;
+        };
+        // Explicit arguments never bypass a lexical value binding.
+        if matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
+        {
+            self.generic_call_failure(
+                &callee.span,
+                function,
+                "type.explicit_type_arguments",
+                "type arguments require a direct generic function".to_string(),
+            );
+            self.infer_unconstrained_arguments(args);
+            return Some(Type::Unknown);
+        }
+        if type_args.len() != function.type_parameters.len() || function.type_parameters.is_empty()
+        {
+            self.generic_call_failure(
+                &callee.span,
+                function,
+                "type.type_argument_count",
+                format!(
+                    "expected {} type argument(s), but found {}",
+                    function.type_parameters.len(),
+                    type_args.len()
+                ),
+            );
+            self.infer_unconstrained_arguments(args);
+            return Some(Type::Unknown);
+        }
+        if !generic::in_direct_scope(function, self.function, self.environment) {
+            self.generic_call_failure(
+                &callee.span,
+                function,
+                "type.explicit_type_arguments",
+                "this function does not support explicit ordinary type arguments".to_string(),
+            );
+            self.infer_unconstrained_arguments(args);
+            return Some(Type::Unknown);
+        }
+        let mut arguments = Vec::new();
+        for ((argument, paths), refinements) in type_args
+            .iter()
+            .zip(type_arg_paths)
+            .zip(type_arg_refinements)
+        {
+            let span = paths
+                .first()
+                .map(|path| &path.application_span)
+                .unwrap_or(&callee.span);
+            let Some(parsed) = self.parse_annotation(
+                argument,
+                (refinements, paths),
+                callee.node_id,
+                span,
+                ExpectedTypeSource::DeclaredParameter,
+                "Explicit type argument fixed here.",
+            ) else {
+                self.infer_unconstrained_arguments(args);
+                return Some(Type::Unknown);
+            };
+            arguments.push(parsed.ty);
+        }
+        if self
+            .environment
+            .same_recursive_group(self.function, function)
+        {
+            let caller =
+                crate::types::TypeParameterIdentityContext::function_parameters(self.function);
+            for (index, argument) in arguments.iter().enumerate() {
+                let same = caller.get(index).is_some_and(|parameter| matches!(argument,
+                    Type::Named { identity, args, .. } if args.is_empty() && identity.as_ref() == parameter.identity));
+                if !same {
+                    let span = type_arg_paths
+                        .get(index)
+                        .and_then(|paths| paths.first())
+                        .map(|path| &path.application_span)
+                        .unwrap_or(&callee.span);
+                    self.generic_call_failure(
+                        span,
+                        function,
+                        "type.polymorphic_recursion",
+                        format!(
+                            "recursive type argument `{}` changes the rigid instance",
+                            argument.render()
+                        ),
+                    );
+                    self.infer_unconstrained_arguments(args);
+                    return Some(Type::Unknown);
+                }
+            }
+        }
+        let (params, result) = generic::instantiate(function, &arguments);
+        let origin = CallOrigin {
+            node_id: function.node_id,
+            span: function.span.clone(),
+            declaration_span: Some(function.span.clone()),
+            symbol: function.name.clone(),
+            effects: function.effects.clone(),
+            schema_encode: false,
+        };
+        let diagnostic_start = self.diagnostics.len();
+        if let Some(effects) = self.check_call_arguments(args, &params, None, &origin) {
+            self.record_call_effects(expr, &origin, &effects);
+        }
+        for diagnostic in &mut self.diagnostics[diagnostic_start..] {
+            if diagnostic.id == "type.mismatch" {
+                diagnostic.related.push(JsonValue::object([
+                    ("kind", JsonValue::string("explicit_instantiation")),
+                    (
+                        "message",
+                        JsonValue::string(
+                            "Explicit type arguments fix this call's parameter types here.",
+                        ),
+                    ),
+                    ("span", span_json(&callee.span)),
+                ]));
+                for parameter in &function.type_parameters {
+                    diagnostic.related.push(JsonValue::object([
+                        ("kind", JsonValue::string("type_parameter_declaration")),
+                        (
+                            "message",
+                            JsonValue::string(format!(
+                                "Type parameter `{}` declared here.",
+                                parameter.name
+                            )),
+                        ),
+                        ("span", span_json(&parameter.span)),
+                    ]));
+                }
+            }
+        }
+        Some(result)
+    }
+
+    fn generic_call_failure(
+        &mut self,
+        span: &SourceSpan,
+        function: &FunctionSignature,
+        id: &str,
+        message: String,
+    ) {
+        let mut diagnostic = Diagnostic::new(
+            id,
+            Severity::Error,
+            DiagnosticKind::Type,
+            message,
+            Some(span.clone()),
+            JsonValue::object([
+                ("phase", JsonValue::string("type")),
+                (
+                    "expected_type_argument_count",
+                    JsonValue::Number(function.type_parameters.len() as i64),
+                ),
+            ]),
+        );
+        diagnostic.related.push(JsonValue::object([
+            ("kind", JsonValue::string("generic_declaration")),
+            (
+                "message",
+                JsonValue::string(format!(
+                    "Function `{}` declares {} ordinary type parameter(s).",
+                    function.name,
+                    function.type_parameters.len()
+                )),
+            ),
+            ("span", span_json(&function.span)),
+        ]));
+        self.diagnostics.push(diagnostic);
+    }
+}

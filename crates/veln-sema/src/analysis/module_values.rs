@@ -16,9 +16,10 @@ mod cycles;
 mod indexing;
 mod visibility;
 
+use crate::graph::strongly_connected_index_components;
 use admission::{check_admitted_expr, collect_dependencies};
 use check_state::ModuleValueCheckState;
-use cycles::{cycle_diagnostics, strongly_connected_index_components};
+use cycles::cycle_diagnostics;
 use indexing::{
     colliding_module_value_identities, initially_invalid_values,
     invalid_cased_module_value_identities, module_value_indices,

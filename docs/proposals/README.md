@@ -23,11 +23,11 @@ also states it.
 - [Preserve Callback Results Through Tracing](tracing-result-polymorphism.md):
   generalize tracing wrappers after ordinary generic-function support; preserve
   callback values, typed errors, effects, and cleanup behavior.
-- [Generic Functions](generic-functions.md): implement explicit rank-one type
-  schemes, independent call instantiation, scheme-preserving aliases,
-  artifacts and tooling, and backend acceptance. Current declaration syntax
-  and rigid definition checking are owned by the source-surface, type, and
-  contract specifications; a separate prototype is not required for Ready.
+- [Generic Functions](generic-functions.md): complete omitted-type-argument
+  inference, scheme-preserving aliases and imported calls, joint type/effect
+  inference, artifacts, tooling, and indirect backend acceptance. Same-module
+  explicit direct calls and their shared JVM bodies are current behavior in
+  the type and execution specifications, alongside rigid definition checking.
 - [Filesystem IO Feasibility](filesystem-io-feasibility.md): complete the
   remaining F4 provider and host positional IO conformance, uncertain
   host-seek cursor outcomes, host translation, open-mode, metadata,

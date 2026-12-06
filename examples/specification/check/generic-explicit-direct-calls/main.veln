@@ -1,0 +1,97 @@
+# Compiler/JVM contract: all instances use one erased declaration, with boxed values and ordered single evaluation.
+type Boxed<T>
+	Boxed(value: T)
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn second<A, B>(first: A, second: B) -> B
+	second
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn record<T>(value: {item: T}) -> {item: T}
+	value
+end
+
+fn nested<T>(value: Boxed<Option<Vec<T>>>) -> Boxed<Option<Vec<T>>>
+	value
+end
+
+fn callback<T>(value: fn(T) -> T) -> fn(T) -> T
+	value
+end
+
+fn increment(value: Int) -> Int
+	value + 1
+end
+
+fn emit<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn mark(label: String, value: Int) -> Int effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn recurse<T>(value: T, count: Int) -> T
+	if count == 0
+		value
+	else
+		recurse<T>(value, count - 1)
+	end
+end
+
+fn helper<T>(value: T) -> T
+	identity<T>(value)
+end
+
+pub fn main() -> () effects [stdio]
+	let number = identity<Int>(42)
+	let text = identity<String>("hello")
+	stdio::println(int_to_string(number))
+	stdio::println(text)
+	let text_first = identity<String>("string first")
+	let number_second = identity<Int>(43)
+	stdio::println(text_first)
+	stdio::println(int_to_string(number_second))
+	let r = record<String>({item: "record"})
+	stdio::println(r.item)
+	let n: Boxed<Option<Vec<Int>>> = nested<Int>(Boxed(Some([44])))
+	match n
+		Boxed(Some(items)) => stdio::println(int_to_string(vec_len(items)))
+		Boxed(None) => stdio::println("bad")
+	end
+	let cb = callback<Int>(increment)
+	stdio::println(int_to_string(cb(44)))
+	let boxed_cb = identity<fn(Int) -> Int>(increment)
+	stdio::println(int_to_string(boxed_cb(45)))
+	let b = identity<Bool>(true)
+	if b
+		stdio::println("bool")
+	else
+		stdio::println("bad")
+	end
+	let f = identity<Float>(1.5)
+	if f == 1.5
+		stdio::println("float")
+	else
+		stdio::println("bad")
+	end
+	let unit = identity<()>(())
+	let count = vec_len(empty<Int>())
+	stdio::println(int_to_string(count))
+	stdio::println(second<Int, String>(1, "binder order"))
+	stdio::println(helper<String>("rigid helper"))
+	stdio::println(int_to_string(recurse<Int>(46, 3)))
+	stdio::println(recurse<String>("recursive string", 2))
+	let selected = second<Int, Int>(mark("first", 1), emit<Int>(mark("second", 2)))
+	stdio::println(int_to_string(selected))
+end

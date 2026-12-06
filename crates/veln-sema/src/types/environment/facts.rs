@@ -206,6 +206,7 @@ fn finish_environment(
     quarantine_invalid_variant_refinement_signatures(module, &mut environment);
     finish_function_facts(module, &mut environment);
     finish_module_value_facts(module, &mut environment);
+    environment.index_recursive_groups(module);
     install_recovery_facts(module, &mut environment);
     environment
 }
@@ -222,6 +223,8 @@ fn initial_environment(
     let type_symbol_index = named_type_symbol_index(&symbols.type_symbols);
     TypeEnvironment {
         resolution_use_index: Arc::default(),
+        recursive_groups: HashMap::new(),
+        explicit_generic_declarations: HashSet::new(),
         module_values: base
             .map(|base| base.module_values.clone())
             .unwrap_or_default(),

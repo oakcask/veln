@@ -540,6 +540,21 @@ fn collect_expr_annotation_paths<'a>(
     type_parameters: &HashSet<&str>,
     paths: &mut Vec<&'a veln_ast::TypePathSegments>,
 ) {
+    if let veln_ast::ExprKind::TypeApply {
+        type_arg_paths,
+        type_arg_refinements,
+        ..
+    } = &expr.kind
+    {
+        for (argument_paths, refinements) in type_arg_paths.iter().zip(type_arg_refinements) {
+            collect_non_refinement_annotation_paths(
+                argument_paths,
+                refinements,
+                type_parameters,
+                paths,
+            );
+        }
+    }
     if let veln_ast::ExprKind::Begin { body, .. } | veln_ast::ExprKind::BranchBody { body, .. } =
         &expr.kind
     {

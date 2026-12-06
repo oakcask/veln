@@ -1,0 +1,172 @@
+use super::*;
+use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind, Pattern, PatternKind};
+
+impl TypeEnvironment {
+    pub(super) fn index_recursive_groups(&mut self, module: &SurfaceModule) {
+        self.explicit_generic_declarations = module
+            .functions
+            .iter()
+            .filter(|function| {
+                !function.type_binders.is_empty()
+                    && function.effect_binder.is_none()
+                    && function.return_type.is_some()
+                    && function
+                        .params
+                        .iter()
+                        .all(|param| param.ty.is_some() && !param.is_variadic)
+            })
+            .map(source_function_publication_key)
+            .collect();
+        if self.explicit_generic_declarations.is_empty() {
+            return;
+        }
+        // Build once per environment, not by searching the graph at every call.
+        let positions = module
+            .functions
+            .iter()
+            .enumerate()
+            .map(|(index, function)| (source_function_publication_key(function), index))
+            .collect::<HashMap<_, _>>();
+        let mut graph = vec![Vec::new(); module.functions.len()];
+        for (index, function) in module.functions.iter().enumerate() {
+            let mut collector = Collector {
+                environment: self,
+                function,
+                positions: &positions,
+                bindings: function
+                    .params
+                    .iter()
+                    .map(|param| param.name.clone())
+                    .collect(),
+                edges: &mut graph[index],
+            };
+            collector.body(&function.body);
+        }
+        for (group, members) in crate::graph::strongly_connected_index_components(&graph)
+            .into_iter()
+            .enumerate()
+        {
+            if members.len() > 1
+                || members
+                    .first()
+                    .is_some_and(|index| graph[*index].contains(index))
+            {
+                for member in members {
+                    self.recursive_groups.insert(
+                        source_function_publication_key(&module.functions[member]),
+                        group,
+                    );
+                }
+            }
+        }
+    }
+
+    pub(crate) fn supports_explicit_generic_call(&self, function: &FunctionSignature) -> bool {
+        self.explicit_generic_declarations
+            .contains(&function_publication_key(function))
+    }
+
+    pub(crate) fn same_recursive_group(
+        &self,
+        caller: &Function,
+        callee: &FunctionSignature,
+    ) -> bool {
+        self.recursive_groups
+            .get(&source_function_publication_key(caller))
+            .zip(self.recursive_groups.get(&function_publication_key(callee)))
+            .is_some_and(|(caller, callee)| caller == callee)
+    }
+}
+
+struct Collector<'a> {
+    environment: &'a TypeEnvironment,
+    function: &'a Function,
+    positions: &'a HashMap<FunctionPublicationKey, usize>,
+    bindings: HashSet<String>,
+    edges: &'a mut Vec<usize>,
+}
+
+impl Collector<'_> {
+    fn body(&mut self, body: &[BodyLine]) {
+        let mut introduced = Vec::new();
+        for line in body {
+            match &line.kind {
+                BodyLineKind::Let { pattern, expr, .. } => {
+                    self.expr(expr);
+                    self.pattern(pattern, &mut introduced);
+                }
+                BodyLineKind::Expr { expr } => self.expr(expr),
+                BodyLineKind::Defer { body, .. } => self.body(body),
+            }
+        }
+        for name in introduced {
+            self.bindings.remove(&name);
+        }
+    }
+
+    fn pattern(&mut self, pattern: &Pattern, introduced: &mut Vec<String>) {
+        match &pattern.kind {
+            PatternKind::Binding(name) => {
+                if self.bindings.insert(name.clone()) {
+                    introduced.push(name.clone());
+                }
+            }
+            PatternKind::Record(fields) => {
+                for field in fields {
+                    self.pattern(&field.pattern, introduced);
+                }
+            }
+            PatternKind::Constructor { args, .. } => {
+                for arg in args {
+                    self.pattern(arg, introduced);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr) {
+        match &expr.kind {
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => self.body(body),
+            ExprKind::Match { scrutinee, arms } => {
+                self.expr(scrutinee);
+                for arm in arms {
+                    let mut introduced = Vec::new();
+                    self.pattern(&arm.pattern, &mut introduced);
+                    self.expr(&arm.expr);
+                    for name in introduced {
+                        self.bindings.remove(&name);
+                    }
+                }
+            }
+            ExprKind::NamePath { segments, .. } => {
+                // Function values also form dependency edges; a local binding
+                // must not accidentally turn an acyclic helper into recursion.
+                if matches!(segments.as_slice(), [name] if self.bindings.contains(name)) {
+                    return;
+                }
+                let function = match segments.as_slice() {
+                    [name] => self
+                        .environment
+                        .unqualified_function_in_owner(
+                            name,
+                            self.function.module_name.as_deref(),
+                            self.function.package_name.as_deref(),
+                        )
+                        .found(),
+                    _ => self.environment.function_path_in_owner(
+                        segments,
+                        self.function.module_name.as_deref(),
+                        self.function.package_name.as_deref(),
+                    ),
+                };
+                if let Some(function) = function
+                    && let Some(index) = self.positions.get(&function_publication_key(function))
+                {
+                    self.edges.push(*index);
+                }
+            }
+            _ => expr.for_each_child(&mut |child| self.expr(child)),
+        }
+    }
+}

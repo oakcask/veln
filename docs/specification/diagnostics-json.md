@@ -136,6 +136,26 @@ The focused semantic and scaling coverage is in
 and
 [`generic_function_semantic_diagnostics.rs`](../../crates/veln-sema/src/tests/generic_function_semantic_diagnostics.rs).
 
+For [explicit generic direct calls](types.md#explicit-generic-direct-calls),
+`type.type_argument_count` reports the expected and supplied counts at the
+applied callee. Its details include `expected_type_argument_count`, and a
+`generic_declaration` related note identifies the declaration and required
+count. Unsupported direct-call boundaries report `type.explicit_type_arguments`
+at that callee with the same declaration context. A type-changing recursive
+call reports `type.polymorphic_recursion` at the changing type argument and
+relates the selected generic declaration.
+
+An argument incompatible with a fixed explicit substitution uses the existing
+`type.mismatch` at the failed value expression. Related notes have kind
+`explicit_instantiation` for the type-applied callee and then
+`type_parameter_declaration` for each binder in declaration order. They do not
+move provenance into the primary mismatch message. Unresolved explicit type
+names retain `name.unresolved`; an incompatible result context retains the
+ordinary `type.mismatch`. The checked
+[`human`](../../examples/specification/check/generic-explicit-direct-calls-human/)
+and [`JSON`](../../examples/specification/check/generic-explicit-direct-calls-json/)
+cases corroborate primary spans and related locations.
+
 A cyclic dependency component formed by selected same-module or imported
 module-value references reports one `value.module_initializer_cycle` at the
 deterministic reference that closes the cycle. Its details contain

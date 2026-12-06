@@ -685,6 +685,7 @@ fn function_type_parameter_identity(function: &veln_ast::Function, ordinal: usiz
 
 mod effect_handlers;
 mod facts;
+mod recursive_groups;
 
 #[cfg(test)]
 pub(crate) fn reset_recovery_fact_declaration_visits() {
@@ -716,6 +717,8 @@ pub(crate) struct TypeEnvironment {
     exact_module_value_imports: HashSet<QualifiedModuleValueKey>,
     blocked_exact_module_value_imports: HashSet<QualifiedModuleValueKey>,
     public_module_value_identities: HashSet<ModuleValueIdentity>,
+    explicit_generic_declarations: HashSet<FunctionPublicationKey>,
+    recursive_groups: HashMap<FunctionPublicationKey, usize>,
     functions: Vec<FunctionSignature>,
     functions_by_name: HashMap<String, Vec<usize>>,
     function_type_parameters_by_identity: HashMap<String, (usize, usize)>,

@@ -1,0 +1,145 @@
+# CLI contract: generic instantiation failures retain precise primary spans and related declaration context.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 8
+
+[[diagnostics]]
+id = "name.unresolved"
+severity = "error"
+kind = "name"
+message = "unresolved type `Missing`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 14
+column = 25
+
+[[diagnostics]]
+id = "type.mismatch"
+severity = "error"
+kind = "type"
+message = "expected `Int`, but found `String`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 10
+column = 33
+
+[[diagnostics]]
+id = "type.type_argument_count"
+severity = "error"
+kind = "type"
+message = "expected 1 type argument(s), but found 2"
+
+[diagnostics.span]
+file = "main.veln"
+line = 12
+column = 14
+
+[[diagnostics]]
+id = "type.type_argument_count"
+severity = "error"
+kind = "type"
+message = "expected 0 type argument(s), but found 1"
+
+[diagnostics.span]
+file = "main.veln"
+line = 13
+column = 13
+
+[[diagnostics]]
+id = "type.mismatch"
+severity = "error"
+kind = "type"
+message = "expected `Missing`, but found `Int`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 14
+column = 34
+
+[[diagnostics]]
+id = "type.mismatch"
+severity = "error"
+kind = "type"
+message = "expected `String`, but found `Int`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 15
+column = 24
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Vec<T>` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 20
+column = 10
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Vec<T>` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 24
+column = 8
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.column"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.column"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.7.related.0.span.start.line"
+equals = 27

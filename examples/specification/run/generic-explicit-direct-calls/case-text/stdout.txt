@@ -1,0 +1,19 @@
+42
+hello
+string first
+43
+record
+1
+45
+46
+bool
+float
+0
+binder order
+rigid helper
+46
+recursive string
+first
+second
+body
+2

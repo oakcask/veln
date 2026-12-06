@@ -11,6 +11,28 @@ This page is the authority for execution readiness, runtime values, codecs,
 host boundaries, and observable output. HTTP/2 protocol details belong to
 [http2.md](http2.md).
 
+## Explicit generic call execution
+
+The [explicit generic direct-call facility](types.md#explicit-generic-direct-calls)
+retains substituted parameter and result types in checked lowering. Every
+instantiation calls one erased, shared JVM body for the declaration; concrete
+type tuples do not generate additional methods. Ordinary type arguments add no
+runtime parameters. Primitive values cross the existing boxed Object method
+boundary, and records, nested ADTs, and monomorphic callbacks retain their
+ordinary runtime representations.
+
+Calls evaluate value arguments once, left to right, and preserve concrete
+effects from both argument expressions and the generic body. Recursion uses
+the same shared body and remains subject to the rigid recursive-group typing
+rule; erasure does not permit type-changing recursion. The checked
+[`generic-explicit-direct-calls`](../../examples/specification/run/generic-explicit-direct-calls/)
+execution covers representation compatibility and observable evaluation order.
+The backend's
+[`generic_explicit_direct_calls.rs`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
+checks the generated method table and Object descriptors independently of
+runtime output. Imported schemes, indirect generic calls, runtime type
+witnesses, and monomorphization are not part of this facility.
+
 ## Runtime readiness and host boundaries
 
 Building the JVM backend requires `javac` major version 25 or newer. The build

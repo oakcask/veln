@@ -215,6 +215,62 @@ as `()` or `Result<(), E>`. Their effect clause must cover directly inferred
 effects; pure tests omit the clause and explicit empty lists are rejected.
 Test declarations are not callable function values.
 
+## Explicit generic direct calls
+
+A same-module fixed-arity function with ordinary binders and complete parameter
+and result annotations accepts a direct `name<Type, ...>(arguments)` call.
+Supply one ordinary type argument per binder in declaration order:
+
+```veln
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn both() -> {number: Int, text: String}
+	let number = identity<Int>(42)
+	let text = identity<String>("hello")
+	{number: number, text: text}
+end
+```
+
+Each call independently substitutes those types throughout parameter and result
+structure, including records, nested ADT arguments, variant refinements, and
+monomorphic function types. A result-only binder can therefore be supplied by
+`empty<Int>()` for a declaration returning `Vec<T>`. Type arguments resolve in
+the caller's package, module, and rigid binder scope, with the existing type
+visibility and nominal-identity rules. The declaration's signature and binder
+identities remain unchanged by successful or failed calls.
+
+Value arguments must be assignable to the substituted parameter types, and the
+result must be assignable to its surrounding expected type. Explicit arguments
+are fixed: an incompatible value or result context does not widen or replace
+them. Wrong type-argument counts, unresolved type names, and type arguments on
+monomorphic functions are errors. Generic definitions are still checked once
+with rigid parameters; a concrete call does not specialize an invalid body.
+
+Within a recursive declaration group, explicit ordinary arguments must be the
+caller's unchanged rigid parameters in declaration order. Self-recursion and
+mutual recursion cannot replace `T` by `Vec<T>` or a concrete type. An acyclic
+generic helper can receive a caller's rigid type, including inside a composite
+type. Concrete effects remain required, and argument expressions retain their
+existing left-to-right, single-evaluation behavior through the
+[JVM boundary](execution.md#explicit-generic-call-execution).
+
+This direct-call facility does not infer omitted type arguments, preserve a
+polymorphic scheme through a local or transparent alias, instantiate imported
+functions, or expose schemes in package artifacts. It does not support
+functions with an effect-row binder, partial type lists, standalone
+`identity<Int>` values, or higher-rank callbacks. Existing compiler-known typed
+calls and effect-row-only functions retain their separate rules.
+
+The checked [`success`](../../examples/specification/check/generic-explicit-direct-calls/),
+[`human failures`](../../examples/specification/check/generic-explicit-direct-calls-human/),
+[`JSON failures`](../../examples/specification/check/generic-explicit-direct-calls-json/),
+and [`JVM execution`](../../examples/specification/run/generic-explicit-direct-calls/)
+corroborate this boundary. Substitution, failure recovery, declaration identity,
+and recursion are also checked in
+[`generic_explicit_direct_calls.rs`](../../crates/veln-sema/src/tests/generic_explicit_direct_calls.rs).
+
 ## Inference rules
 
 Local inference is monomorphic and flow-sensitive within one function body.
@@ -1143,10 +1199,11 @@ diagnostic cases, and the
 
 ## Compatibility and limits
 
-The type checker retains ordinary type binders written on a fixed-arity
-function declaration and resolves them as declaration-owned rigid parameters.
-This retention does not yet construct an independently instantiable generic
-function scheme. Calls do not infer or accept ordinary type arguments. The
+The type checker retains ordinary function binders as declaration-owned rigid
+parameters. Complete explicit type lists instantiate the same-module direct
+calls described [above](#explicit-generic-direct-calls); omitted lists do not
+infer ordinary type arguments. Scheme-preserving aliases, imported generic
+calls, and ordinary-type/effect-row joint inference remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 

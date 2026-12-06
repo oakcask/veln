@@ -37,6 +37,7 @@ mod deferred_cleanup;
 mod direct_conditionals;
 mod effect_boundary_policy;
 mod effect_injection;
+mod generic_explicit_direct_calls;
 mod harness_constants;
 mod java_helpers_and_mapping;
 mod result_diagnostic_harness;

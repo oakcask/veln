@@ -4,6 +4,7 @@ use crate::types::ModuleValueLookup;
 
 mod call_argument_checks;
 mod diagnostics;
+mod generic;
 mod io_provider_state;
 mod local_context;
 
@@ -298,6 +299,9 @@ impl<'a> FunctionChecker<'a> {
             return ty;
         }
         if let Some(ty) = self.infer_constructor_call(expr, callee, args, expected) {
+            return ty;
+        }
+        if let Some(ty) = self.infer_explicit_generic_call(expr, callee, args) {
             return ty;
         }
         if let Some(ty) = self.infer_declared_call(expr, callee, args, expected) {

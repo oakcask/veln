@@ -1,0 +1,29 @@
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn ordinary(value: Int) -> Int
+	value
+end
+
+fn errors() -> ()
+	let wrong: Int = identity<Int>("wrong")
+	let later: String = identity<String>("valid after failure")
+	let count = identity<Int, String>(1)
+	let mono = ordinary<Int>(1)
+	let missing = identity<Missing>(1)
+	let context: String = identity<Int>(1)
+	()
+end
+
+fn growing<T>(value: T) -> ()
+	growing<Vec<T>>([value])
+end
+
+fn left<T>(value: T) -> ()
+	right<Vec<T>>([value])
+end
+
+fn right<U>(value: U) -> ()
+	left<U>(value)
+end

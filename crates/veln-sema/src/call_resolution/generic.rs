@@ -1,0 +1,185 @@
+use std::collections::HashMap;
+
+use super::*;
+use crate::types::TypeParameterIdentityContext;
+use veln_ast::Function;
+
+// Substitution keys are declaration-owned identities, never source spellings.
+// This operation owns its result and cannot mutate a reusable signature.
+pub(crate) fn instantiate(function: &FunctionSignature, arguments: &[Type]) -> (TypeArgs, Type) {
+    let substitutions = function
+        .type_parameters
+        .iter()
+        .zip(arguments)
+        .map(|(parameter, argument)| (parameter.identity.as_str(), argument))
+        .collect::<HashMap<_, _>>();
+    (
+        function
+            .params
+            .iter()
+            .map(|ty| substitute(ty, &substitutions))
+            .collect(),
+        substitute(&function.return_type, &substitutions),
+    )
+}
+
+fn substitute(ty: &Type, substitutions: &HashMap<&str, &Type>) -> Type {
+    match ty {
+        Type::Unknown => Type::Unknown,
+        Type::Named {
+            name,
+            identity,
+            args,
+        } => {
+            if args.is_empty()
+                && let Some(replacement) = substitutions.get(identity.as_ref())
+            {
+                return (*replacement).clone();
+            }
+            Type::Named {
+                name: name.clone(),
+                identity: identity.clone(),
+                args: args
+                    .iter()
+                    .map(|ty| substitute(ty, substitutions))
+                    .collect(),
+            }
+        }
+        Type::VariantRefinement {
+            name,
+            identity,
+            args,
+            variants,
+            unresolved_alternatives,
+        } => Type::VariantRefinement {
+            name: name.clone(),
+            identity: identity.clone(),
+            variants: variants.clone(),
+            args: args
+                .iter()
+                .map(|ty| substitute(ty, substitutions))
+                .collect(),
+            unresolved_alternatives: unresolved_alternatives
+                .iter()
+                .map(|(name, args, reason)| {
+                    (
+                        name.clone(),
+                        args.iter()
+                            .map(|ty| substitute(ty, substitutions))
+                            .collect(),
+                        reason.clone(),
+                    )
+                })
+                .collect(),
+        },
+        Type::Record(fields) => Type::Record(
+            fields
+                .iter()
+                .map(|(name, ty)| (name.clone(), substitute(ty, substitutions)))
+                .collect(),
+        ),
+        Type::Function {
+            params,
+            variadic,
+            return_type,
+            effects,
+        } => Type::Function {
+            params: params
+                .iter()
+                .map(|ty| substitute(ty, substitutions))
+                .collect(),
+            variadic: variadic
+                .as_deref()
+                .map(|ty| Box::new(substitute(ty, substitutions))),
+            return_type: Box::new(substitute(return_type, substitutions)),
+            effects: effects.clone(),
+        },
+    }
+}
+
+pub(crate) fn explicit_function<'a>(
+    callee: &Expr,
+    caller: &'a Function,
+    environment: &'a TypeEnvironment,
+) -> Option<&'a FunctionSignature> {
+    let ExprKind::TypeApply { callee: base, .. } = &callee.kind else {
+        return None;
+    };
+    let ExprKind::NamePath { segments, .. } = &base.kind else {
+        return None;
+    };
+    resolve_function(
+        segments,
+        CallResolutionContext {
+            environment,
+            current_module: caller.module_name.as_deref(),
+            current_package: caller.package_name.as_deref(),
+        },
+    )
+}
+
+pub(crate) fn in_direct_scope(
+    function: &FunctionSignature,
+    caller: &Function,
+    environment: &TypeEnvironment,
+) -> bool {
+    environment.supports_explicit_generic_call(function)
+        && function.module_name == caller.module_name
+        && function.package_name == caller.package_name
+        && function.variadic.is_none()
+        && crate::effect_rows::call_bound_effect_row(
+            &function.params,
+            None,
+            &function.return_type,
+            &function.effects,
+        )
+        .is_none()
+}
+
+pub(crate) fn explicit_arguments(
+    callee: &Expr,
+    caller: &Function,
+    environment: &TypeEnvironment,
+) -> Option<Vec<Type>> {
+    let ExprKind::TypeApply { type_args, .. } = &callee.kind else {
+        return None;
+    };
+    let context = TypeParameterIdentityContext::for_function(caller);
+    type_args
+        .iter()
+        .map(|argument| {
+            let ty = parse_type_annotation(argument).ok()?;
+            Some(
+                environment.canonicalize_type_annotation_in_owner_with_context(
+                    ty,
+                    caller.module_name.as_deref(),
+                    caller.package_name.as_deref(),
+                    &context,
+                ),
+            )
+        })
+        .collect()
+}
+
+pub(crate) fn core_signature(
+    callee: &Expr,
+    caller: &Function,
+    environment: &TypeEnvironment,
+) -> Option<CoreCallSignature> {
+    let function = explicit_function(callee, caller, environment)?;
+    if !in_direct_scope(function, caller, environment) || function.type_parameters.is_empty() {
+        return None;
+    }
+    let arguments = explicit_arguments(callee, caller, environment)?;
+    if arguments.len() != function.type_parameters.len() {
+        return None;
+    }
+    let (params, result) = instantiate(function, &arguments);
+    Some(CoreCallSignature {
+        target: core_target_from_signature_name(&function.target_name),
+        params: params.iter().map(core_type).collect(),
+        variadic: None,
+        return_type: core_type(&result),
+        callsite: function.callsite,
+    })
+}

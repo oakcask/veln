@@ -418,7 +418,7 @@ fn rigid_body_and_contract_operations_are_not_specialized_by_concrete_callers() 
 }
 
 #[test]
-fn generic_calls_remain_outside_this_slice() {
+fn implicit_generic_calls_still_do_not_infer_type_arguments() {
     let (_, diagnostics) = analyze(concat!(
         "fn identity<T>(value: T) -> T\n",
         "  value\n",

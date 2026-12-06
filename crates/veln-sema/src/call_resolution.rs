@@ -21,6 +21,7 @@ use crate::types::signatures::{
     SCHEMA_VALIDATE_TARGET_PREFIX,
 };
 
+pub(crate) mod generic;
 mod io_provider_state;
 
 use io_provider_state::{io_provider_state_core_signature, io_provider_state_surface_signature};
