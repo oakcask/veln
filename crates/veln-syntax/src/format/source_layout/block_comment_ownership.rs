@@ -29,11 +29,15 @@ impl LineComments {
         &self,
         chain: &veln_source::SourceSpan,
         block: &veln_source::SourceSpan,
+        body: &[crate::BodyLine],
         terminal_handler: Option<&veln_source::SourceSpan>,
         entries: impl Iterator<Item = &'a crate::HandlerEntry>,
     ) -> bool {
+        if !self.body_comments_have_retained_renderers(body) {
+            return false;
+        }
         let mut retained = RetainedCommentOwners::default();
-        // Body lines retain their own renderer.
+        // Authorize body regions only after checking their nested renderers.
         retained
             .regions
             .insert(block.start.offset, block.end.offset);
@@ -72,6 +76,26 @@ impl LineComments {
                 .all(|(_, owner)| {
                     retained.contains_region(owner) || retained.trailing_owners.contains(owner)
                 })
+    }
+
+    fn body_comments_have_retained_renderers(&self, body: &[crate::BodyLine]) -> bool {
+        body.iter().all(|line| match line {
+            crate::BodyLine::Let { expr, .. } | crate::BodyLine::Expr { expr, .. } => {
+                self.expr_comments_have_retained_renderers(expr)
+            }
+            crate::BodyLine::Defer { body, .. } => self.body_comments_have_retained_renderers(body),
+        })
+    }
+
+    fn expr_comments_have_retained_renderers(&self, expr: &crate::Expr) -> bool {
+        if !self.has_comment_in_span(&expr.span) {
+            return true;
+        }
+        // Conditional rendering does not consume branch-leading or boundary
+        // comments at their subjects. A surrounding body region must not let
+        // those comments escape to the enclosing block's line fallback.
+        !matches!(expr.kind, crate::ExprKind::If { .. })
+            && !expr.any_child(&mut |child| !self.expr_comments_have_retained_renderers(child))
     }
 
     fn collect_retained_entry_comments(
@@ -116,11 +140,13 @@ impl LineComments {
         // begin contexts have their own header/body/closing renderer, even
         // when nested in a call. Do not authorize a whole argument span:
         // unrendered name or delimiter comments could escape to line fallback.
-        if let crate::ExprKind::Begin { block_span, .. } = &expr.kind {
+        if let crate::ExprKind::Begin { body, block_span } = &expr.kind {
             // Cleanup rendering uses the expression's start/end lines for
             // boundary comments. Grouping can move those lines away from the
             // actual begin/end; do not let argument fallback reassign them.
-            if self.code_offsets.get(&expr.span.start.offset) != Some(&crate::TokenKind::Begin) {
+            if self.code_offsets.get(&expr.span.start.offset) != Some(&crate::TokenKind::Begin)
+                || !self.body_comments_have_retained_renderers(body)
+            {
                 return;
             }
             retained

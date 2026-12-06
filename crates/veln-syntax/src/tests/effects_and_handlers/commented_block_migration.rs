@@ -340,3 +340,36 @@ fn block_comment_oracle_distinguishes_entry_internal_owners() {
         subjects("handle\n101\nwith\nouter(\n# owner\n),\ninner()\nend"),
     );
 }
+
+#[test]
+fn formatter_retains_conditional_comments_in_shared_block_regions() {
+    for conditional in [
+        "if true\n# then value\n1\nelse\n2\nend",
+        "if true\n1\n# else boundary\nelse\n2\nend",
+        "if true\n1\nelse\n# else value\n2\nend",
+    ] {
+        for expression in [
+            format!("handle (handle\n{conditional}\nwith\ninner()\nend) with outer()"),
+            format!(
+                "handle (handle begin\n1\nend with inner()) with outer(begin\n{conditional}\nend)"
+            ),
+            format!(
+                "handle (handle\n1\nwith\ninner()\nend) with outer(wrap(begin\n{conditional}\nend))"
+            ),
+            // Body-line and expression traversal must reach nested conditionals.
+            format!(
+                "handle (handle begin\ndefer\nwrap({conditional})\nend\n1\nend with inner()) with outer()"
+            ),
+            format!(
+                "handle (handle begin\nlet value = {conditional}\nvalue\nend with inner()) with outer()"
+            ),
+        ] {
+            let source = format!(
+                "fn sample() -> Int\n  {expression}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+            );
+            for text in [source.as_str(), source.trim_end_matches('\n')] {
+                assert_block_migration_preserves_comment_subjects(text, text);
+            }
+        }
+    }
+}

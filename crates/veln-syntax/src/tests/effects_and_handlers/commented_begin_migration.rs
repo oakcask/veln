@@ -161,3 +161,65 @@ fn formatter_migrates_terminal_begin_with_only_entry_and_context_comments() {
     );
     assert_block_migration_preserves_comment_subjects(source, expected);
 }
+
+#[test]
+fn formatter_retains_terminal_begin_conditional_comment_owners() {
+    for conditional in [
+        "if true\n# then value\n1\nelse\n2\nend",
+        "if true\n1\n# else boundary\nelse\n2\nend",
+        "if true\n1\nelse\n# else value\n2\nend",
+        "if false\n1\n# else if boundary\nelse if true\n# else if value\n2\nelse\n3\nend",
+    ] {
+        for chain in [
+            format!("handle (handle begin\n{conditional}\nend with inner()) with outer()"),
+            format!(
+                "handle (handle begin\n{conditional}\nend with\ninner()\nend) with\nouter()\nend"
+            ),
+            format!("handle (handle begin\n{conditional}\nend with\ninner()\nend) with outer()"),
+            // An otherwise eligible direct suffix must not migrate separately.
+            format!(
+                "handle (handle (handle begin\n{conditional}\nend with inner()) with middle()) with outer()"
+            ),
+        ] {
+            let source = format!(
+                "fn sample() -> Int\n  {chain}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+            );
+            let unindented = source
+                .lines()
+                .map(str::trim_start)
+                .collect::<Vec<_>>()
+                .join("\n");
+            for text in [source.as_str(), source.trim_end_matches('\n'), &unindented] {
+                assert_block_migration_preserves_comment_subjects(text, text);
+            }
+        }
+    }
+}
+
+#[test]
+fn formatter_migrates_commented_body_with_uncommented_conditional() {
+    let source = concat!(
+        "fn sample() -> Int\n",
+        "handle (handle begin\n",
+        "let value = if true\n1\nelse\n2\nend\n",
+        "# body result\nvalue\n",
+        "end with inner()) with outer()\nend\n",
+    );
+    let expected = concat!(
+        "fn sample() -> Int\n",
+        "\thandle\n",
+        "\t\tlet value = if true\n\t\t\t1\n\t\telse\n\t\t\t2\n\t\tend\n",
+        "\t\t# body result\n\t\tvalue\n",
+        "\twith\n\t\touter(),\n\t\tinner()\n\tend\nend\n",
+    );
+    assert_block_migration_preserves_comment_subjects(source, expected);
+}
+
+#[test]
+fn formatter_retains_checked_conditional_body_comment_owners() {
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/specification/fmt/multiple-handler-expressions/retained_conditional_body_comments.veln"
+    ));
+    assert_block_migration_preserves_comment_subjects(source, source);
+}

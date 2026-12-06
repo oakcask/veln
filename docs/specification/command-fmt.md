@@ -267,6 +267,15 @@ fn block_chain() -> Int
 end
 ```
 
+During comment-preserving block-chain migration, comments owned by tokens
+inside an `if` expression in the body or a retained `begin` context keep the
+complete file byte-for-byte unchanged. This includes comments before branch
+values and `else` boundaries; they must not move to the enclosing handler or
+function boundary. The rule applies to both terminal `begin` chains and chains
+ending in an existing handler block, including conditionals nested inside
+body statements or other expressions. A conditional without comments on its
+tokens can still migrate alongside supported body-line and entry comments.
+
 During comment-preserving block-chain migration, comments inside an entry
 must have a supported owner. Comments on the handler name or opening argument
 delimiter, or standalone comments before its closing argument delimiter, keep

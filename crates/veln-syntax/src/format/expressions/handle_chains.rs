@@ -7,13 +7,19 @@ pub(super) fn commented_chain_preserves_continuation_ownership(
     comments: &LineComments,
 ) -> bool {
     let chain = direct_handle_chain(expr);
-    if let Some(DirectHandleChain::Block { levels, block, .. }) = &chain {
+    if let Some(DirectHandleChain::Block {
+        body,
+        levels,
+        block,
+    }) = &chain
+    {
         // Keep entry/context comments out of the enclosing continuation. The
         // block-chain renderer consumes them with the entries it moves.
         return !comments.separator_owns_comment_after_span(&expr.span)
             && comments.block_chain_comments_have_retained_owners(
                 &expr.span,
                 block.block_span,
+                body,
                 block.handler_span,
                 handle_chain_entries(levels),
             );
@@ -170,6 +176,7 @@ fn format_commented_block_handle_chain(
         || !comments.block_chain_comments_have_retained_owners(
             &expr.span,
             block.block_span,
+            body,
             block.handler_span,
             handle_chain_entries(levels),
         )
