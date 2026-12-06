@@ -1,3 +1,4 @@
+use super::conditionals::format_conditional_chain;
 use super::patterns::format_pattern;
 use super::source_layout::push_indent;
 use crate::{BinaryOp, Expr, ExprKind, MatchArm, PatternKind};
@@ -215,44 +216,14 @@ fn format_bool_match_rewrite(
     render: &impl Fn(&Expr, usize) -> String,
     equivalent: &impl Fn(&Expr, &Expr) -> bool,
 ) -> String {
-    let mut text = format!("if {}\n", render(condition, indent));
-    push_indent(&mut text, indent + 1);
-    text.push_str(&render(rewrite.true_expr, indent + 1));
-    text.push('\n');
-    format_bool_match_else(&mut text, rewrite.false_expr, indent, render, equivalent);
-    text
-}
-
-fn format_bool_match_else(
-    text: &mut String,
-    false_expr: &Expr,
-    indent: usize,
-    render: &impl Fn(&Expr, usize) -> String,
-    equivalent: &impl Fn(&Expr, &Expr) -> bool,
-) {
-    if let ExprKind::Match {
-        scrutinee,
-        arms: nested_arms,
-    } = &false_expr.kind
-        && literal_match_rewrite(scrutinee, nested_arms, equivalent).is_none()
-        && let Some(rewrite) = bool_match_rewrite(nested_arms)
+    let mut branches = vec![(condition, rewrite.true_expr)];
+    let mut fallback = rewrite.false_expr;
+    while let ExprKind::Match { scrutinee, arms } = &fallback.kind
+        && literal_match_rewrite(scrutinee, arms, equivalent).is_none()
+        && let Some(rewrite) = bool_match_rewrite(arms)
     {
-        push_indent(text, indent);
-        text.push_str("else if ");
-        text.push_str(&render(scrutinee, indent));
-        text.push('\n');
-        push_indent(text, indent + 1);
-        text.push_str(&render(rewrite.true_expr, indent + 1));
-        text.push('\n');
-        format_bool_match_else(text, rewrite.false_expr, indent, render, equivalent);
-        return;
+        branches.push((scrutinee, rewrite.true_expr));
+        fallback = rewrite.false_expr;
     }
-
-    push_indent(text, indent);
-    text.push_str("else\n");
-    push_indent(text, indent + 1);
-    text.push_str(&render(false_expr, indent + 1));
-    text.push('\n');
-    push_indent(text, indent);
-    text.push_str("end");
+    format_conditional_chain(branches, fallback, indent, render, render)
 }
