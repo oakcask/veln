@@ -267,14 +267,30 @@ fn block_chain() -> Int
 end
 ```
 
-During comment-preserving block-chain migration, comments owned by tokens
-inside an `if` expression in the body or a retained `begin` context keep the
-complete file byte-for-byte unchanged. This includes comments before branch
-values and `else` boundaries; they must not move to the enclosing handler or
-function boundary. The rule applies to both terminal `begin` chains and chains
-ending in an existing handler block, including conditionals nested inside
-body statements or other expressions. A conditional without comments on its
-tokens can still migrate alongside supported body-line and entry comments.
+During comment-preserving block-chain migration, a body span alone does not
+make every comment inside it eligible. Body-line, completed argument, and
+retained cleanup-boundary comments migrate only when their renderer keeps
+those subjects. Unsupported internal owners keep the complete file
+byte-for-byte unchanged. This includes branch-value and `else`-boundary
+comments inside an `if`, leading comments on a `match` arm's pattern, and
+comments on a nested handler entry's opening argument delimiter or before its
+closing argument delimiter. They do not become comments on a completed entry
+or on an enclosing handler or function boundary. A closing-boundary comment
+inside a grouped nested handler also keeps the complete file unchanged.
+A body expression containing a continued `begin` also keeps the file unchanged
+when a later internal token owns a trailing comment. This prevents a
+source-line continuation from taking a sibling's comment before its own
+renderer runs, such as a later `begin` header on the earlier `begin`'s closing
+line. A trailing comment on the completed body expression itself does not
+introduce that competing internal owner.
+
+These rules apply to both terminal `begin` chains and chains ending in an
+existing handler block, and to bodies of retained `begin` contexts. Nesting
+inside statements, `defer`, or other expressions does not bypass the ownership
+check. An uncommented conditional, match, or nested handler does not itself
+prevent migration alongside supported body-line and entry comments. The check
+uses the complete direct chain, so an eligible suffix cannot migrate when the
+outer chain has an unsupported body comment.
 
 During comment-preserving block-chain migration, comments inside an entry
 must have a supported owner. Comments on the handler name or opening argument
@@ -460,6 +476,18 @@ short, terminated-list, and mixed terminal-`begin` chains, including unrelated
 unformatted text and the absence of a final newline. The shared block-chain
 regressions also cover commented conditionals nested in statements and retained
 `begin` contexts, and successful migration with an uncommented conditional.
+The checked
+[`match-body owner example`](../../examples/specification/fmt/multiple-handler-expressions/retained_body_match_owners.veln)
+and
+[`nested-handler owner example`](../../examples/specification/fmt/multiple-handler-expressions/retained_body_handler_owners.veln)
+verify silent, repeated whole-file retention of unsupported internal owners,
+including unrelated unformatted text and no final newline. The
+[`body-continuation example`](../../examples/specification/fmt/multiple-handler-expressions/retained_body_continuation_owners.veln)
+also checks retention when a sibling header competes with a `begin`
+continuation for the same source line. The focused regressions compare those comment subjects across short, terminated-list, and
+mixed chains, existing blocks, and retained contexts. Positive controls keep
+migrating supported body-line comments around uncommented matches and nested
+handlers.
 The focused
 [`commented_entry_ownership.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_entry_ownership.rs)
 regressions verify whole-file retention for unsupported entry and context comment

@@ -767,10 +767,12 @@ also migrate with comments under the format command's block-chain ownership
 and destination-validity rules. Unsupported entry-internal comment owners,
 such as an opening argument delimiter, keep the complete file byte-for-byte
 unchanged instead of moving the comment to another entry or the new block.
-The same whole-file retention applies to comments owned by tokens inside an
-`if` in the body or a retained `begin` context, including conditionals nested
-inside statements or other expressions. An uncommented conditional does not
-itself prevent migration. The
+Body regions do not authorize arbitrary internal comment owners. Unsupported
+branch and boundary comments in an `if`, leading `match`-pattern comments,
+and nested handler entry-delimiter comments also require whole-file retention.
+This applies inside body statements, other expressions, and retained `begin`
+contexts. An uncommented conditional, match, or nested handler does not itself
+prevent migration alongside supported body-line comments. The
 [format command](command-fmt.md#formatting-rules) defines these comment-ownership
 boundaries. A candidate that cannot parse in the destination handler list also
 keeps the complete file unchanged. The block remains explicit even when it

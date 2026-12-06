@@ -1290,8 +1290,11 @@ their owners under the format command's rules. A single handler around `begin`
 keeps its expression form. If those rules require whole-file preservation, LSP
 formatting returns no edits. This includes a comment on a disappearing `begin`
 boundary, an unsupported entry-internal comment owner such as an opening
-argument delimiter, or a comment owned by a token inside an `if` in the body or
-a retained `begin` context. A block-chain migration whose context cannot parse
+argument delimiter, or an unsupported internal body owner. Examples include
+branch and boundary comments in an `if`, leading `match`-pattern comments,
+and nested handler entry-delimiter comments, including inside statements or
+retained `begin` contexts. An uncommented match or nested handler does not
+itself require preservation. A block-chain migration whose context cannot parse
 in the destination handler list also requires preservation. These cases return
 an empty edit array rather than an edit that formats unrelated text in the
 document.

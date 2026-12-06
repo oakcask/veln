@@ -223,3 +223,175 @@ fn formatter_retains_checked_conditional_body_comment_owners() {
     ));
     assert_block_migration_preserves_comment_subjects(source, source);
 }
+
+// These comments belong to parent syntax, not to any expression child.
+// Child-only traversal cannot establish that the renderer retains them.
+const UNSUPPORTED_BODY_OWNERS: [&str; 4] = [
+    "match 11\n# first arm\n11 => 22\n_ => 33\nend",
+    "match 11\n11 => 22\n# fallback arm\n_ => 33\nend",
+    "handle\n11\nwith\ninner( # nested opening\n)\nend",
+    "handle\n11\nwith\ninner(\n# nested closing\n)\nend",
+];
+
+#[test]
+fn formatter_retains_terminal_begin_parent_syntax_comment_owners() {
+    for body in UNSUPPORTED_BODY_OWNERS {
+        for chain in [
+            format!("handle (handle begin\n{body}\nend with inner()) with outer()"),
+            format!("handle (handle begin\n{body}\nend with\ninner()\nend) with\nouter()\nend"),
+            format!("handle (handle begin\n{body}\nend with\ninner()\nend) with outer()"),
+            // Complete-chain eligibility includes the outer terminated form.
+            format!(
+                "handle (handle (handle begin\n{body}\nend with inner()) with middle()) with\nouter()\nend"
+            ),
+        ] {
+            assert_parent_owner_retention(&chain);
+        }
+    }
+}
+
+#[test]
+fn formatter_retains_parent_syntax_owners_in_shared_block_regions() {
+    for body in UNSUPPORTED_BODY_OWNERS {
+        for chain in [
+            format!("handle (handle\n{body}\nwith\ninner()\nend) with outer()"),
+            format!("handle (handle begin\n1\nend with inner()) with outer(begin\n{body}\nend)"),
+            format!("handle (handle\n1\nwith\ninner()\nend) with outer(wrap(begin\n{body}\nend))"),
+            format!(
+                "handle (handle begin\nlet result = wrap(begin\n{body}\nend)\nresult\nend with inner()) with outer()"
+            ),
+            format!("handle (handle begin\ndefer\n{body}\nend\n1\nend with inner()) with outer()"),
+        ] {
+            assert_parent_owner_retention(&chain);
+        }
+    }
+}
+
+fn assert_parent_owner_retention(chain: &str) {
+    let source =
+        format!("fn sample() -> Int\n  {chain}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n");
+    let unindented = source
+        .lines()
+        .map(str::trim_start)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for text in [source.as_str(), source.trim_end_matches('\n'), &unindented] {
+        assert_block_migration_preserves_comment_subjects(text, text);
+    }
+}
+
+#[test]
+fn formatter_migrates_body_line_comments_around_uncommented_parent_syntax() {
+    for (body, formatted_body) in [
+        (
+            "match 11\n11 => 22\n_ => 33\nend",
+            "match 11\n\t\t\t11 => 22\n\t\t\t_ => 33\n\t\tend",
+        ),
+        (
+            "handle\n11\nwith\ninner()\nend",
+            "handle\n\t\t\t11\n\t\twith\n\t\t\tinner()\n\t\tend",
+        ),
+    ] {
+        for chain in [
+            format!("handle (handle begin\n# body subject\n{body}\nend with inner()) with outer()"),
+            format!(
+                "handle (handle begin\n# body subject\n{body}\nend with\ninner()\nend) with\nouter()\nend"
+            ),
+            format!(
+                "handle (handle begin\n# body subject\n{body}\nend with\ninner()\nend) with outer()"
+            ),
+        ] {
+            let source = format!("fn sample() -> Int\n{chain}\nend\n");
+            let expected = format!(
+                "fn sample() -> Int\n\thandle\n\t\t# body subject\n\t\t{formatted_body}\n\twith\n\t\touter(),\n\t\tinner()\n\tend\nend\n"
+            );
+            assert_block_migration_preserves_comment_subjects(&source, &expected);
+        }
+    }
+}
+
+#[test]
+fn formatter_retains_checked_body_parent_comment_owners() {
+    for source in [
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/specification/fmt/multiple-handler-expressions/retained_body_match_owners.veln"
+        )),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/specification/fmt/multiple-handler-expressions/retained_body_handler_owners.veln"
+        )),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/specification/fmt/multiple-handler-expressions/retained_body_continuation_owners.veln"
+        )),
+    ] {
+        assert_block_migration_preserves_comment_subjects(source, source);
+    }
+}
+
+#[test]
+fn formatter_retains_grouped_body_handler_closing_owner() {
+    let body = "(handle\n11\nwith\nnested()\n# nested closing boundary\nend\n)";
+    for chain in [
+        format!("handle (handle begin\n{body}\nend with inner()) with outer()"),
+        format!("handle (handle\n{body}\nwith\ninner()\nend) with outer()"),
+    ] {
+        assert_parent_owner_retention(&chain);
+    }
+}
+
+#[test]
+fn formatter_migrates_supported_nested_body_renderers() {
+    for (body, formatted_body) in [
+        (
+            "let result = handle begin # nested begin header\n# nested leading\n11 # nested value\nend with nested()\nresult",
+            "let result = handle begin  # nested begin header\n\t\t\t# nested leading\n\t\t\t11  # nested value\n\t\tend with nested()\n\t\tresult",
+        ),
+        (
+            "let result = handle\n# nested body\n11 # nested value\n# nested with\nwith\n# nested entry\nnested(), # nested comma\n# nested closing\nend\nresult",
+            "let result = handle\n\t\t\t# nested body\n\t\t\t11  # nested value\n\t\t\t# nested with\n\t\twith\n\t\t\t# nested entry\n\t\t\tnested()  # nested comma\n\t\t\t# nested closing\n\t\tend\n\t\tresult",
+        ),
+        (
+            "let result = wrap(begin\n1\nend, begin\n2\nend) # completed body\nresult",
+            "let result = wrap(begin\n\t\t\t1\n\t\tend, begin\n\t\t\t2\n\t\tend)  # completed body\n\t\tresult",
+        ),
+    ] {
+        for (chain, expected) in [
+            (
+                format!("handle (handle begin\n{body}\nend with inner()) with outer()"),
+                format!("\thandle\n\t\t{formatted_body}\n\twith\n\t\touter(),\n\t\tinner()\n\tend"),
+            ),
+            (
+                format!("handle (handle\n{body}\nwith\ninner()\nend) with outer()"),
+                format!("\thandle\n\t\t{formatted_body}\n\twith\n\t\touter(),\n\t\tinner()\n\tend"),
+            ),
+            (
+                format!(
+                    "handle (handle begin\n1\nend with inner()) with outer(begin\n{body}\nend)"
+                ),
+                format!(
+                    "\thandle\n\t\t1\n\twith\n\t\touter(begin\n\t\t\t{}\n\t\tend),\n\t\tinner()\n\tend",
+                    formatted_body.replace("\n", "\n\t")
+                ),
+            ),
+        ] {
+            let source = format!("fn sample() -> Int\n{chain}\nend\n");
+            let expected = format!("fn sample() -> Int\n{expected}\nend\n");
+            assert_block_migration_preserves_comment_subjects(&source, &expected);
+        }
+    }
+}
+
+#[test]
+fn formatter_retains_body_comments_competing_with_begin_continuations() {
+    for body in ["let result = wrap(begin\n1\nend, begin # second begin header\n2\nend)\nresult"] {
+        for chain in [
+            format!("handle (handle begin\n{body}\nend with inner()) with outer()"),
+            format!("handle (handle\n{body}\nwith\ninner()\nend) with outer()"),
+            format!("handle (handle begin\n1\nend with inner()) with outer(begin\n{body}\nend)"),
+        ] {
+            assert_parent_owner_retention(&chain);
+        }
+    }
+}

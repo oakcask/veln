@@ -1,0 +1,30 @@
+effect Ask
+  value() -> Int
+end
+
+handler inner() for Ask
+  value() => 2
+end
+
+handler outer() for Ask
+  value() => 3
+end
+
+fn begin_continuation() -> Int
+  handle (handle begin
+    let result = wrap(begin
+      1
+    end, begin # later begin header
+      2
+    end)
+    result
+  end with inner()) with outer()
+end
+
+fn wrap(first: Int, second: Int) -> Int
+  first + second
+end
+
+fn   unrelated( )->Int
+  1+2
+end

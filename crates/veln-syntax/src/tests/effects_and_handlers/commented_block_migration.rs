@@ -301,7 +301,11 @@ fn formatter_keeps_terminal_comments_before_same_source_line_outer_entry_moves()
 
 pub(super) fn assert_block_migration_preserves_comment_subjects(source: &str, expected: &str) {
     let before = parse(&SourceFile::new("before.veln", source));
-    assert!(before.diagnostics.is_empty(), "{:#?}", before.diagnostics);
+    assert!(
+        before.diagnostics.is_empty(),
+        "{source}\n{:#?}",
+        before.diagnostics
+    );
     let formatted = format_tree(&before.tree);
     let after = parse(&SourceFile::new("after.veln", formatted.clone()));
     assert!(after.diagnostics.is_empty(), "{:#?}", after.diagnostics);

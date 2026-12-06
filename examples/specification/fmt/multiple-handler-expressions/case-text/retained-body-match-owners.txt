@@ -1,0 +1,35 @@
+effect Ask
+  value() -> Int
+end
+
+handler inner() for Ask
+  value() => 2
+end
+
+handler outer() for Ask
+  value() => 3
+end
+
+fn first_arm() -> Int
+  handle (handle begin
+    match 11
+      # first arm
+      11 => 22
+      _ => 33
+    end
+  end with inner()) with outer()
+end
+
+fn fallback_arm() -> Int
+  handle (handle begin
+    match 11
+      11 => 22
+      # fallback arm
+      _ => 33
+    end
+  end with inner()) with outer()
+end
+
+fn   unrelated( )->Int
+  1+2
+end
