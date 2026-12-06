@@ -1,5 +1,7 @@
 use super::super::cleanup::push_cleanup_body_lines;
-use super::super::match_formatting::format_match_expr_preserving_delimiters;
+use super::super::match_formatting::{
+    format_match_expr_preserving_delimiters, push_commented_match_preserving_delimiters,
+};
 use super::*;
 
 pub(super) fn commented_chain_preserves_continuation_ownership(
@@ -29,6 +31,14 @@ pub(super) fn commented_chain_preserves_continuation_ownership(
     let Some(DirectHandleChain::Expression { body, levels, kind }) = chain else {
         return false;
     };
+    if matches!(body.kind, ExprKind::Match { .. }) && levels.len() >= 2 {
+        return !comments.separator_owns_comment_after_span(&expr.span)
+            && comments.match_chain_comments_have_retained_owners(
+                &expr.span,
+                body,
+                handle_chain_entries(&levels),
+            );
+    }
     // An ordinary single short form without its own comments stays short.
     // Its multiline children must not collect a later sibling's line comment.
     // No speculative body rendering is needed to establish that boundary.
@@ -142,6 +152,43 @@ pub(super) fn format_direct_handle_chain(
             return Some(format_flattened_block_handle_chain(body, &levels, indent));
         }
     };
+    if matches!(body.kind, ExprKind::Match { .. })
+        && levels.len() >= 2
+        && let Some(comments) = comments
+        && comments.has_comment_in_span_or_separator(&expr.span)
+    {
+        if comments.separator_owns_comment_after_span(&expr.span)
+            || !comments.match_chain_comments_have_retained_owners(
+                &expr.span,
+                body,
+                handle_chain_entries(&levels),
+            )
+        {
+            comments.force_lossless_preservation();
+            return None;
+        }
+        let mut text = String::from("handle\n");
+        push_commented_match_preserving_delimiters(
+            &mut text,
+            body,
+            indent + 1,
+            comments,
+            &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, Some(comments)),
+        );
+        text.push('\n');
+        push_indent(&mut text, indent);
+        text.push_str("with\n");
+        format_handler_entries(
+            &mut text,
+            handle_chain_entries(&levels),
+            indent,
+            Some(comments),
+        );
+        push_indent(&mut text, indent);
+        text.push_str("end");
+        comments.record_commented_block_migration();
+        return Some(text);
+    }
     if matches!(kind, HandleChainKind::Mixed | HandleChainKind::SingleShort)
         && commented_direct_handle_chain_is_structurally_eligible(body, &levels)
         && let Some(comments) = comments

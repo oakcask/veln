@@ -5,6 +5,7 @@ mod commented_block_migration;
 mod commented_context_migration;
 mod commented_entry_ownership;
 mod commented_handler_migration;
+mod commented_match_migration;
 mod handler_chain_boundaries;
 mod handler_chain_migration;
 mod handler_chain_scaling;

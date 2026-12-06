@@ -40,6 +40,61 @@ impl LineComments {
             terminal_handler.is_some()
                 && (*owner == block.end.offset || Some(owner) == terminal_end)
         };
+        self.comments_have_retained_owners(chain, &retained, leading_boundary)
+    }
+
+    pub(in super::super) fn match_chain_comments_have_retained_owners<'a>(
+        &self,
+        chain: &veln_source::SourceSpan,
+        body: &crate::Expr,
+        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
+    ) -> bool {
+        let crate::ExprKind::Match { scrutinee, arms } = &body.kind else {
+            return false;
+        };
+        let mut retained = RetainedCommentOwners::default();
+        // Unlike ordinary match formatting, this renderer retains the match
+        // and arm delimiters. Authorize only its explicit consumption sites.
+        if let Some((start, _)) = self
+            .code_offsets
+            .range(body.span.start.offset..body.span.end.offset)
+            .find(|(_, kind)| **kind == crate::TokenKind::Match)
+        {
+            retained.leading_boundaries.insert(*start);
+        }
+        if self.body_continuations_have_retained_owners(scrutinee, &scrutinee.span) {
+            self.collect_retained_expression_comments(scrutinee, &mut retained);
+        }
+        self.collect_completed_expression_owners(scrutinee.span.end.offset, &mut retained);
+        for arm in arms {
+            retained
+                .leading_boundaries
+                .insert(arm.pattern.span.start.offset);
+            if self.body_continuations_have_retained_owners(&arm.expr, &arm.expr.span) {
+                self.collect_retained_expression_comments(&arm.expr, &mut retained);
+            }
+            self.collect_completed_expression_owners(arm.expr.span.end.offset, &mut retained);
+        }
+        if let Some(end) = self
+            .end_token_offsets
+            .range(body.span.start.offset..body.span.end.offset)
+            .next_back()
+        {
+            retained.leading_boundaries.insert(*end);
+            retained.trailing_owners.insert(*end);
+        }
+        for entry in entries {
+            self.collect_retained_entry_comments(entry, &mut retained);
+        }
+        self.comments_have_retained_owners(chain, &retained, |_| false)
+    }
+
+    fn comments_have_retained_owners(
+        &self,
+        chain: &veln_source::SourceSpan,
+        retained: &RetainedCommentOwners,
+        leading_boundary: impl Fn(&usize) -> bool,
+    ) -> bool {
         // Delimiter-owned comments are not reassigned to a body or context
         // expression. Retention is lossless even for nested grouping pairs.
         !self.grouping_delimiter_owns_comment_in_span(chain)

@@ -1,0 +1,100 @@
+use super::commented_block_migration::assert_block_migration_preserves_comment_subjects;
+
+#[test]
+fn formatter_migrates_terminal_match_comments_with_their_subjects() {
+    let source = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/migrated_commented_matches.veln"
+    );
+    let expected = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/case-text/migrated-commented-matches.txt"
+    );
+    assert_block_migration_preserves_comment_subjects(source, expected);
+    let unindented = source
+        .lines()
+        .map(str::trim_start)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_block_migration_preserves_comment_subjects(&unindented, expected);
+}
+
+#[test]
+fn formatter_retains_terminal_match_disappearing_comment_owners() {
+    let terminal = "match 1\n0 => 10\n_ => 20 # arm value\nend";
+    for expression in [
+        format!("handle ( # outer grouping\nhandle (handle ({terminal}) with inner()) with middle()) with outer()"),
+        format!("handle ((handle ({terminal}) with inner()) # closing grouping\n) with outer()"),
+        format!("handle (handle (({terminal}) # body grouping\n) with inner()) with outer()"),
+        format!("handle (handle ({terminal}) with # inner with\ninner()\nend) with outer()"),
+        format!("handle (handle ({terminal}) with\ninner()\nend # removed inner end\n) with outer()"),
+        format!("handle (handle ({terminal}) with inner()) with\nouter()\n# removed outer end\nend"),
+        format!("handle (handle ({terminal}) with inner()) with # outer with\nouter()\nend"),
+        format!("[handle (handle ({terminal}) with inner()) with outer(), # enclosing separator\n]"),
+        // Separator-only comments also prevent migration for short-only chains.
+        "[handle (handle (match 1\n_ => 20\nend) with inner()) with outer(), # only separator\n]".to_string(),
+        format!("handle (handle ({terminal}) with inner()) with outer( # argument delimiter\n)"),
+        "handle (handle (match 1\n_ => wrap(begin\n1\nend, begin # later internal header\n2\nend)\nend) with inner()) with outer()".to_string(),
+    ] {
+        let source = format!(
+            "fn sample() -> Int\n  {expression}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+        );
+        for text in [source.as_str(), source.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+    }
+}
+
+#[test]
+fn formatter_retains_checked_terminal_match_boundary() {
+    let source = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_terminal_match_owners.veln"
+    );
+    assert_block_migration_preserves_comment_subjects(source, source);
+}
+
+#[test]
+fn formatter_keeps_terminal_match_sibling_comments_outside_entries() {
+    let chain = "handle (handle (match 1\n_ => 20 # arm\nend) with inner()) with outer()";
+    let migrated = "handle\n\t\tmatch 1\n\t\t\t_ => 20  # arm\n\t\tend\n\twith\n\t\touter(),\n\t\tinner()\n\tend";
+    for (prefix, sibling, close) in [
+        ("wrap(", "2", ")"),
+        ("[", "2", "]"),
+        ("{ first: ", "later: 2", "}"),
+        ("{ \"first\": ", "\"later\": 2", "}"),
+    ] {
+        let source =
+            format!("fn sample() -> Int\n{prefix}{chain}, {sibling} # sibling\n{close}\nend\n");
+        let expected = format!(
+            "fn sample() -> Int\n\t{prefix}{migrated}, {sibling}  # sibling\n\t{close}\nend\n"
+        );
+        assert_block_migration_preserves_comment_subjects(&source, &expected);
+    }
+}
+
+#[test]
+fn formatter_validates_terminal_match_context_layout_before_writing() {
+    for context in [
+        "wrap(2 # argument\n)",
+        "[2 # item\n]",
+        "{ value: 2 # field\n}",
+    ] {
+        let source = format!(
+            "fn sample() -> Int\n  handle (handle (match 1\n_ => 20 # body\nend) with inner()) with outer({context})\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+        );
+        assert_block_migration_preserves_comment_subjects(&source, &source);
+    }
+}
+
+#[test]
+fn terminal_match_preservation_does_not_cross_independent_rewrite_boundaries() {
+    let terminal = "match flag\ntrue => 1 # boolean arm\nfalse => 2\nend";
+    for expression in [
+        format!("handle ({terminal}) with outer()"),
+        format!("handle (handle ({terminal}) with\ninner()\nend) with\nouter()\nend"),
+        format!("handle (handle wrap({terminal}) with inner()) with outer()"),
+        format!("handle (handle (match 1\n_ => {terminal}\nend) with inner()) with outer()"),
+        format!("handle (handle (match 1\n_ => 20\nend) with inner({terminal})) with outer()"),
+    ] {
+        let source = format!("fn   sample( )->Int\n  {expression}\nend\n");
+        assert_block_migration_preserves_comment_subjects(&source, &source);
+    }
+}

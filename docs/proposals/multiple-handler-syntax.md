@@ -13,7 +13,7 @@ proposal covers only the remaining comment-preserving migration work.
 ## Remaining migration
 
 Extend automatic migration to comments in handler forms whose terminal
-expression body is `match` or `if`.
+expression body is `if`.
 
 For these forms, migration must preserve body, handler-entry,
 grouping-delimiter, and trailing comment ownership. If ownership cannot be

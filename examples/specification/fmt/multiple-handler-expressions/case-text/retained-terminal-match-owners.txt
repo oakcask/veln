@@ -1,0 +1,27 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer() for Ask
+  value() => 1
+end
+
+handler middle() for Ask
+  value() => 2
+end
+
+handler inner() for Ask
+  value() => 3
+end
+
+fn retained_match() -> Int
+  handle ( # outer grouping owns this comment
+    handle (handle (match 1
+      _ => 20 # arm value
+    end) with inner()) with middle()
+  ) with outer()
+end
+
+fn   unrelated( )->Int
+  1+2
+end

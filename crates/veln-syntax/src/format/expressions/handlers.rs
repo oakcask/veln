@@ -1,5 +1,7 @@
 use super::super::cleanup::push_cleanup_body_lines;
-use super::super::match_formatting::format_match_expr_preserving_delimiters;
+use super::super::match_formatting::{
+    format_match_expr_preserving_delimiters, push_commented_match_preserving_delimiters,
+};
 use super::*;
 
 pub(super) fn format_handle_expr(
@@ -179,15 +181,26 @@ pub(super) fn format_terminated_block_handle_body(
     text.push('\n');
     if let [BodyLine::Expr { expr, .. }] = body
         && let ExprKind::Match { scrutinee, arms } = &expr.kind
-        && comments.is_none_or(|comments| !comments.has_comment_in_span_or_separator(block_span))
     {
-        push_indent(text, indent + 1);
-        text.push_str(&format_match_expr_preserving_delimiters(
-            scrutinee,
-            arms,
-            indent + 1,
-            &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
-        ));
+        if let Some(comments) = comments {
+            push_commented_match_preserving_delimiters(
+                text,
+                expr,
+                indent + 1,
+                comments,
+                &|child, child_indent| {
+                    format_expr_at_indent_ctx(child, child_indent, Some(comments))
+                },
+            );
+        } else {
+            push_indent(text, indent + 1);
+            text.push_str(&format_match_expr_preserving_delimiters(
+                scrutinee,
+                arms,
+                indent + 1,
+                &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
+            ));
+        }
         text.push('\n');
     } else {
         push_cleanup_body_lines(text, body, indent + 1, comments, &|expr, child_indent| {
