@@ -286,8 +286,16 @@ existing lexical scope, value, effects, and cleanup behavior.
 Reject empty or comment-only written branches, missing conditions, and missing
 `end`. In particular, `else` followed by `end` is not an omitted fallback. Nested
 `if`, `begin`, and expressions in match arms consume their own delimiters;
-leading indentation does not determine ownership. Formatting preserves both an
-omitted fallback and a written `else` containing `()`. The
+leading indentation does not determine ownership. A later call argument's
+match arm does not delimit an earlier conditional argument, as checked by
+[`conditional-arguments`](../../examples/specification/check/conditional-arguments/).
+When a conditional or its enclosing function is missing one `end`, a following
+function declaration remains an independent item and the missing delimiter is
+diagnosed. The
+[`recovery example`](../../examples/specification/check/unit-conditionals-recovery/)
+checks that diagnostic for both fallback spellings; parser tests also verify
+the following declaration and lossless token sequence.
+Formatting preserves both an omitted fallback and a written `else` containing `()`. The
 [`unit-conditionals`](../../examples/specification/run/unit-conditionals/)
 checks selection, no-op fallback, explicit-scope cleanup, and early propagation;
 its [`unit-conditionals`](../../examples/specification/check/unit-conditionals/)

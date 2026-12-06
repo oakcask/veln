@@ -115,3 +115,23 @@ fn optional_else_layout_preserves_comments_scopes_and_explicit_fallback() {
     let expected = "fn act(flag: Bool) -> ()\n\tif flag  # condition\n\t\tbegin  # scope\n\t\t\t# registration\n\t\t\tdefer cleanup()\n\t\t\tif flag\n\t\t\t\t()  # nested value\n\t\t\tend  # nested end\n\t\tend  # scope end\n\t# next branch\n\telse if flag  # second condition\n\t\t()  # second value\n\t# before end\n\tend  # conditional end\n\tif flag\n\t\t()\n\telse  # written fallback\n\t\t()  # unit\n\tend\nend\n";
     assert_conditional_round_trip(input, expected);
 }
+
+#[test]
+fn conditional_argument_retains_unsupported_match_comment_owners() {
+    for fallback in ["", "\telse\n\t\t()\n"] {
+        for newline in ["", "\n"] {
+            let input = format!(
+                "fn wrap(value: ()) -> ()\n value\nend\nfn act() -> ()\n\twrap(if true\n\t\tmatch 0 # match header\n\t\t\t_ => () # arm result\n\t\tend # match end\n{fallback}\tend) # conditional end\nend{newline}"
+            );
+            assert_conditional_round_trip(&input, &input);
+        }
+    }
+}
+
+#[test]
+fn conditional_argument_with_uncommented_match_still_formats() {
+    let input =
+        "fn act() -> ()\nwrap(if true # condition\nmatch 0\n_ => ()\nend\nend) # call end\nend\n";
+    let expected = "fn act() -> ()\n\twrap(if true  # condition\n\t\tmatch 0\n\t\t\t_ => ()\n\t\tend\n\tend)  # call end\nend\n";
+    assert_conditional_round_trip(input, expected);
+}

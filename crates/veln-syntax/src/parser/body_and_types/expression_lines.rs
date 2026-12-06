@@ -50,7 +50,7 @@ impl ExpressionLineCollector {
                 .block_stack
                 .iter()
                 .copied()
-                .any(|kind| is_cleanup_block(kind) || kind == TokenKind::Handle)
+                .any(|kind| is_cleanup_block(kind) || kind == TokenKind::If)
             && parser.end_closes_enclosing_declaration()
     }
 

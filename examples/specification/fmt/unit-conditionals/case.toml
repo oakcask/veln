@@ -1,5 +1,7 @@
 # Formatter contract: preserve omitted/explicit fallback, nested delimiters, and explicit cleanup scopes; converge on a second pass.
-command = ["fmt", "main.veln"]
+# Unsafe nested match owners retain the whole file; the comment-free match
+# control must still canonicalize. The source guard checks both passes.
+command = ["fmt", "main.veln", "retained_match_comments.veln", "match_argument_control.veln"]
 repeat = 2
 exit = 0
 
@@ -12,3 +14,11 @@ format = "empty"
 [[file_assert]]
 path = "main.veln"
 equals_file = "case-text/formatted.txt"
+
+[[file_assert]]
+path = "retained_match_comments.veln"
+equals_file = "retained_match_comments.veln"
+
+[[file_assert]]
+path = "match_argument_control.veln"
+equals_file = "case-text/match-argument-formatted.txt"

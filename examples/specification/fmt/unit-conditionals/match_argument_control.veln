@@ -1,0 +1,10 @@
+fn control_wrap(value: ()) -> ()
+value
+end
+fn control() -> ()
+control_wrap(if true # condition
+match 0
+_ => ()
+end
+end) # call end
+end

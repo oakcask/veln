@@ -27,7 +27,13 @@ an explicit `begin` with its own scope and closing `end`. Conditions, branch
 values, branch boundaries, and closing delimiters retain their comment owners.
 The [`unit-conditionals`](../../examples/specification/fmt/unit-conditionals/)
 checks canonical nesting, explicit scopes, the two fallback spellings, and
-identical bytes on the second pass. Its canonical program is also exercised by
+identical bytes on the second pass. If ordinary rendering cannot retain the
+internal comment owners of a match nested in a conditional's condition or
+branch, the complete file remains byte-for-byte unchanged. This includes a
+conditional used as a call argument, with either an omitted or explicit
+fallback. A comment-free nested match does not itself require retention.
+The same formatting case checks this retention boundary and a normally
+formatted control. Its canonical program is also exercised by
 the [`unit-conditionals`](../../examples/specification/run/unit-conditionals/).
 
 For an explicit import alias, the formatter writes `as alias` after the target

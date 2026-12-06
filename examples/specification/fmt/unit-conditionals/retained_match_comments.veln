@@ -1,0 +1,19 @@
+fn retained_wrap(value: ()) -> ()
+ value
+end
+fn retained_omitted() -> ()
+	retained_wrap(if true
+		match 0 # match header
+			_ => () # arm result
+		end # match end
+	end) # conditional end
+end
+fn retained_explicit() -> ()
+	retained_wrap(if true
+		match 0 # explicit match header
+			_ => () # explicit arm result
+		end # explicit match end
+	else
+		()
+	end) # explicit conditional end
+end
