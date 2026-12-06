@@ -487,34 +487,7 @@ impl<'a> Parser<'a> {
             .iter()
             .enumerate()
             .filter_map(|(open_index, token)| {
-                if token.kind != TokenKind::LParen {
-                    return None;
-                }
-                let end_index = open_index.checked_sub(1)?;
-                if !matches!(
-                    predicate_tokens[end_index].kind,
-                    TokenKind::Ident | TokenKind::Callsite
-                ) {
-                    return None;
-                }
-                let mut start_index = end_index;
-                while start_index >= 2
-                    && predicate_tokens[start_index - 1].kind == TokenKind::DoubleColon
-                    && matches!(
-                        predicate_tokens[start_index - 2].kind,
-                        TokenKind::Ident | TokenKind::Callsite
-                    )
-                {
-                    start_index -= 2;
-                }
-                let callee = predicate_tokens[start_index..=end_index]
-                    .iter()
-                    .map(|token| token.text.as_str())
-                    .collect::<String>();
-                let range = predicate_tokens[start_index]
-                    .range
-                    .cover(predicate_tokens[end_index].range);
-                Some((callee, self.source.span(range)))
+                self.contract_call_callee_span(&predicate_tokens, open_index, token)
             })
             .collect();
         ContractClause {
@@ -527,6 +500,42 @@ impl<'a> Parser<'a> {
             call_callee_spans,
             span: self.source.span(start_token.range.cover(end)),
         }
+    }
+
+    fn contract_call_callee_span(
+        &self,
+        predicate_tokens: &[Token],
+        open_index: usize,
+        token: &Token,
+    ) -> Option<(String, SourceSpan)> {
+        if token.kind != TokenKind::LParen {
+            return None;
+        }
+        let end_index = open_index.checked_sub(1)?;
+        if !matches!(
+            predicate_tokens[end_index].kind,
+            TokenKind::Ident | TokenKind::Callsite
+        ) {
+            return None;
+        }
+        let mut start_index = end_index;
+        while start_index >= 2
+            && predicate_tokens[start_index - 1].kind == TokenKind::DoubleColon
+            && matches!(
+                predicate_tokens[start_index - 2].kind,
+                TokenKind::Ident | TokenKind::Callsite
+            )
+        {
+            start_index -= 2;
+        }
+        let callee = predicate_tokens[start_index..=end_index]
+            .iter()
+            .map(|token| token.text.as_str())
+            .collect::<String>();
+        let range = predicate_tokens[start_index]
+            .range
+            .cover(predicate_tokens[end_index].range);
+        Some((callee, self.source.span(range)))
     }
 
     pub(super) fn parse_contracts(&mut self) -> Vec<ContractClause> {
@@ -585,7 +594,10 @@ impl<'a> Parser<'a> {
 
     fn parse_defer_body_line(&mut self) -> BodyLine {
         let start = self.bump().range;
-        let header_end = self.expect_newline("defer_statement").range;
+        if !self.at(TokenKind::Newline) {
+            return self.parse_expression_defer(start);
+        }
+        let header_end = self.bump().range;
         if self.cleanup_depth >= MAX_CLEANUP_NESTING {
             return self.recover_overdeep_defer_body_line(start, header_end);
         }
@@ -613,12 +625,28 @@ impl<'a> Parser<'a> {
             );
         }
         BodyLine::Defer {
+            form: DeferForm::Block,
             body,
             keyword_span: self.source.span(start),
             block_span: self.source.span(TextRange::new(
                 header_end.end,
                 block_end.max(header_end.end),
             )),
+            span: self.source.span(start.cover(end)),
+        }
+    }
+
+    fn parse_expression_defer(&mut self, start: TextRange) -> BodyLine {
+        let (expr, end) = self.parse_expr_for_body_line("defer_statement");
+        let block_span = expr.span.clone();
+        BodyLine::Defer {
+            form: DeferForm::Expression,
+            body: vec![BodyLine::Expr {
+                expr,
+                span: block_span.clone(),
+            }],
+            keyword_span: self.source.span(start),
+            block_span,
             span: self.source.span(start.cover(end)),
         }
     }
@@ -641,6 +669,7 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         BodyLine::Defer {
+            form: DeferForm::Block,
             body: Vec::new(),
             keyword_span: self.source.span(start),
             block_span: self.source.span(TextRange::new(header_end.end, end.start)),

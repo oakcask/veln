@@ -278,14 +278,20 @@ fn format_control_expr(
             then_branch,
             else_if_branches,
             else_branch,
-        } => format_if_expr(
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-            indent,
-            comments,
-        ),
+        } => match comments {
+            Some(comments) if comments.has_comment_in_span(&expr.span) => {
+                let mut text = String::new();
+                commented_if::push_commented_if(&mut text, expr, indent, comments, false);
+                text
+            }
+            _ => format_if_expr(
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+                indent,
+            ),
+        },
         ExprKind::Begin { body, .. } => format_cleanup_region(
             "begin",
             body,
@@ -359,7 +365,6 @@ fn format_if_expr(
     else_if_branches: &[crate::IfBranch],
     else_branch: &Expr,
     indent: usize,
-    comments: Option<&LineComments>,
 ) -> String {
     let branches = std::iter::once((condition, then_branch)).chain(
         else_if_branches
@@ -370,24 +375,9 @@ fn format_if_expr(
         branches,
         else_branch,
         indent,
-        &|condition, indent| format_child_with_trailing_comments(condition, indent, comments),
-        &|body, indent| format_expr_at_indent_ctx(body, indent, comments),
+        &format_expr_at_indent,
+        &format_expr_at_indent,
     )
-}
-
-fn format_child_with_trailing_comments(
-    child: &Expr,
-    indent: usize,
-    comments: Option<&LineComments>,
-) -> String {
-    let mut text = format_expr_at_indent_ctx(child, indent, comments);
-    if let Some(comments) = comments {
-        for comment in comments.take_after_owner_ending_at(child.span.end.offset) {
-            text.push_str("  ");
-            text.push_str(&comment);
-        }
-    }
-    text
 }
 
 fn format_prefix_expr(

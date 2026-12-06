@@ -1,0 +1,22 @@
+# Compiler contract: short operands retain deferred restrictions and human repair notes.
+fn parse() -> Result<(), String>
+	Ok(())
+end
+
+fn propagate() -> Result<(), String>
+	defer parse()?
+	Ok(())
+end
+
+fn non_unit() -> ()
+	defer 1
+	()
+end
+
+fn nested() -> ()
+	defer begin
+		defer ()
+		()
+	end
+	()
+end

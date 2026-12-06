@@ -45,9 +45,11 @@ also states it.
   The target does not require the production filesystem API to be implemented
   first.
 - [Consistent Expression and Block Forms](control-flow-bodies.md): implement
-  direct conditional bodies, unit conditionals without `else`, and paired
-  `defer` forms with the specified token boundaries, cleanup timing, and
-  canonical formatting; parser/backend/formatter checks establish completion.
+  the remaining direct conditional bodies and unit conditionals without
+  `else`, preserving existing expression boundaries, cleanup timing, and
+  canonical formatting. Paired `defer` forms are implemented in the current
+  [source surface](../specification/source-surface.md#cleanup-region-forms);
+  parser/backend/formatter checks establish conditional completion.
 - [Filesystem And Shared Byte IO](filesystem-io.md): implement the remaining
   production filesystem, shared IO, and adapter rollout under the fixed
   capability, outcome, and ownership contract. Complete and reuse F4–F5

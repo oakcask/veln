@@ -334,7 +334,7 @@ entries. The related context does not add a second diagnostic.
 `error`. A `defer` token used where an expression is required reports
 `parse.expected_expression` at the token, with expression parser context and
 skip-token recovery. Recovery preserves the boundary of a following
-declaration. An unterminated `begin` or `defer` reports
+declaration. An unterminated `begin` or block `defer` reports
 `parse.begin_missing_end` or `parse.defer_missing_end`. The missing cleanup
 delimiter does not consume an enclosing declaration's closing `end`, an
 enclosing `if` expression's following `else` branch, or an enclosing `match`
@@ -343,6 +343,15 @@ declaration into the failed body. If that declaration is a malformed public
 module `let`, output retains both the cleanup diagnostic and
 `parse.module_value_declaration`; recovery also preserves the next top-level
 declaration.
+
+A short `defer Expr` requires an expression operand. A missing operand reports
+`parse.expected_expression` with parser context `defer_statement`; a bare
+`let` is not a valid operand. The short form has no separate closing `end`.
+An unclosed operand instead reports the expression's own delimiter failure,
+including `parse.begin_missing_end`, `parse.match_missing_end`, or
+`parse.group_expression` for a missing `begin`/`match` `end` or grouping `)`.
+Recovery preserves a following top-level declaration and the lossless source
+tokens rather than absorbing the declaration into the operand.
 
 Malformed handler expressions use focused parse diagnostics:
 
@@ -1606,20 +1615,26 @@ They also fix binder precedence over the schema namespace, ADT payload scope,
 unresolved binder and unknown qualifiers, and compiler-owned descriptor shadow
 classification described above.
 
-Deferred-block restriction diagnostics use kind `type`,
-`phase: "type_check"`, `boundary: "deferred_block"`, and one of these stable
-identifier and reason pairs:
+Deferred-computation restriction diagnostics apply to both `defer Expr` and
+block `defer`. Both use kind `type`, `phase: "type_check"`,
+`boundary: "deferred_block"`, and one of these stable identifier and reason
+pairs; the boundary value does not distinguish the source forms:
 
 | Identifier | Reason | Failed fact |
 | --- | --- | --- |
-| `defer.propagation` | `result_propagation` | Postfix `?` occurs inside a deferred block. |
-| `defer.non_unit` | `non_unit_result` | The deferred block result is not `()`. |
-| `defer.nested` | `nested_defer` | A deferred block registers another deferred block. |
+| `defer.propagation` | `result_propagation` | Postfix `?` occurs inside the deferred computation. |
+| `defer.non_unit` | `non_unit_result` | The deferred operand or block result is not `()`. |
+| `defer.nested` | `nested_defer` | A deferred computation contains another `defer`, including inside a nested expression block. |
 
 Each record has one `related` entry with `kind: "repair_hint"`, a repair
-message, and the containing deferred-block span. The primary span remains the
-specific propagation `?` token, non-unit block result, or nested `defer` keyword that
-failed.
+message, and the containing deferred computation's span. For a short form,
+that span covers the operand; for a block form, it covers the block body. The
+primary span remains the specific propagation `?` token, non-unit operand or
+block result, or nested `defer` keyword that failed. Human output retains the
+`deferred block` terminology for both forms and renders the repair hint as a
+related note rather than adding it to the primary message. Checked human
+output is under
+[`paired-defer-restrictions-human`](../../examples/specification/check/paired-defer-restrictions-human/).
 
 Call-site execution-gate diagnostics use kind `type` and
 `phase: "core_lowering"`:

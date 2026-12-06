@@ -86,7 +86,10 @@ prefix followed by an unrelated suffix. The remainder token `%`
 is an `operator` without modifiers in semantic
 fallback and in the VSCode TextMate grammar. The contextual `satisfy` marker
 and boolean literals are highlighted as keywords. `begin` and `defer` are
-keyword tokens in the lexical fallback and the VSCode grammar. A handler
+keyword tokens in the lexical fallback and the VSCode grammar. This applies
+to both `defer Expr` and block forms. A short `defer` does not open an additional
+`end`-delimited body: the following handler operation clause retains its own
+heading and parameter classifications. A handler
 declaration classifies its `for` separator as a keyword. `handles` is an
 ordinary identifier in both semantic-token fallback and the VSCode grammar.
 
@@ -635,14 +638,20 @@ corresponding disk text changes. Inbound positions use the overlay's UTF-16
 coordinates before shared selection, including a one-scalar token immediately
 after a non-BMP scalar.
 
-Shared navigation treats `begin` and `defer` bodies as lexical scope
+Shared navigation treats `begin` and block `defer` bodies as lexical scope
 boundaries. Definition, references, prepare-rename, and rename link a local
 binding to uses in nested cleanup bodies while excluding uses after the
 binding's closing `end`. These boundaries apply wherever `begin` is an
 expression, including call arguments, list elements, and record field values.
-References from a deferred block keep the captured binding identity after a
-later `let` shadows its name, as specified by
-[name resolution](name-resolution.md#value-calls-and-shadowing). A binding
+References from either deferred form keep the registration-point binding
+identity after a later `let` shadows its name, as specified by
+[name resolution](name-resolution.md#value-calls-and-shadowing). For example,
+in `let value = 1`, `defer consume(value)`, `let value = 2`, the deferred use
+selects the first binding; a following use selects the second. References and
+rename edits for the first binding do not include the second binding or its
+uses. A short `defer Expr` ends with its operand, not a separate `end`, so it
+does not extend a navigation scope across subsequent body lines. An explicit
+`begin` operand retains its own nested scope and rename-conflict rules. A binding
 introduced by `let` starts after its complete initializer, so a same-spelled
 call inside a multiline `begin` initializer can still select the preceding
 function identity. Handler
@@ -654,7 +663,7 @@ do not conflict, so a rename that makes those local names equal succeeds.
 Expression-position recovery for an invalid `defer` leaves later local
 definitions, references, prepare-rename selections, and rename edits
 available.
-When an unterminated `begin` or `defer` recovers at a following top-level
+When an unterminated `begin` or block `defer` recovers at a following top-level
 declaration, that declaration retains its own navigation scope. Its parameters
 and local bindings resolve only within the following declaration; the open
 cleanup form cannot absorb them or link them to names in the preceding
@@ -1430,7 +1439,15 @@ covers definition, references, prepare-rename, rename, an edit-free
 rename-conflict response, and an allowed equal-name rename across disjoint
 `begin` scopes. It also covers nested cleanup scopes in call arguments, list
 elements, and record field values. The
-paired harness in
+shared-language-service tests in
+[`cleanup_scopes.rs`](../../crates/veln-language-service/src/tests/navigation/cleanup_scopes.rs)
+and
+[`navigation_rename_conflicts.rs`](../../crates/veln-language-service/src/tests/navigation_rename_conflicts.rs)
+cover short deferred references across shadowing and rename conflicts with an
+enclosing parameter. Editor classification tests in
+[`handlers.rs`](../../crates/veln-editor/src/semantic_tokens/tests/declarations/handlers.rs)
+cover a short deferred operand inside a handler operation followed by another
+operation clause. The paired harness in
 [`saved_navigation_conformance.rs`](../../crates/veln-cli/tests/toolchain_harness/saved_navigation_conformance.rs)
 drives LSP and MCP from one unchanged workspace, converts both adapters to
 retained source identities and one-based Unicode-scalar half-open ranges, and

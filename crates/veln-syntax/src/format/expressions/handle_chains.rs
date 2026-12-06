@@ -215,7 +215,7 @@ fn format_commented_delimited_handle_chain(
     let mut text = String::from("handle\n");
     match &body.kind {
         ExprKind::If { .. } => {
-            super::commented_if::push_commented_if(&mut text, body, indent + 1, comments);
+            super::commented_if::push_commented_if(&mut text, body, indent + 1, comments, true);
         }
         ExprKind::Match { .. } => push_commented_match_preserving_delimiters(
             &mut text,
@@ -335,7 +335,6 @@ fn format_comment_free_handle_chain(
             else_if_branches,
             else_branch,
             indent + 1,
-            None,
         );
         return Some(format_flattened_delimited_handle_chain(
             &formatted_if,

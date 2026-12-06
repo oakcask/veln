@@ -1,0 +1,4 @@
+fn demo()
+ defer begin
+  ()
+end

@@ -49,7 +49,11 @@ impl<'a> ExprParser<'a> {
     }
 
     pub(super) fn parse(mut self) -> (Expr, Vec<ParseDiagnostic>) {
-        let expr = self.parse_expr(0);
+        let expr = if self.context == "defer_statement" {
+            self.parse_deferred_operand()
+        } else {
+            self.parse_expr(0)
+        };
         self.report_trailing_tokens(
             "parse.expected_newline",
             "expected a newline before this token",
@@ -211,9 +215,15 @@ impl<'a> ExprParser<'a> {
         let start = lhs_range(&expr);
         self.bump();
         let mut args = Vec::new();
+        // Expression blocks retain logical newlines, even inside a call.
+        // Consume only argument-boundary newlines here; nested expression
+        // parsers must still see their own body and handler boundaries.
+        self.eat_newlines();
         while !self.at(TokenKind::RParen) && !self.is_at_end() {
             args.push(self.parse_expr(0));
+            self.eat_newlines();
             if self.eat(TokenKind::Comma).is_some() {
+                self.eat_newlines();
                 continue;
             }
             if self.at(TokenKind::RParen) || self.is_at_end() {

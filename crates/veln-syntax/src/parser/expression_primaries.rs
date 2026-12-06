@@ -10,20 +10,9 @@ impl<'a> ExprParser<'a> {
             TokenKind::Underscore | TokenKind::Hole => self.parse_hole_primary(token),
             TokenKind::String => self.parse_literal_primary(token, ExprKind::StringLiteral),
             TokenKind::Int => self.parse_literal_primary(token, ExprKind::IntLiteral),
-            TokenKind::Float => {
-                let spelling = token.text.clone();
-                let bits = self.float_literal_bits(&token);
-                self.parse_literal_primary(token, |_| ExprKind::FloatLiteral { spelling, bits })
-            }
-            TokenKind::Ident
-                if token.text == crate::VALIDATE_MARKER
-                    && self.tokens.get(self.cursor + 1).is_some_and(|next| {
-                        is_contextual_identifier(next.kind) || next.kind == TokenKind::From
-                    }) =>
-            {
-                self.parse_schema_validate_primary(token)
-            }
-            TokenKind::Ident | TokenKind::Callsite | TokenKind::Handler => self.parse_name_path(),
+            TokenKind::Float => self.parse_float_primary(token),
+            TokenKind::Ident => self.parse_ident_primary(token),
+            TokenKind::Callsite | TokenKind::Handler => self.parse_name_path(),
             TokenKind::Perform => self.parse_perform_primary(token),
             TokenKind::Handle if self.peek_kind(1) == Some(TokenKind::DoubleColon) => {
                 self.parse_name_path()
@@ -38,6 +27,24 @@ impl<'a> ExprParser<'a> {
             TokenKind::If => self.parse_if(),
             TokenKind::Begin => self.parse_begin(),
             _ => self.parse_missing_primary(token),
+        }
+    }
+
+    fn parse_float_primary(&mut self, token: Token) -> Expr {
+        let spelling = token.text.clone();
+        let bits = self.float_literal_bits(&token);
+        self.parse_literal_primary(token, |_| ExprKind::FloatLiteral { spelling, bits })
+    }
+
+    fn parse_ident_primary(&mut self, token: Token) -> Expr {
+        if token.text == crate::VALIDATE_MARKER
+            && self.tokens.get(self.cursor + 1).is_some_and(|next| {
+                is_contextual_identifier(next.kind) || next.kind == TokenKind::From
+            })
+        {
+            self.parse_schema_validate_primary(token)
+        } else {
+            self.parse_name_path()
         }
     }
 
@@ -152,6 +159,25 @@ impl<'a> ExprParser<'a> {
             };
         }
         self.cleanup_depth += 1;
+        let body = self.parse_handled_block_body(header_end);
+        self.expect_expr_token(
+            TokenKind::With,
+            "parse.handle_expression",
+            "handled block is missing `with`",
+            vec!["with"],
+        );
+        self.expect_expr_token(
+            TokenKind::Newline,
+            "parse.handle_expression",
+            "handled block requires a newline after `with`",
+            vec!["newline"],
+        );
+        let handle = self.parse_terminated_handle(start, body);
+        self.cleanup_depth -= 1;
+        handle
+    }
+
+    fn parse_handled_block_body(&mut self, header_end: TextRange) -> HandleBody {
         let mut body = Vec::new();
         self.eat_newlines();
         while !self.at(TokenKind::With)
@@ -170,27 +196,10 @@ impl<'a> ExprParser<'a> {
                 |token| token.range.start,
             )
             .max(header_end.end);
-        self.expect_expr_token(
-            TokenKind::With,
-            "parse.handle_expression",
-            "handled block is missing `with`",
-            vec!["with"],
-        );
-        self.expect_expr_token(
-            TokenKind::Newline,
-            "parse.handle_expression",
-            "handled block requires a newline after `with`",
-            vec!["newline"],
-        );
-        let handle = self.parse_terminated_handle(
-            start,
-            HandleBody::Block {
-                body,
-                block_span: self.source.span(TextRange::new(header_end.end, block_end)),
-            },
-        );
-        self.cleanup_depth -= 1;
-        handle
+        HandleBody::Block {
+            body,
+            block_span: self.source.span(TextRange::new(header_end.end, block_end)),
+        }
     }
 
     fn parse_terminated_handle(&mut self, start: TextRange, body: HandleBody) -> Expr {
@@ -536,6 +545,7 @@ impl<'a> ExprParser<'a> {
 
     pub(super) fn parse_group_or_unit_primary(&mut self) -> Expr {
         let start = self.bump();
+        self.eat_newlines();
         if let Some(end) = self.eat(TokenKind::RParen) {
             return Expr {
                 kind: ExprKind::Unit,
@@ -543,14 +553,22 @@ impl<'a> ExprParser<'a> {
             };
         }
         let expr = self.parse_expr(0);
-        let end = self.eat(TokenKind::RParen).map_or_else(
-            || lhs_range(&expr),
-            |token| {
-                self.grouping_open_by_close
-                    .insert(token.range.start, start.range.start);
-                token.range
-            },
-        );
+        self.eat_newlines();
+        let end = self
+            .expect_expr_token(
+                TokenKind::RParen,
+                "parse.group_expression",
+                "group expression is missing `)`",
+                vec![")"],
+            )
+            .map_or_else(
+                || lhs_range(&expr),
+                |token| {
+                    self.grouping_open_by_close
+                        .insert(token.range.start, start.range.start);
+                    token.range
+                },
+            );
         Expr {
             span: self.source.span(start.range.cover(end)),
             ..expr

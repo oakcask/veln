@@ -1,0 +1,4 @@
+fn   good() -> ()
+  defer ()
+  ()
+end

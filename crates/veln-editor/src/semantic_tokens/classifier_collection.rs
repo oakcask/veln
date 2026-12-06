@@ -221,7 +221,15 @@ impl<'a> Classifier<'a> {
             match token.kind {
                 TokenKind::Eof => return self.source.text().len(),
                 TokenKind::If if !is_else_if(self.tokens, index) => nested_blocks += 1,
-                TokenKind::Match | TokenKind::Handler | TokenKind::Begin | TokenKind::Defer => {
+                TokenKind::Match | TokenKind::Handler | TokenKind::Begin => nested_blocks += 1,
+                TokenKind::Defer
+                    if self.tokens[index + 1..]
+                        .iter()
+                        .find(|token| {
+                            !matches!(token.kind, TokenKind::Whitespace | TokenKind::Comment)
+                        })
+                        .is_some_and(|token| token.kind == TokenKind::Newline) =>
+                {
                     nested_blocks += 1
                 }
                 TokenKind::End if nested_blocks == 0 => return token.range.start,

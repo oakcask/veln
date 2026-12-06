@@ -93,7 +93,12 @@ fn scope_structure_with(tokens: &[Token], mut record_token_visit: impl FnMut()) 
     let mut scanner = ScopeStructureScanner::new(tokens.len());
     for (index, token) in tokens.iter().enumerate() {
         record_token_visit();
-        scanner.visit(index, token);
+        let next = (token.kind == TokenKind::Defer).then(|| {
+            tokens[index + 1..].iter()
+                .find(|token| !matches!(token.kind, TokenKind::Whitespace | TokenKind::Comment))
+                .map(|token| token.kind)
+        }).flatten();
+        scanner.visit(index, token, next);
     }
     scanner.finish()
 }
@@ -138,8 +143,8 @@ impl ScopeStructureScanner {
         }
     }
 
-    fn visit(&mut self, index: usize, token: &Token) {
-        let defer_opener = self.is_defer_block_opener(token);
+    fn visit(&mut self, index: usize, token: &Token, next: Option<TokenKind>) {
+        let defer_opener = self.is_defer_block_opener(token, next);
         self.structure.defer_block_openers[index] = defer_opener;
         self.structure.handler_operation_clause_headers[index] =
             self.is_handler_operation_clause_header(token);
@@ -153,8 +158,9 @@ impl ScopeStructureScanner {
         self.structure
     }
 
-    fn is_defer_block_opener(&self, token: &Token) -> bool {
+    fn is_defer_block_opener(&self, token: &Token, next: Option<TokenKind>) -> bool {
         token.kind == TokenKind::Defer
+            && next == Some(TokenKind::Newline)
             && !self.line_has_non_whitespace
             && self.defer_blocks.last().is_some_and(|context| {
                 matches!(

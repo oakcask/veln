@@ -676,11 +676,16 @@ the same retained snapshot and produces the same navigation result.
 
 Saved definition, references, and rename use cleanup-region lexical scopes
 from the shared language service. A local binding is selectable from a nested
-`begin` or `defer` body only while its scope contains that occurrence.
+`begin` or block `defer` body only while its scope contains that occurrence.
 These boundaries apply when `begin` appears in a call argument, list element,
-or record field value. References from a deferred block keep the captured
-binding identity after a later `let` shadows its name, as specified by
-[name resolution](name-resolution.md#value-calls-and-shadowing). A `let`
+or record field value. References from either deferred form keep the
+registration-point binding identity after a later `let` shadows its name, as
+specified by [name resolution](name-resolution.md#value-calls-and-shadowing).
+A short `defer Expr` does not open an additional `end`-delimited navigation
+scope or absorb following body lines. Its operand references and rename edits
+use the same shared identity rules as
+[editor navigation](editor-support.md#lsp-navigation-formatting-and-rename).
+A `let`
 binding starts after its complete initializer, including a multiline `begin`,
 so a same-spelled call inside the initializer can select an earlier function
 identity. The same rules apply to a `begin` used as a handler operation clause
@@ -690,7 +695,7 @@ conflict prediction: renaming a cleanup-body local binding to a visible
 enclosing function parameter returns `rename.conflict` and no edits. Equal
 names in disjoint sibling `begin` scopes do not conflict, so that rename
 succeeds and returns only the selected binding's edits.
-An unterminated `begin` or `defer` cannot absorb a following top-level
+An unterminated `begin` or block `defer` cannot absorb a following top-level
 declaration into its navigation scope. The following declaration's parameters
 and locals keep their own definition, reference, and rename identity. MCP
 inherits this recovery boundary from the shared language-service snapshot, as

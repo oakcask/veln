@@ -617,6 +617,7 @@ impl AstBuilder {
                 span: span.clone(),
             },
             SyntaxBodyLine::Defer {
+                form: _,
                 body,
                 keyword_span,
                 block_span,

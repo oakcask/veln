@@ -61,6 +61,11 @@ package sources, checked-core and typed-IR identity preservation, and runtime
 materialization of finite data without invoking user code. The selected
 formatter example demonstrates the accepted private and public source forms.
 The execution specification and its checked run case own runtime observations.
+The `expressions-patterns` topic projects both `defer Expr` and newline-delimited
+`defer` blocks and states their shared deferred evaluation, unit-result,
+binding-snapshot, and unwind contract. The source-surface and execution
+specifications own those rules; the chosen form remains visible in canonical
+formatting.
 The `types-inference-constructors` topic includes the executable productions
 for variant-refinement type text. Every alternative requires an uppercase
 final segment. A non-generic alternative also requires an uppercase base leaf.
@@ -237,8 +242,14 @@ maintenance commands, timestamps, build paths, or compiler binary versions.
 
 ## Verification
 
-The catalog and renderer tests are in
-`tools/veln-repo-language-reference/src/tests.rs`.
+The catalog validation tests are in
+[`tests.rs`](../../tools/veln-repo-language-reference/src/tests.rs).
+The focused
+[`rendering tests`](../../tools/veln-repo-language-reference/src/tests/rendering.rs)
+check Markdown resources and their publication boundaries;
+[`freshness tests`](../../tools/veln-repo-language-reference/src/tests/freshness.rs)
+check selected grammar and example input changes, checked artifact agreement,
+and catalog and rendered-resource digest drift.
 
 Run `cargo run -p veln-repo-language-reference -- . check-fresh` to execute
 the source grammar and reject artifact, catalog digest, rendered-resource

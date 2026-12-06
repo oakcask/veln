@@ -1,0 +1,14 @@
+# CLI fmt contract: nested multiline deferred operands retain body-line boundaries.
+command = ["fmt", "main.veln"]
+exit = 0
+repeat = 2
+
+[stdout]
+format = "empty"
+
+[stderr]
+format = "empty"
+
+[[file_assert]]
+path = "main.veln"
+equals_file = "case-text/formatted.txt"

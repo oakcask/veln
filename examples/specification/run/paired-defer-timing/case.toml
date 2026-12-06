@@ -1,0 +1,13 @@
+# Backend contract: deferred expression evaluation, binding snapshots, and lexical unwind order.
+command = ["run", "main", "main.veln", "fixture_trace.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

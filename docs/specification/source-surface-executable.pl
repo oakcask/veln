@@ -219,7 +219,7 @@ grammar_line(219, "SchemaPredicatePrimary ::= Literal | NamePath | \"perform\" M
 grammar_line(219, "SchemaPredicateCall ::= \"(\" SchemaPredicate (\",\" SchemaPredicate)* \",\"? \")\" | \"(\" \")\"").
 grammar_line(220, "Body          ::= (LetLine | DeferStatement | ExprLine)*").
 grammar_line(230, "LetLine       ::= \"let\" LetPattern (\":\" TypeText)? \"=\" Expr NL").
-grammar_line(235, "DeferStatement ::= \"defer\" NL Body \"end\" NL?").
+grammar_line(235, "DeferStatement ::= \"defer\" Expr NL | \"defer\" NL Body \"end\" NL?").
 grammar_line(240, "LetPattern    ::= \"_\" | BindingName | ConstructorPattern | RecordPattern").
 grammar_line(250, "ExprLine      ::= Expr NL").
 grammar_line(260, "Expr          ::= PrefixExpr (BinaryOp PrefixExpr)*").
@@ -235,7 +235,7 @@ grammar_line(300, "SatisfyClause ::= \"satisfy\" Name \"=>\" SatisfyPredicate").
 grammar_line(301, "BeginExpr     ::= \"begin\" NL CleanupBody \"end\"").
 grammar_line(302, "CleanupBody   ::= (CleanupLetLine | CleanupDefer | CleanupExprLine)*").
 grammar_line(302, "CleanupLetLine ::= \"let\" LetPattern (\":\" TypeText)? \"=\" CleanupExprLine").
-grammar_line(302, "CleanupDefer  ::= \"defer\" NL CleanupBody \"end\" NL?").
+grammar_line(302, "CleanupDefer  ::= \"defer\" Expr CleanupLineEnd | \"defer\" NL CleanupBody \"end\" NL?").
 grammar_line(302, "CleanupExprLine ::= Expr CleanupLineEnd").
 grammar_line(302, "CleanupLineEnd ::= NL | lookahead(\"end\")").
 grammar_line(305, "SchemaDecode  ::= \"decode\" MemberPath \"from\" Expr \"at\" Expr").
@@ -397,7 +397,7 @@ structural_non_newline_state(
     HandleStarted
 ) :-
     token_delimiter_depth(Kind, Depth0, Depth1),
-    structural_block_state(Kind, Previous, Depth1, Blocks0, Blocks1),
+    structural_block_state(Kind, Next, Previous, Depth1, Blocks0, Blocks1),
     structural_handle_state(
         Kind,
         Next,
@@ -412,19 +412,20 @@ structural_non_newline_state(
     Depth = Depth1,
     Blocks = Blocks1.
 
-structural_block_state(end, _, Depth, [block(_, Depth) | Blocks], Blocks) :- !.
-structural_block_state(begin, _, Depth, Blocks, [block(begin, Depth) | Blocks]) :- !.
+structural_block_state(end, _, _, Depth, [block(_, Depth) | Blocks], Blocks) :- !.
+structural_block_state(begin, _, _, Depth, Blocks, [block(begin, Depth) | Blocks]) :- !.
 structural_block_state(
     defer,
+    t(nl, _),
     nl,
     Depth,
     [Parent | Blocks],
     [block(defer, Depth), Parent | Blocks]
 ) :- !.
-structural_block_state(match, _, Depth, Blocks, [block(match, Depth) | Blocks]) :- !.
-structural_block_state(if, else, _, Blocks, Blocks) :- !.
-structural_block_state(if, _, Depth, Blocks, [block(if, Depth) | Blocks]) :- !.
-structural_block_state(_, _, _, Blocks, Blocks).
+structural_block_state(match, _, _, Depth, Blocks, [block(match, Depth) | Blocks]) :- !.
+structural_block_state(if, _, else, _, Blocks, Blocks) :- !.
+structural_block_state(if, _, _, Depth, Blocks, [block(if, Depth) | Blocks]) :- !.
+structural_block_state(_, _, _, _, Blocks, Blocks).
 structural_handle_state(
     handle,
     Next,
@@ -1093,6 +1094,7 @@ body_line --> defer_statement.
 body_line --> expr_line.
 
 defer_statement --> tok(defer), nl, body, tok(end), newline_opt.
+defer_statement --> tok(defer), expr, expression_line_end.
 
 let_line --> let_binding, expr_line.
 
@@ -1426,6 +1428,7 @@ cleanup_body(S0, S) :-
     ).
 
 cleanup_body_line --> tok(defer), nl, cleanup_body, tok(end), newline_opt.
+cleanup_body_line --> tok(defer), expr, cleanup_line_end.
 cleanup_body_line --> let_binding, cleanup_expr_line.
 cleanup_body_line --> cleanup_expr_line.
 

@@ -26,6 +26,10 @@ impl LineComments {
 
     fn if_child_has_scoped_line_comments(&self, expr: &Expr) -> bool {
         match &expr.kind {
+            // Every conditional now validates at its own renderer boundary.
+            // Stop here rather than rechecking the complete nested subtree at
+            // each ancestor; a child failure still preserves the whole file.
+            ExprKind::If { .. } => true,
             ExprKind::Begin { body, .. } => self.cleanup_has_scoped_line_comments(body, &expr.span),
             ExprKind::Handle {
                 body: HandleBody::Block { body, .. },

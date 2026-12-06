@@ -256,7 +256,7 @@ selected finite initializer data without invoking user code.
   and selected-command reachability:
   [names-effects.md](names-effects.md).
 - Formatter layout and canonical comment spelling:
-  [commands.md](commands.md).
+  [command-fmt.md](command-fmt.md).
 
 ### Cleanup-region forms
 
@@ -266,18 +266,47 @@ last expression or `let` initializer in a `begin` body may share its physical
 line with the closing `end`; the same rule applies inside a `defer` nested in
 that body. The closing token still delimits the body, and adjacent expressions
 without a newline remain invalid. The `begin` header requires a newline before
-its body. A `defer`
-statement is a direct body line of a function, test, or `begin`; its own block
-therefore also parses as a body. A `defer` token in an expression position
+its body. A `defer` statement is a direct body line of a function, test,
+`begin`, or handled block; a deferred block itself also accepts body lines.
+It has two forms:
+
+- `defer Expr` takes one expression starting on the same logical line. It is a
+  statement, not an expression, and does not absorb the next independent body
+  line. An expression may span lines using its existing delimiters, including
+  `defer begin ... end`, `defer if ... else ... end`, and
+  `defer match ... end`. Only the expression's own closing delimiter is needed.
+  Call arguments and grouped operands may also span lines in every direct
+  body position, including inside `begin` and handled blocks.
+- `defer` immediately followed by a logical newline opens a block ending in
+  `end`. A trailing header comment does not suppress the newline. Blank and
+  comment-only lines belong to that block, and an empty block remains valid.
+
+A short operand must be an expression; a bare `let` is not allowed. Both forms
+have the same unit-result, binding-snapshot, effect, and cleanup rules, as if
+one expression had been written inside a deferred block. Neither spelling
+adds an enclosing cleanup scope. Both are canonical, and formatting does not
+expand or collapse them. The checked
+paired defer example at `examples/specification/run/paired-defer-timing/`
+shows delayed argument evaluation and registration-point shadowing.
+
+The syntax tree retains whether each `defer` uses an expression or block form,
+its keyword span, deferred-computation span, complete statement span, and
+lossless tokens. For a short form, the deferred-computation span covers only
+the operand. Lowering represents that operand as the sole expression body
+line of a deferred block; the lowered AST and its wire form preserve these
+spans and the operand structure, not a separate expression/block form flag.
+Both forms use the same deferred-block wire layout.
+
+A `defer` token in an expression position
 reports `parse.expected_expression` at that token. Recovery skips the invalid
-token without consuming a following declaration boundary. Both forms require
-a closing `end`. A missing closing delimiter reports `parse.begin_missing_end`
+token without consuming a following declaration boundary. `begin` and block
+`defer` require a closing `end`. A missing closing delimiter reports `parse.begin_missing_end`
 or `parse.defer_missing_end`. Recovery leaves an enclosing declaration's
 closing `end` available to that declaration. Within an `if` or `match`, it also
 leaves the following `else` branch or match arm available to the enclosing
 expression. It preserves the next top-level declaration as a separate item,
 including when nested cleanup forms are both unterminated. The lossless tree
-retains every source token. At most 128 `begin`, `defer`, and handled-block
+retains every source token. At most 128 `begin`, block `defer`, and handled-block
 cleanup forms may be nested in total; all three forms share this limit. The
 next level reports `parse.cleanup_nesting_limit` without aborting lossless-tree
 construction. Formatting a file that exceeds this limit reports the parse
@@ -301,6 +330,16 @@ specified by their focused pages. Formatter behavior is specified by the
 [format command](command-fmt.md#formatting-rules). LSP and MCP navigation are
 specified by [editor support](editor-support.md#lsp-navigation-formatting-and-rename)
 and [saved workspace navigation](mcp.md#saved-workspace-navigation).
+
+Parser and formatter tests in
+[`paired_forms.rs`](../../crates/veln-syntax/src/tests/deferred_cleanup/paired_forms.rs)
+check form selection, leading-whitespace independence, malformed-operand
+recovery, lossless tokens, and canonical-form retention. The focused
+[`multiline_operands.rs`](../../crates/veln-syntax/src/tests/deferred_cleanup/multiline_operands.rs)
+tests check call and grouped operand boundaries across direct body positions,
+including with leading indentation removed. AST tests in
+[`wire_round_trip.rs`](../../crates/veln-ast/src/tests/wire_round_trip.rs)
+check lowered operand structure and source spans across serialization.
 
 These forms have a public static, tooling, and executable surface. The
 [execution boundary](execution.md#runtime-readiness-and-host-boundaries)
@@ -981,7 +1020,7 @@ SchemaPredicatePrimary ::= Literal | NamePath | "perform" MemberPath "::" Name S
 SchemaPredicateCall ::= "(" SchemaPredicate ("," SchemaPredicate)* ","? ")" | "(" ")"
 Body          ::= (LetLine | DeferStatement | ExprLine)*
 LetLine       ::= "let" LetPattern (":" TypeText)? "=" Expr NL
-DeferStatement ::= "defer" NL Body "end" NL?
+DeferStatement ::= "defer" Expr NL | "defer" NL Body "end" NL?
 LetPattern    ::= "_" | BindingName | ConstructorPattern | RecordPattern
 ExprLine      ::= Expr NL
 Expr          ::= PrefixExpr (BinaryOp PrefixExpr)*
@@ -997,7 +1036,7 @@ SatisfyClause ::= "satisfy" Name "=>" SatisfyPredicate
 BeginExpr     ::= "begin" NL CleanupBody "end"
 CleanupBody   ::= (CleanupLetLine | CleanupDefer | CleanupExprLine)*
 CleanupLetLine ::= "let" LetPattern (":" TypeText)? "=" CleanupExprLine
-CleanupDefer  ::= "defer" NL CleanupBody "end" NL?
+CleanupDefer  ::= "defer" Expr CleanupLineEnd | "defer" NL CleanupBody "end" NL?
 CleanupExprLine ::= Expr CleanupLineEnd
 CleanupLineEnd ::= NL | lookahead("end")
 SchemaDecode  ::= "decode" MemberPath "from" Expr "at" Expr

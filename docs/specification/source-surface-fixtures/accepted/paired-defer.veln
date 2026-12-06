@@ -1,0 +1,25 @@
+fn demo() -> ()
+ defer call(
+  1,
+  2
+ ) # trailing
+ defer # header
+  # empty body
+ end
+ begin
+  defer begin # begin
+   call(3)
+  end # own delimiter
+  defer if true
+   call(4)
+  else
+   call(5)
+  end
+  defer match 1
+   1 => call(6)
+   _ => call(7)
+  end
+  call(8)
+ end
+ ()
+end

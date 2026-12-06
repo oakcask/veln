@@ -252,9 +252,13 @@ clause, receive the same type-name and schema-boundary checks as local
 annotations in a function body. A schema declaration is not an ordinary type,
 and schema-only primitive spellings remain invalid in these annotations.
 
-A deferred block must have type `()`. Postfix `?` inside the block reports
+A deferred computation must have type `()`. This applies to the operand of
+`defer Expr` as well as the body of `defer NL Body end`; a short statement does
+not silently discard a non-unit result. A bare `let` is not an expression
+operand. Postfix `?` anywhere in the deferred computation reports
 `defer.propagation`; a non-unit block reports `defer.non_unit`; and another
-`defer` inside it reports `defer.nested`. These restrictions prevent a
+`defer` inside it reports `defer.nested`, including within a nested `begin`,
+conditional, or match expression. These restrictions prevent a
 deferred block from replacing the cleanup region's value or transferring
 result propagation out of the block.
 

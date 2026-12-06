@@ -458,6 +458,18 @@ The focused declaration and propagation contract is specified by
 checked-core readiness, and typed-IR readiness. Public run and test commands
 execute reachable programs containing either form.
 
+`defer Expr` registers the same cleanup as a block containing only `Expr`.
+Registration captures referenced local bindings, but evaluates none of the
+operand, including its callee and argument expressions. All operand evaluation
+happens at cleanup. Capturing a value does not recursively snapshot mutable
+resources reachable through it. A failure evaluating an argument therefore
+occurs during cleanup, and remaining registrations are still attempted.
+The short statement registers in the nearest enclosing cleanup scope without
+introducing another enclosing region. The
+paired timing example at `examples/specification/run/paired-defer-timing/`
+checks `body`, `next_value`, `record_value` and the shadowing trace `second`,
+`first` for both spellings.
+
 Checked core and typed IR represent cleanup
 regions, deferred blocks, and registration-time snapshots of referenced local
 bindings. The JVM backend executes blocks that were reached and registered

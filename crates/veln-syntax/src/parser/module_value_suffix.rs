@@ -164,7 +164,11 @@ impl ScanState {
                     .retain(|(_, candidate_depth)| *candidate_depth < self.block_depth);
                 self.continued_handle_after_with = None;
             }
-            TokenKind::Defer if self.at_line_start && self.delimiter_depth == 0 => {
+            TokenKind::Defer
+                if self.at_line_start
+                    && self.delimiter_depth == 0
+                    && next_kind == Some(TokenKind::Newline) =>
+            {
                 self.block_depth += 1;
             }
             TokenKind::If if self.previous_kind != Some(TokenKind::Else) => self.block_depth += 1,

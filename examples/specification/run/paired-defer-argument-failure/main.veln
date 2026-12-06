@@ -1,0 +1,15 @@
+# Backend contract: failed argument evaluation is late, and remaining cleanups still run.
+fn argument(count: Int) -> Int effects [stdio]
+	stdio::println("argument")
+	1 << count
+end
+
+fn record(value: Int) -> () effects [stdio]
+	stdio::println("unexpected record")
+end
+
+pub fn main() -> () effects [stdio]
+	defer stdio::println("remaining")
+	defer record(argument(64))
+	stdio::println("body")
+end

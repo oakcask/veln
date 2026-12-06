@@ -780,7 +780,11 @@ at the `defer` statement, so a later binding
 remains unresolved inside the block. When the block references a visible
 binding, it captures that binding identity. A later `let` may shadow the
 captured binding. References in the deferred block keep the captured identity,
-while references after the later `let` resolve to the new binding.
+while references after the later `let` resolve to the new binding. The short
+`defer Expr` form has the same registration-point visibility and binding
+identity as a deferred block containing only that expression. Its operand span
+is the deferred computation's scope; names declared inside an explicit operand
+block do not escape to subsequent body lines.
 A `let` binding becomes visible only after its complete initializer. When that
 initializer is a multiline `begin`, references inside the initializer continue
 to resolve to the preceding local, parameter, function, or imported identity;
