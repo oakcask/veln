@@ -14,15 +14,12 @@ fn call_references(file: &IndexedFile, name: &str) -> Vec<SourceSpan> {
                 && !is_parameter_name(tokens, *index)
                 && !is_local_binding_name(tokens, *index)
                 && !is_handler_operation_clause_operation_name(tokens, *index)
-                && (token_scope(&scopes, token.range.start)
-                    .is_some_and(|scope| {
-                        !file.inside_handler_operation_clause_body(token.range.start)
-                            && !scope.shadows(name, tokens, *index)
-                    })
-                    || handler_function_reference_is_unshadowed(
-                        file, tokens, &scopes, *index, name,
-                    )
-                    || is_function_alias_target_reference(tokens, *index, name)
+                && (token_scope(&scopes, token.range.start).is_some_and(|scope| {
+                    !file.inside_handler_operation_clause_body(token.range.start)
+                        && !scope.shadows(name, tokens, *index)
+                }) || handler_function_reference_is_unshadowed(
+                    file, tokens, &scopes, *index, name,
+                ) || is_function_alias_target_reference(tokens, *index, name)
                     || is_codec_implementation_function_reference(tokens, *index, name))
         })
         .map(|(_, token)| file.source.span(token.range))
@@ -62,10 +59,7 @@ impl IndexedFile {
     }
 }
 
-fn collect_type_reference_locations(
-    source: &SourceFile,
-    tokens: &[Token],
-) -> TypeReferenceIndex {
+fn collect_type_reference_locations(source: &SourceFile, tokens: &[Token]) -> TypeReferenceIndex {
     let parsed = parse(source);
     let mut spans: TypeReferenceLocations = parsed
         .tree
@@ -266,10 +260,7 @@ fn collect_type_references_in_cleanup<'a>(
     spans
 }
 
-fn queue_cleanup_expr_children<'a>(
-    expr: &'a Expr,
-    pending: &mut Vec<CleanupReferenceWork<'a>>,
-) {
+fn queue_cleanup_expr_children<'a>(expr: &'a Expr, pending: &mut Vec<CleanupReferenceWork<'a>>) {
     match &expr.kind {
         ExprKind::TypeApply { callee, .. }
         | ExprKind::SchemaEncode { value: callee, .. }
@@ -300,9 +291,7 @@ fn queue_cleanup_expr_children<'a>(
         }
         ExprKind::SchemaDecode { input, base, .. }
         | ExprKind::SchemaValidate {
-            value: input,
-            base,
-            ..
+            value: input, base, ..
         }
         | ExprKind::Binary {
             left: input,
@@ -334,10 +323,7 @@ fn queue_structured_cleanup_expr_children<'a>(
         }
         ExprKind::Match { scrutinee, arms } => {
             pending.push(CleanupReferenceWork::Expr(scrutinee));
-            pending.extend(
-                arms.iter()
-                    .map(|arm| CleanupReferenceWork::Expr(&arm.expr)),
-            );
+            pending.extend(arms.iter().map(|arm| CleanupReferenceWork::Expr(&arm.expr)));
         }
         ExprKind::If {
             condition,
@@ -352,8 +338,8 @@ fn queue_structured_cleanup_expr_children<'a>(
                 pending.push(CleanupReferenceWork::Expr(&branch.expr));
             }
             if let Some(else_branch) = else_branch {
-pending.push(CleanupReferenceWork::Expr(else_branch));
-}
+                pending.push(CleanupReferenceWork::Expr(else_branch));
+            }
         }
         ExprKind::Begin { .. }
         | ExprKind::Missing
@@ -416,11 +402,8 @@ fn type_references_in_variant_field(
     tokens: &[Token],
     field_span: &SourceSpan,
 ) -> TypeReferenceLocations {
-    let (field_start, field_end) = token_indices_in_range(
-        tokens,
-        field_span.start.offset,
-        field_span.end.offset,
-    );
+    let (field_start, field_end) =
+        token_indices_in_range(tokens, field_span.start.offset, field_span.end.offset);
     let colon_offset = tokens[field_start..field_end]
         .iter()
         .find(|token| {
@@ -438,11 +421,7 @@ fn type_references_after_token_in_span(
     span: &SourceSpan,
     start_kind: TokenKind,
 ) -> TypeReferenceLocations {
-    let (span_start, span_end) = token_indices_in_range(
-        tokens,
-        span.start.offset,
-        span.end.offset,
-    );
+    let (span_start, span_end) = token_indices_in_range(tokens, span.start.offset, span.end.offset);
     let start_offset = tokens[span_start..span_end]
         .iter()
         .find(|token| {
@@ -461,11 +440,7 @@ fn type_references_after_token_until_token_in_span(
     start_kind: TokenKind,
     end_kind: TokenKind,
 ) -> TypeReferenceLocations {
-    let (span_start, span_end) = token_indices_in_range(
-        tokens,
-        span.start.offset,
-        span.end.offset,
-    );
+    let (span_start, span_end) = token_indices_in_range(tokens, span.start.offset, span.end.offset);
     let Some(relative_start_index) = tokens[span_start..span_end].iter().position(|token| {
         record_type_reference_token_visit();
         token.kind == start_kind

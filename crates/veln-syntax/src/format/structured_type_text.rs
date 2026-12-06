@@ -98,23 +98,30 @@ fn prepare_body(body: &mut [BodyLine], source: &str) {
 }
 
 fn prepare_expr(expr: &mut Expr, source: &str) {
-    match &mut expr.kind {
-        ExprKind::TypeApply {
-            callee,
-            type_args,
-            type_arg_spans,
-            type_arg_refinements,
-            ..
-        } => {
-            for ((text, span), refinements) in type_args
-                .iter_mut()
-                .zip(type_arg_spans)
-                .zip(type_arg_refinements)
-            {
-                *text = structured_type_text_at_span(text, span, refinements, source);
-            }
-            prepare_expr(callee, source);
+    prepare_expr_type_arguments(expr, source);
+    prepare_expr_children(expr, source);
+}
+
+fn prepare_expr_type_arguments(expr: &mut Expr, source: &str) {
+    if let ExprKind::TypeApply {
+        type_args,
+        type_arg_spans,
+        type_arg_refinements,
+        ..
+    } = &mut expr.kind
+    {
+        for ((text, span), refinements) in type_args
+            .iter_mut()
+            .zip(type_arg_spans)
+            .zip(type_arg_refinements)
+        {
+            *text = structured_type_text_at_span(text, span, refinements, source);
         }
+    }
+}
+
+fn prepare_expr_children(expr: &mut Expr, source: &str) {
+    match &mut expr.kind {
         ExprKind::Call { callee, args } => {
             prepare_expr(callee, source);
             prepare_exprs(args, source);
@@ -129,15 +136,26 @@ fn prepare_expr(expr: &mut Expr, source: &str) {
                 prepare_exprs(&mut entry.args, source);
             }
         }
-        ExprKind::SchemaDecode { input, base, .. } => {
-            prepare_expr(input, source);
-            prepare_expr(base, source);
+        ExprKind::SchemaDecode {
+            input: first,
+            base: second,
+            ..
         }
-        ExprKind::SchemaValidate { value, base, .. } => {
-            prepare_expr(value, source);
-            prepare_expr(base, source);
+        | ExprKind::SchemaValidate {
+            value: first,
+            base: second,
+            ..
         }
-        ExprKind::SchemaEncode { value, .. }
+        | ExprKind::Binary {
+            left: first,
+            right: second,
+            ..
+        } => {
+            prepare_expr(first, source);
+            prepare_expr(second, source);
+        }
+        ExprKind::TypeApply { callee: value, .. }
+        | ExprKind::SchemaEncode { value, .. }
         | ExprKind::FieldAccess { base: value, .. }
         | ExprKind::Try { expr: value, .. }
         | ExprKind::Prefix { expr: value, .. } => prepare_expr(value, source),
@@ -175,10 +193,6 @@ fn prepare_expr(expr: &mut Expr, source: &str) {
             }
         }
         ExprKind::Begin { body, .. } => prepare_body(body, source),
-        ExprKind::Binary { left, right, .. } => {
-            prepare_expr(left, source);
-            prepare_expr(right, source);
-        }
         ExprKind::Missing
         | ExprKind::Hole { .. }
         | ExprKind::NamePath { .. }

@@ -26,11 +26,7 @@ fn variant_refinement_source_index(syntax: &SyntaxTree) -> VariantRefinementSour
                     &mut no_type_parameters,
                     &mut index,
                 );
-                collect_body_refinement_ranges(
-                    &function.body,
-                    &mut no_type_parameters,
-                    &mut index,
-                );
+                collect_body_refinement_ranges(&function.body, &mut no_type_parameters, &mut index);
             }
             SyntaxItem::Effect(effect) => {
                 for operation in &effect.operations {
@@ -221,88 +217,24 @@ fn collect_expr_refinement_ranges(
                 collect_refinement_ranges(refinements, type_parameters, index);
             }
         }
-        ExprKind::Call { callee, args } => {
-            collect_expr_refinement_ranges(callee, type_parameters, index);
-            collect_exprs_refinement_ranges(args, type_parameters, index);
+        // Body traversal must also visit local type annotations, which are not
+        // expression children exposed by `for_each_child`.
+        ExprKind::Begin { body, .. } => {
+            collect_body_refinement_ranges(body, type_parameters, index)
         }
-        ExprKind::Perform { args, .. } | ExprKind::List(args) => {
-            collect_exprs_refinement_ranges(args, type_parameters, index);
-        }
-        ExprKind::Handle { body, entries, .. } => {
-            match body {
-                veln_syntax::HandleBody::Expression(expr) => {
-                    collect_expr_refinement_ranges(expr, type_parameters, index);
-                }
-                veln_syntax::HandleBody::Block { body, .. } => {
-                    collect_body_refinement_ranges(body, type_parameters, index);
-                }
-            }
+        ExprKind::Handle {
+            body: veln_syntax::HandleBody::Block { body, .. },
+            entries,
+            ..
+        } => {
+            collect_body_refinement_ranges(body, type_parameters, index);
             for entry in entries {
                 collect_exprs_refinement_ranges(&entry.args, type_parameters, index);
             }
         }
-        ExprKind::SchemaDecode { input, base, .. } => {
-            collect_expr_refinement_ranges(input, type_parameters, index);
-            collect_expr_refinement_ranges(base, type_parameters, index);
-        }
-        ExprKind::SchemaValidate { value, base, .. } => {
-            collect_expr_refinement_ranges(value, type_parameters, index);
-            collect_expr_refinement_ranges(base, type_parameters, index);
-        }
-        ExprKind::SchemaEncode { value, .. }
-        | ExprKind::Prefix { expr: value, .. }
-        | ExprKind::Try { expr: value, .. }
-        | ExprKind::FieldAccess { base: value, .. } => {
-            collect_expr_refinement_ranges(value, type_parameters, index);
-        }
-        ExprKind::Record(fields) => {
-            for field in fields {
-                collect_expr_refinement_ranges(&field.expr, type_parameters, index);
-            }
-        }
-        ExprKind::Dict(entries) => {
-            for entry in entries {
-                collect_expr_refinement_ranges(&entry.key, type_parameters, index);
-                collect_expr_refinement_ranges(&entry.value, type_parameters, index);
-            }
-        }
-        ExprKind::Match { scrutinee, arms } => {
-            collect_expr_refinement_ranges(scrutinee, type_parameters, index);
-            for arm in arms {
-                collect_expr_refinement_ranges(&arm.expr, type_parameters, index);
-            }
-        }
-        ExprKind::If {
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-        } => {
-            collect_expr_refinement_ranges(condition, type_parameters, index);
-            collect_expr_refinement_ranges(then_branch, type_parameters, index);
-            for branch in else_if_branches {
-                collect_expr_refinement_ranges(&branch.condition, type_parameters, index);
-                collect_expr_refinement_ranges(&branch.expr, type_parameters, index);
-            }
-            if let Some(else_branch) = else_branch {
-collect_expr_refinement_ranges(else_branch, type_parameters, index);
-}
-        }
-        ExprKind::Begin { body, .. } => {
-            collect_body_refinement_ranges(body, type_parameters, index)
-        }
-        ExprKind::Binary { left, right, .. } => {
-            collect_expr_refinement_ranges(left, type_parameters, index);
-            collect_expr_refinement_ranges(right, type_parameters, index);
-        }
-        ExprKind::Missing
-        | ExprKind::Hole { .. }
-        | ExprKind::NamePath { .. }
-        | ExprKind::StringLiteral(_)
-        | ExprKind::IntLiteral(_)
-        | ExprKind::FloatLiteral { .. }
-        | ExprKind::BoolLiteral(_)
-        | ExprKind::Unit => {}
+        _ => expr.for_each_child(&mut |child| {
+            collect_expr_refinement_ranges(child, type_parameters, index);
+        }),
     }
 }
 
@@ -343,50 +275,61 @@ fn collect_refinement_ranges(
         index.union_final_range_groups.push(union_final_ranges);
         let mut nested_refinements = Vec::new();
         for alternative in &refinement.alternatives {
-            let final_range = (
-                alternative.variant_span.start.offset,
-                alternative.variant_span.end.offset,
+            index_refinement_alternative(
+                alternative,
+                union_group_index,
+                type_parameter_context_index,
+                index,
             );
-            index.final_ranges.insert(final_range);
-            index
-                .type_argument_count_by_final_range
-                .entry(final_range)
-                .or_insert(alternative.type_arguments.len());
-            index
-                .union_group_index_by_final_range
-                .entry(final_range)
-                .or_insert(union_group_index);
-            index
-                .type_argument_ranges_by_final_range
-                .entry(final_range)
-                .or_insert_with(|| {
-                    alternative
-                        .type_arguments
-                        .iter()
-                        .map(|argument| {
-                            (argument.span.start.offset, argument.span.end.offset)
-                        })
-                        .collect()
-                });
-            if !alternative.type_arguments.is_empty()
-                && let Some(context_index) = type_parameter_context_index
-            {
-                index
-                    .type_parameter_context_index_by_final_range
-                    .entry(final_range)
-                    .or_insert(context_index);
-            }
-            if let Some(base_span) = alternative.base.segment_spans.last() {
-                let base_range = (base_span.start.offset, base_span.end.offset);
-                index.final_range_by_base_range.insert(
-                    base_range,
-                    final_range,
-                );
-            }
             for argument in &alternative.type_arguments {
                 nested_refinements.extend(&argument.ty_refinements);
             }
         }
         pending.extend(nested_refinements.into_iter().rev());
+    }
+}
+
+fn index_refinement_alternative(
+    alternative: &veln_syntax::VariantRefinementAlternative,
+    union_group_index: usize,
+    type_parameter_context_index: Option<usize>,
+    index: &mut VariantRefinementSourceIndex,
+) {
+    let final_range = (
+        alternative.variant_span.start.offset,
+        alternative.variant_span.end.offset,
+    );
+    index.final_ranges.insert(final_range);
+    index
+        .type_argument_count_by_final_range
+        .entry(final_range)
+        .or_insert(alternative.type_arguments.len());
+    index
+        .union_group_index_by_final_range
+        .entry(final_range)
+        .or_insert(union_group_index);
+    index
+        .type_argument_ranges_by_final_range
+        .entry(final_range)
+        .or_insert_with(|| {
+            alternative
+                .type_arguments
+                .iter()
+                .map(|argument| (argument.span.start.offset, argument.span.end.offset))
+                .collect()
+        });
+    if !alternative.type_arguments.is_empty()
+        && let Some(context_index) = type_parameter_context_index
+    {
+        index
+            .type_parameter_context_index_by_final_range
+            .entry(final_range)
+            .or_insert(context_index);
+    }
+    if let Some(base_span) = alternative.base.segment_spans.last() {
+        let base_range = (base_span.start.offset, base_span.end.offset);
+        index
+            .final_range_by_base_range
+            .insert(base_range, final_range);
     }
 }

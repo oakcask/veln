@@ -24,14 +24,20 @@ mod navigation_handler_references_tests {
 
     #[test]
     fn optional_else_indexes_only_written_handler_references() {
-        let sources = vec![source("main.veln", concat!(
-            "handler run() for Work\n go() => ()\nend\n",
-            "fn act(flag: Bool) -> ()\n",
-            " if flag\n handle () with run()\n",
-            " else if flag\n handle () with run()\n end\nend\n",
-        ))];
+        let sources = vec![source(
+            "main.veln",
+            concat!(
+                "handler run() for Work\n go() => ()\nend\n",
+                "fn act(flag: Bool) -> ()\n",
+                " if flag\n handle () with run()\n",
+                " else if flag\n handle () with run()\n end\nend\n",
+            ),
+        )];
         let result = query(sources.clone(), "main.veln", 1, 9).unwrap();
-        assert_eq!(locations(&result.references), [("main.veln", 6, 17), ("main.veln", 8, 17)]);
+        assert_eq!(
+            locations(&result.references),
+            [("main.veln", 6, 17), ("main.veln", 8, 17)]
+        );
         let selected = query(sources, "main.veln", 8, 17).unwrap();
         assert_location(&selected.definition, "main.veln", 1, 9);
         assert_eq!(selected.references, result.references);
@@ -49,7 +55,11 @@ mod navigation_handler_references_tests {
             assert_eq!(result.selected_symbol.kind, SymbolKind::Handler);
             assert!(result.reference_eligible);
             assert_location(&result.definition, "declaration.veln", 3, 9);
-            assert_eq!(locations(&result.references), expected, "{path}:{line}:{column}");
+            assert_eq!(
+                locations(&result.references),
+                expected,
+                "{path}:{line}:{column}"
+            );
             assert!(result.references.iter().all(|span| {
                 span.start.line == span.end.line && span.end.column - span.start.column == 3
             }));
@@ -246,7 +256,11 @@ mod navigation_handler_references_tests {
         ] {
             let result = query(sources.clone(), path, line, column).unwrap();
             assert_location(&result.definition, "handler.veln", 3, 13);
-            assert_eq!(locations(&result.references), expected, "{path}:{line}:{column}");
+            assert_eq!(
+                locations(&result.references),
+                expected,
+                "{path}:{line}:{column}"
+            );
             assert!(result.references.iter().all(|span| {
                 span.start.line == span.end.line && span.end.column - span.start.column == 3
             }));
@@ -291,8 +305,16 @@ mod navigation_handler_references_tests {
         ];
 
         for (definition_line, name, references) in [
-            (3, "outer", [("consumer.veln", 15, 9), ("consumer.veln", 25, 9)]),
-            (7, "inner", [("consumer.veln", 16, 9), ("consumer.veln", 26, 9)]),
+            (
+                3,
+                "outer",
+                [("consumer.veln", 15, 9), ("consumer.veln", 25, 9)],
+            ),
+            (
+                7,
+                "inner",
+                [("consumer.veln", 16, 9), ("consumer.veln", 26, 9)],
+            ),
         ] {
             let declaration = query(sources.clone(), "handlers.veln", definition_line, 13).unwrap();
             assert_eq!(declaration.selected_symbol.name, name);
@@ -303,12 +325,8 @@ mod navigation_handler_references_tests {
             }
         }
 
-        for (line, column, definition_line) in [
-            (14, 10, 5),
-            (16, 19, 9),
-            (22, 17, 5),
-            (26, 19, 9),
-        ] {
+        for (line, column, definition_line) in [(14, 10, 5), (16, 19, 9), (22, 17, 5), (26, 19, 9)]
+        {
             let selected = query(sources.clone(), "consumer.veln", line, column).unwrap();
             assert_eq!(selected.selected_symbol.kind, SymbolKind::Function);
             assert_location(&selected.definition, "consumer.veln", definition_line, 4);
@@ -367,10 +385,7 @@ mod navigation_handler_references_tests {
     #[test]
     fn workspace_handler_import_resolution_obeys_import_identity() {
         let precedence = vec![
-            source(
-                "fx.veln",
-                "pub handler run() for Work\n  go() => 1\nend\n",
-            ),
+            source("fx.veln", "pub handler run() for Work\n  go() => 1\nend\n"),
             source(
                 "library/fx.veln",
                 "pub handler run() for Work\n  go() => 2\nend\n",
@@ -391,14 +406,8 @@ mod navigation_handler_references_tests {
         assert_location(&full.definition, "library/fx.veln", 1, 13);
 
         for (label, imports) in [
-            (
-                "ambiguous implicit leaf",
-                "use first::fx\nuse second::fx\n",
-            ),
-            (
-                "duplicate import",
-                "use first::fx\nuse first::fx\n",
-            ),
+            ("ambiguous implicit leaf", "use first::fx\nuse second::fx\n"),
+            ("duplicate import", "use first::fx\nuse first::fx\n"),
             ("recovered import", "use first::fx unexpected\n"),
         ] {
             let sources = vec![
@@ -526,10 +535,7 @@ mod navigation_handler_references_tests {
             )],
             vec![dependency_snapshot(
                 "example/dep",
-                &[(
-                    "dep.veln",
-                    "pub handler run() for Work\n  go() => 2\nend\n",
-                )],
+                &[("dep.veln", "pub handler run() for Work\n  go() => 2\nend\n")],
                 ["dep.veln"],
             )],
         );
@@ -765,7 +771,11 @@ mod navigation_handler_references_tests {
         ];
 
         for (case, declaration, exports) in cases {
-            let name = if case == "invalid case" { "Noop" } else { "noop" };
+            let name = if case == "invalid case" {
+                "Noop"
+            } else {
+                "noop"
+            };
             let source_text = format!(
                 "use observe from \"std\"\n\nfn selected() -> Int\n  handle 1 with observe::{name}()\nend\n"
             );
@@ -857,8 +867,7 @@ mod navigation_handler_references_tests {
 
     #[test]
     fn standard_library_handler_rejection_matrix_preserves_unrelated_identity() {
-        const STABLE_HANDLER: &str =
-            "pub handler keep() for Observe\n  record() => 1\nend\n";
+        const STABLE_HANDLER: &str = "pub handler keep() for Observe\n  record() => 1\nend\n";
         const APPLICATION_PREFIX: &str = "  handle 1 with ";
         const MISMATCHED_IMPORT: &str = "use observe as other from \"example/other\"\n";
         const MISMATCHED_APPLICATION: &str = "other::noop()";
@@ -1070,10 +1079,7 @@ mod navigation_handler_references_tests {
             )],
             vec![dependency_snapshot(
                 "example/dep",
-                &[(
-                    "dep.veln",
-                    "pub handler run() for Work\n  go() => 1\nend\n",
-                )],
+                &[("dep.veln", "pub handler run() for Work\n  go() => 1\nend\n")],
                 ["dep.veln"],
             )],
         )
@@ -1198,8 +1204,7 @@ mod navigation_handler_references_tests {
         "pub handler noop() for Observe\n  record() => 1\nend\n";
     const UPDATED_STANDARD_HANDLER: &str =
         "\npub handler noop() for Observe\n  record() => 2\nend\n";
-    const DEPENDENCY_HANDLER: &str =
-        "pub handler noop() for Observe\n  record() => 3\nend\n";
+    const DEPENDENCY_HANDLER: &str = "pub handler noop() for Observe\n  record() => 3\nend\n";
 
     struct StandardHandlerRevisionFixture {
         accepted: EffectiveProjectSnapshot,
@@ -1218,7 +1223,12 @@ mod navigation_handler_references_tests {
             &[("observe.veln", UPDATED_STANDARD_HANDLER)],
             ["observe.veln"],
         );
-        let standard_uri = standard_library.virtual_sources().next().unwrap().0.to_owned();
+        let standard_uri = standard_library
+            .virtual_sources()
+            .next()
+            .unwrap()
+            .0
+            .to_owned();
         let updated_standard_uri = updated_standard_library
             .virtual_sources()
             .next()
@@ -1322,7 +1332,9 @@ mod navigation_handler_references_tests {
 
     fn assert_standard_handler_virtual_sources(fixture: &StandardHandlerRevisionFixture) {
         assert_eq!(
-            fixture.accepted.resolve_virtual_source(&fixture.standard_uri),
+            fixture
+                .accepted
+                .resolve_virtual_source(&fixture.standard_uri),
             Some(ORIGINAL_STANDARD_HANDLER.as_bytes())
         );
         assert_eq!(
@@ -1332,11 +1344,15 @@ mod navigation_handler_references_tests {
             Some(UPDATED_STANDARD_HANDLER.as_bytes())
         );
         assert_eq!(
-            fixture.accepted.resolve_virtual_source(&fixture.dependency_uri),
+            fixture
+                .accepted
+                .resolve_virtual_source(&fixture.dependency_uri),
             Some(DEPENDENCY_HANDLER.as_bytes())
         );
         assert_eq!(
-            fixture.refreshed.resolve_virtual_source(&fixture.dependency_uri),
+            fixture
+                .refreshed
+                .resolve_virtual_source(&fixture.dependency_uri),
             Some(DEPENDENCY_HANDLER.as_bytes())
         );
         assert!(
@@ -1387,11 +1403,8 @@ mod navigation_handler_references_tests {
             sources.clone(),
             vec![first, second.clone()],
         );
-        let (before, other, workspace) = assert_initial_dependency_handler_owners(
-            &accepted,
-            &first_uri,
-            &second_uri,
-        );
+        let (before, other, workspace) =
+            assert_initial_dependency_handler_owners(&accepted, &first_uri, &second_uri);
         let refreshed =
             EffectiveProjectSnapshot::with_direct_dependencies(sources, vec![updated, second]);
         assert_refreshed_dependency_handler_owner(RefreshedHandlerOwner {
@@ -1854,11 +1867,12 @@ mod navigation_handler_references_tests {
     fn measure_handler_reference_index_work(
         count: usize,
     ) -> (usize, usize, usize, std::time::Duration) {
-        let mut body = String::from(
-            "handler run() for Work\n  go() => 1\nend\n\nfn consume() -> Int\n",
-        );
+        let mut body =
+            String::from("handler run() for Work\n  go() => 1\nend\n\nfn consume() -> Int\n");
         for index in 0..count {
-            body.push_str(&format!("  let value_{index} = handle {index} with run()\n"));
+            body.push_str(&format!(
+                "  let value_{index} = handle {index} with run()\n"
+            ));
         }
         body.push_str("  0\nend\n");
         crate::navigation::reset_handler_reference_index_work();
@@ -1874,9 +1888,7 @@ mod navigation_handler_references_tests {
         (token_visits, diagnostic_visits, overlap_queries, elapsed)
     }
 
-    fn measure_nested_handler_reference_index_work(
-        depth: usize,
-    ) -> (usize, std::time::Duration) {
+    fn measure_nested_handler_reference_index_work(depth: usize) -> (usize, std::time::Duration) {
         let mut body = String::from(
             "handler run(value: Int) for Work\n  go() => 1\nend\n\nfn consume() -> Int\n  ",
         );
@@ -1903,9 +1915,8 @@ mod navigation_handler_references_tests {
     }
 
     fn measure_recovered_handler_reference_index_work(count: usize) -> (usize, usize) {
-        let mut body = String::from(
-            "handler run() for Work\n  go() => 1\nend\n\nfn consume() -> Int\n",
-        );
+        let mut body =
+            String::from("handler run() for Work\n  go() => 1\nend\n\nfn consume() -> Int\n");
         for index in 0..count {
             body.push_str(&format!(
                 "  let value_{index} = handle {index} with run(0x1_0)\n"
