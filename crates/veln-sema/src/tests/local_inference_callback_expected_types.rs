@@ -167,3 +167,159 @@ fn match_arm_expected_function_type_infers_private_callback_returns() {
         );
     }
 }
+
+#[test]
+fn nested_conditional_collections_keep_each_callback_expected_type() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "fn first(value)\n  Some([value])\nend\n",
+            "fn second(value)\n  Some([value])\nend\n",
+            "fn third(value)\n  Some([value])\nend\n",
+            "fn label(value)\n  Some([value])\nend\n",
+            "fn predicate(value)\n  Some([value])\nend\n",
+            "pub fn callbacks(flag: Bool, backup: Bool) -> {items: Dict<String, Vec<fn(Int) -> Option<Vec<Int>>>>, label: fn(String) -> Option<Vec<String>>, predicate: fn(Bool) -> Option<Vec<Bool>>}\n",
+            "  {items: if flag\n",
+            "    {\"first\": [first]}\n",
+            "  else if backup\n",
+            "    {\"second\": [second]}\n",
+            "  else\n",
+            "    begin\n",
+            "      let callback = third\n",
+            "      {\"third\": [callback]}\n",
+            "    end\n",
+            "  end, label: label, predicate: predicate}\n",
+            "end\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered
+        .core
+        .expect("callbacks should lower to checked core");
+    for (name, expected) in [
+        ("first", CoreType::int()),
+        ("second", CoreType::int()),
+        ("third", CoreType::int()),
+        ("label", CoreType::string()),
+        ("predicate", CoreType::bool()),
+    ] {
+        let function = core
+            .functions
+            .iter()
+            .find(|function| function.name == name)
+            .unwrap();
+        assert_eq!(function.params[0].ty, expected, "{name}");
+        assert_eq!(
+            function.return_type,
+            CoreType::option(CoreType::vec(expected)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn callback_collection_context_does_not_constrain_unrelated_local() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "fn inferred(value)\n  Some([value])\nend\n",
+            "fn unconstrained(value)\n  Some([value])\nend\n",
+            "pub fn callbacks() -> Vec<fn(Int) -> Option<Vec<Int>>>\n",
+            "  let unrelated = unconstrained\n",
+            "  begin\n",
+            "    let callback = inferred\n",
+            "    let checked: Vec<fn(Int) -> Option<Vec<Int>>> = [callback]\n",
+            "    ()\n",
+            "  end\n",
+            "  [inferred]\n",
+            "end\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    let diagnostics = analyze_surface_module(&module);
+    assert_eq!(diagnostics.len(), 4, "{diagnostics:#?}");
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.id == "type.local_inference_incomplete"
+                && diagnostic.message
+                    == "omitted local binding `unrelated` has no concrete inferred type"
+        }),
+        "{diagnostics:#?}"
+    );
+    let missing_parameters = diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.id == "type.private_inference_incomplete"
+                && diagnostic.message == "private parameter `value` has no inferred type"
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(missing_parameters.len(), 1, "{diagnostics:#?}");
+    assert_eq!(
+        missing_parameters[0].span.as_ref().unwrap().start.line,
+        4,
+        "{diagnostics:#?}"
+    );
+    assert!(
+        diagnostics.iter().all(|diagnostic| {
+            diagnostic
+                .span
+                .as_ref()
+                .is_some_and(|span| span.start.line >= 4 && span.end.line <= 8)
+        }),
+        "contextual callback and explicit scope should remain valid: {diagnostics:#?}"
+    );
+}
+
+#[test]
+fn callback_return_discovery_keeps_collecting_after_first_conditional_branch() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "fn first(value)\n  Some([])\nend\n",
+            "fn second(value)\n  Some([])\nend\n",
+            "fn third(value)\n  Some([])\nend\n",
+            "fn flags(value)\n  Some([])\nend\n",
+            "pub fn results(flag: Bool, backup: Bool) -> {groups: Dict<String, Vec<Option<Vec<String>>>>, flags: Vec<Option<Vec<Bool>>>}\n",
+            "  {groups: if flag\n",
+            "    {\"first\": vec_map([1], first)}\n",
+            "  else if backup\n",
+            "    {\"second\": vec_map([2], second)}\n",
+            "  else\n",
+            "    {\"third\": vec_map([3], third)}\n",
+            "  end, flags: vec_map([false], flags)}\n",
+            "end\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered
+        .core
+        .expect("callback results should lower to checked core");
+    for (name, input, output) in [
+        ("first", CoreType::int(), CoreType::string()),
+        ("second", CoreType::int(), CoreType::string()),
+        ("third", CoreType::int(), CoreType::string()),
+        ("flags", CoreType::bool(), CoreType::bool()),
+    ] {
+        let function = core
+            .functions
+            .iter()
+            .find(|function| function.name == name)
+            .unwrap();
+        assert_eq!(function.params[0].ty, input, "{name}");
+        assert_eq!(
+            function.return_type,
+            CoreType::option(CoreType::vec(output)),
+            "{name}"
+        );
+    }
+}
