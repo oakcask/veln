@@ -1,5 +1,4 @@
-use super::expressions::format_expr_at_indent;
-use super::{LineComments, bool_match_rewrite, literal_match_rewrite};
+use super::{LineComments, bool_match_rewrite};
 use crate::{BodyLine, Expr, ExprKind, SyntaxItem, SyntaxTree};
 
 pub(super) fn tree_has_commented_match_rewrite(tree: &SyntaxTree, comments: &LineComments) -> bool {
@@ -21,15 +20,13 @@ fn expr_has_commented_match_rewrite(expr: &Expr, comments: &LineComments) -> boo
 }
 
 fn expr_is_commented_match_rewrite(expr: &Expr, comments: &LineComments) -> bool {
-    let ExprKind::Match { scrutinee, arms } = &expr.kind else {
+    let ExprKind::Match { arms, .. } = &expr.kind else {
         return false;
     };
-    (literal_match_rewrite(scrutinee, arms, &|left, right| {
-        format_expr_at_indent(left, 0) == format_expr_at_indent(right, 0)
-    })
-    .is_some()
-        || bool_match_rewrite(arms).is_some())
-        && comments.has_comment_in_span(&expr.span)
+    // Literal-match rewrites also require exactly one true and one false arm.
+    // Their condition analysis cannot add a preservation case, so do not
+    // render scrutinees merely to decide that the source must stay lossless.
+    bool_match_rewrite(arms).is_some() && comments.has_comment_in_span(&expr.span)
 }
 
 fn body_lines_have_commented_match_rewrite(body: &[BodyLine], comments: &LineComments) -> bool {
