@@ -85,6 +85,14 @@ also provides an opaque descriptor for the compiler-owned `Dict` identity. A
 `Dict` alias therefore retains dictionary identity without acquiring
 constructors or variant refinements.
 
+Compiler-known time calls publish qualified runtime lookup keys rather than
+source declarations. The cancellation surface is the owner/token API specified
+by the [time boundary](effects.md#network-and-time-boundary-calls). Removed
+cancellation names have no source-less lookup routes or compatibility targets;
+calling them reports `name.unresolved`. The checked
+`examples/specification/check/cancellation-legacy-api-removed/` example
+corroborates this lookup boundary.
+
 Opaque descriptors expose only their type identity. The opaque `NetListener`,
 `NetStream`, `IoOwner`, `IoResource`, `FsFilesystem`, `FsMutableFilesystem`,
 `IoReader`, `IoWriter`, `IoSeeker`, `IoReaderAt`, `IoWriterAt`, `IoCloser`,

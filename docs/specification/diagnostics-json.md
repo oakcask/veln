@@ -62,6 +62,17 @@ Unresolved names and call targets retain `name.unresolved`, and a constructor
 with the wrong payload arity retains `core.constructor_arity_mismatch`; these
 failures do not add `value.module_initializer_unsupported`.
 
+Passing an observation token to `time::cancel` reports `type.mismatch` at the
+token argument. The message is `` expected `CancelOwner`, but found `CancelToken` ``.
+Its JSON details contain `phase: "type"`, `constraint: "call_argument"`,
+`expected_type: "CancelOwner"`, and `actual_type: "CancelToken"`. This is a
+static argument failure, not an observer-only runtime permission failure. The
+[time boundary](effects.md#network-and-time-boundary-calls) owns the capability
+contract. The checked
+`examples/specification/check/cancellation-token-authority-human/` and
+`examples/specification/check/cancellation-token-authority-json/` examples fix
+the primary span and diagnostic projection.
+
 A function type binder that shadows a visible type reports
 `name.type_parameter_shadow` at the binder. Its details identify the
 `name_resolution` phase, `function_type_parameter` boundary, binder `name`,

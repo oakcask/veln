@@ -514,6 +514,12 @@ a separate lifetime operation. Host-value validation still rejects malformed
 owner or token values; it does not replace the static capability boundary.
 The scoped Clock adapter's cancellation simulation remains unchanged.
 
+The legacy `time::cancel_token`, `time::cancel_owned`, and
+`time::is_cancelled_owner` names are unavailable; there are no compatibility
+aliases. Create an owner and project its token instead of creating a token
+directly. Use `time::cancel(owner)` for a cancellation request and the projected
+token for a status query.
+
 The checked `examples/specification/check/cancellation-token-authority-human/`
 and `examples/specification/check/cancellation-token-authority-json/` examples
 check the token argument diagnostic. State sharing, independence,

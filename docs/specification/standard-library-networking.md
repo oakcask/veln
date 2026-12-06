@@ -119,6 +119,14 @@ unchanged. The short `connect`, `accept`, `read`, and `write` functions supply
 `None` for both options. Each `*_with` function passes both supplied options
 unchanged.
 
+Supply `Some(time::cancel_token_from(owner))` when an operation needs
+cancellation observation. Retain the `CancelOwner` in the code that may request
+cancellation; network consumers need only the token. Creating the owner,
+projecting a token, and requesting cancellation are `time` operations separate
+from `net::IO`. The
+[time boundary](effects.md#network-and-time-boundary-calls) specifies that
+capability contract.
+
 The complete-write helper has this signature:
 
 ```veln
