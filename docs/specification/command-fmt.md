@@ -623,9 +623,11 @@ disappearing owners and invalid destination layouts, and independent rewrite
 boundaries in arm values and handler contexts. They also verify sibling-comment
 ownership and token-delimited migration without leading indentation. For an
 already written handled block whose sole expression is a match, they verify
-whole-file retention of grouping-delimiter comments in both the scrutinee and
-arm values, for boolean and non-boolean matches, with and without a final
-newline. They also check independent rewrite boundaries in nominal handler
+whole-file retention of unsupported owners in the scrutinee, arm values,
+entries, and nested context expressions, for boolean and non-boolean matches,
+with and without a final newline. Positive controls check canonical formatting
+with supported comments on the existing handler's retained boundaries.
+They also check independent rewrite boundaries in nominal handler
 operation bodies, with a successful commented terminal-match migration as a
 control. Context closing-`end` checks cover short-only and mixed chains, nested
 context arguments, and whole-file retention with and without a final newline.

@@ -1310,9 +1310,14 @@ Supported match, arm, entry, and context comments retain their subjects; this
 includes leading arm-pattern comments on that terminal match, not arbitrary
 matches nested inside a block or context. A match already written as the sole
 expression of a handled block also keeps its delimiters, including with
-supported comments. If a scrutinee or arm-value grouping delimiter owns a
-comment that formatting would move, the whole document remains unchanged and
-LSP returns no edits. Matches nested in the scrutinee, arm values, or handler
+supported comments. Comment ownership is checked across that complete handler,
+including entries and context expressions. If an unsupported owner would move,
+the whole document remains unchanged and LSP returns no edits, including for
+unrelated declarations and final-newline normalization. Examples include a
+comment on a removable scrutinee or arm-value grouping delimiter, or an
+unsupported argument delimiter in an entry or nested context. Supported comments
+on the existing block's retained `with` and closing `end` still allow canonical
+formatting. Matches nested in the scrutinee, arm values, or handler
 contexts keep their independent rewrite boundaries. These migration and
 retention rules also apply inside nominal handler operation bodies. An
 independent match that requires whole-file retention makes LSP return no edits,

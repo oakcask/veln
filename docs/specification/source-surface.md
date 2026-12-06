@@ -795,12 +795,16 @@ command also defines the context closing-`end` retention boundary: ordinary
 handler entry during terminal-match migration. The terminal
 match retains its delimiters even if it is a boolean match that would normally
 format as `if`. The same delimiter retention applies when a commented match is
-already the sole expression of a handled block. That existing block still
-requires retained comment owners: a comment on a scrutinee or arm-value
-grouping delimiter that formatting would remove keeps the complete file
-byte-for-byte unchanged. This applies to boolean and non-boolean matches under
-the [format command's retention rules](command-fmt.md#other-source-forms).
-Matches nested in its scrutinee,
+already the sole expression of a handled block. That existing block requires
+retained comment owners across the complete handler, including its entries
+and context expressions, not only inside the match. An unsupported owner
+keeps the complete file byte-for-byte unchanged, including unrelated declarations
+and the presence or absence of a final newline. For example, this applies to a
+comment on a removable scrutinee grouping delimiter or an unsupported argument
+delimiter in a handler entry. Supported comments on the existing block's retained
+`with` and closing `end` still allow formatting. The
+[format command's retention rules](command-fmt.md#formatting-rules) apply to both
+boolean and non-boolean matches. Matches nested in its scrutinee,
 arm values, or handler contexts keep their independent formatting boundaries;
 retaining the terminal match does not authorize comment-moving rewrites there.
 Comment-preserving migration of a terminal `if` remains unsupported. A direct
