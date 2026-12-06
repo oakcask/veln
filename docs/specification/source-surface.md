@@ -275,6 +275,8 @@ It has two forms:
   line. An expression may span lines using its existing delimiters, including
   `defer begin ... end`, `defer if ... else ... end`, and
   `defer match ... end`. Only the expression's own closing delimiter is needed.
+  Call arguments and grouped operands may also span lines in every direct
+  body position, including inside `begin` and handled blocks.
 - `defer` immediately followed by a logical newline opens a block ending in
   `end`. A trailing header comment does not suppress the newline. Blank and
   comment-only lines belong to that block, and an empty block remains valid.

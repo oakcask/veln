@@ -215,9 +215,15 @@ impl<'a> ExprParser<'a> {
         let start = lhs_range(&expr);
         self.bump();
         let mut args = Vec::new();
+        // Expression blocks retain logical newlines, even inside a call.
+        // Consume only argument-boundary newlines here; nested expression
+        // parsers must still see their own body and handler boundaries.
+        self.eat_newlines();
         while !self.at(TokenKind::RParen) && !self.is_at_end() {
             args.push(self.parse_expr(0));
+            self.eat_newlines();
             if self.eat(TokenKind::Comma).is_some() {
+                self.eat_newlines();
                 continue;
             }
             if self.at(TokenKind::RParen) || self.is_at_end() {

@@ -1,13 +1,13 @@
 use super::*;
 
-// Only a terminal conditional, or the sole expression of its destination
-// handler block, uses this renderer. Ordinary nested conditionals retain their
-// existing formatting and ownership boundaries.
+// Conditions and branches are independent comment subjects, including when
+// the complete conditional is embedded in a call or a short defer operand.
 pub(super) fn push_commented_if(
     text: &mut String,
     expr: &Expr,
     indent: usize,
     comments: &LineComments,
+    standalone: bool,
 ) {
     let ExprKind::If {
         condition,
@@ -35,7 +35,9 @@ pub(super) fn push_commented_if(
         .enumerate()
     {
         comments.emit_before_in_range(preceding_end, condition.span.start.offset, text, indent);
-        push_indent(text, indent);
+        if index > 0 || standalone {
+            push_indent(text, indent);
+        }
         text.push_str(if index == 0 { "if " } else { "else if " });
         push_child(text, condition, indent, comments);
         push_branch(text, branch, indent + 1, comments);
@@ -58,9 +60,13 @@ pub(super) fn push_commented_if(
     );
     push_indent(text, indent);
     text.push_str("end");
-    for comment in comments.take_after_last_end_in_span(&expr.span) {
-        text.push_str("  ");
-        text.push_str(&comment);
+    // Embedded expressions leave the final delimiter's comment to their
+    // caller, which may still need to emit a closing parenthesis or comma.
+    if standalone {
+        for comment in comments.take_after_last_end_in_span(&expr.span) {
+            text.push_str("  ");
+            text.push_str(&comment);
+        }
     }
 }
 
@@ -71,7 +77,7 @@ fn push_branch(text: &mut String, expr: &Expr, indent: usize, comments: &LineCom
 }
 
 fn push_child(text: &mut String, expr: &Expr, indent: usize, comments: &LineComments) {
-    text.push_str(&format_expr_at_indent_ctx(expr, indent, Some(comments)));
+    text.push_str(&format_expr_at_indent_with_comments(expr, indent, comments));
     for comment in comments.take_after_in_span_or_separator(&expr.span) {
         text.push_str("  ");
         text.push_str(&comment);

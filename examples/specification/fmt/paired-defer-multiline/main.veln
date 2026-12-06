@@ -1,0 +1,72 @@
+fn consume(value: Int) -> ()
+ ()
+end
+
+effect Probe
+ value() -> ()
+end
+
+handler probe() for Probe
+ value() => begin
+defer consume(
+ 1 # argument
+) # operand
+defer (
+ consume(
+  2 # grouped argument
+ )
+) # grouped operand
+() # next
+ end
+end
+
+fn direct() -> ()
+defer consume(
+ 1 # argument
+) # operand
+defer (
+ consume(
+  2 # grouped argument
+ )
+) # grouped operand
+() # next
+end
+
+test direct_test() -> ()
+defer consume(
+ 1 # argument
+) # operand
+defer (
+ consume(
+  2 # grouped argument
+ )
+) # grouped operand
+() # next
+end
+
+pub fn main() -> ()
+ begin
+defer consume(
+ 1 # argument
+) # operand
+defer (
+ consume(
+  2 # grouped argument
+ )
+) # grouped operand
+() # next
+ end
+ handle
+defer consume(
+ 1 # argument
+) # operand
+defer (
+ consume(
+  2 # grouped argument
+ )
+) # grouped operand
+() # next
+ with
+  probe()
+ end
+end

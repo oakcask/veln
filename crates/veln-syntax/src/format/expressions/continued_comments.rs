@@ -98,7 +98,10 @@ fn take_continued_child_comments(
         );
     };
     match expr.children() {
-        ExprChildren::None | ExprChildren::BeginBody(_) => {}
+        // Conditional children are independent expression subjects. Their own
+        // renderers collect continuations within each condition/branch, rather
+        // than moving a branch's begin-end comment past the conditional end.
+        ExprChildren::None | ExprChildren::BeginBody(_) | ExprChildren::If { .. } => {}
         ExprChildren::One {
             child,
             followed_by_parent_syntax,

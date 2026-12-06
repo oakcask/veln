@@ -602,13 +602,18 @@ each nested body and align their closing `end` with the form's header. They
 retain header, body, and closing-delimiter comments. Short `defer Expr` keeps
 the expression opener on the `defer` line, even for a multiline `begin`, `if`,
 or `match` operand; its expression uses the ordinary tab-indented layout and
-retains its comments. Both deferred forms are canonical: formatting neither
+retains its comments. A conditional operand's conditions and branches are
+independent comment subjects: a comment on a branch's explicit `begin` closing
+`end` stays there, not on the conditional's closing `end`. Both deferred forms
+are canonical: formatting neither
 expands a short operand nor collapses a block, including empty or
 single-expression blocks. An explicit `begin` operand and its closing `end`
 remain explicit. Formatting twice produces the same bytes; the
 paired defer format case at `examples/specification/fmt/paired-defer/`
-checks these boundaries and comment attachment. The ordinary parse-before-write
-gate also applies to malformed short operands.
+checks these boundaries and comment attachment. The
+[`multiline operand case`](../../examples/specification/fmt/paired-defer-multiline/)
+checks call and grouped operands in nested body positions. The ordinary
+parse-before-write gate also applies to malformed short operands.
 
 Outside the whole-file retention boundaries above,
 a comment following the closing `end` of an embedded `begin` moves after the

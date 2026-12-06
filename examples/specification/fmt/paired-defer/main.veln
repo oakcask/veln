@@ -15,5 +15,12 @@ pub fn main() -> ()
   defer # empty header
     # empty body
   end # empty end
+  defer if true
+    begin
+      ()
+    end # inner scope
+  else
+    ()
+  end # conditional
   () # following line
 end

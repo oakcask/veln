@@ -19,6 +19,7 @@ end
 mod control_flow_recovery;
 mod declaration_boundaries;
 mod formatting;
+mod multiline_operands;
 mod scaling;
 
 #[test]

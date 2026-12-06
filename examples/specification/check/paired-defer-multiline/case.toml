@@ -1,0 +1,10 @@
+# CLI check contract: nested multiline deferred operands retain body-line boundaries.
+command = ["check", "main.veln"]
+exit = 0
+
+[stdout]
+format = "text"
+contains = ["ok"]
+
+[stderr]
+format = "empty"

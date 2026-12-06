@@ -221,7 +221,7 @@ pub(super) fn format_terminated_block_handle_body(
         && matches!(expr.kind, ExprKind::If { .. })
         && let Some(comments) = comments
     {
-        super::commented_if::push_commented_if(text, expr, indent + 1, comments);
+        super::commented_if::push_commented_if(text, expr, indent + 1, comments, true);
         text.push('\n');
     } else {
         push_cleanup_body_lines(text, body, indent + 1, comments, &|expr, child_indent| {

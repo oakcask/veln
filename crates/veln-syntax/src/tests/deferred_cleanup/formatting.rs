@@ -547,3 +547,97 @@ fn prepare_body_lines(text: &str, indentation: &str, with_comments: bool) -> Str
         })
         .collect()
 }
+
+#[test]
+fn conditional_delimiter_comments_stay_in_independent_branch_subjects() {
+    let operand = concat!(
+        "if true # condition\n",
+        " begin # then scope\n",
+        "  ()\n",
+        " end # then end\n",
+        "else if false # alternative condition\n",
+        " consume(begin\n",
+        "  ()\n",
+        " end # embedded end\n",
+        " ) # branch call\n",
+        "else # fallback\n",
+        " begin\n",
+        "  ()\n",
+        " end # fallback end\n",
+        "end # conditional\n",
+    );
+    let canonical = concat!(
+        "if true  # condition\n",
+        "\tbegin  # then scope\n",
+        "\t\t()\n",
+        "\tend  # then end\n",
+        "else if false  # alternative condition\n",
+        "\tconsume(begin\n",
+        "\t\t()\n",
+        "\tend)  # embedded end  # branch call\n",
+        "else  # fallback\n",
+        "\tbegin\n",
+        "\t\t()\n",
+        "\tend  # fallback end\n",
+        "end  # conditional\n",
+    );
+    for (prefix, suffix, indent) in [
+        ("", "", 1),
+        ("defer ", "", 1),
+        ("defer\n", "end\n", 2),
+        ("consume(\n", ")\n", 1),
+    ] {
+        let source = format!("fn demo()\n{prefix}{operand}{suffix}() # next\nend\n");
+        let mut expected = String::from("fn demo()\n");
+        if prefix.ends_with('\n') {
+            expected.push_str(&format!("\t{prefix}"));
+        }
+        for (index, line) in canonical.lines().enumerate() {
+            expected.push_str(&"\t".repeat(indent));
+            if index == 0 && prefix == "defer " {
+                expected.push_str(prefix);
+            }
+            expected.push_str(line);
+            expected.push('\n');
+        }
+        if !suffix.is_empty() {
+            expected.push_str(&format!("\t{suffix}"));
+        }
+        expected.push_str("\t()  # next\nend\n");
+        let parsed = parse(&SourceFile::new("conditional.veln", source));
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        let formatted = format_tree(&parsed.tree);
+        // An enclosing call closes after the conditional comment on its own line.
+        // Its ordinary expression formatter need not retain the opening newline.
+        if prefix == "consume(\n" {
+            expected = expected.replace("\tconsume(\n\tif ", "\tconsume(if ");
+        }
+        assert_eq!(formatted, expected, "{prefix}");
+        let reparsed = parse(&SourceFile::new("conditional.veln", formatted.clone()));
+        assert!(
+            reparsed.diagnostics.is_empty(),
+            "{formatted}: {:#?}",
+            reparsed.diagnostics
+        );
+        assert_eq!(format_tree(&reparsed.tree), formatted);
+    }
+}
+
+#[test]
+fn conditional_defer_retains_layout_when_branch_comment_owners_share_a_line() {
+    for depth in [1, 16, 32] {
+        let mut operand = String::from("begin\n () end # inner scope\n");
+        for _ in 0..depth {
+            operand = format!("if true\n{operand}else\n ()\nend\n");
+        }
+        let source = format!("fn demo ()\n defer {operand} ()\nend");
+        for ending in ["", "\n"] {
+            let text = format!("{source}{ending}");
+            let parsed = parse(&SourceFile::new("retained.veln", text.clone()));
+            assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+            assert_eq!(format_tree(&parsed.tree), text);
+            let reparsed = parse(&SourceFile::new("retained.veln", text.clone()));
+            assert_eq!(format_tree(&reparsed.tree), text);
+        }
+    }
+}

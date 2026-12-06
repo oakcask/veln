@@ -545,6 +545,7 @@ impl<'a> ExprParser<'a> {
 
     pub(super) fn parse_group_or_unit_primary(&mut self) -> Expr {
         let start = self.bump();
+        self.eat_newlines();
         if let Some(end) = self.eat(TokenKind::RParen) {
             return Expr {
                 kind: ExprKind::Unit,
