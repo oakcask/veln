@@ -341,14 +341,6 @@ fn collect_invalid_expr_names(
     invalid: &mut Vec<InvalidName>,
     enclosing: Option<SourceSpan>,
 ) {
-    collect_invalid_first_expr_names(expr, invalid, enclosing);
-}
-
-fn collect_invalid_first_expr_names(
-    expr: &SyntaxExpr,
-    invalid: &mut Vec<InvalidName>,
-    enclosing: Option<SourceSpan>,
-) {
     match &expr.kind {
         SyntaxExprKind::Hole {
             satisfy: Some(clause),
@@ -362,116 +354,49 @@ fn collect_invalid_first_expr_names(
             enclosing,
             None,
         ),
-        SyntaxExprKind::TypeApply { callee, .. }
-        | SyntaxExprKind::FieldAccess { base: callee, .. }
-        | SyntaxExprKind::Try { expr: callee, .. }
-        | SyntaxExprKind::Prefix { expr: callee, .. } => {
-            collect_invalid_expr_names(callee, invalid, enclosing);
-        }
+        SyntaxExprKind::NamePath {
+            segments,
+            segment_spans,
+        } => collect_invalid_value_path_names(
+            segments,
+            segment_spans,
+            invalid,
+            enclosing,
+            NameClass::ValueBinding,
+        ),
         SyntaxExprKind::Call { callee, args } => {
             collect_invalid_call_callee_names(callee, invalid, enclosing.clone());
             collect_invalid_expr_list(args, invalid, enclosing);
         }
-        SyntaxExprKind::Perform { args, .. } => collect_invalid_expr_list(args, invalid, enclosing),
-        SyntaxExprKind::Handle { body, entries, .. } => {
-            match body {
-                veln_syntax::HandleBody::Expression(expr) => {
-                    collect_invalid_expr_names(expr, invalid, enclosing.clone());
-                }
-                veln_syntax::HandleBody::Block { body, .. } => {
-                    for line in body {
-                        collect_invalid_body_line_names(line, invalid, enclosing.clone());
-                    }
-                }
-            }
-            for entry in entries {
-                collect_invalid_expr_list(&entry.args, invalid, enclosing.clone());
-            }
-        }
-        SyntaxExprKind::SchemaDecode { input, base, .. } => {
-            collect_invalid_expr_names(input, invalid, enclosing.clone());
-            collect_invalid_expr_names(base, invalid, enclosing);
-        }
-        SyntaxExprKind::SchemaEncode { value, .. } => {
-            collect_invalid_expr_names(value, invalid, enclosing);
-        }
-        SyntaxExprKind::SchemaValidate { value, base, .. } => {
-            collect_invalid_expr_names(value, invalid, enclosing.clone());
-            collect_invalid_expr_names(base, invalid, enclosing);
-        }
-        _ => collect_invalid_remaining_expr_names(expr, invalid, enclosing),
-    }
-}
-
-fn collect_invalid_remaining_expr_names(
-    expr: &SyntaxExpr,
-    invalid: &mut Vec<InvalidName>,
-    enclosing: Option<SourceSpan>,
-) {
-    match &expr.kind {
-        SyntaxExprKind::Record(fields) => {
-            collect_invalid_record_field_expr_names(fields, invalid, enclosing);
-        }
-        SyntaxExprKind::Dict(entries) => {
-            collect_invalid_dict_entry_expr_names(entries, invalid, enclosing);
-        }
-        SyntaxExprKind::List(items) => collect_invalid_expr_list(items, invalid, enclosing),
+        // Patterns and annotations are not expression children. Keep their
+        // collection interleaved with expressions in the original body order.
         SyntaxExprKind::Match { scrutinee, arms } => {
-            collect_invalid_match_expr_names(scrutinee, arms, invalid, enclosing);
-        }
-        SyntaxExprKind::If {
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-        } => {
-            collect_invalid_if_expr_names(
-                condition,
-                then_branch,
-                else_if_branches,
-                else_branch,
-                invalid,
-                enclosing,
-            );
+            collect_invalid_expr_names(scrutinee, invalid, enclosing.clone());
+            for arm in arms {
+                collect_invalid_pattern_names(&arm.pattern, invalid, enclosing.clone());
+                collect_invalid_expr_names(&arm.expr, invalid, enclosing.clone());
+            }
         }
         SyntaxExprKind::Begin { body, .. } | SyntaxExprKind::BranchBody { body, .. } => {
             for line in body {
                 collect_invalid_body_line_names(line, invalid, enclosing.clone());
             }
         }
-        SyntaxExprKind::Binary { left, right, .. } => {
-            collect_invalid_expr_names(left, invalid, enclosing.clone());
-            collect_invalid_expr_names(right, invalid, enclosing);
-        }
-        SyntaxExprKind::NamePath {
-            segments,
-            segment_spans,
+        SyntaxExprKind::Handle {
+            body: veln_syntax::HandleBody::Block { body, .. },
+            entries,
+            ..
         } => {
-            collect_invalid_value_path_names(
-                segments,
-                segment_spans,
-                invalid,
-                enclosing.clone(),
-                NameClass::ValueBinding,
-            );
+            for line in body {
+                collect_invalid_body_line_names(line, invalid, enclosing.clone());
+            }
+            for entry in entries {
+                collect_invalid_expr_list(&entry.args, invalid, enclosing.clone());
+            }
         }
-        SyntaxExprKind::Hole { .. }
-        | SyntaxExprKind::TypeApply { .. }
-        | SyntaxExprKind::FieldAccess { .. }
-        | SyntaxExprKind::Try { .. }
-        | SyntaxExprKind::Prefix { .. }
-        | SyntaxExprKind::Call { .. }
-        | SyntaxExprKind::Perform { .. }
-        | SyntaxExprKind::Handle { .. }
-        | SyntaxExprKind::SchemaDecode { .. }
-        | SyntaxExprKind::SchemaEncode { .. }
-        | SyntaxExprKind::SchemaValidate { .. }
-        | SyntaxExprKind::StringLiteral(_)
-        | SyntaxExprKind::IntLiteral(_)
-        | SyntaxExprKind::FloatLiteral { .. }
-        | SyntaxExprKind::BoolLiteral(_)
-        | SyntaxExprKind::Missing
-        | SyntaxExprKind::Unit => {}
+        _ => expr.for_each_child(&mut |child| {
+            collect_invalid_expr_names(child, invalid, enclosing.clone());
+        }),
     }
 }
 
@@ -482,59 +407,6 @@ fn collect_invalid_expr_list(
 ) {
     for expr in exprs {
         collect_invalid_expr_names(expr, invalid, enclosing.clone());
-    }
-}
-
-fn collect_invalid_record_field_expr_names(
-    fields: &[SyntaxRecordField],
-    invalid: &mut Vec<InvalidName>,
-    enclosing: Option<SourceSpan>,
-) {
-    for field in fields {
-        collect_invalid_expr_names(&field.expr, invalid, enclosing.clone());
-    }
-}
-
-fn collect_invalid_dict_entry_expr_names(
-    entries: &[SyntaxDictEntry],
-    invalid: &mut Vec<InvalidName>,
-    enclosing: Option<SourceSpan>,
-) {
-    for entry in entries {
-        collect_invalid_expr_names(&entry.key, invalid, enclosing.clone());
-        collect_invalid_expr_names(&entry.value, invalid, enclosing.clone());
-    }
-}
-
-fn collect_invalid_match_expr_names(
-    scrutinee: &SyntaxExpr,
-    arms: &[SyntaxMatchArm],
-    invalid: &mut Vec<InvalidName>,
-    enclosing: Option<SourceSpan>,
-) {
-    collect_invalid_expr_names(scrutinee, invalid, enclosing.clone());
-    for arm in arms {
-        collect_invalid_pattern_names(&arm.pattern, invalid, enclosing.clone());
-        collect_invalid_expr_names(&arm.expr, invalid, enclosing.clone());
-    }
-}
-
-fn collect_invalid_if_expr_names(
-    condition: &SyntaxExpr,
-    then_branch: &SyntaxExpr,
-    else_if_branches: &[SyntaxIfBranch],
-    else_branch: &Option<Box<SyntaxExpr>>,
-    invalid: &mut Vec<InvalidName>,
-    enclosing: Option<SourceSpan>,
-) {
-    collect_invalid_expr_names(condition, invalid, enclosing.clone());
-    collect_invalid_expr_names(then_branch, invalid, enclosing.clone());
-    for branch in else_if_branches {
-        collect_invalid_expr_names(&branch.condition, invalid, enclosing.clone());
-        collect_invalid_expr_names(&branch.expr, invalid, enclosing.clone());
-    }
-    if let Some(else_branch) = else_branch {
-        collect_invalid_expr_names(else_branch, invalid, enclosing);
     }
 }
 

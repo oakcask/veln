@@ -4,6 +4,7 @@ use veln_syntax::parse;
 
 mod direct_conditionals;
 mod function_body;
+mod invalid_names;
 mod legacy_wire;
 mod node_id_inventory;
 mod predicate_remainders;
