@@ -13,7 +13,7 @@ impl LineComments {
         &self,
         chain: &veln_source::SourceSpan,
         block: &veln_source::SourceSpan,
-        terminal_handler: &veln_source::SourceSpan,
+        terminal_handler: Option<&veln_source::SourceSpan>,
         entries: impl Iterator<Item = &'a veln_source::SourceSpan>,
     ) -> bool {
         // Body lines and entry internals stay intact. Entries move as units,
@@ -35,12 +35,18 @@ impl LineComments {
                 .next_back()
                 .is_some_and(|(_, end)| owner < end)
         };
-        let terminal_end = self
-            .end_token_offsets
-            .range(terminal_handler.start.offset..terminal_handler.end.offset)
-            .next_back();
-        let leading_boundary =
-            |owner: &usize| *owner == block.end.offset || Some(owner) == terminal_end;
+        let terminal_end = terminal_handler.and_then(|handler| {
+            self.end_token_offsets
+                .range(handler.start.offset..handler.end.offset)
+                .next_back()
+        });
+        // An existing block retains its with/end boundaries. A terminal
+        // begin loses both delimiters: even leading comments on its end
+        // must not become comments on the new handler's with.
+        let leading_boundary = |owner: &usize| {
+            terminal_handler.is_some()
+                && (*owner == block.end.offset || Some(owner) == terminal_end)
+        };
         // Delimiter-owned comments are not reassigned to a body or context
         // expression. Retention is lossless even for nested grouping pairs.
         !self.grouping_delimiter_owns_comment_in_span(chain)

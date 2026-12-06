@@ -110,8 +110,8 @@ complete file remains unchanged so the comment stays before its body
 expression. The migration preserves the handled value and effects. Each
 handler context keeps its evaluation order, evaluation count, lexical scope,
 dispatch, provider identity, and cleanup timing. This comment-preserving
-subset excludes terminal `begin`, `match`, and `if` expression bodies.
-Existing block bodies support the separate migration below.
+subset excludes terminal `match` and `if` expression bodies. Terminal
+`begin` expressions and existing block bodies support the block migration below.
 
 For example, this single short handler has both a body comment and an entry
 comment:
@@ -168,6 +168,29 @@ If a propagated failure exits the migrated body, cleanup observes the same
 handler scopes and runs in the same order as it does for the nested input.
 Reformatting the result produces identical bytes.
 
+A direct chain ending in `begin Body end` also migrates with comments when
+it contains at least two handler forms. Short forms, terminated expression-body
+lists, and mixtures use the same outermost-to-innermost entry order. Entries
+within each existing list retain their written order. Leading and trailing
+body-line comments stay with their body lines. Leading entry comments and
+comments on an entry or its comma move with that entry, including when the
+output removes its final comma. A comment on a later sibling expression stays
+outside the moved entries. The result keeps an explicit handler block even
+when the `begin` body contains only one expression.
+
+Comments on the disappearing `begin` header or closing `end` cannot become
+comments on the new handler block's header or `with`. This includes standalone
+comments immediately before the `begin` expression's `end`. Comments on
+chain headers, `with`, terminated `end`, grouping delimiters, or an enclosing
+separator also prevent migration. In these cases the complete file remains
+byte-for-byte unchanged, including unrelated formatting. Eligibility applies
+to the complete direct chain; an eligible suffix does not migrate on its own.
+Calls, branches, statements, `defer`, and postfix operators retain the independent
+expression boundaries described below. A single handler around `begin` keeps
+its expression form, even with multiple entries or a single body expression.
+The scope, value, effects, context evaluation, dispatch, provider identity, and
+cleanup guarantees of the comment-free block migration also apply here.
+
 A chain of two or more directly nested handler forms whose innermost handler
 already has a block body also migrates with comments. Outer forms may be short
 handlers, terminated expression-body lists, or a mixture of both. The result
@@ -218,7 +241,7 @@ fn block_chain() -> Int
 end
 ```
 
-During comment-preserving existing-block migration, a context must also remain
+During comment-preserving block-chain migration, a context must also remain
 valid in the destination handler list. A comment on a completed nested call
 can stay between that call and the handler's closing argument delimiter. In contrast, a comment inside a nested call or collection
 can require an argument newline that is not accepted in the destination list.
@@ -238,9 +261,8 @@ retain their ordinary formatting and migration boundaries. The migrated block
 preserves its result, lexical scope, effects, context evaluation order and
 count, dispatch, provider identity, and cleanup timing on both normal completion
 and propagated failure. Formatting the result again produces identical bytes.
-This does not extend comment-preserving migration to a terminal `begin`,
-`match`, or `if` expression; those expressions may still occur inside an
-existing block.
+This does not extend comment-preserving migration to a terminal `match` or
+`if` expression; those expressions may still occur inside an existing block.
 
 During one formatting pass, the formatter leaves the chain nested if it has
 comments outside the comment-preserving subset above, has a multiline
@@ -318,8 +340,8 @@ written. The shared
 owns that boundary.
 
 Whole-file preservation during handler migration is not an input parse failure.
-If an existing-block migration candidate has a parse diagnostic, the formatter
-retains that file's original bytes rather than reporting the candidate's
+If a comment-preserving block-chain migration candidate has a parse diagnostic,
+the formatter retains that file's original bytes rather than reporting the candidate's
 diagnostic. Other selected files still receive their ordinary formatting. If
 all selected inputs parse and writing succeeds, the command exits successfully
 with empty stdout and stderr, including when a file is retained. Repeating the
@@ -334,7 +356,8 @@ The CLI selection and write gate are implemented in
 `crates/veln-cli/src/commands/fmt.rs`. Direct-chain migration is implemented in
 [`handle_chains.rs`](../../crates/veln-syntax/src/format/expressions/handle_chains.rs);
 [`block_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/block_comment_ownership.rs)
-checks retained comment owners for existing-block chains. The checked
+checks retained comment owners for existing-block and terminal-`begin` chains.
+The checked
 [`explicit-import-alias`](../../examples/specification/fmt/explicit-import-alias/)
 case covers alias placement and idempotence. Formatter golden tests cover
 precedence, comments, schema spellings, multi-file atomicity, and other
@@ -350,9 +373,8 @@ case covers handler-list formatting, nested-chain migration, comment ownership,
 terminal-match and terminal-conditional block migration, explicit block
 preservation, direct and nonleading grouping-delimiter comment preservation,
 retained leading body comments, comment-preserving single-short and mixed-chain
-migration, comment-preserving existing-block chain migration, indivisible
-retention boundaries, migration of an ordinary handled
-body with a multiline canonical layout, and idempotence through two command
+migration, comment-preserving existing-block and terminal-`begin` chain migration,
+indivisible retention boundaries, migration of an ordinary handled body with a multiline canonical layout, and idempotence through two command
 passes. The checked
 [`all-or-nothing`](../../examples/specification/fmt/all-or-nothing/) case puts a
 valid earlier file before an invalid later file and verifies that the parse
@@ -363,6 +385,12 @@ comment-preservation rules above. They reparse the first output, compare syntax
 ownership where formatting moves delimiters, execute nested and migrated forms
 where behavior is observable, and require byte-identical output on the second
 pass.
+
+The focused
+[`commented_begin_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_begin_migration.rs)
+regressions compare body and entry comment subjects for short, terminated-list,
+and mixed terminal-`begin` chains. They also check token-delimited ownership
+without leading indentation and whole-file retention for disappearing boundaries.
 
 The focused
 [`commented_block_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_block_migration.rs)

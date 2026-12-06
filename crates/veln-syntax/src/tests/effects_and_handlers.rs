@@ -1,5 +1,6 @@
 use super::*;
 
+mod commented_begin_migration;
 mod commented_block_migration;
 mod commented_context_migration;
 mod commented_handler_migration;
