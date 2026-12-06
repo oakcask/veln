@@ -156,6 +156,12 @@ effect is reported at the performed effect path. Runnable `veln run` and
 `veln test` entry boundaries reject a retained user-defined effect before JVM
 execution, including effects inferred for a private run entry. Exported
 library functions may retain user-defined effects in their signatures.
+
+The runnable-entry gate checks the selected declaration's own retained effects,
+not another declaration in an imported source. A dependency's unrelated user
+effect cannot block a host-only entry, and a host-only dependency cannot hide a
+user effect still retained by the entry.
+
 When a `.test.veln` companion writes an explicit `use` for its exact target,
 the same qualified target path can name a private target nominal effect in
 `perform`, declaration effect lists, function type annotation effect lists,
@@ -880,6 +886,12 @@ sections.
 - Context-free structural function effect inference:
   `crates/veln-sema/src/aggregate_type_join.rs` and
   `crates/veln-sema/src/tests/bounded_function_inference.rs`.
+- Runnable-entry effect identity:
+  [`runnable_entry_tests.rs`](../../crates/veln-cli/src/commands/runnable_entry_tests.rs)
+  checks that source-local node ID collisions cannot substitute a dependency's
+  retained effects for the selected entry's, including declarations with equal
+  source ranges. Test preflight and preparation gates are checked in
+  [`execution.rs`](../../crates/veln-cli/src/commands/test/tests/execution.rs).
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
 - Wall-clock record type boundaries:
   `examples/specification/check/transport-wall-clock-record-type/` and

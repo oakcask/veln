@@ -711,7 +711,12 @@ to infinity or rounds from nonzero to zero, reports the parse diagnostic specifi
 [Float literals](source-surface.md#float-literals), so no selected file is
 written. The shared
 [command-analysis specification](command-analysis.md)
-owns that boundary.
+owns that boundary. An incomplete conditional header at end of input also
+fails the parse gate: the command reports syntax diagnostics and the related
+conditional-opener note, and leaves every selected file byte-for-byte unchanged,
+including any file that would otherwise need formatting. The
+[diagnostic contract](diagnostics-json.md#diagnostic-families) defines the
+end-of-input spans and missing-condition or body diagnostics.
 
 Whole-file preservation during handler migration is not an input parse failure.
 If a comment-preserving block-chain migration candidate has a parse diagnostic,
@@ -727,7 +732,17 @@ fails the command but does not roll back earlier successful writes.
 ## References
 
 The CLI selection and write gate are implemented in
-`crates/veln-cli/src/commands/fmt.rs`. Direct-chain migration is implemented in
+`crates/veln-cli/src/commands/fmt.rs`. The
+[`direct-body parse gate`](../../examples/specification/fmt/direct-conditional-parse-gate/)
+and [`end-of-input parse gate`](../../examples/specification/fmt/direct-conditional-eof-parse-gate/)
+examples check human related context and unchanged bytes for both a valid file
+needing formatting and an invalid conditional in the same invocation. Parser
+regressions in
+[`direct_conditional_bodies.rs`](../../crates/veln-syntax/src/tests/direct_conditional_bodies.rs)
+check representative incomplete headers at actual end of input, diagnostic spans,
+conditional-opener notes, and lossless tokens.
+
+Direct-chain migration is implemented in
 [`handle_chains.rs`](../../crates/veln-syntax/src/format/expressions/handle_chains.rs);
 [`block_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/block_comment_ownership.rs)
 checks retained comment owners for existing-block, terminal-`begin`, and

@@ -370,10 +370,18 @@ An omitted final `else` is valid syntax and does not produce
 `parse.if_missing_end`. The [conditional source contract](source-surface.md#conditional-expressions)
 distinguishes omission from an empty explicit fallback. Conditional headers
 require a logical newline before their direct body; a missing boundary reports
-`parse.expected_newline` at the unexpected token. Missing-condition,
-missing-body, missing-end, and conditional newline diagnostics keep the primary
-message on the failed fact and provide the conditional opener and repair
-guidance in related syntax context. Branch-result type mismatches identify the
+`parse.expected_newline` at the unexpected token, or at a zero-width end-of-input
+span when the header ends there. Missing-condition, missing-body, missing-end,
+and conditional newline diagnostics keep the primary message on the failed
+fact. They provide the conditional opener and repair guidance in a related
+entry with `kind: "syntax_context"`, `message`, and the opener's `span`; human
+output renders that entry as a located note.
+
+If input ends immediately after `if`, an `if` or `else if` condition, or `else`,
+the parser reports the missing newline, body, and conditional `end` at end of
+input. A bare
+`if` also reports `parse.if_condition`. The parser preserves the lossless source
+tokens for these incomplete inputs. Branch-result type mismatches identify the
 tail expression, or the final unit-valued `let` / `defer` line, rather than the
 whole sequence.
 
