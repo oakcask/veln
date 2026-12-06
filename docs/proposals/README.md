@@ -47,10 +47,12 @@ also states it.
 - [Consistent Expression and Block Forms](control-flow-bodies.md): implement
   the remaining direct conditional bodies, including direct `let` / `defer`
   and implicit branch cleanup scopes, while preserving expression boundaries
-  and canonical formatting. Unit conditionals without final `else` and paired
-  `defer` forms are implemented in the current
-  [source surface](../specification/source-surface.md#conditional-expressions);
-  parser/backend/formatter checks establish direct-body completion.
+  and canonical formatting. Unit conditionals without final `else` are
+  implemented in the current
+  [conditional source contract](../specification/source-surface.md#conditional-expressions),
+  as are paired `defer` forms in the
+  [cleanup-region source contract](../specification/source-surface.md#cleanup-region-forms).
+  Parser/backend/formatter checks establish direct-body completion.
 - [Filesystem And Shared Byte IO](filesystem-io.md): implement the remaining
   production filesystem, shared IO, and adapter rollout under the fixed
   capability, outcome, and ownership contract. Complete and reuse F4–F5

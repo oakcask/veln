@@ -291,9 +291,11 @@ match arm does not delimit an earlier conditional argument, as checked by
 [`conditional-arguments`](../../examples/specification/check/conditional-arguments/).
 
 After a complete conditional, a call such as `handler()` remains a following
-expression in the enclosing function. The contextual identifier `handler` does
-not by itself start a handler declaration. This distinction applies with an
-omitted or explicit final `else` and with leading indentation removed. The
+expression in the enclosing function, including when a local `let` with or
+without a type annotation separates the conditional and the call. The contextual
+identifier `handler` does not by itself start a handler declaration. This
+distinction applies with an omitted or explicit final `else` and with leading
+indentation removed. The
 [`contextual-call example`](../../examples/specification/check/conditional-following-handler-call/)
 checks that these valid sources produce no diagnostics.
 
@@ -301,7 +303,9 @@ When a conditional inside a function has only one closing `end` before the
 next function or handler declaration, recovery reserves it for the enclosing
 function and diagnoses the conditional's missing `end`. The following
 declaration remains an independent item and the lossless token sequence is
-preserved. The [diagnostic contract](diagnostics-json.md#diagnostic-families)
+preserved. A following handler declaration retains this boundary when its name
+is an ordinary identifier or one of the contextual names `handler`, `callsite`,
+and `handle`. The [diagnostic contract](diagnostics-json.md#diagnostic-families)
 defines the reported ID and span for both fallback spellings.
 
 Formatting preserves both an omitted fallback and a written `else` containing `()`. The
