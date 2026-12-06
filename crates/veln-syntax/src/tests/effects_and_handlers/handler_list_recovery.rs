@@ -109,7 +109,7 @@ fn missing_handler_end_preserves_enclosing_control_flow_boundaries() {
                 "    2\n",
                 "  end",
             ),
-            "parse.if_missing_else",
+            "parse.if_branch",
         ),
         (
             concat!(

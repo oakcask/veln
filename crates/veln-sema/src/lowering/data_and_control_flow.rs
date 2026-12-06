@@ -207,10 +207,14 @@ impl<'a> CoreLowerer<'a> {
         condition: &Expr,
         then_branch: &Expr,
         else_if_branches: &[IfBranch],
-        else_branch: &Expr,
+        else_branch: &Option<Box<Expr>>,
         expected: Option<&CoreType>,
     ) -> CoreExpr {
-        let mut result_type = expected.cloned().unwrap_or(CoreType::Unknown);
+        let mut result_type = if else_branch.is_none() {
+            CoreType::unit()
+        } else {
+            expected.cloned().unwrap_or(CoreType::Unknown)
+        };
         let mut lowered = self.lower_if_chain(
             IfLoweringTarget {
                 node_id: expr.node_id,
@@ -234,7 +238,7 @@ impl<'a> CoreLowerer<'a> {
         condition: &Expr,
         then_branch: &Expr,
         else_if_branches: &[IfBranch],
-        else_branch: &Expr,
+        else_branch: &Option<Box<Expr>>,
         result_type: &mut CoreType,
     ) -> CoreExpr {
         let scrutinee = self.lower_expr(condition, None);
@@ -262,13 +266,25 @@ impl<'a> CoreLowerer<'a> {
                 next_branch.span.clone(),
                 next_branch.node_id,
             )
-        } else {
+        } else if let Some(else_branch) = else_branch {
             let else_expected = (*result_type != CoreType::Unknown).then(|| result_type.clone());
             let lowered_else = self.lower_expr(else_branch, else_expected.as_ref());
             if *result_type == CoreType::Unknown {
                 *result_type = lowered_else.ty.clone();
             }
             (lowered_else, else_branch.span.clone(), else_branch.node_id)
+        } else {
+            // This fallback is internal, not a source AST child or navigation target.
+            let unit = self.core_expr(
+                &Expr {
+                    node_id: target.node_id,
+                    kind: ExprKind::Unit,
+                    span: target.span.clone(),
+                },
+                CoreType::unit(),
+                CoreExprKind::Unit,
+            );
+            (unit, target.span.clone(), target.node_id)
         };
 
         self.core_expr(

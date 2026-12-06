@@ -1,9 +1,9 @@
-command = ["check", "--json", "missing_else.veln", "missing_end.veln", "missing_else_if_condition.veln", "malformed_else.veln"]
+command = ["check", "--json", "missing_end.veln", "missing_else_if_condition.veln", "malformed_else.veln"]
 exit = 1
 
 [stdout]
 format = "json"
-contains = ["\"id\":\"parse.if_missing_else\"", "\"id\":\"parse.if_missing_end\"", "\"id\":\"parse.if_condition\"", "\"id\":\"parse.if_branch\"", "\"parser_context\":\"expression_line\"", "\"strategy\":\"insert_token\"", "\"strategy\":\"close_block\""]
+contains = ["\"id\":\"parse.if_missing_end\"", "\"id\":\"parse.if_condition\"", "\"id\":\"parse.if_branch\"", "\"parser_context\":\"expression_line\"", "\"strategy\":\"insert_token\"", "\"strategy\":\"close_block\""]
 
 [stderr]
 format = "empty"
@@ -14,18 +14,7 @@ equals = "error"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 5
-
-[[diagnostics]]
-id = "parse.if_missing_else"
-severity = "error"
-kind = "parse"
-message = "if expression is missing a final `else` branch"
-
-[diagnostics.span]
-file = "missing_else.veln"
-line = 4
-column = 2
+equals = 4
 
 [[diagnostics]]
 id = "parse.if_missing_end"

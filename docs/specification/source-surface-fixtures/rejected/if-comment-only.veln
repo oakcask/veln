@@ -1,0 +1,5 @@
+fn invalid() -> ()
+if true
+# only a comment
+end
+end

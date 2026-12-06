@@ -36,8 +36,8 @@ fn surface_wire_preserves_interleaved_source_and_generated_origin_paths() {
 #[test]
 fn surface_wire_rejects_the_previous_layout_header() {
     let mut encoded = encode_surface_module(&lower_source("fn main() -> ()\n  ()\nend\n"));
-    assert_eq!(&encoded[..9], b"VLNAST29\n");
-    encoded.splice(..9, b"VLNAST28\n".iter().copied());
+    assert_eq!(&encoded[..9], b"VLNAST30\n");
+    encoded.splice(..9, b"VLNAST29\n".iter().copied());
 
     let error =
         decode_surface_module(&encoded).expect_err("previous wire layout should be rejected");
@@ -575,4 +575,43 @@ fn surface_wire_round_trip_preserves_short_defer_operand_and_binding_spans() {
         &source[expr.span.start.offset..expr.span.end.offset],
         "consume(value)"
     );
+}
+
+#[test]
+fn surface_wire_distinguishes_omitted_else_and_written_unit() {
+    for fallback in ["", "else\n ()\n"] {
+        let text = format!(
+            "fn act(flag: Bool) -> ()\n if flag\n ()\n else if flag\n ()\n {fallback}end\nend\n"
+        );
+        let module = lower_source(&text);
+        let encoded = encode_surface_module(&module);
+        let decoded = decode_surface_module(&encoded).expect("optional else round trip");
+        assert_eq!(encode_surface_module(&decoded), encoded);
+        let original = expr_line(&module.functions[0], 0);
+        let expr = expr_line(&decoded.functions[0], 0);
+        assert_eq!(expr.span, original.span);
+        let ExprKind::If {
+            else_branch,
+            else_if_branches,
+            ..
+        } = &expr.kind
+        else {
+            panic!("expected if")
+        };
+        assert_eq!(else_branch.is_some(), !fallback.is_empty());
+        assert_eq!(else_if_branches.len(), 1);
+        if let Some(branch) = else_branch {
+            assert_eq!(
+                &text[branch.span.start.offset..branch.span.end.offset],
+                "()"
+            );
+        }
+        let mut children = Vec::new();
+        expr.for_each_child(&mut |child| children.push(child.node_id));
+        assert_eq!(children.len(), if fallback.is_empty() { 4 } else { 5 });
+        assert_eq!(
+            node_id_inventory::collect_module_node_ids(&module),
+            node_id_inventory::collect_module_node_ids(&decoded)
+        );
+    }
 }

@@ -24,7 +24,7 @@ pub(crate) enum ExprChildren<'a> {
         condition: &'a Expr,
         then_branch: &'a Expr,
         else_if_branches: &'a [IfBranch],
-        else_branch: &'a Expr,
+        else_branch: Option<&'a Expr>,
     },
     BeginBody(&'a [BodyLine]),
 }
@@ -79,7 +79,7 @@ impl Expr {
                 condition,
                 then_branch,
                 else_if_branches,
-                else_branch,
+                else_branch: else_branch.as_deref(),
             },
             ExprKind::Begin { body, .. } => ExprChildren::BeginBody(body),
             ExprKind::Missing

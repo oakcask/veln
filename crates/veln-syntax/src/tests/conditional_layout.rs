@@ -108,3 +108,10 @@ fn assert_conditional_round_trip(input: &str, expected: &str) {
     );
     assert_eq!(format_tree(&reparsed.tree), formatted);
 }
+
+#[test]
+fn optional_else_layout_preserves_comments_scopes_and_explicit_fallback() {
+    let input = "fn act(flag: Bool) -> ()\nif flag # condition\nbegin # scope\n# registration\ndefer cleanup()\nif flag\n() # nested value\nend # nested end\nend # scope end\n# next branch\nelse if flag # second condition\n() # second value\n# before end\nend # conditional end\nif flag\n()\nelse # written fallback\n() # unit\nend\nend\n";
+    let expected = "fn act(flag: Bool) -> ()\n\tif flag  # condition\n\t\tbegin  # scope\n\t\t\t# registration\n\t\t\tdefer cleanup()\n\t\t\tif flag\n\t\t\t\t()  # nested value\n\t\t\tend  # nested end\n\t\tend  # scope end\n\t# next branch\n\telse if flag  # second condition\n\t\t()  # second value\n\t# before end\n\tend  # conditional end\n\tif flag\n\t\t()\n\telse  # written fallback\n\t\t()  # unit\n\tend\nend\n";
+    assert_conditional_round_trip(input, expected);
+}

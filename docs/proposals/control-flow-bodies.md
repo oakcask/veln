@@ -13,9 +13,12 @@ preserving arrow-expression and explicit-scope boundaries. Paired `defer`
 forms are implemented and specified by the current
 [source surface](../specification/source-surface.md#cleanup-region-forms).
 
-The remaining language changes are direct conditional branch bodies and unit
-conditionals without a final `else`. Arrow clauses remain single-expression
-forms; `begin ... end` remains the explicitly delimited expression for a sequence.
+The remaining language change is direct conditional branch bodies. Unit
+conditionals without a final `else` are implemented by the current
+[source contract](../specification/source-surface.md#conditional-expressions)
+and [type rules](../specification/types.md#inference-rules). Arrow clauses remain
+single-expression forms; `begin ... end` remains the explicitly delimited
+expression for a sequence.
 
 This page proposes unimplemented behavior. The current
 [source surface](../specification/source-surface.md),
@@ -91,8 +94,8 @@ These are source excerpts; surrounding declarations are omitted. `if`,
 expression grammar, including expressions that have their own multiline
 syntax, such as `begin`, `if`, and `match`.
 
-This proposal also permits omission of the final `else` for unit-valued
-conditionals. It does not add `if let`, guards, lambdas, loop syntax, general
+Direct branch bodies retain the implemented unit-only rule when the final
+`else` is omitted. This proposal does not add `if let`, guards, lambdas, loop syntax, general
 operator continuation, or changes to contract and schema predicate grammars.
 Function, test, and both deferred statement forms stay as specified today.
 
@@ -212,24 +215,6 @@ The same cleanup order remains available inside an explicit `begin` in a
 match arm or operation clause.
 Handler dispatch, child-task inheritance, scoped-handler restoration, and
 resource-provider ownership do not acquire new semantics from this syntax.
-
-## Unit conditionals without a final else
-
-An omitted final `else` means an implicit unit-valued fallback. Each written
-branch must itself have result type `()`; the conditional also has type `()`.
-It is not an implicit discard conversion for a non-unit value.
-
-| Input | Proposed outcome |
-| --- | --- |
-| `if flag NL unit_call() NL end` | Accept; call only when `flag` is true; result `()`. |
-| `if flag NL 1 NL end` | Reject the non-unit branch result, including when the caller discards the conditional's value. |
-| Unit `if` / `else if` chain with no final `else` | Accept; evaluate conditions in order until one is true; do no body work when all are false. |
-| Branch ends with `let x = compute()` and no final `else` | Accept with result `()` if the other checks succeed; `x` remains local. |
-| Explicit `else NL ()` | Accept and retain that explicit branch in canonical output. |
-| Explicit but empty `else` | Reject; omission and an empty written branch are distinct forms. |
-
-Explicit final `else` keeps the current result compatibility rules. The
-proposal does not weaken the requirement that each condition has type `Bool`.
 
 ## Canonical source and formatting
 
@@ -372,7 +357,7 @@ are review oracles independent of the implementation under test.
 | Boundaries | A nested match, conditional, explicit scope, deferred block, grouped expression, and handled expression each consume their own boundaries. A `satisfy` arrow inside a branch remains part of its expression. Reindentation preserves membership. | Parser trees and formatter fixtures, including direct handled-block combinations. |
 | Empty and malformed input | Reject empty written conditional branches, missing arrows, and missing enclosing delimiters. Preserve recoverable sibling headers, the next declaration, all lossless tokens, and human diagnostic context. | Rejected grammar fixtures, parser recovery tests, CLI human diagnostic examples. |
 | Scope and result context | Reject use of one body's locals from another body or after the construct. Preserve expected result types and constructor refinement context, including a conditional inside a match arm or operation clause. | Semantic tests, navigation and rename tests, AST wire round trips. |
-| Optional else | Accept unit results and unit chains; reject a non-unit branch even in a discarded expression position. Preserve an explicit unit fallback. | Semantic tests and compiler diagnostic examples. |
+| Unit body tails | Retain the current unit-only omitted-else rule for direct bodies ending in an expression, `let`, or `defer`. Locals remain branch-local. | Semantic tests and compiler diagnostic examples for new body-tail forms. |
 | Selection and sequencing | Only the selected body runs, conditions and body lines run in order, and the result is evaluated once before cleanup. | Backend integration examples with explicit return values and effect traces. |
 | Cleanup | Emit `inner`, `after`, `outer` for the example above; reverse multiple registrations; do not register unselected cleanup. Repeat for a conditional inside an explicit arm or operation-clause scope. | Backend deferred-cleanup tests with separate scoped Veln recording handlers. |
 | Early exit and failure | On `?`, contract/runtime failure, and cancellation, skip later lines and unwind entered scopes. Attempt later cleanup after cleanup failure and preserve the current primary-failure rules. | Backend propagation, failure-precedence, cancellation, and effect-injection tests. |
@@ -409,6 +394,7 @@ to govern later syntax changes.
 On delivery, update executable grammar, checked examples, and the
 source-surface, type, effect, execution, format, and affected tooling
 specifications together. Remove this proposal and its catalog entry after the
-complete language contract is implemented. Current language specifications
-and executable examples are unchanged by this proposal because the conditional
-behavior is not implemented.
+direct-branch-body contract is implemented. The optional-final-else slice is
+already specified and covered by executable compiler, formatter, and JVM cases;
+it is not remaining implementation work. Direct `let`, multiple statements,
+direct `defer`, and implicit branch cleanup scopes remain unimplemented.

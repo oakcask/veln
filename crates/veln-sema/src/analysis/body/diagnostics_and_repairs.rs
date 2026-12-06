@@ -318,6 +318,17 @@ impl<'a> FunctionChecker<'a> {
         if let Some(failure) = nested_failure {
             append_nested_type_mismatch_context(&mut diagnostic, &failure, expected_source);
         }
+        if matches!(
+            expected_source.source,
+            ExpectedTypeSource::ImplicitUnitFallback
+        ) && let Some(origin_span) = &expected_source.origin_span
+        {
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("expected_type_origin")),
+                ("message", JsonValue::string(expected_source.origin_message)),
+                ("span", span_json(origin_span)),
+            ]));
+        }
         if constraint == "call_argument" {
             append_distinct_rigid_type_parameter_context(
                 &mut diagnostic,

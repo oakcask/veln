@@ -43,32 +43,30 @@ pub(super) fn push_commented_if(
         push_branch(text, branch, indent + 1, comments);
         preceding_end = branch.span.end.offset;
     }
-    comments.emit_before_in_range(preceding_end, else_branch.span.start.offset, text, indent);
-    push_indent(text, indent);
-    text.push_str("else");
-    for comment in comments.take_after_in_range(preceding_end, else_branch.span.start.offset) {
-        text.push_str("  ");
-        text.push_str(&comment);
+    if let Some(else_branch) = else_branch {
+        comments.emit_before_in_range(preceding_end, else_branch.span.start.offset, text, indent);
+        push_indent(text, indent);
+        text.push_str("else");
+        for comment in comments.take_after_in_range(preceding_end, else_branch.span.start.offset) {
+            text.push_str("  ");
+            text.push_str(&comment);
+        }
+        text.push('\n');
+        push_branch(text, else_branch, indent + 1, comments);
+        preceding_end = else_branch.span.end.offset;
     }
-    text.push('\n');
-    push_branch(text, else_branch, indent + 1, comments);
-    push_conditional_end(text, expr, else_branch, indent, comments, standalone);
+    push_conditional_end(text, expr, preceding_end, indent, comments, standalone);
 }
 
 fn push_conditional_end(
     text: &mut String,
     expr: &Expr,
-    else_branch: &Expr,
+    preceding_end: usize,
     indent: usize,
     comments: &LineComments,
     standalone: bool,
 ) {
-    comments.emit_before_in_range(
-        else_branch.span.end.offset,
-        expr.span.end.offset,
-        text,
-        indent,
-    );
+    comments.emit_before_in_range(preceding_end, expr.span.end.offset, text, indent);
     push_indent(text, indent);
     text.push_str("end");
     // Embedded expressions leave the final delimiter's comment to their

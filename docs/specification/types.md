@@ -790,8 +790,19 @@ an otherwise ambiguous generic constructor. The result remains the base ADT.
 
 `if` and `else if` conditions are checked with expected type `Bool`. A
 non-`Bool` condition reports `type.mismatch` at the condition expression.
-Branch body expressions share the expected result type when one is available.
-Without one, branch results use the same recursive aggregate join as `match`,
+Without a final `else`, every written branch is checked with expected type
+`()`, and the complete conditional has type `()`. This applies in discarded
+expression positions as well as tail, initializer, and argument positions. A
+non-unit branch reports `type.mismatch` at the incompatible expression, with
+the omitted-else requirement as related context. An outer expected non-unit
+type cannot override this requirement. An explicit but empty `else` remains a
+parse error. The [`unit-conditionals`](../../examples/specification/check/unit-conditionals/)
+and [`unit-conditionals-human`](../../examples/specification/check/unit-conditionals-human/)
+exercise these boundaries.
+
+With an explicit final `else`, branch body expressions share the expected
+result type when one is available. Without one, branch results use the same
+recursive aggregate join as `match`,
 including compiler-owned immutable constructors and checked covariant
 source-ADT parameters. Typed holes in conditions therefore receive `Bool`. A
 hole in a branch receives the enclosing expected result type when one exists.
@@ -2347,8 +2358,10 @@ argument before the call is checked and before the row is solved. A pipeline
 used as another argument contributes its checked result type. Both forms
 preserve the same row effect through private-function inference as their
 equivalent direct calls. An `if` argument is accepted only when its primary and
-every `else if` condition satisfy `Bool` and every branch satisfies the expected
-argument type. A condition or branch failure rejects the complete call.
+every `else if` condition satisfy `Bool`. With an explicit final `else`, every
+branch must satisfy the expected argument type. Without one, every branch must
+satisfy `()` and the complete unit result must satisfy the argument type. A
+condition or branch failure rejects the complete call.
 
 Concrete entries beside the tail remain in the instantiated effect set. A
 call-bound row with no concrete lower bound becomes the empty set. A row bound

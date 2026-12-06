@@ -79,19 +79,22 @@ pub(crate) fn tail_expr_can_use_expected(
             else_if_branches,
             else_branch,
             ..
-        } => std::iter::once(then_branch.as_ref())
-            .chain(else_if_branches.iter().map(|branch| &branch.expr))
-            .chain(std::iter::once(else_branch.as_ref()))
-            .all(|branch| {
-                tail_expr_can_use_expected(
-                    branch,
-                    expected,
-                    current_module,
-                    current_package,
-                    uses,
-                    adts,
-                )
-            }),
+        } => {
+            else_branch.is_some()
+                && std::iter::once(then_branch.as_ref())
+                    .chain(else_if_branches.iter().map(|branch| &branch.expr))
+                    .chain(else_branch.as_deref())
+                    .all(|branch| {
+                        tail_expr_can_use_expected(
+                            branch,
+                            expected,
+                            current_module,
+                            current_package,
+                            uses,
+                            adts,
+                        )
+                    })
+        }
         ExprKind::Begin { body, .. } => matches!(
             body.last().map(|line| &line.kind),
             Some(BodyLineKind::Expr { expr })

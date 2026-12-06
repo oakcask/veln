@@ -214,7 +214,7 @@ impl Writer {
                 self.expr(condition);
                 self.expr(then_branch);
                 self.vec(else_if_branches, Self::if_branch);
-                self.expr(else_branch);
+                self.option(else_branch, |writer, branch| writer.expr(branch));
             }
             _ => unreachable!("non-aggregate expression passed to aggregate wire encoder"),
         }

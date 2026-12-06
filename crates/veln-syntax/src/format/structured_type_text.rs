@@ -170,7 +170,9 @@ fn prepare_expr(expr: &mut Expr, source: &str) {
                 prepare_expr(&mut branch.condition, source);
                 prepare_expr(&mut branch.expr, source);
             }
-            prepare_expr(else_branch, source);
+            if let Some(else_branch) = else_branch {
+                prepare_expr(else_branch, source);
+            }
         }
         ExprKind::Begin { body, .. } => prepare_body(body, source),
         ExprKind::Binary { left, right, .. } => {

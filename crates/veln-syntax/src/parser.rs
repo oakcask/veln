@@ -466,7 +466,7 @@ fn recover_cleanup_blocks_before_branch(blocks: &mut Vec<TokenKind>, owner: Toke
     if blocks[owner_index + 1..]
         .iter()
         .copied()
-        .any(is_cleanup_block)
+        .any(|kind| is_cleanup_block(kind) || (owner == TokenKind::Match && kind == TokenKind::If))
     {
         blocks.truncate(owner_index + 1);
     }

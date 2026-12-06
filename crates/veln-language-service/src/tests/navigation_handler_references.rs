@@ -23,6 +23,21 @@ mod navigation_handler_references_tests {
     }
 
     #[test]
+    fn optional_else_indexes_only_written_handler_references() {
+        let sources = vec![source("main.veln", concat!(
+            "handler run() for Work\n go() => ()\nend\n",
+            "fn act(flag: Bool) -> ()\n",
+            " if flag\n handle () with run()\n",
+            " else if flag\n handle () with run()\n end\nend\n",
+        ))];
+        let result = query(sources.clone(), "main.veln", 1, 9).unwrap();
+        assert_eq!(locations(&result.references), [("main.veln", 6, 17), ("main.veln", 8, 17)]);
+        let selected = query(sources, "main.veln", 8, 17).unwrap();
+        assert_location(&selected.definition, "main.veln", 1, 9);
+        assert_eq!(selected.references, result.references);
+    }
+
+    #[test]
     fn workspace_handler_references_share_one_identity_across_sources_and_selections() {
         let expected = [("uses.veln", 4, 17), ("uses.veln", 8, 17)];
         for (path, line, column) in [

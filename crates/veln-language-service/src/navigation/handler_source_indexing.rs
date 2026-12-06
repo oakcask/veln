@@ -424,6 +424,7 @@ fn collect_nested_handler_reference_ranges(
                     ranges,
                 );
             }
+            if let Some(else_branch) = else_branch {
             collect_handler_reference_ranges(
                 else_branch,
                 diagnostics,
@@ -431,6 +432,7 @@ fn collect_nested_handler_reference_ranges(
                 argument_delimiters,
                 ranges,
             );
+            }
         }
         ExprKind::Begin { body, .. } => collect_body_handler_reference_ranges(
             body,

@@ -237,6 +237,12 @@ pub(crate) fn collect_private_prelude_callback_control_flow_constraints(
             else_if_branches,
             else_branch,
         } => {
+            let unit = Type::unit();
+            let expected = if else_branch.is_none() {
+                Some(&unit)
+            } else {
+                expected
+            };
             collect_private_prelude_callback_expr_constraints(
                 condition,
                 Some(&Type::bool()),
@@ -251,7 +257,9 @@ pub(crate) fn collect_private_prelude_callback_control_flow_constraints(
                 );
                 collect_private_prelude_callback_expr_constraints(&branch.expr, expected, context);
             }
-            collect_private_prelude_callback_expr_constraints(else_branch, expected, context);
+            if let Some(else_branch) = else_branch {
+                collect_private_prelude_callback_expr_constraints(else_branch, expected, context);
+            }
         }
         ExprKind::Binary { left, right, .. } => {
             collect_private_prelude_callback_expr_constraints(left, expected, context);

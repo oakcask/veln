@@ -284,7 +284,9 @@ fn collect_expr_refinement_ranges(
                 collect_expr_refinement_ranges(&branch.condition, type_parameters, index);
                 collect_expr_refinement_ranges(&branch.expr, type_parameters, index);
             }
-            collect_expr_refinement_ranges(else_branch, type_parameters, index);
+            if let Some(else_branch) = else_branch {
+collect_expr_refinement_ranges(else_branch, type_parameters, index);
+}
         }
         ExprKind::Begin { body, .. } => {
             collect_body_refinement_ranges(body, type_parameters, index)

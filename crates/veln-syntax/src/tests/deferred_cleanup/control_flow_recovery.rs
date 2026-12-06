@@ -78,7 +78,7 @@ fn missing_begin_end_below_if_preserves_branch_and_declaration_boundaries() {
         panic!("expected recovered if expression");
     };
     assert!(matches!(then_branch.kind, ExprKind::Begin { .. }));
-    assert!(matches!(else_branch.kind, ExprKind::Unit));
+    assert!(matches!(else_branch.as_ref().unwrap().kind, ExprKind::Unit));
     assert_eq!(
         output
             .diagnostics

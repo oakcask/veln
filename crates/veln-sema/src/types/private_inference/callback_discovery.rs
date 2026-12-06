@@ -609,6 +609,12 @@ pub(crate) fn private_prelude_callback_control_flow_references_slot(
             else_if_branches,
             else_branch,
         } => {
+            let unit = Type::unit();
+            let expected = if else_branch.is_none() {
+                Some(&unit)
+            } else {
+                expected
+            };
             private_prelude_callback_expr_references_slot(condition, Some(&Type::bool()), context)
                 || private_prelude_callback_expr_references_slot(then_branch, expected, context)
                 || else_if_branches.iter().any(|branch| {
@@ -622,7 +628,9 @@ pub(crate) fn private_prelude_callback_control_flow_references_slot(
                         context,
                     )
                 })
-                || private_prelude_callback_expr_references_slot(else_branch, expected, context)
+                || else_branch.as_ref().is_some_and(|else_branch| {
+                    private_prelude_callback_expr_references_slot(else_branch, expected, context)
+                })
         }
         ExprKind::Binary { left, right, .. } => {
             private_prelude_callback_expr_references_slot(left, expected, context)

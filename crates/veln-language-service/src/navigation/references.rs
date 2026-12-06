@@ -351,7 +351,9 @@ fn queue_structured_cleanup_expr_children<'a>(
                 pending.push(CleanupReferenceWork::Expr(&branch.condition));
                 pending.push(CleanupReferenceWork::Expr(&branch.expr));
             }
-            pending.push(CleanupReferenceWork::Expr(else_branch));
+            if let Some(else_branch) = else_branch {
+pending.push(CleanupReferenceWork::Expr(else_branch));
+}
         }
         ExprKind::Begin { .. }
         | ExprKind::Missing
