@@ -360,15 +360,19 @@ An omitted final `else` is valid syntax and does not produce
 distinguishes omission from an empty explicit fallback.
 
 When a conditional inside a function has only one closing `end` before the
-next function declaration, recovery reserves that `end` for the enclosing
-function and reports `parse.if_missing_end` at the start of that reserved
-`end`. The next function remains a separate declaration. This recovery rule
+next function or handler declaration, recovery reserves that `end` for the
+enclosing function and reports `parse.if_missing_end` at the start of that
+reserved `end`. The next declaration remains separate. This recovery rule
 applies with either an omitted or an explicit final `else` and does not depend
-on indentation.
+on indentation. A call such as `handler()` after a complete conditional is not
+a handler declaration and does not cause `parse.if_missing_end`; it remains
+in the enclosing function under the
+[source boundary rules](source-surface.md#conditional-expressions).
 The checked
 [`conditional recovery example`](../../examples/specification/check/unit-conditionals-recovery/)
-verifies the diagnostic IDs and spans; parser tests also check declaration
-boundaries and lossless tokens.
+verifies the diagnostic IDs and spans before following functions. Parser tests
+in `crates/veln-syntax/src/tests/conditional_boundaries.rs` also check recovery
+before handler declarations, the following-call distinction, and lossless tokens.
 
 A non-unit branch in a conditional without a final `else` reports
 `type.mismatch` at the incompatible expression. The primary message names the

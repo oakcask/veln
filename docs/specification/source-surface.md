@@ -289,12 +289,21 @@ Reject empty or comment-only written branches, missing conditions, and missing
 leading indentation does not determine ownership. A later call argument's
 match arm does not delimit an earlier conditional argument, as checked by
 [`conditional-arguments`](../../examples/specification/check/conditional-arguments/).
+
+After a complete conditional, a call such as `handler()` remains a following
+expression in the enclosing function. The contextual identifier `handler` does
+not by itself start a handler declaration. This distinction applies with an
+omitted or explicit final `else` and with leading indentation removed. The
+[`contextual-call example`](../../examples/specification/check/conditional-following-handler-call/)
+checks that these valid sources produce no diagnostics.
+
 When a conditional inside a function has only one closing `end` before the
-next function declaration, recovery reserves it for the enclosing function and
-diagnoses the conditional's missing `end`. The following function remains an
-independent item and the lossless token sequence is preserved. The
-[diagnostic contract](diagnostics-json.md#diagnostic-families)
+next function or handler declaration, recovery reserves it for the enclosing
+function and diagnoses the conditional's missing `end`. The following
+declaration remains an independent item and the lossless token sequence is
+preserved. The [diagnostic contract](diagnostics-json.md#diagnostic-families)
 defines the reported ID and span for both fallback spellings.
+
 Formatting preserves both an omitted fallback and a written `else` containing `()`. The
 [`unit-conditionals`](../../examples/specification/run/unit-conditionals/)
 checks selection, no-op fallback, explicit-scope cleanup, and early propagation;
