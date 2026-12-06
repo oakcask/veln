@@ -58,7 +58,8 @@ end
 fn accept_deadline_decision() -> String effects [net::IO, time]
 	let listener = open_listener("127.0.0.1:0")?
 	let deadline = time::deadline_after_ms(0)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	let decision = accept_outcome_text(fixture_accept_with(listener, deadline, token))
 	close_listener_value(listener)
 	decision
@@ -67,8 +68,9 @@ end
 fn accept_cancel_decision() -> String effects [net::IO, time]
 	let listener = open_listener("127.0.0.1:0")?
 	let deadline = time::deadline_after_ms(100)
-	let token = time::cancel_token()
-	time::cancel(token)
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
+	time::cancel(token_owner)
 	let decision = accept_outcome_text(fixture_accept_with(listener, deadline, token))
 	close_listener_value(listener)
 	decision
@@ -84,7 +86,8 @@ fn read_deadline_decision() -> Result<String, String> effects [net::IO, time]
 	let listener = open_listener("127.0.0.1:0")?
 	let accept_deadline = time::deadline_after_ms(100)
 	let read_deadline = time::deadline_after_ms(0)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	match fixture_accept_with(listener, accept_deadline, token)
 		FixtureAcceptStream(stream) => Ok(close_and_return(listener, stream, read_outcome_text(fixture_read_with(stream, read_deadline, token))))
 		FixtureAcceptEnd => Ok("accept-end")
@@ -96,17 +99,18 @@ end
 fn read_cancel_decision() -> Result<String, String> effects [net::IO, time]
 	let listener = open_listener("127.0.0.1:0")?
 	let deadline = time::deadline_after_ms(100)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	match fixture_accept_with(listener, deadline, token)
-		FixtureAcceptStream(stream) => read_cancel_from_stream(listener, stream, deadline, token)
+		FixtureAcceptStream(stream) => read_cancel_from_stream(listener, stream, deadline, token_owner, token)
 		FixtureAcceptEnd => Ok("accept-end")
 		FixtureAcceptDeadlineExpired => Ok("accept-deadline")
 		FixtureAcceptCancelled => Ok("accept-cancelled")
 	end
 end
 
-fn read_cancel_from_stream(listener: net::Listener, stream: net::Stream, deadline: Deadline, token: CancelToken) -> Result<String, String> effects [net::IO, time]
-	time::cancel(token)
+fn read_cancel_from_stream(listener: net::Listener, stream: net::Stream, deadline: Deadline, token_owner: CancelOwner, token: CancelToken) -> Result<String, String> effects [net::IO, time]
+	time::cancel(token_owner)
 	Ok(close_and_return(listener, stream, read_outcome_text(fixture_read_with(stream, deadline, token))))
 end
 

@@ -32,7 +32,7 @@ fn read_routed_chunk(stream: net::Stream, deadline: Deadline, token: CancelToken
 end
 
 fn cleanup_owned(owner: CancelOwner) -> List<ResponseAction> effects [time]
-	time::cancel_owned(owner)
+	time::cancel(owner)
 	list_cons(CleanupAfterCancel, list_nil())
 end
 

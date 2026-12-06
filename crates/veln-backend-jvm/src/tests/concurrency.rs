@@ -82,9 +82,10 @@ fn bytecode_backend_observes_cancel_token_status_when_java_is_available() {
         "  end\n",
         "end\n",
         "pub fn main() -> () effects [time, stdio]\n",
-        "  let token: CancelToken = time::cancel_token()\n",
+        "  let token_owner = time::cancel_owner()\n",
+        "  let token: CancelToken = time::cancel_token_from(token_owner)\n",
         "  stdio::println(status_text(time::is_cancelled(token)))\n",
-        "  time::cancel(token)\n",
+        "  time::cancel(token_owner)\n",
         "  stdio::println(status_text(time::is_cancelled(token)))\n",
         "end\n",
     ));
@@ -118,9 +119,9 @@ fn bytecode_backend_observes_cancel_owner_status_when_java_is_available() {
         "end\n",
         "pub fn main() -> () effects [time, stdio]\n",
         "  let owner: CancelOwner = time::cancel_owner()\n",
-        "  stdio::println(status_text(time::is_cancelled_owner(owner)))\n",
-        "  time::cancel_owned(owner)\n",
-        "  stdio::println(status_text(time::is_cancelled_owner(owner)))\n",
+        "  stdio::println(status_text(time::is_cancelled(time::cancel_token_from(owner))))\n",
+        "  time::cancel(owner)\n",
+        "  stdio::println(status_text(time::is_cancelled(time::cancel_token_from(owner))))\n",
         "end\n",
     ));
     let program = generate_classfiles_with_entry(&ir, "main");

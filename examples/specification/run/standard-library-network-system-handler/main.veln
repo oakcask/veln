@@ -365,7 +365,7 @@ fn exercise() -> Result<(), net::NetError> effects [net::IO, net, time, concurre
 	let _ = require_kind(net::accept_with(listener, Some(time::deadline_after_ms(20)), None), "timeout")?
 	let owner = time::cancel_owner()
 	let token = time::cancel_token_from(owner)
-	time::cancel_owned(owner)
+	time::cancel(owner)
 	let _ = require_kind(net::accept_with(listener, None, Some(token)), "cancelled")?
 	let _ = require_kind(net::connect_with(local, None, Some(token)), "cancelled")?
 	let blocked_owner = time::cancel_owner()
@@ -374,7 +374,7 @@ fn exercise() -> Result<(), net::NetError> effects [net::IO, net, time, concurre
 	let blocked_cancel = task::spawn_with(blocked_accept_cancelled, { listener: listener, token: blocked_token, ready: cancel_ready.tx })
 	let _ = channel::recv(cancel_ready.rx)
 	let _ = require_busy_accept(listener, 1000)?
-	time::cancel_owned(blocked_owner)
+	time::cancel(blocked_owner)
 	let _ = require_closed_accept_join(task::join(blocked_cancel))?
 	let late_gate = channel::bounded<()>(1)
 	let late_resolve = spawn_delayed_resolve(late_gate.rx)

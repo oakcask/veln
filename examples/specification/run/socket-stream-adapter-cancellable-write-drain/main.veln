@@ -69,7 +69,8 @@ fn fixture_body() -> Result<(), String> effects [net::IO, time, concurrency, std
 	let listener = open_listener("127.0.0.1:0")?
 	let stream = accept_next(listener)?
 	let deadline = time::deadline_after_ms(100)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	let outcome = accepted_lifecycle(stream, deadline, token)?
 	let clean_end = listener_ended(listener)
 	stdio::print(write_outcome_text(outcome))

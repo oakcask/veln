@@ -23,8 +23,6 @@ also states it.
 - [Preserve Callback Results Through Tracing](tracing-result-polymorphism.md):
   generalize tracing wrappers after ordinary generic-function support; preserve
   callback values, typed errors, effects, and cleanup behavior.
-- [Separate Cancellation Authority From Observation](cancellation-capabilities.md):
-  use `CancelOwner` for cancellation and observation-only `CancelToken` for waits.
 - [Generic Functions](generic-functions.md): implement explicit rank-one type
   schemes, independent call instantiation, scheme-preserving aliases,
   artifacts and tooling, and backend acceptance. Current declaration syntax

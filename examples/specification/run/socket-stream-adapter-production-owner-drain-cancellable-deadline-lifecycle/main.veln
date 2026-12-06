@@ -219,7 +219,7 @@ fn collect_one_then_cancel(stream: net::Stream, deadline: Deadline, owner: Cance
 	let route = channel::bounded<StreamInput>(1)
 	let first_outcome = fixture_read_with(stream, deadline, token)
 	let first = read_response(route, first_outcome, { chunks: 0, ended: false, trailer: trailer })
-	time::cancel_owned(owner)
+	time::cancel(owner)
 	let cancelled_outcome = fixture_read_with(stream, deadline, token)
 	let cancelled = read_response(route, cancelled_outcome, first.next_state)
 	let combined = append_collected_actions(first, cancelled)
@@ -262,13 +262,13 @@ fn empty_summary() -> { streams : Int, chunks : Int, ended : Int, writes : Int, 
 end
 
 fn adapter_cleanup(listener: net::Listener, owner: CancelOwner, summary: { streams : Int, chunks : Int, ended : Int, writes : Int, end_actions : Int, retries : Int, cleanup : Int, clean_end : Bool, accept_cancelled : Int, accept_deadline : Int }) -> { streams : Int, chunks : Int, ended : Int, writes : Int, end_actions : Int, retries : Int, cleanup : Int, clean_end : Bool, accept_cancelled : Int, accept_deadline : Int } effects [net::IO, time]
-	time::cancel_owned(owner)
+	time::cancel(owner)
 	close_listener_value(listener)
 	summary
 end
 
 fn request_adapter_cancel(owner: CancelOwner) -> () effects [time]
-	time::cancel_owned(owner)
+	time::cancel(owner)
 end
 
 fn maybe_cancel_before_accept(owner: CancelOwner, cancel_first: Bool) -> () effects [time]
@@ -293,7 +293,7 @@ fn empty_midstream(read: String, trailer: ByteChunk) -> { read : String, actions
 end
 
 fn close_midstream_listener(listener: net::Listener, owner: CancelOwner, routed: { read : String, actions : List<ResponseAction>, next_state : { chunks : Int, ended : Bool, trailer : ByteChunk } }) -> { read : String, actions : List<ResponseAction>, next_state : { chunks : Int, ended : Bool, trailer : ByteChunk } } effects [net::IO, time]
-	time::cancel_owned(owner)
+	time::cancel(owner)
 	close_listener_value(listener)
 	routed
 end

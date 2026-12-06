@@ -627,6 +627,16 @@ time can move backwards and is not used for deadline ordering. The
 normalization guarantee belongs to the boundary result, not to independently
 constructed records that have the same structural fields. A handler result
 whose normalization would exceed the `Int` seconds range is a runtime failure.
+
+At the JVM cancellation boundary, host values for `CancelOwner` and
+`CancelToken` are distinct. A malformed owner argument fails with
+`expected cancellation owner`; a malformed token argument fails with
+`expected cancellation token`. Rejected host calls do not change cancellation
+state. These checks defend host integration and do not provide a token-taking
+cancel overload to Veln source. The
+[time boundary](effects.md#network-and-time-boundary-calls) owns the public
+capability and shared-state contract.
+
 At the JVM time boundary, interrupting a cancellable wait without cancelling
 its containing task returns `CancellableWaitOutcome::Interrupted`. The runtime
 restores the host thread's interrupted status and does not change the
@@ -1124,6 +1134,8 @@ than degrading it to a generic rendered result value.
 
 ## References
 
+- JVM cancellation publication and malformed-value rejection:
+  [`CancellationCapabilityHarness.java`](../../crates/veln-backend-jvm/test-support/CancellationCapabilityHarness.java).
 - JVM build-boundary tests check older, unsuccessful, wrong-tool, and
   conflicting `javac` probes. They also check that a compiler selected through
   a relative `PATH` entry performs both the probe and `--release 25`

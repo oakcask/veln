@@ -8,7 +8,8 @@ fn fixture_body() -> Result<(), String> effects [net::IO, time]
 	let stream: net::Stream = accept_stream(listener)?
 	let outgoing: ByteChunk = byte_chunk_from_hex("0a0b")?
 	let deadline: Deadline = time::deadline_after_ms(100)
-	let token: CancelToken = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token: CancelToken = time::cancel_token_from(token_owner)
 	match net::write_with(stream, outgoing, Some(deadline), Some(token))
 		net::Written(_) => Ok(())
 		net::WriteFailed(_, error) => Err(fixture_network_error(error))

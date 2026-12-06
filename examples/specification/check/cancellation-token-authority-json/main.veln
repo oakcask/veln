@@ -1,0 +1,6 @@
+# CLI contract: report lack of cancellation authority at the token argument.
+pub fn main() -> () effects [time]
+	let owner = time::cancel_owner()
+	let token = time::cancel_token_from(owner)
+	time::cancel(token)
+end

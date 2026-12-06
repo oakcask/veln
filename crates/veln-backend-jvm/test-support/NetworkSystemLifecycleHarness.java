@@ -358,8 +358,9 @@ public final class NetworkSystemLifecycleHarness {
 
     private static void verifyConnectCommitOrdering() throws Exception {
         verifySuccessfulConnectIsCommitted(Long.valueOf(0L), null);
-        Object token = VelnRuntime.timeCancelToken();
-        VelnRuntime.timeCancel(token);
+        Object tokenOwner = VelnRuntime.timeCancelOwner();
+        Object token = VelnRuntime.timeCancelTokenFrom(tokenOwner);
+        VelnRuntime.timeCancel(tokenOwner);
         verifySuccessfulConnectIsCommitted(null, token);
     }
 

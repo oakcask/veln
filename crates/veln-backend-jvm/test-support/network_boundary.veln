@@ -110,8 +110,9 @@ fn exercise_owned_network_boundary() -> Result<(), String> effects [net::IO, tim
 	let connected = facade_expect_stream(net::connect(net::Address(net::Tcp4, "boundary.test", 443)))?
 	let listener = facade_expect_listener(net::listen(net::Address(net::Tcp4, "127.0.0.1", 8002)))?
 	let accepted = facade_expect_stream(net::accept(listener))?
-	let token = time::cancel_token()
-	time::cancel(token)
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
+	time::cancel(token_owner)
 	let accept_deadline = time::deadline_after_ms(41)
 	let _ = facade_expect(match net::accept_with(listener, Some(accept_deadline), Some(token))
 		Err(net::NetError("accept", _, _, net::Cancelled, _)) => true
@@ -135,7 +136,7 @@ fn exercise_owned_network_boundary() -> Result<(), String> effects [net::IO, tim
 		_ => false
 	end, "write progress changed across the host boundary")?
 	let write_deadline = time::deadline_after_ms(47)
-	let _ = facade_expect(match net::write_with(accepted, byte_chunk_from_visible_ascii_string("with")?, Some(write_deadline), Some(time::cancel_token()))
+	let _ = facade_expect(match net::write_with(accepted, byte_chunk_from_visible_ascii_string("with")?, Some(write_deadline), Some(time::cancel_token_from(time::cancel_owner())))
 		net::WriteFailed(count, net::NetError("write", _, _, net::TimedOut, _)) => byte_count_to_int(count) == 2
 		_ => false
 	end, "write controls or failed prefix changed across the host boundary")?
@@ -196,10 +197,11 @@ end
 pub fn verify_write_all_token_identity() -> Result<(), String> effects [net, time, concurrency]
 	let state = channel::bounded<Int>(1)
 	let _ = channel::send(state.tx, 0)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	let result = handle write_all_with_original_token(token) with
 		stable_network_clock(1000),
-		scripted_system_write_network(state, Some(token)),
+		scripted_system_write_network(state, Some(token_owner)),
 		net::system()
 	end
 	let _ = result?

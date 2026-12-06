@@ -19,8 +19,9 @@ fn fixture_body() -> Result<(), String> effects [net::IO, time, stdio]
 	let second = byte_chunk_from_hex("cafe")?
 	let chunks = list_cons(first, list_cons(second, list_nil()))
 	let deadline = time::deadline_after_ms(100)
-	let token = time::cancel_token()
-	time::cancel(token)
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
+	time::cancel(token_owner)
 	stdio::println(write_outcome_text(write_chunks_with(stream, chunks, Some(deadline), Some(token))))
 	Ok(())
 end

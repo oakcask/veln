@@ -11,7 +11,7 @@ handler fixed_network(label: String, chunk: ByteChunk) for host_effects::Network
 	end
 end
 
-handler scripted_system_write_network(calls: { tx : Sender<Int>, rx : Receiver<Int> }, cancel_after_partial: Option<CancelToken>) for host_effects::Network effects [concurrency, time]
+handler scripted_system_write_network(calls: { tx : Sender<Int>, rx : Receiver<Int> }, cancel_after_partial: Option<CancelOwner>) for host_effects::Network effects [concurrency, time]
 	request(operation, subject, bytes, remaining_ms, cancelled) => if operation == "resolve_tcp4"
 		{ status: "ok", value: "", local: "", peer: "", bytes: byte_chunk([]), resolved_endpoints: list_cons({ network: "tcp4", address: subject }, list_nil()), bytes_committed: 0, category: "", phase: "", input_committed: 0, output_committed: 0, ownership_committed: 0, cause: "" }
 	else if operation == "connect"
@@ -21,8 +21,8 @@ handler scripted_system_write_network(calls: { tx : Sender<Int>, rx : Receiver<I
 			Some(count) => begin
 				let _ = channel::send(calls.tx, count + 1)
 				let _ = match cancel_after_partial
-					Some(token) => if facade_bytes_match(bytes, "abcdef")
-						time::cancel(token)
+					Some(owner) => if facade_bytes_match(bytes, "abcdef")
+						time::cancel(owner)
 					else
 						()
 					end
@@ -116,16 +116,16 @@ fn facade_token_matches(token: Option<CancelToken>, expected_cancelled: Bool) ->
 	end
 end
 
-fn facade_token_matches_and_cancel(token: Option<CancelToken>, expected_cancelled: Bool) -> Bool effects [time]
+fn facade_token_matches_and_cancel(token: Option<CancelToken>, expected_cancelled: Bool, owner: CancelOwner) -> Bool effects [time]
 	match token
-		Some(value) => facade_cancel_token(value, expected_cancelled)
+		Some(value) => facade_cancel_token(value, expected_cancelled, owner)
 		None => false
 	end
 end
 
-fn facade_cancel_token(token: CancelToken, expected_cancelled: Bool) -> Bool effects [time]
+fn facade_cancel_token(token: CancelToken, expected_cancelled: Bool, owner: CancelOwner) -> Bool effects [time]
 	let matched = time::is_cancelled(token) == expected_cancelled
-	time::cancel(token)
+	time::cancel(owner)
 	matched
 end
 
@@ -149,7 +149,7 @@ end
 # Value operations can return an existing opaque resource, but the JVM rejects
 # its use through a different net::IO owner before invoking a resource arm.
 # Successful resource dispatch is checked in network_boundary.veln instead.
-handler observing_facade(listener_short: net::Listener, listener_with: net::Listener, listener_return: net::Listener, stream_short: net::Stream, stream_with: net::Stream, stream_return: net::Stream) for net::IO effects [net, time]
+handler observing_facade(connect_owner: CancelOwner, listener_short: net::Listener, listener_with: net::Listener, listener_return: net::Listener, stream_short: net::Stream, stream_with: net::Stream, stream_return: net::Stream) for net::IO effects [net, time]
 	resolve(address) => if facade_address_matches(address, 8001)
 		Ok(list_cons(net::Endpoint(net::Tcp4, "192.0.2.1:8001"), list_cons(net::Endpoint(net::Tcp6, "[2001:db8::1]:8001"), list_nil())))
 	else
@@ -170,7 +170,7 @@ handler observing_facade(listener_short: net::Listener, listener_with: net::List
 		Ok(stream_short)
 	else if facade_address_matches(address, 8006) and facade_options_absent(deadline, token)
 		Ok(stream_with)
-	else if facade_address_matches(address, 8004) and facade_deadline_matches(deadline, 37) and facade_token_matches_and_cancel(token, false)
+	else if facade_address_matches(address, 8004) and facade_deadline_matches(deadline, 37) and facade_token_matches_and_cancel(token, false, connect_owner)
 		Err(facade_error("connect-with", "connect return"))
 	else
 		Err(facade_error("connect-input", "wrong options"))
@@ -233,7 +233,7 @@ fn facade_expect(condition: Bool, message: String) -> Result<(), String>
 	end
 end
 
-fn execute_facade(listener_short: net::Listener, listener_with: net::Listener, listener_return: net::Listener, stream_short: net::Stream, stream_with: net::Stream, expected_stream: net::Stream) -> Result<(), String> effects [net::IO, net, time]
+fn execute_facade(connect_owner: CancelOwner, listener_short: net::Listener, listener_with: net::Listener, listener_return: net::Listener, stream_short: net::Stream, stream_with: net::Stream, expected_stream: net::Stream) -> Result<(), String> effects [net::IO, net, time]
 	let active_listener_short = facade_expect_listener(net::listen(net::Address(net::Tcp6, "facade.test", 8005)))?
 	let active_listener_with = facade_expect_listener(net::listen(net::Address(net::Tcp6, "facade.test", 8006)))?
 	let active_stream_short = facade_expect_stream(net::connect(net::Address(net::Tcp6, "facade.test", 8005)))?
@@ -251,7 +251,7 @@ fn execute_facade(listener_short: net::Listener, listener_with: net::Listener, l
 		Err(_) => false
 	end, "connect did not preserve its resource")?
 	let connect_deadline = handle time::deadline_after_ms(37) with facade_clock(37)
-	let connect_token = time::cancel_token()
+	let connect_token = time::cancel_token_from(connect_owner)
 	let _ = facade_expect_stream_error(net::connect_with(net::Address(net::Tcp6, "facade.test", 8004), Some(connect_deadline), Some(connect_token)), "connect-with", "connect return")?
 	let _ = facade_expect(time::is_cancelled(connect_token), "connect_with replaced its cancellation token")?
 	match net::accept(active_listener_short)
@@ -269,7 +269,8 @@ fn verify_network_facade_with_system() -> Result<(), String> effects [net::IO, n
 	let stream_short = facade_expect_stream(net::connect(net::Address(net::Tcp4, "stream-short", 1)))?
 	let stream_with = facade_expect_stream(net::connect(net::Address(net::Tcp4, "stream-with", 1)))?
 	let stream_return = facade_expect_stream(net::connect(net::Address(net::Tcp4, "stream-return", 1)))?
-	handle execute_facade(listener_short, listener_with, listener_return, stream_short, stream_with, stream_return) with observing_facade(listener_short, listener_with, listener_return, stream_short, stream_with, stream_return)
+	let connect_owner = time::cancel_owner()
+	handle execute_facade(connect_owner, listener_short, listener_with, listener_return, stream_short, stream_with, stream_return) with observing_facade(connect_owner, listener_short, listener_with, listener_return, stream_short, stream_with, stream_return)
 end
 
 pub fn verify_network_facade() -> Result<(), String> effects [net, time]
@@ -301,7 +302,8 @@ fn verify_write_all_with_system(calls: { tx : Sender<Int>, rx : Receiver<Int> })
 	let empty = byte_chunk([])
 	let stream = facade_expect_stream(net::connect(net::Address(net::Tcp4, "write-all", 1)))?
 	let deadline = handle time::deadline_after_ms(47) with facade_clock(47)
-	let partial_token = time::cancel_token()
+	let partial_token_owner = time::cancel_owner()
+	let partial_token = time::cancel_token_from(partial_token_owner)
 	let partial = handle net::write_all(stream, byte_chunk_from_visible_ascii_string("abcdef")?, Some(deadline), Some(partial_token)) with stable_network_clock(1000)
 	let _ = match partial
 		net::WriteAllOutcome::Complete(net::ByteCount(6)) => Ok(())
@@ -309,7 +311,8 @@ fn verify_write_all_with_system(calls: { tx : Sender<Int>, rx : Receiver<Int> })
 		net::WriteAllOutcome::InvalidReply(_, net::NetError(_, _, _, _, message)) => Err(message)
 	end?
 	let _ = expect_write_all_calls(calls, 3, "write_all used the wrong number of partial writes")?
-	let zero_token = time::cancel_token()
+	let zero_token_owner = time::cancel_owner()
+	let zero_token = time::cancel_token_from(zero_token_owner)
 	let _ = channel::send(calls.tx, 3)
 	let zero = handle net::write_all(stream, byte_chunk_from_visible_ascii_string("zero")?, Some(deadline), Some(zero_token)) with stable_network_clock(1000)
 	let _ = facade_expect(match zero
@@ -317,12 +320,14 @@ fn verify_write_all_with_system(calls: { tx : Sender<Int>, rx : Receiver<Int> })
 		_ => false
 	end, "write_all did not reject zero progress")?
 	let _ = expect_write_all_calls(calls, 4, "write_all retried after zero progress")?
-	let failure_token = time::cancel_token()
+	let failure_token_owner = time::cancel_owner()
+	let failure_token = time::cancel_token_from(failure_token_owner)
 	let _ = channel::send(calls.tx, 4)
 	let failed = handle net::write_all(stream, byte_chunk_from_visible_ascii_string("failure")?, Some(deadline), Some(failure_token)) with stable_network_clock(1000)
 	let _ = expect_system_write_failure(failed)?
 	let _ = expect_write_all_calls(calls, 5, "write_all retried after a failed partial write")?
-	let empty_token = time::cancel_token()
+	let empty_token_owner = time::cancel_owner()
+	let empty_token = time::cancel_token_from(empty_token_owner)
 	let _ = channel::send(calls.tx, 5)
 	let no_write = handle net::write_all(stream, empty, Some(deadline), Some(empty_token)) with stable_network_clock(1000)
 	let _ = facade_expect(match no_write
@@ -346,7 +351,8 @@ end
 fn verify_write_all_one_byte_progress_with_system(bytes: ByteChunk, expected_count: Int, calls: { tx : Sender<Int>, rx : Receiver<Int> }) -> Result<(), String> effects [net::IO, net, time, concurrency]
 	let stream = facade_expect_stream(net::connect(net::Address(net::Tcp4, "write-all-long", 1)))?
 	let deadline = handle time::deadline_after_ms(53) with facade_clock(53)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	let result = handle net::write_all(stream, bytes, Some(deadline), Some(token)) with stable_network_clock(1000)
 	let _ = expect_write_all_calls(calls, expected_count, "write_all used the wrong number of one-byte writes")?
 	match result

@@ -89,7 +89,6 @@ fn time_deadline_signatures_come_from_standard_descriptors() {
 
 #[test]
 fn time_cancellation_signatures_come_from_standard_descriptors() {
-    assert_standard_signature("time", "cancel_token", Vec::new(), cancel_token_type());
     assert_standard_signature("time", "cancel_owner", Vec::new(), cancel_owner_type());
     assert_standard_signature(
         "time",
@@ -97,13 +96,7 @@ fn time_cancellation_signatures_come_from_standard_descriptors() {
         vec![cancel_owner_type()],
         cancel_token_type(),
     );
-    assert_standard_signature(
-        "time",
-        "cancel_owned",
-        vec![cancel_owner_type()],
-        Type::unit(),
-    );
-    assert_standard_signature("time", "cancel", vec![cancel_token_type()], Type::unit());
+    assert_standard_signature("time", "cancel", vec![cancel_owner_type()], Type::unit());
     assert_standard_signature(
         "time",
         "is_cancelled",
@@ -112,16 +105,14 @@ fn time_cancellation_signatures_come_from_standard_descriptors() {
     );
     assert_standard_signature(
         "time",
-        "is_cancelled_owner",
-        vec![cancel_owner_type()],
-        Type::bool(),
-    );
-    assert_standard_signature(
-        "time",
         "wait_until_cancellable",
         vec![Type::named("Deadline", Vec::new()), cancel_token_type()],
         Type::named("CancellableWaitOutcome", Vec::new()),
     );
+    for removed in ["cancel_token", "cancel_owned", "is_cancelled_owner"] {
+        assert_eq!(standard_library_signature(&path("time", removed)), None);
+        assert_eq!(standard_library_effects(&path("time", removed)), None);
+    }
     assert_eq!(
         standard_library_signature(&path("time", "wait_until_cancellable_outcome")),
         None

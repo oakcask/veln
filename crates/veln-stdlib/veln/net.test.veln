@@ -73,7 +73,7 @@ handler cancelling_system_resolver(owner: CancelOwner, ready: Sender<()>) for ho
 	request(operation, subject, bytes, remaining_ms, cancelled) => if operation == "resolve_tcp4" and subject == "stalled.test"
 		begin
 			let _ = channel::send(ready, ())
-			time::cancel_owned(owner)
+			time::cancel(owner)
 			system_network_reply("error", "", "", "", list_nil(), 0, "cancelled", 0, "resolver was cancelled")
 		end
 	else
@@ -98,7 +98,7 @@ handler commit_cancelling_system_network(owner: CancelOwner) for host_effects::N
 		system_network_reply("ok", "", "", "", list_cons({ network: "tcp4", address: "192.0.2.61" }, list_nil()), 0, "", 0, "")
 	else if operation == "connect" and subject == "192.0.2.61:443"
 		begin
-			time::cancel_owned(owner)
+			time::cancel(owner)
 			system_network_success("committed-stream", "192.0.2.62:50000", "192.0.2.61:443")
 		end
 	else if operation == "close_stream" and subject == "committed-stream"
@@ -771,7 +771,7 @@ fn system_empty_write_ignores_expired_controls() -> Result<(), String> effects [
 			Ok(empty) => begin
 				let owner = time::cancel_owner()
 				let token = time::cancel_token_from(owner)
-				time::cancel_owned(owner)
+				time::cancel(owner)
 				match net::write_with(stream, empty, Some(time::deadline_after_ms(0)), Some(token))
 					net::Written(net::ByteCount(0)) => Ok(())
 					_ => Err("empty system write did not report zero progress")
@@ -1375,7 +1375,8 @@ test write_all_preserves_cumulative_failure_and_original_controls() -> Result<()
 	let failure = observed_failure("scripted-write", "failed after prefix")
 	let writes = list_cons(net::Written(net::ByteCount(2)), list_cons(net::WriteFailed(net::ByteCount(1), failure), list_cons(net::Written(net::ByteCount(1)), list_nil())))
 	let deadline = time::deadline_after_ms(1000)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	match write_all_observation(net_write_all_test::Script(writes), byte_chunk_from_visible_ascii_string("abcdef")?, Some(deadline), Some(token))?
 		net_write_all_test::Observation(net::WriteAllOutcome::Failed(net::ByteCount(3), error), net_write_all_test::Snapshot(inputs, Cons(net::Written(_), Nil), true)) => if write_inputs_are_two(inputs, "cdef", "abcdef")
 			expect_observed_error(error, "scripted-write", "failed after prefix")
@@ -1582,7 +1583,7 @@ end
 test system_connect_observes_cancelled_controls_before_resolution() -> Result<(), String> effects [net, time]
 	let owner = time::cancel_owner()
 	let token = time::cancel_token_from(owner)
-	time::cancel_owned(owner)
+	time::cancel(owner)
 	let result = handle net::connect_with(net::Address(net::Tcp4, "precontrol.test", 443), None, Some(token)) with
 		scripted_system_network("no-resolution"),
 		net::system()
@@ -2020,7 +2021,8 @@ end
 test connect_with_forwards_deadline_and_cancellation_options() -> Result<(), String> effects [time]
 	let address = net::Address(net::Tcp4, "example.test", 443)
 	let deadline = time::deadline_after_ms(1)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	match handle net::connect_with(address, Some(deadline), Some(token)) with observing_io()
 		Err(error) => expect_observed_error(error, "connect", "with")
 		Ok(_) => Err("connect_with unexpectedly succeeded")

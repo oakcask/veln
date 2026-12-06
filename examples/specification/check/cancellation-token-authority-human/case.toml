@@ -1,0 +1,11 @@
+# Checker diagnostic projection, not stdlib cancellation-state coverage.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = ["main.veln:5:15: error[type.mismatch]: expected `CancelOwner`, but found `CancelToken`"]
+not_contains = ["observer-only"]
+
+[stderr]
+format = "empty"

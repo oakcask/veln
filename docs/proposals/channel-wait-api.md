@@ -40,8 +40,8 @@ This proposal's shape should be reviewed under the
 It does not depend on ordinary generic source functions to express its public
 cardinality distinction: compiler-known channel calls already infer element
 types. Source implementations may depend on generic functions when introduced.
-Coordinate token creation and cancellation with
-[capability separation](cancellation-capabilities.md); wait entry points consume
+Token creation and cancellation use the implemented
+[capability separation](../specification/effects.md#network-and-time-boundary-calls); wait entry points consume
 only observation tokens. Timer-only outcome consolidation is a separate
 [implemented time-boundary rule](../specification/effects.md#network-and-time-boundary-calls),
 because reaching a timer target is not the same event as a channel receive
