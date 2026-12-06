@@ -1,0 +1,12 @@
+fn handler() -> ()
+()
+end
+
+fn f() -> ()
+if true
+()
+else
+()
+end
+handler()
+end
