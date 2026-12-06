@@ -471,11 +471,26 @@ with a wildcard fallback. The formatter keeps the `match` delimiters when the
 match is the sole expression of a directly formatted handled block, or when
 the nested-handler migration above produces that block from a direct terminal
 match. This delimiter retention also applies when that sole match has
-comments: the match stays a `match`, its comments keep their subjects, and
-formatting the block again produces identical bytes. Outside these
-delimiter-retaining positions, comments inside a match that would otherwise
-rewrite to `if` or a literal match keep the complete file byte-for-byte
-unchanged.
+comments, provided their owners can be retained under the terminal-match
+ownership rules above. The match stays a `match`, its comments keep their
+subjects, and formatting the block again produces identical bytes.
+
+Keeping the match delimiters does not by itself retain grouping delimiters
+inside its scrutinee or arm values. In an already written handled block whose
+sole expression is a match, an unsupported comment owner keeps the complete
+file byte-for-byte unchanged. This applies to both boolean and non-boolean
+matches. For example, `true => (1) # grouping` attaches the comment to the
+closing parenthesis, not to the arm value. Similarly, `match (1) # grouping`
+attaches it to the scrutinee's closing parenthesis. If formatting would remove
+that pair, the formatter retains the entire input, including unrelated
+unformatted declarations and the presence or absence of a final newline.
+Supported comments on the completed scrutinee, arm values, match boundaries,
+and handler entries still allow canonical formatting; comments alone do not
+require preservation.
+
+Outside these delimiter-retaining positions, comments inside a match that
+would otherwise rewrite to `if` or a literal match keep the complete file
+byte-for-byte unchanged.
 
 Standalone comments attach to the next parsed source line and receive that
 line's indentation. Comment-only lines do not interrupt declarations. Trailing
@@ -525,7 +540,8 @@ The CLI selection and write gate are implemented in
 [`handle_chains.rs`](../../crates/veln-syntax/src/format/expressions/handle_chains.rs);
 [`block_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/block_comment_ownership.rs)
 checks retained comment owners for existing-block, terminal-`begin`, and
-terminal-`match` chains.
+terminal-`match` chains, and for a match already written as the sole expression
+of a handled block.
 The checked
 [`explicit-import-alias`](../../examples/specification/fmt/explicit-import-alias/)
 case covers alias placement and idempotence. Formatter golden tests cover
@@ -561,7 +577,12 @@ The focused
 regressions check terminal-match comment subjects, whole-file retention for
 disappearing owners and invalid destination layouts, and independent rewrite
 boundaries in arm values and handler contexts. They also verify sibling-comment
-ownership and token-delimited migration without leading indentation.
+ownership and token-delimited migration without leading indentation. For an
+already written handled block whose sole expression is a match, they verify
+whole-file retention of grouping-delimiter comments in both the scrutinee and
+arm values, for boolean and non-boolean matches, with and without a final
+newline. The checked formatting case also covers these retention boundaries
+and canonical formatting of supported comments in an existing block.
 
 The focused
 [`commented_begin_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_begin_migration.rs)
