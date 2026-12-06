@@ -315,7 +315,11 @@ impl<'a> ExprParser<'a> {
                 Some("newline"),
             );
             self.previous()
-                .map_or(self.current().range, |token| token.range)
+                .or_else(|| self.tokens.get(self.cursor))
+                .map_or_else(
+                    || TextRange::at(self.recovery_end.unwrap_or_else(|| self.source.len())),
+                    |token| token.range,
+                )
         }
     }
 

@@ -89,6 +89,66 @@ fn direct_conditional_header_newlines_are_required_and_recovery_keeps_siblings()
 }
 
 #[test]
+fn direct_conditional_headers_at_eof_report_diagnostics_and_preserve_tokens() {
+    // These are actual file ends, not recovery boundaries before another token.
+    for (input, missing_condition) in [
+        ("fn broken()\nif true", false),
+        ("fn broken()\nif", true),
+        ("fn broken()\nif true\n()\nelse", false),
+        ("fn broken()\nif true\n()\nelse if false", false),
+    ] {
+        let source = SourceFile::new("eof.veln", input);
+        let parsed = parse(&source);
+        for id in [
+            "parse.expected_newline",
+            "parse.if_branch",
+            "parse.if_missing_end",
+        ]
+        .into_iter()
+        .chain(missing_condition.then_some("parse.if_condition"))
+        {
+            let diagnostic = parsed
+                .diagnostics
+                .iter()
+                .find(|d| d.id == id)
+                .unwrap_or_else(|| panic!("{input:?}: missing {id}: {:#?}", parsed.diagnostics));
+            let span = diagnostic.span.as_ref().expect("EOF diagnostic span");
+            assert_eq!(span.start.offset, input.len(), "{input:?}: {id}");
+            assert_eq!(span.end.offset, input.len(), "{input:?}: {id}");
+            assert_eq!(diagnostic.related.len(), 1, "{input:?}: {id}");
+            let (message, opener) = &diagnostic.related[0];
+            assert!(message.contains("This conditional starts here"));
+            assert_eq!(&input[opener.start.offset..opener.end.offset], "if");
+            assert_eq!(opener.start.offset, input.find("if").unwrap());
+        }
+        assert_eq!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|d| d.id == "parse.if_condition"),
+            missing_condition,
+            "{input:?}: {:#?}",
+            parsed.diagnostics
+        );
+        for diagnostic in &parsed.diagnostics {
+            for span in diagnostic
+                .span
+                .iter()
+                .chain(diagnostic.related.iter().map(|(_, span)| span))
+            {
+                assert!(span.start.offset <= span.end.offset, "{input:?}");
+                assert!(span.end.offset <= input.len(), "{input:?}");
+            }
+        }
+        assert_eq!(
+            parsed.tree.lossless_tokens().cloned().collect::<Vec<_>>(),
+            lex(&source).tokens,
+            "{input:?}"
+        );
+    }
+}
+
+#[test]
 fn direct_conditional_body_nesting_is_bounded() {
     for depth in [32, 64, 256] {
         let source = SourceFile::new(

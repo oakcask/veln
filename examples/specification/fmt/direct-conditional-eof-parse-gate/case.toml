@@ -1,0 +1,20 @@
+# CLI contract: an EOF header error reports diagnostics, not a panic, and gates all writes.
+# Keep bad.veln without a trailing newline: the header ends at the token-slice boundary.
+command = ["fmt", "good.veln", "bad.veln"]
+exit = 1
+source_errors = "expected"
+
+[stdout]
+format = "empty"
+
+[stderr]
+format = "text"
+contains = ["error[parse.expected_newline]: if condition must be followed by a newline", "This conditional starts here", "bad.veln:2:1", "use `()`"]
+
+[[file_assert]]
+path = "good.veln"
+equals_file = "good.veln"
+
+[[file_assert]]
+path = "bad.veln"
+equals_file = "bad.veln"
