@@ -287,6 +287,14 @@ expand or collapse them. The checked
 paired defer example at `examples/specification/run/paired-defer-timing/`
 shows delayed argument evaluation and registration-point shadowing.
 
+The syntax tree retains whether each `defer` uses an expression or block form,
+its keyword span, deferred-computation span, complete statement span, and
+lossless tokens. For a short form, the deferred-computation span covers only
+the operand. Lowering represents that operand as the sole expression body
+line of a deferred block; the lowered AST and its wire form preserve these
+spans and the operand structure, not a separate expression/block form flag.
+Both forms use the same deferred-block wire layout.
+
 A `defer` token in an expression position
 reports `parse.expected_expression` at that token. Recovery skips the invalid
 token without consuming a following declaration boundary. `begin` and block
@@ -320,6 +328,13 @@ specified by their focused pages. Formatter behavior is specified by the
 [format command](command-fmt.md#formatting-rules). LSP and MCP navigation are
 specified by [editor support](editor-support.md#lsp-navigation-formatting-and-rename)
 and [saved workspace navigation](mcp.md#saved-workspace-navigation).
+
+Parser and formatter tests in
+[`paired_forms.rs`](../../crates/veln-syntax/src/tests/deferred_cleanup/paired_forms.rs)
+check form selection, leading-whitespace independence, malformed-operand
+recovery, lossless tokens, and canonical-form retention. AST tests in
+[`wire_round_trip.rs`](../../crates/veln-ast/src/tests/wire_round_trip.rs)
+check lowered operand structure and source spans across serialization.
 
 These forms have a public static, tooling, and executable surface. The
 [execution boundary](execution.md#runtime-readiness-and-host-boundaries)
