@@ -178,6 +178,32 @@ output removes its final comma. A comment on a later sibling expression stays
 outside the moved entries. The result keeps an explicit handler block even
 when the `begin` body contains only one expression.
 
+For example, a body with only one expression still migrates to a block:
+
+```veln
+fn body_comments_only() -> Int
+  handle (handle begin
+    # leading single body
+    1 # trailing single body
+  end with inner()) with outer()
+end
+```
+
+Formatting keeps both comments on that body expression and orders the entries
+from outermost to innermost:
+
+```veln
+fn body_comments_only() -> Int
+	handle
+		# leading single body
+		1  # trailing single body
+	with
+		outer(),
+		inner()
+	end
+end
+```
+
 Comments on the disappearing `begin` header or closing `end` cannot become
 comments on the new handler block's header or `with`. This includes standalone
 comments immediately before the `begin` expression's `end`. Comments on
@@ -249,6 +275,12 @@ the complete file byte-for-byte unchanged. They do not become comments on
 entry-end/comma comments, and supported context-expression comments still
 migrate with their subjects. This boundary applies both to terminal `begin`
 chains and to chains ending in an existing handler block.
+For example, replacing `outer()` in the preceding terminal-`begin` example
+with `outer( # outer arguments` followed by a newline and `)` prevents
+migration. That comment belongs to the opening argument delimiter, not to the
+completed entry. The formatter retains the entire input file, rather than
+moving the comment to the new `with` or merely leaving the handler chain nested
+while formatting unrelated text.
 
 A comment on a completed context argument or its comma can migrate with that
 argument. An ungrouped retained `begin` context also supports its own header,
@@ -408,6 +440,12 @@ The focused
 regressions compare body and entry comment subjects for short, terminated-list,
 and mixed terminal-`begin` chains. They also check token-delimited ownership
 without leading indentation and whole-file retention for disappearing boundaries.
+The focused
+[`commented_entry_ownership.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_entry_ownership.rs)
+regressions verify whole-file retention for unsupported entry and context comment
+owners in both terminal-`begin` and existing-block chains, including unrelated
+text and inputs without a final newline. The checked handler examples cover
+entry-name, argument-delimiter, and context-comment retention through the CLI.
 
 The focused
 [`commented_block_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_block_migration.rs)

@@ -1289,8 +1289,10 @@ block-body list. The block stays explicit, and body and entry comments keep
 their owners under the format command's rules. A single handler around `begin`
 keeps its expression form. If those rules require whole-file preservation, LSP
 formatting returns no edits. This includes a comment on a disappearing `begin`
-boundary or a block-chain migration whose context cannot parse in the destination
-handler list; unrelated text in the document also remains unchanged.
+boundary, an unsupported entry-internal comment owner such as an opening
+argument delimiter, or a block-chain migration whose context cannot parse in
+the destination handler list. These cases return an empty edit array rather
+than an edit that formats unrelated text in the document.
 This does not enable comment-preserving migration of terminal `match` or `if`
 expression bodies.
 For a comment-free chain, a terminal delimited `match` becomes the sole

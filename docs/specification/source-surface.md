@@ -759,8 +759,11 @@ leaves the complete file unchanged instead. The format command defines the
 additional ownership-preserving retention boundaries. A directly nested chain
 ending in `begin Body end`, or with an existing innermost handled block, can
 also migrate with comments under the format command's block-chain ownership
-and destination-validity rules. If the candidate cannot parse in the destination
-handler list, the complete file remains byte-for-byte unchanged. The block
+and destination-validity rules. Unsupported entry-internal comment owners,
+such as an opening argument delimiter, keep the complete file byte-for-byte
+unchanged instead of moving the comment to another entry or the new block.
+A candidate that cannot parse in the destination handler list also keeps the
+complete file unchanged. The block
 remains explicit even when it contains only one expression. A single handler
 around `begin` keeps its expression form. Comment-preserving migration of a
 terminal `match` or `if` expression remains outside that subset.
