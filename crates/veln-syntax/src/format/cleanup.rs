@@ -1,7 +1,7 @@
 use super::patterns::format_pattern;
 use super::source_layout::{LineComments, push_indent, push_source_lines_through, span_end_line};
 use super::type_text::canonical_type_text;
-use crate::{BodyLine, Expr};
+use crate::{BodyLine, DeferForm, Expr};
 
 pub(super) fn format_cleanup_region(
     keyword: &str,
@@ -88,8 +88,18 @@ fn format_cleanup_body_line_ctx(
             text
         }
         BodyLine::Expr { expr, .. } => render_expr(expr, indent),
-        BodyLine::Defer { body, span, .. } => {
-            format_cleanup_region("defer", body, span, indent, comments, render_expr)
-        }
+        BodyLine::Defer {
+            form, body, span, ..
+        } => match form {
+            DeferForm::Expression => {
+                let [BodyLine::Expr { expr, .. }] = body.as_slice() else {
+                    unreachable!("short defer contains exactly one expression");
+                };
+                format!("defer {}", render_expr(expr, indent))
+            }
+            DeferForm::Block => {
+                format_cleanup_region("defer", body, span, indent, comments, render_expr)
+            }
+        },
     }
 }

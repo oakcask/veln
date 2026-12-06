@@ -152,16 +152,14 @@
                 "fn choose(input: Int) -> Int\n",
                 "  let result = begin\n",
                 "    let captured = input\n",
-                "    defer\n",
-                "      captured\n",
-                "    end\n",
+                "    defer captured\n",
                 "    captured\n",
                 "  end\n",
                 "  result\n",
                 "end\n",
             ),
         )]);
-        let result = query_snapshot(&snapshot, "main.veln", 5, 8).unwrap();
+        let result = query_snapshot(&snapshot, "main.veln", 4, 12).unwrap();
 
         assert_eq!(result.selected_symbol.kind, SymbolKind::ValueBinding);
         assert_rename_conflict(

@@ -317,6 +317,13 @@ pub enum ContractKind {
     Invariant,
 }
 
+/// Source spelling only; both forms lower to the same deferred computation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeferForm {
+    Expression,
+    Block,
+}
+
 #[derive(Clone, Debug)]
 pub enum BodyLine {
     Let {
@@ -332,6 +339,7 @@ pub enum BodyLine {
         span: SourceSpan,
     },
     Defer {
+        form: DeferForm,
         body: Vec<BodyLine>,
         keyword_span: SourceSpan,
         block_span: SourceSpan,

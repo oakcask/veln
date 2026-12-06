@@ -172,9 +172,47 @@ impl<'a> ExprParser<'a> {
         );
     }
 
+    pub(super) fn parse_deferred_operand(&mut self) -> Expr {
+        let token =
+            self.tokens.get(self.cursor).cloned().unwrap_or_else(|| {
+                Token::eof(self.recovery_end.unwrap_or_else(|| self.source.len()))
+            });
+        let expr = self.parse_expr(0);
+        if matches!(expr.kind, ExprKind::Missing) {
+            self.error_at_token(
+                &token,
+                DiagnosticRequest {
+                    id: "parse.expected_expression",
+                    message: "defer statement is missing an expression".to_string(),
+                    parser_context: "defer_statement",
+                    expected: vec!["expression"],
+                    strategy: RecoveryStrategy::InsertToken,
+                    anchor: Some("expression"),
+                    repair_candidates: Vec::new(),
+                },
+            );
+        }
+        expr
+    }
+
     fn parse_nested_defer(&mut self) -> BodyLine {
         let start = self.bump().range;
-        let header_end = self.expect_begin_newline("defer statement must continue on a new line");
+        if !self.at(TokenKind::Newline) {
+            let expr = self.parse_deferred_operand();
+            let block_span = expr.span.clone();
+            let end = self.finish_cleanup_body_line(&expr);
+            return BodyLine::Defer {
+                form: DeferForm::Expression,
+                body: vec![BodyLine::Expr {
+                    expr,
+                    span: block_span.clone(),
+                }],
+                keyword_span: self.source.span(start),
+                block_span,
+                span: self.source.span(start.cover(end)),
+            };
+        }
+        let header_end = self.bump().range;
         if self.cleanup_depth >= MAX_CLEANUP_NESTING {
             return self.recover_overdeep_defer(start, header_end);
         }
@@ -184,6 +222,7 @@ impl<'a> ExprParser<'a> {
         self.cleanup_depth -= 1;
         self.eat(TokenKind::Newline);
         BodyLine::Defer {
+            form: DeferForm::Block,
             body,
             keyword_span: self.source.span(start),
             block_span: self.source.span(TextRange::new(
@@ -246,6 +285,7 @@ impl<'a> ExprParser<'a> {
             self.bump();
         }
         BodyLine::Defer {
+            form: DeferForm::Block,
             body: Vec::new(),
             keyword_span: self.source.span(start),
             block_span: self.source.span(TextRange::new(header_end.end, end.start)),
@@ -344,7 +384,13 @@ impl<'a> ExprParser<'a> {
     }
 
     fn close_match_expression(&mut self, scrutinee: &Expr, arms: &[MatchArm]) -> TextRange {
-        self.eat(TokenKind::End).map_or_else(
+        self.expect_expr_token(
+            TokenKind::End,
+            "parse.match_missing_end",
+            "match expression is missing `end`",
+            vec!["end"],
+        )
+        .map_or_else(
             || {
                 arms.last().map_or(lhs_range(scrutinee), |arm| {
                     TextRange::new(arm.span.start.offset, arm.span.end.offset)

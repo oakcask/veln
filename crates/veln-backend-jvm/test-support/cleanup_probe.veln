@@ -1,0 +1,8 @@
+# Lexically scoped recording support for cleanup handler-restoration tests.
+effect CleanupProbe
+	owner() -> String
+end
+
+handler cleanup_probe(label: String) for CleanupProbe
+	owner() => label
+end

@@ -1,0 +1,16 @@
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = [
+  "error[defer.propagation]: deferred block cannot use `?`",
+  "Handle the `Result` inside the deferred block instead of propagating it with `?`.",
+  "error[defer.non_unit]: deferred block must have type `()`, but found `Int`",
+  "End the deferred block with `()` so cleanup cannot replace the region value.",
+  "error[defer.nested]: deferred block cannot register another deferred block",
+  "Move the nested `defer` to a cleanup-region body.",
+]
+
+[stderr]
+format = "empty"

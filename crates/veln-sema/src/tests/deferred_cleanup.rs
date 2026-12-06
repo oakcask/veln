@@ -719,3 +719,55 @@ fn nested_cleanup_binding_environment_retention_grows_linearly() {
          shallow={shallow}, medium={medium}, deep={deep}"
     );
 }
+
+#[test]
+fn paired_defer_shares_result_effect_and_recursive_restrictions() {
+    for (operand, expected) in [
+        ("1", "defer.non_unit"),
+        ("parse()?", "defer.propagation"),
+        ("begin\n defer ()\n ()\nend", "defer.nested"),
+        (
+            "begin\n let value = begin\n  defer ()\n  ()\n end\n ()\nend",
+            "defer.nested",
+        ),
+        ("begin\n parse()?\n ()\nend", "defer.propagation"),
+        ("consume(later)", "name.unresolved"),
+        ("perform Log::write()", "effect.missing_public"),
+    ] {
+        for deferred in [
+            format!("defer {operand}\n"),
+            format!("defer\n{operand}\nend\n"),
+        ] {
+            let text = format!(
+                "effect Log\n write() -> ()\nend\nfn parse() -> Result<(), String>\n Ok(())\nend\nfn consume(value: Int) -> ()\n ()\nend\npub fn main() -> Result<(), String>\n{deferred}let later = 1\nOk(())\nend\n"
+            );
+            let diagnostics = diagnostics_for(&text);
+            assert!(
+                diagnostics.iter().any(|d| d.id == expected),
+                "{text}: {diagnostics:#?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn short_defer_lowers_to_existing_checked_capture_and_ir_representation() {
+    let source = SourceFile::new(
+        "main.veln",
+        "fn consume(value: Int) -> ()\n ()\nend\nfn main() -> String\n let value = 1\n defer consume(value)\n let value = \"second\"\n value\nend\n",
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let lowered = lower_checked_surface_module(&lower_surface_ast(&parsed.tree));
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    assert!(lowered.ir.is_some());
+    let core = lowered.core.unwrap();
+    assert!(matches!(core.readiness, CoreReadiness::Complete));
+    let main = core.functions.iter().find(|f| f.name == "main").unwrap();
+    let CoreStmtKind::Defer(block) = &main.body[1].kind else {
+        panic!("deferred computation")
+    };
+    assert!(
+        matches!(block.captures.as_slice(), [capture] if capture.name == "value" && capture.ty == CoreType::int())
+    );
+}

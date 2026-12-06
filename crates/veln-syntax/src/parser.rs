@@ -6,16 +6,16 @@ use veln_source::{SourceFile, SourceSpan, TextRange};
 
 use crate::tree::build_lossless_root;
 use crate::{
-    AdrLiteAnchor, AdrLiteRecord, BinaryOp, BodyLine, ContractClause, ContractKind, DictEntry,
-    EffectBinder, EffectDecl, EffectOperationDecl, Expr, ExprKind, FunctionDecl, FunctionKind,
-    HandleBody, HandlerDecl, HandlerEntry, HandlerOperationClauseDecl, IfBranch, MatchArm,
-    ModuleDecl, ModuleValueDecl, Param, Pattern, PatternField, PatternKind, PredicateRemainder,
-    PrefixOp, PublicAliasDecl, PublicAliasKind, RecordField, RecordFieldPath, SatisfyClause,
-    SchemaDecl, SchemaField, SchemaFieldWhereClause, SchemaFormatClause, SchemaValidationClause,
-    SyntaxItem, SyntaxTree, Token, TokenKind, TypeBinder, TypeDecl, TypePathSegments,
-    TypeVariantDecl, TypeVariantField, TypeVariantFieldDelimiter, UseAlias, UseDecl, UsePackage,
-    VariantRefinementAlternative, VariantRefinementType, VariantRefinementTypeArgument, Visibility,
-    lex,
+    AdrLiteAnchor, AdrLiteRecord, BinaryOp, BodyLine, ContractClause, ContractKind, DeferForm,
+    DictEntry, EffectBinder, EffectDecl, EffectOperationDecl, Expr, ExprKind, FunctionDecl,
+    FunctionKind, HandleBody, HandlerDecl, HandlerEntry, HandlerOperationClauseDecl, IfBranch,
+    MatchArm, ModuleDecl, ModuleValueDecl, Param, Pattern, PatternField, PatternKind,
+    PredicateRemainder, PrefixOp, PublicAliasDecl, PublicAliasKind, RecordField, RecordFieldPath,
+    SatisfyClause, SchemaDecl, SchemaField, SchemaFieldWhereClause, SchemaFormatClause,
+    SchemaValidationClause, SyntaxItem, SyntaxTree, Token, TokenKind, TypeBinder, TypeDecl,
+    TypePathSegments, TypeVariantDecl, TypeVariantField, TypeVariantFieldDelimiter, UseAlias,
+    UseDecl, UsePackage, VariantRefinementAlternative, VariantRefinementType,
+    VariantRefinementTypeArgument, Visibility, lex,
 };
 
 mod adr_lite;
@@ -607,7 +607,11 @@ trait TokenCursor {
                 {
                     depth += 1;
                 }
-                TokenKind::Defer if at_line_start && delimiter_depth == 0 => depth += 1,
+                TokenKind::Defer
+                    if at_line_start && delimiter_depth == 0 && self.at(TokenKind::Newline) =>
+                {
+                    depth += 1;
+                }
                 TokenKind::If if previous_kind != Some(TokenKind::Else) => depth += 1,
                 TokenKind::End => {
                     depth -= 1;

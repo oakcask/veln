@@ -49,7 +49,11 @@ impl<'a> ExprParser<'a> {
     }
 
     pub(super) fn parse(mut self) -> (Expr, Vec<ParseDiagnostic>) {
-        let expr = self.parse_expr(0);
+        let expr = if self.context == "defer_statement" {
+            self.parse_deferred_operand()
+        } else {
+            self.parse_expr(0)
+        };
         self.report_trailing_tokens(
             "parse.expected_newline",
             "expected a newline before this token",

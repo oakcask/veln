@@ -1,0 +1,19 @@
+fn consume(value: Int) -> ()
+  ()
+end
+
+pub fn main() -> ()
+  defer consume( 1 ) # short tail
+  defer # block header
+    # body
+    consume( 2 ) # body tail
+  end # block end
+  defer begin # expression header
+    # expression body
+    consume( 3 )
+  end # expression end
+  defer # empty header
+    # empty body
+  end # empty end
+  () # following line
+end

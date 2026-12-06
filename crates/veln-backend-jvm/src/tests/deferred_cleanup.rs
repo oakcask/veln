@@ -218,9 +218,7 @@ fn task_cancellation_interrupts_pure_tail_recursive_computation_before_join() {
         "  spin(value + 1)\n",
         "end\n",
         "fn worker(ready: Sender<String>) -> () effects [concurrency, stdio]\n",
-        "  defer\n",
-        "    stdio::println(\"cleanup finished\")\n",
-        "  end\n",
+        "  defer stdio::println(\"cleanup finished\")\n",
         "  let _ = channel::send(ready, \"ready\")\n",
         "  spin(0)\n",
         "end\n",
@@ -759,19 +757,12 @@ fn unwind_result_slot_does_not_overwrite_a_later_cleanup_capture() {
 #[test]
 fn result_propagation_restores_inner_handler_before_outer_cleanup() {
     let ir = lower_deferred_cleanup_foundation_to_ir(concat!(
-        "effect CleanupProbe\n",
-        "  owner() -> String\n",
-        "end\n",
-        "handler cleanup_probe(label: String) for CleanupProbe\n",
-        "  owner() => label\n",
-        "end\n",
+        include_str!("../../test-support/cleanup_probe.veln"),
         "fn fail() -> Result<(), String>\n",
         "  Err(\"expected\")\n",
         "end\n",
         "fn worker() -> Result<(), String> effects [CleanupProbe, stdio]\n",
-        "  defer\n",
-        "    stdio::println(perform CleanupProbe::owner())\n",
-        "  end\n",
+        "  defer stdio::println(perform CleanupProbe::owner())\n",
         "  let ignored = handle fail()? with cleanup_probe(\"inner\")\n",
         "  Ok(())\n",
         "end\n",
@@ -806,20 +797,11 @@ fn result_propagation_restores_inner_handler_before_outer_cleanup() {
 #[test]
 fn normal_completion_unwinds_cleanup_and_handler_frames_in_lexical_order() {
     let ir = lower_deferred_cleanup_foundation_to_ir(concat!(
-        "effect CleanupProbe\n",
-        "  owner() -> String\n",
-        "end\n",
-        "handler cleanup_probe(label: String) for CleanupProbe\n",
-        "  owner() => label\n",
-        "end\n",
+        include_str!("../../test-support/cleanup_probe.veln"),
         "fn worker() -> () effects [CleanupProbe, stdio]\n",
-        "  defer\n",
-        "    stdio::println(perform CleanupProbe::owner())\n",
-        "  end\n",
+        "  defer stdio::println(perform CleanupProbe::owner())\n",
         "  handle begin\n",
-        "    defer\n",
-        "      stdio::println(perform CleanupProbe::owner())\n",
-        "    end\n",
+        "    defer stdio::println(perform CleanupProbe::owner())\n",
         "    ()\n",
         "  end with cleanup_probe(\"inner\")\n",
         "  ()\n",
@@ -943,20 +925,11 @@ fn bytecode_backend_contract_failure_unwinds_nested_regions_inside_out_with_snap
 #[test]
 fn bytecode_backend_runtime_failure_unwinds_cleanup_and_handler_frames_in_lexical_order() {
     let ir = lower_deferred_cleanup_foundation_to_ir(concat!(
-        "effect CleanupProbe\n",
-        "  owner() -> String\n",
-        "end\n",
-        "handler cleanup_probe(label: String) for CleanupProbe\n",
-        "  owner() => label\n",
-        "end\n",
+        include_str!("../../test-support/cleanup_probe.veln"),
         "fn worker() -> () effects [CleanupProbe, stdio]\n",
-        "  defer\n",
-        "    stdio::println(perform CleanupProbe::owner())\n",
-        "  end\n",
+        "  defer stdio::println(perform CleanupProbe::owner())\n",
         "  let ignored = handle begin\n",
-        "    defer\n",
-        "      stdio::println(perform CleanupProbe::owner())\n",
-        "    end\n",
+        "    defer stdio::println(perform CleanupProbe::owner())\n",
         "    let invalid_count = 64\n",
         "    1 << invalid_count\n",
         "  end with cleanup_probe(\"inner\")\n",
@@ -1069,3 +1042,5 @@ fn doubling_cleanups_and_try_sites_keeps_bytecode_growth_below_threefold() {
         "doubling registrations and propagation sites grew bytecode from {small} to {large} bytes"
     );
 }
+
+mod paired_forms;

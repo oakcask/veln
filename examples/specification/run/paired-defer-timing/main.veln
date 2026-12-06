@@ -1,0 +1,42 @@
+use fixture_trace
+
+fn record_value(value: Int) -> () effects [fixture_trace::Trace]
+	perform fixture_trace::Trace::record("record_value")
+end
+
+fn short() -> () effects [fixture_trace::Trace]
+	defer record_value(perform fixture_trace::Trace::next_value())
+	perform fixture_trace::Trace::record("body")
+end
+
+fn block() -> () effects [fixture_trace::Trace]
+	defer
+		record_value(perform fixture_trace::Trace::next_value())
+	end
+	perform fixture_trace::Trace::record("body")
+end
+
+fn snapshots() -> () effects [fixture_trace::Trace]
+	let label = "first"
+	defer perform fixture_trace::Trace::record(label)
+	let label = "second"
+	perform fixture_trace::Trace::record(label)
+end
+
+fn block_snapshots() -> () effects [fixture_trace::Trace]
+	let label = "first"
+	defer
+		perform fixture_trace::Trace::record(label)
+	end
+	let label = "second"
+	perform fixture_trace::Trace::record(label)
+end
+
+pub fn main() -> () effects [stdio]
+	handle begin
+		short()
+		block()
+		snapshots()
+		block_snapshots()
+	end with fixture_trace::recording()
+end

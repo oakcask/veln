@@ -47,6 +47,7 @@ fn parses_cleanup_regions_and_preserves_block_spans() {
 
     let function = first_function(&output);
     let BodyLine::Defer {
+        form: DeferForm::Block,
         body,
         keyword_span,
         block_span,
@@ -150,3 +151,5 @@ fn handler_operation_navigation_exposes_begin_region() {
     assert!(kinds.contains(&SyntaxNodeKind::BeginExpr));
     assert!(kinds.contains(&SyntaxNodeKind::CleanupBody));
 }
+
+mod paired_forms;

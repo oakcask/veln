@@ -57,7 +57,7 @@ macro_rules! mini_grammar {
             "HandlerApplication ::= MemberPath \"(\" \")\"\n",
             "HandlerEntries ::= HandlerApplication (\",\" NL+ HandlerApplication)* \",\"? NL+\n",
             "Body          ::= (DeferStatement | Expr)*\n",
-            "DeferStatement ::= \"defer\" NL Body \"end\"\n",
+            "DeferStatement ::= \"defer\" Expr NL | \"defer\" NL Body \"end\"\n",
             "Expr          ::= PrimaryExpr\n",
             "BinaryOp      ::= \"+\"\n",
             "PrefixExpr    ::= PrimaryExpr\n",

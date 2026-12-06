@@ -5,7 +5,7 @@ require value
 end
 
 pub fn main() -> () effects [stdio]
-	defer
+	defer begin
 		stdio::println("cleanup")
 		let invalid_count = 64
 		let ignored = 1 << invalid_count

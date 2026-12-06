@@ -543,14 +543,22 @@ impl<'a> ExprParser<'a> {
             };
         }
         let expr = self.parse_expr(0);
-        let end = self.eat(TokenKind::RParen).map_or_else(
-            || lhs_range(&expr),
-            |token| {
-                self.grouping_open_by_close
-                    .insert(token.range.start, start.range.start);
-                token.range
-            },
-        );
+        self.eat_newlines();
+        let end = self
+            .expect_expr_token(
+                TokenKind::RParen,
+                "parse.group_expression",
+                "group expression is missing `)`",
+                vec![")"],
+            )
+            .map_or_else(
+                || lhs_range(&expr),
+                |token| {
+                    self.grouping_open_by_close
+                        .insert(token.range.start, start.range.start);
+                    token.range
+                },
+            );
         Expr {
             span: self.source.span(start.range.cover(end)),
             ..expr

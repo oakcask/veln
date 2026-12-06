@@ -178,7 +178,11 @@ impl ExpressionLineCollector {
                     self.continued_handle_after_with = None;
                 }
             }
-            TokenKind::Defer if !self.block_stack.is_empty() && self.at_line_start => {
+            TokenKind::Defer
+                if !self.block_stack.is_empty()
+                    && self.at_line_start
+                    && next_kind == Some(TokenKind::Newline) =>
+            {
                 self.push_block(token_kind);
             }
             TokenKind::If if self.previous_kind != Some(TokenKind::Else) => {
@@ -532,6 +536,20 @@ impl<'a> Parser<'a> {
             context != "module_value_declaration",
         );
         while !self.at(TokenKind::Eof) {
+            // An unclosed short operand must not absorb the next declaration.
+            // Local lets are still owned by explicit expression blocks.
+            if context == "defer_statement" && collector.at_line_start {
+                if !self.at(TokenKind::Let)
+                    && self.at_top_level_item_start()
+                    && (!self.at(TokenKind::Handler) || self.at_handler_declaration_start())
+                {
+                    self.recovering_to_top_level_item = true;
+                    break;
+                }
+                if self.at(TokenKind::End) && self.end_closes_enclosing_declaration() {
+                    break;
+                }
+            }
             if collector.stops_before(self) {
                 if collector.stops_before_top_level_item(self) {
                     self.recovering_to_top_level_item = true;

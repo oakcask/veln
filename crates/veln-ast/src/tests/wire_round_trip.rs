@@ -543,3 +543,36 @@ fn surface_wire_round_trip_preserves_cleanup_introducer_spans() {
         "?"
     );
 }
+
+#[test]
+fn surface_wire_round_trip_preserves_short_defer_operand_and_binding_spans() {
+    let source = "fn cleanup()\n let value = 1\n defer consume(value)\n let value = 2\n ()\nend\n";
+    let module = lower_source(source);
+    let encoded = encode_surface_module(&module);
+    let decoded = decode_surface_module(&encoded).expect("short defer wire round trip");
+    assert_eq!(encode_surface_module(&decoded), encoded);
+    let BodyLineKind::Defer {
+        body,
+        keyword_span,
+        block_span,
+    } = &decoded.functions[0].body[1].kind
+    else {
+        panic!("defer statement")
+    };
+    assert_eq!(body.len(), 1);
+    assert_eq!(
+        &source[keyword_span.start.offset..keyword_span.end.offset],
+        "defer"
+    );
+    assert_eq!(
+        &source[block_span.start.offset..block_span.end.offset],
+        "consume(value)"
+    );
+    let BodyLineKind::Expr { expr } = &body[0].kind else {
+        panic!("operand")
+    };
+    assert_eq!(
+        &source[expr.span.start.offset..expr.span.end.offset],
+        "consume(value)"
+    );
+}

@@ -255,10 +255,12 @@ frame after withdrawing only the child's inherited innermost frame. The child
 then dispatches to the inherited outer frame while the parent continues to
 dispatch to its innermost frame.
 
-Effects in a `begin` body and in every deferred block contribute to the
-enclosing function, test, or handler operation clause. A cleanup-region
-boundary does not discharge or hide an effect. A `begin` used as a handler
-operation clause expression therefore contributes both its direct effects and
+Effects in a `begin` body and in every deferred computation contribute to the
+enclosing function, test, or handler operation clause. `defer Expr` infers the
+same effects as a deferred block containing that expression; those effects
+occur at cleanup, not registration. A cleanup-region boundary does not
+discharge or hide an effect. A `begin` used as a handler operation clause
+expression therefore contributes both its direct effects and
 the effects of calls made from its body and deferred blocks to that handler's
 retained effect set.
 

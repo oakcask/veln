@@ -585,7 +585,21 @@ impl<'a> Parser<'a> {
 
     fn parse_defer_body_line(&mut self) -> BodyLine {
         let start = self.bump().range;
-        let header_end = self.expect_newline("defer_statement").range;
+        if !self.at(TokenKind::Newline) {
+            let (expr, end) = self.parse_expr_for_body_line("defer_statement");
+            let block_span = expr.span.clone();
+            return BodyLine::Defer {
+                form: DeferForm::Expression,
+                body: vec![BodyLine::Expr {
+                    expr,
+                    span: block_span.clone(),
+                }],
+                keyword_span: self.source.span(start),
+                block_span,
+                span: self.source.span(start.cover(end)),
+            };
+        }
+        let header_end = self.bump().range;
         if self.cleanup_depth >= MAX_CLEANUP_NESTING {
             return self.recover_overdeep_defer_body_line(start, header_end);
         }
@@ -613,6 +627,7 @@ impl<'a> Parser<'a> {
             );
         }
         BodyLine::Defer {
+            form: DeferForm::Block,
             body,
             keyword_span: self.source.span(start),
             block_span: self.source.span(TextRange::new(
@@ -641,6 +656,7 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         BodyLine::Defer {
+            form: DeferForm::Block,
             body: Vec::new(),
             keyword_span: self.source.span(start),
             block_span: self.source.span(TextRange::new(header_end.end, end.start)),

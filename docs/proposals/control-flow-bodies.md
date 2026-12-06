@@ -1,6 +1,6 @@
 ---
 role: proposal
-update-when: The proposed expression/block consistency model, conditional bodies, paired defer syntax, evaluation timing, canonical formatting, implemented handler-migration boundary, acceptance requirements, or readiness classification changes.
+update-when: The proposed expression/block consistency model, conditional bodies, existing deferred-cleanup integration, canonical formatting, implemented handler-migration boundary, acceptance requirements, or readiness classification changes.
 ---
 
 # Consistent Expression and Block Forms
@@ -8,13 +8,14 @@ update-when: The proposed expression/block consistency model, conditional bodies
 Use one design model for single-expression forms, block forms, and constructs
 that support both. The common requirements live in the
 [Source Syntax Design Policy](../reference/source-syntax-design.md). This
-proposal applies them to conditionals, arrow clauses, explicit scopes, and
-paired `defer` forms.
+proposal applies them to the remaining conditional-body changes, while
+preserving arrow-expression and explicit-scope boundaries. Paired `defer`
+forms are implemented and specified by the current
+[source surface](../specification/source-surface.md#cleanup-region-forms).
 
-The language changes are direct conditional branch bodies, unit conditionals
-without a final `else`, and a new `defer Expr` statement equivalent to a
-one-expression deferred block. Arrow clauses remain single-expression forms;
-`begin ... end` remains the explicitly delimited expression for a sequence.
+The remaining language changes are direct conditional branch bodies and unit
+conditionals without a final `else`. Arrow clauses remain single-expression
+forms; `begin ... end` remains the explicitly delimited expression for a sequence.
 
 This page proposes unimplemented behavior. The current
 [source surface](../specification/source-surface.md),
@@ -39,15 +40,12 @@ expression form.
 | `if` / `else if` / `else` | Block branches delimited by branch keywords and the conditional's `end`. | Each selected branch is a lexical cleanup scope; its result follows body-tail rules. |
 | Match arm and handler operation clause | One `Expr` after `=>`; the expression starts on the arrow line. | Retain the expression's existing scopes and evaluation. A bare newline cannot start a sequence. |
 | `begin ... end` | An expression containing an explicitly delimited body. | A distinct lexical cleanup scope with a body result. |
-| `defer Expr` | One expression starting on the `defer` line. | Register the equivalent one-expression deferred block in the enclosing cleanup scope. |
-| `defer NL Body end` | An explicitly delimited deferred body. | Same registration and cleanup rules as the short form; its body can contain local statements. |
 | Function and test bodies | Existing block forms ending in `end`. | Retain existing parameter, result, effect, and cleanup rules; no new short form. |
 | Handled body | Current `handle Expr with Handler(...)` takes one expression, and `handle NL Body with Handlers end` provides an explicitly delimited block form. | Retain the [current source grammar](../specification/source-surface.md#executable-grammar) and the [handler and cleanup model](../specification/effects.md#effect-labels). |
 
-All new forms below are proposed, including `defer Expr`. Existing block-only
-`defer` remains current behavior until implementation. This classification
-prevents a short deferred expression from being mistaken for eager argument
-capture, or a multiline arrow expression for an undelimited statement sequence.
+The conditional forms below remain proposed. Existing paired `defer` forms,
+arrow clauses, and explicit blocks retain their current evaluation and scope
+rules; the conditional work must preserve them.
 
 ## Motivation and usage
 
@@ -96,8 +94,7 @@ syntax, such as `begin`, `if`, and `match`.
 This proposal also permits omission of the final `else` for unit-valued
 conditionals. It does not add `if let`, guards, lambdas, loop syntax, general
 operator continuation, or changes to contract and schema predicate grammars.
-Function, test, and existing deferred-block syntax stays as specified today.
-The new short `defer` form is defined below with the same cleanup semantics.
+Function, test, and both deferred statement forms stay as specified today.
 
 The current [handled block form](../specification/source-surface.md#executable-grammar)
 provides a direct body for `handle`. Its implemented
@@ -108,8 +105,8 @@ cleanup model.
 
 ## Proposed source contract
 
-The following grammar replaces the conditional and deferred-statement
-productions. `Expr` and body-line forms retain their existing meanings. `NL` here is a logical line
+The following grammar replaces the conditional productions. `Expr` and
+body-line forms retain their existing meanings. `NL` here is a logical line
 boundary, not a newline inside a grouped expression. Comments do not suppress
 a logical newline; blank and comment-only lines are allowed between body lines.
 
@@ -119,15 +116,12 @@ ElseIf     ::= "else" "if" Expr NL BranchBody
 Else       ::= "else" NL BranchBody
 BranchBody ::= BodyLine+
 BodyLine   ::= LetLine | DeferStatement | ExprLine
-DeferStatement ::= "defer" Expr NL | "defer" NL Body "end" NL?
 ```
 
 | Context | Body boundary at the current nesting level |
 | --- | --- |
 | `if` or `else if` branch | The next `else if`, `else`, or the conditional's `end`. |
 | Final `else` branch | The conditional's `end`. |
-| Short `defer` | One expression, followed by its logical newline; any block expression consumes its own delimiters. |
-| Block `defer` | Its own `end`, after its nested expressions and blocks. |
 | Arrow expression containing `begin` | The `begin` expression's own `end`, followed by the existing end of the clause's expression line. |
 
 Nested expressions consume their own delimiters before an enclosing branch
@@ -219,74 +213,6 @@ match arm or operation clause.
 Handler dispatch, child-task inheritance, scoped-handler restoration, and
 resource-provider ownership do not acquire new semantics from this syntax.
 
-## Paired defer forms
-
-Retain `defer NL Body end` and add `defer Expr NL` in the same direct-body
-positions. Both are statements, not expressions. A logical newline directly
-after `defer` selects the block form; otherwise an expression must start on
-that line. A trailing comment does not turn a newline into expression
-continuation. Blank or comment-only lines after a block header remain inside
-the block. Retain the existing allowance for an empty deferred block; an empty
-short-form expression is invalid.
-
-| Source shape | Proposed interpretation |
-| --- | --- |
-| `defer record(label) # comment` followed by `NL` | Short form; the comment belongs to this statement. |
-| `defer # comment` followed by `NL record(label) NL end` | Block form; the header comment does not suppress the newline. |
-| `defer NL # comment NL end` | Retained empty block with a body comment. |
-| `defer let x = compute()` | Reject: `let` is not an expression. |
-| `defer 1` | Reject: the deferred result is not unit. |
-| `defer record(label)` followed by `NL record("body")` | One registration followed by an immediate independent statement. |
-
-For every admissible expression `E`, the following have the same registration,
-binding, effect, unit-result, and unwind behavior:
-
-```text
-defer E
-```
-
-```text
-defer
-    E
-end
-```
-
-| Concern | Proposed rule for both forms |
-| --- | --- |
-| Registration | Register one cleanup when execution reaches the statement. Capture referenced local bindings using the existing registration-time snapshot and binding-identity rules. |
-| Evaluation time | Evaluate all of `E` at cleanup, including the callee and its argument expressions. Registration does not execute those expressions. Capturing a local value does not recursively snapshot mutable resources reachable through it. |
-| Result and effects | Require result type `()` and infer all deferred effects as for the current block. Do not silently discard a non-unit result. |
-| Restrictions | Retain rejection of postfix `?` and nested `defer` anywhere in the deferred computation, including nested expression blocks. A bare `let` is not an expression operand. |
-| Scope | Register in the nearest enclosing cleanup scope. The deferred computation has the same local scope in either spelling; the short form adds no additional enclosing cleanup boundary. |
-| Failure and cancellation | Use existing reverse registration order, failure precedence, handler unwinding, and cancellation rules. A failure while evaluating a deferred argument occurs during cleanup, not registration. |
-| Multiline expression | `defer begin ... end`, `defer if ... end`, and `defer match ... end` are single-expression forms with their expression's own delimiters. There is no additional short-form `end`. |
-
-For example, these body lines register cleanup without calling `next_value`:
-
-```veln
-defer record_value(next_value())
-record("body")
-```
-
-With recording test support, the expected trace is `body`, `next_value`, then
-`record_value`. Replacing the first line with its one-expression deferred
-block must preserve that trace. This is deliberately different from an API
-that evaluates call arguments when registering the deferred call.
-
-A second example distinguishes captured bindings from expression evaluation:
-
-```veln
-let label = "first"
-defer record(label)
-let label = "second"
-record(label)
-```
-
-The expected trace is `second`, then `first`. A local declared only after the
-registration point is unavailable in the deferred expression. The same
-observations apply to block spelling. These examples are proposed excerpts
-with separate Veln recording-handler support, not production effect selectors.
-
 ## Unit conditionals without a final else
 
 An omitted final `else` means an implicit unit-valued fallback. Each written
@@ -320,8 +246,6 @@ additional tab. Arrow expressions retain the current layout, including
 | `header => Expr` | Retain the current single-expression layout. |
 | `header => begin` with several statements | Keep `begin` on the arrow line and its own `end` at the header's indentation. |
 | `header => if` or `header => match` | Keep the nested expression's opener on the arrow line and retain its closing delimiter. |
-| Short `defer Expr` | Keep the expression opener on the `defer` line, including a multiline block expression with its own `end`. |
-| Block `defer` | Keep the header, body indentation, and explicit closing `end`, even for a one-expression or empty body. |
 | Explicit `else NL ()` | Keep the branch; do not infer that the author intended omission. |
 
 For example, this accepted input:
@@ -373,29 +297,6 @@ end
 Both direct-body and explicit-scope branch spellings remain accepted. They
 do not converge by removing explicit scopes. Ordinary formatting preserves
 those boundaries; manual removal of a scope is a separate semantic edit.
-
-Both `defer` spellings are canonical by design. Ordinary formatting does not
-expand a short expression or collapse a block, even where they are equivalent.
-Preserving the chosen form keeps the visible statement/block distinction and
-comment boundaries stable as code is edited. For example:
-
-```veln
-defer record(label)
-defer
-	record(label)
-end
-defer begin
-	let message = make_message(label)
-	record(message)
-end
-```
-
-These three statements are already canonical. The last `end` closes the
-`begin` expression, not an additional deferred block. A short `defer` followed
-by another body line never absorbs that line. Space-indented versions of each
-form converge to the same tab-indented structure shown above, without changing
-which form was chosen. There is no automatic scope-removal or defer-form
-migration and no new line-width heuristic.
 
 Preserve evaluation count and order, binding identity, value, inferred effects,
 cleanup timing, handler restoration, and source comments. Header comments stay
@@ -450,8 +351,7 @@ claims that Veln implements the proposed forms.
 | Alternative | Decision |
 | --- | --- |
 | Require `begin` for conditional branch sequences | Reject: `else` and `end` already delimit those bodies. |
-| Give every construct both forms | Reject: classification does not require a new short form for every block. Add short `defer` for one deferred expression; keep arrows expression-only and conditionals block-based. |
-| Evaluate short deferred-call arguments at registration | Reject: it would give short and block forms different evaluation and failure timing. |
+| Give every construct both forms | Reject: classification does not require a new short form for every block. Retain the current paired `defer` forms; keep arrows expression-only and conditionals block-based. |
 | Permit `=> NL` followed by a bare sequence | Reject: without indentation cues, readers must find the next sibling header to infer the sequence boundary. |
 | Make every arrow body a sequence even on the arrow line | Reject: retain one expression whose own syntax identifies any multiline body. |
 | Add significant indentation or a per-arm `end` | Reject: explicit `begin ... end` already provides the required sequence boundary. |
@@ -467,19 +367,17 @@ are review oracles independent of the implementation under test.
 | Case | Required observation | Planned verification |
 | --- | --- | --- |
 | Branch bodies | Accept `let`, expressions, and direct `defer` in every branch of an `if` / `else if` / `else` chain. Return the final expression or unit for a non-expression final line. | Executable source grammar, accepted fixtures, syntax and semantic tests. |
-| Paired deferred syntax | Accept short expressions and retained blocks in direct-body positions, including comments after headers, empty retained blocks, nested block expressions, and subsequent independent statements. Reject missing expressions, non-unit results, `?`, nested registration, and bare `let` operands. | Grammar fixtures, parser recovery and semantic diagnostic tests. |
-| Deferred timing | Assert `body`, `next_value`, `record_value` and the shadowing trace `second`, `first` for both spellings. A failing deferred argument must fail during cleanup; remaining registered cleanup is still attempted. | Separate scoped Veln recording handlers and backend trace assertions on normal, failure, and cancellation exits. |
 | Arrow boundary preservation | Retain `=> Expr`, `=> begin`, and nested `=> if` / `=> match`. Reject bare newline bodies and additional direct statements outside an explicit expression. | Existing arrow grammar fixtures plus rejected syntax and formatter regression cases. |
-| Indentation independence | Removing leading whitespace from nested conditional, both deferred forms, and `=> begin` examples preserves statement ownership, explicit scope boundaries, and cleanup traces. Reviewers can identify sequence openers and closers from tokens alone. | Parser comparison ignoring source spans, backend trace assertions, and source-form review. |
+| Indentation independence | Removing leading whitespace from nested conditional and `=> begin` examples preserves statement ownership, explicit scope boundaries, and cleanup traces. Reviewers can identify sequence openers and closers from tokens alone. | Parser comparison ignoring source spans, backend trace assertions, and source-form review. |
 | Boundaries | A nested match, conditional, explicit scope, deferred block, grouped expression, and handled expression each consume their own boundaries. A `satisfy` arrow inside a branch remains part of its expression. Reindentation preserves membership. | Parser trees and formatter fixtures, including direct handled-block combinations. |
-| Empty and malformed input | Reject empty written conditional branches, missing deferred expressions, missing arrows, and missing enclosing delimiters. Preserve recoverable sibling headers, the next declaration, all lossless tokens, and human diagnostic context. | Rejected grammar fixtures, parser recovery tests, CLI human diagnostic examples. |
+| Empty and malformed input | Reject empty written conditional branches, missing arrows, and missing enclosing delimiters. Preserve recoverable sibling headers, the next declaration, all lossless tokens, and human diagnostic context. | Rejected grammar fixtures, parser recovery tests, CLI human diagnostic examples. |
 | Scope and result context | Reject use of one body's locals from another body or after the construct. Preserve expected result types and constructor refinement context, including a conditional inside a match arm or operation clause. | Semantic tests, navigation and rename tests, AST wire round trips. |
 | Optional else | Accept unit results and unit chains; reject a non-unit branch even in a discarded expression position. Preserve an explicit unit fallback. | Semantic tests and compiler diagnostic examples. |
 | Selection and sequencing | Only the selected body runs, conditions and body lines run in order, and the result is evaluated once before cleanup. | Backend integration examples with explicit return values and effect traces. |
 | Cleanup | Emit `inner`, `after`, `outer` for the example above; reverse multiple registrations; do not register unselected cleanup. Repeat for a conditional inside an explicit arm or operation-clause scope. | Backend deferred-cleanup tests with separate scoped Veln recording handlers. |
 | Early exit and failure | On `?`, contract/runtime failure, and cancellation, skip later lines and unwind entered scopes. Attempt later cleanup after cleanup failure and preserve the current primary-failure rules. | Backend propagation, failure-precedence, cancellation, and effect-injection tests. |
 | Handler boundaries | Cleanup inside a handled body sees its handler; enclosing cleanup sees restored handlers after inner exit. Child tasks and provider-bound resources retain existing inheritance and identity. | Existing effect-boundary assertions plus focused new body combinations; production handlers use real host defaults. |
-| Canonical output | Check single/multiple-line branches and nested control flow; retain existing arrow expression layouts and both canonical defer forms. Verify the exact before/after pairs above. | Formatter golden tests and checked CLI format cases. |
+| Canonical output | Check single/multiple-line branches and nested control flow; retain existing arrow expression layouts and defer spellings inside branches. Verify the exact before/after pairs above. | Formatter golden tests and checked CLI format cases. |
 | Preservation and stability | Check actual formatter output for unchanged values, binding identity, effects, cleanup and handler traces. Preserve delimiter/header/body comments, retain explicit scopes, converge inputs with the same scope structure, and obtain identical bytes on the second format. | Formatter comment and idempotence fixtures plus semantic/backend checks on formatter-produced source. |
 | Parse-before-write | A malformed selected file leaves every selected file unchanged. | Checked multi-file CLI formatting case. |
 
@@ -513,4 +411,4 @@ source-surface, type, effect, execution, format, and affected tooling
 specifications together. Remove this proposal and its catalog entry after the
 complete language contract is implemented. Current language specifications
 and executable examples are unchanged by this proposal because the conditional
-and short-defer behavior is not implemented.
+behavior is not implemented.

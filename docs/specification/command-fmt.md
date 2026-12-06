@@ -597,9 +597,20 @@ and explicit-call type arguments retain the closing angle brackets required by
 each level. If a refinement has a surplus closing angle bracket, formatting
 preserves it so a subsequent parse reports the same malformed boundary.
 
-`begin` expressions and `defer` statements use one additional tab for each
-nested body and align their closing `end` with the form's header. They retain
-header and body comments. Outside the whole-file retention boundaries above,
+`begin` expressions and block `defer` statements use one additional tab for
+each nested body and align their closing `end` with the form's header. They
+retain header, body, and closing-delimiter comments. Short `defer Expr` keeps
+the expression opener on the `defer` line, even for a multiline `begin`, `if`,
+or `match` operand; its expression uses the ordinary tab-indented layout and
+retains its comments. Both deferred forms are canonical: formatting neither
+expands a short operand nor collapses a block, including empty or
+single-expression blocks. An explicit `begin` operand and its closing `end`
+remain explicit. Formatting twice produces the same bytes; the
+paired defer format case at `examples/specification/fmt/paired-defer/`
+checks these boundaries and comment attachment. The ordinary parse-before-write
+gate also applies to malformed short operands.
+
+Outside the whole-file retention boundaries above,
 a comment following the closing `end` of an embedded `begin` moves after the
 complete call, collection, record, postfix, decode, or binary expression that
 continues from that `begin`. In particular, this continuation rule does not

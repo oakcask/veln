@@ -661,6 +661,25 @@
     }
 
     #[test]
+    fn short_defer_navigation_keeps_registration_binding_identity_after_shadowing() {
+        let sources = vec![source("main.veln", concat!(
+            "fn consume(value: Int) -> ()\n ()\nend\n",
+            "fn main() -> Int\n",
+            "  let label = 1\n",
+            "  defer consume(label)\n",
+            "  let label = 2\n",
+            "  label\nend\n",
+        ))];
+        let captured = query(sources.clone(), "main.veln", 6, 18).unwrap();
+        assert_location(&captured.definition, "main.veln", 5, 7);
+        assert_eq!(locations(&captured.references), [("main.veln", 6, 17)]);
+        assert!(validate_rename(&captured, "saved").is_ok());
+        let later = query(sources, "main.veln", 8, 4).unwrap();
+        assert_location(&later.definition, "main.veln", 7, 7);
+        assert_eq!(locations(&later.references), [("main.veln", 8, 3)]);
+    }
+
+    #[test]
     fn handler_clause_begin_local_links_deferred_and_tail_uses() {
         let result = query(
             vec![source(
