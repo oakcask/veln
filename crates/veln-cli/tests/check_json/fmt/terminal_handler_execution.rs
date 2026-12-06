@@ -264,51 +264,7 @@ fn fmt_migrates_if_terminal_handlers_without_changing_observable_behavior() {
     // both result paths, just like the existing comment-free migration.
     for commented in [false, true] {
         let (source, expected) = if commented {
-            (
-                source
-                    .replace("if begin\n", "if begin # condition scope\n")
-                    .replace(
-                        "    choice\n  end\n",
-                        "    choice\n  end # condition result\n",
-                    )
-                    .replace("  else\n", "  else # failure boundary\n")
-                    .replace(
-                        "      Ok(perform Ask::value())\n",
-                        "      Ok(perform Ask::value()) # success result\n",
-                    )
-                    .replace("  end) with\n", "  end # terminal conditional\n  ) with\n")
-                    .replace(
-                        "    ask(context(\"inner context\", 2))\n",
-                        "    ask(context(\"inner context\", 2)) # inner entry\n",
-                    )
-                    .replace(
-                        "with ask(context(\"outer context\", 1))\n",
-                        "with ask(context(\"outer context\", 1)) # outer entry\n",
-                    ),
-                expected
-                    .replace("if begin\n", "if begin  # condition scope\n")
-                    .replace(
-                        "\t\t\tchoice\n\t\tend\n",
-                        "\t\t\tchoice\n\t\tend  # condition result\n",
-                    )
-                    .replace("\t\telse\n", "\t\telse  # failure boundary\n")
-                    .replace(
-                        "\t\t\t\tOk(perform Ask::value())\n",
-                        "\t\t\t\tOk(perform Ask::value())  # success result\n",
-                    )
-                    .replace(
-                        "\t\tend\n\twith\n",
-                        "\t\tend  # terminal conditional\n\twith\n",
-                    )
-                    .replace(
-                        "ask(context(\"inner context\", 2))\n",
-                        "ask(context(\"inner context\", 2))  # inner entry\n",
-                    )
-                    .replace(
-                        "ask(context(\"outer context\", 1)),\n",
-                        "ask(context(\"outer context\", 1)),  # outer entry\n",
-                    ),
-            )
+            commented_terminal_if_sources(source, expected)
         } else {
             (source.to_string(), expected.to_string())
         };
@@ -330,4 +286,52 @@ fn fmt_migrates_if_terminal_handlers_without_changing_observable_behavior() {
         assert_eq!(migrated_output.stdout, nested_output.stdout);
         assert_eq!(migrated_output.stderr, nested_output.stderr);
     }
+}
+
+fn commented_terminal_if_sources(source: &str, expected: &str) -> (String, String) {
+    (
+        source
+            .replace("if begin\n", "if begin # condition scope\n")
+            .replace(
+                "    choice\n  end\n",
+                "    choice\n  end # condition result\n",
+            )
+            .replace("  else\n", "  else # failure boundary\n")
+            .replace(
+                "      Ok(perform Ask::value())\n",
+                "      Ok(perform Ask::value()) # success result\n",
+            )
+            .replace("  end) with\n", "  end # terminal conditional\n  ) with\n")
+            .replace(
+                "    ask(context(\"inner context\", 2))\n",
+                "    ask(context(\"inner context\", 2)) # inner entry\n",
+            )
+            .replace(
+                "with ask(context(\"outer context\", 1))\n",
+                "with ask(context(\"outer context\", 1)) # outer entry\n",
+            ),
+        expected
+            .replace("if begin\n", "if begin  # condition scope\n")
+            .replace(
+                "\t\t\tchoice\n\t\tend\n",
+                "\t\t\tchoice\n\t\tend  # condition result\n",
+            )
+            .replace("\t\telse\n", "\t\telse  # failure boundary\n")
+            .replace(
+                "\t\t\t\tOk(perform Ask::value())\n",
+                "\t\t\t\tOk(perform Ask::value())  # success result\n",
+            )
+            .replace(
+                "\t\tend\n\twith\n",
+                "\t\tend  # terminal conditional\n\twith\n",
+            )
+            .replace(
+                "ask(context(\"inner context\", 2))\n",
+                "ask(context(\"inner context\", 2))  # inner entry\n",
+            )
+            .replace(
+                "ask(context(\"outer context\", 1)),\n",
+                "ask(context(\"outer context\", 1)),  # outer entry\n",
+            ),
+    )
 }

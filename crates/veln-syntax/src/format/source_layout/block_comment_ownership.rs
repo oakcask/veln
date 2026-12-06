@@ -243,10 +243,7 @@ impl LineComments {
                 }
             }
             for child in [condition, branch] {
-                if self.body_continuations_have_retained_owners(child, &child.span) {
-                    self.collect_retained_expression_comments(child, &mut retained);
-                }
-                self.collect_completed_expression_owners(child.span.end.offset, &mut retained);
+                self.collect_retained_if_child_comments(child, &mut retained);
             }
             retained.leading_boundaries.insert(branch.span.start.offset);
             preceding_end = branch.span.end.offset;
@@ -263,10 +260,7 @@ impl LineComments {
         retained
             .leading_boundaries
             .insert(else_branch.span.start.offset);
-        if self.body_continuations_have_retained_owners(else_branch, &else_branch.span) {
-            self.collect_retained_expression_comments(else_branch, &mut retained);
-        }
-        self.collect_completed_expression_owners(else_branch.span.end.offset, &mut retained);
+        self.collect_retained_if_child_comments(else_branch, &mut retained);
         if let Some(end) = self
             .end_token_offsets
             .range(else_branch.span.end.offset..body.span.end.offset)
@@ -280,6 +274,17 @@ impl LineComments {
         }
         retained.exclude_context_continuations();
         retained
+    }
+
+    fn collect_retained_if_child_comments(
+        &self,
+        child: &crate::Expr,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        if self.body_continuations_have_retained_owners(child, &child.span) {
+            self.collect_retained_expression_comments(child, retained);
+        }
+        self.collect_completed_expression_owners(child.span.end.offset, retained);
     }
 
     fn comments_have_retained_owners(
