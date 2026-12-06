@@ -254,3 +254,68 @@ fn formatter_migrates_terminal_match_with_shielded_context_begin_end() {
     let expected = "fn sample() -> Int\n\thandle\n\t\tmatch true\n\t\t\ttrue => 1  # arm\n\t\t\tfalse => 2\n\t\tend\n\twith\n\t\touter(handle\n\t\t\tbegin\n\t\t\t\t11\n\t\t\tend  # shielded end\n\t\twith\n\t\t\tnested()\n\t\tend),\n\t\tinner()\n\tend\nend\n";
     assert_block_migration_preserves_comment_subjects(source, expected);
 }
+
+#[test]
+fn formatter_retains_existing_block_match_entry_and_context_owners() {
+    for entry in [
+        "outer(\n# context delimiter\n)",
+        "outer(\n# list argument\n[11])",
+        "outer(\n# nested handler argument\nhandle 11 with\nnested()\nend)",
+        "outer(handle 11 with\nnested(\n# nested context delimiter\n)\nend)",
+        "outer( # entry opening delimiter\n)",
+        "outer(begin\n11\nend # context closing end\n)",
+    ] {
+        for terminal in [
+            // Boolean matches exercised the newly relaxed prepass gate: these
+            // inputs were retained before terminal-match migration was added.
+            "match true\ntrue => 1 # arm\nfalse => 2\nend",
+            // Adjacent non-boolean path: it also renders retained delimiters,
+            // though it never went through the boolean rewrite retention gate.
+            "match 1\n0 => 1 # arm\n_ => 2\nend",
+        ] {
+            for unrelated in ["", "\nfn   unrelated( )->Int\n  1+2\nend\n"] {
+                let source = format!(
+                    "fn sample() -> Int\n  handle\n    {terminal}\n  with\n    {entry}\n  end\nend\n{unrelated}"
+                );
+                for text in [source.as_str(), source.trim_end_matches('\n')] {
+                    assert_block_migration_preserves_comment_subjects(text, text);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn formatter_keeps_existing_match_block_boundary_comments() {
+    let source = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/formatted_commented_block_match.veln"
+    )
+    .replace("  handle\n", "  # handler leading\n  handle\n")
+    .replace("  end\nend\n", "  end # handler closing end\nend\n");
+    let expected = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/case-text/formatted-commented-block-match.txt"
+    )
+    .replace("\thandle\n", "\t# handler leading\n\thandle\n")
+    .replace("\tend\nend\n", "\tend  # handler closing end\nend\n");
+    assert_block_migration_preserves_comment_subjects(&source, &expected);
+}
+
+#[test]
+fn formatter_retains_checked_existing_match_block_context_owners() {
+    for source in [
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_block_match_entry_context.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_block_match_entry_context_no_final_newline.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_block_match_list_context.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_block_match_nested_context.veln"
+        ),
+    ] {
+        assert_block_migration_preserves_comment_subjects(source, source);
+    }
+}

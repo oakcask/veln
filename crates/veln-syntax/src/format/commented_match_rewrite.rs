@@ -44,6 +44,9 @@ fn expr_has_commented_match_rewrite_at_boundary(
         terminated,
     } = &expr.kind
     {
+        if !comments.match_block_comments_have_retained_owners(expr) {
+            return true;
+        }
         // Track direct nesting once per level instead of rediscovering a
         // complete chain at each node. Arguments are independent boundaries.
         let body_has_rewrite = match body {
@@ -86,7 +89,8 @@ fn expr_has_commented_match_rewrite_at_boundary(
     // Only a terminal match retains delimiters here. Its scrutinee and arms
     // still use their own independent formatting and rewrite boundaries.
     let preserved = match boundary {
-        MatchBoundary::SoleBlockBody => comments.match_comments_have_retained_owners(expr),
+        // The enclosing handler's full body/entry/context gate has passed.
+        MatchBoundary::SoleBlockBody => true,
         MatchBoundary::DirectChain {
             levels: 2..,
             saw_short: true,

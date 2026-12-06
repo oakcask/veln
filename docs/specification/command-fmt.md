@@ -235,6 +235,15 @@ The same retention boundary applies if the inner short handler is replaced by
 a terminated expression-body list. Retention includes unrelated declarations
 and preserves the presence or absence of a final newline.
 
+An existing handler block whose sole body expression is `match` checks comment
+ownership across the complete handler, including its entries and context
+expressions. Retaining the match delimiters does not authorize moving an
+unsupported entry or context comment to the enclosing block. An unsupported
+owner keeps the complete file byte-for-byte unchanged, including unrelated
+declarations and the presence or absence of a final newline. The existing
+block retains its own `with` and closing `end`; supported comments on those
+retained boundaries do not prevent canonical formatting.
+
 These migration and retention rules apply in function bodies, module-value
 initializers, and nominal handler operation bodies. A safe commented terminal
 match chain in an operation body migrates normally. If an independently nested

@@ -1,0 +1,24 @@
+effect Ask
+  value() -> Int
+end
+
+handler outer(ctx: Vec<Int>) for Ask
+  value() => 1
+end
+
+fn sample() -> Int
+  handle
+    match true
+      true => 1 # arm
+      false => 2
+    end
+  with
+    outer(
+      # list argument
+      [11])
+  end
+end
+
+fn   unrelated( )->Int
+  1+2
+end

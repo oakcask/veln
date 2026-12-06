@@ -44,10 +44,42 @@ impl LineComments {
         self.comments_have_retained_owners(chain, &retained, leading_boundary)
     }
 
-    pub(in super::super) fn match_comments_have_retained_owners(&self, body: &crate::Expr) -> bool {
-        // An existing block keeps its own with/end and entries. Check only
-        // the match rendered with retained delimiters, not those boundaries.
-        self.match_chain_comments_have_retained_owners(&body.span, body, std::iter::empty())
+    pub(in super::super) fn match_block_comments_have_retained_owners(
+        &self,
+        handler: &crate::Expr,
+    ) -> bool {
+        let crate::ExprKind::Handle {
+            body: crate::HandleBody::Block { body, block_span },
+            entries,
+            ..
+        } = &handler.kind
+        else {
+            return true;
+        };
+        let [crate::BodyLine::Expr { expr, .. }] = body.as_slice() else {
+            return true;
+        };
+        if !matches!(expr.kind, crate::ExprKind::Match { .. })
+            || !self.has_comment_in_span(&handler.span)
+        {
+            return true;
+        }
+        // Unlike a migration, an existing block keeps its with/end. Validate
+        // the entire handler, including entries and their context expressions,
+        // before relaxing retention for its sole match body.
+        let mut retained = self.retained_match_chain_owners(expr, entries.iter());
+        // The enclosing expression renderer consumes the completed handler's
+        // trailing comment; unlike migration, its closing end does not vanish.
+        self.collect_completed_expression_owners(handler.span.end.offset, &mut retained);
+        let terminal_end = self
+            .end_token_offsets
+            .range(handler.span.start.offset..handler.span.end.offset)
+            .next_back();
+        self.comments_have_retained_owners(&handler.span, &retained, |owner| {
+            *owner == handler.span.start.offset
+                || *owner == block_span.end.offset
+                || Some(owner) == terminal_end
+        })
     }
 
     pub(in super::super) fn match_chain_comments_have_retained_owners<'a>(
@@ -56,8 +88,20 @@ impl LineComments {
         body: &crate::Expr,
         entries: impl Iterator<Item = &'a crate::HandlerEntry>,
     ) -> bool {
-        let crate::ExprKind::Match { scrutinee, arms } = &body.kind else {
+        if !matches!(body.kind, crate::ExprKind::Match { .. }) {
             return false;
+        }
+        let retained = self.retained_match_chain_owners(body, entries);
+        self.comments_have_retained_owners(chain, &retained, |_| false)
+    }
+
+    fn retained_match_chain_owners<'a>(
+        &self,
+        body: &crate::Expr,
+        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
+    ) -> RetainedCommentOwners {
+        let crate::ExprKind::Match { scrutinee, arms } = &body.kind else {
+            unreachable!("retained match owners require a match");
         };
         let mut retained = RetainedCommentOwners::default();
         // Unlike ordinary match formatting, this renderer retains the match
@@ -97,12 +141,12 @@ impl LineComments {
         // actual closing end can therefore escape to the entry even though the
         // cleanup renderer could retain it. Remove these owners only after all
         // collection: completed arguments/call children can authorize them too.
-        // Keep this stricter guarantee local to terminal-match migration; the
-        // older block migration retains its existing continuation behavior.
+        // This guarantee covers migrated and existing terminal-match blocks;
+        // the older general block migration keeps its continuation behavior.
         retained
             .trailing_owners
             .retain(|owner| !retained.continued_context_owners.contains(owner));
-        self.comments_have_retained_owners(chain, &retained, |_| false)
+        retained
     }
 
     fn comments_have_retained_owners(
