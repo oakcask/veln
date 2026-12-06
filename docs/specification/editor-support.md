@@ -1286,10 +1286,11 @@ same comment-ownership retention boundaries apply as in the format command.
 A directly nested chain ending in `begin Body end`, or with an existing
 innermost handled block, also supports comment-preserving migration to one
 block-body list. The block stays explicit, and body and entry comments keep
-their owners under the format command's rules. A single handler around `begin`
-keeps its expression form. If those rules require whole-file preservation, LSP
-formatting returns no edits. This includes a comment on a disappearing `begin`
-boundary, an unsupported entry-internal comment owner such as an opening
+their owners under the format command's
+[block-chain ownership rules](command-fmt.md#block-chain-comment-ownership).
+A single handler around `begin` keeps its expression form. If those rules
+require whole-file preservation, LSP formatting returns no edits. This includes
+a comment on a disappearing `begin` boundary, an unsupported entry-internal comment owner such as an opening
 argument delimiter, or an unsupported internal body owner. Examples include
 branch and boundary comments in an `if`, leading `match`-pattern comments,
 and nested handler entry-delimiter comments, including inside statements or

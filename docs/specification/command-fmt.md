@@ -267,30 +267,37 @@ fn block_chain() -> Int
 end
 ```
 
-During comment-preserving block-chain migration, a body span alone does not
-make every comment inside it eligible. Body-line, completed argument, and
-retained cleanup-boundary comments migrate only when their renderer keeps
-those subjects. Unsupported internal owners keep the complete file
-byte-for-byte unchanged. This includes branch-value and `else`-boundary
-comments inside an `if`, leading comments on a `match` arm's pattern, and
-comments on a nested handler entry's opening argument delimiter or before its
-closing argument delimiter. They do not become comments on a completed entry
-or on an enclosing handler or function boundary. A closing-boundary comment
-inside a grouped nested handler also keeps the complete file unchanged.
+### Block-chain comment ownership
+
+Comment-preserving block-chain migration requires supported comment subjects
+inside the body as well as on the moved entries. Body-line, completed-argument,
+and retained cleanup-boundary comments keep their subjects. Merely occurring
+inside the body's delimiters does not make an internal comment eligible.
+The following unsupported subjects keep the complete file byte-for-byte
+unchanged instead of moving the comment to a completed entry or an enclosing
+handler or function boundary:
+
+| Comment subject | Retention boundary |
+| --- | --- |
+| A branch value or `else` boundary inside an `if` | The comment remains inside the conditional. |
+| A leading comment on a `match` arm's pattern | The comment remains before that pattern. |
+| A nested handler entry's opening argument delimiter, or a standalone comment before its closing argument delimiter | The comment remains on that delimiter boundary, not on the completed entry. |
+| A closing boundary inside a grouped nested handler | The comment remains inside that grouping. |
+
 A body expression containing a continued `begin` also keeps the file unchanged
-when a later internal token owns a trailing comment. This prevents a
-source-line continuation from taking a sibling's comment before its own
-renderer runs, such as a later `begin` header on the earlier `begin`'s closing
-line. A trailing comment on the completed body expression itself does not
+when a later internal token owns a trailing comment. For example, in
+`wrap(begin ... end, begin # later header` followed by the second body and
+`end)`, the later header comment must not become a comment after the completed
+call. A trailing comment on the completed body expression itself does not
 introduce that competing internal owner.
 
 These rules apply to both terminal `begin` chains and chains ending in an
 existing handler block, and to bodies of retained `begin` contexts. Nesting
-inside statements, `defer`, or other expressions does not bypass the ownership
-check. An uncommented conditional, match, or nested handler does not itself
-prevent migration alongside supported body-line and entry comments. The check
-uses the complete direct chain, so an eligible suffix cannot migrate when the
-outer chain has an unsupported body comment.
+inside statements, `defer`, or other expressions does not make unsupported
+subjects eligible. An uncommented conditional, match, or nested handler does
+not itself prevent migration alongside supported body-line and entry comments.
+The complete direct chain remains nested when an outer form has an unsupported
+body comment; an otherwise eligible suffix does not migrate separately.
 
 During comment-preserving block-chain migration, comments inside an entry
 must have a supported owner. Comments on the handler name or opening argument
@@ -342,6 +349,8 @@ and propagated failure. Formatting the result again produces identical bytes.
 This does not extend comment-preserving migration to a terminal `match` or
 `if` expression; those expressions may still occur inside an existing block.
 
+### Direct-chain boundaries
+
 During one formatting pass, the formatter leaves the chain nested if it has
 comments outside the comment-preserving subset above, has a multiline
 expression body other than the terminal forms above, or reaches another handler
@@ -359,6 +368,8 @@ expression may migrate without changing the ineligible outer form.
 If flattening one or more chains would make the output exceed the parser's
 cleanup-nesting limit, the formatter preserves the file unchanged instead of
 writing source that a later command cannot parse.
+
+### Other source forms
 
 In structurally recognized variant-refinement type text, the formatter writes
 one space on each side of `|`. It preserves the written alternative order,
