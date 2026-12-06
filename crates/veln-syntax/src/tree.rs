@@ -1,8 +1,8 @@
 use veln_source::{SourceSpan, TextRange};
 
 use crate::{
-    BodyLine, EffectDecl, Expr, ExprChildren, ExprKind, FunctionDecl, HandlerDecl, ModuleDecl,
-    ModuleValueDecl, PublicAliasDecl, SchemaDecl, SyntaxItem, Token, TokenKind, TypeDecl, UseDecl,
+    BodyLine, EffectDecl, Expr, ExprKind, FunctionDecl, HandlerDecl, ModuleDecl, ModuleValueDecl,
+    PublicAliasDecl, SchemaDecl, SyntaxItem, Token, TokenKind, TypeDecl, UseDecl,
 };
 
 #[derive(Clone, Debug)]
@@ -406,64 +406,29 @@ fn body_line_range(line: &BodyLine) -> TextRange {
 fn collect_outer_begin_exprs<'a>(expr: &'a Expr, begins: &mut Vec<&'a Expr>) {
     let mut pending = vec![expr];
     while let Some(expr) = pending.pop() {
-        match expr.children() {
-            ExprChildren::BeginBody(_) => begins.push(expr),
-            ExprChildren::One { child, .. } => pending.push(child),
-            ExprChildren::Pair { first, second, .. } => {
-                pending.push(first);
-                pending.push(second);
-            }
-            ExprChildren::Slice(children) => pending.extend(children),
-            ExprChildren::HeadAndSlice(head, children) => {
-                pending.push(head);
-                pending.extend(children);
-            }
-            ExprChildren::Handle(body, entries) => {
-                match body {
-                    crate::HandleBody::Expression(expr) => pending.push(expr),
-                    crate::HandleBody::Block { body, .. } => {
-                        for line in body {
-                            match line {
-                                BodyLine::Let { expr, .. } | BodyLine::Expr { expr, .. } => {
-                                    pending.push(expr);
-                                }
-                                BodyLine::Defer { .. } => {}
-                            }
+        match &expr.kind {
+            ExprKind::Begin { .. } => begins.push(expr),
+            ExprKind::Handle {
+                body: crate::HandleBody::Block { body, .. },
+                entries,
+                ..
+            } => {
+                // Handled blocks have no dedicated body/defer nodes. Keep
+                // deferred regions token-only rather than using the visitor's
+                // transparent traversal through deferred body lines here.
+                for line in body {
+                    match line {
+                        BodyLine::Let { expr, .. } | BodyLine::Expr { expr, .. } => {
+                            pending.push(expr);
                         }
+                        BodyLine::Defer { .. } => {}
                     }
                 }
                 for entry in entries {
                     pending.extend(&entry.args);
                 }
             }
-            ExprChildren::Record(fields) => {
-                pending.extend(fields.iter().map(|field| &field.expr));
-            }
-            ExprChildren::Dict(entries) => {
-                for entry in entries {
-                    pending.push(&entry.key);
-                    pending.push(&entry.value);
-                }
-            }
-            ExprChildren::Match(scrutinee, arms) => {
-                pending.push(scrutinee);
-                pending.extend(arms.iter().map(|arm| &arm.expr));
-            }
-            ExprChildren::If {
-                condition,
-                then_branch,
-                else_if_branches,
-                else_branch,
-            } => {
-                pending.push(condition);
-                pending.push(then_branch);
-                for branch in else_if_branches {
-                    pending.push(&branch.condition);
-                    pending.push(&branch.expr);
-                }
-                pending.push(else_branch);
-            }
-            ExprChildren::None => {}
+            _ => expr.for_each_child(&mut |child| pending.push(child)),
         }
     }
 }
