@@ -50,6 +50,50 @@ fn match_preservation_distinguishes_unrelated_comments_and_nonrewritable_matches
     }
 }
 
+#[test]
+fn commented_boolean_match_retention_does_not_require_literal_classification() {
+    for condition in [
+        "value == 1 or value == 2",
+        "value == 1 or other == 2",
+        "value == 1 or value == 1",
+        "value == other",
+    ] {
+        // Include literal rewrites, rejected literal rewrites, and a plain
+        // boolean rewrite. Retention depends on their shared boolean arms,
+        // not the classification of the condition or its nested fallback.
+        let input = format!(
+            "fn example()\nlet before=0\nmatch {condition}\nfalse => match other == 3\ntrue => 3\nfalse => 4\nend\ntrue => 1 # retained arm\nend\nlet after=1\nend"
+        );
+        assert_match_comment_round_trip(&input, &input);
+    }
+}
+
+#[test]
+fn commented_match_preservation_does_not_render_handler_candidates() {
+    let handler = "handle (handle value() with\ninner()\nend) with outer()";
+    let mut candidate_visits = Vec::new();
+    for condition in [
+        format!("wrap({handler})"),
+        format!("wrap({handler}, {handler})"),
+    ] {
+        let input = format!(
+            "fn example()\nlet before=0\nmatch {condition} == 1\nfalse => 2\ntrue => 1 # retained arm\nend\nlet after=1\nend"
+        );
+        let parsed = parse(&SourceFile::new("preserved.veln", input.clone()));
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+
+        crate::format::reset_mixed_handle_chain_candidates();
+        assert_eq!(format_tree(&parsed.tree), input);
+        candidate_visits.push(crate::format::mixed_handle_chain_candidates());
+        assert_match_comment_round_trip(&input, &input);
+    }
+    assert_eq!(
+        candidate_visits,
+        [0, 0],
+        "whole-file retention must not speculatively format the match condition",
+    );
+}
+
 fn assert_match_comment_round_trip(input: &str, expected: &str) {
     let parsed = parse(&SourceFile::new("comments.veln", input));
     assert!(

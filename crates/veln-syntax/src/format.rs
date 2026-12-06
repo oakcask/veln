@@ -22,7 +22,7 @@ pub use declarations::format_tree;
 pub use type_text::canonical_type_text;
 
 use expressions::format_expr_at_indent_with_comments;
-use match_formatting::{bool_match_rewrite, literal_match_rewrite};
+use match_formatting::bool_match_rewrite;
 use source_layout::*;
 pub(crate) use structured_type_text::canonical_structured_type_text;
 use structured_type_text::prepare_structured_type_text;
