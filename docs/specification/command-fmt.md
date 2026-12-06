@@ -319,6 +319,18 @@ argument. A completed call retains its trailing comment inside the handler's
 argument delimiters even when the call contains `begin`. Likewise, a comment
 on a nested handler entry inside a context stays with that nested entry.
 Neither comment becomes a trailing comment on the enclosing handler entry.
+
+A terminated handler inside a context may keep either an expression body or a
+block body. Its leading entry comments and entry-end/comma comments remain on
+its own entries, not on the enclosing entry that moves into the flattened list.
+For a retained block body, leading and trailing body-line comments and standalone
+comments before its `with` remain with that body. A standalone comment before
+the retained handler's `end` stays after its final entry. These supported owners
+do not prevent the enclosing chain from migrating, whether it ends in `begin`
+or an existing handler block. Unsupported internal owners, including nested
+entry-delimiter and grouped closing-boundary comments, still require whole-file
+preservation under the rules above.
+
 An ungrouped retained `begin` context also supports its own header,
 body-line, and closing-boundary comments. Comments inside a grouped `begin`
 context keep the file unchanged. Other comments inside a context keep the file
@@ -525,9 +537,12 @@ contexts that preserve argument structure and comment ownership while migrating.
 The checked
 [`context-continuation example`](../../examples/specification/fmt/multiple-handler-expressions/migrated_context_continuation_owners.veln)
 shows that completed-call and nested-entry comments retain their subjects when
-the context contains `begin`. The focused regressions also distinguish these
-comments from a comment on the actual closing `end` of a retained `begin`,
-which uses the continuation rule above.
+the context contains `begin`. It also covers retained terminated expression-body
+and block-body handlers, including their entry, body-line, and closing-boundary
+comments. The focused regressions check these owners in terminal-`begin` and
+existing-block migrations, including input without leading indentation. They
+also distinguish these comments from a comment on the actual closing `end` of a
+retained `begin`, which uses the continuation rule above.
 The checked handler examples include both retained and migrated nested-call
 contexts. The CLI formatter tests in
 `crates/veln-cli/tests/check_json/fmt.rs` verify successful, silent, byte-preserving

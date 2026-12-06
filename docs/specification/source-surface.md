@@ -775,9 +775,11 @@ Body regions do not authorize arbitrary internal comment owners. Unsupported
 branch and boundary comments in an `if`, leading `match`-pattern comments,
 and nested handler entry-delimiter comments also require whole-file retention.
 This applies inside body statements, other expressions, and retained `begin`
-contexts. An uncommented conditional, match, or nested handler does not itself
-prevent migration alongside supported body-line comments. The
-[format command](command-fmt.md#block-chain-comment-ownership) defines these
+or terminated-handler contexts. Supported body-line, entry, and retained-boundary
+comments inside a terminated handler context keep their subjects and do not
+prevent the enclosing chain from migrating. An uncommented conditional, match,
+or nested handler does not itself prevent migration alongside supported
+body-line comments. The [format command](command-fmt.md#block-chain-comment-ownership) defines these
 comment-ownership boundaries. A candidate that cannot parse in the destination
 handler list also keeps the complete file unchanged. The block remains explicit
 even when it contains only one expression. A single handler around `begin`

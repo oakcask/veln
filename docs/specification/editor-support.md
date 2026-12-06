@@ -1294,7 +1294,10 @@ a comment on a disappearing `begin` boundary, an unsupported entry-internal comm
 argument delimiter, or an unsupported internal body owner. Examples include
 branch and boundary comments in an `if`, leading `match`-pattern comments,
 and nested handler entry-delimiter comments, including inside statements or
-retained `begin` contexts. An uncommented match or nested handler does not
+retained `begin` or terminated-handler contexts. Supported body-line, entry, and
+retained-boundary comments inside a terminated handler context do not themselves
+require preservation; they stay with the nested handler's subjects under the
+format command's rules. An uncommented match or nested handler does not
 itself require preservation. A block-chain migration whose context cannot parse
 in the destination handler list also requires preservation. These cases return
 an empty edit array rather than an edit that formats unrelated text in the
