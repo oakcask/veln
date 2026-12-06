@@ -801,8 +801,13 @@ and context expressions, not only inside the match. An unsupported owner
 keeps the complete file byte-for-byte unchanged, including unrelated declarations
 and the presence or absence of a final newline. For example, this applies to a
 comment on a removable scrutinee grouping delimiter or an unsupported argument
-delimiter in a handler entry. Supported comments on the existing block's retained
-`with` and closing `end` still allow formatting. The
+delimiter in a handler entry. If outer short handlers or terminated
+expression-body lists merge into that block, the same ownership rules cover
+all merged entries and their contexts, not only the existing block's entries.
+An unsupported owner in an outer context therefore also keeps the complete
+file unchanged. Supported comments on the inner block's retained `with` and
+closing `end` still allow formatting; comments on disappearing outer boundaries
+do not. The
 [format command's retention rules](command-fmt.md#formatting-rules) apply to both
 boolean and non-boolean matches. Matches nested in its scrutinee,
 arm values, or handler contexts keep their independent formatting boundaries;

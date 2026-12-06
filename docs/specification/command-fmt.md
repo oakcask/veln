@@ -638,7 +638,11 @@ operation bodies, with a successful commented terminal-match migration as a
 control. Context closing-`end` checks cover short-only and mixed chains, nested
 context arguments, and whole-file retention with and without a final newline.
 Positive controls cover safe context header and body comments and a closing
-comment inside a retained terminated handler's block body.
+comment inside a retained terminated handler's block body. When outer forms
+merge into an existing match block, the regressions also compare comment
+subjects across the full merged chain, including outer contexts and disappearing
+boundaries. Safe short-over-block and list-over-block inputs remain positive
+migration controls.
 The checked formatting case also covers these retention boundaries
 and canonical formatting of supported comments in an existing block. Its
 [`operation-body example`](../../examples/specification/fmt/multiple-handler-expressions/retained_operation_match_rewrite.veln)

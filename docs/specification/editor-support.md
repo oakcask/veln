@@ -1317,7 +1317,13 @@ unrelated declarations and final-newline normalization. Examples include a
 comment on a removable scrutinee or arm-value grouping delimiter, or an
 unsupported argument delimiter in an entry or nested context. Supported comments
 on the existing block's retained `with` and closing `end` still allow canonical
-formatting. Matches nested in the scrutinee, arm values, or handler
+formatting. When outer short handlers or terminated expression-body lists merge
+into that block, the ownership check includes all merged entries and contexts.
+An unsupported owner in an outer context returns no edits for the whole
+document, even when the inner block is safe on its own. Comments on disappearing
+outer boundaries also require this no-edit result; only the inner block's
+`with` and closing `end` are retained boundaries.
+Matches nested in the scrutinee, arm values, or handler
 contexts keep their independent rewrite boundaries. These migration and
 retention rules also apply inside nominal handler operation bodies. An
 independent match that requires whole-file retention makes LSP return no edits,
