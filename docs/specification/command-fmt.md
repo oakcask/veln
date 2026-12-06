@@ -453,6 +453,13 @@ The focused
 regressions compare body and entry comment subjects for short, terminated-list,
 and mixed terminal-`begin` chains. They also check token-delimited ownership
 without leading indentation and whole-file retention for disappearing boundaries.
+The checked
+[`conditional-body comment example`](../../examples/specification/fmt/multiple-handler-expressions/retained_conditional_body_comments.veln)
+verifies whole-file retention for branch-value and `else`-boundary comments in
+short, terminated-list, and mixed terminal-`begin` chains, including unrelated
+unformatted text and the absence of a final newline. The shared block-chain
+regressions also cover commented conditionals nested in statements and retained
+`begin` contexts, and successful migration with an uncommented conditional.
 The focused
 [`commented_entry_ownership.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_entry_ownership.rs)
 regressions verify whole-file retention for unsupported entry and context comment

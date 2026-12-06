@@ -767,9 +767,14 @@ also migrate with comments under the format command's block-chain ownership
 and destination-validity rules. Unsupported entry-internal comment owners,
 such as an opening argument delimiter, keep the complete file byte-for-byte
 unchanged instead of moving the comment to another entry or the new block.
-A candidate that cannot parse in the destination handler list also keeps the
-complete file unchanged. The block
-remains explicit even when it contains only one expression. A single handler
+The same whole-file retention applies to comments owned by tokens inside an
+`if` in the body or a retained `begin` context, including conditionals nested
+inside statements or other expressions. An uncommented conditional does not
+itself prevent migration. The
+[format command](command-fmt.md#formatting-rules) defines these comment-ownership
+boundaries. A candidate that cannot parse in the destination handler list also
+keeps the complete file unchanged. The block remains explicit even when it
+contains only one expression. A single handler
 around `begin` keeps its expression form. Comment-preserving migration of a
 terminal `match` or `if` expression remains outside that subset.
 For a comment-free chain, a direct terminal delimited `match` can also become
