@@ -67,24 +67,32 @@ pub(crate) fn collect_private_prelude_callback_expr_constraints(
     context: &mut PrivatePreludeCallbackConstraintContext<'_>,
 ) {
     match &expr.kind {
-        ExprKind::List(_) | ExprKind::Dict(_) | ExprKind::Record(_) => {
-            collect_private_prelude_callback_collection_constraints(expr, expected, context);
-        }
         ExprKind::Call { callee, args } => {
             collect_private_prelude_callback_call_constraints(callee, args, expected, context);
         }
-        ExprKind::Perform { .. }
+        ExprKind::List(_)
+        | ExprKind::Dict(_)
+        | ExprKind::Record(_)
+        | ExprKind::Perform { .. }
         | ExprKind::Handle { .. }
         | ExprKind::SchemaDecode { .. }
         | ExprKind::SchemaValidate { .. }
         | ExprKind::SchemaEncode { .. }
         | ExprKind::FieldAccess { .. }
         | ExprKind::Try { .. }
-        | ExprKind::Prefix { .. } => {
-            collect_private_prelude_callback_wrapped_expr_constraints(expr, expected, context);
+        | ExprKind::Prefix { .. }
+        | ExprKind::If { .. }
+        | ExprKind::Binary { .. } => {
+            any_private_constraint_child(expr, expected, &mut |child, child_expected| {
+                collect_private_prelude_callback_expr_constraints(child, child_expected, context);
+                false
+            });
         }
-        ExprKind::Match { .. } | ExprKind::If { .. } | ExprKind::Binary { .. } => {
-            collect_private_prelude_callback_control_flow_constraints(expr, expected, context);
+        ExprKind::Match { scrutinee, arms } => {
+            collect_private_prelude_callback_expr_constraints(scrutinee, None, context);
+            for arm in arms {
+                collect_private_prelude_callback_expr_constraints(&arm.expr, expected, context);
+            }
         }
         ExprKind::Begin { body, .. } => {
             let binding_count = context.bindings.len();
@@ -121,151 +129,6 @@ pub(crate) fn collect_private_prelude_callback_expr_constraints(
         | ExprKind::BoolLiteral(_)
         | ExprKind::Unit
         | ExprKind::TypeApply { .. } => {}
-    }
-}
-
-pub(crate) fn collect_private_prelude_callback_collection_constraints(
-    expr: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivatePreludeCallbackConstraintContext<'_>,
-) {
-    match &expr.kind {
-        ExprKind::List(items) => {
-            let item_expected = expected.and_then(Type::vec_part);
-            for item in items {
-                collect_private_prelude_callback_expr_constraints(item, item_expected, context);
-            }
-        }
-        ExprKind::Dict(entries) => {
-            let (key_expected, value_expected) = expected
-                .and_then(Type::dict_parts)
-                .map_or((None, None), |(key, value)| (Some(key), Some(value)));
-            for entry in entries {
-                collect_private_prelude_callback_expr_constraints(
-                    &entry.key,
-                    key_expected,
-                    context,
-                );
-                collect_private_prelude_callback_expr_constraints(
-                    &entry.value,
-                    value_expected,
-                    context,
-                );
-            }
-        }
-        ExprKind::Record(fields) => {
-            for field in fields {
-                let field_expected =
-                    expected.and_then(|expected| expected.record_field(&field.name));
-                collect_private_prelude_callback_expr_constraints(
-                    &field.expr,
-                    field_expected,
-                    context,
-                );
-            }
-        }
-        _ => {}
-    }
-}
-
-pub(crate) fn collect_private_prelude_callback_wrapped_expr_constraints(
-    expr: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivatePreludeCallbackConstraintContext<'_>,
-) {
-    match &expr.kind {
-        ExprKind::Perform { args, .. } => {
-            for arg in args {
-                collect_private_prelude_callback_expr_constraints(arg, None, context);
-            }
-        }
-        ExprKind::Handle { body, entries } => {
-            collect_private_prelude_callback_expr_constraints(body, expected, context);
-            for entry in entries {
-                for arg in &entry.args {
-                    collect_private_prelude_callback_expr_constraints(arg, None, context);
-                }
-            }
-        }
-        ExprKind::SchemaDecode { input, base, .. } => {
-            collect_private_prelude_callback_expr_constraints(
-                input,
-                Some(&Type::named("ByteView", Vec::new())),
-                context,
-            );
-            collect_private_prelude_callback_expr_constraints(
-                base,
-                Some(&Type::named("ByteOffset", Vec::new())),
-                context,
-            );
-        }
-        ExprKind::SchemaEncode { value, .. } => {
-            collect_private_prelude_callback_expr_constraints(value, None, context);
-        }
-        ExprKind::SchemaValidate { value, base, .. } => {
-            collect_private_prelude_callback_expr_constraints(value, None, context);
-            collect_private_prelude_callback_expr_constraints(
-                base,
-                Some(&Type::named("ByteOffset", Vec::new())),
-                context,
-            );
-        }
-        ExprKind::FieldAccess { base, .. }
-        | ExprKind::Try { expr: base, .. }
-        | ExprKind::Prefix { expr: base, .. } => {
-            collect_private_prelude_callback_expr_constraints(base, None, context);
-        }
-        _ => {}
-    }
-}
-
-pub(crate) fn collect_private_prelude_callback_control_flow_constraints(
-    expr: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivatePreludeCallbackConstraintContext<'_>,
-) {
-    match &expr.kind {
-        ExprKind::Match { scrutinee, arms } => {
-            collect_private_prelude_callback_expr_constraints(scrutinee, None, context);
-            for arm in arms {
-                collect_private_prelude_callback_expr_constraints(&arm.expr, expected, context);
-            }
-        }
-        ExprKind::If {
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-        } => {
-            let unit = Type::unit();
-            let expected = if else_branch.is_none() {
-                Some(&unit)
-            } else {
-                expected
-            };
-            collect_private_prelude_callback_expr_constraints(
-                condition,
-                Some(&Type::bool()),
-                context,
-            );
-            collect_private_prelude_callback_expr_constraints(then_branch, expected, context);
-            for branch in else_if_branches {
-                collect_private_prelude_callback_expr_constraints(
-                    &branch.condition,
-                    Some(&Type::bool()),
-                    context,
-                );
-                collect_private_prelude_callback_expr_constraints(&branch.expr, expected, context);
-            }
-            if let Some(else_branch) = else_branch {
-                collect_private_prelude_callback_expr_constraints(else_branch, expected, context);
-            }
-        }
-        ExprKind::Binary { left, right, .. } => {
-            collect_private_prelude_callback_expr_constraints(left, expected, context);
-            collect_private_prelude_callback_expr_constraints(right, expected, context);
-        }
-        _ => {}
     }
 }
 

@@ -497,21 +497,28 @@ pub(crate) fn private_prelude_callback_expr_references_slot(
                     .iter()
                     .any(|arg| private_prelude_callback_expr_references_slot(arg, None, context))
         }
-        ExprKind::List(_) | ExprKind::Dict(_) | ExprKind::Record(_) => {
-            private_prelude_callback_collection_references_slot(expr, expected, context)
-        }
-        ExprKind::Perform { .. }
+        ExprKind::List(_)
+        | ExprKind::Dict(_)
+        | ExprKind::Record(_)
+        | ExprKind::Perform { .. }
         | ExprKind::Handle { .. }
         | ExprKind::SchemaDecode { .. }
         | ExprKind::SchemaValidate { .. }
         | ExprKind::SchemaEncode { .. }
         | ExprKind::FieldAccess { .. }
         | ExprKind::Try { .. }
-        | ExprKind::Prefix { .. } => {
-            private_prelude_callback_wrapped_expr_references_slot(expr, expected, context)
+        | ExprKind::Prefix { .. }
+        | ExprKind::If { .. }
+        | ExprKind::Binary { .. } => {
+            any_private_constraint_child(expr, expected, &mut |child, child_expected| {
+                private_prelude_callback_expr_references_slot(child, child_expected, context)
+            })
         }
-        ExprKind::Match { .. } | ExprKind::If { .. } | ExprKind::Binary { .. } => {
-            private_prelude_callback_control_flow_references_slot(expr, expected, context)
+        ExprKind::Match { scrutinee, arms } => {
+            private_prelude_callback_expr_references_slot(scrutinee, None, context)
+                || arms.iter().any(|arm| {
+                    private_prelude_callback_expr_references_slot(&arm.expr, expected, context)
+                })
         }
         ExprKind::Begin { body, .. } => {
             let binding_count = context.bindings.len();
@@ -543,100 +550,6 @@ pub(crate) fn private_prelude_callback_expr_references_slot(
         | ExprKind::BoolLiteral(_)
         | ExprKind::Unit
         | ExprKind::TypeApply { .. } => false,
-    }
-}
-
-pub(crate) fn private_prelude_callback_wrapped_expr_references_slot(
-    expr: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivatePreludeCallbackReferenceContext<'_>,
-) -> bool {
-    match &expr.kind {
-        ExprKind::Perform { args, .. } => args
-            .iter()
-            .any(|arg| private_prelude_callback_expr_references_slot(arg, None, context)),
-        ExprKind::Handle { body, entries } => {
-            private_prelude_callback_expr_references_slot(body, expected, context)
-                || entries
-                    .iter()
-                    .flat_map(|entry| &entry.args)
-                    .any(|arg| private_prelude_callback_expr_references_slot(arg, None, context))
-        }
-        ExprKind::SchemaDecode { input, base, .. } => {
-            private_prelude_callback_expr_references_slot(
-                input,
-                Some(&Type::named("ByteView", Vec::new())),
-                context,
-            ) || private_prelude_callback_expr_references_slot(
-                base,
-                Some(&Type::named("ByteOffset", Vec::new())),
-                context,
-            )
-        }
-        ExprKind::SchemaEncode { value, .. }
-        | ExprKind::FieldAccess { base: value, .. }
-        | ExprKind::Try { expr: value, .. }
-        | ExprKind::Prefix { expr: value, .. } => {
-            private_prelude_callback_expr_references_slot(value, None, context)
-        }
-        ExprKind::SchemaValidate { value, base, .. } => {
-            private_prelude_callback_expr_references_slot(value, None, context)
-                || private_prelude_callback_expr_references_slot(
-                    base,
-                    Some(&Type::named("ByteOffset", Vec::new())),
-                    context,
-                )
-        }
-        _ => false,
-    }
-}
-
-pub(crate) fn private_prelude_callback_control_flow_references_slot(
-    expr: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivatePreludeCallbackReferenceContext<'_>,
-) -> bool {
-    match &expr.kind {
-        ExprKind::Match { scrutinee, arms } => {
-            private_prelude_callback_expr_references_slot(scrutinee, None, context)
-                || arms.iter().any(|arm| {
-                    private_prelude_callback_expr_references_slot(&arm.expr, expected, context)
-                })
-        }
-        ExprKind::If {
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-        } => {
-            let unit = Type::unit();
-            let expected = if else_branch.is_none() {
-                Some(&unit)
-            } else {
-                expected
-            };
-            private_prelude_callback_expr_references_slot(condition, Some(&Type::bool()), context)
-                || private_prelude_callback_expr_references_slot(then_branch, expected, context)
-                || else_if_branches.iter().any(|branch| {
-                    private_prelude_callback_expr_references_slot(
-                        &branch.condition,
-                        Some(&Type::bool()),
-                        context,
-                    ) || private_prelude_callback_expr_references_slot(
-                        &branch.expr,
-                        expected,
-                        context,
-                    )
-                })
-                || else_branch.as_ref().is_some_and(|else_branch| {
-                    private_prelude_callback_expr_references_slot(else_branch, expected, context)
-                })
-        }
-        ExprKind::Binary { left, right, .. } => {
-            private_prelude_callback_expr_references_slot(left, expected, context)
-                || private_prelude_callback_expr_references_slot(right, expected, context)
-        }
-        _ => false,
     }
 }
 
