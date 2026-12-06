@@ -197,7 +197,12 @@ end
 
 A comment on a grouping delimiter, a disappearing handler header, `with`, or
 terminated `end`, or an enclosing separator prevents this migration. Unsupported
-internal comment owners also prevent migration. The complete file remains
+internal comment owners also prevent migration. In a handler context, a trailing
+comment on a `begin` closing `end` also prevents migration if entry formatting
+would move it outside that `begin`. This includes a `begin` inside a call or
+collection. Supported header and body-line comments do not prevent migration.
+A `begin` inside a terminated handler context's block body can retain its closing
+comment inside that body. For unsupported owners, the complete file remains
 byte-for-byte unchanged, rather than moving a comment to an entry or the new
 `with`. Eligibility applies to the complete direct chain, not just an eligible
 suffix. Independently nested arm chains retain their own expression boundaries.

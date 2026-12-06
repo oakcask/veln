@@ -31,7 +31,10 @@ fn short_only() -> Int
 			# match closing boundary
 		end  # completed match
 	with
-		outer(1),  # outer entry
+		outer(begin  # short context header
+			# short context body
+			1  # short context value
+		end),  # outer entry
 		middle(),  # middle entry
 		inner()  # inner entry
 	end

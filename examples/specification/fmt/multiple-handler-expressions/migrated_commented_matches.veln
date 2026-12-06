@@ -29,7 +29,10 @@ fn short_only() -> Int
     end # completed match
   ) with inner() # inner entry
   ) with middle() # middle entry
-  ) with outer(1) # outer entry
+  ) with outer(begin # short context header
+    # short context body
+    1 # short context value
+  end) # outer entry
 end
 
 fn short_over_list() -> Int

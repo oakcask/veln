@@ -182,3 +182,75 @@ fn formatter_migrates_safe_terminal_match_comments_in_operation_bodies() {
     );
     assert_block_migration_preserves_comment_subjects(source, expected);
 }
+
+#[test]
+fn formatter_retains_terminal_match_context_closing_end_owners() {
+    // The entry renderer collects begin continuations before rendering its
+    // arguments. Completed-argument owners must not reauthorize a closing end
+    // taken by that prepass, even under calls or retained handler contexts.
+    for (context, valid_in_list) in [
+        ("begin\n11\nend # context closing end\n", true),
+        ("wrap(begin\n11\nend # context closing end\n)", false),
+        ("[begin\n11\nend # context closing end\n]", false),
+        (
+            "handle 11 with\nnested(begin\n12\nend # context closing end\n)\nend",
+            true,
+        ),
+    ] {
+        for mixed in [false, true] {
+            for inner_context in [false, true] {
+                // Call/list child newlines are not accepted inside a list
+                // entry; use those contexts in the enclosing short form only.
+                if mixed && inner_context && !valid_in_list {
+                    continue;
+                }
+                let terminal = "match true\ntrue => 1 # arm value\nfalse => 2\nend";
+                let (inner, outer) = if inner_context {
+                    (format!("inner({context})"), "outer()".to_string())
+                } else {
+                    ("inner()".to_string(), format!("outer({context})"))
+                };
+                let chain = if mixed {
+                    format!(
+                        "handle (handle ({terminal}) with\nmiddle(),\n{inner}\nend) with {outer}"
+                    )
+                } else {
+                    format!("handle (handle ({terminal}) with {inner}) with {outer}")
+                };
+                let source = format!(
+                    "fn sample() -> Int\n  {chain}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+                );
+                for text in [source.as_str(), source.trim_end_matches('\n')] {
+                    assert_block_migration_preserves_comment_subjects(text, text);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn formatter_retains_checked_terminal_match_context_end_boundaries() {
+    for source in [
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_match_short_context_end.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_match_short_context_end_no_final_newline.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_match_mixed_context_end.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_match_mixed_context_end_no_final_newline.veln"
+        ),
+    ] {
+        assert_block_migration_preserves_comment_subjects(source, source);
+    }
+}
+
+#[test]
+fn formatter_migrates_terminal_match_with_shielded_context_begin_end() {
+    let source = "fn sample() -> Int\nhandle (handle (match true\ntrue => 1 # arm\nfalse => 2\nend) with inner()) with outer(handle\nbegin\n11\nend # shielded end\nwith\nnested()\nend)\nend\n";
+    let expected = "fn sample() -> Int\n\thandle\n\t\tmatch true\n\t\t\ttrue => 1  # arm\n\t\t\tfalse => 2\n\t\tend\n\twith\n\t\touter(handle\n\t\t\tbegin\n\t\t\t\t11\n\t\t\tend  # shielded end\n\t\twith\n\t\t\tnested()\n\t\tend),\n\t\tinner()\n\tend\nend\n";
+    assert_block_migration_preserves_comment_subjects(source, expected);
+}

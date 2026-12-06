@@ -4,6 +4,7 @@ use super::LineComments;
 struct RetainedCommentOwners {
     leading_boundaries: std::collections::BTreeSet<usize>,
     trailing_owners: std::collections::BTreeSet<usize>,
+    continued_context_owners: std::collections::BTreeSet<usize>,
 }
 
 impl LineComments {
@@ -92,6 +93,15 @@ impl LineComments {
         for entry in entries {
             self.collect_retained_entry_comments(entry, &mut retained);
         }
+        // Entry continuation collection precedes context rendering. A begin's
+        // actual closing end can therefore escape to the entry even though the
+        // cleanup renderer could retain it. Remove these owners only after all
+        // collection: completed arguments/call children can authorize them too.
+        // Keep this stricter guarantee local to terminal-match migration; the
+        // older block migration retains its existing continuation behavior.
+        retained
+            .trailing_owners
+            .retain(|owner| !retained.continued_context_owners.contains(owner));
         self.comments_have_retained_owners(chain, &retained, |_| false)
     }
 
@@ -358,6 +368,17 @@ impl LineComments {
                 if self.code_offsets.get(&expr.span.start.offset) != Some(&crate::TokenKind::Begin)
                 {
                     return;
+                }
+                // Match take_continued_handler_context_comments: a begin
+                // stops traversal and contributes only its actual closing end.
+                // A terminated handler instead shields its body from that
+                // prepass, but its own entries still collect continuations.
+                if let Some(end) = self
+                    .end_token_offsets
+                    .range(expr.span.start.offset..expr.span.end.offset)
+                    .next_back()
+                {
+                    retained.continued_context_owners.insert(*end);
                 }
                 self.collect_retained_cleanup_comments(body, &expr.span, retained);
             }
