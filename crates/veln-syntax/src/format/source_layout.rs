@@ -2,6 +2,7 @@ use super::*;
 use crate::Token;
 
 mod block_comment_ownership;
+mod if_child_comment_ownership;
 #[cfg(test)]
 mod tests;
 mod trailing_comments;
@@ -85,6 +86,7 @@ pub(super) struct LineComments {
     leading_owner_offsets: std::collections::BTreeSet<usize>,
     code_offsets: std::collections::BTreeMap<usize, TokenKind>,
     owner_start_by_end: std::collections::BTreeMap<usize, usize>,
+    trailing_owner_by_line: std::collections::BTreeMap<usize, usize>,
     end_token_offsets: std::collections::BTreeSet<usize>,
     separator_owner_by_preceding_end: std::collections::BTreeMap<usize, usize>,
     grouping_open_by_close: std::collections::BTreeMap<usize, usize>,
@@ -145,6 +147,9 @@ impl LineCommentCollector {
         let comments = &mut self.comments;
         comments.owner_offsets.insert(owner.start);
         comments.owner_start_by_end.insert(owner.end, owner.start);
+        comments
+            .trailing_owner_by_line
+            .insert(self.line, owner.start);
         if owner.kind == TokenKind::Comma
             && let Some(preceding_end) = owner.preceding_end
         {

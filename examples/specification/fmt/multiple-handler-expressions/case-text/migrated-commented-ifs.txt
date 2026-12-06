@@ -102,3 +102,17 @@ fn mixed_chain() -> Int
 	# later sibling
 	8  # sibling result
 end
+
+fn shared_line_without_owner_conflict() -> Int
+	handle
+		if true
+			begin  # retained branch header
+				8
+			end
+		else
+			9
+		end
+	with
+		outer()
+	end
+end

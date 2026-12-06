@@ -18,6 +18,13 @@ pub(super) fn push_commented_if(
     else {
         unreachable!("terminal conditional renderer requires an if");
     };
+    if !comments.if_children_have_scoped_line_comments(expr) {
+        // Even an authorized owner can be taken too early by a child's legacy
+        // line-based renderer. Preserve the whole file rather than render a
+        // safe suffix or silently reassign that comment to a branch value.
+        comments.force_lossless_preservation();
+        return;
+    }
     let mut preceding_end = expr.span.start.offset;
     for (index, (condition, branch)) in std::iter::once((condition.as_ref(), then_branch.as_ref()))
         .chain(

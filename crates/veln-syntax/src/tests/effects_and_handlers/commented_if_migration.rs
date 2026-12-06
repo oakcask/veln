@@ -132,3 +132,52 @@ fn formatter_migrates_terminal_if_with_shielded_context_end() {
     let expected = "fn sample() -> Int\n\thandle\n\t\tif true\n\t\t\t1\n\t\telse\n\t\t\t2\n\t\tend\n\twith\n\t\touter(handle\n\t\t\tbegin\n\t\t\t\t11\n\t\t\tend  # shielded end\n\t\twith\n\t\t\tnested()\n\t\tend)\n\tend\nend\n";
     assert_block_migration_preserves_comment_subjects(source, expected);
 }
+
+#[test]
+fn formatter_retains_terminal_if_children_that_would_take_another_owners_line_comment() {
+    for source in [
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_shared_line_end.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_shared_line_context.veln"
+        ),
+    ] {
+        let with_newline = format!("{}\n", source.trim_end_matches('\n'));
+        for text in [with_newline.as_str(), with_newline.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+    }
+}
+
+#[test]
+fn formatter_retains_shared_line_owners_in_every_terminal_if_child_and_destination() {
+    // Different child positions and rendering boundaries, not just different
+    // chain lengths: each source has an owner outside a cleanup emission site.
+    let terminals = [
+        "if begin\ntrue end # condition end\n1\nelse\n2\nend",
+        "if true\nbegin\n1 end else # fallback header\n2\nend",
+        "if false\n1\nelse if begin\ntrue end # else-if condition end\n2\nelse\n3\nend",
+        "if false\n1\nelse if true\nbegin\n2 end else # fallback header\n3\nend",
+        "if true\n1\nelse begin\n2 end # branch end\nend",
+        "if check(begin\ntrue end) # completed call\n1\nelse\n2\nend",
+    ];
+    let mut chains = terminals
+        .map(|terminal| format!("handle ({terminal}) with outer()"))
+        .to_vec();
+    let terminal = "if true\n1\nelse begin\n2 end end # conditional end\n";
+    chains.extend([
+        // Retain the entire direct mixed chain, not only its unsafe inner form.
+        format!("handle (handle ({terminal}) with inner()) with\nouter()\nend"),
+        // Already-written and merged handler blocks share the child renderer.
+        format!("handle\n{terminal}with\nouter()\nend"),
+        format!("handle (handle\n{terminal}with\ninner()\nend) with outer()"),
+    ]);
+    for chain in chains {
+        let source =
+            format!("fn sample() -> Int\n  {chain}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n");
+        for text in [source.as_str(), source.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+    }
+}
