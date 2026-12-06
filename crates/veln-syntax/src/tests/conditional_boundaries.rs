@@ -173,15 +173,7 @@ fn conditional_with_one_missing_end_preserves_following_handler_declaration() {
                     panic!("expected conditional");
                 };
                 assert_eq!(else_branch.is_some(), !fallback.is_empty());
-                assert_eq!(handler.name.as_deref(), Some("ask"));
-                assert_eq!(handler.effect, ["Ask"]);
-                assert!(handler.end_present);
-                let [operation] = handler.operation_clauses.as_slice() else {
-                    panic!("expected one operation");
-                };
-                assert_eq!(operation.operation.as_deref(), Some("value"));
-                assert!(matches!(operation.body.kind, ExprKind::Unit));
-                assert_eq!(handler.span.end.offset, source.len());
+                assert_following_ask_handler(handler, source.len());
                 assert_eq!(
                     parsed.tree.lossless_tokens().cloned().collect::<Vec<_>>(),
                     lex(&source).tokens
@@ -189,6 +181,18 @@ fn conditional_with_one_missing_end_preserves_following_handler_declaration() {
             }
         }
     }
+}
+
+fn assert_following_ask_handler(handler: &HandlerDecl, source_end: usize) {
+    assert_eq!(handler.name.as_deref(), Some("ask"));
+    assert_eq!(handler.effect, ["Ask"]);
+    assert!(handler.end_present);
+    let [operation] = handler.operation_clauses.as_slice() else {
+        panic!("expected one operation");
+    };
+    assert_eq!(operation.operation.as_deref(), Some("value"));
+    assert!(matches!(operation.body.kind, ExprKind::Unit));
+    assert_eq!(handler.span.end.offset, source_end);
 }
 
 #[test]
