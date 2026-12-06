@@ -157,37 +157,7 @@ pub(super) fn format_direct_handle_chain(
         && let Some(comments) = comments
         && comments.has_comment_in_span_or_separator(&expr.span)
     {
-        if comments.separator_owns_comment_after_span(&expr.span)
-            || !comments.match_chain_comments_have_retained_owners(
-                &expr.span,
-                body,
-                handle_chain_entries(&levels),
-            )
-        {
-            comments.force_lossless_preservation();
-            return None;
-        }
-        let mut text = String::from("handle\n");
-        push_commented_match_preserving_delimiters(
-            &mut text,
-            body,
-            indent + 1,
-            comments,
-            &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, Some(comments)),
-        );
-        text.push('\n');
-        push_indent(&mut text, indent);
-        text.push_str("with\n");
-        format_handler_entries(
-            &mut text,
-            handle_chain_entries(&levels),
-            indent,
-            Some(comments),
-        );
-        push_indent(&mut text, indent);
-        text.push_str("end");
-        comments.record_commented_block_migration();
-        return Some(text);
+        return format_commented_match_handle_chain(expr, body, &levels, indent, comments);
     }
     if matches!(kind, HandleChainKind::Mixed | HandleChainKind::SingleShort)
         && commented_direct_handle_chain_is_structurally_eligible(body, &levels)
@@ -209,6 +179,46 @@ pub(super) fn format_direct_handle_chain(
         return None;
     }
     format_comment_free_handle_chain(body, &levels, kind, indent)
+}
+
+fn format_commented_match_handle_chain(
+    expr: &Expr,
+    body: &Expr,
+    levels: &[HandleChainLevel<'_>],
+    indent: usize,
+    comments: &LineComments,
+) -> Option<String> {
+    if comments.separator_owns_comment_after_span(&expr.span)
+        || !comments.match_chain_comments_have_retained_owners(
+            &expr.span,
+            body,
+            handle_chain_entries(levels),
+        )
+    {
+        comments.force_lossless_preservation();
+        return None;
+    }
+    let mut text = String::from("handle\n");
+    push_commented_match_preserving_delimiters(
+        &mut text,
+        body,
+        indent + 1,
+        comments,
+        &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, Some(comments)),
+    );
+    text.push('\n');
+    push_indent(&mut text, indent);
+    text.push_str("with\n");
+    format_handler_entries(
+        &mut text,
+        handle_chain_entries(levels),
+        indent,
+        Some(comments),
+    );
+    push_indent(&mut text, indent);
+    text.push_str("end");
+    comments.record_commented_block_migration();
+    Some(text)
 }
 
 fn format_commented_block_handle_chain(

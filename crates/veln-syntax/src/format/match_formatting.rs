@@ -66,18 +66,7 @@ pub(super) fn push_commented_match_preserving_delimiters(
         text.push_str(&comment);
     }
     text.push('\n');
-    for arm in arms {
-        comments.emit_before(arm.pattern.span.start.line, text, indent + 1);
-        push_indent(text, indent + 1);
-        text.push_str(&format_pattern(&arm.pattern));
-        text.push_str(" => ");
-        text.push_str(&render(&arm.expr, indent + 1));
-        for comment in comments.take_after_in_span_or_separator(&arm.expr.span) {
-            text.push_str("  ");
-            text.push_str(&comment);
-        }
-        text.push('\n');
-    }
+    push_commented_match_arms(text, arms, indent + 1, comments, render);
     if let Some(arm) = arms.last() {
         comments.emit_before_first_after(
             super::source_layout::span_end_line(&arm.expr.span),
@@ -91,6 +80,27 @@ pub(super) fn push_commented_match_preserving_delimiters(
     for comment in comments.take_after_last_end_in_span(&expr.span) {
         text.push_str("  ");
         text.push_str(&comment);
+    }
+}
+
+fn push_commented_match_arms(
+    text: &mut String,
+    arms: &[MatchArm],
+    indent: usize,
+    comments: &super::source_layout::LineComments,
+    render: &impl Fn(&Expr, usize) -> String,
+) {
+    for arm in arms {
+        comments.emit_before(arm.pattern.span.start.line, text, indent);
+        push_indent(text, indent);
+        text.push_str(&format_pattern(&arm.pattern));
+        text.push_str(" => ");
+        text.push_str(&render(&arm.expr, indent));
+        for comment in comments.take_after_in_span_or_separator(&arm.expr.span) {
+            text.push_str("  ");
+            text.push_str(&comment);
+        }
+        text.push('\n');
     }
 }
 
