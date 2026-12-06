@@ -383,139 +383,39 @@ fn collect_perform_effect_regions(expr: &Expr, regions: &mut Vec<(usize, usize)>
         ExprKind::Perform {
             effect_span,
             recovered,
-            args,
             ..
         } => {
             if !recovered {
                 regions.push((effect_span.start.offset, effect_span.end.offset));
             }
-            for arg in args {
-                collect_perform_effect_regions(arg, regions);
+        }
+        ExprKind::Hole {
+            satisfy: Some(clause),
+            ..
+        } => extend_spans(&clause.perform_effect_spans, regions),
+        // Expression children alone do not include local type annotations.
+        ExprKind::Begin { body, .. } => {
+            for line in body {
+                collect_body_line_effect_reference_regions(line, regions);
             }
+            return;
         }
-        ExprKind::TypeApply { callee, .. }
-        | ExprKind::FieldAccess { base: callee, .. }
-        | ExprKind::Try { expr: callee, .. }
-        | ExprKind::Prefix { expr: callee, .. } => {
-            collect_perform_effect_regions(callee, regions);
-        }
-        ExprKind::Call { callee, args } => {
-            collect_perform_effect_regions(callee, regions);
-            for arg in args {
-                collect_perform_effect_regions(arg, regions);
-            }
-        }
-        ExprKind::Handle { body, entries, .. } => {
-            match body {
-                veln_syntax::HandleBody::Expression(expr) => {
-                    collect_perform_effect_regions(expr, regions);
-                }
-                veln_syntax::HandleBody::Block { body, .. } => {
-                    for line in body {
-                        collect_body_line_effect_reference_regions(line, regions);
-                    }
-                }
+        ExprKind::Handle {
+            body: veln_syntax::HandleBody::Block { body, .. },
+            entries,
+            ..
+        } => {
+            for line in body {
+                collect_body_line_effect_reference_regions(line, regions);
             }
             for entry in entries {
                 for arg in &entry.args {
                     collect_perform_effect_regions(arg, regions);
                 }
             }
+            return;
         }
-        ExprKind::SchemaDecode { input, base, .. } => {
-            collect_perform_effect_regions(input, regions);
-            collect_perform_effect_regions(base, regions);
-        }
-        ExprKind::SchemaEncode { value, .. } => {
-            collect_perform_effect_regions(value, regions);
-        }
-        ExprKind::SchemaValidate { value, base, .. } => {
-            collect_perform_effect_regions(value, regions);
-            collect_perform_effect_regions(base, regions);
-        }
-        ExprKind::Record(fields) => {
-            for field in fields {
-                collect_perform_effect_regions(&field.expr, regions);
-            }
-        }
-        ExprKind::Dict(entries) => collect_dict_perform_effect_regions(entries, regions),
-        ExprKind::List(items) => {
-            for item in items {
-                collect_perform_effect_regions(item, regions);
-            }
-        }
-        ExprKind::Match { scrutinee, arms } => {
-            collect_match_perform_effect_regions(scrutinee, arms, regions);
-        }
-        ExprKind::If {
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-        } => collect_if_perform_effect_regions(
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-            regions,
-        ),
-        ExprKind::Begin { body, .. } => {
-            for line in body {
-                collect_body_line_effect_reference_regions(line, regions);
-            }
-        }
-        ExprKind::Binary { left, right, .. } => {
-            collect_perform_effect_regions(left, regions);
-            collect_perform_effect_regions(right, regions);
-        }
-        ExprKind::Hole { satisfy, .. } => {
-            if let Some(clause) = satisfy {
-                extend_spans(&clause.perform_effect_spans, regions);
-            }
-        }
-        ExprKind::Missing
-        | ExprKind::NamePath { .. }
-        | ExprKind::StringLiteral(_)
-        | ExprKind::IntLiteral(_)
-        | ExprKind::FloatLiteral { .. }
-        | ExprKind::BoolLiteral(_)
-        | ExprKind::Unit => {}
+        _ => {}
     }
-}
-
-fn collect_dict_perform_effect_regions(
-    entries: &[veln_syntax::DictEntry],
-    regions: &mut Vec<(usize, usize)>,
-) {
-    for entry in entries {
-        collect_perform_effect_regions(&entry.key, regions);
-        collect_perform_effect_regions(&entry.value, regions);
-    }
-}
-
-fn collect_match_perform_effect_regions(
-    scrutinee: &Expr,
-    arms: &[veln_syntax::MatchArm],
-    regions: &mut Vec<(usize, usize)>,
-) {
-    collect_perform_effect_regions(scrutinee, regions);
-    for arm in arms {
-        collect_perform_effect_regions(&arm.expr, regions);
-    }
-}
-
-fn collect_if_perform_effect_regions(
-    condition: &Expr,
-    then_branch: &Expr,
-    else_if_branches: &[veln_syntax::IfBranch],
-    else_branch: &Expr,
-    regions: &mut Vec<(usize, usize)>,
-) {
-    collect_perform_effect_regions(condition, regions);
-    collect_perform_effect_regions(then_branch, regions);
-    for branch in else_if_branches {
-        collect_perform_effect_regions(&branch.condition, regions);
-        collect_perform_effect_regions(&branch.expr, regions);
-    }
-    collect_perform_effect_regions(else_branch, regions);
+    expr.for_each_child(&mut |child| collect_perform_effect_regions(child, regions));
 }
