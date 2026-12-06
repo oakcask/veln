@@ -43,6 +43,7 @@ mod data_and_control_flow;
 mod expression_lowering;
 mod function_lowering;
 mod module_value_lowering;
+mod schema_lowering;
 
 #[cfg(test)]
 thread_local! {
