@@ -1,0 +1,48 @@
+# Checker diagnostic projection, not stdlib cancellation-state coverage.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+severity = "error"
+kind = "type"
+message = "expected `CancelOwner`, but found `CancelToken`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 5
+column = 15
+
+[[json_assert]]
+path = "diagnostics.0.details.phase"
+equals = "type"
+
+[[json_assert]]
+path = "diagnostics.0.details.constraint"
+equals = "call_argument"
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type"
+equals = "CancelOwner"
+
+[[json_assert]]
+path = "diagnostics.0.details.actual_type"
+equals = "CancelToken"
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 20

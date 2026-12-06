@@ -37,14 +37,16 @@ end
 
 fn wait_outcome(target_ms: Int) -> CancellableWaitOutcome effects [time]
 	let deadline = time::deadline_at_ms(target_ms)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	time::wait_until_cancellable(deadline, token)
 end
 
 fn wait_outcome_with_ready_cancellation(target_ms: Int) -> CancellableWaitOutcome effects [time]
 	let deadline = time::deadline_at_ms(target_ms)
-	let token = time::cancel_token()
-	time::cancel(token)
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
+	time::cancel(token_owner)
 	time::wait_until_cancellable(deadline, token)
 end
 
@@ -80,7 +82,8 @@ fn forced_cancel_selection() -> Bool effects [time, concurrency]
 	let first = channel::bounded<Int>(1)
 	let second = channel::bounded<Int>(1)
 	let receivers: List<Receiver<Int>> = list_cons(first.rx, list_cons(second.rx, list_nil()))
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	match channel::select_many_timeout_cancellable(receivers, 25, token)
 		Err(_) => true
 		_ => false
@@ -89,4 +92,66 @@ end
 
 test receiver_list_selection_preserves_forced_wait_cancellation() -> Result<(), String> effects [time, concurrency]
 	expect_clock(handle forced_cancel_selection() with clock_test::clock(0, 2, 0, 0, 0))
+end
+
+# A consumer receives only observation capability, including for a ready wait.
+fn observe_cancelled_wait(token: CancelToken) -> Bool effects [time]
+	match time::wait_until_cancellable(time::deadline_at_ms(0), token)
+		CancellableWaitOutcome::Cancelled => true
+		_ => false
+	end
+end
+
+test cancellation_owner_shares_monotonic_state_without_affecting_other_owners() -> Result<(), String> effects [time]
+	let owner = time::cancel_owner()
+	let delegated = owner
+	let first = time::cancel_token_from(owner)
+	let second = time::cancel_token_from(delegated)
+	let other_owner = time::cancel_owner()
+	let other = time::cancel_token_from(other_owner)
+	let _ = expect_clock(not time::is_cancelled(first) and not time::is_cancelled(second) and not time::is_cancelled(other))?
+	time::cancel(delegated)
+	let _ = expect_clock(time::is_cancelled(first) and time::is_cancelled(second) and not time::is_cancelled(other))?
+	time::cancel(owner)
+	let later = time::cancel_token_from(owner)
+	let _ = expect_clock(time::is_cancelled(first) and time::is_cancelled(second) and time::is_cancelled(later) and not time::is_cancelled(other))?
+	let _ = expect_clock(handle observe_cancelled_wait(second) with clock_test::ready_cancelled_clock())?
+	time::cancel(other_owner)
+	expect_clock(time::is_cancelled(first) and time::is_cancelled(other))
+end
+
+fn request_cancellation(owner: CancelOwner) -> () effects [time]
+	time::cancel(owner)
+	time::cancel(owner)
+end
+
+fn await_release(release: Receiver<()>) -> () effects [concurrency]
+	let _ = channel::recv(release)
+	()
+end
+
+test cancellation_owner_can_be_shared_between_tasks_without_joining_work() -> Result<(), String> effects [time, concurrency]
+	let owner = time::cancel_owner()
+	let first = time::cancel_token_from(owner)
+	let second = time::cancel_token_from(owner)
+	let release = channel::bounded<()>(1)
+	let work = task::spawn_with(await_release, release.rx)
+	let left = task::spawn_with(request_cancellation, owner)
+	let right = task::spawn_with(request_cancellation, owner)
+	let left_ok = match task::join(left)
+		Ok(()) => true
+		Err(_) => false
+	end
+	let right_ok = match task::join(right)
+		Ok(()) => true
+		Err(_) => false
+	end
+	# Cancellation requests must finish before this unrelated work is released.
+	let observed = time::is_cancelled(first) and time::is_cancelled(second)
+	let _ = channel::send(release.tx, ())
+	let work_ok = match task::join(work)
+		Ok(()) => true
+		Err(_) => false
+	end
+	expect_clock(left_ok and right_ok and observed and work_ok)
 end

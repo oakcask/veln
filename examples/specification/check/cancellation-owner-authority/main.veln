@@ -1,0 +1,14 @@
+# Checker contract: shared owners retain authority; wait consumers need only tokens.
+fn wait(token: CancelToken) -> CancellableWaitOutcome effects [time]
+	time::wait_until_cancellable(time::deadline_at_ms(0), token)
+end
+
+pub fn cancel_and_observe() -> Bool effects [time]
+	let owner = time::cancel_owner()
+	let shared = owner
+	let token = time::cancel_token_from(owner)
+	time::cancel(shared)
+	time::cancel(owner)
+	let _ = wait(token)
+	time::is_cancelled(token)
+end

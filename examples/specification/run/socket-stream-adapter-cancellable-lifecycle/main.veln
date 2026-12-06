@@ -103,7 +103,8 @@ fn lifecycle_result(address: String) -> Result<{ outcome : String, actions : Lis
 	let listener = open_listener(address)?
 	let stream = accept_stream(listener)?
 	let deadline = time::deadline_after_ms(100)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	accepted_cancellable_lifecycle(stream, deadline, token)
 end
 

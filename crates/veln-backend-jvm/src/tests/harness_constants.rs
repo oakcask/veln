@@ -650,7 +650,8 @@ public final class RuntimeSocketPartialWriteHarness {
         Object cancelClient = VelnRuntime.netConnect(address);
         Object cancelPeer = VelnRuntime.netAccept(listener);
         restrictSendBuffer(cancelClient);
-        final Object token = VelnRuntime.timeCancelToken();
+        final Object tokenOwner = VelnRuntime.timeCancelOwner();
+        final Object token = VelnRuntime.timeCancelTokenFrom(tokenOwner);
         Thread canceller = new Thread(new Runnable() {
             public void run() {
                 try {
@@ -658,7 +659,7 @@ public final class RuntimeSocketPartialWriteHarness {
                 } catch (InterruptedException error) {
                     Thread.currentThread().interrupt();
                 }
-                VelnRuntime.timeCancel(token);
+                VelnRuntime.timeCancel(tokenOwner);
             }
         });
         canceller.start();
@@ -715,8 +716,10 @@ public final class RuntimeChannelSelectManyTimeoutResultHarness {
         System.out.println(VelnRuntime.channelSelectManyTimeoutResult(interruptReceivers, Long.valueOf(10000)));
         Thread.interrupted();
 
-        Object cancelledToken = VelnRuntime.timeCancelToken();
-        VelnRuntime.timeCancel(cancelledToken);
+        Object cancelledTokenOwner = VelnRuntime.timeCancelOwner();
+
+        Object cancelledToken = VelnRuntime.timeCancelTokenFrom(cancelledTokenOwner);
+        VelnRuntime.timeCancel(cancelledTokenOwner);
         Object cancelledReceivers = VelnRuntime.listCons(
             VelnRuntime.recordField(VelnRuntime.channelBounded(Long.valueOf(1)), "rx"),
             VelnRuntime.listCons(
@@ -730,7 +733,9 @@ public final class RuntimeChannelSelectManyTimeoutResultHarness {
             cancelledToken
         ));
 
-        final Object waitToken = VelnRuntime.timeCancelToken();
+        final Object waitTokenOwner = VelnRuntime.timeCancelOwner();
+
+        final Object waitToken = VelnRuntime.timeCancelTokenFrom(waitTokenOwner);
         Thread canceller = new Thread(new Runnable() {
             public void run() {
                 try {
@@ -738,7 +743,7 @@ public final class RuntimeChannelSelectManyTimeoutResultHarness {
                 } catch (InterruptedException error) {
                     Thread.currentThread().interrupt();
                 }
-                VelnRuntime.timeCancel(waitToken);
+                VelnRuntime.timeCancel(waitTokenOwner);
             }
         });
         Object waitingReceivers = VelnRuntime.listCons(

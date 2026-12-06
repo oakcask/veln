@@ -452,13 +452,10 @@ fn java_method_name_helpers_map_builtin_surface_names() {
         ("time::deadline_after_ms", "timeDeadlineAfterMs"),
         ("time::deadline_at_ms", "timeDeadlineAtMs"),
         ("time::wait_until", "timeWaitUntil"),
-        ("time::cancel_token", "timeCancelToken"),
         ("time::cancel_owner", "timeCancelOwner"),
         ("time::cancel_token_from", "timeCancelTokenFrom"),
-        ("time::cancel_owned", "timeCancelOwned"),
         ("time::cancel", "timeCancel"),
         ("time::is_cancelled", "timeIsCancelled"),
-        ("time::is_cancelled_owner", "timeIsCancelledOwner"),
         ("time::wait_until_cancellable", "timeWaitUntilCancellable"),
     ] {
         assert_eq!(standard_library_method(surface), method);
@@ -466,10 +463,14 @@ fn java_method_name_helpers_map_builtin_surface_names() {
 
     let panic = std::panic::catch_unwind(|| standard_library_method("fs::unknown"));
     assert!(panic.is_err());
-    let removed = std::panic::catch_unwind(|| {
-        standard_library_method("time::wait_until_cancellable_outcome")
-    });
-    assert!(removed.is_err());
+    for removed in [
+        "time::cancel_token",
+        "time::cancel_owned",
+        "time::is_cancelled_owner",
+        "time::wait_until_cancellable_outcome",
+    ] {
+        assert!(std::panic::catch_unwind(|| standard_library_method(removed)).is_err());
+    }
 }
 
 #[test]

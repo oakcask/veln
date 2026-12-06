@@ -439,22 +439,26 @@ test channel_select_timeout_cancellable() -> Result<(), String> effects [concurr
 	let left_ready_left = channel::bounded<Int>(1)
 	let left_ready_right = channel::bounded<Int>(1)
 	let _ = channel::send(left_ready_left.tx, 13)
-	let left_ready_token = time::cancel_token()
+	let left_ready_token_owner = time::cancel_owner()
+	let left_ready_token = time::cancel_token_from(left_ready_token_owner)
 	let left_selected = channel::select_timeout_cancellable(left_ready_left.rx, left_ready_right.rx, 25, left_ready_token)
 	let right_ready_left = channel::bounded<Int>(1)
 	let right_ready_right = channel::bounded<Int>(1)
 	let _ = channel::send(right_ready_right.tx, 21)
-	let right_ready_token = time::cancel_token()
+	let right_ready_token_owner = time::cancel_owner()
+	let right_ready_token = time::cancel_token_from(right_ready_token_owner)
 	let right_selected = channel::select_timeout_cancellable(right_ready_left.rx, right_ready_right.rx, 25, right_ready_token)
 	let timeout_left = channel::bounded<Int>(1)
 	let timeout_right = channel::bounded<Int>(1)
-	let timeout_token = time::cancel_token()
+	let timeout_token_owner = time::cancel_owner()
+	let timeout_token = time::cancel_token_from(timeout_token_owner)
 	let timeout_selected = channel::select_timeout_cancellable(timeout_left.rx, timeout_right.rx, 0, timeout_token)
 	let cancelled_left = channel::bounded<Int>(1)
 	let cancelled_right = channel::bounded<Int>(1)
 	let _ = channel::send(cancelled_right.tx, 55)
-	let cancelled_token = time::cancel_token()
-	time::cancel(cancelled_token)
+	let cancelled_token_owner = time::cancel_owner()
+	let cancelled_token = time::cancel_token_from(cancelled_token_owner)
+	time::cancel(cancelled_token_owner)
 	let cancelled_selected = channel::select_timeout_cancellable(cancelled_left.rx, cancelled_right.rx, 25, cancelled_token)
 	let _ = expect_prelude(channel_select_timeout_cancellable_result_score(left_selected) == 13, "channel-select-timeout-cancellable value 1")?
 	let _ = expect_prelude(channel_select_timeout_cancellable_result_score(right_selected) == 121, "channel-select-timeout-cancellable value 3")?
@@ -593,19 +597,22 @@ test channel_select_many_timeout_cancellable() -> Result<(), String> effects [co
 	let _ = channel::send(second.tx, 21)
 	let _ = channel::send(third.tx, 34)
 	let ready_receivers: List<Receiver<Int>> = list_cons(first.rx, list_cons(second.rx, list_cons(third.rx, list_nil())))
-	let ready_token = time::cancel_token()
+	let ready_token_owner = time::cancel_owner()
+	let ready_token = time::cancel_token_from(ready_token_owner)
 	let ready_selected = channel::select_many_timeout_cancellable(ready_receivers, 25, ready_token)
 	let timeout_first = channel::bounded<Int>(1)
 	let timeout_second = channel::bounded<Int>(1)
 	let timeout_receivers: List<Receiver<Int>> = list_cons(timeout_first.rx, list_cons(timeout_second.rx, list_nil()))
-	let timeout_token = time::cancel_token()
+	let timeout_token_owner = time::cancel_owner()
+	let timeout_token = time::cancel_token_from(timeout_token_owner)
 	let timeout_selected = channel::select_many_timeout_cancellable(timeout_receivers, 0, timeout_token)
 	let cancelled_first = channel::bounded<Int>(1)
 	let cancelled_second = channel::bounded<Int>(1)
 	let _ = channel::send(cancelled_second.tx, 55)
 	let cancelled_receivers: List<Receiver<Int>> = list_cons(cancelled_first.rx, list_cons(cancelled_second.rx, list_nil()))
-	let cancelled_token = time::cancel_token()
-	time::cancel(cancelled_token)
+	let cancelled_token_owner = time::cancel_owner()
+	let cancelled_token = time::cancel_token_from(cancelled_token_owner)
+	time::cancel(cancelled_token_owner)
 	let cancelled_selected = channel::select_many_timeout_cancellable(cancelled_receivers, 25, cancelled_token)
 	let _ = expect_prelude(channel_select_many_timeout_cancellable_result_score(ready_selected) == 121, "channel-select-many-timeout-cancellable value 1")?
 	let _ = expect_prelude(channel_select_many_timeout_cancellable_result_score(timeout_selected) == 0, "channel-select-many-timeout-cancellable value 3")?
@@ -931,9 +938,9 @@ end
 
 test transport_cancel_owner_status() -> Result<(), String> effects [time]
 	let owner = time::cancel_owner()
-	let _ = expect_prelude(transport_cancel_owner_status_status_text(time::is_cancelled_owner(owner)) == "active", "transport-cancel-owner-status value 0")?
-	time::cancel_owned(owner)
-	let _ = expect_prelude(transport_cancel_owner_status_status_text(time::is_cancelled_owner(owner)) == "cancelled", "transport-cancel-owner-status value 1")?
+	let _ = expect_prelude(transport_cancel_owner_status_status_text(time::is_cancelled(time::cancel_token_from(owner))) == "active", "transport-cancel-owner-status value 0")?
+	time::cancel(owner)
+	let _ = expect_prelude(transport_cancel_owner_status_status_text(time::is_cancelled(time::cancel_token_from(owner))) == "cancelled", "transport-cancel-owner-status value 1")?
 	Ok(())
 end
 
@@ -947,9 +954,10 @@ fn transport_cancel_token_status_status_text(cancelled: Bool) -> String
 end
 
 test transport_cancel_token_status() -> Result<(), String> effects [time]
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	let _ = expect_prelude(transport_cancel_token_status_status_text(time::is_cancelled(token)) == "active", "transport-cancel-token-status value 0")?
-	time::cancel(token)
+	time::cancel(token_owner)
 	let _ = expect_prelude(transport_cancel_token_status_status_text(time::is_cancelled(token)) == "cancelled", "transport-cancel-token-status value 1")?
 	Ok(())
 end
@@ -1425,7 +1433,8 @@ test stream_adapter_cancellable_channel_first_routing() -> Result<(), String> ef
 	let ready_fifth = channel::bounded<StreamInput>(1)
 	let _ = channel::send(ready_fourth.tx, StreamInput::Chunk(payload))
 	let ready_receivers = list_cons(ready_first.rx, list_cons(ready_second.rx, list_cons(ready_third.rx, list_cons(ready_fourth.rx, list_cons(ready_fifth.rx, list_nil())))))
-	let ready_token = time::cancel_token()
+	let ready_token_owner = time::cancel_owner()
+	let ready_token = time::cancel_token_from(ready_token_owner)
 	let ready = stream_adapter_cancellable_channel_first_routing_route_with_cancellable_channel_first(ready_receivers, { chunks: 0, ended: false }, 25, ready_token)
 	let _ = expect_prelude(ready.outcome == "routed", "stream-adapter-cancellable-channel-first-routing value 1")?
 	let _ = expect_prelude(stream_adapter_cancellable_channel_first_routing_action_score(ready.actions) == 1702, "stream-adapter-cancellable-channel-first-routing value 3")?
@@ -1436,7 +1445,8 @@ test stream_adapter_cancellable_channel_first_routing() -> Result<(), String> ef
 	let timeout_fourth = channel::bounded<StreamInput>(1)
 	let timeout_fifth = channel::bounded<StreamInput>(1)
 	let timeout_receivers = list_cons(timeout_first.rx, list_cons(timeout_second.rx, list_cons(timeout_third.rx, list_cons(timeout_fourth.rx, list_cons(timeout_fifth.rx, list_nil())))))
-	let timeout_token = time::cancel_token()
+	let timeout_token_owner = time::cancel_owner()
+	let timeout_token = time::cancel_token_from(timeout_token_owner)
 	let timed_out = stream_adapter_cancellable_channel_first_routing_route_with_cancellable_channel_first(timeout_receivers, ready.next_state, 0, timeout_token)
 	let _ = expect_prelude(timed_out.outcome == "timed-out", "stream-adapter-cancellable-channel-first-routing value 6")?
 	let _ = expect_prelude(stream_adapter_cancellable_channel_first_routing_action_score(timed_out.actions) == 0, "stream-adapter-cancellable-channel-first-routing value 8")?
@@ -1447,8 +1457,9 @@ test stream_adapter_cancellable_channel_first_routing() -> Result<(), String> ef
 	let cancel_fourth = channel::bounded<StreamInput>(1)
 	let cancel_fifth = channel::bounded<StreamInput>(1)
 	let cancel_receivers = list_cons(cancel_first.rx, list_cons(cancel_second.rx, list_cons(cancel_third.rx, list_cons(cancel_fourth.rx, list_cons(cancel_fifth.rx, list_nil())))))
-	let cancel_token = time::cancel_token()
-	time::cancel(cancel_token)
+	let cancel_token_owner = time::cancel_owner()
+	let cancel_token = time::cancel_token_from(cancel_token_owner)
+	time::cancel(cancel_token_owner)
 	let cancelled = stream_adapter_cancellable_channel_first_routing_route_with_cancellable_channel_first(cancel_receivers, timed_out.next_state, 25, cancel_token)
 	let _ = expect_prelude(cancelled.outcome == "cancelled", "stream-adapter-cancellable-channel-first-routing value 11")?
 	let _ = expect_prelude(stream_adapter_cancellable_channel_first_routing_action_score(cancelled.actions) == 2017, "stream-adapter-cancellable-channel-first-routing value 13")?

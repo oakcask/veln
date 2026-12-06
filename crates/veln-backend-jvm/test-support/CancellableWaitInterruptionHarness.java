@@ -10,7 +10,8 @@ public final class CancellableWaitInterruptionHarness {
     }
 
     public static void main(String[] args) throws Exception {
-        Object token = VelnRuntime.timeCancelToken();
+        Object tokenOwner = VelnRuntime.timeCancelOwner();
+        Object token = VelnRuntime.timeCancelTokenFrom(tokenOwner);
         Object deadline = VelnRuntime.timeDeadlineAfterMs(Long.valueOf(60000L));
         java.util.concurrent.atomic.AtomicReference<Object> outcome =
             new java.util.concurrent.atomic.AtomicReference<Object>();

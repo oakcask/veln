@@ -70,7 +70,7 @@ end
 fn owner_drain_adapter(listener: net::Listener, owner: CancelOwner, deadline: Deadline) -> { actions : List<ResponseAction>, next_state : { chunks : Int, ended : Bool } } effects [net::IO, time, concurrency]
 	let token: CancelToken = time::cancel_token_from(owner)
 	let routed = drain_listener(listener, { chunks: 0, ended: false }, deadline, token)
-	time::cancel_owned(owner)
+	time::cancel(owner)
 	close_owned_listener(listener)
 	routed
 end

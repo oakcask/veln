@@ -329,12 +329,7 @@
     }
 
     private static final class CancelToken {
-        private final boolean observerOnly;
         private volatile boolean cancelled;
-
-        private CancelToken(boolean observerOnly) {
-            this.observerOnly = observerOnly;
-        }
 
         @Override
         public String toString() {
@@ -343,7 +338,7 @@
     }
 
     private static final class CancelOwner {
-        private final CancelToken token = new CancelToken(true);
+        private final CancelToken token = new CancelToken();
 
         @Override
         public String toString() {
@@ -590,10 +585,12 @@
     }
 
     private static CancelToken asCancelToken(Object value) {
+        if (!(value instanceof CancelToken)) throw new RuntimeFailure("expected cancellation token");
         return (CancelToken) value;
     }
 
     private static CancelOwner asCancelOwner(Object value) {
+        if (!(value instanceof CancelOwner)) throw new RuntimeFailure("expected cancellation owner");
         return (CancelOwner) value;
     }
 
@@ -2006,17 +2003,13 @@
         }
         return UNIT;
     }
-    public static Object timeCancelToken() { return new CancelToken(false); }
     public static Object timeCancelOwner() { return new CancelOwner(); }
     public static Object timeCancelTokenFrom(Object owner) { return asCancelOwner(owner).token; }
-    public static Object timeCancelOwned(Object owner) { asCancelOwner(owner).token.cancelled = true; return UNIT; }
-    public static Object timeCancel(Object value) {
-        CancelToken token = asCancelToken(value);
-        if (token.observerOnly) throw new RuntimeFailure("cancellation token is observer-only");
-        token.cancelled = true; return UNIT;
+    public static Object timeCancel(Object owner) {
+        asCancelOwner(owner).token.cancelled = true;
+        return UNIT;
     }
     public static Object timeIsCancelled(Object token) { return Boolean.valueOf(asCancelToken(token).cancelled); }
-    public static Object timeIsCancelledOwner(Object owner) { return Boolean.valueOf(asCancelOwner(owner).token.cancelled); }
     private static boolean waitCancelled(CancelToken token) {
         if (findHandler(CLOCK_EFFECT) != null && clockRequest("cancelled", 0L) != 0L) token.cancelled = true;
         return token.cancelled;

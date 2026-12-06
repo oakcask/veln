@@ -278,16 +278,6 @@ pub(crate) const QUALIFIED_SYMBOLS: &[StandardSymbolDescriptor] = &[
     ),
     runtime_symbol_with_signature(
         "time",
-        "cancel_token",
-        TIME_EFFECTS,
-        "runtime.time.cancel_token",
-        StandardSignature {
-            params: &[],
-            return_type: StandardType::Named("CancelToken"),
-        },
-    ),
-    runtime_symbol_with_signature(
-        "time",
         "cancel_owner",
         TIME_EFFECTS,
         "runtime.time.cancel_owner",
@@ -308,21 +298,11 @@ pub(crate) const QUALIFIED_SYMBOLS: &[StandardSymbolDescriptor] = &[
     ),
     runtime_symbol_with_signature(
         "time",
-        "cancel_owned",
-        TIME_EFFECTS,
-        "runtime.time.cancel_owned",
-        StandardSignature {
-            params: PARAM_CANCEL_OWNER,
-            return_type: StandardType::Unit,
-        },
-    ),
-    runtime_symbol_with_signature(
-        "time",
         "cancel",
         TIME_EFFECTS,
         "runtime.time.cancel",
         StandardSignature {
-            params: PARAM_CANCEL_TOKEN,
+            params: PARAM_CANCEL_OWNER,
             return_type: StandardType::Unit,
         },
     ),
@@ -333,16 +313,6 @@ pub(crate) const QUALIFIED_SYMBOLS: &[StandardSymbolDescriptor] = &[
         "runtime.time.is_cancelled",
         StandardSignature {
             params: PARAM_CANCEL_TOKEN,
-            return_type: StandardType::Bool,
-        },
-    ),
-    runtime_symbol_with_signature(
-        "time",
-        "is_cancelled_owner",
-        TIME_EFFECTS,
-        "runtime.time.is_cancelled_owner",
-        StandardSignature {
-            params: PARAM_CANCEL_OWNER,
             return_type: StandardType::Bool,
         },
     ),

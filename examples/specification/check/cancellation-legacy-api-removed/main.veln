@@ -1,0 +1,7 @@
+# CLI contract: deleted source-less calls must be unresolved, not aliases.
+pub fn legacy(owner: CancelOwner) -> () effects [time]
+	let _ = time::cancel_token()
+	time::cancel_owned(owner)
+	let _ = time::is_cancelled_owner(owner)
+	()
+end

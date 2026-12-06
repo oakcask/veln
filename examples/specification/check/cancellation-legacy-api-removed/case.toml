@@ -1,0 +1,24 @@
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 3
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved call_target `time::cancel_token`"
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved call_target `time::cancel_owned`"
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved call_target `time::is_cancelled_owner`"

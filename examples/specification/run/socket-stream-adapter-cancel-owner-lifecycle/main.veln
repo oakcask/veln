@@ -134,7 +134,7 @@ fn write_then_apply(stream: net::Stream, bytes: ByteChunk, tail: List<ResponseAc
 end
 
 fn cleanup_owned(owner: CancelOwner) -> List<ResponseAction> effects [time]
-	time::cancel_owned(owner)
+	time::cancel(owner)
 	list_cons(CleanupAfterCancel, list_nil())
 end
 

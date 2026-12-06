@@ -1,6 +1,7 @@
 # Public value-returning cancellable waits must declare inferred time effects.
 pub fn wait_for_cancellable_deadline_value() -> CancellableWaitOutcome
 	let deadline: Deadline = time::deadline_after_ms(0)
-	let token: CancelToken = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token: CancelToken = time::cancel_token_from(token_owner)
 	time::wait_until_cancellable(deadline, token)
 end

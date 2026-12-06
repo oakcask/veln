@@ -1082,3 +1082,18 @@ mod navigation_qualified_and_package_tests {
         assert!(larger_visits <= 200 * 20, "{larger_visits}");
         assert!(larger_visits <= smaller_visits * 2 + 20);
     }
+
+mod cancellation_source_less_navigation_tests {
+    use super::*;
+
+    #[test]
+    fn removed_cancellation_calls_have_no_navigation_symbol() {
+        // Source-less host calls do not synthesize source declarations. In
+        // particular, removed calls must not acquire a legacy navigation target.
+        for name in ["cancel_token", "cancel_owned", "is_cancelled_owner"] {
+            let text = format!("pub fn main(owner: CancelOwner) -> () effects [time]\n  time::{name}(owner)\nend\n");
+            let snapshot = EffectiveProjectSnapshot::new(vec![source("main.veln", &text)]);
+            assert!(query_snapshot(&snapshot, "main.veln", 2, 9).is_none(), "{name}");
+        }
+    }
+}

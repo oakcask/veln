@@ -472,13 +472,10 @@ time::timeout_ms(milliseconds: Int) -> () effects [time]
 time::deadline_after_ms(milliseconds: Int) -> Deadline effects [time]
 time::deadline_at_ms(target_ms: Int) -> Deadline effects [time]
 time::wait_until(deadline: Deadline) -> () effects [time]
-time::cancel_token() -> CancelToken effects [time]
 time::cancel_owner() -> CancelOwner effects [time]
 time::cancel_token_from(owner: CancelOwner) -> CancelToken effects [time]
-time::cancel_owned(owner: CancelOwner) -> () effects [time]
-time::cancel(token: CancelToken) -> () effects [time]
+time::cancel(owner: CancelOwner) -> () effects [time]
 time::is_cancelled(token: CancelToken) -> Bool effects [time]
-time::is_cancelled_owner(owner: CancelOwner) -> Bool effects [time]
 time::wait_until_cancellable(deadline: Deadline, token: CancelToken) -> CancellableWaitOutcome effects [time]
 ```
 
@@ -486,9 +483,46 @@ These calls infer `time`. `time::wall_time` returns a normalized structural
 `WallTime` record whose `unix_seconds` counts UTC seconds relative to the Unix
 epoch and whose `nanosecond` is in `0..999999999`; host clock resolution and
 clock correction remain observable. `Deadline` and `time::monotonic_ms` own
-duration and ordering behavior. Cancellation owners can create observer tokens
-with `time::cancel_token_from`; only the owner can cancel such a token through
-`time::cancel_owned`. Direct tokens remain cancellable through `time::cancel`.
+duration and ordering behavior.
+
+Cancellation separates authority from observation. Create a `CancelOwner`,
+retain it in the code that may request cancellation, and pass projected
+`CancelToken` values to waits and IO consumers:
+
+```veln
+let owner = time::cancel_owner()
+let token = time::cancel_token_from(owner)
+time::cancel(owner)
+let cancelled = time::is_cancelled(token)
+```
+
+Every token is observation-only. `time::cancel(token)` is a static type error
+at the token argument, not a runtime permission failure. No public conversion
+or implicit coercion recovers an owner from a token. An owner is a shareable
+bearer capability; copying it or passing it to another task delegates authority
+without introducing linearity or unique ownership. Wait, network IO, and
+cancellable channel selection continue to accept tokens, not owners.
+
+A fresh owner and all its tokens start active. Cancellation is monotonic and
+idempotent, including repeated or concurrent requests. All tokens projected
+from one owner observe the same state, including tokens projected after
+cancellation. Cancelling one owner leaves other owners' tokens unchanged.
+`time::cancel` requests cancellation without waiting for work or cleanup to
+finish. Query an owner's state through
+`time::is_cancelled(time::cancel_token_from(owner))`. Task cancellation remains
+a separate lifetime operation. Host-value validation still rejects malformed
+owner or token values; it does not replace the static capability boundary.
+The scoped Clock adapter's cancellation simulation remains unchanged.
+
+The checked `examples/specification/check/cancellation-token-authority-human/`
+and `examples/specification/check/cancellation-token-authority-json/` examples
+check the token argument diagnostic. State sharing, independence,
+repeated requests, delegated authority, and token-only waiting are checked in
+[`host_effects.test.veln`](../../crates/veln-stdlib/veln/host_effects.test.veln).
+The JVM
+[`CancellationCapabilityHarness.java`](../../crates/veln-backend-jvm/test-support/CancellationCapabilityHarness.java)
+checks cross-thread publication and defensive host-value validation.
+
 The cancellable wait outcome reports `Completed`, `Cancelled`, or
 `Interrupted` as an ordinary value. Reaching the timer target is completion;
 it is not a timeout failure.

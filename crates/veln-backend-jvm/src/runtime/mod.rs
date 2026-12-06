@@ -306,13 +306,10 @@ runtime_method_table!(standard_library_method, reject_unknown "standard library 
     "time::deadline_after_ms" => "timeDeadlineAfterMs",
     "time::deadline_at_ms" => "timeDeadlineAtMs",
     "time::wait_until" => "timeWaitUntil",
-    "time::cancel_token" => "timeCancelToken",
     "time::cancel_owner" => "timeCancelOwner",
     "time::cancel_token_from" => "timeCancelTokenFrom",
-    "time::cancel_owned" => "timeCancelOwned",
     "time::cancel" => "timeCancel",
     "time::is_cancelled" => "timeIsCancelled",
-    "time::is_cancelled_owner" => "timeIsCancelledOwner",
     "time::wait_until_cancellable" => "timeWaitUntilCancellable",
 });
 

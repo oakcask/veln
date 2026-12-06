@@ -2094,3 +2094,27 @@ fn bytecode_backend_public_list_helpers_traverse_large_lists_iteratively_when_ja
         "20000\n40000\n20000\n40000\nstop\n"
     );
 }
+
+#[test]
+fn jvm_runtime_cancellation_capability_publication_and_validation_when_java_is_available() {
+    if jdk_is_unavailable() {
+        return;
+    }
+    let ir = lower_to_ir("pub fn main() -> ()\n  ()\nend\n");
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let output = run_java_runtime_harness(
+        "runtime-cancellation-capability",
+        "CancellationCapabilityHarness.java",
+        include_str!("../../test-support/CancellationCapabilityHarness.java"),
+        &program,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "cancellation publication and host validation preserved\n"
+    );
+}

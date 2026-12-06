@@ -28,7 +28,8 @@ end
 fn fixture_body() -> Result<(), net::NetError> effects [net::IO, time, stdio]
 	let listener = net::listen(net::Address(net::Tcp4, "127.0.0.1", 0))?
 	let deadline = time::deadline_after_ms(0)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	let _ = emit_accept_outcome(net::accept_with(listener, Some(deadline), Some(token)))?
 	Ok(())
 end

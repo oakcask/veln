@@ -24,7 +24,8 @@ fn write_success_decision() -> Result<String, String> effects [net::IO, time]
 	let stream = accept_stream(listener)?
 	let outgoing = byte_chunk_from_hex("0a0b")?
 	let deadline = time::deadline_after_ms(100)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	Ok(close_and_return(listener, stream, write_outcome_text(net::write_with(stream, outgoing, Some(deadline), Some(token)))))
 end
 
@@ -33,7 +34,8 @@ fn write_deadline_decision() -> Result<String, String> effects [net::IO, time]
 	let stream = accept_stream(listener)?
 	let outgoing = byte_chunk_from_hex("0a0b")?
 	let deadline = time::deadline_after_ms(0)
-	let token = time::cancel_token()
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
 	Ok(close_and_return(listener, stream, write_outcome_text(net::write_with(stream, outgoing, Some(deadline), Some(token)))))
 end
 
@@ -42,8 +44,9 @@ fn write_cancel_decision() -> Result<String, String> effects [net::IO, time]
 	let stream = accept_stream(listener)?
 	let outgoing = byte_chunk_from_hex("0a0b")?
 	let deadline = time::deadline_after_ms(100)
-	let token = time::cancel_token()
-	time::cancel(token)
+	let token_owner = time::cancel_owner()
+	let token = time::cancel_token_from(token_owner)
+	time::cancel(token_owner)
 	Ok(close_and_return(listener, stream, write_outcome_text(net::write_with(stream, outgoing, Some(deadline), Some(token)))))
 end
 
