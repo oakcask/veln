@@ -283,23 +283,8 @@ fn fmt_migrates_commented_mixed_handlers_without_changing_observable_behavior() 
             "main.veln",
             &format!("{common}{scenario_header}{chain}{scenario_tail}{entry}"),
         );
-        let nested_output = project.run(&["main", "main.veln"]);
-        assert!(nested_output.status.success(), "{}", stderr(&nested_output));
-        assert_eq!(stdout(&nested_output), expected_output);
-        assert_eq!(stderr(&nested_output), "");
-
         let expected = format!("{common}{scenario_header}{expected_chain}{scenario_tail}{entry}");
-        project.assert_fmt_idempotent(&["main.veln"], &[("main.veln", &expected)]);
-
-        let migrated_output = project.run(&["main", "main.veln"]);
-        assert!(
-            migrated_output.status.success(),
-            "{}",
-            stderr(&migrated_output)
-        );
-        assert_eq!(migrated_output.status.code(), nested_output.status.code());
-        assert_eq!(migrated_output.stdout, nested_output.stdout);
-        assert_eq!(migrated_output.stderr, nested_output.stderr);
+        assert_handler_migration_execution(&project, &expected, expected_output);
     }
 }
 
@@ -512,23 +497,32 @@ fn fmt_migrates_block_handler_chains_without_changing_cleanup_timing() {
         .replace("    end with\n", "    with\n");
     for source in [source, existing_block_failure.as_str()] {
         project.write("main.veln", source);
-        let nested_output = project.run(&["main", "main.veln"]);
-        assert!(nested_output.status.success(), "{}", stderr(&nested_output));
-        assert_eq!(stdout(&nested_output), expected_output);
-        assert_eq!(stderr(&nested_output), "");
-
-        project.assert_fmt_idempotent(&["main.veln"], &[("main.veln", expected)]);
-
-        let migrated_output = project.run(&["main", "main.veln"]);
-        assert!(
-            migrated_output.status.success(),
-            "{}",
-            stderr(&migrated_output)
-        );
-        assert_eq!(stdout(&migrated_output), expected_output);
-        assert_eq!(stderr(&migrated_output), "");
-        assert_eq!(nested_output.status.code(), migrated_output.status.code());
-        assert_eq!(nested_output.stdout, migrated_output.stdout);
-        assert_eq!(nested_output.stderr, migrated_output.stderr);
+        assert_handler_migration_execution(&project, expected, expected_output);
     }
+}
+
+// Keep the execution oracle independent of each scenario's source construction.
+// Both the original and migrated program must succeed with empty stderr and
+// the same context/provider/cleanup trace; formatting must converge in two passes.
+fn assert_handler_migration_execution(
+    project: &TestProject,
+    expected_source: &str,
+    expected_output: &str,
+) {
+    let nested_output = project.run(&["main", "main.veln"]);
+    assert!(nested_output.status.success(), "{}", stderr(&nested_output));
+    assert_eq!(stdout(&nested_output), expected_output);
+    assert_eq!(stderr(&nested_output), "");
+
+    project.assert_fmt_idempotent(&["main.veln"], &[("main.veln", expected_source)]);
+
+    let migrated_output = project.run(&["main", "main.veln"]);
+    assert!(
+        migrated_output.status.success(),
+        "{}",
+        stderr(&migrated_output)
+    );
+    assert_eq!(migrated_output.status.code(), nested_output.status.code());
+    assert_eq!(migrated_output.stdout, nested_output.stdout);
+    assert_eq!(migrated_output.stderr, nested_output.stderr);
 }
