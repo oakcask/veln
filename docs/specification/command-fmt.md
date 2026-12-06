@@ -200,9 +200,10 @@ terminated `end`, or an enclosing separator prevents this migration. Unsupported
 internal comment owners also prevent migration. In a handler context, a trailing
 comment on a `begin` closing `end` also prevents migration if entry formatting
 would move it outside that `begin`. This includes a `begin` inside a call or
-collection. Supported header and body-line comments do not prevent migration.
-A `begin` inside a terminated handler context's block body can retain its closing
-comment inside that body. For unsupported owners, the complete file remains
+collection, or in a nested handler's context arguments. Supported header and
+body-line comments do not prevent migration. A `begin` inside a terminated
+handler context's block body can retain its closing comment inside that body.
+For unsupported owners, the complete file remains
 byte-for-byte unchanged, rather than moving a comment to an entry or the new
 `with`. Eligibility applies to the complete direct chain, not just an eligible
 suffix. Independently nested arm chains retain their own expression boundaries.
@@ -214,6 +215,25 @@ inside the scrutinee, an arm value, or a handler context still has its own
 rewrite boundary. If that inner match would require a comment-moving rewrite,
 the complete file remains unchanged; retaining the terminal match does not
 authorize rewriting the inner one.
+
+For example, this chain stays unchanged because the context's closing `end`
+comment must not become a comment after the `outer(...)` entry:
+
+```veln
+fn context_boundary() -> Int
+  handle (handle (match true
+    true => 1 # arm value
+    false => 2
+  end) with inner()) with outer(begin
+    11
+  end # context closing end
+  )
+end
+```
+
+The same retention boundary applies if the inner short handler is replaced by
+a terminated expression-body list. Retention includes unrelated declarations
+and preserves the presence or absence of a final newline.
 
 These migration and retention rules apply in function bodies, module-value
 initializers, and nominal handler operation bodies. A safe commented terminal
@@ -472,9 +492,11 @@ preserves it so a subsequent parse reports the same malformed boundary.
 
 `begin` expressions and `defer` statements use one additional tab for each
 nested body and align their closing `end` with the form's header. They retain
-header and body comments. A comment following the closing `end` of an embedded
-`begin` moves after the complete call, collection, record, postfix, decode, or
-binary expression that continues from that `begin`.
+header and body comments. Outside the whole-file retention boundaries above,
+a comment following the closing `end` of an embedded `begin` moves after the
+complete call, collection, record, postfix, decode, or binary expression that
+continues from that `begin`. In particular, this continuation rule does not
+make a context closing-`end` comment eligible for terminal-match migration.
 
 A `match` line uses its parent indentation; arms use one deeper level and its
 closing `end` aligns with the `match`. Normally, a two-arm boolean match becomes
@@ -596,7 +618,11 @@ whole-file retention of grouping-delimiter comments in both the scrutinee and
 arm values, for boolean and non-boolean matches, with and without a final
 newline. They also check independent rewrite boundaries in nominal handler
 operation bodies, with a successful commented terminal-match migration as a
-control. The checked formatting case also covers these retention boundaries
+control. Context closing-`end` checks cover short-only and mixed chains, nested
+context arguments, and whole-file retention with and without a final newline.
+Positive controls cover safe context header and body comments and a closing
+comment inside a retained terminated handler's block body.
+The checked formatting case also covers these retention boundaries
 and canonical formatting of supported comments in an existing block. Its
 [`operation-body example`](../../examples/specification/fmt/multiple-handler-expressions/retained_operation_match_rewrite.veln)
 verifies whole-file retention when a nested boolean match's closing `end` owns

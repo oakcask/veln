@@ -1316,7 +1316,10 @@ LSP returns no edits. Matches nested in the scrutinee, arm values, or handler
 contexts keep their independent rewrite boundaries. These migration and
 retention rules also apply inside nominal handler operation bodies. An
 independent match that requires whole-file retention makes LSP return no edits,
-even when unrelated declarations could otherwise be formatted.
+even when unrelated declarations could otherwise be formatted. The same no-edit
+result applies when terminal-match migration would move a context's `begin`
+closing-`end` comment onto a handler entry, under the format command's ownership
+rules. Supported context header and body comments still allow migration.
 
 Comment-preserving migration of a terminal `if` remains unsupported. A
 terminal delimited `if ... else ... end` migrates for a comment-free chain,

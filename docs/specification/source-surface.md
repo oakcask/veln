@@ -789,7 +789,10 @@ chains of at least two handler forms support this migration with comments on
 the match, arms, entries, and contexts under the
 [format command's ownership rules](command-fmt.md#formatting-rules). Unsupported
 owners keep the whole file unchanged; this does not make leading pattern
-comments inside arbitrary block or context expressions eligible. The terminal
+comments inside arbitrary block or context expressions eligible. The format
+command also defines the context closing-`end` retention boundary: ordinary
+`begin` comment continuation does not authorize moving such a comment onto a
+handler entry during terminal-match migration. The terminal
 match retains its delimiters even if it is a boolean match that would normally
 format as `if`. The same delimiter retention applies when a commented match is
 already the sole expression of a handled block. That existing block still
