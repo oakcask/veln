@@ -385,6 +385,18 @@ tokens for these incomplete inputs. Branch-result type mismatches identify the
 tail expression, or the final unit-valued `let` / `defer` line, rather than the
 whole sequence.
 
+An incomplete `satisfy` clause in a branch-local `let` reports ordinary syntax
+diagnostics even when the source ends without a final newline. A missing
+candidate reports `parse.satisfy_candidate`, a missing `=>` reports
+`parse.satisfy_arrow`, and an empty predicate reports `parse.satisfy_predicate`.
+The unclosed conditional also reports `parse.if_missing_end` with its opener
+context. Diagnostic spans remain within the input, and lossless tokens are
+preserved. If a sibling branch or a following declaration is present, recovery
+keeps it available. The example at
+`examples/specification/fmt/direct-conditional-satisfy-eof-parse-gate/` checks
+syntax-error exit status, human opener context, and preservation of all
+selected files through the [format command's parse gate](command-fmt.md).
+
 When a conditional inside a function has only one closing `end` before the
 next function or handler declaration, recovery reserves that `end` for the
 enclosing function and reports `parse.if_missing_end` at the start of that
