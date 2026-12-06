@@ -261,7 +261,12 @@ selected finite initializer data without invoking user code.
 ### Cleanup-region forms
 
 `begin` is a value-producing expression whose body introduces a lexical scope.
-Its body accepts the same direct body lines as a function or test. A `defer`
+Its body accepts the same direct body-line kinds as a function or test. The
+last expression or `let` initializer in a `begin` body may share its physical
+line with the closing `end`; the same rule applies inside a `defer` nested in
+that body. The closing token still delimits the body, and adjacent expressions
+without a newline remain invalid. The `begin` header requires a newline before
+its body. A `defer`
 statement is a direct body line of a function, test, or `begin`; its own block
 therefore also parses as a body. A `defer` token in an expression position
 reports `parse.expected_expression` at that token. Recovery skips the invalid
@@ -983,7 +988,12 @@ PrimaryExpr   ::= Hole | Literal | NamePath | Perform | Handle | SchemaDecode | 
                   | Record | Dict | List | Match | If
 Hole          ::= ("_" | HoleName) SatisfyClause?
 SatisfyClause ::= "satisfy" Name "=>" SatisfyPredicate
-BeginExpr     ::= "begin" NL Body "end"
+BeginExpr     ::= "begin" NL CleanupBody "end"
+CleanupBody   ::= (CleanupLetLine | CleanupDefer | CleanupExprLine)*
+CleanupLetLine ::= "let" LetPattern (":" TypeText)? "=" CleanupExprLine
+CleanupDefer  ::= "defer" NL CleanupBody "end" NL?
+CleanupExprLine ::= Expr CleanupLineEnd
+CleanupLineEnd ::= NL | lookahead("end")
 SchemaDecode  ::= "decode" MemberPath "from" Expr "at" Expr
 SchemaEncode  ::= "encode" MemberPath "from" Expr
 SchemaValidate ::= "validate" MemberPath "from" Expr "at" Expr

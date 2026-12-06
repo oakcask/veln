@@ -1,0 +1,4 @@
+fn invalid() -> Int
+  begin
+    1 2 end
+end
