@@ -39,10 +39,7 @@ fn substitute(ty: &Type, substitutions: &HashMap<&str, &Type>) -> Type {
             Type::Named {
                 name: name.clone(),
                 identity: identity.clone(),
-                args: args
-                    .iter()
-                    .map(|ty| substitute(ty, substitutions))
-                    .collect(),
+                args: substitute_types(args, substitutions),
             }
         }
         Type::VariantRefinement {
@@ -55,22 +52,11 @@ fn substitute(ty: &Type, substitutions: &HashMap<&str, &Type>) -> Type {
             name: name.clone(),
             identity: identity.clone(),
             variants: variants.clone(),
-            args: args
-                .iter()
-                .map(|ty| substitute(ty, substitutions))
-                .collect(),
-            unresolved_alternatives: unresolved_alternatives
-                .iter()
-                .map(|(name, args, reason)| {
-                    (
-                        name.clone(),
-                        args.iter()
-                            .map(|ty| substitute(ty, substitutions))
-                            .collect(),
-                        reason.clone(),
-                    )
-                })
-                .collect(),
+            args: substitute_types(args, substitutions),
+            unresolved_alternatives: substitute_unresolved_alternatives(
+                unresolved_alternatives,
+                substitutions,
+            ),
         },
         Type::Record(fields) => Type::Record(
             fields
@@ -84,10 +70,7 @@ fn substitute(ty: &Type, substitutions: &HashMap<&str, &Type>) -> Type {
             return_type,
             effects,
         } => Type::Function {
-            params: params
-                .iter()
-                .map(|ty| substitute(ty, substitutions))
-                .collect(),
+            params: substitute_types(params, substitutions),
             variadic: variadic
                 .as_deref()
                 .map(|ty| Box::new(substitute(ty, substitutions))),
@@ -95,6 +78,32 @@ fn substitute(ty: &Type, substitutions: &HashMap<&str, &Type>) -> Type {
             effects: effects.clone(),
         },
     }
+}
+
+fn substitute_types<Collection: FromIterator<Type>>(
+    types: &[Type],
+    substitutions: &HashMap<&str, &Type>,
+) -> Collection {
+    types
+        .iter()
+        .map(|ty| substitute(ty, substitutions))
+        .collect()
+}
+
+fn substitute_unresolved_alternatives(
+    alternatives: &[(String, Vec<Type>, String)],
+    substitutions: &HashMap<&str, &Type>,
+) -> Vec<(String, Vec<Type>, String)> {
+    alternatives
+        .iter()
+        .map(|(name, args, reason)| {
+            (
+                name.clone(),
+                substitute_types(args, substitutions),
+                reason.clone(),
+            )
+        })
+        .collect()
 }
 
 pub(crate) fn explicit_function<'a>(

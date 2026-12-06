@@ -20,6 +20,27 @@ impl TypeEnvironment {
         if self.explicit_generic_declarations.is_empty() {
             return;
         }
+        let graph = self.recursive_dependency_graph(module);
+        for (group, members) in crate::graph::strongly_connected_index_components(&graph)
+            .into_iter()
+            .enumerate()
+        {
+            if members.len() > 1
+                || members
+                    .first()
+                    .is_some_and(|index| graph[*index].contains(index))
+            {
+                for member in members {
+                    self.recursive_groups.insert(
+                        source_function_publication_key(&module.functions[member]),
+                        group,
+                    );
+                }
+            }
+        }
+    }
+
+    fn recursive_dependency_graph(&self, module: &SurfaceModule) -> Vec<Vec<usize>> {
         // Build once per environment, not by searching the graph at every call.
         let positions = module
             .functions
@@ -42,23 +63,7 @@ impl TypeEnvironment {
             };
             collector.body(&function.body);
         }
-        for (group, members) in crate::graph::strongly_connected_index_components(&graph)
-            .into_iter()
-            .enumerate()
-        {
-            if members.len() > 1
-                || members
-                    .first()
-                    .is_some_and(|index| graph[*index].contains(index))
-            {
-                for member in members {
-                    self.recursive_groups.insert(
-                        source_function_publication_key(&module.functions[member]),
-                        group,
-                    );
-                }
-            }
-        }
+        graph
     }
 
     pub(crate) fn supports_explicit_generic_call(&self, function: &FunctionSignature) -> bool {

@@ -1,8 +1,11 @@
+mod initialization;
+
 use super::super::signature_collection::{
     FunctionSignaturePurpose, canonicalize_effect_signature_types, effect_signatures,
     handler_signatures, ordinary_function_signatures,
 };
 use super::*;
+use initialization::initial_environment;
 
 use crate::type_syntax::parse_type_or_unknown;
 
@@ -209,62 +212,6 @@ fn finish_environment(
     environment.index_recursive_groups(module);
     install_recovery_facts(module, &mut environment);
     environment
-}
-
-fn initial_environment(
-    module: &SurfaceModule,
-    base: Option<&TypeEnvironment>,
-    declarations: DeclarationFacts,
-    callables: CallableFacts,
-    symbols: SymbolFacts,
-) -> TypeEnvironment {
-    let uses = symbols.uses;
-    let adts = declarations.adts;
-    let type_symbol_index = named_type_symbol_index(&symbols.type_symbols);
-    TypeEnvironment {
-        resolution_use_index: Arc::default(),
-        recursive_groups: HashMap::new(),
-        explicit_generic_declarations: HashSet::new(),
-        module_values: base
-            .map(|base| base.module_values.clone())
-            .unwrap_or_default(),
-        module_values_by_identity: base
-            .map(|base| base.module_values_by_identity.clone())
-            .unwrap_or_default(),
-        bare_module_value_exports: HashMap::new(),
-        bare_function_exports: HashMap::new(),
-        bare_module_value_import_targets: HashMap::new(),
-        module_value_import_owners: HashMap::new(),
-        representative_bare_module_value_imports: HashMap::new(),
-        bare_module_value_cache: Arc::new(std::sync::RwLock::new(HashMap::new())),
-        qualified_module_value_imports: HashMap::new(),
-        exact_module_value_imports: exact_module_value_import_paths(&uses),
-        blocked_exact_module_value_imports: symbols.blocked_exact_import_paths,
-        public_module_value_identities: HashSet::new(),
-        functions: callables.functions,
-        functions_by_name: HashMap::new(),
-        function_type_parameters_by_identity: HashMap::new(),
-        unpublished_functions: base
-            .map(|base| base.unpublished_functions.clone())
-            .unwrap_or_default(),
-        function_recovery_signatures: Vec::new(),
-        function_recoveries: BTreeMap::new(),
-        constructor_recoveries: BTreeMap::new(),
-        import_constructor_recoveries: BTreeMap::new(),
-        effects: declarations.effects,
-        handlers: callables.handlers,
-        schema_symbols: symbols.schema_symbols,
-        type_symbols: symbols.type_symbols,
-        type_symbol_index,
-        uses,
-        quarantined_uses: symbols.quarantined_uses,
-        invalid_names: module.invalid_names.clone(),
-        adts,
-        companion_function_access_targets: symbols.companion_function_access_targets,
-        companion_module_value_access_targets: symbols.companion_module_value_access_targets,
-        companion_schema_access_targets: symbols.companion_schema_access_targets,
-        companion_effect_access_targets: declarations.companion_effect_access_targets,
-    }
 }
 
 fn finish_function_facts(module: &SurfaceModule, environment: &mut TypeEnvironment) {

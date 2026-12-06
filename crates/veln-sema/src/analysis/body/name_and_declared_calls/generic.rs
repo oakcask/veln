@@ -9,15 +9,44 @@ impl FunctionChecker<'_> {
         args: &[Expr],
     ) -> Option<Type> {
         let function = generic::explicit_function(callee, self.function, self.environment)?;
-        let ExprKind::TypeApply {
-            type_args,
-            type_arg_paths,
-            type_arg_refinements,
-            ..
-        } = &callee.kind
-        else {
+        let ExprKind::TypeApply { type_args, .. } = &callee.kind else {
             return None;
         };
+        if !self.validate_explicit_generic_target(callee, function, type_args.len()) {
+            self.infer_unconstrained_arguments(args);
+            return Some(Type::Unknown);
+        }
+        let Some(arguments) = self.parse_explicit_generic_arguments(callee) else {
+            self.infer_unconstrained_arguments(args);
+            return Some(Type::Unknown);
+        };
+        if !self.validate_recursive_generic_arguments(callee, function, &arguments) {
+            self.infer_unconstrained_arguments(args);
+            return Some(Type::Unknown);
+        }
+        let (params, result) = generic::instantiate(function, &arguments);
+        let origin = CallOrigin {
+            node_id: function.node_id,
+            span: function.span.clone(),
+            declaration_span: Some(function.span.clone()),
+            symbol: function.name.clone(),
+            effects: function.effects.clone(),
+            schema_encode: false,
+        };
+        let diagnostic_start = self.diagnostics.len();
+        if let Some(effects) = self.check_call_arguments(args, &params, None, &origin) {
+            self.record_call_effects(expr, &origin, &effects);
+        }
+        self.annotate_explicit_argument_mismatches(diagnostic_start, callee, function);
+        Some(result)
+    }
+
+    fn validate_explicit_generic_target(
+        &mut self,
+        callee: &Expr,
+        function: &FunctionSignature,
+        argument_count: usize,
+    ) -> bool {
         // Explicit arguments never bypass a lexical value binding.
         if matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
         {
@@ -27,11 +56,9 @@ impl FunctionChecker<'_> {
                 "type.explicit_type_arguments",
                 "type arguments require a direct generic function".to_string(),
             );
-            self.infer_unconstrained_arguments(args);
-            return Some(Type::Unknown);
+            return false;
         }
-        if type_args.len() != function.type_parameters.len() || function.type_parameters.is_empty()
-        {
+        if argument_count != function.type_parameters.len() || function.type_parameters.is_empty() {
             self.generic_call_failure(
                 &callee.span,
                 function,
@@ -39,11 +66,10 @@ impl FunctionChecker<'_> {
                 format!(
                     "expected {} type argument(s), but found {}",
                     function.type_parameters.len(),
-                    type_args.len()
+                    argument_count
                 ),
             );
-            self.infer_unconstrained_arguments(args);
-            return Some(Type::Unknown);
+            return false;
         }
         if !generic::in_direct_scope(function, self.function, self.environment) {
             self.generic_call_failure(
@@ -52,9 +78,21 @@ impl FunctionChecker<'_> {
                 "type.explicit_type_arguments",
                 "this function does not support explicit ordinary type arguments".to_string(),
             );
-            self.infer_unconstrained_arguments(args);
-            return Some(Type::Unknown);
+            return false;
         }
+        true
+    }
+
+    fn parse_explicit_generic_arguments(&mut self, callee: &Expr) -> Option<Vec<Type>> {
+        let ExprKind::TypeApply {
+            type_args,
+            type_arg_paths,
+            type_arg_refinements,
+            ..
+        } = &callee.kind
+        else {
+            return None;
+        };
         let mut arguments = Vec::new();
         for ((argument, paths), refinements) in type_args
             .iter()
@@ -65,19 +103,28 @@ impl FunctionChecker<'_> {
                 .first()
                 .map(|path| &path.application_span)
                 .unwrap_or(&callee.span);
-            let Some(parsed) = self.parse_annotation(
+            let parsed = self.parse_annotation(
                 argument,
                 (refinements, paths),
                 callee.node_id,
                 span,
                 ExpectedTypeSource::DeclaredParameter,
                 "Explicit type argument fixed here.",
-            ) else {
-                self.infer_unconstrained_arguments(args);
-                return Some(Type::Unknown);
-            };
+            )?;
             arguments.push(parsed.ty);
         }
+        Some(arguments)
+    }
+
+    fn validate_recursive_generic_arguments(
+        &mut self,
+        callee: &Expr,
+        function: &FunctionSignature,
+        arguments: &[Type],
+    ) -> bool {
+        let ExprKind::TypeApply { type_arg_paths, .. } = &callee.kind else {
+            return false;
+        };
         if self
             .environment
             .same_recursive_group(self.function, function)
@@ -102,24 +149,19 @@ impl FunctionChecker<'_> {
                             argument.render()
                         ),
                     );
-                    self.infer_unconstrained_arguments(args);
-                    return Some(Type::Unknown);
+                    return false;
                 }
             }
         }
-        let (params, result) = generic::instantiate(function, &arguments);
-        let origin = CallOrigin {
-            node_id: function.node_id,
-            span: function.span.clone(),
-            declaration_span: Some(function.span.clone()),
-            symbol: function.name.clone(),
-            effects: function.effects.clone(),
-            schema_encode: false,
-        };
-        let diagnostic_start = self.diagnostics.len();
-        if let Some(effects) = self.check_call_arguments(args, &params, None, &origin) {
-            self.record_call_effects(expr, &origin, &effects);
-        }
+        true
+    }
+
+    fn annotate_explicit_argument_mismatches(
+        &mut self,
+        diagnostic_start: usize,
+        callee: &Expr,
+        function: &FunctionSignature,
+    ) {
         for diagnostic in &mut self.diagnostics[diagnostic_start..] {
             if diagnostic.id == "type.mismatch" {
                 diagnostic.related.push(JsonValue::object([
@@ -147,7 +189,6 @@ impl FunctionChecker<'_> {
                 }
             }
         }
-        Some(result)
     }
 
     fn generic_call_failure(
