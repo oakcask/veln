@@ -17,6 +17,7 @@ use crate::types::record_scoped_binding_count;
 use crate::types::signatures::{FunctionSignature, MatchScrutineePatternInference};
 use crate::types::symbols::imported_use_for_path_in_owner;
 
+mod aggregate_inference;
 mod aliases_and_bindings;
 mod call_inference;
 mod call_site_resolution;
@@ -31,6 +32,7 @@ mod pattern_inference;
 mod reference_discovery;
 mod scoped_body_inference;
 
+pub(crate) use aggregate_inference::*;
 pub(crate) use aliases_and_bindings::*;
 pub(crate) use call_inference::*;
 pub(crate) use call_site_resolution::*;

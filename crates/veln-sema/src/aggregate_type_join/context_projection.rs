@@ -8,6 +8,18 @@ use crate::adt::registry::{AdtRegistry, ConstructorLookup};
 use crate::adt::{type_operations as adt, unification};
 use crate::semantic_model::Type;
 
+mod instrumentation;
+mod structural_merge;
+#[cfg(test)]
+mod tests;
+
+use instrumentation::*;
+#[cfg(test)]
+pub(crate) use instrumentation::{
+    ContextProjectionWork, reset_context_classification_work, take_context_classification_work,
+};
+use structural_merge::*;
+
 use super::adt_type_parts;
 #[cfg(test)]
 use super::type_shape;
@@ -337,47 +349,6 @@ fn expression_admitted_context_fallback<'registry>(
     .run()
 }
 
-#[cfg(test)]
-fn owned_type_nodes(ty: &Type, seen_args: &mut HashSet<*const Vec<Type>>) -> usize {
-    let mut nodes = 0;
-    let mut pending = vec![ty];
-    while let Some(ty) = pending.pop() {
-        nodes += 1;
-        match ty {
-            Type::Unknown => {}
-            Type::Named { args, .. } => {
-                if seen_args.insert(args.allocation_ptr()) {
-                    pending.extend(args);
-                }
-            }
-            Type::VariantRefinement {
-                args,
-                unresolved_alternatives,
-                ..
-            } => {
-                if seen_args.insert(args.allocation_ptr()) {
-                    pending.extend(args);
-                }
-                for (_, alternatives, _) in unresolved_alternatives {
-                    pending.extend(alternatives);
-                }
-            }
-            Type::Record(fields) => pending.extend(fields.iter().map(|(_, field)| field)),
-            Type::Function {
-                params,
-                variadic,
-                return_type,
-                ..
-            } => {
-                pending.extend(params);
-                pending.extend(variadic.as_deref());
-                pending.push(return_type);
-            }
-        }
-    }
-    nodes
-}
-
 impl<'expr, 'registry> ContextProjection<'expr, 'registry> {
     fn run(mut self) -> (Type, DirectArgumentContexts, bool) {
         while let Some(task) = self.tasks.pop() {
@@ -395,80 +366,6 @@ impl<'expr, 'registry> ContextProjection<'expr, 'registry> {
             self.ambiguous_constructor,
         )
     }
-
-    #[cfg(test)]
-    fn record_retained_state(&self, active: Option<&ProjectionTask<'expr, 'registry>>) {
-        fn retain_context(
-            context: &Rc<Type>,
-            seen: &mut HashSet<*const Type>,
-            seen_args: &mut HashSet<*const Vec<Type>>,
-            units: &mut usize,
-        ) {
-            if seen.insert(Rc::as_ptr(context)) {
-                *units += owned_type_nodes(context.as_ref(), seen_args);
-            } else {
-                *units += 1;
-            }
-        }
-
-        fn retain_task(
-            task: &ProjectionTask<'_, '_>,
-            seen: &mut HashSet<*const Type>,
-            seen_args: &mut HashSet<*const Vec<Type>>,
-            units: &mut usize,
-        ) {
-            match task {
-                ProjectionTask::Evaluate(_, admitted) | ProjectionTask::FinishList(admitted, _) => {
-                    retain_context(admitted, seen, seen_args, units);
-                }
-                ProjectionTask::FinishDict(_) => {}
-                ProjectionTask::FinishDirectCall {
-                    admitted, expected, ..
-                } => {
-                    retain_context(admitted, seen, seen_args, units);
-                    retain_context(expected, seen, seen_args, units);
-                }
-                ProjectionTask::FinishCall {
-                    admitted,
-                    expected_args,
-                    affected,
-                    ..
-                } => {
-                    retain_context(admitted, seen, seen_args, units);
-                    *units += expected_args
-                        .iter()
-                        .map(|expected| owned_type_nodes(expected, seen_args))
-                        .sum::<usize>();
-                    *units += affected.len() + affected.iter().map(Vec::len).sum::<usize>();
-                }
-            }
-        }
-
-        let mut seen = HashSet::<*const Type>::new();
-        let mut seen_args = HashSet::<*const Vec<Type>>::new();
-        let mut units = self.tasks.len()
-            + self.results.len()
-            + self.local_contexts.len()
-            + self.direct_argument_contexts.len()
-            + usize::from(active.is_some());
-        for task in &self.tasks {
-            retain_task(task, &mut seen, &mut seen_args, &mut units);
-        }
-        if let Some(task) = active {
-            retain_task(task, &mut seen, &mut seen_args, &mut units);
-        }
-        for result in &self.results {
-            retain_context(result, &mut seen, &mut seen_args, &mut units);
-        }
-        for (admitted, argument) in self.direct_argument_contexts.values() {
-            retain_context(admitted, &mut seen, &mut seen_args, &mut units);
-            retain_context(argument, &mut seen, &mut seen_args, &mut units);
-        }
-        record_context_retained(units);
-    }
-
-    #[cfg(not(test))]
-    fn record_retained_state(&self, _active: Option<&ProjectionTask<'expr, 'registry>>) {}
 
     fn perform(&mut self, task: ProjectionTask<'expr, 'registry>) {
         match task {
@@ -615,24 +512,9 @@ impl<'expr, 'registry> ContextProjection<'expr, 'registry> {
     }
 
     fn evaluate_call(&mut self, callee: &Expr, args: &'expr [Expr], admitted: Rc<Type>) {
-        let ExprKind::NamePath { segments, .. } = &callee.kind else {
+        let Some(constructor) = self.call_constructor(callee) else {
             self.results.push(Rc::new(Type::Unknown));
             return;
-        };
-        let constructor = match self
-            .adts
-            .constructor(segments, self.current_module, self.uses)
-        {
-            ConstructorLookup::Found(constructor) => constructor,
-            ConstructorLookup::Ambiguous => {
-                self.ambiguous_constructor = true;
-                self.results.push(Rc::new(Type::Unknown));
-                return;
-            }
-            ConstructorLookup::Missing => {
-                self.results.push(Rc::new(Type::Unknown));
-                return;
-            }
         };
         if let Some(type_index) = direct_payload_type_parameter(constructor, args.len())
             && let Some(expected) = self.direct_argument_context(&admitted, constructor, type_index)
@@ -663,6 +545,23 @@ impl<'expr, 'registry> ContextProjection<'expr, 'registry> {
         for (arg, context) in args.iter().zip(payload_contexts).rev() {
             self.tasks
                 .push(ProjectionTask::Evaluate(arg, Rc::new(context)));
+        }
+    }
+
+    fn call_constructor(&mut self, callee: &Expr) -> Option<AdtConstructor<'registry>> {
+        let ExprKind::NamePath { segments, .. } = &callee.kind else {
+            return None;
+        };
+        match self
+            .adts
+            .constructor(segments, self.current_module, self.uses)
+        {
+            ConstructorLookup::Found(constructor) => Some(constructor),
+            ConstructorLookup::Ambiguous => {
+                self.ambiguous_constructor = true;
+                None
+            }
+            ConstructorLookup::Missing => None,
         }
     }
 
@@ -786,227 +685,6 @@ fn direct_payload_type_parameter(
     }
 }
 
-fn into_owned_type(ty: Rc<Type>) -> Type {
-    match Rc::try_unwrap(ty) {
-        Ok(ty) => ty,
-        Err(ty) => clone_context_type(ty.as_ref()),
-    }
-}
-
-fn merge_projected_type_holes(current: &mut Rc<Type>, projected: &Rc<Type>) {
-    if Rc::ptr_eq(current, projected) {
-        record_shared_context_reuse();
-        return;
-    }
-    if projected.as_ref() == &Type::Unknown {
-        return;
-    }
-    if current.as_ref() == &Type::Unknown {
-        *current = Rc::clone(projected);
-        return;
-    }
-    if Rc::strong_count(current) > 1 {
-        *current = Rc::new(clone_context_type(current.as_ref()));
-    }
-    let current = Rc::get_mut(current).expect("the projected accumulator is uniquely owned");
-    merge_projected_type_slots(current, projected.as_ref());
-}
-
-fn merge_projected_type_slots(slot: &mut Type, projected: &Type) {
-    let mut pending = vec![(slot, projected)];
-    while let Some((slot, projected)) = pending.pop() {
-        if projected == &Type::Unknown {
-            continue;
-        }
-        match slot {
-            slot @ Type::Unknown => *slot = clone_context_type(projected),
-            Type::Named { .. } | Type::VariantRefinement { .. } => {
-                queue_projected_adt_slots(slot, projected, &mut pending);
-            }
-            Type::Record(fields) => {
-                let Type::Record(projected_fields) = projected else {
-                    continue;
-                };
-                queue_projected_record_slots(fields, projected_fields, &mut pending);
-            }
-            Type::Function { .. } => {
-                queue_projected_function_slots(slot, projected, &mut pending);
-            }
-        }
-    }
-}
-
-fn queue_projected_adt_slots<'slot, 'projected>(
-    slot: &'slot mut Type,
-    projected: &'projected Type,
-    pending: &mut Vec<(&'slot mut Type, &'projected Type)>,
-) {
-    // Named slots accept only named projections; refinements accept either ADT shape.
-    if matches!(slot, Type::Named { .. }) && !matches!(projected, Type::Named { .. }) {
-        return;
-    }
-    let Some(projected) = adt_type_parts(projected) else {
-        return;
-    };
-    let (Type::Named {
-        name,
-        identity,
-        args,
-    }
-    | Type::VariantRefinement {
-        name,
-        identity,
-        args,
-        ..
-    }) = slot
-    else {
-        return;
-    };
-    if args.len() == projected.args.len()
-        && crate::type_relations::same_type_identity(
-            name,
-            identity,
-            projected.name,
-            projected.identity,
-        )
-    {
-        pending.extend(args.iter_mut().zip(projected.args.iter()));
-    }
-}
-
-fn queue_projected_function_slots<'slot, 'projected>(
-    slot: &'slot mut Type,
-    projected: &'projected Type,
-    pending: &mut Vec<(&'slot mut Type, &'projected Type)>,
-) {
-    let (
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            ..
-        },
-        Type::Function {
-            params: projected_params,
-            variadic: projected_variadic,
-            return_type: projected_return,
-            ..
-        },
-    ) = (slot, projected)
-    else {
-        return;
-    };
-    if params.len() != projected_params.len() || variadic.is_some() != projected_variadic.is_some()
-    {
-        return;
-    }
-    record_structural_merge_probes(params.len() + usize::from(variadic.is_some()) + 1);
-    pending.extend(params.iter_mut().zip(projected_params));
-    if let (Some(slot), Some(projected)) = (variadic.as_deref_mut(), projected_variadic.as_deref())
-    {
-        pending.push((slot, projected));
-    }
-    pending.push((return_type, projected_return));
-}
-
-fn queue_projected_record_slots<'slot, 'projected>(
-    fields: &'slot mut [(String, Type)],
-    projected_fields: &'projected [(String, Type)],
-    pending: &mut Vec<(&'slot mut Type, &'projected Type)>,
-) {
-    let mut projected_by_name = HashMap::with_capacity(projected_fields.len());
-    for (name, projected) in projected_fields {
-        projected_by_name.entry(name.as_str()).or_insert(projected);
-    }
-    record_structural_merge_probes(projected_fields.len());
-    for (name, slot) in fields {
-        record_structural_merge_probes(1);
-        if let Some(projected) = projected_by_name.get(name.as_str()) {
-            pending.push((slot, *projected));
-        }
-    }
-}
-
-fn payload_projection_contexts(
-    constructor: AdtConstructor<'_>,
-    payload_count: usize,
-    expected_args: &[Type],
-) -> (Vec<Vec<usize>>, Vec<Type>) {
-    let mut affected = Vec::with_capacity(payload_count);
-    let mut payload_contexts = Vec::with_capacity(payload_count);
-    for index in 0..payload_count {
-        let mut indices = HashSet::new();
-        adt::visit_type_arg_indices_from_payload(constructor, index, |type_index| {
-            record_context_classification_work(1);
-            indices.insert(type_index);
-        });
-        let mut indices = indices.into_iter().collect::<Vec<_>>();
-        indices.sort_unstable();
-        affected.push(indices);
-        record_payload_template_materialization(constructor, index);
-        payload_contexts.push(
-            adt::payload_type_with_resolved_args(constructor, index, |type_index| {
-                clone_context_type(&expected_args[type_index])
-            })
-            .unwrap_or(Type::Unknown),
-        );
-    }
-    (affected, payload_contexts)
-}
-
-fn mark_provided(provided: &mut [bool], affected: &[usize]) {
-    for index in affected {
-        provided[*index] = true;
-    }
-}
-
-fn merge_payload_projection(
-    constructor: AdtConstructor<'_>,
-    payload_index: usize,
-    projected: &Type,
-    required_args: &mut [Type],
-) {
-    adt::visit_type_arg_contributions_from_payload(
-        constructor,
-        payload_index,
-        projected,
-        |type_index, required| {
-            merge_projected_type_slots(&mut required_args[type_index], required);
-        },
-    );
-}
-
-fn restore_unprovided(required_args: &mut [Type], expected_args: &[Type], provided: Vec<bool>) {
-    for (index, was_provided) in provided.into_iter().enumerate() {
-        if !was_provided {
-            required_args[index] = clone_context_type(&expected_args[index]);
-        }
-    }
-}
-
-fn replace_adt_args(ty: &Type, args: Vec<Type>) -> Type {
-    record_context_materialization(1);
-    match ty {
-        Type::Named { name, identity, .. } => {
-            Type::resolved_named(name.clone(), identity.clone(), args)
-        }
-        Type::VariantRefinement {
-            name,
-            identity,
-            variants,
-            unresolved_alternatives,
-            ..
-        } => Type::VariantRefinement {
-            name: name.clone(),
-            identity: identity.clone(),
-            args: args.into(),
-            variants: variants.clone(),
-            unresolved_alternatives: unresolved_alternatives.clone(),
-        },
-        _ => Type::Unknown,
-    }
-}
-
 fn clone_context_type(ty: &Type) -> Type {
     #[cfg(test)]
     {
@@ -1017,235 +695,5 @@ fn clone_context_type(ty: &Type) -> Type {
     #[cfg(not(test))]
     {
         ty.clone()
-    }
-}
-
-#[cfg(test)]
-thread_local! {
-    static CONTEXT_CLASSIFICATION_WORK: std::cell::Cell<ContextProjectionWork> =
-        const { std::cell::Cell::new(ContextProjectionWork::new()) };
-}
-
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ContextProjectionWork {
-    pub(crate) input_type_nodes_scanned: usize,
-    pub(crate) expression_or_parameter_edges_scanned: usize,
-    pub(crate) type_nodes_cloned: usize,
-    pub(crate) materialized_type_nodes: usize,
-    pub(crate) structural_merge_probes: usize,
-    pub(crate) shared_context_reuses: usize,
-    pub(crate) max_retained_state: usize,
-}
-
-#[cfg(test)]
-impl ContextProjectionWork {
-    const fn new() -> Self {
-        Self {
-            input_type_nodes_scanned: 0,
-            expression_or_parameter_edges_scanned: 0,
-            type_nodes_cloned: 0,
-            materialized_type_nodes: 0,
-            structural_merge_probes: 0,
-            shared_context_reuses: 0,
-            max_retained_state: 0,
-        }
-    }
-
-    pub(crate) fn total_relevant_work(self) -> usize {
-        self.input_type_nodes_scanned
-            + self.expression_or_parameter_edges_scanned
-            + self.type_nodes_cloned
-            + self.materialized_type_nodes
-            + self.structural_merge_probes
-    }
-}
-
-#[cfg(test)]
-fn update_context_work(update: impl FnOnce(&mut ContextProjectionWork)) {
-    CONTEXT_CLASSIFICATION_WORK.with(|work| {
-        let mut current = work.get();
-        update(&mut current);
-        work.set(current);
-    });
-}
-
-#[cfg(test)]
-fn record_context_classification_work(units: usize) {
-    update_context_work(|work| work.expression_or_parameter_edges_scanned += units);
-}
-
-#[cfg(not(test))]
-fn record_context_classification_work(_units: usize) {}
-
-#[cfg(test)]
-fn record_context_input_type(ty: &Type) {
-    let (units, _) = type_shape(ty);
-    update_context_work(|work| work.input_type_nodes_scanned += units);
-}
-
-#[cfg(not(test))]
-fn record_context_input_type(_ty: &Type) {}
-
-#[cfg(test)]
-fn record_context_clone(units: usize) {
-    update_context_work(|work| work.type_nodes_cloned += units);
-}
-
-#[cfg(test)]
-fn record_context_materialization(units: usize) {
-    update_context_work(|work| work.materialized_type_nodes += units);
-}
-
-#[cfg(not(test))]
-fn record_context_materialization(_units: usize) {}
-
-#[cfg(test)]
-fn record_structural_merge_probes(units: usize) {
-    update_context_work(|work| work.structural_merge_probes += units);
-}
-
-#[cfg(not(test))]
-fn record_structural_merge_probes(_units: usize) {}
-
-#[cfg(test)]
-fn record_shared_context_reuse() {
-    update_context_work(|work| work.shared_context_reuses += 1);
-}
-
-#[cfg(not(test))]
-fn record_shared_context_reuse() {}
-
-#[cfg(test)]
-fn record_payload_template_materialization(constructor: AdtConstructor<'_>, payload_index: usize) {
-    let Some(AdtPayloadType::Concrete(template)) = constructor
-        .variant
-        .payload_fields
-        .get(payload_index)
-        .map(|field| &field.ty)
-    else {
-        return;
-    };
-    let (nodes, _) = type_shape(template);
-    record_context_materialization(nodes);
-}
-
-#[cfg(not(test))]
-fn record_payload_template_materialization(
-    _constructor: AdtConstructor<'_>,
-    _payload_index: usize,
-) {
-}
-
-#[cfg(test)]
-fn record_context_retained(units: usize) {
-    update_context_work(|work| work.max_retained_state = work.max_retained_state.max(units));
-}
-
-#[cfg(not(test))]
-fn record_context_retained(_units: usize) {}
-
-#[cfg(test)]
-pub(crate) fn reset_context_classification_work() {
-    CONTEXT_CLASSIFICATION_WORK.with(|work| work.set(ContextProjectionWork::new()));
-}
-
-#[cfg(test)]
-pub(crate) fn take_context_classification_work() -> ContextProjectionWork {
-    CONTEXT_CLASSIFICATION_WORK.with(|work| work.replace(ContextProjectionWork::new()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn projection_does_not_select_ambiguous_constructor_owners() {
-        let source = veln_source::SourceFile::new(
-            "main.veln",
-            "type Left<T>\n  Ready\n  Made(T)\nend\n\
-             type Right<T>\n  Ready\n  Made(T)\nend\n",
-        );
-        let parsed = veln_syntax::parse(&source);
-        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
-        let module = veln_ast::lower_surface_ast(&parsed.tree);
-        let adts = AdtRegistry::from_module(&module);
-
-        for name in ["Ready", "Made"] {
-            let segments = vec![name.to_string()];
-            assert!(matches!(
-                adts.constructor(&segments, None, &[]),
-                ConstructorLookup::Ambiguous
-            ));
-            assert!(projection_constructor(&adts, &segments, None, &[]).is_none());
-        }
-    }
-
-    fn measured_record_merge(width: usize) -> ContextProjectionWork {
-        let fields = (0..width)
-            .map(|index| (format!("field_{index}"), Type::Unknown))
-            .collect::<Vec<_>>();
-        let projected = (0..width)
-            .rev()
-            .map(|index| (format!("field_{index}"), Type::named("Int", Vec::new())))
-            .collect::<Vec<_>>();
-        let mut current = Rc::new(Type::Record(fields));
-        let projected = Rc::new(Type::Record(projected));
-        reset_context_classification_work();
-        merge_projected_type_holes(&mut current, &projected);
-        take_context_classification_work()
-    }
-
-    fn measured_function_merge(width: usize) -> ContextProjectionWork {
-        let mut current = Rc::new(Type::function(
-            vec![Type::Unknown; width],
-            Type::Unknown,
-            Vec::new(),
-        ));
-        let projected = Rc::new(Type::function(
-            vec![Type::named("Int", Vec::new()); width],
-            Type::named("Int", Vec::new()),
-            Vec::new(),
-        ));
-        reset_context_classification_work();
-        merge_projected_type_holes(&mut current, &projected);
-        take_context_classification_work()
-    }
-
-    #[test]
-    fn projection_structural_merge_work_grows_linearly() {
-        for measure in [
-            measured_record_merge as fn(usize) -> ContextProjectionWork,
-            measured_function_merge,
-        ] {
-            let measurements = [16, 32, 64].map(measure);
-            assert!(measurements[0].structural_merge_probes >= 16);
-            for adjacent in measurements.windows(2) {
-                assert!(
-                    adjacent[1].structural_merge_probes
-                        <= adjacent[0].structural_merge_probes * 2 + 2,
-                    "structural projection merging must be linear: {measurements:?}",
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn projection_record_merge_preserves_first_matching_field_semantics() {
-        let mut current = Rc::new(Type::Record(vec![
-            ("field".to_string(), Type::Unknown),
-            ("field".to_string(), Type::Unknown),
-        ]));
-        let projected = Rc::new(Type::Record(vec![
-            ("field".to_string(), Type::named("Int", Vec::new())),
-            ("field".to_string(), Type::named("String", Vec::new())),
-        ]));
-
-        merge_projected_type_holes(&mut current, &projected);
-
-        let Type::Record(fields) = current.as_ref() else {
-            panic!("record projection result");
-        };
-        assert!(fields.iter().all(|(_, ty)| ty.render() == "Int"));
     }
 }

@@ -381,52 +381,14 @@ pub(crate) fn collect_private_call_site_call_constraints(
         && let Some((omitted_params, omitted_return)) =
             context.constraints.omitted_private_slots.get(&target_key)
     {
-        if let Some(target_params) = context
-            .constraints
-            .signatures_by_path
-            .get(&target_key)
-            .map(|signature| signature.params.to_vec())
-        {
-            for (index, arg) in args.iter().enumerate() {
-                if omitted_params.get(index).copied().unwrap_or(false) {
-                    let actual = infer_private_signature_expr_type(
-                        arg,
-                        None,
-                        context.current_module,
-                        context.current_package,
-                        context.constraints.uses,
-                        context.bindings,
-                        context.constraints.returns_by_path,
-                        context.constraints.adts,
-                    );
-                    if !type_has_unknown(&actual) {
-                        update_private_signature_param(
-                            context.constraints.functions,
-                            &target_key,
-                            index,
-                            actual,
-                            context.constraints.changed,
-                        );
-                    }
-                }
-                let arg_expected = target_params
-                    .get(index)
-                    .filter(|ty| private_expected_can_constrain(ty));
-                collect_private_call_site_expr_constraints(arg, arg_expected, context);
-            }
-        }
-
-        if *omitted_return
-            && let Some(expected) = expected
-            && !type_has_unknown(expected)
-        {
-            update_private_signature_return(
-                context.constraints.functions,
-                &target_key,
-                expected.clone(),
-                context.constraints.changed,
-            );
-        }
+        collect_private_omitted_call_constraints(
+            &target_key,
+            args,
+            expected,
+            omitted_params,
+            *omitted_return,
+            context,
+        );
     }
 
     if context
@@ -449,6 +411,62 @@ pub(crate) fn collect_private_call_site_call_constraints(
             .get(index)
             .filter(|ty| private_expected_can_constrain(ty));
         collect_private_call_site_expr_constraints(arg, arg_expected, context);
+    }
+}
+
+fn collect_private_omitted_call_constraints(
+    target_key: &FunctionKey,
+    args: &[Expr],
+    expected: Option<&Type>,
+    omitted_params: &[bool],
+    omitted_return: bool,
+    context: &mut PrivateCallSiteExprContext<'_, '_>,
+) {
+    if let Some(target_params) = context
+        .constraints
+        .signatures_by_path
+        .get(target_key)
+        .map(|signature| signature.params.to_vec())
+    {
+        for (index, arg) in args.iter().enumerate() {
+            if omitted_params.get(index).copied().unwrap_or(false) {
+                let actual = infer_private_signature_expr_type(
+                    arg,
+                    None,
+                    context.current_module,
+                    context.current_package,
+                    context.constraints.uses,
+                    context.bindings,
+                    context.constraints.returns_by_path,
+                    context.constraints.adts,
+                );
+                if !type_has_unknown(&actual) {
+                    update_private_signature_param(
+                        context.constraints.functions,
+                        target_key,
+                        index,
+                        actual,
+                        context.constraints.changed,
+                    );
+                }
+            }
+            let arg_expected = target_params
+                .get(index)
+                .filter(|ty| private_expected_can_constrain(ty));
+            collect_private_call_site_expr_constraints(arg, arg_expected, context);
+        }
+    }
+
+    if omitted_return
+        && let Some(expected) = expected
+        && !type_has_unknown(expected)
+    {
+        update_private_signature_return(
+            context.constraints.functions,
+            target_key,
+            expected.clone(),
+            context.constraints.changed,
+        );
     }
 }
 

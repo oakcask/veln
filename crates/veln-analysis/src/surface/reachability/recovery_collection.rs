@@ -142,33 +142,24 @@ impl<'a> ReachableInvalidNameSelector<'a> {
                 self.collect_exprs(args, current_module, local_bindings, spans);
             }
             ExprKind::Handle { body, entries } => {
-                for entry in entries {
-                    self.select_handler(&entry.handler, current_module, spans);
-                    self.collect_exprs(&entry.args, current_module, local_bindings, spans);
-                }
-                self.collect_expr(body, current_module, local_bindings, spans);
+                self.collect_handle(body, entries, current_module, local_bindings, spans);
             }
             ExprKind::SchemaDecode {
-                schema: _,
-                input,
-                base,
-            } => {
-                self.collect_expr(input, current_module, local_bindings, spans);
-                self.collect_expr(base, current_module, local_bindings, spans);
-            }
-            ExprKind::SchemaEncode { schema: _, value } => {
-                self.collect_expr(value, current_module, local_bindings, spans);
-            }
-            ExprKind::SchemaValidate {
-                schema: _,
-                value,
-                base,
+                input: left,
+                base: right,
                 ..
-            } => {
-                self.collect_expr(value, current_module, local_bindings, spans);
-                self.collect_expr(base, current_module, local_bindings, spans);
             }
-            ExprKind::FieldAccess { base, .. }
+            | ExprKind::SchemaValidate {
+                value: left,
+                base: right,
+                ..
+            }
+            | ExprKind::Binary { left, right, .. } => {
+                self.collect_expr(left, current_module, local_bindings, spans);
+                self.collect_expr(right, current_module, local_bindings, spans);
+            }
+            ExprKind::SchemaEncode { value: base, .. }
+            | ExprKind::FieldAccess { base, .. }
             | ExprKind::Try { expr: base, .. }
             | ExprKind::Prefix { expr: base, .. } => {
                 self.collect_expr(base, current_module, local_bindings, spans);
@@ -211,10 +202,6 @@ impl<'a> ReachableInvalidNameSelector<'a> {
                 self.collect_body(body, current_module, local_bindings, spans);
                 local_bindings.truncate(binding_count);
             }
-            ExprKind::Binary { left, right, .. } => {
-                self.collect_expr(left, current_module, local_bindings, spans);
-                self.collect_expr(right, current_module, local_bindings, spans);
-            }
             ExprKind::Missing
             | ExprKind::StringLiteral(_)
             | ExprKind::IntLiteral(_)
@@ -222,6 +209,21 @@ impl<'a> ReachableInvalidNameSelector<'a> {
             | ExprKind::BoolLiteral(_)
             | ExprKind::Unit => {}
         }
+    }
+
+    fn collect_handle(
+        &mut self,
+        body: &Expr,
+        entries: &[veln_ast::HandlerApplication],
+        current_module: Option<&str>,
+        local_bindings: &mut Vec<LocalNameBinding>,
+        spans: &mut Vec<ReachableInvalidNameSpan>,
+    ) {
+        for entry in entries {
+            self.select_handler(&entry.handler, current_module, spans);
+            self.collect_exprs(&entry.args, current_module, local_bindings, spans);
+        }
+        self.collect_expr(body, current_module, local_bindings, spans);
     }
 
     fn collect_type_apply(
