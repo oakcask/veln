@@ -57,11 +57,20 @@ candidate behavior.
 
 For a conditional without a final `else`, the
 [unit-fallback rule](types.md#inference-rules) supplies an independent expected
-type of `()` to every written branch. A hole in such a branch therefore has
-`expected_type: "()"` and `expected_type_source: "inferred"`, even when the
-conditional is in a discarded expression position. A hole in a condition
-receives `Bool`. An explicit final `else` retains the enclosing-expectation
-rules above.
+type of `()` to every written branch's result. A hole that is the final
+expression of such a direct body therefore has `expected_type: "()"` and
+`expected_type_source: "inferred"`, even when the conditional is in a discarded
+expression position. An explicit final `else` retains the enclosing-expectation
+rules above. Only the final expression receives the branch's expected result
+type; an earlier hole needs its own context, such as a local annotation, or
+retains `expected_type: "unknown"`. A hole in a condition receives `Bool`.
+
+Candidate lookup inside a direct conditional body includes preceding locals
+from that body and visible enclosing bindings. Locals from sibling bodies and
+later lines are not candidates. The
+[name-resolution rules](name-resolution.md#value-calls-and-shadowing) also apply
+to holes in either deferred form, so their candidate lookup uses the bindings
+visible at registration.
 
 Hole diagnostics and repair queries use the same
 [arm-local type](types.md#inference-rules) as ordinary name expressions.

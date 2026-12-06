@@ -342,7 +342,9 @@ line with the closing `end`; the same rule applies inside a `defer` nested in
 that body. The closing token still delimits the body, and adjacent expressions
 without a newline remain invalid. The `begin` header requires a newline before
 its body. A `defer` statement is a direct body line of a function, test,
-`begin`, or handled block; a deferred block itself also accepts body lines.
+conditional branch, `begin`, or handled block; a deferred block itself also
+accepts body lines, subject to the
+[prohibition on nested cleanup registration](types.md#inference-rules).
 It has two forms:
 
 - `defer Expr` takes one expression starting on the same logical line. It is a

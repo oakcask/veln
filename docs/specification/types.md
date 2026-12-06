@@ -813,9 +813,11 @@ result type when one is available. Without one, branch results use the same
 recursive aggregate join as `match`,
 including compiler-owned immutable constructors and checked covariant
 source-ADT parameters. Typed holes in conditions therefore receive `Bool`. A
-hole in a branch receives `()` when the final `else` is omitted. With an
-explicit final `else`, it receives the enclosing expected result type when one
-exists.
+hole in a branch's final expression receives `()` when the final `else` is
+omitted. With an explicit final `else`, it receives the enclosing expected
+result type when one exists. Earlier holes do not inherit that branch-result
+expectation; their own expression or annotation context determines it, as
+specified by [hole diagnostics](holes.md#hole-diagnostics-and-expected-types).
 A branch or match arm that emits a diagnostic does not contribute its result
 type to an inferred control-flow join. Later successful results continue from
 the last admitted join state, so the inferred result does not retain a nominal
