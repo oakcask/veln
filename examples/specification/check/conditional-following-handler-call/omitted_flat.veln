@@ -8,3 +8,39 @@ if true
 end
 handler()
 end
+
+fn callsite() -> ()
+()
+end
+
+fn handler_untyped() -> ()
+if true
+()
+end
+let local = ()
+handler()
+end
+
+fn handler_typed() -> ()
+if true
+()
+end
+let local: () = ()
+handler()
+end
+
+fn callsite_untyped() -> ()
+if true
+()
+end
+let local = ()
+callsite()
+end
+
+fn callsite_typed() -> ()
+if true
+()
+end
+let local: () = ()
+callsite()
+end

@@ -60,10 +60,7 @@ impl ExpressionLineCollector {
         }
         // An unclosed short operand must not absorb the next declaration.
         // Local lets are still owned by explicit expression blocks.
-        if !parser.at(TokenKind::Let)
-            && parser.at_top_level_item_start()
-            && (!parser.at(TokenKind::Handler) || parser.at_handler_declaration_start())
-        {
+        if !parser.at(TokenKind::Let) && parser.at_top_level_item_start() {
             parser.recovering_to_top_level_item = true;
             return true;
         }
@@ -75,7 +72,6 @@ impl ExpressionLineCollector {
             && (self.block_stack.contains(&TokenKind::Handle)
                 || (self.block_stack.contains(&TokenKind::If) && !parser.at(TokenKind::Let)))
             && parser.at_top_level_item_start()
-            && (!parser.at(TokenKind::Handler) || parser.at_handler_declaration_start())
     }
 
     fn continues_terminated_handle(&self) -> bool {

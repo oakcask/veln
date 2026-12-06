@@ -3,6 +3,8 @@ use std::collections::HashMap;
 
 use crate::{Token, TokenKind};
 
+use super::declarations::handler_declaration_starts_at;
+
 pub(super) struct ModuleValueSuffixClassifier {
     cache: RefCell<HashMap<usize, ModuleValueSuffixEvidence>>,
 }
@@ -50,7 +52,7 @@ impl ModuleValueSuffixClassifier {
             let kind = token.kind;
             state.prepare_for(kind);
             state.record_equivalent_initializer(tokens, kind);
-            if state.starts_top_level_item(kind) {
+            if state.starts_top_level_item(tokens, kind) {
                 return self.finish(state, ModuleValueSuffixEvidence::TopLevelItem);
             }
             let next_kind = tokens.get(state.cursor + 1).map(|token| token.kind);
@@ -107,7 +109,7 @@ impl ScanState {
         }
     }
 
-    fn starts_top_level_item(&self, kind: TokenKind) -> bool {
+    fn starts_top_level_item(&self, tokens: &[Token], kind: TokenKind) -> bool {
         self.at_top_level()
             && matches!(
                 kind,
@@ -120,6 +122,7 @@ impl ScanState {
                     | TokenKind::Codec
                     | TokenKind::Pub
             )
+            && (kind != TokenKind::Handler || handler_declaration_starts_at(tokens, self.cursor))
     }
 
     fn record_structure(

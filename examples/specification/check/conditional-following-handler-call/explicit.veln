@@ -10,3 +10,47 @@ fn f() -> ()
 	end
 	handler()
 end
+
+fn callsite() -> ()
+	()
+end
+
+fn handler_untyped() -> ()
+	if true
+		()
+	else
+		()
+	end
+	let local = ()
+	handler()
+end
+
+fn handler_typed() -> ()
+	if true
+		()
+	else
+		()
+	end
+	let local: () = ()
+	handler()
+end
+
+fn callsite_untyped() -> ()
+	if true
+		()
+	else
+		()
+	end
+	let local = ()
+	callsite()
+end
+
+fn callsite_typed() -> ()
+	if true
+		()
+	else
+		()
+	end
+	let local: () = ()
+	callsite()
+end

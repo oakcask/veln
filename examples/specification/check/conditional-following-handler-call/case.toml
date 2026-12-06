@@ -1,6 +1,7 @@
 # Compiler contract: a legal contextual-identifier call after a conditional must
 # stay in its function, not be mistaken for a top-level handler declaration.
-# Cover explicit/omitted else with and without indentation through check JSON.
+# Cover explicit/omitted else with and without indentation through check JSON,
+# including typed/untyped locals before handler() and the callsite() control.
 command = ["check", "--json", "explicit.veln", "omitted.veln", "explicit_flat.veln", "omitted_flat.veln"]
 exit = 0
 

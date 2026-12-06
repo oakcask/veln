@@ -142,49 +142,121 @@ fn conditional_end_before_handler_call_keeps_both_expressions() {
 }
 
 #[test]
-fn conditional_with_one_missing_end_preserves_following_handler_declaration() {
-    for fallback in ["", " else\n  ()\n"] {
-        for conditional_end in ["", " end\n"] {
-            let text = format!(
-                "fn broken() -> ()\n if true\n  ()\n{fallback}{conditional_end}end\nhandler ask() for Ask\n value() => ()\nend\n"
-            );
-            for input in [text.clone(), without_indentation(&text)] {
-                let function_end = input.find("handler ask").unwrap();
-                let source = SourceFile::new("handler-recovery.veln", input);
-                let parsed = parse(&source);
-                let diagnostic_ids = parsed.diagnostics.iter().map(|d| d.id).collect::<Vec<_>>();
-                if conditional_end.is_empty() {
-                    assert_eq!(diagnostic_ids, ["parse.if_missing_end"]);
-                } else {
-                    assert!(diagnostic_ids.is_empty(), "{diagnostic_ids:?}");
-                }
-                let [SyntaxItem::Function(function), SyntaxItem::Handler(handler)] =
-                    parsed.tree.items.as_slice()
-                else {
-                    panic!("expected function followed by handler");
-                };
-                assert_eq!(function.name.as_deref(), Some("broken"));
-                assert!(function.end_present);
-                assert_eq!(function.span.end.offset, function_end);
-                let [BodyLine::Expr { expr, .. }] = function.body.as_slice() else {
-                    panic!("expected conditional");
-                };
-                let ExprKind::If { else_branch, .. } = &expr.kind else {
-                    panic!("expected conditional");
-                };
-                assert_eq!(else_branch.is_some(), !fallback.is_empty());
-                assert_following_ask_handler(handler, source.len());
-                assert_eq!(
-                    parsed.tree.lossless_tokens().cloned().collect::<Vec<_>>(),
-                    lex(&source).tokens
+fn conditional_end_before_local_and_contextual_call_keeps_function_body() {
+    for name in ["handler", "callsite"] {
+        for annotation in ["", ": ()"] {
+            for fallback in ["", " else\n  ()\n"] {
+                let text = format!(
+                    "fn {name}() -> ()\n ()\nend\n\nfn f() -> ()\n if true\n  ()\n{fallback} end\n let local{annotation} = ()\n {name}()\nend\n"
                 );
+                for input in [text.clone(), without_indentation(&text)] {
+                    let source = SourceFile::new("local-call.veln", input);
+                    let parsed = parse(&source);
+                    assert!(
+                        parsed.diagnostics.is_empty(),
+                        "{name}/{annotation}: {:#?}",
+                        parsed.diagnostics
+                    );
+                    assert_eq!(parsed.tree.items.len(), 2);
+                    let SyntaxItem::Function(function) = &parsed.tree.items[1] else {
+                        panic!("expected function");
+                    };
+                    assert_eq!(function.name.as_deref(), Some("f"));
+                    assert!(function.end_present);
+                    assert_eq!(function.span.end.offset, source.len());
+                    let [
+                        BodyLine::Expr {
+                            expr: conditional, ..
+                        },
+                        BodyLine::Let {
+                            pattern,
+                            annotation: actual_annotation,
+                            expr: initializer,
+                            ..
+                        },
+                        BodyLine::Expr { expr: call, .. },
+                    ] = function.body.as_slice()
+                    else {
+                        panic!("expected conditional, local, and call: {:?}", function.body);
+                    };
+                    let ExprKind::If { else_branch, .. } = &conditional.kind else {
+                        panic!("expected conditional");
+                    };
+                    assert_eq!(else_branch.is_some(), !fallback.is_empty());
+                    assert!(matches!(&pattern.kind, PatternKind::Binding(name) if name == "local"));
+                    assert_eq!(
+                        actual_annotation.as_deref(),
+                        (!annotation.is_empty()).then_some("()")
+                    );
+                    assert!(matches!(initializer.kind, ExprKind::Unit));
+                    let ExprKind::Call { callee, args } = &call.kind else {
+                        panic!("expected call");
+                    };
+                    assert!(args.is_empty());
+                    assert!(
+                        matches!(&callee.kind, ExprKind::NamePath { segments, .. } if segments == &[name])
+                    );
+                    assert_eq!(
+                        parsed.tree.lossless_tokens().cloned().collect::<Vec<_>>(),
+                        lex(&source).tokens
+                    );
+                }
             }
         }
     }
 }
 
-fn assert_following_ask_handler(handler: &HandlerDecl, source_end: usize) {
-    assert_eq!(handler.name.as_deref(), Some("ask"));
+#[test]
+fn conditional_with_one_missing_end_preserves_following_handler_declaration() {
+    for name in ["ask", "handler", "callsite", "handle"] {
+        for fallback in ["", " else\n  ()\n"] {
+            for conditional_end in ["", " end\n"] {
+                let text = format!(
+                    "fn broken() -> ()\n if true\n  ()\n{fallback}{conditional_end}end\nhandler {name}() for Ask\n value() => ()\nend\n"
+                );
+                for input in [text.clone(), without_indentation(&text)] {
+                    let function_end = input.find(&format!("handler {name}")).unwrap();
+                    let reserved_end = input[..function_end].rfind("end").unwrap();
+                    let source = SourceFile::new("handler-recovery.veln", input);
+                    let parsed = parse(&source);
+                    let diagnostic_ids =
+                        parsed.diagnostics.iter().map(|d| d.id).collect::<Vec<_>>();
+                    if conditional_end.is_empty() {
+                        assert_eq!(diagnostic_ids, ["parse.if_missing_end"], "name={name}");
+                        let span = parsed.diagnostics[0].span.as_ref().unwrap();
+                        assert_eq!(span.start.offset, reserved_end);
+                        assert_eq!(span.end.offset, reserved_end);
+                    } else {
+                        assert!(diagnostic_ids.is_empty(), "{diagnostic_ids:?}");
+                    }
+                    let [SyntaxItem::Function(function), SyntaxItem::Handler(handler)] =
+                        parsed.tree.items.as_slice()
+                    else {
+                        panic!("expected function followed by handler");
+                    };
+                    assert_eq!(function.name.as_deref(), Some("broken"));
+                    assert!(function.end_present);
+                    assert_eq!(function.span.end.offset, function_end);
+                    let [BodyLine::Expr { expr, .. }] = function.body.as_slice() else {
+                        panic!("expected conditional");
+                    };
+                    let ExprKind::If { else_branch, .. } = &expr.kind else {
+                        panic!("expected conditional");
+                    };
+                    assert_eq!(else_branch.is_some(), !fallback.is_empty());
+                    assert_following_handler(handler, name, source.len());
+                    assert_eq!(
+                        parsed.tree.lossless_tokens().cloned().collect::<Vec<_>>(),
+                        lex(&source).tokens
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn assert_following_handler(handler: &HandlerDecl, name: &str, source_end: usize) {
+    assert_eq!(handler.name.as_deref(), Some(name));
     assert_eq!(handler.effect, ["Ask"]);
     assert!(handler.end_present);
     let [operation] = handler.operation_clauses.as_slice() else {

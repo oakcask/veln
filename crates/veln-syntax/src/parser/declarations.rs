@@ -1,5 +1,13 @@
 use super::*;
 
+pub(super) fn handler_declaration_starts_at(tokens: &[Token], cursor: usize) -> bool {
+    tokens.get(cursor).map(|token| token.kind) == Some(TokenKind::Handler)
+        && tokens
+            .get(cursor + 1)
+            .is_some_and(|token| token.kind.is_contextual_identifier())
+        && tokens.get(cursor + 2).map(|token| token.kind) == Some(TokenKind::LParen)
+}
+
 impl<'a> Parser<'a> {
     pub(super) fn new(source: &'a SourceFile, tokens: Vec<Token>) -> Self {
         let mut diagnostics = integer_literal_diagnostics(source, &tokens);
@@ -319,7 +327,7 @@ impl<'a> Parser<'a> {
                 | TokenKind::Effect
                 | TokenKind::Codec,
             ) => true,
-            Some(TokenKind::Handler) => self.handler_declaration_starts_at(cursor),
+            Some(TokenKind::Handler) => handler_declaration_starts_at(&self.tokens, cursor),
             Some(TokenKind::Let) => module_value_initializer_cursor(&self.tokens, cursor)
                 .is_some_and(|initializer| {
                     matches!(
@@ -359,8 +367,8 @@ impl<'a> Parser<'a> {
             | TokenKind::Type
             | TokenKind::Schema
             | TokenKind::Effect
-            | TokenKind::Handler
             | TokenKind::Codec => true,
+            TokenKind::Handler => handler_declaration_starts_at(&self.tokens, self.cursor),
             TokenKind::Let => module_value_initializer_cursor(&self.tokens, self.cursor)
                 .is_some_and(|initializer| {
                     matches!(
@@ -385,16 +393,6 @@ impl<'a> Parser<'a> {
             ),
             _ => false,
         }
-    }
-
-    pub(super) fn at_handler_declaration_start(&self) -> bool {
-        self.handler_declaration_starts_at(self.cursor)
-    }
-
-    fn handler_declaration_starts_at(&self, cursor: usize) -> bool {
-        self.tokens.get(cursor).map(|token| token.kind) == Some(TokenKind::Handler)
-            && self.tokens.get(cursor + 1).map(|token| token.kind) == Some(TokenKind::Ident)
-            && self.tokens.get(cursor + 2).map(|token| token.kind) == Some(TokenKind::LParen)
     }
 
     pub(super) fn end_closes_enclosing_declaration(&self) -> bool {
