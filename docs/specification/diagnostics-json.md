@@ -397,6 +397,24 @@ keeps it available. The example at
 syntax-error exit status, human opener context, and preservation of all
 selected files through the [format command's parse gate](command-fmt.md).
 
+An incomplete `perform` operand in a branch-local `let` or short `defer`
+reports syntax diagnostics rather than aborting parsing, including at end of
+input without a final newline. The failed part determines the diagnostic:
+
+| Incomplete part | Diagnostic |
+| --- | --- |
+| Missing effect or operation path | `parse.perform_expression` with message ``perform expression requires `Effect::operation` ``; a missing path segment also reports `parse.name_path` |
+| Missing opening argument delimiter | `parse.perform_expression` with message ``perform expression is missing `(` `` |
+| Missing closing argument delimiter | `parse.perform_expression` with message ``perform expression is missing `)` `` |
+| Missing separator between arguments | `parse.perform_argument` with message ``perform argument is missing `,` or `)` `` |
+
+Several failures can be reported for the same incomplete operand. An unclosed
+conditional still reports `parse.if_missing_end` with its opener context.
+Diagnostic spans remain within the input, and lossless tokens are preserved.
+Recovery leaves a following sibling branch and top-level declaration available
+rather than consuming them as arguments. Nested, complete argument expressions
+retain their own delimiters.
+
 When a conditional inside a function has only one closing `end` before the
 next function or handler declaration, recovery reserves that `end` for the
 enclosing function and reports `parse.if_missing_end` at the start of that

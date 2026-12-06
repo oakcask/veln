@@ -327,6 +327,14 @@ is an ordinary identifier or one of the contextual names `handler`, `callsite`,
 and `handle`. The [diagnostic contract](diagnostics-json.md#diagnostic-families)
 defines the reported ID and span for both fallback spellings.
 
+Incomplete operands in a direct body's `let` or short `defer` remain syntax
+errors, even when input ends without a final newline. In particular, an
+unfinished `perform Effect::operation(...)` does not consume a following
+sibling branch as its argument list. Recovery preserves that branch, a
+following declaration, and the lossless source tokens. The
+[diagnostic contract](diagnostics-json.md#diagnostic-families) specifies missing
+path and argument-delimiter diagnostics.
+
 Formatting preserves both an omitted fallback and a written `else` containing `()`. The
 [`unit-conditionals`](../../examples/specification/run/unit-conditionals/)
 checks selection, no-op fallback, explicit-scope cleanup, and early propagation;
