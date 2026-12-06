@@ -1,4 +1,5 @@
 use super::module_value_lowering::module_value_identity;
+use super::schema_lowering::SchemaOperation;
 use super::*;
 use crate::types::ModuleValueLookup;
 
@@ -71,16 +72,18 @@ impl<'a> CoreLowerer<'a> {
                 schema,
                 input,
                 base,
-            } => self.lower_schema_decode(expr, schema, input, base),
+            } => self.lower_schema_operation(expr, schema, SchemaOperation::Decode { input, base }),
             ExprKind::SchemaEncode { schema, value } => {
-                self.lower_schema_encode(expr, schema, value)
+                self.lower_schema_operation(expr, schema, SchemaOperation::Encode { value })
             }
             ExprKind::SchemaValidate {
                 schema,
                 value,
                 base,
                 ..
-            } => self.lower_schema_validate(expr, schema, value, base),
+            } => {
+                self.lower_schema_operation(expr, schema, SchemaOperation::Validate { value, base })
+            }
             ExprKind::FieldAccess { base, field, .. } => self.lower_field_access(expr, base, field),
             ExprKind::Try { expr: inner, .. } => self.lower_try(expr, inner, expected),
             _ => unreachable!("application expression dispatcher received another expression kind"),
