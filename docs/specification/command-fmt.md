@@ -241,9 +241,26 @@ fn block_chain() -> Int
 end
 ```
 
-During comment-preserving block-chain migration, a context must also remain
-valid in the destination handler list. A comment on a completed nested call
-can stay between that call and the handler's closing argument delimiter. In contrast, a comment inside a nested call or collection
+During comment-preserving block-chain migration, comments inside an entry
+must have a supported owner. Comments on the handler name or opening argument
+delimiter, or standalone comments before its closing argument delimiter, keep
+the complete file byte-for-byte unchanged. They do not become comments on
+`with`, another entry, or the enclosing block. Leading entry comments,
+entry-end/comma comments, and supported context-expression comments still
+migrate with their subjects. This boundary applies both to terminal `begin`
+chains and to chains ending in an existing handler block.
+
+A comment on a completed context argument or its comma can migrate with that
+argument. An ungrouped retained `begin` context also supports its own header,
+body-line, and closing-boundary comments. Comments inside a grouped `begin`
+context keep the file unchanged. Other comments inside a context keep the file
+unchanged when the formatter cannot preserve their subjects. This includes a
+standalone comment before a context argument and comments on a nested empty
+call's opening or closing delimiter.
+
+A context must also remain valid in the destination handler list. A comment on
+a completed nested call can stay between that call and the handler's closing
+argument delimiter. In contrast, a comment inside a nested call or collection
 can require an argument newline that is not accepted in the destination list.
 When the candidate layout has a parse diagnostic, the complete file remains
 byte-for-byte unchanged, including unrelated formatting. The formatter does

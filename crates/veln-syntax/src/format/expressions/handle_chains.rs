@@ -15,7 +15,7 @@ pub(super) fn commented_chain_preserves_continuation_ownership(
                 &expr.span,
                 block.block_span,
                 block.handler_span,
-                handle_chain_entries(levels).map(|entry| &entry.span),
+                handle_chain_entries(levels),
             );
     }
     // Avoid rendering a mixed chain's body speculatively when it has no
@@ -171,7 +171,7 @@ fn format_commented_block_handle_chain(
             &expr.span,
             block.block_span,
             block.handler_span,
-            handle_chain_entries(levels).map(|entry| &entry.span),
+            handle_chain_entries(levels),
         )
     {
         comments.force_lossless_preservation();

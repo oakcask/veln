@@ -14,20 +14,40 @@ impl LineComments {
         chain: &veln_source::SourceSpan,
         block: &veln_source::SourceSpan,
         terminal_handler: Option<&veln_source::SourceSpan>,
-        entries: impl Iterator<Item = &'a veln_source::SourceSpan>,
+        entries: impl Iterator<Item = &'a crate::HandlerEntry>,
     ) -> bool {
-        // Body lines and entry internals stay intact. Entries move as units,
-        // including their leading comments and comments on their commas.
+        // Body lines retain their own renderer.
+        // Entry names and argument delimiters are reconstructed, not copied:
+        // only entry-leading and entry-end/comma comments have dedicated
+        // rendering paths outside the context expressions.
         let mut regions = std::collections::BTreeMap::new();
         regions.insert(block.start.offset, block.end.offset);
-        let mut separators = std::collections::BTreeSet::new();
+        let mut leading_entry_and_context_boundaries = std::collections::BTreeSet::new();
+        let mut trailing_entry_and_context_owners = std::collections::BTreeSet::new();
         for entry in entries {
-            regions.insert(entry.start.offset, entry.end.offset);
-            separators.extend(
+            leading_entry_and_context_boundaries.insert(entry.span.start.offset);
+            trailing_entry_and_context_owners
+                .extend(self.owner_start_by_end.get(&entry.span.end.offset).copied());
+            trailing_entry_and_context_owners.extend(
                 self.separator_owner_by_preceding_end
-                    .get(&entry.end.offset)
+                    .get(&entry.span.end.offset)
                     .copied(),
             );
+            for arg in &entry.args {
+                self.collect_retained_context_regions(
+                    arg,
+                    &mut regions,
+                    &mut leading_entry_and_context_boundaries,
+                    &mut trailing_entry_and_context_owners,
+                );
+                trailing_entry_and_context_owners
+                    .extend(self.owner_start_by_end.get(&arg.span.end.offset).copied());
+                trailing_entry_and_context_owners.extend(
+                    self.separator_owner_by_preceding_end
+                        .get(&arg.span.end.offset)
+                        .copied(),
+                );
+            }
         }
         let retained_region = |owner: &usize| {
             regions
@@ -53,14 +73,56 @@ impl LineComments {
             && self
                 .leading_owner_offsets
                 .range(chain.start.offset..chain.end.offset)
-                .all(|owner| retained_region(owner) || leading_boundary(owner))
-            && self
-                .owner_offsets
-                .range(chain.start.offset..chain.end.offset)
                 .all(|owner| {
                     retained_region(owner)
-                        || separators.contains(owner)
-                        || (self.leading_owner_offsets.contains(owner) && leading_boundary(owner))
+                        || leading_entry_and_context_boundaries.contains(owner)
+                        || leading_boundary(owner)
                 })
+            // A token may own both a leading and a trailing comment. Check
+            // trailing owners independently so an allowed leading comment
+            // cannot authorize an unsupported trailing name/delimiter comment.
+            && self
+                .owner_start_by_end
+                .range(chain.start.offset..=chain.end.offset)
+                .all(|(_, owner)| {
+                    retained_region(owner) || trailing_entry_and_context_owners.contains(owner)
+                })
+    }
+
+    fn collect_retained_context_regions(
+        &self,
+        expr: &crate::Expr,
+        regions: &mut std::collections::BTreeMap<usize, usize>,
+        leading_boundaries: &mut std::collections::BTreeSet<usize>,
+        trailing_owners: &mut std::collections::BTreeSet<usize>,
+    ) {
+        if !self.has_comment_in_span(&expr.span) {
+            return;
+        }
+        // Delimited argument rendering consumes completed argument/comma
+        // comments, not arbitrary comments inside that argument. Retained
+        // begin contexts have their own header/body/closing renderer, even
+        // when nested in a call. Do not authorize a whole argument span:
+        // unrendered name or delimiter comments could escape to line fallback.
+        if let crate::ExprKind::Begin { block_span, .. } = &expr.kind {
+            // Cleanup rendering uses the expression's start/end lines for
+            // boundary comments. Grouping can move those lines away from the
+            // actual begin/end; do not let argument fallback reassign them.
+            if self.code_offsets.get(&expr.span.start.offset) != Some(&crate::TokenKind::Begin) {
+                return;
+            }
+            regions.insert(block_span.start.offset, block_span.end.offset);
+            leading_boundaries.insert(block_span.end.offset);
+            trailing_owners.insert(expr.span.start.offset);
+        } else {
+            expr.for_each_child(&mut |child| {
+                self.collect_retained_context_regions(
+                    child,
+                    regions,
+                    leading_boundaries,
+                    trailing_owners,
+                );
+            });
+        }
     }
 }
