@@ -5,8 +5,7 @@ use veln_ir::{CoreType, IrRecordField};
 fn bytecode_backend_executes_an_oversized_deep_initializer_on_bounded_stacks() {
     const CHILD_MARKER: &str = "VELN_TEST_DEEP_MODULE_INITIALIZER_CHILD";
     const TEST_NAME: &str = concat!(
-        module_path!(),
-        "::",
+        "tests::basic_backend::module_value_limits::",
         "bytecode_backend_executes_an_oversized_deep_initializer_on_bounded_stacks"
     );
     if std::env::var_os(CHILD_MARKER).is_some() {
@@ -127,8 +126,7 @@ fn generate_oversized_recursive_adt(depth: usize) -> JvmProgram {
 fn bytecode_backend_executes_an_initializer_above_one_constant_pool_on_bounded_stacks() {
     const CHILD_MARKER: &str = "VELN_TEST_MODULE_INITIALIZER_POOL_CHILD";
     const TEST_NAME: &str = concat!(
-        module_path!(),
-        "::",
+        "tests::basic_backend::module_value_limits::",
         "bytecode_backend_executes_an_initializer_above_one_constant_pool_on_bounded_stacks"
     );
     if std::env::var_os(CHILD_MARKER).is_some() {
