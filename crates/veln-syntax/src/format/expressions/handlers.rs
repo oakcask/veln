@@ -14,7 +14,8 @@ pub(super) fn format_handle_expr(
     allow_handle_chain_migration: bool,
 ) -> String {
     if let Some(comments) = comments
-        && !comments.match_block_comments_have_retained_owners(expr)
+        && (!comments.match_block_comments_have_retained_owners(expr)
+            || !comments.if_block_comments_have_retained_owners(expr))
     {
         comments.force_lossless_preservation();
     }
@@ -208,6 +209,12 @@ pub(super) fn format_terminated_block_handle_body(
                 &|child, child_indent| format_expr_at_indent_ctx(child, child_indent, None),
             ));
         }
+        text.push('\n');
+    } else if let [BodyLine::Expr { expr, .. }] = body
+        && matches!(expr.kind, ExprKind::If { .. })
+        && let Some(comments) = comments
+    {
+        super::commented_if::push_commented_if(text, expr, indent + 1, comments);
         text.push('\n');
     } else {
         push_cleanup_body_lines(text, body, indent + 1, comments, &|expr, child_indent| {

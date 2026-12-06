@@ -1,0 +1,134 @@
+use super::commented_block_migration::assert_block_migration_preserves_comment_subjects;
+
+#[test]
+fn formatter_migrates_terminal_if_comments_with_their_subjects() {
+    let source = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/migrated_commented_ifs.veln"
+    );
+    let expected = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/case-text/migrated-commented-ifs.txt"
+    );
+    assert_block_migration_preserves_comment_subjects(source, expected);
+    let unindented = source
+        .lines()
+        .map(str::trim_start)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_block_migration_preserves_comment_subjects(&unindented, expected);
+}
+
+#[test]
+fn formatter_retains_checked_terminal_if_comment_boundaries() {
+    for source in [
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_grouping.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_grouping_no_final_newline.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_boundary.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_context.veln"
+        ),
+        include_str!(
+            "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_if_separator.veln"
+        ),
+    ] {
+        assert_block_migration_preserves_comment_subjects(source, source);
+    }
+}
+
+#[test]
+fn formatter_retains_terminal_if_disappearing_and_internal_owners() {
+    let terminal = "if first() # condition\n1 # then\nelse\n2\nend";
+    for chain in [
+        format!("handle ( # opening group\n{terminal}) with outer()"),
+        format!("handle (handle ({terminal}) with # inner with\ninner()\nend) with outer()"),
+        format!("handle (handle ({terminal}) with\ninner()\n# removed closing boundary\nend) with outer()"),
+        format!("handle (handle ({terminal}) with inner()) with\nouter()\nend # outer closing end\n"),
+        format!("handle (handle ({terminal}) with inner()) with outer( # context opening\n)"),
+        format!("handle (handle ({terminal}) with inner()) with outer(\n# context closing\n)"),
+        "handle (if (first()) # condition grouping\n1\nelse\n2\nend) with outer()".to_string(),
+        "handle (if true\n(1) # branch grouping\nelse\n2\nend) with outer()".to_string(),
+        "handle (if true\nif false\n1 # independent conditional\nelse\n2\nend\nelse\n3\nend) with outer()".to_string(),
+    ] {
+        let source = format!("fn sample() -> Int\n  {chain}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n");
+        for text in [source.as_str(), source.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+    }
+}
+
+#[test]
+fn formatter_keeps_terminal_if_sibling_comments_outside_moved_entries() {
+    let chain = "handle (handle (if true\n1 # result\nelse\n2\nend) with inner()) with outer()";
+    let migrated = "handle\n\t\tif true\n\t\t\t1  # result\n\t\telse\n\t\t\t2\n\t\tend\n\twith\n\t\touter(),\n\t\tinner()\n\tend";
+    for (prefix, sibling, close) in [
+        ("wrap(", "2", ")"),
+        ("[", "2", "]"),
+        ("{ first: ", "later: 2", "}"),
+        ("{ \"first\": ", "\"later\": 2", "}"),
+    ] {
+        let source =
+            format!("fn sample() -> Int\n{prefix}{chain}, {sibling} # sibling\n{close}\nend\n");
+        let expected = format!(
+            "fn sample() -> Int\n\t{prefix}{migrated}, {sibling}  # sibling\n\t{close}\nend\n"
+        );
+        assert_block_migration_preserves_comment_subjects(&source, &expected);
+    }
+}
+
+#[test]
+fn formatter_validates_terminal_if_context_layout_before_writing() {
+    for context in [
+        "wrap(2 # argument\n)",
+        "[2 # item\n]",
+        "{ value: 2 # field\n}",
+    ] {
+        let source = format!(
+            "fn sample() -> Int\n  handle (if true\n1 # branch\nelse\n2\nend) with outer({context})\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+        );
+        for text in [source.as_str(), source.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+    }
+}
+
+#[test]
+fn formatter_keeps_if_comments_at_independent_match_rewrite_boundaries() {
+    for terminal in [
+        "if (match true\ntrue => 1 # independent match\nfalse => 2\nend) == 1\n1\nelse\n2\nend",
+        "if true\nmatch true\ntrue => 1 # independent match\nfalse => 2\nend\nelse\n2\nend",
+    ] {
+        let source = format!(
+            "fn sample() -> Int\n  handle ({terminal}) with outer()\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+        );
+        assert_block_migration_preserves_comment_subjects(&source, &source);
+    }
+}
+
+#[test]
+fn formatter_migrates_terminal_if_entry_only_comments_in_operation_bodies() {
+    let terminal = "if true\n1\nelse\n2\nend";
+    for chain in [
+        format!(
+            "handle (handle ({terminal}) with inner()) with\n# outer leading\nouter(), # outer comma\nmiddle()\nend"
+        ),
+        format!(
+            "handle (handle ({terminal}) with\ninner()\nend) with\n# outer leading\nouter(), # outer comma\nmiddle()\nend"
+        ),
+    ] {
+        let source = format!("handler sample() for Ask\nvalue() => {chain}\nend\n");
+        let expected = "handler sample() for Ask\n\tvalue() => handle\n\t\tif true\n\t\t\t1\n\t\telse\n\t\t\t2\n\t\tend\n\twith\n\t\t# outer leading\n\t\touter(),  # outer comma\n\t\tmiddle(),\n\t\tinner()\n\tend\nend\n";
+        assert_block_migration_preserves_comment_subjects(&source, expected);
+    }
+}
+
+#[test]
+fn formatter_migrates_terminal_if_with_shielded_context_end() {
+    let source = "fn sample() -> Int\nhandle (if true\n1\nelse\n2\nend) with outer(handle\nbegin\n11\nend # shielded end\nwith\nnested()\nend)\nend\n";
+    let expected = "fn sample() -> Int\n\thandle\n\t\tif true\n\t\t\t1\n\t\telse\n\t\t\t2\n\t\tend\n\twith\n\t\touter(handle\n\t\t\tbegin\n\t\t\t\t11\n\t\t\tend  # shielded end\n\t\twith\n\t\t\tnested()\n\t\tend)\n\tend\nend\n";
+    assert_block_migration_preserves_comment_subjects(source, expected);
+}

@@ -1,0 +1,104 @@
+effect Ask
+	value() -> Int
+end
+
+handler outer() for Ask
+	value() => 1
+end
+
+handler inner() for Ask
+	value() => 1
+end
+
+handler middle() for Ask
+	value() => 1
+end
+
+handler bridge() for Ask
+	value() => 1
+end
+
+handler branch_outer() for Ask
+	value() => 1
+end
+
+handler branch_inner() for Ask
+	value() => 1
+end
+
+handler outer_context(ctx: Int) for Ask
+	value() => ctx
+end
+
+fn first() -> Bool
+	true
+end
+
+fn second() -> Bool
+	false
+end
+
+fn value() -> Int
+	1
+end
+
+fn single_short() -> Int
+	handle
+		# conditional body
+		if first()  # first condition
+			# then value
+			1  # then result
+		# next condition
+		else if second()  # second condition
+			2  # second result
+		# fallback boundary
+		else  # fallback header
+			# fallback value
+			3  # fallback result
+		# conditional closing
+		end  # completed conditional
+	with
+		outer()  # single entry
+	end
+end
+
+fn terminated() -> Int
+	handle
+		if true
+			4  # terminated result
+		else
+			5
+		end
+	with
+		# first entry
+		outer(),  # first comma
+		inner()  # final comma
+	end
+end
+
+fn mixed_chain() -> Int
+	handle
+		if true
+			handle value() with
+				branch_outer(),  # independent branch
+				branch_inner()
+			end
+		else
+			begin  # branch scope
+				# scoped value
+				6  # scoped result
+			end
+		end
+	with
+		outer_context(begin  # context header
+			# context body
+			7  # context value
+		end),  # outermost entry
+		# middle entry
+		middle(),  # middle comma
+		bridge(),
+		inner()  # innermost entry
+	end
+	# later sibling
+	8  # sibling result
+end

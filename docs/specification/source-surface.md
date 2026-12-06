@@ -812,10 +812,21 @@ do not. The
 boolean and non-boolean matches. Matches nested in its scrutinee,
 arm values, or handler contexts keep their independent formatting boundaries;
 retaining the terminal match does not authorize comment-moving rewrites there.
-Comment-preserving migration of a terminal `if` remains unsupported. A direct
-terminal delimited `if ... else ... end` can become the sole expression in the
-same way, including for one comment-free handler; its branch ownership and
-delimiters remain intact. The format command also defines when the formatter preserves a nested
+A direct terminal delimited `if ... else ... end` can become the sole expression
+in the same way, including for a single short handler or terminated
+expression-body list and directly nested chains of either form. Supported
+comments on conditions, branch values, `if`/`else if`/`else`/`end` boundaries,
+entries, and retained contexts keep their subjects. The same ownership checks
+apply when the conditional is already the sole expression of a handled block.
+Grouping-delimiter, disappearing-boundary, enclosing-separator, and unsupported
+internal comments keep the complete file byte-for-byte unchanged, including
+unrelated declarations and final-newline presence. This dedicated terminal
+conditional path does not authorize arbitrary conditional comments inside
+`begin` or other body statements. Branch ownership, delimiters, value,
+evaluation order and count, scope, effects, dispatch, cleanup timing, and
+provider identity remain intact. The
+[format command](command-fmt.md#formatting-rules) defines the supported owners
+and destination-validity boundaries. It also defines when the formatter preserves a nested
 form or a complete file because a directly written expression body has a comment
 owned by any grouping delimiter that formatting would remove. The delimiter can wrap the body or group an
 operand or call argument within a larger body expression. The formatter owns

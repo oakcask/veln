@@ -81,6 +81,7 @@ pub(super) struct LineComments {
     before: std::cell::RefCell<std::collections::BTreeMap<usize, Vec<String>>>,
     after: std::cell::RefCell<TrailingComments>,
     owner_offsets: std::collections::BTreeSet<usize>,
+    leading_owner_lines: std::collections::BTreeMap<usize, usize>,
     leading_owner_offsets: std::collections::BTreeSet<usize>,
     code_offsets: std::collections::BTreeMap<usize, TokenKind>,
     owner_start_by_end: std::collections::BTreeMap<usize, usize>,
@@ -167,6 +168,9 @@ impl LineCommentCollector {
             comments.owner_offsets.insert(token.range.start);
             comments.leading_owner_offsets.insert(token.range.start);
             comments
+                .leading_owner_lines
+                .insert(token.range.start, self.line);
+            comments
                 .before
                 .get_mut()
                 .entry(self.line)
@@ -242,6 +246,20 @@ impl LineComments {
             return;
         };
         self.emit_before(line, out, indent);
+    }
+
+    // Offset-scoped emission keeps leading comments on distinct conditional
+    // boundaries even when the original branches share a source line.
+    pub(super) fn emit_before_in_range(
+        &self,
+        start: usize,
+        end: usize,
+        out: &mut String,
+        indent: usize,
+    ) {
+        for (_, line) in self.leading_owner_lines.range(start..end) {
+            self.emit_before(*line, out, indent);
+        }
     }
 
     pub(super) fn emit_after(&self, source_line: usize, out: &mut String) {

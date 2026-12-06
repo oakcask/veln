@@ -134,53 +134,54 @@ fn fmt_migrates_if_terminal_handlers_without_changing_observable_behavior() {
         "veln.toml",
         "[package]\nname = \"fmt-if-handler-migration\"\n",
     );
-    project.write(
-        "main.veln",
-        concat!(
-            "effect Ask\n",
-            "  value() -> Int\n",
-            "end\n\n",
-            "handler ask(value: Int) for Ask\n",
-            "  value() => value\n",
-            "end\n\n",
-            "fn context(label: String, value: Int) -> Int effects [stdio]\n",
-            "  stdio::println(label)\n",
-            "  value\n",
-            "end\n\n",
-            "fn exercise(choice: Bool) -> Result<Int, String> effects [stdio]\n",
-            "  handle (handle (if choice\n",
-            "    begin\n",
-            "      defer\n",
-            "        stdio::println(\"success cleanup\")\n",
-            "        stdio::println(int_to_string(perform Ask::value()))\n",
-            "      end\n",
-            "      let branch = handle (handle perform Ask::value() with ask(context(\"branch inner context\", 7))) with ask(context(\"branch outer context\", 6))\n",
-            "      stdio::println(int_to_string(branch))\n",
-            "      Ok(perform Ask::value())\n",
-            "    end\n",
-            "  else\n",
-            "    begin\n",
-            "      defer\n",
-            "        stdio::println(\"failure cleanup\")\n",
-            "        stdio::println(int_to_string(perform Ask::value()))\n",
-            "      end\n",
-            "      Err(\"if failure\")\n",
-            "    end\n",
-            "  end) with\n",
-            "    ask(context(\"inner context\", 2))\n",
-            "  end) with ask(context(\"outer context\", 1))\n",
-            "end\n\n",
-            "fn print_result(result: Result<Int, String>) -> () effects [stdio]\n",
-            "  match result\n",
-            "    Ok(value) => stdio::println(int_to_string(value))\n",
-            "    Err(message) => stdio::println(message)\n",
-            "  end\n",
-            "end\n\n",
-            "pub fn main() -> () effects [stdio]\n",
-            "  print_result(exercise(true))\n",
-            "  print_result(exercise(false))\n",
-            "end\n",
-        ),
+    let source = concat!(
+        "effect Ask\n",
+        "  value() -> Int\n",
+        "end\n\n",
+        "handler ask(value: Int) for Ask\n",
+        "  value() => value\n",
+        "end\n\n",
+        "fn context(label: String, value: Int) -> Int effects [stdio]\n",
+        "  stdio::println(label)\n",
+        "  value\n",
+        "end\n\n",
+        "fn exercise(choice: Bool) -> Result<Int, String> effects [stdio]\n",
+        "  handle (handle (if begin\n",
+        "    stdio::println(\"condition\")\n",
+        "    stdio::println(int_to_string(perform Ask::value()))\n",
+        "    choice\n",
+        "  end\n",
+        "    begin\n",
+        "      defer\n",
+        "        stdio::println(\"success cleanup\")\n",
+        "        stdio::println(int_to_string(perform Ask::value()))\n",
+        "      end\n",
+        "      let branch = handle (handle perform Ask::value() with ask(context(\"branch inner context\", 7))) with ask(context(\"branch outer context\", 6))\n",
+        "      stdio::println(int_to_string(branch))\n",
+        "      Ok(perform Ask::value())\n",
+        "    end\n",
+        "  else\n",
+        "    begin\n",
+        "      defer\n",
+        "        stdio::println(\"failure cleanup\")\n",
+        "        stdio::println(int_to_string(perform Ask::value()))\n",
+        "      end\n",
+        "      Err(\"if failure\")\n",
+        "    end\n",
+        "  end) with\n",
+        "    ask(context(\"inner context\", 2))\n",
+        "  end) with ask(context(\"outer context\", 1))\n",
+        "end\n\n",
+        "fn print_result(result: Result<Int, String>) -> () effects [stdio]\n",
+        "  match result\n",
+        "    Ok(value) => stdio::println(int_to_string(value))\n",
+        "    Err(message) => stdio::println(message)\n",
+        "  end\n",
+        "end\n\n",
+        "pub fn main() -> () effects [stdio]\n",
+        "  print_result(exercise(true))\n",
+        "  print_result(exercise(false))\n",
+        "end\n",
     );
 
     let expected = concat!(
@@ -196,7 +197,11 @@ fn fmt_migrates_if_terminal_handlers_without_changing_observable_behavior() {
         "end\n\n",
         "fn exercise(choice: Bool) -> Result<Int, String> effects [stdio]\n",
         "\thandle\n",
-        "\t\tif choice\n",
+        "\t\tif begin\n",
+        "\t\t\tstdio::println(\"condition\")\n",
+        "\t\t\tstdio::println(int_to_string(perform Ask::value()))\n",
+        "\t\t\tchoice\n",
+        "\t\tend\n",
         "\t\t\tbegin\n",
         "\t\t\t\tdefer\n",
         "\t\t\t\t\tstdio::println(\"success cleanup\")\n",
@@ -237,6 +242,8 @@ fn fmt_migrates_if_terminal_handlers_without_changing_observable_behavior() {
     let expected_output = concat!(
         "outer context\n",
         "inner context\n",
+        "condition\n",
+        "2\n",
         "branch outer context\n",
         "branch inner context\n",
         "7\n",
@@ -245,25 +252,82 @@ fn fmt_migrates_if_terminal_handlers_without_changing_observable_behavior() {
         "2\n",
         "outer context\n",
         "inner context\n",
+        "condition\n",
+        "2\n",
         "failure cleanup\n",
         "2\n",
         "if failure\n",
     );
 
-    let nested_output = project.run(&["main", "main.veln"]);
-    assert!(nested_output.status.success(), "{}", stderr(&nested_output));
-    assert_eq!(stdout(&nested_output), expected_output);
-    assert_eq!(stderr(&nested_output), "");
+    // Formatter/JVM equivalence, not a stdlib API contract: the commented
+    // path must preserve condition/context evaluation and cleanup dispatch on
+    // both result paths, just like the existing comment-free migration.
+    for commented in [false, true] {
+        let (source, expected) = if commented {
+            (
+                source
+                    .replace("if begin\n", "if begin # condition scope\n")
+                    .replace(
+                        "    choice\n  end\n",
+                        "    choice\n  end # condition result\n",
+                    )
+                    .replace("  else\n", "  else # failure boundary\n")
+                    .replace(
+                        "      Ok(perform Ask::value())\n",
+                        "      Ok(perform Ask::value()) # success result\n",
+                    )
+                    .replace("  end) with\n", "  end # terminal conditional\n  ) with\n")
+                    .replace(
+                        "    ask(context(\"inner context\", 2))\n",
+                        "    ask(context(\"inner context\", 2)) # inner entry\n",
+                    )
+                    .replace(
+                        "with ask(context(\"outer context\", 1))\n",
+                        "with ask(context(\"outer context\", 1)) # outer entry\n",
+                    ),
+                expected
+                    .replace("if begin\n", "if begin  # condition scope\n")
+                    .replace(
+                        "\t\t\tchoice\n\t\tend\n",
+                        "\t\t\tchoice\n\t\tend  # condition result\n",
+                    )
+                    .replace("\t\telse\n", "\t\telse  # failure boundary\n")
+                    .replace(
+                        "\t\t\t\tOk(perform Ask::value())\n",
+                        "\t\t\t\tOk(perform Ask::value())  # success result\n",
+                    )
+                    .replace(
+                        "\t\tend\n\twith\n",
+                        "\t\tend  # terminal conditional\n\twith\n",
+                    )
+                    .replace(
+                        "ask(context(\"inner context\", 2))\n",
+                        "ask(context(\"inner context\", 2))  # inner entry\n",
+                    )
+                    .replace(
+                        "ask(context(\"outer context\", 1)),\n",
+                        "ask(context(\"outer context\", 1)),  # outer entry\n",
+                    ),
+            )
+        } else {
+            (source.to_string(), expected.to_string())
+        };
+        project.write("main.veln", &source);
+        let nested_output = project.run(&["main", "main.veln"]);
+        assert!(nested_output.status.success(), "{}", stderr(&nested_output));
+        assert_eq!(stdout(&nested_output), expected_output);
+        assert_eq!(stderr(&nested_output), "");
 
-    project.assert_fmt_idempotent(&["main.veln"], &[("main.veln", expected)]);
+        project.assert_fmt_idempotent(&["main.veln"], &[("main.veln", expected.as_str())]);
 
-    let migrated_output = project.run(&["main", "main.veln"]);
-    assert!(
-        migrated_output.status.success(),
-        "{}",
-        stderr(&migrated_output)
-    );
-    assert_eq!(migrated_output.status.code(), nested_output.status.code());
-    assert_eq!(migrated_output.stdout, nested_output.stdout);
-    assert_eq!(migrated_output.stderr, nested_output.stderr);
+        let migrated_output = project.run(&["main", "main.veln"]);
+        assert!(
+            migrated_output.status.success(),
+            "{}",
+            stderr(&migrated_output)
+        );
+        assert_eq!(migrated_output.status.code(), nested_output.status.code());
+        assert_eq!(migrated_output.stdout, nested_output.stdout);
+        assert_eq!(migrated_output.stderr, nested_output.stderr);
+    }
 }

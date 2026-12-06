@@ -173,19 +173,9 @@ fn formatter_retains_short_chain_and_preserves_multiline_handler_argument_commen
         "end\n",
     );
 
-    let expected = concat!(
-        "fn sample() -> Int\n",
-        "\thandle handle if true\n",
-        "\t\t1\n",
-        "\telse\n",
-        "\t\t2\n",
-        "\tend with inner() with outer(begin\n",
-        "\t\t1\n",
-        "\tend)  # argument\n",
-        "end\n",
-    );
-
-    assert_commented_format_round_trip(source, expected);
+    // The closing context end cannot become an entry comment during
+    // terminal-if migration; retain the entire source instead.
+    assert_commented_format_round_trip(source, source);
 }
 
 #[test]
