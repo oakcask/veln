@@ -150,7 +150,10 @@ opened within the handled expression does not continue the short form.
 a terminated, nonempty handler-entry list, including a grouping-delimited
 newline before `with`. `BlockHandle` accepts a body followed by the same list.
 `HandlerEntries` requires newline-separated applications, commas between
-entries, and permits one final comma. The
+entries, and permits one final comma. `HandlerApplication` permits
+`DelimitedNL` between its member path and opening `(`. This allows a grouped
+short handler application to break after its name; an ungrouped application
+or an entry in a terminated handler list requires `(` on the name's line. The
 `effects-handlers` topic selects those productions beside the effect and
 handler declaration productions. Its checked examples cover single-handler
 nesting and ordered terminated expression and block forms. The current

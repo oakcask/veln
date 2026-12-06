@@ -283,7 +283,11 @@ moving the comment to the new `with` or merely leaving the handler chain nested
 while formatting unrelated text.
 
 A comment on a completed context argument or its comma can migrate with that
-argument. An ungrouped retained `begin` context also supports its own header,
+argument. A completed call retains its trailing comment inside the handler's
+argument delimiters even when the call contains `begin`. Likewise, a comment
+on a nested handler entry inside a context stays with that nested entry.
+Neither comment becomes a trailing comment on the enclosing handler entry.
+An ungrouped retained `begin` context also supports its own header,
 body-line, and closing-boundary comments. Comments inside a grouped `begin`
 context keep the file unchanged. Other comments inside a context keep the file
 unchanged when the formatter cannot preserve their subjects. This includes a
@@ -459,10 +463,16 @@ include later call and list elements that share a source line with an outer
 entry, with a multiline context in the list example.
 
 The focused
-`crates/veln-syntax/src/tests/effects_and_handlers/commented_context_migration.rs`
+[`commented_context_migration.rs`](../../crates/veln-syntax/src/tests/effects_and_handlers/commented_context_migration.rs)
 regressions cover destination validity for nested calls and collections,
 whole-file retention including unrelated expressions, and safe multiline
 contexts that preserve argument structure and comment ownership while migrating.
+The checked
+[`context-continuation example`](../../examples/specification/fmt/multiple-handler-expressions/migrated_context_continuation_owners.veln)
+shows that completed-call and nested-entry comments retain their subjects when
+the context contains `begin`. The focused regressions also distinguish these
+comments from a comment on the actual closing `end` of a retained `begin`,
+which uses the continuation rule above.
 The checked handler examples include both retained and migrated nested-call
 contexts. The CLI formatter tests in
 `crates/veln-cli/tests/check_json/fmt.rs` verify successful, silent, byte-preserving
