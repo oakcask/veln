@@ -201,17 +201,21 @@ end
 A grouping-delimiter comment, a comment on a disappearing handler boundary,
 an enclosing separator comment, or an unsupported internal owner keeps the
 complete file byte-for-byte unchanged. This includes unrelated declarations
-and the presence or absence of a final newline. This also applies when
-formatting a condition or branch would reassign another subject's comment
-on the same physical line. For example, in `2 end end # conditional end`, a
-branch `begin` must not turn the conditional's closing comment into a comment
-on `2`. A branch and a following context sharing a source line must likewise
-keep their distinct owners. Sharing a line without such a conflict does not
-by itself prevent migration. A context closing-`end` comment cannot migrate if
-entry formatting would move it outside its `begin`; a closing comment shielded
-inside a terminated handler's block body can stay there. A candidate whose
-context layout is invalid in the destination also keeps the file unchanged. The formatter never migrates only a safe suffix of
-an ineligible direct chain.
+and the presence or absence of a final newline. The formatter never migrates
+only a safe suffix of an ineligible direct chain.
+
+Even a supported comment owner requires whole-file preservation if formatting
+a condition or branch would take another subject's comment from the same
+physical line. For example, in `2 end end # conditional end`, a branch `begin`
+must not turn the conditional's closing comment into a comment on `2`. A branch
+and a following context sharing a source line must likewise keep their distinct
+owners. Sharing a line without such a conflict does not by itself prevent
+migration.
+
+A context closing-`end` comment cannot migrate if entry formatting would move
+it outside its `begin`; a closing comment shielded inside a terminated handler's
+block body can stay there. A candidate whose context layout is invalid in the
+destination also keeps the file unchanged.
 
 A handler block already containing only that conditional uses the same
 conditional, entry, and context ownership checks on subsequent passes. Its own
@@ -671,6 +675,9 @@ The CLI selection and write gate are implemented in
 checks retained comment owners for existing-block, terminal-`begin`, and
 terminal-`match` and terminal-`if` chains, and for a match or conditional
 already written as the sole expression of a handled block.
+[`if_child_comment_ownership.rs`](../../crates/veln-syntax/src/format/source_layout/if_child_comment_ownership.rs)
+checks for competing same-line comment owners when formatting conditions and
+branches, including in an already written conditional handler block.
 The checked
 [`explicit-import-alias`](../../examples/specification/fmt/explicit-import-alias/)
 case covers alias placement and idempotence. Formatter golden tests cover

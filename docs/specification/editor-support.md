@@ -1340,9 +1340,13 @@ branch ownership and delimiters intact. The
 keep condition, branch, boundary, entry, and supported context comments with
 their subjects, including on subsequent passes over the resulting block.
 Unsupported grouping, disappearing-boundary, context, or enclosing-separator
-owners leave the complete document unchanged and return no edits. This does
-not extend migration to arbitrary commented conditionals inside `begin` or
-other statements.
+owners leave the complete document unchanged and return no edits. The same
+no-edit result applies if formatting a condition or branch would take another
+subject's comment from the same physical line, including when the conditional
+is already the sole expression of a handler block. Retention includes unrelated
+declarations and final-newline presence. Sharing a source line without an
+ownership conflict does not itself require retention. This does not extend
+migration to arbitrary commented conditionals inside `begin` or other statements.
 The shared formatter also preserves whether a
 trailing comment belongs to an inner handler's closing `end`, a handler argument,
 or the enclosing call when a handler expands across lines. It also preserves a

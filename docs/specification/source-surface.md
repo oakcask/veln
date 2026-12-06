@@ -820,8 +820,12 @@ entries, and retained contexts keep their subjects. The same ownership checks
 apply when the conditional is already the sole expression of a handled block.
 Grouping-delimiter, disappearing-boundary, enclosing-separator, and unsupported
 internal comments keep the complete file byte-for-byte unchanged, including
-unrelated declarations and final-newline presence. This dedicated terminal
-conditional path does not authorize arbitrary conditional comments inside
+unrelated declarations and final-newline presence. The file also remains
+unchanged if formatting a condition or branch would move another subject's
+comment from the same physical line, even when that subject is a retained
+conditional boundary or context. Sharing a line without an ownership conflict
+does not itself prevent migration. This dedicated terminal conditional path
+does not authorize arbitrary conditional comments inside
 `begin` or other body statements. Branch ownership, delimiters, value,
 evaluation order and count, scope, effects, dispatch, cleanup timing, and
 provider identity remain intact. The
