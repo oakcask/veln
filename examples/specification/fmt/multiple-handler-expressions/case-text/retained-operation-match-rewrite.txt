@@ -1,0 +1,24 @@
+effect Ask
+  value() -> Int
+end
+
+handler inner() for Ask
+  value() => 1
+end
+
+handler outer() for Ask
+  value() => 2
+end
+
+handler sample() for Ask
+  value() => handle (handle (match 1
+    _ => match true
+      true => 1
+      false => 2
+    end # independent match
+  end) with inner()) with outer()
+end
+
+fn   unrelated( )->Int
+  1+2
+end

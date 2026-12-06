@@ -94,8 +94,16 @@ fn terminal_match_preservation_does_not_cross_independent_rewrite_boundaries() {
         format!("handle (handle (match 1\n_ => {terminal}\nend) with inner()) with outer()"),
         format!("handle (handle (match 1\n_ => 20\nend) with inner({terminal})) with outer()"),
     ] {
-        let source = format!("fn   sample( )->Int\n  {expression}\nend\n");
-        assert_block_migration_preserves_comment_subjects(&source, &source);
+        for header in [
+            "fn   sample( )->Int\n  ",
+            "handler sample() for Ask\n  value() => ",
+        ] {
+            let source =
+                format!("{header}{expression}\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n");
+            for text in [source.as_str(), source.trim_end_matches('\n')] {
+                assert_block_migration_preserves_comment_subjects(text, text);
+            }
+        }
     }
 }
 
@@ -125,6 +133,52 @@ fn formatter_canonicalizes_safe_existing_block_match_comments() {
     );
     let expected = include_str!(
         "../../../../../examples/specification/fmt/multiple-handler-expressions/case-text/formatted-commented-block-match.txt"
+    );
+    assert_block_migration_preserves_comment_subjects(source, expected);
+}
+
+#[test]
+fn formatter_retains_independent_match_end_comments_in_operation_and_function_bodies() {
+    let operation = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/retained_operation_match_rewrite.veln"
+    );
+    let function = operation.replace(
+        "handler sample() for Ask\n  value() =>",
+        "fn sample() -> Int\n ",
+    );
+    for source in [operation, function.as_str()] {
+        for text in [source, source.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+    }
+}
+
+#[test]
+fn formatter_migrates_safe_terminal_match_comments_in_operation_bodies() {
+    let source = concat!(
+        "handler sample() for Ask\n",
+        "  value() => handle (handle (match true\n",
+        "    true => 1 # arm value\n",
+        "    false => 2\n",
+        "  end) with\n",
+        "    middle(), # middle entry\n",
+        "    inner() # inner entry\n",
+        "  end) with outer() # outer entry\n",
+        "end\n",
+    );
+    let expected = concat!(
+        "handler sample() for Ask\n",
+        "\tvalue() => handle\n",
+        "\t\tmatch true\n",
+        "\t\t\ttrue => 1  # arm value\n",
+        "\t\t\tfalse => 2\n",
+        "\t\tend\n",
+        "\twith\n",
+        "\t\touter(),  # outer entry\n",
+        "\t\tmiddle(),  # middle entry\n",
+        "\t\tinner()  # inner entry\n",
+        "\tend\n",
+        "end\n",
     );
     assert_block_migration_preserves_comment_subjects(source, expected);
 }

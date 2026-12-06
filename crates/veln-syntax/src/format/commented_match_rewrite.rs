@@ -9,7 +9,11 @@ pub(super) fn tree_has_commented_match_rewrite(tree: &SyntaxTree, comments: &Lin
         SyntaxItem::ModuleValue(value) => {
             expr_has_commented_match_rewrite(&value.initializer, comments)
         }
-        SyntaxItem::Schema(_) | SyntaxItem::Effect(_) | SyntaxItem::Handler(_) => false,
+        SyntaxItem::Handler(handler) => handler
+            .operation_clauses
+            .iter()
+            .any(|clause| expr_has_commented_match_rewrite(&clause.body, comments)),
+        SyntaxItem::Schema(_) | SyntaxItem::Effect(_) => false,
         SyntaxItem::Type(_) | SyntaxItem::PublicAlias(_) => false,
     })
 }

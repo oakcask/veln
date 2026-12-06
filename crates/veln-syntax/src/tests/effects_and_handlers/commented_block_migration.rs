@@ -160,12 +160,20 @@ fn comment_subjects(tree: &SyntaxTree) -> std::collections::BTreeMap<String, Str
     }
     let mut entries = Vec::new();
     for item in &tree.items {
-        if let SyntaxItem::Function(function) = item {
-            for line in &function.body {
-                if let BodyLine::Expr { expr, .. } = line {
-                    collect_entries(expr, &mut entries);
+        match item {
+            SyntaxItem::Function(function) => {
+                for line in &function.body {
+                    if let BodyLine::Expr { expr, .. } = line {
+                        collect_entries(expr, &mut entries);
+                    }
                 }
             }
+            SyntaxItem::Handler(handler) => {
+                for clause in &handler.operation_clauses {
+                    collect_entries(&clause.body, &mut entries);
+                }
+            }
+            _ => {}
         }
     }
     let tokens = tree.lossless_tokens().collect::<Vec<_>>();
