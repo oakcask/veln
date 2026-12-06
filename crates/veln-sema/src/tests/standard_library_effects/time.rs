@@ -33,57 +33,33 @@ fn time_calls_require_time_effect_with_descriptor_provenance() {
 }
 
 #[test]
-fn cancellation_status_query_requires_time_effect_with_descriptor_provenance() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn token_status(token: CancelToken) -> Bool\n",
-            "  time::is_cancelled(token)\n",
-            "end\n",
+fn cancellation_status_queries_require_time_effect_with_descriptor_provenance() {
+    for (parameter, expression) in [
+        ("token: CancelToken", "time::is_cancelled(token)"),
+        (
+            "owner: CancelOwner",
+            "time::is_cancelled(time::cancel_token_from(owner))",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
+    ] {
+        let source = SourceFile::new(
+            "main.veln",
+            format!("pub fn status({parameter}) -> Bool\n  {expression}\nend\n"),
+        );
+        let parsed = parse(&source);
+        let module = lower_surface_ast(&parsed.tree);
+        let diagnostics = analyze_surface_module(&module);
 
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "effect.missing_public");
-    assert_eq!(
-        diagnostics[0].message,
-        "public function uses undeclared effect `time`"
-    );
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains("\"effect\":\"time\""));
-    assert!(details.contains("\"inferred_effects\":[\"time\"]"));
-    assert!(details.contains("\"symbol\":\"time::is_cancelled\""));
-}
-
-#[test]
-fn cancellation_owner_status_query_requires_time_effect_with_descriptor_provenance() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn owner_status(owner: CancelOwner) -> Bool\n",
-            "  time::is_cancelled(time::cancel_token_from(owner))\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "effect.missing_public");
-    assert_eq!(
-        diagnostics[0].message,
-        "public function uses undeclared effect `time`"
-    );
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains("\"effect\":\"time\""));
-    assert!(details.contains("\"inferred_effects\":[\"time\"]"));
-    assert!(details.contains("\"symbol\":\"time::is_cancelled\""));
+        assert_eq!(diagnostics.len(), 1, "{parameter}: {diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "effect.missing_public");
+        assert_eq!(
+            diagnostics[0].message,
+            "public function uses undeclared effect `time`"
+        );
+        let details = diagnostics[0].details.to_json();
+        assert!(details.contains("\"effect\":\"time\""));
+        assert!(details.contains("\"inferred_effects\":[\"time\"]"));
+        assert!(details.contains("\"symbol\":\"time::is_cancelled\""));
+    }
 }
 
 #[test]

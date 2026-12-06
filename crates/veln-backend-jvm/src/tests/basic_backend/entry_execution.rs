@@ -1,0 +1,201 @@
+use super::*;
+
+#[test]
+fn bytecode_backend_emits_classfiles_without_java_sources() {
+    let ir = lower_to_ir("pub fn main() -> ()\n  ()\nend\n");
+
+    let program = generate_classfiles_with_entry(&ir, "main");
+
+    assert!(program.class("VelnEntry.class").is_some());
+    assert!(program.class("VelnProgram.class").is_some());
+    assert!(program.class("VelnRuntime.class").is_some());
+    assert!(
+        program
+            .classes
+            .iter()
+            .all(|class| class.path.ends_with(".class"))
+    );
+}
+
+#[test]
+fn bytecode_backend_sanitizes_custom_program_class_name() {
+    let ir = lower_to_ir("pub fn main() -> String\n  \"ok\"\nend\n");
+    let program = generate_classfiles_with_entry_arg_types_options(
+        &ir,
+        "main",
+        &[],
+        &JvmBackendOptions {
+            program_class: "9 bad-name".to_string(),
+        },
+    );
+
+    assert!(program.class("_9_bad_name.class").is_some());
+    assert!(program.class("_9_bad_name$fn_main.class").is_some());
+    assert!(program.class("VelnEntry.class").is_some());
+}
+
+#[test]
+fn bytecode_backend_classfiles_run_when_java_is_available() {
+    let ir = lower_to_ir("pub fn main() -> () effects [stdio]\n  stdio::println(\"ok\")\nend\n");
+    let program = generate_classfiles_with_entry(&ir, "main");
+
+    let Some(output) = run_jvm_program_when_java_is_available("bytecode-run", &program, &[]) else {
+        return;
+    };
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "ok\n");
+}
+#[test]
+fn bytecode_backend_reports_entry_result_failures_when_java_is_available() {
+    let cases = [
+        (
+            "result",
+            "pub fn main() -> Result<(), String>\n  Err(\"entry failed\")\nend\n",
+            "Err(entry failed)",
+        ),
+        (
+            "encode-invalid",
+            concat!(
+                "pub fn main() -> EncodeStep<String>\n",
+                "  let error: EncodeError = EncodeError(\"codec.out_of_range\", \"entry.value\", \"too large\")\n",
+                "  EncodeStep::Invalid(error)\n",
+                "end\n",
+            ),
+            "codec.out_of_range",
+        ),
+        (
+            "decode-invalid",
+            concat!(
+                "pub fn main() -> DecodeStep<Int>\n",
+                "  match byte_offset(9)\n",
+                "    Ok(offset) => invalid_decode(offset)\n",
+                "    Err(_) => incomplete_decode()\n",
+                "  end\n",
+                "end\n",
+                "fn invalid_decode(offset: ByteOffset) -> DecodeStep<Int>\n",
+                "  let error: DecodeError = WithReason(\"codec.length_mismatch\", offset, \"entry.value\", \"wrong length\")\n",
+                "  DecodeStep::Invalid(error)\n",
+                "end\n",
+                "fn incomplete_decode() -> DecodeStep<Int>\n",
+                "  let readiness: DecodeReadiness = NeedEnd\n",
+                "  DecodeStep::NeedMore(readiness)\n",
+                "end\n",
+            ),
+            "codec.length_mismatch",
+        ),
+        (
+            "decode-need-more",
+            concat!(
+                "pub fn main() -> DecodeStep<Int>\n",
+                "  let readiness: DecodeReadiness = NeedEnd\n",
+                "  DecodeStep::NeedMore(readiness)\n",
+                "end\n",
+            ),
+            "NeedMore(NeedEnd)",
+        ),
+    ];
+
+    for (name, source, expected_error) in cases {
+        let ir = lower_to_ir(source);
+        let program = generate_classfiles_with_entry(&ir, "main");
+        let Some(output) = run_jvm_program_when_java_is_available(name, &program, &[]) else {
+            return;
+        };
+
+        assert_eq!(output.status.code(), Some(1), "{name}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "", "{name}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(expected_error),
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn bytecode_backend_runs_lexical_handlers_when_java_is_available() {
+    let ir = lower_to_ir(
+        "effect Pick\n\
+           next(value: Int) -> Int\n\
+         end\n\
+         fn provide(base: Int, value: Int) -> Int\n\
+           base + value\n\
+         end\n\
+         handler picker(base: Int) for Pick\n\
+           next(step) => provide(base, step)\n\
+         end\n\
+         pub fn main() -> () effects [stdio]\n\
+           let total = handle perform Pick::next(1) + perform Pick::next(2) with picker(40)\n\
+           stdio::println(int_to_string(total))\n\
+         end\n",
+    );
+    let program = generate_classfiles_with_entry(&ir, "main");
+
+    let Some(output) =
+        run_jvm_program_when_java_is_available("bytecode-lexical-handler", &program, &[])
+    else {
+        return;
+    };
+
+    assert!(
+        output.status.success(),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "83\n");
+}
+
+#[test]
+fn bytecode_backend_dispatches_reusable_test_entries_when_java_is_available() {
+    let ir = lower_to_ir(
+        "test alpha() -> Result<(), String> effects [stdio]\n\
+           stdio::println(\"alpha\")\n\
+           Ok(())\n\
+         end\n\
+         test beta() -> Result<(), String> effects [stdio]\n\
+           stdio::println(\"beta\")\n\
+           Ok(())\n\
+         end\n",
+    );
+    let program =
+        generate_classfiles_with_test_entries(&ir, &["alpha".to_string(), "beta".to_string()]);
+
+    let Some(alpha) =
+        run_jvm_program_when_java_is_available("bytecode-test-alpha", &program, &["alpha"])
+    else {
+        return;
+    };
+    let beta = run_jvm_program_when_java_is_available("bytecode-test-beta", &program, &["beta"])
+        .expect("the same Java runtime should remain available");
+    let all =
+        run_jvm_program_when_java_is_available("bytecode-test-all", &program, &["alpha", "beta"])
+            .expect("the same Java runtime should remain available");
+
+    assert!(
+        alpha.status.success(),
+        "alpha stdout={} stderr={}",
+        String::from_utf8_lossy(&alpha.stdout),
+        String::from_utf8_lossy(&alpha.stderr)
+    );
+    assert!(
+        beta.status.success(),
+        "beta stdout={} stderr={}",
+        String::from_utf8_lossy(&beta.stdout),
+        String::from_utf8_lossy(&beta.stderr)
+    );
+    assert!(
+        all.status.success(),
+        "all stdout={} stderr={}",
+        String::from_utf8_lossy(&all.stdout),
+        String::from_utf8_lossy(&all.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&alpha.stdout), "alpha\n");
+    assert_eq!(String::from_utf8_lossy(&beta.stdout), "beta\n");
+    assert_eq!(String::from_utf8_lossy(&all.stdout), "alpha\nbeta\n");
+}
