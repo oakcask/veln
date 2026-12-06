@@ -1,0 +1,31 @@
+effect Ask
+	value() -> Int
+end
+
+handler outer(ctx: Int) for Ask
+	value() => ctx
+end
+
+handler inner() for Ask
+	value() => 1
+end
+
+fn sample() -> Int
+	handle
+		# match body
+		match true  # scrutinee
+			# first arm
+			true => 1  # arm value
+			false => 2
+			# match closing boundary
+		end  # completed match
+		# before with
+	with
+		# outer leading
+		outer(begin  # context header
+			3  # context value
+		end),  # outer entry
+		inner()  # inner entry
+		# handler closing boundary
+	end
+end

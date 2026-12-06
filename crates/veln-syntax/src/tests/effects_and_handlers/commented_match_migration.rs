@@ -98,3 +98,33 @@ fn terminal_match_preservation_does_not_cross_independent_rewrite_boundaries() {
         assert_block_migration_preserves_comment_subjects(&source, &source);
     }
 }
+
+#[test]
+fn formatter_retains_existing_block_match_grouping_comment_owners() {
+    for terminal in [
+        "match true\ntrue => (1) # arm grouping\nfalse => 2\nend",
+        "match (1) # scrutinee grouping\ntrue => 1\nfalse => 2\nend",
+        // Non-boolean matches bypass the boolean rewrite gate, but need the
+        // same ownership guarantee in the delimiter-preserving renderer.
+        "match 1\n0 => (1) # literal arm grouping\n_ => 2\nend",
+        "match (1) # literal scrutinee grouping\n0 => 1\n_ => 2\nend",
+    ] {
+        let source = format!(
+            "fn sample() -> Int\n  handle\n    {terminal}\n  with\n    outer()\n  end\nend\n\nfn   unrelated( )->Int\n  1+2\nend\n"
+        );
+        for text in [source.as_str(), source.trim_end_matches('\n')] {
+            assert_block_migration_preserves_comment_subjects(text, text);
+        }
+    }
+}
+
+#[test]
+fn formatter_canonicalizes_safe_existing_block_match_comments() {
+    let source = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/formatted_commented_block_match.veln"
+    );
+    let expected = include_str!(
+        "../../../../../examples/specification/fmt/multiple-handler-expressions/case-text/formatted-commented-block-match.txt"
+    );
+    assert_block_migration_preserves_comment_subjects(source, expected);
+}

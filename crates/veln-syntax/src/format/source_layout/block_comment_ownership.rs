@@ -43,6 +43,12 @@ impl LineComments {
         self.comments_have_retained_owners(chain, &retained, leading_boundary)
     }
 
+    pub(in super::super) fn match_comments_have_retained_owners(&self, body: &crate::Expr) -> bool {
+        // An existing block keeps its own with/end and entries. Check only
+        // the match rendered with retained delimiters, not those boundaries.
+        self.match_chain_comments_have_retained_owners(&body.span, body, std::iter::empty())
+    }
+
     pub(in super::super) fn match_chain_comments_have_retained_owners<'a>(
         &self,
         chain: &veln_source::SourceSpan,

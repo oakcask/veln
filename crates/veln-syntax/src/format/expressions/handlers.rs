@@ -183,6 +183,12 @@ pub(super) fn format_terminated_block_handle_body(
         && let ExprKind::Match { scrutinee, arms } = &expr.kind
     {
         if let Some(comments) = comments {
+            // Existing blocks have not passed the direct-chain ownership gate.
+            // Retaining match delimiters does not retain grouping inside arms
+            // or the scrutinee; unsupported owners require whole-file retention.
+            if !comments.match_comments_have_retained_owners(expr) {
+                comments.force_lossless_preservation();
+            }
             push_commented_match_preserving_delimiters(
                 text,
                 expr,

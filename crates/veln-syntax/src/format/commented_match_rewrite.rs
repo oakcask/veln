@@ -81,14 +81,14 @@ fn expr_has_commented_match_rewrite_at_boundary(
     }
     // Only a terminal match retains delimiters here. Its scrutinee and arms
     // still use their own independent formatting and rewrite boundaries.
-    let preserved = matches!(
-        boundary,
-        MatchBoundary::SoleBlockBody
-            | MatchBoundary::DirectChain {
-                levels: 2..,
-                saw_short: true
-            }
-    );
+    let preserved = match boundary {
+        MatchBoundary::SoleBlockBody => comments.match_comments_have_retained_owners(expr),
+        MatchBoundary::DirectChain {
+            levels: 2..,
+            saw_short: true,
+        } => true,
+        _ => false,
+    };
     (!preserved && expr_is_commented_match_rewrite(expr, comments))
         || expr.any_child(&mut |child| expr_has_commented_match_rewrite(child, comments))
 }
