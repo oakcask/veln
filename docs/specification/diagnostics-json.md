@@ -353,6 +353,40 @@ including `parse.begin_missing_end`, `parse.match_missing_end`, or
 Recovery preserves a following top-level declaration and the lossless source
 tokens rather than absorbing the declaration into the operand.
 
+An omitted final `else` is valid syntax and does not produce
+`parse.if_missing_else`. Empty or comment-only written branches still report
+`parse.if_branch`, and a missing conditional `end` reports
+`parse.if_missing_end`. The [conditional source contract](source-surface.md#conditional-expressions)
+distinguishes omission from an empty explicit fallback.
+
+When a conditional inside a function has only one closing `end` before the
+next function or handler declaration, recovery reserves that `end` for the
+enclosing function and reports `parse.if_missing_end` at the start of that
+reserved `end`. The next declaration remains separate. This recovery rule
+applies with either an omitted or an explicit final `else` and does not depend
+on indentation. A call such as `handler()` after a complete conditional is not
+a handler declaration and does not cause `parse.if_missing_end`, even when a
+local `let` with or without a type annotation precedes the call. The call remains
+in the enclosing function under the
+[source boundary rules](source-surface.md#conditional-expressions).
+The checked
+[`conditional recovery example`](../../examples/specification/check/unit-conditionals-recovery/)
+verifies the diagnostic IDs and spans before following functions. Parser tests
+in `crates/veln-syntax/src/tests/conditional_boundaries.rs` also check recovery
+before handler declarations with ordinary or contextual names, the reserved
+`end` diagnostic span, the following-call distinction with intervening locals,
+and lossless tokens.
+
+A non-unit branch in a conditional without a final `else` reports
+`type.mismatch` at the incompatible expression. The primary message names the
+expected `()` and actual type. A related entry with kind
+`expected_type_origin` points to the enclosing conditional and explains that
+omitting the final `else` requires unit-valued branches. A non-`Bool` condition
+instead reports `type.mismatch` at that condition with expected type `Bool`.
+The checked `examples/specification/check/unit-conditionals/` and
+`examples/specification/check/unit-conditionals-human/` examples exercise the
+type failures and the rendered omitted-else context.
+
 Malformed handler expressions use focused parse diagnostics:
 
 | Failure | Diagnostic |

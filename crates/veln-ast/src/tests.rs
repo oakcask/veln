@@ -622,7 +622,9 @@ fn preserves_if_expression_as_surface_ast_node() {
         matches!(&else_if_branches[0].condition.kind, ExprKind::NamePath { segments, .. } if segments == &vec!["second".to_string()])
     );
     assert!(matches!(&else_if_branches[0].expr.kind, ExprKind::IntLiteral(value) if value == "2"));
-    assert!(matches!(&else_branch.kind, ExprKind::IntLiteral(value) if value == "3"));
+    assert!(
+        matches!(&else_branch.as_ref().unwrap().kind, ExprKind::IntLiteral(value) if value == "3")
+    );
 }
 
 #[test]

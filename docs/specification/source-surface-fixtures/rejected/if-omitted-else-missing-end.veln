@@ -1,0 +1,4 @@
+fn invalid() -> ()
+if true
+()
+end

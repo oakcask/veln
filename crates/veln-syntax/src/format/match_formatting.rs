@@ -289,5 +289,5 @@ fn format_bool_match_rewrite(
         branches.push((scrutinee, rewrite.true_expr));
         fallback = rewrite.false_expr;
     }
-    format_conditional_chain(branches, fallback, indent, render, render)
+    format_conditional_chain(branches, Some(fallback), indent, render, render)
 }

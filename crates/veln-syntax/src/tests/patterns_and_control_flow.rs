@@ -296,33 +296,142 @@ fn parses_if_else_expression_chain_as_distinct_surface_expr() {
         matches!(&else_if_branches[0].condition.kind, ExprKind::NamePath { segments, .. } if segments == &vec!["second".to_string()])
     );
     assert!(matches!(&else_if_branches[0].expr.kind, ExprKind::IntLiteral(value) if value == "2"));
-    assert!(matches!(&else_branch.kind, ExprKind::IntLiteral(value) if value == "3"));
+    assert!(
+        matches!(&else_branch.as_ref().unwrap().kind, ExprKind::IntLiteral(value) if value == "3")
+    );
 }
 
 #[test]
-fn reports_if_expression_missing_else_before_end() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn choose(first: Bool) -> Int\n",
-            "  if first\n",
-            "    1\n",
-            "  end\n",
-            "end\n",
+fn accepts_if_expression_without_else_even_for_nonunit_syntax() {
+    for branch in ["()", "1"] {
+        let source = SourceFile::new(
+            "main.veln",
+            format!("fn choose(first: Bool)\n if first\n {branch}\n end\nend\n"),
+        );
+        let output = parse(&source);
+        assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
+        let BodyLine::Expr { expr, .. } = &first_function(&output).body[0] else {
+            panic!("expected expression")
+        };
+        let ExprKind::If { else_branch, .. } = &expr.kind else {
+            panic!("expected if")
+        };
+        assert!(else_branch.is_none());
+    }
+}
+
+#[test]
+fn omitted_else_nested_boundaries_ignore_indentation() {
+    let input = "fn nested(flag: Bool) -> ()\n match flag\n true => if flag\n  begin\n   if flag\n    ()\n   end\n  end\n else if flag\n  ()\n end\n false => ()\n end\nend\n";
+    let flat = input
+        .lines()
+        .map(str::trim_start)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    let mut formatted = Vec::new();
+    for text in [input, flat.as_str()] {
+        let source = SourceFile::new("nested.veln", text);
+        let parsed = parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        assert_eq!(
+            parsed.tree.lossless_tokens().count(),
+            lex(&source).tokens.len()
+        );
+        let BodyLine::Expr { expr, .. } = &first_function(&parsed).body[0] else {
+            panic!("expected match")
+        };
+        let ExprKind::Match { arms, .. } = &expr.kind else {
+            panic!("expected match")
+        };
+        assert_eq!(arms.len(), 2);
+        let ExprKind::If {
+            then_branch,
+            else_if_branches,
+            else_branch,
+            ..
+        } = &arms[0].expr.kind
+        else {
+            panic!("expected conditional arm")
+        };
+        assert!(else_branch.is_none());
+        assert_eq!(else_if_branches.len(), 1);
+        assert!(matches!(then_branch.kind, ExprKind::Begin { .. }));
+        formatted.push(format_tree(&parsed.tree));
+    }
+    assert_eq!(formatted[0], formatted[1]);
+}
+
+#[test]
+fn omitted_else_does_not_accept_empty_written_branches_or_missing_boundaries() {
+    for (expression, diagnostic) in [
+        ("if true\nend", "parse.if_branch"),
+        ("if true\n# comment only\nend", "parse.if_branch"),
+        ("if true\n()\nelse if false\nend", "parse.if_branch"),
+        (
+            "if true\n()\nelse\n# empty fallback\nend",
+            "parse.if_branch",
         ),
-    );
+        ("if\n()\nend", "parse.if_condition"),
+        ("if true\n()\nelse if\n()\nend", "parse.if_condition"),
+        ("if true\n()", "parse.if_missing_end"),
+    ] {
+        let source = SourceFile::new(
+            "invalid.veln",
+            format!(
+                "fn broken()\n{expression}\n{}\nfn following() -> ()\n()\nend\n",
+                if diagnostic == "parse.if_missing_end" {
+                    ""
+                } else {
+                    "end"
+                }
+            ),
+        );
+        let parsed = parse(&source);
+        assert!(
+            parsed.diagnostics.iter().any(|d| d.id == diagnostic),
+            "{expression}: {:#?}",
+            parsed.diagnostics
+        );
+        assert!(parsed.tree.items.iter().any(|item| matches!(item, SyntaxItem::Function(f) if f.name.as_deref() == Some("following"))), "{expression}: {:#?}", parsed.diagnostics);
+        assert_eq!(
+            parsed.tree.lossless_tokens().count(),
+            lex(&source).tokens.len()
+        );
+    }
+}
 
-    let output = parse(&source);
-
-    let diagnostic = output
-        .diagnostics
-        .iter()
-        .find(|diagnostic| diagnostic.id == "parse.if_missing_else")
-        .expect("expected missing else diagnostic");
-    assert_eq!(
-        diagnostic.message,
-        "if expression is missing a final `else` branch"
-    );
-    assert_eq!(diagnostic.expected, vec!["else"]);
-    assert_eq!(diagnostic.recovery.strategy, RecoveryStrategy::InsertToken);
+#[test]
+fn missing_if_end_in_match_preserves_following_arm_and_declaration() {
+    for branch in [" ()\n", ""] {
+        let source = SourceFile::new(
+            "recovery.veln",
+            format!(
+                "fn broken() -> ()\n match 0\n 0 => if true\n{branch} 1 => ()\n end\nend\nfn following() -> ()\n ()\nend\n"
+            ),
+        );
+        let parsed = parse(&source);
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|d| d.id == "parse.if_missing_end")
+        );
+        assert_eq!(
+            parsed.diagnostics.iter().any(|d| d.id == "parse.if_branch"),
+            branch.is_empty()
+        );
+        let BodyLine::Expr { expr, .. } = &first_function(&parsed).body[0] else {
+            panic!("expected expression")
+        };
+        let ExprKind::Match { arms, .. } = &expr.kind else {
+            panic!("expected match")
+        };
+        assert_eq!(arms.len(), 2, "{:#?}", parsed.diagnostics);
+        assert!(parsed.tree.items.iter().any(|item| matches!(item, SyntaxItem::Function(f) if f.name.as_deref() == Some("following"))), "{:#?}", parsed.diagnostics);
+        assert_eq!(
+            parsed.tree.lossless_tokens().count(),
+            lex(&source).tokens.len()
+        );
+    }
 }

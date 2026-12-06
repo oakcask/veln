@@ -103,7 +103,9 @@ fn visit_remaining_expr_kind_children<'a, B>(
                 visitor(&branch.condition)?;
                 visitor(&branch.expr)?;
             }
-            visitor(else_branch)?;
+            if let Some(else_branch) = else_branch {
+                visitor(else_branch)?;
+            }
         }
         ExprKind::Begin { body, .. } => {
             visit_body_exprs(body, visitor)?;

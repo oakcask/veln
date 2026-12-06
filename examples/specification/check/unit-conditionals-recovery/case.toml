@@ -1,0 +1,28 @@
+# Compiler recovery contract: one missing end must not swallow a following
+# function. Both omitted and explicit fallback forms diagnose the missing end.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 2
+
+[[diagnostics]]
+id = "parse.if_missing_end"
+[diagnostics.span]
+file = "main.veln"
+line = 4
+column = 1
+
+[[diagnostics]]
+id = "parse.if_missing_end"
+[diagnostics.span]
+file = "main.veln"
+line = 14
+column = 1

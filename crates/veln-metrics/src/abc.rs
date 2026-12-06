@@ -106,79 +106,19 @@ fn expr_contribution(expr: &Expr) -> ExprContribution {
 
 fn count_expr_children(expr: &Expr, vector: &mut AbcVector) {
     match &expr.kind {
-        ExprKind::Missing
-        | ExprKind::Hole { .. }
-        | ExprKind::NamePath { .. }
-        | ExprKind::StringLiteral(_)
-        | ExprKind::IntLiteral(_)
-        | ExprKind::FloatLiteral { .. }
-        | ExprKind::BoolLiteral(_)
-        | ExprKind::Unit => {}
-        ExprKind::TypeApply { callee: child, .. }
-        | ExprKind::SchemaEncode { value: child, .. }
-        | ExprKind::FieldAccess { base: child, .. }
-        | ExprKind::Try { expr: child, .. }
-        | ExprKind::Prefix { expr: child, .. } => count_expr(child, vector),
-        ExprKind::SchemaDecode {
-            input: first,
-            base: second,
-            ..
-        }
-        | ExprKind::SchemaValidate {
-            value: first,
-            base: second,
-            ..
-        }
-        | ExprKind::Binary {
-            left: first,
-            right: second,
-            ..
-        } => count_exprs([first.as_ref(), second.as_ref()], vector),
-        ExprKind::Perform { args, .. } | ExprKind::List(args) => count_exprs(args, vector),
-        ExprKind::Call { callee, args } => {
-            count_expr(callee, vector);
-            count_exprs(args, vector);
-        }
+        ExprKind::Begin { body, .. } => count_body(body, vector),
         ExprKind::Handle { body, entries, .. } => {
             match body {
                 veln_syntax::HandleBody::Expression(expr) => count_expr(expr, vector),
                 veln_syntax::HandleBody::Block { body, .. } => count_body(body, vector),
             }
             for entry in entries {
-                count_exprs(&entry.args, vector);
+                for arg in &entry.args {
+                    count_expr(arg, vector);
+                }
             }
         }
-        ExprKind::Record(fields) => count_exprs(fields.iter().map(|field| &field.expr), vector),
-        ExprKind::Dict(entries) => count_exprs(
-            entries.iter().flat_map(|entry| [&entry.key, &entry.value]),
-            vector,
-        ),
-        ExprKind::Match { scrutinee, arms } => {
-            count_expr(scrutinee, vector);
-            count_exprs(arms.iter().map(|arm| &arm.expr), vector);
-        }
-        ExprKind::If {
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-        } => {
-            count_exprs([condition.as_ref(), then_branch.as_ref()], vector);
-            count_exprs(
-                else_if_branches
-                    .iter()
-                    .flat_map(|branch| [&branch.condition, &branch.expr]),
-                vector,
-            );
-            count_expr(else_branch, vector);
-        }
-        ExprKind::Begin { body, .. } => count_body(body, vector),
-    }
-}
-
-fn count_exprs<'a>(exprs: impl IntoIterator<Item = &'a Expr>, vector: &mut AbcVector) {
-    for expr in exprs {
-        count_expr(expr, vector);
+        _ => expr.for_each_child(&mut |child| count_expr(child, vector)),
     }
 }
 

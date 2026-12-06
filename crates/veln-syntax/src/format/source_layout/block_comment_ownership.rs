@@ -231,22 +231,25 @@ impl LineComments {
             retained.leading_boundaries.insert(branch.span.start.offset);
             preceding_end = branch.span.end.offset;
         }
-        for (offset, kind) in self
-            .code_offsets
-            .range(preceding_end..else_branch.span.start.offset)
-        {
-            if *kind == crate::TokenKind::Else {
-                retained.leading_boundaries.insert(*offset);
-                retained.trailing_owners.insert(*offset);
+        if let Some(else_branch) = else_branch {
+            for (offset, kind) in self
+                .code_offsets
+                .range(preceding_end..else_branch.span.start.offset)
+            {
+                if *kind == crate::TokenKind::Else {
+                    retained.leading_boundaries.insert(*offset);
+                    retained.trailing_owners.insert(*offset);
+                }
             }
+            retained
+                .leading_boundaries
+                .insert(else_branch.span.start.offset);
+            self.collect_retained_if_child_comments(else_branch, &mut retained);
+            preceding_end = else_branch.span.end.offset;
         }
-        retained
-            .leading_boundaries
-            .insert(else_branch.span.start.offset);
-        self.collect_retained_if_child_comments(else_branch, &mut retained);
         if let Some(end) = self
             .end_token_offsets
-            .range(else_branch.span.end.offset..body.span.end.offset)
+            .range(preceding_end..body.span.end.offset)
             .next_back()
         {
             retained.leading_boundaries.insert(*end);

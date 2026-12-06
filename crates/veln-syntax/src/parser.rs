@@ -466,7 +466,7 @@ fn recover_cleanup_blocks_before_branch(blocks: &mut Vec<TokenKind>, owner: Toke
     if blocks[owner_index + 1..]
         .iter()
         .copied()
-        .any(is_cleanup_block)
+        .any(|kind| is_cleanup_block(kind) || (owner == TokenKind::Match && kind == TokenKind::If))
     {
         blocks.truncate(owner_index + 1);
     }
@@ -499,7 +499,23 @@ pub(crate) fn line_starts_match_arm(tokens: &[Token], cursor: usize) -> bool {
         MATCH_ARM_LOOKAHEAD_TOKEN_VISITS
             .set(MATCH_ARM_LOOKAHEAD_TOKEN_VISITS.get().saturating_add(1));
         match token.kind {
-            TokenKind::Newline | TokenKind::Eof if delimiter_depth == 0 => return false,
+            // A sibling arm's arrow belongs to this pattern, not to a later
+            // argument or control expression on the same physical line.
+            TokenKind::Newline
+            | TokenKind::Eof
+            | TokenKind::End
+            | TokenKind::Else
+            | TokenKind::Comma
+            | TokenKind::Match
+            | TokenKind::If
+            | TokenKind::Begin
+                if delimiter_depth == 0 =>
+            {
+                return false;
+            }
+            TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace if delimiter_depth == 0 => {
+                return false;
+            }
             TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => delimiter_depth += 1,
             TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
                 delimiter_depth = delimiter_depth.saturating_sub(1);

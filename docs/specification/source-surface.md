@@ -258,6 +258,62 @@ selected finite initializer data without invoking user code.
 - Formatter layout and canonical comment spelling:
   [command-fmt.md](command-fmt.md).
 
+### Conditional expressions
+
+An `if` has a `Bool` condition and one nonempty expression in each written
+branch. An `else if` adds another condition and branch expression. The final
+`else` is optional; its omission means a unit-valued fallback, not an empty
+written branch. Every written branch of a conditional without a final `else`
+must have type `()`, even when the expression's value is discarded. The
+[type rules](types.md#inference-rules) check this restriction after parsing;
+the parser also accepts non-unit branch expressions for type checking.
+
+```veln
+fn act(flag: Bool) -> ()
+	if flag
+		()
+	end
+end
+```
+
+Evaluate conditions in source order until one is true, and evaluate only its
+branch. When all are false and the final `else` is omitted, return `()` without
+branch work or cleanup registration. A branch remains one expression: use
+`begin ... end` for multiple statements, local `let`, or `defer`. The
+conditional introduces no implicit branch scope; explicit `begin` retains its
+existing lexical scope, value, effects, and cleanup behavior.
+
+Reject empty or comment-only written branches, missing conditions, and missing
+`end`. In particular, `else` followed by `end` is not an omitted fallback. Nested
+`if`, `begin`, and expressions in match arms consume their own delimiters;
+leading indentation does not determine ownership. A later call argument's
+match arm does not delimit an earlier conditional argument, as checked by
+[`conditional-arguments`](../../examples/specification/check/conditional-arguments/).
+
+After a complete conditional, a call such as `handler()` remains a following
+expression in the enclosing function, including when a local `let` with or
+without a type annotation separates the conditional and the call. The contextual
+identifier `handler` does not by itself start a handler declaration. This
+distinction applies with an omitted or explicit final `else` and with leading
+indentation removed. The
+[`contextual-call example`](../../examples/specification/check/conditional-following-handler-call/)
+checks that these valid sources produce no diagnostics.
+
+When a conditional inside a function has only one closing `end` before the
+next function or handler declaration, recovery reserves it for the enclosing
+function and diagnoses the conditional's missing `end`. The following
+declaration remains an independent item and the lossless token sequence is
+preserved. A following handler declaration retains this boundary when its name
+is an ordinary identifier or one of the contextual names `handler`, `callsite`,
+and `handle`. The [diagnostic contract](diagnostics-json.md#diagnostic-families)
+defines the reported ID and span for both fallback spellings.
+
+Formatting preserves both an omitted fallback and a written `else` containing `()`. The
+[`unit-conditionals`](../../examples/specification/run/unit-conditionals/)
+checks selection, no-op fallback, explicit-scope cleanup, and early propagation;
+its [`unit-conditionals`](../../examples/specification/check/unit-conditionals/)
+checks unit and condition typing.
+
 ### Cleanup-region forms
 
 `begin` is a value-producing expression whose body introduces a lexical scope.
@@ -528,9 +584,12 @@ bits. A rejected literal carries its invalid-syntax, overflow, or underflow
 result so diagnostic recovery can cross the public lowering boundary without
 inventing a value. Contract and `satisfy` predicate-token records retain the
 optional conversion result for each Float token. The AST wire form serializes
-the spellings and tagged results. The current wire header is `VLNAST29`, and
-the decoder rejects the preceding layout. AST round-trip tests cover the
-spelling and conversion result together.
+the spellings and tagged results. The current wire header is `VLNAST30`, and
+the decoder rejects the preceding layout. Conditional AST nodes and their wire
+form also preserve whether a final `else` was written, along with the written
+branch expressions and source spans. An omitted branch is not a synthetic
+source child. AST round-trip tests cover these structural distinctions as well
+as Float spelling and conversion results.
 
 ## Integer Bitwise Tokens
 
@@ -1059,8 +1118,9 @@ Dict          ::= "{" Expr ":" Expr ("," Expr ":" Expr)* ","? "}"
 List          ::= "[" ArgList? "]"
 Match         ::= "match" Expr NL MatchArm+ "end"
 MatchArm      ::= Pattern "=>" Expr NL+
-If            ::= "if" Expr NL Expr NL ElseIf* "else" NL Expr NL "end"
+If            ::= "if" Expr NL Expr NL ElseIf* Else? "end"
 ElseIf        ::= "else" "if" Expr NL Expr NL
+Else          ::= "else" NL Expr NL
 Pattern       ::= "_" | BindingName | Literal | ConstructorPattern | RecordPattern
 ConstructorPattern ::= ConstructorName "(" PatternList? ")" | ConstructorName
 ConstructorName ::= UpperName | Name "::" Name ("::" Name)*

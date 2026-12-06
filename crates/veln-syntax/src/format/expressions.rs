@@ -363,7 +363,7 @@ fn format_if_expr(
     condition: &Expr,
     then_branch: &Expr,
     else_if_branches: &[crate::IfBranch],
-    else_branch: &Expr,
+    else_branch: &Option<Box<Expr>>,
     indent: usize,
 ) -> String {
     let branches = std::iter::once((condition, then_branch)).chain(
@@ -373,7 +373,7 @@ fn format_if_expr(
     );
     format_conditional_chain(
         branches,
-        else_branch,
+        else_branch.as_deref(),
         indent,
         &format_expr_at_indent,
         &format_expr_at_indent,

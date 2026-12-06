@@ -408,8 +408,12 @@ impl<'a> ExprParser<'a> {
         let then_branch = self.parse_if_branch_expr();
         self.eat_newlines();
         let (else_if_branches, else_branch) = self.parse_else_branches();
-        let else_branch = self.require_final_else_branch(else_branch);
-        let end = self.close_if_expression(&else_branch);
+        let last_branch = else_branch.as_ref().unwrap_or_else(|| {
+            else_if_branches
+                .last()
+                .map_or(&then_branch, |branch| &branch.expr)
+        });
+        let end = self.close_if_expression(last_branch);
         self.control_blocks.pop();
 
         Expr {
@@ -417,7 +421,7 @@ impl<'a> ExprParser<'a> {
                 condition: Box::new(condition),
                 then_branch: Box::new(then_branch),
                 else_if_branches,
-                else_branch: Box::new(else_branch),
+                else_branch: else_branch.map(Box::new),
             },
             span: self.source.span(start.cover(end)),
         }
@@ -451,20 +455,7 @@ impl<'a> ExprParser<'a> {
         (else_if_branches, None)
     }
 
-    fn require_final_else_branch(&mut self, else_branch: Option<Expr>) -> Expr {
-        else_branch.unwrap_or_else(|| {
-            self.error_current(
-                "parse.if_missing_else",
-                "if expression is missing a final `else` branch",
-                vec!["else"],
-                RecoveryStrategy::InsertToken,
-                Some("else"),
-            );
-            self.missing_expr_at_current()
-        })
-    }
-
-    fn close_if_expression(&mut self, else_branch: &Expr) -> TextRange {
+    fn close_if_expression(&mut self, last_branch: &Expr) -> TextRange {
         if let Some(token) = self.eat(TokenKind::End) {
             token.range
         } else {
@@ -475,7 +466,7 @@ impl<'a> ExprParser<'a> {
                 RecoveryStrategy::CloseBlock,
                 Some("end"),
             );
-            lhs_range(else_branch)
+            lhs_range(last_branch)
         }
     }
 
@@ -498,7 +489,11 @@ impl<'a> ExprParser<'a> {
     }
 
     pub(super) fn parse_if_branch_expr(&mut self) -> Expr {
-        if self.at(TokenKind::Else) || self.at(TokenKind::End) || self.is_at_end() {
+        if self.at(TokenKind::Else)
+            || self.at(TokenKind::End)
+            || self.at_cleanup_region_boundary()
+            || self.is_at_end()
+        {
             self.error_current(
                 "parse.if_branch",
                 "if branch is missing an expression",

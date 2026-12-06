@@ -30,6 +30,11 @@ impl LineComments {
             // Stop here rather than rechecking the complete nested subtree at
             // each ancestor; a child failure still preserves the whole file.
             ExprKind::If { .. } => true,
+            // The ordinary match renderer does not emit header/arm comments
+            // at their source subjects. Do not let the conditional renderer
+            // collect them at the child's end instead. A comment-free match
+            // remains eligible for ordinary formatting and rewrites.
+            ExprKind::Match { .. } => !self.has_comment_in_span(&expr.span),
             ExprKind::Begin { body, .. } => self.cleanup_has_scoped_line_comments(body, &expr.span),
             ExprKind::Handle {
                 body: HandleBody::Block { body, .. },

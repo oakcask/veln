@@ -523,7 +523,7 @@ fn collect_invalid_if_expr_names(
     condition: &SyntaxExpr,
     then_branch: &SyntaxExpr,
     else_if_branches: &[SyntaxIfBranch],
-    else_branch: &SyntaxExpr,
+    else_branch: &Option<Box<SyntaxExpr>>,
     invalid: &mut Vec<InvalidName>,
     enclosing: Option<SourceSpan>,
 ) {
@@ -533,7 +533,9 @@ fn collect_invalid_if_expr_names(
         collect_invalid_expr_names(&branch.condition, invalid, enclosing.clone());
         collect_invalid_expr_names(&branch.expr, invalid, enclosing.clone());
     }
-    collect_invalid_expr_names(else_branch, invalid, enclosing);
+    if let Some(else_branch) = else_branch {
+        collect_invalid_expr_names(else_branch, invalid, enclosing);
+    }
 }
 
 fn collect_invalid_call_callee_names(

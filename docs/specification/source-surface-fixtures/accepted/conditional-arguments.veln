@@ -1,0 +1,25 @@
+fn wrap(left: Int, right: Int) -> Int
+	left + right
+end
+
+fn explicit(flag: Bool) -> Int
+	match 0
+		_ => wrap(if flag
+			1
+		else 2 end, match 1 _ => 3
+		end)
+	end
+end
+
+fn wrap_unit(left: (), right: ()) -> ()
+	left
+end
+
+fn omitted(flag: Bool) -> ()
+	match 0
+		_ => wrap_unit(if flag
+			()
+		end, match 1 _ => ()
+		end)
+	end
+end

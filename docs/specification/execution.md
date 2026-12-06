@@ -454,6 +454,14 @@ contracts execute with the function's supplied value.
 The focused declaration and propagation contract is specified by
 [Call-site Declarations](call-site-declarations.md).
 
+Conditionals without a final `else` execute conditions in order and only the
+first selected branch. All-false evaluation returns `()` without entering a
+branch or registering its deferred work. A branch's explicit `begin` retains
+normal and early-exit cleanup. The
+[source contract](source-surface.md#conditional-expressions) and
+[`unit-conditionals`](../../examples/specification/run/unit-conditionals/)
+define and check these observations.
+
 `begin` expressions and `defer` statements pass parsing, static analysis,
 checked-core readiness, and typed-IR readiness. Public run and test commands
 execute reachable programs containing either form.

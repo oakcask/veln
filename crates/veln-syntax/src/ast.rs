@@ -500,7 +500,7 @@ pub enum ExprKind {
         condition: Box<Expr>,
         then_branch: Box<Expr>,
         else_if_branches: Vec<IfBranch>,
-        else_branch: Box<Expr>,
+        else_branch: Option<Box<Expr>>,
     },
     Begin {
         body: Vec<BodyLine>,

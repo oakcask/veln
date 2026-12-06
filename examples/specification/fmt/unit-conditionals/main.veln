@@ -1,0 +1,78 @@
+use fixture_trace
+
+fn condition(label: String, value: Bool) -> Bool effects [fixture_trace::Trace]
+perform fixture_trace::Trace::record(label)
+value
+end
+
+fn single(flag: Bool) -> () effects [fixture_trace::Trace]
+if condition("single?", flag)
+begin
+defer perform fixture_trace::Trace::record("single cleanup")
+perform fixture_trace::Trace::record("single body")
+end
+end
+end
+
+fn chain(first: Bool, second: Bool) -> () effects [fixture_trace::Trace]
+if condition("first?", first)
+begin
+defer perform fixture_trace::Trace::record("outer")
+begin
+defer perform fixture_trace::Trace::record("inner")
+perform fixture_trace::Trace::record("first body")
+end
+perform fixture_trace::Trace::record("after")
+end
+else if condition("second?", second)
+begin
+defer perform fixture_trace::Trace::record("second cleanup")
+perform fixture_trace::Trace::record("second body")
+end
+end
+end
+
+fn propagate(flag: Bool) -> Result<(), String> effects [fixture_trace::Trace]
+if flag
+begin
+defer perform fixture_trace::Trace::record("propagation cleanup")
+Err("stopped")?
+perform fixture_trace::Trace::record("unreachable body")
+end
+end
+perform fixture_trace::Trace::record("after false")
+Ok(())
+end
+
+fn nested(flag: Bool) -> () effects [fixture_trace::Trace]
+match 0
+0 => if flag
+perform fixture_trace::Trace::record("nested")
+end
+_ => ()
+end
+end
+
+pub fn main() -> () effects [stdio]
+handle begin
+single(false)
+single(true)
+chain(false, false)
+chain(false, true)
+chain(true, true)
+nested(true)
+match propagate(true)
+Ok(_) => perform fixture_trace::Trace::record("unexpected success")
+Err(message) => perform fixture_trace::Trace::record(message)
+end
+match propagate(false)
+Ok(_) => perform fixture_trace::Trace::record("continued")
+Err(_) => perform fixture_trace::Trace::record("unexpected error")
+end
+if false
+()
+else
+()
+end
+end with fixture_trace::recording()
+end

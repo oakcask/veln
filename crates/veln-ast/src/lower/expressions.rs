@@ -230,7 +230,9 @@ impl AstBuilder {
                 condition: Box::new(self.lower_expr(condition)),
                 then_branch: Box::new(self.lower_expr(then_branch)),
                 else_if_branches: self.lower_if_branches(else_if_branches),
-                else_branch: Box::new(self.lower_expr(else_branch)),
+                else_branch: else_branch
+                    .as_ref()
+                    .map(|branch| Box::new(self.lower_expr(branch))),
             }),
             SyntaxExprKind::Begin { body, block_span } => Some(ExprKind::Begin {
                 body: body.iter().map(|line| self.lower_body_line(line)).collect(),

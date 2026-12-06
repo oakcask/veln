@@ -12,3 +12,10 @@ fn mixed() -> Int
     outer() # outer entry
   end
 end
+
+# A valid omitted-else conditional must also remain byte-for-byte unchanged.
+fn optional(flag: Bool) -> ()
+  if flag
+    ()
+  end
+end

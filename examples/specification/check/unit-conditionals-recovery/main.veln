@@ -1,0 +1,17 @@
+fn broken() -> ()
+	if true
+		()
+end
+fn following() -> ()
+	()
+end
+
+fn explicit() -> ()
+	if true
+		()
+	else
+		()
+end
+fn after_explicit() -> ()
+	()
+end

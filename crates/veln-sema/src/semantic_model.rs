@@ -181,6 +181,7 @@ pub(crate) enum ExpectedTypeSource {
     LocalAnnotation,
     Inferred,
     AdmittedAggregate,
+    ImplicitUnitFallback,
     Unknown,
 }
 
@@ -191,7 +192,9 @@ impl ExpectedTypeSource {
             Self::DeclaredParameter => "declared_parameter",
             Self::SchemaEncodeParameter => "declared_parameter",
             Self::LocalAnnotation => "local_annotation",
-            Self::Inferred | Self::AdmittedAggregate => "inferred_expression",
+            Self::Inferred | Self::AdmittedAggregate | Self::ImplicitUnitFallback => {
+                "inferred_expression"
+            }
             Self::Unknown => "unknown",
         }
     }
@@ -202,7 +205,7 @@ impl ExpectedTypeSource {
             | Self::DeclaredParameter
             | Self::SchemaEncodeParameter
             | Self::LocalAnnotation => "declared",
-            Self::Inferred | Self::AdmittedAggregate => "inferred",
+            Self::Inferred | Self::AdmittedAggregate | Self::ImplicitUnitFallback => "inferred",
             Self::Unknown => "unknown",
         }
     }

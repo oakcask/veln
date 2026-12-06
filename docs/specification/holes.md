@@ -55,6 +55,14 @@ independently available enclosing or declared expectation. Without one, it
 retains `expected_type: "unknown"` and uses the existing unknown-context
 candidate behavior.
 
+For a conditional without a final `else`, the
+[unit-fallback rule](types.md#inference-rules) supplies an independent expected
+type of `()` to every written branch. A hole in such a branch therefore has
+`expected_type: "()"` and `expected_type_source: "inferred"`, even when the
+conditional is in a discarded expression position. A hole in a condition
+receives `Bool`. An explicit final `else` retains the enclosing-expectation
+rules above.
+
 Hole diagnostics and repair queries use the same
 [arm-local type](types.md#inference-rules) as ordinary name expressions.
 `local_bindings`, candidate query argument types, and candidate records render

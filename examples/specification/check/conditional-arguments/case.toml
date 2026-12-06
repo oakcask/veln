@@ -1,0 +1,14 @@
+# Compiler contract: a later argument's match arrow must not truncate a valid
+# conditional argument inside an enclosing match arm (with or without else).
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

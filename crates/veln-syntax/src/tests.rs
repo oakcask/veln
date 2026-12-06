@@ -19,6 +19,7 @@ fn first_function(output: &ParseOutput) -> &FunctionDecl {
 
 mod calls_and_generics;
 mod child_search;
+mod conditional_boundaries;
 mod conditional_layout;
 mod continuation_comments;
 mod declarations_and_aliases;

@@ -43,9 +43,7 @@ impl HandlerDiagnosticIndex {
         let range_count = self
             .ranges
             .partition_point(|range| range.0 < span.end.offset);
-        if range_count > 0
-            && self.range_prefix_max_ends[range_count - 1] > span.start.offset
-        {
+        if range_count > 0 && self.range_prefix_max_ends[range_count - 1] > span.start.offset {
             return true;
         }
         let point_index = self
@@ -194,13 +192,7 @@ fn collect_handler_reference_ranges(
 ) {
     record_handler_reference_range(expr, diagnostics, tokens, argument_delimiters, ranges);
 
-    collect_nested_handler_reference_ranges(
-        expr,
-        diagnostics,
-        tokens,
-        argument_delimiters,
-        ranges,
-    );
+    collect_nested_handler_reference_ranges(expr, diagnostics, tokens, argument_delimiters, ranges);
 }
 
 fn record_handler_reference_range(
@@ -220,9 +212,8 @@ fn record_handler_reference_range(
                     tokens,
                 )
             {
-                let insertion = tokens.partition_point(|token| {
-                    token.range.end <= entry.handler_span.end.offset
-                });
+                let insertion = tokens
+                    .partition_point(|token| token.range.end <= entry.handler_span.end.offset);
                 if let Some(leaf) = insertion.checked_sub(1).and_then(|index| tokens.get(index))
                     && entry.handler_span.start.offset <= leaf.range.start
                     && leaf.kind.is_contextual_identifier()
@@ -241,213 +232,9 @@ fn collect_nested_handler_reference_ranges(
     argument_delimiters: &HandlerArgumentDelimiters,
     ranges: &mut BTreeSet<(usize, usize)>,
 ) {
-    match &expr.kind {
-        ExprKind::TypeApply { callee, .. }
-        | ExprKind::FieldAccess { base: callee, .. }
-        | ExprKind::Try { expr: callee, .. }
-        | ExprKind::Prefix { expr: callee, .. }
-        | ExprKind::SchemaEncode { value: callee, .. } => {
-            collect_handler_reference_ranges(
-                callee,
-                diagnostics,
-                tokens,
-                argument_delimiters,
-                ranges,
-            );
-        }
-        ExprKind::Call { callee, args } => {
-            collect_handler_reference_ranges(
-                callee,
-                diagnostics,
-                tokens,
-                argument_delimiters,
-                ranges,
-            );
-            for arg in args {
-                collect_handler_reference_ranges(
-                    arg,
-                    diagnostics,
-                    tokens,
-                    argument_delimiters,
-                    ranges,
-                );
-            }
-        }
-        ExprKind::Handle { body, entries, .. } => {
-            match body {
-                veln_syntax::HandleBody::Expression(expr) => collect_handler_reference_ranges(
-                    expr,
-                    diagnostics,
-                    tokens,
-                    argument_delimiters,
-                    ranges,
-                ),
-                veln_syntax::HandleBody::Block { body, .. } => {
-                    collect_body_handler_reference_ranges(
-                        body,
-                        diagnostics,
-                        tokens,
-                        argument_delimiters,
-                        ranges,
-                    );
-                }
-            }
-            for entry in entries {
-                for arg in &entry.args {
-                    collect_handler_reference_ranges(
-                        arg,
-                        diagnostics,
-                        tokens,
-                        argument_delimiters,
-                        ranges,
-                    );
-                }
-            }
-        }
-        ExprKind::Perform { args, .. } | ExprKind::List(args) => {
-            for arg in args {
-                collect_handler_reference_ranges(
-                    arg,
-                    diagnostics,
-                    tokens,
-                    argument_delimiters,
-                    ranges,
-                );
-            }
-        }
-        ExprKind::SchemaDecode { input, base, .. }
-        | ExprKind::SchemaValidate {
-            value: input,
-            base,
-            ..
-        }
-        | ExprKind::Binary {
-            left: input,
-            right: base,
-            ..
-        } => {
-            collect_handler_reference_ranges(
-                input,
-                diagnostics,
-                tokens,
-                argument_delimiters,
-                ranges,
-            );
-            collect_handler_reference_ranges(
-                base,
-                diagnostics,
-                tokens,
-                argument_delimiters,
-                ranges,
-            );
-        }
-        ExprKind::Record(fields) => {
-            for field in fields {
-                collect_handler_reference_ranges(
-                    &field.expr,
-                    diagnostics,
-                    tokens,
-                    argument_delimiters,
-                    ranges,
-                );
-            }
-        }
-        ExprKind::Dict(entries) => {
-            for entry in entries {
-                collect_handler_reference_ranges(
-                    &entry.key,
-                    diagnostics,
-                    tokens,
-                    argument_delimiters,
-                    ranges,
-                );
-                collect_handler_reference_ranges(
-                    &entry.value,
-                    diagnostics,
-                    tokens,
-                    argument_delimiters,
-                    ranges,
-                );
-            }
-        }
-        ExprKind::Match { scrutinee, arms } => {
-            collect_handler_reference_ranges(
-                scrutinee,
-                diagnostics,
-                tokens,
-                argument_delimiters,
-                ranges,
-            );
-            for arm in arms {
-                collect_handler_reference_ranges(
-                    &arm.expr,
-                    diagnostics,
-                    tokens,
-                    argument_delimiters,
-                    ranges,
-                );
-            }
-        }
-        ExprKind::If {
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-        } => {
-            collect_handler_reference_ranges(
-                condition,
-                diagnostics,
-                tokens,
-                argument_delimiters,
-                ranges,
-            );
-            collect_handler_reference_ranges(
-                then_branch,
-                diagnostics,
-                tokens,
-                argument_delimiters,
-                ranges,
-            );
-            for branch in else_if_branches {
-                collect_handler_reference_ranges(
-                    &branch.condition,
-                    diagnostics,
-                    tokens,
-                    argument_delimiters,
-                    ranges,
-                );
-                collect_handler_reference_ranges(
-                    &branch.expr,
-                    diagnostics,
-                    tokens,
-                    argument_delimiters,
-                    ranges,
-                );
-            }
-            collect_handler_reference_ranges(
-                else_branch,
-                diagnostics,
-                tokens,
-                argument_delimiters,
-                ranges,
-            );
-        }
-        ExprKind::Begin { body, .. } => collect_body_handler_reference_ranges(
-            body,
-            diagnostics,
-            tokens,
-            argument_delimiters,
-            ranges,
-        ),
-        ExprKind::Missing
-        | ExprKind::Hole { .. }
-        | ExprKind::NamePath { .. }
-        | ExprKind::StringLiteral(_)
-        | ExprKind::IntLiteral(_)
-        | ExprKind::FloatLiteral { .. }
-        | ExprKind::BoolLiteral(_)
-        | ExprKind::Unit => {}
-    }
+    expr.for_each_child(&mut |child| {
+        collect_handler_reference_ranges(child, diagnostics, tokens, argument_delimiters, ranges);
+    });
 }
 
 struct HandlerArgumentDelimiters {
