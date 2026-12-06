@@ -164,38 +164,13 @@ impl LineComments {
                 terminated,
                 ..
             } => {
-                match body {
-                    crate::HandleBody::Block { body, block_span } => {
-                        self.collect_retained_body_comments(body, retained);
-                        retained.leading_boundaries.insert(block_span.end.offset);
-                    }
-                    crate::HandleBody::Expression(body) => {
-                        self.collect_retained_expression_comments(body, retained);
-                    }
-                }
-                if *terminated {
-                    // Closing comments are consumed at expr_end_line, which
-                    // grouping may move away from the actual end token.
-                    if self.code_offsets.get(&expr.span.start.offset)
-                        == Some(&crate::TokenKind::Handle)
-                        && let Some(end) = self
-                            .end_token_offsets
-                            .range(expr.span.start.offset..expr.span.end.offset)
-                            .next_back()
-                    {
-                        retained.leading_boundaries.insert(*end);
-                    }
-                    for entry in entries {
-                        self.collect_retained_entry_comments(entry, retained);
-                    }
-                } else {
-                    for entry in entries {
-                        for arg in &entry.args {
-                            self.collect_retained_context_regions(arg, retained);
-                            self.collect_completed_expression_owners(arg.span.end.offset, retained);
-                        }
-                    }
-                }
+                self.collect_retained_handler_comments(
+                    &expr.span,
+                    body,
+                    entries,
+                    *terminated,
+                    retained,
+                );
             }
             // These renderers can rewrite syntax and do not consume comments
             // at arm/branch subjects. Do not authorize their child regions.
@@ -228,6 +203,47 @@ impl LineComments {
             _ => expr.for_each_child(&mut |child| {
                 self.collect_retained_expression_comments(child, retained)
             }),
+        }
+    }
+
+    fn collect_retained_handler_comments(
+        &self,
+        span: &veln_source::SourceSpan,
+        body: &crate::HandleBody,
+        entries: &[crate::HandlerEntry],
+        terminated: bool,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        match body {
+            crate::HandleBody::Block { body, block_span } => {
+                self.collect_retained_body_comments(body, retained);
+                retained.leading_boundaries.insert(block_span.end.offset);
+            }
+            crate::HandleBody::Expression(body) => {
+                self.collect_retained_expression_comments(body, retained);
+            }
+        }
+        if terminated {
+            // Closing comments are consumed at expr_end_line, which
+            // grouping may move away from the actual end token.
+            if self.code_offsets.get(&span.start.offset) == Some(&crate::TokenKind::Handle)
+                && let Some(end) = self
+                    .end_token_offsets
+                    .range(span.start.offset..span.end.offset)
+                    .next_back()
+            {
+                retained.leading_boundaries.insert(*end);
+            }
+            for entry in entries {
+                self.collect_retained_entry_comments(entry, retained);
+            }
+        } else {
+            for entry in entries {
+                for arg in &entry.args {
+                    self.collect_retained_context_regions(arg, retained);
+                    self.collect_completed_expression_owners(arg.span.end.offset, retained);
+                }
+            }
         }
     }
 
