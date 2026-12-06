@@ -1,5 +1,21 @@
 use super::LineComments;
 
+#[derive(Default)]
+struct RetainedCommentOwners {
+    regions: std::collections::BTreeMap<usize, usize>,
+    leading_boundaries: std::collections::BTreeSet<usize>,
+    trailing_owners: std::collections::BTreeSet<usize>,
+}
+
+impl RetainedCommentOwners {
+    fn contains_region(&self, owner: &usize) -> bool {
+        self.regions
+            .range(..=*owner)
+            .next_back()
+            .is_some_and(|(_, end)| owner < end)
+    }
+}
+
 impl LineComments {
     pub(in super::super) fn record_commented_block_migration(&self) {
         self.migrated_commented_block.set(true);
@@ -16,45 +32,14 @@ impl LineComments {
         terminal_handler: Option<&veln_source::SourceSpan>,
         entries: impl Iterator<Item = &'a crate::HandlerEntry>,
     ) -> bool {
+        let mut retained = RetainedCommentOwners::default();
         // Body lines retain their own renderer.
-        // Entry names and argument delimiters are reconstructed, not copied:
-        // only entry-leading and entry-end/comma comments have dedicated
-        // rendering paths outside the context expressions.
-        let mut regions = std::collections::BTreeMap::new();
-        regions.insert(block.start.offset, block.end.offset);
-        let mut leading_entry_and_context_boundaries = std::collections::BTreeSet::new();
-        let mut trailing_entry_and_context_owners = std::collections::BTreeSet::new();
+        retained
+            .regions
+            .insert(block.start.offset, block.end.offset);
         for entry in entries {
-            leading_entry_and_context_boundaries.insert(entry.span.start.offset);
-            trailing_entry_and_context_owners
-                .extend(self.owner_start_by_end.get(&entry.span.end.offset).copied());
-            trailing_entry_and_context_owners.extend(
-                self.separator_owner_by_preceding_end
-                    .get(&entry.span.end.offset)
-                    .copied(),
-            );
-            for arg in &entry.args {
-                self.collect_retained_context_regions(
-                    arg,
-                    &mut regions,
-                    &mut leading_entry_and_context_boundaries,
-                    &mut trailing_entry_and_context_owners,
-                );
-                trailing_entry_and_context_owners
-                    .extend(self.owner_start_by_end.get(&arg.span.end.offset).copied());
-                trailing_entry_and_context_owners.extend(
-                    self.separator_owner_by_preceding_end
-                        .get(&arg.span.end.offset)
-                        .copied(),
-                );
-            }
+            self.collect_retained_entry_comments(entry, &mut retained);
         }
-        let retained_region = |owner: &usize| {
-            regions
-                .range(..=*owner)
-                .next_back()
-                .is_some_and(|(_, end)| owner < end)
-        };
         let terminal_end = terminal_handler.and_then(|handler| {
             self.end_token_offsets
                 .range(handler.start.offset..handler.end.offset)
@@ -74,8 +59,8 @@ impl LineComments {
                 .leading_owner_offsets
                 .range(chain.start.offset..chain.end.offset)
                 .all(|owner| {
-                    retained_region(owner)
-                        || leading_entry_and_context_boundaries.contains(owner)
+                    retained.contains_region(owner)
+                        || retained.leading_boundaries.contains(owner)
                         || leading_boundary(owner)
                 })
             // A token may own both a leading and a trailing comment. Check
@@ -85,16 +70,43 @@ impl LineComments {
                 .owner_start_by_end
                 .range(chain.start.offset..=chain.end.offset)
                 .all(|(_, owner)| {
-                    retained_region(owner) || trailing_entry_and_context_owners.contains(owner)
+                    retained.contains_region(owner) || retained.trailing_owners.contains(owner)
                 })
+    }
+
+    fn collect_retained_entry_comments(
+        &self,
+        entry: &crate::HandlerEntry,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        // Entry names and argument delimiters are reconstructed, not copied:
+        // only entry-leading and entry-end/comma comments have dedicated
+        // rendering paths outside the context expressions.
+        retained.leading_boundaries.insert(entry.span.start.offset);
+        self.collect_completed_expression_owners(entry.span.end.offset, retained);
+        for arg in &entry.args {
+            self.collect_retained_context_regions(arg, retained);
+            self.collect_completed_expression_owners(arg.span.end.offset, retained);
+        }
+    }
+
+    fn collect_completed_expression_owners(
+        &self,
+        end: usize,
+        retained: &mut RetainedCommentOwners,
+    ) {
+        retained
+            .trailing_owners
+            .extend(self.owner_start_by_end.get(&end).copied());
+        retained
+            .trailing_owners
+            .extend(self.separator_owner_by_preceding_end.get(&end).copied());
     }
 
     fn collect_retained_context_regions(
         &self,
         expr: &crate::Expr,
-        regions: &mut std::collections::BTreeMap<usize, usize>,
-        leading_boundaries: &mut std::collections::BTreeSet<usize>,
-        trailing_owners: &mut std::collections::BTreeSet<usize>,
+        retained: &mut RetainedCommentOwners,
     ) {
         if !self.has_comment_in_span(&expr.span) {
             return;
@@ -111,17 +123,14 @@ impl LineComments {
             if self.code_offsets.get(&expr.span.start.offset) != Some(&crate::TokenKind::Begin) {
                 return;
             }
-            regions.insert(block_span.start.offset, block_span.end.offset);
-            leading_boundaries.insert(block_span.end.offset);
-            trailing_owners.insert(expr.span.start.offset);
+            retained
+                .regions
+                .insert(block_span.start.offset, block_span.end.offset);
+            retained.leading_boundaries.insert(block_span.end.offset);
+            retained.trailing_owners.insert(expr.span.start.offset);
         } else {
             expr.for_each_child(&mut |child| {
-                self.collect_retained_context_regions(
-                    child,
-                    regions,
-                    leading_boundaries,
-                    trailing_owners,
-                );
+                self.collect_retained_context_regions(child, retained);
             });
         }
     }
