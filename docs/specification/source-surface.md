@@ -69,8 +69,12 @@ an effect-only function may retain a variadic parameter or the `callsite`
 modifier under the corresponding existing function rules. The
 [type specification](types.md#usage-and-annotations) defines how semantic
 analysis binds the retained ordinary names and checks a declaration rigidly.
-Generic type schemes, call instantiation, and execution remain outside the
-implemented contract.
+The [explicit direct-call rules](types.md#explicit-generic-direct-calls) define
+same-module instantiation with a complete ordinary type-argument list and no
+effect-row binder. The [execution rules](execution.md#explicit-generic-call-execution)
+define its shared JVM body. Omitted-argument inference, imported and indirect
+scheme calls, and joint ordinary-type/effect-row instantiation remain outside
+that facility.
 
 Malformed-list recovery retains each binder recognized before the failed
 entry. If the failure reaches the parameter-list boundary, parsing resumes at

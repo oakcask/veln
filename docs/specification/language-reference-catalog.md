@@ -53,8 +53,8 @@ function declaration binder lists. Ordinary function type binders precede an
 optional final effect-row binder. The topic states that parsing retains binder
 names and spans, lowering and the AST wire form preserve them, formatting emits
 the canonical list, and semantic analysis gives them declaration-owned rigid
-scope while rejecting visible-type shadowing. Independently instantiable
-generic schemes and call instantiation remain unimplemented. It also
+scope while rejecting visible-type shadowing. It routes call instantiation
+to the `types-inference-constructors` topic. It also
 states typed module-value finite-data initializer checking, same-module and
 imported lookup, package-aware visibility, dependency-cycle validation across
 package sources, checked-core and typed-IR identity preservation, and runtime
@@ -73,7 +73,18 @@ selects executable conditional examples with separate trace support sources. The
 own branch typing, selection, no-op fallback, and cleanup behavior. The checked
 catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar.
-The `types-inference-constructors` topic includes the executable productions
+The `types-inference-constructors` topic publishes same-module explicit
+generic direct calls with complete type arguments, fixed substitutions, rigid
+definition and recursive-group checking, and shared JVM execution without
+runtime type arguments. It identifies omitted-argument inference, imported and
+indirect schemes, joint ordinary-type/effect-row instantiation, and runtime type
+witnesses as outside that facility. Its selected execution example demonstrates
+independent instances, nested substitution, recursion, and ordered evaluation.
+The current [type rules](types.md#explicit-generic-direct-calls) and
+[execution rules](execution.md#explicit-generic-call-execution) own those
+contracts.
+
+The same topic includes the executable productions
 for variant-refinement type text. Every alternative requires an uppercase
 final segment. A non-generic alternative also requires an uppercase base leaf.
 An alternative with type arguments retains any `TypePath` before those

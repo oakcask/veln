@@ -60,7 +60,10 @@ One user-defined function declaration may bind one effect row. An effect-only
 declaration uses `<effect E>`. When ordinary type binders are present, the
 effect binder is the final entry, as in `<T, effect E>`. The
 [source-surface specification](source-surface.md#function-declaration-binders)
-owns the accepted declaration-list forms. The bound row may appear as the final
+owns the accepted declaration-list forms. Ordinary-type call instantiation for
+a declaration with both binder kinds is not implemented; the
+[explicit generic direct-call facility](types.md#explicit-generic-direct-calls)
+excludes effect-row binders. The bound row may appear as the final
 `...E` entry in that function's declared effect set and in nested function type
 effect sets inside the function signature. An unbound row tail, more than one
 row tail in one effect set, or a row tail before a later effect entry is

@@ -18,12 +18,16 @@ effect row, but fix the callback result to `Result<(), String>`. A callback
 returning a value or a domain-specific error therefore needs an adapter merely
 to add tracing. Their bodies forward results without inspecting them.
 
-The generic-functions proposal distinguishes implemented effect polymorphism
-from incomplete ordinary function type schemes. That is a concrete language
-limitation relevant to generalizing these wrappers, not evidence of poor
-historical design. The inspected source does not establish the original
-author's intent. Implement this proposal once ordinary type binders work
-through bodies, imported callbacks, artifacts, and JVM emission.
+The current [type rules](../specification/types.md#explicit-generic-direct-calls)
+support same-module calls with complete explicit ordinary type arguments and
+no effect-row binder. That facility does not satisfy these wrappers' dependency
+on joint ordinary-type/effect-row instantiation, imported calls, and retained
+schemes in artifacts. The [generic-functions proposal](generic-functions.md)
+owns those remaining requirements. These are concrete language limitations
+relevant to generalizing the wrappers, not evidence of poor historical design.
+The inspected source does not establish the original author's intent. Implement
+this proposal once the remaining generic boundaries work through imported
+callbacks, artifacts, and JVM emission.
 
 ## Proposed signatures
 
