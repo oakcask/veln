@@ -1,0 +1,18 @@
+fn commented_arms() -> Int
+  match 1
+    # first pattern
+    1 => 2
+    # later pattern
+    _ => 3
+    # closing boundary
+  end
+end
+
+fn blank_arm_separators() -> Int
+match 1
+1 => 2
+
+_ => 3
+
+end
+end

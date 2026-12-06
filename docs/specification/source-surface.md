@@ -712,6 +712,10 @@ that can start the target, recovery rejects the first `handles` as the former
 separator and retains the following member path as the target. Both forms keep
 the optional retained-effect list and the boundary of the next declaration.
 
+A `match` arm has one expression after `=>`. Blank and comment-only lines
+may separate arms or precede the closing `end`; they do not add expressions
+to an arm.
+
 A lexical handler expression has three source forms. The existing
 `handle Expr with Handler(arguments)` form applies one handler without a
 closing `end`. The short form remains one expression when a physical newline,
@@ -956,7 +960,7 @@ Record        ::= "{" (Name ":" Expr) ("," Name ":" Expr)* ","? "}"
 Dict          ::= "{" Expr ":" Expr ("," Expr ":" Expr)* ","? "}"
 List          ::= "[" ArgList? "]"
 Match         ::= "match" Expr NL MatchArm+ "end"
-MatchArm      ::= Pattern "=>" Expr NL
+MatchArm      ::= Pattern "=>" Expr NL+
 If            ::= "if" Expr NL Expr NL ElseIf* "else" NL Expr NL "end"
 ElseIf        ::= "else" "if" Expr NL Expr NL
 Pattern       ::= "_" | BindingName | Literal | ConstructorPattern | RecordPattern

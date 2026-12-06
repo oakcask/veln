@@ -252,7 +252,7 @@ grammar_line(350, "Record        ::= \"{\" (Name \":\" Expr) (\",\" Name \":\" E
 grammar_line(360, "Dict          ::= \"{\" Expr \":\" Expr (\",\" Expr \":\" Expr)* \",\"? \"}\"").
 grammar_line(370, "List          ::= \"[\" ArgList? \"]\"").
 grammar_line(380, "Match         ::= \"match\" Expr NL MatchArm+ \"end\"").
-grammar_line(390, "MatchArm      ::= Pattern \"=>\" Expr NL").
+grammar_line(390, "MatchArm      ::= Pattern \"=>\" Expr NL+").
 grammar_line(400, "If            ::= \"if\" Expr NL Expr NL ElseIf* \"else\" NL Expr NL \"end\"").
 grammar_line(410, "ElseIf        ::= \"else\" \"if\" Expr NL Expr NL").
 grammar_line(420, "Pattern       ::= \"_\" | BindingName | Literal | ConstructorPattern | RecordPattern").
@@ -1562,7 +1562,8 @@ match_arms_tail --> [].
 match_arm -->
     pattern,
     tok(fat_arrow),
-    expr_line.
+    expr_line,
+    nls.
 
 if_expr --> tok(if), expr, nls, expr, nls, else_if_tail, tok(else), nls, expr, nls, tok(end).
 else_if_tail --> tok(else), tok(if), expr, nls, expr, nls, !, else_if_tail.
