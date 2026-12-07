@@ -1,0 +1,47 @@
+# Compiler/CLI contract: contextual generic callback selection must retain a
+# generic callee's effects through private wrappers at the public boundary.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn invoke<T>(f: fn(Int) -> Int, value: T) -> Int effects [stdio]
+	stdio::println("called")
+	f(42)
+end
+
+fn inferred_wrapper()
+	invoke(identity, "ok")
+end
+
+fn parenthesized_wrapper()
+	invoke(((identity)), "ok")
+end
+
+fn explicit_wrapper()
+	invoke<String>(identity, "ok")
+end
+
+fn local_wrapper()
+	let selected: fn(Int) -> Int = identity
+	invoke(selected, "ok")
+end
+
+pub fn inferred_entry() -> Int
+	inferred_wrapper()
+end
+
+pub fn parenthesized_entry() -> Int
+	parenthesized_wrapper()
+end
+
+pub fn explicit_entry() -> Int
+	explicit_wrapper()
+end
+
+pub fn local_entry() -> Int
+	local_wrapper()
+end
+
+pub fn declared_entry() -> Int effects [stdio]
+	inferred_wrapper() + parenthesized_wrapper() + explicit_wrapper() + local_wrapper()
+end

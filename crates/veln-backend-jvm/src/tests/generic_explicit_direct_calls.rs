@@ -313,3 +313,33 @@ fn pending_local_instances_use_shared_owner_methods_after_typed_lowering() {
         ir.functions.len()
     );
 }
+
+#[test]
+fn generic_monotype_function_values_share_object_methods_and_keep_concrete_ir() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/run/generic-monotype-function-values/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["identity", "noisy"] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, 1);
+    }
+    let main = ir.functions.iter().find(|f| f.name == "main").unwrap();
+    for statement in main.body.iter().take(8) {
+        let veln_ir::IrStmtKind::Let { value, .. } = &statement.kind else {
+            panic!()
+        };
+        assert!(
+            matches!(&value.kind, veln_ir::IrExprKind::FunctionValue { name, .. } if name == "identity" || name == "noisy")
+        );
+        assert!(!value.ty.contains_unknown());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}

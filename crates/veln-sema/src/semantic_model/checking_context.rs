@@ -10,11 +10,12 @@ pub(crate) type CheckedCallTypes = HashMap<FunctionKey, FunctionCallTypes>;
 pub(crate) struct FunctionCallTypes {
     pub(crate) state: HashMap<NodeId, Type>,
     pub(crate) generic: HashMap<NodeId, GenericCallInstance>,
+    pub(crate) generic_values: HashMap<NodeId, GenericFunctionValueInstance>,
 }
 
 impl FunctionCallTypes {
     pub(crate) fn is_empty(&self) -> bool {
-        self.state.is_empty() && self.generic.is_empty()
+        self.state.is_empty() && self.generic.is_empty() && self.generic_values.is_empty()
     }
 }
 
@@ -23,6 +24,13 @@ pub(crate) struct GenericCallInstance {
     pub(crate) target_name: String,
     pub(crate) params: TypeArgs,
     pub(crate) result: Type,
+    pub(crate) callsite: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct GenericFunctionValueInstance {
+    pub(crate) target_name: String,
+    pub(crate) ty: Type,
     pub(crate) callsite: bool,
 }
 

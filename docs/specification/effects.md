@@ -85,9 +85,24 @@ transparent monomorphic aliases. Ordinary type completion does not infer an
 effect-row substitution.
 A call with value arguments incompatible with the substituted parameters does
 not contribute the callee's effects.
-The [explicit](types.md#explicit-generic-direct-calls) and
-[inferred](types.md#inferred-generic-direct-calls) type rules define
-the supported ordinary instantiation boundary. The checked
+A generic declaration selected at a
+[complete monomorphic function type](types.md#generic-declarations-as-monomorphic-function-values)
+retains its concrete invocation effects. An annotated local or monomorphic
+callback argument can select such a value without invoking the declaration.
+A private factory that only returns the selected value remains pure; a wrapper
+that invokes it requires its effects, and a public caller must declare them.
+An effectful declaration cannot satisfy a pure expected function type.
+Selection also retains an ordinary generic callee's concrete effects when a
+complete callback parameter type selects the declaration in an inferred call.
+A rejected callback selection adds no callee effects; independently evaluated
+arguments still contribute their own effects.
+Selection does not instantiate effect-row binders or infer a joint type/row
+substitution.
+
+The [explicit](types.md#explicit-generic-direct-calls),
+[inferred](types.md#inferred-generic-direct-calls), and
+[monotype selection](types.md#generic-declarations-as-monomorphic-function-values)
+type rules define the supported ordinary instantiation boundary. The checked
 [`human`](../../examples/specification/check/generic-inferred-private-callback-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-inferred-private-callback-effects-json/)
 diagnostics corroborate the private-wrapper distinction for both call forms.
@@ -106,7 +121,15 @@ check declaration, argument, and returned-callback effects through completion
 and a private wrapper. The
 [`pending-local execution example`](../../examples/specification/run/generic-pending-local-completion/)
 observes initializer effects before later completing contexts and callback
-effects only on invocation.
+effects only on invocation. The
+[`monotype-selection semantic tests`](../../crates/veln-sema/src/tests/generic_monotype_function_values.rs)
+check pure factories, private invocation wrappers, and effect compatibility;
+the checked [`execution example`](../../examples/specification/run/generic-monotype-function-values/)
+observes value creation before an effectful body runs on invocation. The
+contextual-callback [`human`](../../examples/specification/check/generic-monotype-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-monotype-callback-effects-json/)
+companions check the public effect boundary and wrapper-call provenance for
+inferred, parenthesized, explicit, and typed-local argument forms.
 
 One user-defined function declaration may bind one effect row. An effect-only
 declaration uses `<effect E>`. When ordinary type binders are present, the

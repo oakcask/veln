@@ -388,6 +388,76 @@ recursive dependencies, and same-owner qualified calls. The checked
 cover argument-block aliases, nested completion, and grouped qualified contract
 callbacks with and without a recursive cycle.
 
+## Generic declarations as monomorphic function values
+
+A reference to a source-loaded fixed-arity function declaration with ordinary
+type binders and no effect-row binder can select one instance when a complete
+monomorphic function type is expected. This includes an annotated single-name
+local initializer and a callback argument:
+
+```veln
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn invoke(f: fn(Int) -> Int, value: Int) -> Int
+	f(value)
+end
+
+fn selected() -> {number: Int, text: String}
+	let ints: fn(Int) -> Int = identity
+	let texts: fn(String) -> String = (identity)
+	{number: invoke(identity, ints(42)), text: texts("hello")}
+end
+```
+
+Parentheses are transparent. Existing visibility and import resolution select
+one declaration owner, including source-loaded dependency declarations,
+qualified paths, and import aliases. Each reference independently chooses its
+ordinary type arguments; reversing selection or invocation order does not
+change another reference or the declaration's reusable signature. The expected
+monotype may contain rigid parameters belonging to an enclosing declaration.
+
+A generic callee can also supply a complete callback parameter type. For
+example, `f: fn(Int) -> Int` in an `invoke<T>` declaration can select `identity`
+while another value argument determines `T`. Both explicit and inferred
+ordinary calls support this selection. The selected callback and the callee
+retain their own concrete effects under the [effect rules](effects.md#effect-labels);
+selecting a pure callback does not make an effectful callee pure.
+
+Selection uses the existing bounded constraints and function-input polarity,
+including nested records, ADTs, and function types. Every ordinary binder must
+be determined, and the entire substituted function type must be assignable to
+the expected type. Incompatible structure, concrete effects, or unresolved
+binders reject the reference. No binder receives a default type. A failed
+selection does not alter another local's inference or a later valid selection.
+The declaration is still checked once with rigid binders, and a selection in a
+recursive group must preserve the caller's unchanged rigid instance.
+
+The result is an ordinary monomorphic function value, not a stored scheme.
+An alias of `ints` above still accepts only `Int`, and aliasing a monomorphic
+callback parameter does not quantify it. Creating the value does not execute
+the declaration body or perform its invocation effects. Calling it uses the
+selected declaration's concrete effects; an effectful declaration cannot fill
+a pure callback type.
+
+This boundary requires a complete expected function type. It does not add
+scheme preservation for `let f = identity`, public function re-exports,
+higher-rank callback types, standalone `identity<Int>` values, new
+quantification through factories or aggregates, or joint ordinary-type and
+effect-row instantiation. Incomplete expected types gain no new pending-local
+completion rule. Artifact-only consumers remain unsupported.
+
+The checked [`compiler example`](../../examples/specification/check/generic-monotype-function-values/),
+[`human diagnostics`](../../examples/specification/check/generic-monotype-function-values-human/),
+and [`JSON diagnostics`](../../examples/specification/check/generic-monotype-function-values-json/)
+corroborate selection and rejection. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_monotype_function_values.rs)
+check independent instances, owner and nominal identity, rigid contexts,
+state preservation, and retained checked core/IR types. The
+[execution contract](execution.md#generic-monotype-function-value-execution)
+defines the indirect shared-body boundary.
+
 ## Inferred generic direct calls
 
 The same source-loaded declarations and direct-name resolution boundary as
@@ -598,10 +668,12 @@ Inferred recursion must use the caller's unchanged rigid parameters in
 admit type-changing recursion. Concrete declaration effects, argument effects,
 and transported callback invocation effects remain required.
 
-This facility does not preserve schemes through function-value aliases or
-indirect calls, combine ordinary type and effect-row inference, or consume a
-scheme only from compiled artifacts. It adds no syntax and does not extend the
-separate textual contract-predicate call checker.
+This direct-call facility does not preserve schemes through function-value
+aliases, combine ordinary type and effect-row inference, or consume a scheme
+only from compiled artifacts. A declaration can separately be selected as a
+[monomorphic function value](#generic-declarations-as-monomorphic-function-values).
+It adds no syntax and does not extend the separate textual contract-predicate
+call checker.
 
 The checked [`success case`](../../examples/specification/check/generic-inferred-direct-calls/),
 [`human diagnostics`](../../examples/specification/check/generic-inferred-direct-calls-human/),

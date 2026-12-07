@@ -6,6 +6,7 @@ mod call_argument_checks;
 mod diagnostics;
 mod generic;
 mod generic_inference;
+mod generic_values;
 mod io_provider_state;
 mod local_context;
 
@@ -148,7 +149,7 @@ impl<'a> FunctionChecker<'a> {
     ) -> Type {
         match segments {
             [name] => self.infer_bare_name(name, expr, expected),
-            _ => self.infer_qualified_function_value(segments, expr),
+            _ => self.infer_qualified_function_value(segments, expr, expected),
         }
     }
 
@@ -156,7 +157,7 @@ impl<'a> FunctionChecker<'a> {
         &mut self,
         name: &str,
         expr: &Expr,
-        _expected: Option<&ExpectedType>,
+        expected: Option<&ExpectedType>,
     ) -> Type {
         debug_assert!(self.visible_binding_index(name).is_none());
         if self.bare_prelude_import_is_ambiguous(name) {
@@ -167,7 +168,9 @@ impl<'a> FunctionChecker<'a> {
             self.function.module_name.as_deref(),
             self.function.package_name.as_deref(),
         ) {
-            FunctionLookup::Found(function) => function.ty(),
+            FunctionLookup::Found(function) => {
+                self.infer_declared_function_value(function, expr, expected)
+            }
             FunctionLookup::Ambiguous => self.ambiguous_function_value(name, expr),
             FunctionLookup::Missing => self.infer_recovered_bare_name(name, expr),
         }
@@ -236,13 +239,18 @@ impl<'a> FunctionChecker<'a> {
         Type::Unknown
     }
 
-    fn infer_qualified_function_value(&mut self, segments: &[String], expr: &Expr) -> Type {
+    fn infer_qualified_function_value(
+        &mut self,
+        segments: &[String],
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> Type {
         if let Some(function) = self.environment.function_path_for_value_in_owner(
             segments,
             self.function.module_name.as_deref(),
             self.function.package_name.as_deref(),
         ) {
-            return function.ty();
+            return self.infer_declared_function_value(function, expr, expected);
         }
         if self
             .environment

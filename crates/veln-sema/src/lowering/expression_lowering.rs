@@ -520,6 +520,16 @@ impl<'a> CoreLowerer<'a> {
         segments: &[String],
         expected: Option<&CoreType>,
     ) -> CoreExpr {
+        if let Some(instance) = self.checked_call_types.generic_values.get(&expr.node_id) {
+            return self.core_expr(
+                expr,
+                core_type(&instance.ty),
+                CoreExprKind::FunctionValue {
+                    name: instance.target_name.clone(),
+                    callsite: instance.callsite,
+                },
+            );
+        }
         if let Some(constructor) = self.lower_nullary_constructor(expr, segments, expected) {
             return constructor;
         }

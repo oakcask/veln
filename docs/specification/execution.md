@@ -51,7 +51,7 @@ checks the same boundary through dependency manifests, with same-spelled
 consumer and dependency declarations and owner-specific nominal types. The
 backend method-table test also loads those dependency sources and checks one
 Object method per reachable owner. Schemes loaded only from compiled
-package/interface artifacts, indirect generic calls, runtime type witnesses,
+package/interface artifacts, indirect scheme instantiation, runtime type witnesses,
 and monomorphization are not part of this facility.
 
 ## Inferred generic call execution
@@ -122,6 +122,30 @@ argument evaluation order. The backend
 check shared Object descriptors independently of output. This boundary does
 not add indirect scheme execution, joint ordinary-type/effect-row inference,
 or artifact-only generic consumers.
+
+## Generic monotype function-value execution
+
+A [generic declaration selected at a complete monotype](types.md#generic-declarations-as-monomorphic-function-values)
+retains that instance's callable type and declaration owner through semantic
+queries, checked core, and typed IR. Creating it constructs a function value;
+it does not run the body. Invocation uses the existing function-value call
+boundary and the declaration's one shared erased JVM body, without runtime
+type arguments or specialized methods.
+
+Primitive arguments and results retain their boxing/unboxing behavior at the
+Object boundary. Records and ADTs retain their ordinary structural and nominal
+representations. Concrete invocation effects are preserved, including when a
+selected value is passed to a monomorphic callback parameter. An outer generic
+function can transport its rigid parameter through a selected callback without
+specializing either declaration body.
+
+The checked [`JVM example`](../../examples/specification/run/generic-monotype-function-values/)
+observes primitive and structural indirect calls and distinguishes value
+creation from an effectful invocation. The backend
+[`method-table test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
+checks one Object method per declaration and concrete function-value IR types.
+This facility does not execute stored polymorphic schemes, combine ordinary
+and effect-row instantiation, or link artifact-only generic consumers.
 
 ## Runtime readiness and host boundaries
 

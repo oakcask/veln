@@ -1,0 +1,217 @@
+# CLI contract: JSON retains failed reference spans and ordered provenance notes.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "generic function cannot satisfy `fn(Int) -> String`"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file":"main.veln", "start":{"line":19, "column":36, "offset":267}, "end":{"line":19, "column":44, "offset":275}}
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span"
+equals = {"file":"main.veln", "start":{"line":1, "column":1, "offset":0}, "end":{"line":4, "column":1, "offset":41}}
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span"
+equals = {"file":"main.veln", "start":{"line":1, "column":13, "offset":12}, "end":{"line":1, "column":14, "offset":13}}
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "generic_function_context"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.message"
+equals = "Expected function type `fn(Int) -> String` fixed here."
+
+[[json_assert]]
+path = "diagnostics.0.related.2.span"
+equals = {"file":"main.veln", "start":{"line":19, "column":2, "offset":233}, "end":{"line":20, "column":1, "offset":276}}
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "ordinary type arguments are not uniquely determined"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file":"main.veln", "start":{"line":20, "column":34, "offset":309}, "end":{"line":20, "column":40, "offset":315}}
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Function `unused` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span"
+equals = {"file":"main.veln", "start":{"line":5, "column":1, "offset":42}, "end":{"line":8, "column":1, "offset":85}}
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span"
+equals = {"file":"main.veln", "start":{"line":5, "column":11, "offset":52}, "end":{"line":5, "column":12, "offset":53}}
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "generic_function_context"
+
+[[json_assert]]
+path = "diagnostics.1.related.2.message"
+equals = "Expected function type `fn(Int) -> Int` fixed here."
+
+[[json_assert]]
+path = "diagnostics.1.related.2.span"
+equals = {"file":"main.veln", "start":{"line":20, "column":2, "offset":277}, "end":{"line":21, "column":1, "offset":316}}
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "generic function cannot satisfy `fn(Int) -> Int`"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file":"main.veln", "start":{"line":21, "column":29, "offset":344}, "end":{"line":21, "column":34, "offset":349}}
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Function `noisy` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span"
+equals = {"file":"main.veln", "start":{"line":9, "column":1, "offset":86}, "end":{"line":13, "column":1, "offset":164}}
+
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.2.related.1.span"
+equals = {"file":"main.veln", "start":{"line":9, "column":10, "offset":95}, "end":{"line":9, "column":11, "offset":96}}
+
+[[json_assert]]
+path = "diagnostics.2.related.2.kind"
+equals = "generic_function_context"
+
+[[json_assert]]
+path = "diagnostics.2.related.2.message"
+equals = "Expected function type `fn(Int) -> Int` fixed here."
+
+[[json_assert]]
+path = "diagnostics.2.related.2.span"
+equals = {"file":"main.veln", "start":{"line":21, "column":2, "offset":317}, "end":{"line":22, "column":1, "offset":350}}
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "generic function cannot satisfy `fn(Int) -> String`"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file":"main.veln", "start":{"line":22, "column":9, "offset":358}, "end":{"line":22, "column":19, "offset":368}}
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span"
+equals = {"file":"main.veln", "start":{"line":1, "column":1, "offset":0}, "end":{"line":4, "column":1, "offset":41}}
+
+[[json_assert]]
+path = "diagnostics.3.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.1.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.3.related.1.span"
+equals = {"file":"main.veln", "start":{"line":1, "column":13, "offset":12}, "end":{"line":1, "column":14, "offset":13}}
+
+[[json_assert]]
+path = "diagnostics.3.related.2.kind"
+equals = "generic_function_context"
+
+[[json_assert]]
+path = "diagnostics.3.related.2.message"
+equals = "Expected function type `fn(Int) -> String` fixed here."
+
+[[json_assert]]
+path = "diagnostics.3.related.2.span"
+equals = {"file":"main.veln", "start":{"line":14, "column":1, "offset":165}, "end":{"line":17, "column":1, "offset":211}}
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.4.message"
+equals = "expected `Int`, but found `String`"
+
+[[json_assert]]
+path = "diagnostics.4.span"
+equals = {"file":"main.veln", "start":{"line":26, "column":20, "offset":487}, "end":{"line":26, "column":25, "offset":492}}

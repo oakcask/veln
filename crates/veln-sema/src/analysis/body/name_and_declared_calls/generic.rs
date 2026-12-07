@@ -11,19 +11,23 @@ impl FunctionChecker<'_> {
     ) -> Option<Type> {
         let function = generic::explicit_function(callee, self.function, self.environment)?;
         let diagnostic_start = self.diagnostics.len();
+        let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
         let (result, valid_arguments) =
             self.infer_explicit_generic_instance(expr, callee, args, function);
         let valid_result = expected.is_none_or(|expected| {
             is_assignable_with_registry(&expected.ty, &result, &self.environment.adts)
         });
-        if valid_arguments && self.diagnostics.len() == diagnostic_start && valid_result {
+        let accepted =
+            valid_arguments && self.diagnostics.len() == diagnostic_start && valid_result;
+        if accepted {
             self.commit_binding_inference_transaction();
         } else {
             // Keep independent argument diagnostics, but publish no tentative
             // completion of an enclosing local (including transparent aliases).
             self.rollback_binding_inference_transaction();
         }
+        self.finish_ordinary_checked_calls(checked_before, accepted);
         Some(result)
     }
 

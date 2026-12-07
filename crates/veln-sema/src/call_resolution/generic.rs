@@ -1,5 +1,8 @@
 use std::collections::HashMap;
 
+mod function_values;
+pub(crate) use function_values::*;
+
 use super::*;
 use crate::semantic_model::GenericCallInstance;
 use crate::types::TypeParameterIdentityContext;

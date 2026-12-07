@@ -1,0 +1,12 @@
+# CLI contract: selection failures point to the declaration reference and render
+# binder, declaration-owner, and expected-monotype context as related notes.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+not_contains = ["main.veln:23:", "main.veln:24:", "main.veln:27:", "$param", "type-parameter:"]
+
+[stderr]
+format = "empty"

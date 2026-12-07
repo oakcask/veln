@@ -1,0 +1,17 @@
+main.veln:19:36: error[type.mismatch]: generic function cannot satisfy `fn(Int) -> String`
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:1:13: Type parameter `T` declared here.
+  note: main.veln:19:2: Expected function type `fn(Int) -> String` fixed here.
+main.veln:20:34: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
+  note: main.veln:5:1: Function `unused` declares 1 ordinary type parameter(s).
+  note: main.veln:5:11: Type parameter `T` declared here.
+  note: main.veln:20:2: Expected function type `fn(Int) -> Int` fixed here.
+main.veln:21:29: error[type.mismatch]: generic function cannot satisfy `fn(Int) -> Int`
+  note: main.veln:9:1: Function `noisy` declares 1 ordinary type parameter(s).
+  note: main.veln:9:10: Type parameter `T` declared here.
+  note: main.veln:21:2: Expected function type `fn(Int) -> Int` fixed here.
+main.veln:22:9: error[type.mismatch]: generic function cannot satisfy `fn(Int) -> String`
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:1:13: Type parameter `T` declared here.
+  note: main.veln:14:1: Expected function type `fn(Int) -> String` fixed here.
+main.veln:26:20: error[type.mismatch]: expected `Int`, but found `String`

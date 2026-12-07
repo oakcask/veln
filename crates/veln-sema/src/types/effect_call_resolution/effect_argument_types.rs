@@ -57,7 +57,7 @@ pub(super) fn type_for_effect_call_argument(
             left,
             right,
         } => type_for_effect_pipeline(left, right, expected, context),
-        _ => function_type_for_expr(expr, context).or_else(|| {
+        _ => contextual_function_type(expr, expected, context).or_else(|| {
             infer_checked_effect_argument_type(
                 expr,
                 expected,
@@ -72,6 +72,38 @@ pub(super) fn type_for_effect_call_argument(
                 context.retry_generic_arguments,
             )
         }),
+    }
+}
+
+fn contextual_function_type(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    if let Some(function) = contextual_generic_function(expr, expected, context) {
+        return crate::call_resolution::generic::function_value_instance(
+            function,
+            expected,
+            context.adts,
+        )
+        .ok()
+        .map(|(_, instance)| instance.ty);
+    }
+    function_type_for_expr(expr, context)
+}
+
+fn contextual_generic_function<'a>(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'a>,
+) -> Option<&'a FunctionSignature> {
+    if crate::call_resolution::generic::complete_function_context(expected)
+        && let Some(EffectValueType::Function(function)) = effect_value_type_for_expr(expr, context)
+        && context.explicit_calls.supports_inference(function)
+    {
+        Some(function)
+    } else {
+        None
     }
 }
 
@@ -235,7 +267,28 @@ pub(super) fn inferred_ordinary_call_effects(
     );
     let mut constraints = GenericTypeConstraints::new(signature.type_parameters.len());
     for (index, arg) in args.iter().enumerate() {
-        if let Some(actual) = type_for_effect_call_argument(arg, &Type::Unknown, context) {
+        // Erase only this call's ordinary binders. Fixed parameter shapes
+        // remain available for contextual function-value selection, just as in
+        // body checking; reading every argument without context would compare
+        // an unselected rigid declaration against a monomorphic callback.
+        let actual =
+            if let Some(function) = contextual_generic_function(arg, &shapes[index], context) {
+                // A failed selection is an incompatible argument, not a missing
+                // independent fact that result-context completion may fill later.
+                Some(
+                    crate::call_resolution::generic::function_value_instance(
+                        function,
+                        &shapes[index],
+                        context.adts,
+                    )
+                    .ok()?
+                    .1
+                    .ty,
+                )
+            } else {
+                type_for_effect_call_argument(arg, &shapes[index], context)
+            };
+        if let Some(actual) = actual {
             if !crate::type_relations::is_assignable_with_registry(
                 &shapes[index],
                 &actual,

@@ -224,7 +224,7 @@ impl FunctionChecker<'_> {
 
     // Checked call facts follow the same acceptance boundary as bindings. Keep
     // pre-existing facts, but publish speculative nested facts only on commit.
-    fn finish_ordinary_checked_calls(
+    pub(super) fn finish_ordinary_checked_calls(
         &mut self,
         mut previous: crate::semantic_model::FunctionCallTypes,
         accepted: bool,
@@ -233,6 +233,9 @@ impl FunctionChecker<'_> {
             previous
                 .state
                 .extend(std::mem::take(&mut self.checked_call_types.state));
+            previous
+                .generic_values
+                .extend(std::mem::take(&mut self.checked_call_types.generic_values));
             previous
                 .generic
                 .extend(std::mem::take(&mut self.checked_call_types.generic));

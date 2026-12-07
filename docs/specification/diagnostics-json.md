@@ -192,6 +192,20 @@ rules apply when an import path or module import alias selects a declaration in
 another module or source-loaded dependency package. Related declaration and binder spans
 refer to that declaration's source file, not a caller-local namesake.
 
+For [generic monotype function-value selection](types.md#generic-declarations-as-monomorphic-function-values),
+`type.mismatch` reports that the generic function cannot satisfy the expected
+function type at the declaration reference. An undetermined ordinary binder
+reports `type.generic_ambiguity` at that reference. Related notes appear in
+order: `generic_declaration` identifies the resolved owner,
+`type_parameter_declaration` identifies each binder, and
+`generic_function_context` identifies the origin of the expected monotype.
+Imported references retain the selected declaration's source locations. A
+later incompatible call to an already selected value uses the ordinary
+argument mismatch, not a fresh generic instantiation. The checked
+[`human`](../../examples/specification/check/generic-monotype-function-values-human/)
+and [`JSON`](../../examples/specification/check/generic-monotype-function-values-json/)
+cases fix primary spans, expected-type messages, and related-note locations.
+
 For [immediate inferred direct calls](types.md#inferred-generic-direct-calls),
 `type.generic_ambiguity` reports that ordinary type arguments are not uniquely
 determined at the complete call expression. A `generic_declaration` note
@@ -282,6 +296,17 @@ and [`JSON`](../../examples/specification/check/generic-inferred-lexical-call-ef
 cases compare omitted, explicit, typed-local, and ordinary-call controls while
 checking the public primary span, `inferred_effects`, and related wrapper-call
 provenance.
+
+When a complete callback parameter selects a generic declaration, an accepted
+ordinary generic call still requires the callee's own concrete effects, even
+if the selected callback is pure. If a private wrapper makes that call, an
+undeclared callee effect produces `effect.missing_public` at the public caller,
+with the concrete effect in `details.inferred_effects` and an
+`effect_provenance` note at the wrapper call. The contextual-callback
+[`human`](../../examples/specification/check/generic-monotype-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-monotype-callback-effects-json/)
+companions corroborate this diagnostic for inferred and explicit calls,
+parenthesized declaration references, and an already selected local value.
 
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note

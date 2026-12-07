@@ -462,7 +462,15 @@ pub(crate) fn infer_private_signature_name_type(
             .unwrap_or_else(|| vec![Type::Unknown; constructor.descriptor.type_parameters.len()]);
         return adt::refined_constructed_type_from_args(constructor, &args);
     }
-    private_name_value_type(segments, current_module, current_package, uses, signatures)
+    private_name_value_type(
+        segments,
+        expected,
+        current_module,
+        current_package,
+        uses,
+        signatures,
+        adts,
+    )
 }
 
 fn private_nullary_constructor<'a>(
@@ -499,10 +507,12 @@ fn private_nullary_constructor<'a>(
 
 fn private_name_value_type(
     segments: &[String],
+    expected: Option<&Type>,
     current_module: Option<&str>,
     current_package: Option<&str>,
     uses: &[UseDecl],
     signatures: Option<&FunctionSignatureMap>,
+    adts: &AdtRegistry,
 ) -> Type {
     // A name denotes the callable value, not the result of invoking it.
     // Lexical bindings have already taken precedence in the name reader.
@@ -516,7 +526,21 @@ fn private_name_value_type(
                 signatures,
             )
         })
-        .map(FunctionSignature::ty)
+        .map(|function| {
+            if let Some(expected) = expected.filter(|expected| {
+                crate::call_resolution::generic::complete_function_context(expected)
+                    && signatures.is_some_and(|signatures| {
+                        signatures.explicit_calls.supports_inference(function)
+                    })
+            }) {
+                return crate::call_resolution::generic::function_value_instance(
+                    function, expected, adts,
+                )
+                .map(|(_, instance)| instance.ty)
+                .unwrap_or(Type::Unknown);
+            }
+            function.ty()
+        })
         .unwrap_or(Type::Unknown)
 }
 

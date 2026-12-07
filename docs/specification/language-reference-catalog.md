@@ -162,6 +162,22 @@ The current [explicit](types.md#explicit-generic-direct-calls) and
 [inferred execution rules](execution.md#inferred-generic-call-execution), own
 those contracts.
 
+The topic also publishes independent monotype function-value selection from
+source-loaded fixed-arity ordinary generic declarations without effect-row
+binders. Its descriptor explains complete expected callable contexts, including
+annotated locals and monomorphic callback arguments, transparent parentheses,
+imported declaration ownership, enclosing rigid types, bounded constraints,
+concrete invocation effects, and rejection-state preservation. The selected
+[`function-value execution example`](../../examples/specification/run/generic-monotype-function-values/)
+illustrates independent primitive and structural instances, a callback argument,
+and value creation without body execution. Indirect calls use the owning
+shared erased body. Stored schemes, incomplete-context pending completion,
+joint type/row instantiation, and artifact-only consumers remain outside this
+boundary. The current
+[type rules](types.md#generic-declarations-as-monomorphic-function-values) and
+[execution contract](execution.md#generic-monotype-function-value-execution)
+own selection and invocation behavior.
+
 The same topic includes the executable productions
 for variant-refinement type text. Every alternative requires an uppercase
 final segment. A non-generic alternative also requires an uppercase base leaf.

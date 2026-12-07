@@ -1,0 +1,11 @@
+# Compiler contract: complete local and callback monotypes select independent
+# ordinary instances, including nested structural values and outer rigid types.
+command = ["check", "main.veln"]
+exit = 0
+
+[stdout]
+format = "text"
+contains = ["ok"]
+
+[stderr]
+format = "empty"
