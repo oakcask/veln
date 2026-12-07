@@ -327,6 +327,22 @@ and [`JSON`](../../examples/specification/check/generic-monotype-callback-effect
 companions corroborate this diagnostic for inferred and explicit calls,
 parenthesized declaration references, and an already selected local value.
 
+The same callee-effect diagnostic applies when a generic declaration or its
+local scheme alias is selected inside a list or record argument. Independent
+sibling arguments or the available expected result can complete the member's
+monomorphic function context under the
+[local scheme alias rules](types.md#local-generic-function-scheme-aliases).
+Transporting that member does not invoke it, but an accepted enclosing call
+still requires the callee's own effects, regardless of sibling argument order.
+A rejected selection or conflicting sibling bounds add no callee effects;
+independent argument effects remain subject to the ordinary effect checks.
+The aggregate-selection
+[`human`](../../examples/specification/check/generic-local-scheme-aggregate-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-local-scheme-aggregate-effects-json/)
+companions corroborate the public-declaration primary span, concrete
+`inferred_effects`, and wrapper-call `effect_provenance` note for inferred,
+explicit, direct-declaration, and already selected local-value calls.
+
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note
 identifies the selected declaration and its ordinary binder count. Its

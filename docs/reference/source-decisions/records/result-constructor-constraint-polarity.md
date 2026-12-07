@@ -51,7 +51,12 @@ reuse the owning declaration's constraints for each call or complete monotype
 selection. Keeping the scheme does not specialize it at the first use or add
 a new polarity model. A pending call result still completes one monomorphic
 instance under the retained-bound rules above; it is not the retained function
-scheme. The
+scheme. Within a generic call, independent sibling bounds or the available
+result context can complete a list or record member's expected callable type
+before monotype selection. This remains a per-use selection under the same
+bounded constraints, not a new quantifier or a pending polymorphic aggregate.
+Rejecting that selection leaves the reusable scheme and other local facts
+unchanged. The
 [`local-alias semantic tests`](../../../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
 corroborate bounded record selection, independent instances, and rejection-state
 preservation through this boundary.

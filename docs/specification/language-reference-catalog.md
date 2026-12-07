@@ -185,6 +185,12 @@ result. Direct, transitive, and parenthesized aliases support independent
 explicit and inferred calls and complete per-use monotype selection without
 first-use freezing. Imported owners, concrete invocation effects, rigid
 recursive-group restrictions, and rejection-state preservation remain intact.
+The descriptor also explains that independent sibling arguments or the available
+expected result can complete a list or record member's monomorphic callable
+context within a generic call. This is per-use selection, not aggregate
+generalization. Accepted calls retain the callee's concrete effects in either
+argument order; rejected selections add no callee effects and retain independent
+argument effects.
 The selected
 [`local-alias execution example`](../../examples/specification/run/generic-local-scheme-aliases/)
 illustrates independent primitive, record, ADT, and callback instances,
