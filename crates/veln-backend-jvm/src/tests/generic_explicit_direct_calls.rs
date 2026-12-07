@@ -217,6 +217,10 @@ fn generic_cross_package_source_reachability_emits_one_object_method_per_owner()
             .count(),
         ir.functions.len()
     );
+    assert_dependency_object_methods(&methods, &ir);
+}
+
+fn assert_dependency_object_methods(methods: &[(String, String)], ir: &veln_ir::TypedProgram) {
     let bounded = ir
         .functions
         .iter()
@@ -227,7 +231,7 @@ fn generic_cross_package_source_reachability_emits_one_object_method_per_owner()
     assert!(bounded.iter().any(|f| f.name.contains("example/selected")));
     assert!(bounded.iter().any(|f| f.name.contains("example/other")));
     for function in bounded {
-        assert_shared_object_method(&methods, function, 1);
+        assert_shared_object_method(methods, function, 1);
     }
     for name in [
         "record", "nested", "callback", "emit", "recurse", "second", "concrete",
@@ -240,6 +244,6 @@ fn generic_cross_package_source_reachability_emits_one_object_method_per_owner()
             .collect::<Vec<_>>();
         assert_eq!(functions.len(), 1, "{functions:#?}");
         assert!(functions[0].name.contains("example/selected"));
-        assert_shared_object_method(&methods, functions[0], functions[0].params.len());
+        assert_shared_object_method(methods, functions[0], functions[0].params.len());
     }
 }

@@ -1,6 +1,9 @@
 use super::*;
 use crate::call_resolution::generic;
-use veln_ast::{BodyLineKind, ExprKind, Function};
+use crate::types::signatures::FunctionSignature;
+use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind, Function};
+use veln_core::{CoreFunction, CoreStmt};
+use veln_ir::{IrFunction, IrStmt};
 
 fn owned(text: &str, package: &str, name: &str) -> SurfaceModule {
     let source = SourceFile::new(format!("{package}/{name}.veln"), text);
@@ -39,6 +42,101 @@ fn caller(module: &SurfaceModule) -> &Function {
         .unwrap()
 }
 
+fn owner<'a>(env: &'a TypeEnvironment, caller: &Function, path: &[&str]) -> &'a FunctionSignature {
+    let path = path.iter().map(|part| (*part).into()).collect::<Vec<_>>();
+    env.function_path_in_owner(
+        &path,
+        caller.module_name.as_deref(),
+        caller.package_name.as_deref(),
+    )
+    .unwrap()
+}
+
+fn assert_distinct_rigid_owners(
+    declaration: &FunctionSignature,
+    namesake: &FunctionSignature,
+) -> Type {
+    assert_ne!(declaration.target_name, namesake.target_name);
+    assert_ne!(
+        declaration.type_parameters[0].identity,
+        namesake.type_parameters[0].identity
+    );
+    let rigid = declaration.params[0].clone();
+    assert!(
+        matches!(&rigid, Type::Named { identity, .. } if identity.as_ref() == declaration.type_parameters[0].identity)
+    );
+    rigid
+}
+
+fn lowered_caller_functions<'a>(
+    core: &'a veln_core::CheckedProgram,
+    ir: &'a veln_ir::TypedProgram,
+) -> (&'a CoreFunction, &'a IrFunction) {
+    let checked = core
+        .functions
+        .iter()
+        .find(|f| f.name.ends_with("::caller") || f.name == "caller")
+        .unwrap();
+    let typed = ir
+        .functions
+        .iter()
+        .find(|f| f.name == checked.name)
+        .unwrap();
+    (checked, typed)
+}
+
+fn call_callee(line: &BodyLine) -> &Expr {
+    let BodyLineKind::Let { expr, .. } = &line.kind else {
+        panic!("{line:?}")
+    };
+    let ExprKind::Call { callee, .. } = &expr.kind else {
+        panic!("{expr:?}")
+    };
+    callee
+}
+
+fn assert_instance_signatures(
+    callee: &Expr,
+    caller: &Function,
+    env: &TypeEnvironment,
+    declaration: &FunctionSignature,
+    expected: &Type,
+) {
+    let semantic = generic::type_signature(callee, caller, env).unwrap();
+    assert_eq!(semantic.params.as_slice(), std::slice::from_ref(expected));
+    assert_eq!(&semantic.return_type, expected);
+    assert_eq!(semantic.origin.node_id, declaration.node_id);
+    assert_eq!(semantic.origin.span.file, declaration.span.file);
+    let signature = generic::core_signature(callee, caller, env).unwrap();
+    let expected_core = crate::type_lowering::core_type(expected);
+    assert_eq!(
+        signature.target,
+        CoreCallTarget::Function(declaration.target_name.clone())
+    );
+    assert_eq!(
+        signature.params.as_slice(),
+        std::slice::from_ref(&expected_core)
+    );
+    assert_eq!(signature.return_type, expected_core);
+}
+
+fn assert_lowered_call(checked: &CoreStmt, typed: &IrStmt, expected: &CoreType, owner: &str) {
+    let CoreStmtKind::Let { expr, .. } = &checked.kind else {
+        panic!("{checked:?}")
+    };
+    assert_eq!(&expr.ty, expected);
+    assert!(
+        matches!(&expr.kind, CoreExprKind::Call { target: CoreCallTarget::Function(name), .. } if name == owner)
+    );
+    let veln_ir::IrStmtKind::Let { value, .. } = &typed.kind else {
+        panic!("{typed:?}")
+    };
+    assert_eq!(&value.ty, expected);
+    assert!(
+        matches!(&value.kind, veln_ir::IrExprKind::Call { target: veln_ir::IrCallTarget::Function(name), .. } if name == owner)
+    );
+}
+
 #[test]
 fn generic_cross_package_instances_keep_binders_and_selected_targets_in_both_orders() {
     for (calls, types) in [
@@ -57,81 +155,26 @@ fn generic_cross_package_instances_keep_binders_and_selected_targets_in_both_ord
         );
         let env = TypeEnvironment::from_module(&module);
         let caller = caller(&module);
-        let declaration = env
-            .function_path_in_owner(
-                &["selected".into(), "identity".into()],
-                caller.module_name.as_deref(),
-                caller.package_name.as_deref(),
-            )
-            .unwrap();
-        let namesake = env
-            .function_path_in_owner(
-                &["identity".into()],
-                caller.module_name.as_deref(),
-                caller.package_name.as_deref(),
-            )
-            .unwrap();
-        assert_ne!(declaration.target_name, namesake.target_name);
-        assert_ne!(
-            declaration.type_parameters[0].identity,
-            namesake.type_parameters[0].identity
-        );
-        let rigid = declaration.params[0].clone();
+        let declaration = owner(&env, caller, &["selected", "identity"]);
+        let namesake = owner(&env, caller, &["identity"]);
+        let rigid = assert_distinct_rigid_owners(declaration, namesake);
         let lowered = lower_checked_surface_module(&module);
         assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
         let core = lowered.core.unwrap();
         let ir = lowered.ir.unwrap();
-        let checked = core
-            .functions
-            .iter()
-            .find(|f| f.name.ends_with("::caller") || f.name == "caller")
-            .unwrap();
-        let typed = ir
-            .functions
-            .iter()
-            .find(|f| f.name == checked.name)
-            .unwrap();
+        let (checked, typed) = lowered_caller_functions(&core, &ir);
         for (index, expected) in types.iter().enumerate() {
-            let BodyLineKind::Let { expr, .. } = &caller.body[index].kind else {
-                panic!()
-            };
-            let ExprKind::Call { callee, .. } = &expr.kind else {
-                panic!()
-            };
-            let semantic = generic::type_signature(callee, caller, &env).unwrap();
-            assert_eq!(semantic.params.as_slice(), std::slice::from_ref(expected));
-            assert_eq!(&semantic.return_type, expected);
-            assert_eq!(semantic.origin.node_id, declaration.node_id);
-            assert_eq!(semantic.origin.span.file, declaration.span.file);
-            let signature = generic::core_signature(callee, caller, &env).unwrap();
-            let target = CoreCallTarget::Function(declaration.target_name.clone());
-            let expected_core = crate::type_lowering::core_type(expected);
-            assert_eq!(signature.target, target);
-            assert_eq!(
-                signature.params.as_slice(),
-                std::slice::from_ref(&expected_core)
-            );
-            assert_eq!(signature.return_type, expected_core);
-            let CoreStmtKind::Let { expr, .. } = &checked.body[index].kind else {
-                panic!()
-            };
-            assert_eq!(expr.ty, expected_core);
-            assert!(
-                matches!(&expr.kind, CoreExprKind::Call { target: actual, .. } if actual == &target)
-            );
-            let veln_ir::IrStmtKind::Let { value, .. } = &typed.body[index].kind else {
-                panic!()
-            };
-            assert_eq!(value.ty, expected_core);
-            assert!(
-                matches!(&value.kind, veln_ir::IrExprKind::Call { target: veln_ir::IrCallTarget::Function(name), .. } if name == &declaration.target_name)
+            let callee = call_callee(&caller.body[index]);
+            assert_instance_signatures(callee, caller, &env, declaration, expected);
+            assert_lowered_call(
+                &checked.body[index],
+                &typed.body[index],
+                &crate::type_lowering::core_type(expected),
+                &declaration.target_name,
             );
         }
         assert_eq!(declaration.params[0], rigid);
         assert_eq!(declaration.return_type, rigid);
-        assert!(
-            matches!(rigid, Type::Named { identity, .. } if identity.as_ref() == declaration.type_parameters[0].identity)
-        );
     }
 }
 
@@ -161,16 +204,7 @@ fn generic_cross_package_nominals_resolve_in_their_own_scopes_through_typed_lowe
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
     let core = lowered.core.unwrap();
     let ir = lowered.ir.unwrap();
-    let checked = core
-        .functions
-        .iter()
-        .find(|f| f.name == "caller" || f.name.ends_with("::caller"))
-        .unwrap();
-    let typed = ir
-        .functions
-        .iter()
-        .find(|f| f.name == checked.name)
-        .unwrap();
+    let (checked, typed) = lowered_caller_functions(&core, &ir);
     for (index, expected) in [
         "selected::Boxed<Option<Vec<Item>>>",
         "{owned: selected::Item, item: Item}",
@@ -183,12 +217,7 @@ fn generic_cross_package_nominals_resolve_in_their_own_scopes_through_typed_lowe
             caller.module_name.as_deref(),
             caller.package_name.as_deref(),
         );
-        let BodyLineKind::Let { expr, .. } = &caller.body[index].kind else {
-            panic!()
-        };
-        let ExprKind::Call { callee, .. } = &expr.kind else {
-            panic!()
-        };
+        let callee = call_callee(&caller.body[index]);
         let signature = generic::type_signature(callee, caller, &env).unwrap();
         assert_eq!(signature.return_type, expected);
         let expected_core = crate::type_lowering::core_type(&expected);
