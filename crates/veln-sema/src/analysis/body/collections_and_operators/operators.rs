@@ -116,13 +116,7 @@ impl<'a> FunctionChecker<'a> {
 
         self.report_invalid_literal_shift_count(op, right);
 
-        let numeric_type = if op == BinaryOp::Remainder {
-            Some(Type::int())
-        } else if is_ordering_op(op) {
-            self.numeric_operand_type(None, &[left, right])
-        } else {
-            self.numeric_operand_type(expected_result, &[left, right])
-        };
+        let numeric_type = self.binary_numeric_operand_type(op, left, right, expected_result);
         let numeric_type = match numeric_type {
             Some(ty) => ty,
             None if is_ordering_op(op) || float_arithmetic_prelude_name(op).is_some() => {
@@ -167,6 +161,22 @@ impl<'a> FunctionChecker<'a> {
         result_type
     }
 
+    fn binary_numeric_operand_type(
+        &self,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+        expected_result: Option<&ExpectedType>,
+    ) -> Option<Type> {
+        if op == BinaryOp::Remainder {
+            Some(Type::int())
+        } else if is_ordering_op(op) {
+            self.numeric_operand_type(None, &[left, right])
+        } else {
+            self.numeric_operand_type(expected_result, &[left, right])
+        }
+    }
+
     fn infer_uncontextualized_numeric_operands(&mut self, operands: &[&Expr]) -> Type {
         let actuals = operands
             .iter()
@@ -185,6 +195,17 @@ impl<'a> FunctionChecker<'a> {
                 origin_span: Some(expr.span.clone()),
                 declaration_span: None,
                 origin_message: "Operator operand type inferred here.",
+            };
+            // Checking without context must not lose the existing completion
+            // of an omitted monomorphic local by a later numeric use. Apply
+            // the chosen operand constraint without rechecking calls or bodies.
+            let actual = if let ExprKind::NamePath { segments, .. } = &expr.kind
+                && let [name] = segments.as_slice()
+            {
+                self.infer_local_binding_name(name, Some(&expected))
+                    .unwrap_or(actual)
+            } else {
+                actual
             };
             self.check_numeric_operator_assignable(expr, &ty, &actual, &expected);
         }

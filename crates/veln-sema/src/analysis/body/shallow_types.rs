@@ -49,12 +49,10 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&Type>,
         locals: &mut Vec<(String, Type)>,
     ) -> Option<Type> {
+        if let Some(ty) = shallow_literal_type(expr) {
+            return Some(ty);
+        }
         match &expr.kind {
-            ExprKind::StringLiteral(_) => Some(Type::string()),
-            ExprKind::IntLiteral(_) => Some(Type::int()),
-            ExprKind::FloatLiteral { .. } => Some(Type::float()),
-            ExprKind::BoolLiteral(_) => Some(Type::bool()),
-            ExprKind::Unit => Some(Type::unit()),
             ExprKind::NamePath { segments, .. } => self.shallow_scoped_name_type(segments, locals),
             ExprKind::Prefix { op, expr } => self.shallow_prefix_type(*op, expr, expected, locals),
             ExprKind::Binary { op, left, right } => {
@@ -178,19 +176,27 @@ impl<'a> FunctionChecker<'a> {
             | BinaryOp::ShiftRight
             | BinaryOp::ShiftRightLogical
             | BinaryOp::Remainder => Some(Type::int()),
-            BinaryOp::PipeGreater => {
-                // Use the same named-call boundary and first-argument insertion
-                // as infer_pipeline, without cloning the expression trees.
-                let ExprKind::Call { callee, args } = &right.kind else {
-                    return None;
-                };
-                if !matches!(callee.kind, ExprKind::NamePath { .. }) {
-                    return None;
-                }
-                let args = std::iter::once(left).chain(args.iter()).collect::<Vec<_>>();
-                self.shallow_call_type(callee, &args, expected, locals)
-            }
+            BinaryOp::PipeGreater => self.shallow_pipeline_type(left, right, expected, locals),
         }
+    }
+
+    fn shallow_pipeline_type(
+        &self,
+        left: &Expr,
+        right: &Expr,
+        expected: Option<&Type>,
+        locals: &mut Vec<(String, Type)>,
+    ) -> Option<Type> {
+        // Use the same named-call boundary and first-argument insertion
+        // as infer_pipeline, without cloning the expression trees.
+        let ExprKind::Call { callee, args } = &right.kind else {
+            return None;
+        };
+        if !matches!(callee.kind, ExprKind::NamePath { .. }) {
+            return None;
+        }
+        let args = std::iter::once(left).chain(args.iter()).collect::<Vec<_>>();
+        self.shallow_call_type(callee, &args, expected, locals)
     }
 
     fn shallow_list_type(
@@ -469,5 +475,16 @@ impl<'a> FunctionChecker<'a> {
             ),
         };
         function.map(|function| function.ty())
+    }
+}
+
+fn shallow_literal_type(expr: &Expr) -> Option<Type> {
+    match &expr.kind {
+        ExprKind::StringLiteral(_) => Some(Type::string()),
+        ExprKind::IntLiteral(_) => Some(Type::int()),
+        ExprKind::FloatLiteral { .. } => Some(Type::float()),
+        ExprKind::BoolLiteral(_) => Some(Type::bool()),
+        ExprKind::Unit => Some(Type::unit()),
+        _ => None,
     }
 }
