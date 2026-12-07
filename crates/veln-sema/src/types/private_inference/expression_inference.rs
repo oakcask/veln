@@ -65,7 +65,7 @@ pub(crate) fn infer_checked_effect_argument_type(
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
 ) -> Option<crate::call_resolution::generic::InstanceArgument> {
-    let mut bindings = PrivateBindings::without_builtin(bindings.to_vec());
+    let mut bindings = referenced_private_bindings(expr, bindings);
     let mut failures = 0;
     let outcome = infer_private_signature_expr_type_with_expected_kind(
         expr,

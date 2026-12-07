@@ -1,3 +1,4 @@
+mod binding_effects;
 mod callback_constraints;
 mod callback_effect_acceptance;
 mod fallback_acceptance;

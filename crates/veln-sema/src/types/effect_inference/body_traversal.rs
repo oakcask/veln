@@ -7,7 +7,16 @@ pub(super) fn visit_function_body_expressions(
     mut visit: impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
 ) {
     let mut bindings = function_parameter_bindings(function);
+    let type_parameters = TypeParameterIdentityContext::for_function(function);
     for binding in bindings.iter_mut() {
+        binding.ty = canonicalize_private_annotation_type(
+            std::mem::replace(&mut binding.ty, Type::Unknown),
+            context.uses,
+            function.module_name.as_deref(),
+            function.package_name.as_deref(),
+            context.adts,
+            Some(&type_parameters),
+        );
         canonicalize_binding_effects(
             &mut binding.ty,
             function.module_name.as_deref(),
@@ -21,7 +30,7 @@ pub(super) fn visit_function_body_expressions(
         function.module_name.as_deref(),
         function.package_name.as_deref(),
         context.adts,
-        Some(&TypeParameterIdentityContext::for_function(function)),
+        Some(&type_parameters),
     );
     canonicalize_binding_effects(
         &mut return_type,
@@ -76,7 +85,7 @@ fn visit_effect_body_expressions(
                     let expr_context =
                         context.expression_context(current_module, current_package, bindings);
                     (
-                        function_type_for_expr(expr, &expr_context),
+                        value_type_for_effect_expr(expr, &expr_context),
                         call_bound_effect_row_for_expr(expr, &expr_context),
                         initializer_scheme(pattern, annotation.as_deref(), expr, &expr_context),
                     )
@@ -284,6 +293,50 @@ fn visit_nested_effect_regions(
             );
             handled_effects.truncate(handled_effect_count);
         }
+        ExprKind::Match { scrutinee, arms } => {
+            let scrutinee_type = {
+                let expr_context =
+                    context.expression_context(current_module, current_package, bindings);
+                value_type_for_effect_expr(scrutinee, &expr_context).unwrap_or(Type::Unknown)
+            };
+            visit_nested_effect_regions(
+                scrutinee,
+                region_nodes,
+                None,
+                current_module,
+                current_package,
+                context,
+                bindings,
+                handled_effects,
+                track_handled_effects,
+                visit,
+            );
+            for arm in arms {
+                let binding_count = bindings.len();
+                record_scoped_binding_count(bindings);
+                collect_effect_pattern_bindings(
+                    &arm.pattern,
+                    &scrutinee_type,
+                    current_module,
+                    context.uses,
+                    context.adts,
+                    bindings,
+                );
+                visit_nested_effect_regions(
+                    &arm.expr,
+                    region_nodes,
+                    expected,
+                    current_module,
+                    current_package,
+                    context,
+                    bindings,
+                    handled_effects,
+                    track_handled_effects,
+                    visit,
+                );
+                bindings.truncate(binding_count);
+            }
+        }
         _ => {
             let params = effect_region_call_arguments(expr).and_then(|(callee, args)| {
                 let expr_context =
@@ -383,12 +436,6 @@ fn visit_effect_region_children(
             expr.for_each_child(&mut |child| {
                 visit(child, None);
             });
-        }
-        ExprKind::Match { scrutinee, arms } => {
-            visit(scrutinee, None);
-            for arm in arms {
-                visit(&arm.expr, expected);
-            }
         }
         _ => {
             any_private_constraint_child(expr, expected, &mut visit);

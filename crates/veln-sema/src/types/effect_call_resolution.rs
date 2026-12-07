@@ -261,6 +261,15 @@ pub(super) fn effect_value_type_for_expr<'a>(
     }
 }
 
+// Independent monomorphic evidence, including stored aggregates and lexical
+// regions. Scheme retention is handled separately by initializer_scheme.
+pub(super) fn value_type_for_effect_expr(
+    expr: &Expr,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context)
+}
+
 pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_>) -> Option<Type> {
     if matches!(expr.kind, ExprKind::Call { .. }) {
         return effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context);

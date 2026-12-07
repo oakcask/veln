@@ -212,6 +212,34 @@ pub(crate) fn function_signature_path<'a>(
     }
 }
 
+// A read-only expression probe needs only the lexical values it can reference.
+// Capture the nearest binding once per name, not the entire visible environment.
+// Nested declarations still shadow these captures in the normal scoped checker.
+pub(crate) fn referenced_private_bindings(expr: &Expr, bindings: &[Binding]) -> PrivateBindings {
+    fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
+        if let ExprKind::NamePath { segments, .. } = &expr.kind
+            && let [name] = segments.as_slice()
+        {
+            result.insert(name);
+        }
+        expr.for_each_child(&mut |child| names(child, result));
+    }
+    let mut referenced = BTreeSet::new();
+    names(expr, &mut referenced);
+    PrivateBindings::without_builtin(
+        referenced
+            .into_iter()
+            .filter_map(|name| {
+                bindings
+                    .iter()
+                    .rev()
+                    .find(|binding| binding.name == name)
+                    .cloned()
+            })
+            .collect(),
+    )
+}
+
 pub(crate) fn collect_pattern_bindings(
     pattern: &Pattern,
     ty: &Type,

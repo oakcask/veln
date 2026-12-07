@@ -187,8 +187,28 @@ impl ExprEffectCollector<'_, '_, '_> {
             }
             ExprKind::Match { scrutinee, arms } => {
                 self.collect(scrutinee, None);
+                let scrutinee_type =
+                    value_type_for_effect_expr(scrutinee, self.context).unwrap_or(Type::Unknown);
                 for arm in arms {
-                    self.collect(&arm.expr, expected);
+                    let mut bindings =
+                        referenced_private_bindings(&arm.expr, self.context.bindings);
+                    collect_effect_pattern_bindings(
+                        &arm.pattern,
+                        &scrutinee_type,
+                        self.context.current_module,
+                        self.context.uses,
+                        self.context.adts,
+                        &mut bindings,
+                    );
+                    let context = ExprEffectContext {
+                        bindings: &bindings,
+                        ..self.context.clone()
+                    };
+                    ExprEffectCollector {
+                        context: &context,
+                        inferred: self.inferred,
+                    }
+                    .collect(&arm.expr, expected);
                 }
             }
             _ => {
@@ -474,4 +494,52 @@ fn ordered_handler_effects(
         }
     }
     retained
+}
+
+// Both the ordinary collector and the separately visited lexical regions must
+// introduce the same monomorphic arm bindings. Pattern payloads use the
+// scrutinee's resolved ADT owner and arguments, never new quantifiers.
+pub(super) fn collect_effect_pattern_bindings(
+    pattern: &veln_ast::Pattern,
+    ty: &Type,
+    current_module: Option<&str>,
+    uses: &[UseDecl],
+    adts: &AdtRegistry,
+    bindings: &mut PrivateBindings,
+) {
+    match &pattern.kind {
+        PatternKind::Constructor { name, args, .. } => {
+            let constructor = adts.descriptor_for_type(ty).and_then(|descriptor| {
+                adts.constructor_for_descriptor(name, descriptor, current_module, uses)
+            });
+            for (index, pattern) in args.iter().enumerate() {
+                let payload = constructor
+                    .and_then(|constructor| {
+                        crate::adt::type_operations::payload_type(ty, constructor, index)
+                    })
+                    .unwrap_or(Type::Unknown);
+                collect_effect_pattern_bindings(
+                    pattern,
+                    &payload,
+                    current_module,
+                    uses,
+                    adts,
+                    bindings,
+                );
+            }
+        }
+        PatternKind::Record(fields) => {
+            for field in fields {
+                collect_effect_pattern_bindings(
+                    &field.pattern,
+                    ty.record_field(&field.name).unwrap_or(&Type::Unknown),
+                    current_module,
+                    uses,
+                    adts,
+                    bindings,
+                );
+            }
+        }
+        _ => collect_pattern_bindings(pattern, ty, bindings),
+    }
 }

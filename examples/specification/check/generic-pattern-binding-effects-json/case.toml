@@ -1,0 +1,61 @@
+# Compiler/CLI contract: Accepted generic instances retain stdio through pattern bindings; the public boundary reports wrapper-call provenance. This does not test the println API.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 14
+
+[[json_assert]]
+path = "diagnostics.0.details.boundary"
+equals = "public_function"
+
+[[json_assert]]
+path = "diagnostics.0.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.0.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 15
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.column"
+equals = 15

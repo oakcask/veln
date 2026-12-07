@@ -119,6 +119,27 @@ retains the callee and argument effects at initialization; later type completion
 does not repeat them. These acceptance rules apply to direct declaration calls
 as well as alias calls.
 
+Storing an independently known monomorphic argument does not remove these
+invocation effects. For example, `let n = 42` followed by `call(n)` selects
+`T = Int` just as `call(42)` does; neither an argument nor a result annotation
+is required to retain the callee's effects. Transparent aliases and record
+pattern destructuring preserve the stored value's type. These bindings do not
+introduce function schemes or generalize unresolved types. The local-binding
+[`human`](../../examples/specification/check/generic-local-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-local-binding-effects-json/)
+examples check the public caller's missing-effect diagnostic and wrapper-call
+provenance.
+
+A match arm uses the monomorphic payload types of its scrutinee. Thus `Some(n)`
+matched against `Some(42)` supplies `n: Int` to a direct or alias call, including
+inside an arm's `begin` block. The accepted call retains its concrete invocation
+effects. Pattern bindings remain local to their arm; they do not replace bindings
+in neighboring arms or after the match. The pattern-binding
+[`human`](../../examples/specification/check/generic-pattern-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-pattern-binding-effects-json/)
+examples check the same public effect boundary. Declaring `stdio` on the public
+caller satisfies that boundary in both examples.
+
 A complete callee parameter type also supplies the result context of an
 argument's `begin` block or `if` branches. For example, passing a block ending
 in `call(id, argument())` to a `Vec<Int>` parameter selects the inner callback
