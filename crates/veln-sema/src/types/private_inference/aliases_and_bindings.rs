@@ -62,7 +62,7 @@ impl PrivateBindings {
     pub(crate) fn link_monotype_alias(&mut self, index: usize, source: Option<usize>) {
         let Some(source) = source else { return };
         if self.values[source].generic_scheme.is_some()
-            || !self.values[source].ty.contains_unknown()
+            || !monotype_needs_context(&self.values[source].ty)
         {
             return;
         }
@@ -104,7 +104,11 @@ impl PrivateBindings {
             for member in 0..self.alias_members[&group].len() {
                 let member = self.alias_members[&group][member];
                 let mut completed = self.values[member].ty.clone();
-                adt::merge_type_holes(&mut completed, &ty);
+                if empty_record_dictionary_context(&completed, Some(&ty)).is_some() {
+                    completed = ty.clone();
+                } else {
+                    adt::merge_type_holes(&mut completed, &ty);
+                }
                 self.set_single_inferred_type(member, completed);
             }
         } else {
@@ -439,6 +443,23 @@ pub(crate) fn private_transparent_generic_scheme(
         .then(|| std::sync::Arc::new(function.clone()))
 }
 
+// An empty record has no unknown holes, but a concrete dictionary context can
+// still choose its collection shape. Do not equate hole-free with completed.
+pub(crate) fn monotype_needs_context(ty: &Type) -> bool {
+    ty.contains_unknown() || matches!(ty, Type::Record(fields) if fields.is_empty())
+}
+
+pub(crate) fn empty_record_dictionary_context<'a>(
+    current: &Type,
+    expected: Option<&'a Type>,
+) -> Option<&'a Type> {
+    expected.filter(|expected| {
+        matches!(current, Type::Record(fields) if fields.is_empty())
+            && expected.dict_parts().is_some()
+            && !expected.contains_unknown()
+    })
+}
+
 pub(super) fn infer_private_local_name_type(
     index: usize,
     expected: Option<&Type>,
@@ -452,11 +473,7 @@ pub(super) fn infer_private_local_name_type(
         .unwrap_or(Type::Unknown);
     }
     let current = bindings[index].ty.clone();
-    if matches!(current, Type::Record(ref fields) if fields.is_empty())
-        && let Some(expected) = expected
-        && expected.dict_parts().is_some()
-        && !type_has_unknown(expected)
-    {
+    if let Some(expected) = empty_record_dictionary_context(&current, expected) {
         bindings.set_inferred_type(index, expected.clone());
         return expected.clone();
     }

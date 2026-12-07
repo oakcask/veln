@@ -81,7 +81,10 @@ fn type_for_contextual_effect_argument(
         );
     }
     function_type_for_expr(expr, context)
-        .filter(|ty| !ty.contains_unknown() || expected.contains_unknown())
+        .filter(|ty| {
+            (!ty.contains_unknown() || expected.contains_unknown())
+                && empty_record_dictionary_context(ty, Some(expected)).is_none()
+        })
         .or_else(|| {
             infer_checked_effect_argument_type(
                 expr,
@@ -183,6 +186,12 @@ fn type_for_effect_record(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
+    if fields.is_empty()
+        && let Some(dictionary) =
+            empty_record_dictionary_context(&Type::Record(Vec::new()), Some(expected))
+    {
+        return Some(dictionary.clone());
+    }
     let expected_fields = match expected {
         Type::Record(fields) => fields.as_slice(),
         Type::Unknown => &[],

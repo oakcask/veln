@@ -97,7 +97,7 @@ pub(crate) fn complete_effect_expression_bindings(
         }
         if let Some(index) = bindings.transparent_local_index(expr) {
             let binding = &bindings[index];
-            return binding.generic_scheme.is_none() && binding.ty.contains_unknown();
+            return binding.generic_scheme.is_none() && monotype_needs_context(&binding.ty);
         }
         let mut found = false;
         expr.for_each_child(&mut |child| {

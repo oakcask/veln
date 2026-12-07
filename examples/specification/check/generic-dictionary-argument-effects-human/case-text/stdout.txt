@@ -1,0 +1,2 @@
+main.veln:16:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:17:2: Call to `wrapper` requires this effect.

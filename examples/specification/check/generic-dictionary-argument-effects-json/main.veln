@@ -1,0 +1,22 @@
+fn noisy<T>(items: Dict<String, Int>, value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn wrapper() -> ()
+	let call = noisy
+	let next = call
+	let xs = {}
+	let ys = xs
+	let fixed: Dict<String, Int> = ys
+	let result = next(xs, 42)
+	()
+end
+
+pub fn main() -> ()
+	wrapper()
+end
+
+pub fn declared() -> () effects [stdio]
+	wrapper()
+end

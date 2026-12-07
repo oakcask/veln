@@ -287,13 +287,12 @@ impl<'a> FunctionChecker<'a> {
             return Some(self.infer_declared_function_value(&function, expr, expected));
         }
         let current = self.binding_type(index);
-        if matches!(current, Type::Record(ref fields) if fields.is_empty())
-            && let Some(expected) = expected
-            && expected.ty.dict_parts().is_some()
-            && !type_contains_unknown(&expected.ty)
-        {
-            self.set_binding_type(index, expected.ty.clone());
-            return Some(expected.ty.clone());
+        if let Some(dictionary) = crate::types::empty_record_dictionary_context(
+            &current,
+            expected.map(|expected| &expected.ty),
+        ) {
+            self.set_binding_type(index, dictionary.clone());
+            return Some(dictionary.clone());
         }
         if type_contains_unknown(&current)
             && let Some(expected) = expected

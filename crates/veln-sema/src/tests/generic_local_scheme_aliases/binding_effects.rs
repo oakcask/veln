@@ -49,7 +49,7 @@ fn assert_binding_instance(source: &str, expected: Type) {
 
 // Checked facts hold inferred/alias instances; explicit direct calls are
 // recorded by ExplicitCallTypes. Collect both representations before asserting.
-fn binding_call_instances(
+pub(super) fn binding_call_instances(
     module: &SurfaceModule,
 ) -> Vec<(String, crate::semantic_model::TypeArgs, Type)> {
     let checked = facts(module, "wrapper");
@@ -114,6 +114,11 @@ fn generic_local_scheme_aliases_keep_known_local_argument_effects() {
 fn generic_local_scheme_aliases_keep_completed_local_argument_effects() {
     for (initializer, expected, ty) in [
         ("let xs = []", Type::vec(Type::int()), "Vec<Int>"),
+        (
+            "let xs = {}",
+            Type::dict(Type::string(), Type::int()),
+            "Dict<String, Int>",
+        ),
         (
             "let xs = None",
             Type::resolved_named("Option", "internal:compiler::Option", vec![Type::int()]),
@@ -310,6 +315,9 @@ fn generic_local_scheme_aliases_binding_queries_have_bounded_work() {
         "completion_alias",
         "completion_chain",
         "completion_nested",
+        "dictionary_completion_alias",
+        "dictionary_completion_chain",
+        "dictionary_completion_nested",
     ] {
         let mut measurements = Vec::new();
         for count in [32, 64, 128] {
@@ -324,6 +332,8 @@ fn generic_local_scheme_aliases_binding_queries_have_bounded_work() {
 }
 
 fn binding_query_workload(mode: &str, count: usize) -> SourceFile {
+    let dictionary = mode.starts_with("dictionary_");
+    let mode = mode.strip_prefix("dictionary_").unwrap_or(mode);
     let mut body = String::new();
     if mode == "completion_chain" {
         body.push_str(" let value = []\n let saved0 = value\n");
@@ -351,6 +361,11 @@ fn binding_query_workload(mode: &str, count: usize) -> SourceFile {
             _ => unreachable!(),
         }
         }
+    }
+    if dictionary {
+        body = body
+            .replace("[]", "{}")
+            .replace("Vec<Int>", "Dict<String, Int>");
     }
     SourceFile::new(
         "main.veln",
