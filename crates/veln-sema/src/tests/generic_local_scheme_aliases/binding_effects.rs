@@ -352,14 +352,7 @@ fn binding_query_workload(mode: &str, count: usize) -> SourceFile {
         body.push_str(" let _ = call(value)\n");
     } else {
         for index in 0..count {
-            match mode {
-            "locals" => body.push_str(&format!(" let value{index} = begin\n let item = [42]\n item\n end\n let saved{index} = value{index}\n let _ = call(saved{index})\n")),
-            "completion" => body.push_str(&format!(" let value{index} = []\n let fixed{index}: Vec<Int> = value{index}\n let _ = call(value{index})\n")),
-            "completion_alias" => body.push_str(&format!(" let value{index} = []\n let saved{index} = value{index}\n let fixed{index}: Vec<Int> = saved{index}\n let _ = call(value{index})\n")),
-            "match" => body.push_str(&format!(" let value{index} = input\n let _ = match value{index}\n Some(n) => call(n)\n None => 0\n end\n")),
-            "match_region" => body.push_str(&format!(" let value{index} = input\n let _ = match value{index}\n Some(n) => begin\n let saved = n\n call(saved)\n end\n None => 0\n end\n")),
-            _ => unreachable!(),
-        }
+            body.push_str(&binding_query_statement(mode, index));
         }
     }
     if dictionary {
@@ -371,6 +364,28 @@ fn binding_query_workload(mode: &str, count: usize) -> SourceFile {
         "main.veln",
         format!("{NOISY}fn wrapper(input: Option<Int>) -> ()\n let call = noisy\n{body} ()\nend\n"),
     )
+}
+
+// Repeated local and match probes are independent of chain/nested-scope layout.
+fn binding_query_statement(mode: &str, index: usize) -> String {
+    match mode {
+        "locals" => format!(
+            " let value{index} = begin\n let item = [42]\n item\n end\n let saved{index} = value{index}\n let _ = call(saved{index})\n"
+        ),
+        "completion" => format!(
+            " let value{index} = []\n let fixed{index}: Vec<Int> = value{index}\n let _ = call(value{index})\n"
+        ),
+        "completion_alias" => format!(
+            " let value{index} = []\n let saved{index} = value{index}\n let fixed{index}: Vec<Int> = saved{index}\n let _ = call(value{index})\n"
+        ),
+        "match" => format!(
+            " let value{index} = input\n let _ = match value{index}\n Some(n) => call(n)\n None => 0\n end\n"
+        ),
+        "match_region" => format!(
+            " let value{index} = input\n let _ = match value{index}\n Some(n) => begin\n let saved = n\n call(saved)\n end\n None => 0\n end\n"
+        ),
+        _ => unreachable!(),
+    }
 }
 
 fn measure_binding_query_work(source: &SourceFile, mode: &str, count: usize) -> usize {

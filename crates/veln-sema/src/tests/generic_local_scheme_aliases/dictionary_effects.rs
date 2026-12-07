@@ -31,6 +31,11 @@ fn assert_dictionary_instance(source: &str, params: Vec<Type>, result: Type) {
     assert_eq!(instances[0].0, "noisy");
     assert_eq!(instances[0].1.as_slice(), params.as_slice(), "{source}");
     assert_eq!(instances[0].2, result, "{source}");
+    assert_lowered_dictionary_instance(source, &params, &result);
+}
+
+// Verify lowering separately from source-level acceptance and effect diagnostics.
+fn assert_lowered_dictionary_instance(source: &str, params: &[Type], result: &Type) {
     let (module, diagnostics) = analyze(&source.replace(
         "pub fn entry() -> ()",
         "pub fn entry() -> () effects [stdio]",
@@ -63,6 +68,15 @@ fn assert_dictionary_instance(source: &str, params: Vec<Type>, result: Type) {
             _ => None,
         })
         .unwrap();
+    assert_dictionary_call_signature(expr, value, params, result);
+}
+
+fn assert_dictionary_call_signature(
+    expr: &veln_core::CoreExpr,
+    value: &veln_ir::IrExpr,
+    params: &[Type],
+    result: &Type,
+) {
     let CoreExprKind::Call {
         target: CoreCallTarget::Function(owner),
         args,
@@ -91,7 +105,7 @@ fn assert_dictionary_instance(source: &str, params: Vec<Type>, result: Type) {
         ir_args.iter().map(|a| a.ty.clone()).collect::<Vec<_>>(),
         expected_params
     );
-    assert_eq!(expr.ty, crate::type_lowering::core_type(&result));
+    assert_eq!(expr.ty, crate::type_lowering::core_type(result));
     assert_eq!(value.ty, expr.ty);
 }
 
