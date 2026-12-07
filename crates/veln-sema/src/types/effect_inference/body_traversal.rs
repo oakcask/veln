@@ -72,55 +72,27 @@ fn visit_effect_body_expressions(
                 expr,
                 ..
             } => {
-                let mut ty = canonicalize_private_annotation_type(
-                    parse_type_or_unknown(annotation.as_deref()),
-                    context.uses,
-                    current_module,
-                    current_package,
-                    context.adts,
-                    None,
-                );
-                canonicalize_binding_effects(&mut ty, current_module, current_package, context);
-                let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
-                    .then(|| bindings.transparent_local_index(expr))
-                    .flatten();
-                let (initializer_type, call_bound_effect_row, scheme) = {
-                    let expr_context =
-                        context.expression_context(current_module, current_package, bindings);
-                    (
-                        value_type_for_effect_expr(expr, &expr_context),
-                        call_bound_effect_row_for_expr(expr, &expr_context),
-                        initializer_scheme(pattern, annotation.as_deref(), expr, &expr_context),
-                    )
-                };
-                visit_effect_expr(
+                visit_effect_initializer(
+                    pattern,
+                    annotation,
                     expr,
-                    annotation.as_ref().map(|_| &ty),
-                    current_module,
-                    current_package,
+                    (current_module, current_package),
                     context,
                     bindings,
-                    handled_effects,
-                    track_handled_effects,
-                    visit,
+                    |expr, expected, bindings| {
+                        visit_effect_expr(
+                            expr,
+                            expected,
+                            current_module,
+                            current_package,
+                            context,
+                            bindings,
+                            handled_effects,
+                            track_handled_effects,
+                            visit,
+                        );
+                    },
                 );
-                if ty == Type::Unknown
-                    && let Some(initializer_type) = initializer_type
-                {
-                    ty = initializer_type;
-                }
-                canonicalize_binding_effects(&mut ty, current_module, current_package, context);
-                let binding_count = bindings.len();
-                collect_pattern_bindings(pattern, &ty, bindings);
-                if bindings.len() > binding_count {
-                    bindings.link_monotype_alias(binding_count, alias_source);
-                }
-                if matches!(pattern.kind, PatternKind::Binding(_))
-                    && let Some(binding) = bindings.get_mut(binding_count)
-                {
-                    binding.call_bound_effect_row = call_bound_effect_row;
-                    binding.generic_scheme = scheme;
-                }
             }
             BodyLineKind::Expr { expr } => {
                 visit_effect_expr(
@@ -152,6 +124,58 @@ fn visit_effect_body_expressions(
                 bindings.truncate(binding_count);
             }
         }
+    }
+}
+
+// Resolve the initializer before publishing its bindings. Scheme retention,
+// monotype alias groups, and bound rows all belong to this binding boundary.
+fn visit_effect_initializer(
+    pattern: &veln_ast::Pattern,
+    annotation: &Option<String>,
+    expr: &Expr,
+    location: (Option<&str>, Option<&str>),
+    context: &FunctionEffectContext<'_>,
+    bindings: &mut PrivateBindings,
+    mut visit: impl FnMut(&Expr, Option<&Type>, &mut PrivateBindings),
+) {
+    let (current_module, current_package) = location;
+    let mut ty = canonicalize_private_annotation_type(
+        parse_type_or_unknown(annotation.as_deref()),
+        context.uses,
+        current_module,
+        current_package,
+        context.adts,
+        None,
+    );
+    canonicalize_binding_effects(&mut ty, current_module, current_package, context);
+    let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
+        .then(|| bindings.transparent_local_index(expr))
+        .flatten();
+    let (initializer_type, call_bound_effect_row, scheme) = {
+        let expr_context = context.expression_context(current_module, current_package, bindings);
+        (
+            value_type_for_effect_expr(expr, &expr_context),
+            call_bound_effect_row_for_expr(expr, &expr_context),
+            initializer_scheme(pattern, annotation.as_deref(), expr, &expr_context),
+        )
+    };
+    visit(expr, annotation.as_ref().map(|_| &ty), bindings);
+    if ty == Type::Unknown
+        && let Some(initializer_type) = initializer_type
+    {
+        ty = initializer_type;
+    }
+    canonicalize_binding_effects(&mut ty, current_module, current_package, context);
+    let binding_count = bindings.len();
+    collect_pattern_bindings(pattern, &ty, bindings);
+    if bindings.len() > binding_count {
+        bindings.link_monotype_alias(binding_count, alias_source);
+    }
+    if matches!(pattern.kind, PatternKind::Binding(_))
+        && let Some(binding) = bindings.get_mut(binding_count)
+    {
+        binding.call_bound_effect_row = call_bound_effect_row;
+        binding.generic_scheme = scheme;
     }
 }
 
