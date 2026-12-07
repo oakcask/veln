@@ -312,3 +312,103 @@ fn monotype_function_values_solve_polarity_and_validate_complete_nested_shapes()
     assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
     assert!(diagnostics.iter().all(|d| d.id == "type.mismatch"));
 }
+
+#[test]
+fn monotype_callback_selection_preserves_inferred_generic_callee_effects() {
+    for body in [
+        " invoke(identity, \"ok\")",
+        " invoke(((identity)), \"ok\")",
+        " invoke<String>(identity, \"ok\")",
+        " let selected: fn(Int) -> Int = identity\n invoke(selected, \"ok\")",
+    ] {
+        for declared in ["", " effects [stdio]"] {
+            let (module, diagnostics) = analyze(&format!(
+                "{IDENTITY}fn invoke<T>(f: fn(Int) -> Int, value: T) -> Int effects [stdio]\n stdio::println(\"called\")\n f(42)\nend\nfn wrapper()\n{body}\nend\npub fn main() -> Int{declared}\n wrapper()\nend\n"
+            ));
+            let env = TypeEnvironment::from_module(&module);
+            assert_eq!(
+                env.function("wrapper").unwrap().effects,
+                ["stdio"],
+                "{body}"
+            );
+            if declared.is_empty() {
+                assert_eq!(diagnostics.len(), 1, "{body}: {diagnostics:#?}");
+                assert_eq!(diagnostics[0].id, "effect.missing_public");
+                assert!(
+                    diagnostics[0].related.iter().any(|note| {
+                        note.as_object().is_some_and(|fields| {
+                            fields.iter().any(|(key, value)| {
+                                key == "message"
+                                    && value.as_text()
+                                        == Some("Call to `wrapper` requires this effect.")
+                            })
+                        })
+                    }),
+                    "{diagnostics:#?}"
+                );
+            } else {
+                assert!(diagnostics.is_empty(), "{body}: {diagnostics:#?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn rejected_monotype_callbacks_do_not_publish_callee_effects_or_poison_selections() {
+    for (callback_type, arguments) in [
+        ("fn(Int) -> String", "identity, 1, 1"),
+        ("fn(Int) -> Int", "unused, 1, 1"),
+        ("fn(Int) -> Int", "identity, 1, argument()"),
+    ] {
+        let (module, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn unused<T>(value: Int) -> Int\n value\nend\nfn argument() -> String effects [time]\n \"wrong\"\nend\nfn invoke<T>(f: {callback_type}, first: T, second: T) -> Int effects [stdio]\n stdio::println(\"called\")\n 42\nend\nfn wrapper() -> Int\n let bad = invoke({arguments})\n let selected: fn(String) -> String = identity\n let ints: fn(Int) -> Int = identity\n ints(42)\nend\npub fn main() -> Int\n wrapper()\nend\n"
+        ));
+        let env = TypeEnvironment::from_module(&module);
+        let expected_effects = if arguments.contains("argument()") {
+            vec!["time"]
+        } else {
+            vec![]
+        };
+        assert_eq!(
+            env.function("wrapper").unwrap().effects,
+            expected_effects,
+            "{diagnostics:#?}"
+        );
+        assert_eq!(
+            diagnostics.len(),
+            1 + expected_effects.len(),
+            "{diagnostics:#?}"
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.id == "type.mismatch" || d.id == "type.generic_ambiguity"),
+            "{diagnostics:#?}"
+        );
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| d.id == "effect.missing_public")
+                .count(),
+            expected_effects.len(),
+            "{diagnostics:#?}"
+        );
+        assert!(
+            !diagnostics
+                .iter()
+                .any(|d| d.message.contains("undeclared effect `stdio`")),
+            "{diagnostics:#?}"
+        );
+        let caller = module
+            .functions
+            .iter()
+            .find(|f| f.name.as_deref() == Some("wrapper"))
+            .unwrap();
+        let facts = crate::analysis::check_function_body_with_facts(
+            caller,
+            &env,
+            &mut crate::analysis::VariantDiagnosticInterner::default(),
+        );
+        assert_eq!(facts.checked_call_types.generic_values.len(), 2);
+    }
+}
