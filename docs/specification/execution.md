@@ -66,10 +66,10 @@ type identities rather than selecting a caller-local namesake or host call.
 Value arguments still evaluate once, left to right, with concrete argument and
 declaration effects. Different primitive, record, ADT, and monomorphic callback
 instances do not freeze each other or change runtime representation.
-A result determined from structural arguments also selects ordinary numeric
-operand types without a written result annotation: `unbox({x: 1.5})` for
-`unbox<T>(value: {x: T}) -> T` selects `Float` arithmetic, not an `Int`
-fallback. Private wrappers retain a transported callback's invocation effects
+A result determined from structural arguments retains its
+[numeric operand type](types.md#inferred-generic-direct-calls) through lowering
+and execution, including when the operation's result has no written annotation.
+Private wrappers retain a transported callback's invocation effects
 when they call it; merely transporting that callback remains pure.
 
 The checked [`direct-call execution`](../../examples/specification/run/generic-inferred-direct-calls/)

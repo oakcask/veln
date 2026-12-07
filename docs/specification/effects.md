@@ -56,19 +56,27 @@ unknown effect label. The checker currently infers `stdio`, `fs`,
 other labels are reserved coarse-grained public boundary labels for source
 compatibility.
 
-An accepted explicit or immediately inferred ordinary-type instance retains the declaration's concrete
-effects after parameter substitution. Private wrappers infer those effects, so
-a public caller must declare them even when it calls only the private wrapper.
+An accepted explicit or immediately inferred ordinary-type instance retains
+the declaration's concrete effects after parameter substitution. Private
+wrappers infer those effects, so a public caller must declare them even when it
+calls only the private wrapper.
 This rule also applies to source-loaded dependency calls and calls in handler
 operation clauses. Each caller retains the effects of its selected instance;
 an unrelated pure instance in another package cannot remove them, even when
 package-relative source names and call positions coincide.
 A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,
-but invoking it does. A call with value arguments incompatible with the
-substituted parameters does not contribute the callee's effects.
-The [type rules](types.md#explicit-generic-direct-calls) define the supported
-ordinary instantiation boundary.
+but invoking it does. This distinction also holds when a private wrapper
+stores the inferred callback in a local before invoking it. A public caller of
+that wrapper must declare the callback's effects; a wrapper that only transports
+the callback adds no invocation effects. A call with value arguments incompatible
+with the substituted parameters does not contribute the callee's effects.
+The [explicit](types.md#explicit-generic-direct-calls) and
+[immediately inferred](types.md#inferred-generic-direct-calls) type rules define
+the supported ordinary instantiation boundary. The checked
+[`human`](../../examples/specification/check/generic-inferred-private-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-private-callback-effects-json/)
+diagnostics corroborate the private-wrapper distinction for both call forms.
 
 One user-defined function declaration may bind one effect row. An effect-only
 declaration uses `<effect E>`. When ordinary type binders are present, the

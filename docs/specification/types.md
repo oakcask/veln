@@ -461,6 +461,10 @@ a fixed, written `State::Closed` result context still rejects `State`.
 The completed expression also participates in existing private monomorphic
 signature inference. A private wrapper returning a completed call infers that
 call's result type, including when an argument was initially unresolved.
+The same completed result supplies numeric operand typing without a written
+result annotation. For `unbox<T>(value: {x: T}) -> T`, the expression
+`unbox({x: 1.5}) + unbox({x: 2.5})` selects `Float` arithmetic.
+
 Unresolved instances must finish within their expression. Standalone
 `empty()`, `unused<T>() -> ()`
 without supplied type arguments, and `let xs = empty()` without immediately
@@ -490,7 +494,11 @@ and [`source-dependency execution`](../../examples/specification/run/generic-cro
 corroborate this compiler and backend boundary. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls.rs)
 also assert selected singleton types, polarity, rejection, state preservation,
-import-selected owners, typed IR, and bounded contribution work.
+import-selected owners, typed IR, and bounded contribution work. The
+[`deferred-consumer tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/deferred_consumers.rs)
+corroborate late sibling bounds, private return inference, callback effects,
+numeric operands, and rejection recovery. They also compare analysis work for
+resolved and ambiguous nested calls at several adjacent depths.
 
 ## Inference rules
 

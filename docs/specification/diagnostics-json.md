@@ -211,6 +211,18 @@ and [`JSON`](../../examples/specification/check/generic-inferred-direct-calls-js
 cases corroborate primary and related locations, immediate ambiguity, and
 unchanged local inference after failure.
 
+If a private wrapper invokes a callback transported by an accepted ordinary
+generic instance, its public caller reports `effect.missing_public` for any
+undeclared invocation effect. The primary span is the public declaration;
+an `effect_provenance` related note points to the call to the private wrapper.
+The diagnostic's `details.inferred_effects` retains the concrete effect. Merely
+transporting the callback produces no invocation-effect diagnostic. The
+[effect rules](effects.md#effect-labels) own this distinction. The checked
+[`human`](../../examples/specification/check/generic-inferred-private-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-private-callback-effects-json/)
+companions corroborate the same diagnostic and provenance for explicit and
+inferred instances, alongside a pure transport-only control.
+
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note
 identifies the selected declaration and its ordinary binder count. Its
