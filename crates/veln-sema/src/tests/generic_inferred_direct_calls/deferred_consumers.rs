@@ -273,33 +273,7 @@ fn structural_float_results_reach_unannotated_numeric_operands() {
             fn caller() -> ()\n let x = {left} + {right}\n ()\nend\n"
         ));
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-        let lowered = lower_checked_surface_module(&module);
-        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-        let core = lowered.core.unwrap();
-        let core_caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
-        assert_lowered_type(&core_caller.body[0], &Type::float());
-        let ir = lowered.ir.unwrap();
-        let ir_caller = ir.functions.iter().find(|f| f.name == "caller").unwrap();
-        let veln_ir::IrStmtKind::Let { value, .. } = &ir_caller.body[0].kind else {
-            panic!()
-        };
-        assert_eq!(value.ty, crate::type_lowering::core_type(&Type::float()));
-        let CoreStmtKind::Let { expr, .. } = &core_caller.body[0].kind else {
-            panic!()
-        };
-        let CoreExprKind::Call {
-            args: core_args, ..
-        } = &expr.kind
-        else {
-            panic!()
-        };
-        let veln_ir::IrExprKind::Call { args: ir_args, .. } = &value.kind else {
-            panic!()
-        };
-        assert_eq!(core_args.len(), 2);
-        assert_eq!(ir_args.len(), 2);
-        assert!(core_args.iter().all(|arg| arg.ty == value.ty));
-        assert!(ir_args.iter().all(|arg| arg.ty == value.ty));
+        assert_float_operand_lowering(&module);
         let environment = TypeEnvironment::from_module(&module);
         let caller = module
             .functions
@@ -327,6 +301,36 @@ fn structural_float_results_reach_unannotated_numeric_operands() {
                 || left.contains("<Float>")
         );
     }
+}
+
+fn assert_float_operand_lowering(module: &SurfaceModule) {
+    let lowered = lower_checked_surface_module(module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let core_caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
+    assert_lowered_type(&core_caller.body[0], &Type::float());
+    let ir = lowered.ir.unwrap();
+    let ir_caller = ir.functions.iter().find(|f| f.name == "caller").unwrap();
+    let veln_ir::IrStmtKind::Let { value, .. } = &ir_caller.body[0].kind else {
+        panic!()
+    };
+    assert_eq!(value.ty, crate::type_lowering::core_type(&Type::float()));
+    let CoreStmtKind::Let { expr, .. } = &core_caller.body[0].kind else {
+        panic!()
+    };
+    let CoreExprKind::Call {
+        args: core_args, ..
+    } = &expr.kind
+    else {
+        panic!()
+    };
+    let veln_ir::IrExprKind::Call { args: ir_args, .. } = &value.kind else {
+        panic!()
+    };
+    assert_eq!(core_args.len(), 2);
+    assert_eq!(ir_args.len(), 2);
+    assert!(core_args.iter().all(|arg| arg.ty == value.ty));
+    assert!(ir_args.iter().all(|arg| arg.ty == value.ty));
 }
 
 #[test]
@@ -383,49 +387,7 @@ fn partial_structural_lower_bounds_survive_until_sibling_completion() {
             assert_eq!(types[0].render(), "{items: Vec<Int>, value: State}");
             let (module, diagnostics) = analyze(&text);
             assert!(diagnostics.is_empty());
-            let environment = TypeEnvironment::from_module(&module);
-            let caller = module
-                .functions
-                .iter()
-                .find(|f| f.name.as_deref() == Some("caller"))
-                .unwrap();
-            let facts = crate::analysis::check_function_body_with_facts(
-                caller,
-                &environment,
-                &mut crate::analysis::VariantDiagnosticInterner::default(),
-            );
-            let select = facts
-                .checked_call_types
-                .generic
-                .values()
-                .find(|i| i.target_name == "select")
-                .unwrap();
-            let mut params = select.params.iter().map(Type::render).collect::<Vec<_>>();
-            params.sort();
-            assert_eq!(
-                params,
-                [
-                    "Int",
-                    "{items: Vec<Int>, value: State}",
-                    "{whole: {items: Vec<Int>, value: State}, marker: Vec<Int>}"
-                ]
-            );
-            let (_, nested) = crate::call_resolution::generic::instantiate(
-                environment.function("make").unwrap(),
-                &[Type::int()],
-            );
-            if make == "make()" {
-                let make = facts
-                    .checked_call_types
-                    .generic
-                    .values()
-                    .find(|i| i.target_name == "make")
-                    .unwrap();
-                assert!(crate::type_relations::invariant_args_match(
-                    std::slice::from_ref(&make.result),
-                    std::slice::from_ref(&nested)
-                ));
-            }
+            let nested = assert_partial_structural_instance_types(&module, make == "make()");
             assert_deferred_lowering(&module, &types[0], &nested);
             let fixed = text.replace(
                 "let result =",
@@ -438,6 +400,53 @@ fn partial_structural_lower_bounds_survive_until_sibling_completion() {
             );
         }
     }
+}
+
+fn assert_partial_structural_instance_types(module: &SurfaceModule, inferred_make: bool) -> Type {
+    let environment = TypeEnvironment::from_module(module);
+    let caller = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("caller"))
+        .unwrap();
+    let facts = crate::analysis::check_function_body_with_facts(
+        caller,
+        &environment,
+        &mut crate::analysis::VariantDiagnosticInterner::default(),
+    );
+    let select = facts
+        .checked_call_types
+        .generic
+        .values()
+        .find(|i| i.target_name == "select")
+        .unwrap();
+    let mut params = select.params.iter().map(Type::render).collect::<Vec<_>>();
+    params.sort();
+    assert_eq!(
+        params,
+        [
+            "Int",
+            "{items: Vec<Int>, value: State}",
+            "{whole: {items: Vec<Int>, value: State}, marker: Vec<Int>}"
+        ]
+    );
+    let (_, nested) = crate::call_resolution::generic::instantiate(
+        environment.function("make").unwrap(),
+        &[Type::int()],
+    );
+    if inferred_make {
+        let make = facts
+            .checked_call_types
+            .generic
+            .values()
+            .find(|i| i.target_name == "make")
+            .unwrap();
+        assert!(crate::type_relations::invariant_args_match(
+            std::slice::from_ref(&make.result),
+            std::slice::from_ref(&nested)
+        ));
+    }
+    nested
 }
 
 #[test]

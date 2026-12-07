@@ -49,53 +49,11 @@ impl<'a> FunctionChecker<'a> {
             ExprKind::FloatLiteral { .. } => Some(Type::float()),
             ExprKind::BoolLiteral(_) => Some(Type::bool()),
             ExprKind::Unit => Some(Type::unit()),
-            ExprKind::NamePath { segments, .. } => {
-                if let [name] = segments.as_slice()
-                    && let Some((_, ty)) = locals.iter().rev().find(|(local, _)| local == name)
-                {
-                    return Some(ty.clone());
-                }
-                self.shallow_name_path_type(segments)
+            ExprKind::NamePath { segments, .. } => self.shallow_scoped_name_type(segments, locals),
+            ExprKind::Prefix { op, expr } => self.shallow_prefix_type(*op, expr, expected, locals),
+            ExprKind::Binary { op, left, right } => {
+                self.shallow_binary_type(*op, left, right, expected, locals)
             }
-            ExprKind::Prefix { op, expr } => match op {
-                veln_ast::PrefixOp::Negate => {
-                    self.shallow_expr_type_with_expected(expr, expected, locals)
-                }
-                veln_ast::PrefixOp::Not => Some(Type::bool()),
-                veln_ast::PrefixOp::BitwiseNot => Some(Type::int()),
-            },
-            ExprKind::Binary { op, left, right } => match op {
-                BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide => {
-                    let left = self.shallow_expr_type_with_expected(left, None, locals);
-                    let right = self.shallow_expr_type_with_expected(right, None, locals);
-                    if expected == Some(&Type::float())
-                        || left.as_ref() == Some(&Type::float())
-                        || right.as_ref() == Some(&Type::float())
-                    {
-                        Some(Type::float())
-                    } else if left == Some(Type::int()) && right == Some(Type::int()) {
-                        Some(Type::int())
-                    } else {
-                        None
-                    }
-                }
-                BinaryOp::Or
-                | BinaryOp::And
-                | BinaryOp::Equal
-                | BinaryOp::NotEqual
-                | BinaryOp::Less
-                | BinaryOp::LessEqual
-                | BinaryOp::Greater
-                | BinaryOp::GreaterEqual => Some(Type::bool()),
-                BinaryOp::BitwiseOr
-                | BinaryOp::BitwiseXor
-                | BinaryOp::BitwiseAnd
-                | BinaryOp::ShiftLeft
-                | BinaryOp::ShiftRight
-                | BinaryOp::ShiftRightLogical
-                | BinaryOp::Remainder => Some(Type::int()),
-                BinaryOp::PipeGreater => None,
-            },
             ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
                 self.shallow_body_type(body, expected, locals)
             }
@@ -107,16 +65,94 @@ impl<'a> FunctionChecker<'a> {
                 .shallow_expr_type_with_expected(base, None, locals)?
                 .record_field(field)
                 .cloned(),
-            ExprKind::List(items) => {
-                let element = expected.and_then(Type::vec_part);
-                if let Some(first) = items.first() {
-                    self.shallow_expr_type_with_expected(first, element, locals)
-                        .map(Type::vec)
+            ExprKind::List(items) => self.shallow_list_type(items, expected, locals),
+            _ => None,
+        }
+    }
+
+    fn shallow_scoped_name_type(
+        &self,
+        segments: &[String],
+        locals: &[(String, Type)],
+    ) -> Option<Type> {
+        if let [name] = segments
+            && let Some((_, ty)) = locals.iter().rev().find(|(local, _)| local == name)
+        {
+            return Some(ty.clone());
+        }
+        self.shallow_name_path_type(segments)
+    }
+
+    fn shallow_prefix_type(
+        &self,
+        op: veln_ast::PrefixOp,
+        expr: &Expr,
+        expected: Option<&Type>,
+        locals: &mut Vec<(String, Type)>,
+    ) -> Option<Type> {
+        match op {
+            veln_ast::PrefixOp::Negate => {
+                self.shallow_expr_type_with_expected(expr, expected, locals)
+            }
+            veln_ast::PrefixOp::Not => Some(Type::bool()),
+            veln_ast::PrefixOp::BitwiseNot => Some(Type::int()),
+        }
+    }
+
+    fn shallow_binary_type(
+        &self,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+        expected: Option<&Type>,
+        locals: &mut Vec<(String, Type)>,
+    ) -> Option<Type> {
+        match op {
+            BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide => {
+                let left = self.shallow_expr_type_with_expected(left, None, locals);
+                let right = self.shallow_expr_type_with_expected(right, None, locals);
+                if expected == Some(&Type::float())
+                    || left.as_ref() == Some(&Type::float())
+                    || right.as_ref() == Some(&Type::float())
+                {
+                    Some(Type::float())
+                } else if left == Some(Type::int()) && right == Some(Type::int()) {
+                    Some(Type::int())
                 } else {
-                    Some(Type::vec(element.cloned().unwrap_or(Type::Unknown)))
+                    None
                 }
             }
-            _ => None,
+            BinaryOp::Or
+            | BinaryOp::And
+            | BinaryOp::Equal
+            | BinaryOp::NotEqual
+            | BinaryOp::Less
+            | BinaryOp::LessEqual
+            | BinaryOp::Greater
+            | BinaryOp::GreaterEqual => Some(Type::bool()),
+            BinaryOp::BitwiseOr
+            | BinaryOp::BitwiseXor
+            | BinaryOp::BitwiseAnd
+            | BinaryOp::ShiftLeft
+            | BinaryOp::ShiftRight
+            | BinaryOp::ShiftRightLogical
+            | BinaryOp::Remainder => Some(Type::int()),
+            BinaryOp::PipeGreater => None,
+        }
+    }
+
+    fn shallow_list_type(
+        &self,
+        items: &[Expr],
+        expected: Option<&Type>,
+        locals: &mut Vec<(String, Type)>,
+    ) -> Option<Type> {
+        let element = expected.and_then(Type::vec_part);
+        if let Some(first) = items.first() {
+            self.shallow_expr_type_with_expected(first, element, locals)
+                .map(Type::vec)
+        } else {
+            Some(Type::vec(element.cloned().unwrap_or(Type::Unknown)))
         }
     }
 

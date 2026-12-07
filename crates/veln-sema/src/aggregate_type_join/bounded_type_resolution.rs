@@ -214,16 +214,24 @@ fn evaluate_bound_task<'a>(
     {
         schedule_composite_bound(adts, tasks, results, contributions, relation_cache);
     } else {
-        let mut owned = contributions
-            .iter()
-            .map(|contribution| (*contribution).clone())
-            .collect::<Vec<_>>();
-        let result = optimized_join(adts, &owned).or_else(|| {
-            contributed_candidate_refs(adts, &contributions, direction, relation_cache)
-        });
-        drop_types_iteratively(&mut owned);
-        results.push(result);
+        results.push(join_contributed_bound(adts, &contributions, relation_cache));
     }
+}
+
+fn join_contributed_bound(
+    adts: &AdtRegistry,
+    contributions: &[&Type],
+    relation_cache: &mut HashMap<(String, String), bool>,
+) -> Option<Type> {
+    let mut owned = contributions
+        .iter()
+        .map(|contribution| (*contribution).clone())
+        .collect::<Vec<_>>();
+    let result = optimized_join(adts, &owned).or_else(|| {
+        contributed_candidate_refs(adts, contributions, BoundDirection::Join, relation_cache)
+    });
+    drop_types_iteratively(&mut owned);
+    result
 }
 
 fn build_record_bound(results: &mut Vec<Option<Type>>, names: Vec<String>) {
