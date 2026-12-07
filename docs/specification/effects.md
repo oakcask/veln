@@ -111,9 +111,13 @@ not change the accepted call's effects. The aggregate transports selected
 callbacks without invoking them; the call still requires the callee's own
 concrete effects. A rejected callback selection or conflicting sibling bounds
 add no callee effects, while independently evaluated arguments retain their own
-effects. Pending alias-call results keep initializer
-effects at their original execution point; later type completion does not
-repeat them. The
+effects. An unresolved callback is also a rejected selection, even when every
+unresolved callee binder occurs in the result. A later annotation on the call
+result cannot select that callback or add the rejected callee's effects. In
+contrast, a result-only pending call whose arguments already pass checking
+retains the callee and argument effects at initialization; later type completion
+does not repeat them. These acceptance rules apply to direct declaration calls
+as well as alias calls. The
 [`local-alias semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
 check private factories, invocation wrappers, contextual callback selection,
 and rejected-call effect preservation. The checked
@@ -123,7 +127,15 @@ The aggregate-selection
 [`human`](../../examples/specification/check/generic-local-scheme-aggregate-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-local-scheme-aggregate-effects-json/)
 companions check the public effect requirement and private-wrapper provenance
-when a sibling completes a callback member's type.
+when a sibling completes a callback member's type. The callback-rejection
+[`human`](../../examples/specification/check/generic-scheme-callback-effect-rejection-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-effect-rejection-json/)
+companions distinguish an ambiguous callback from a selected callback through
+private wrappers: the former retains only independent argument effects, while
+the latter also requires the callee's effects. The
+[`callback effect tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_effect_acceptance.rs)
+also check that valid result-only pending initializers retain both sets of
+effects and that rejected selections publish no tentative instances.
 
 The [explicit](types.md#explicit-generic-direct-calls),
 [inferred](types.md#inferred-generic-direct-calls), and

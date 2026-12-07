@@ -190,7 +190,18 @@ expected result can complete a list or record member's monomorphic callable
 context within a generic call. This is per-use selection, not aggregate
 generalization. Accepted calls retain the callee's concrete effects in either
 argument order; rejected selections add no callee effects and retain independent
-argument effects.
+argument effects. The descriptor distinguishes an unresolved callback selection
+from a valid result-only pending initializer. An unselected callback contributes
+only fixed binder-free structure, not its declaration-owned binders. Without
+independent context it reports immediate ambiguity; a later use of the result
+cannot rescue the call or introduce its callee effects. A valid pending call
+whose arguments pass checking retains both callee and argument effects at
+initialization. The
+[`callback-rejection human`](../../examples/specification/check/generic-scheme-callback-effect-rejection-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-effect-rejection-json/)
+companions check that distinction at the public effect boundary, while the
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_effect_acceptance.rs)
+also cover valid pending calls and rejection-state preservation.
 The selected
 [`local-alias execution example`](../../examples/specification/run/generic-local-scheme-aliases/)
 illustrates independent primitive, record, ADT, and callback instances,

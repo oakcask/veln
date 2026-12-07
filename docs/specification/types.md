@@ -734,8 +734,11 @@ calls and calls selected through imports of other source-loaded modules or
 dependency packages use the same rule and retain the selected declaration owner.
 
 Every unresolved ordinary parameter must occur in the result type. The
-initializer's arguments must pass checking without independent errors or
-unresolved nested calls. Standalone `empty()`, `unused<T>() -> ()` without
+initializer's arguments must pass checking without independent errors,
+unresolved nested calls, or unselected generic callbacks, including callbacks
+inside lists and records. A missing callback monotype is an immediate selection
+failure, not a result-only hole that later uses of the local can complete.
+Standalone `empty()`, `unused<T>() -> ()` without
 supplied type arguments, and nested generic calls that cannot resolve within
 the enclosing expression still report `type.generic_ambiguity` at the call.
 There is no default type. The exception does not defer an arbitrary enclosing

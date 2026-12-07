@@ -358,6 +358,21 @@ companions corroborate the public-declaration primary span, concrete
 `inferred_effects`, and wrapper-call `effect_provenance` note for inferred,
 explicit, direct-declaration, and already selected local-value calls.
 
+An unresolved callback selection obeys that same rejection rule even when the
+callee's unresolved binders all occur in its result. For example, if
+`invoke<T>(f: fn(T) -> T, n: Int) -> Vec<T> effects [stdio]` receives an
+unselected `identity` and an independent argument requiring `time`, the callback
+reports `type.generic_ambiguity`. A private wrapper retains `time`, not `stdio`.
+A public caller declaring `time` adds no effect diagnostic; one declaring only
+`stdio` reports undeclared `time`. Supplying `Vec<Int>` at the initializing call
+selects the callback and makes `stdio` required as well. Annotating a later use
+of the rejected result does not do so. These outcomes apply to direct and alias
+calls and to bare, list, and record callbacks. The callback-rejection
+[`human`](../../examples/specification/check/generic-scheme-callback-effect-rejection-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-effect-rejection-json/)
+companions check the ambiguity spans and related notes together with the
+independent-argument and selected-callee effect diagnostics.
+
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note
 identifies the selected declaration and its ordinary binder count. Its
