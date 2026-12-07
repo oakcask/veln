@@ -314,7 +314,10 @@ existing private monomorphic signature inference: `helper(identity<Float>(1.5))`
 can constrain an omitted private parameter, and a private wrapper returning
 `identity<Int>(42)` can infer `Int`. This does not infer omitted generic type
 arguments or allow a caller's rigid parameter to escape into a monomorphic
-helper signature.
+helper signature. Calls in different packages remain independent even when
+package-relative source names and call positions coincide. A dependency's
+instance cannot change the inferred private parameter or result types of an
+unrelated consumer call.
 
 Within a recursive declaration group, explicit ordinary arguments must be the
 caller's unchanged rigid parameters in declaration order. The group includes
@@ -368,6 +371,11 @@ with real manifests in the
 [`cross-package execution`](../../examples/specification/run/generic-cross-package-explicit-calls/),
 [`human failures`](../../examples/specification/check/generic-cross-package-explicit-calls-human/),
 and [`JSON failures`](../../examples/specification/check/generic-cross-package-explicit-calls-json/).
+The [`source-owner semantic tests`](../../crates/veln-sema/src/tests/generic_explicit_direct_calls/cross_package_source_identity.rs)
+and checked [`source-owner inference`](../../examples/specification/check/generic-cross-package-source-identity-types/)
+corroborate independent private result inference for equal package-relative
+source names and call positions, including source-order and position changes
+in the semantic tests.
 
 The checked [`boundary success`](../../examples/specification/check/generic-explicit-boundaries/),
 [`human failures`](../../examples/specification/check/generic-explicit-boundaries-human/),

@@ -59,6 +59,10 @@ compatibility.
 An accepted explicit ordinary-type instance retains the declaration's concrete
 effects after parameter substitution. Private wrappers infer those effects, so
 a public caller must declare them even when it calls only the private wrapper.
+This rule also applies to source-loaded dependency calls and calls in handler
+operation clauses. Each caller retains the effects of its selected instance;
+an unrelated pure instance in another package cannot remove them, even when
+package-relative source names and call positions coincide.
 A monomorphic callback supplied as an explicit type argument retains its own
 concrete invocation effects; transporting the callback does not perform them,
 but invoking it does. A call with value arguments incompatible with the
@@ -905,6 +909,12 @@ sections.
   retained effects for the selected entry's, including declarations with equal
   source ranges. Test preflight and preparation gates are checked in
   [`execution.rs`](../../crates/veln-cli/src/commands/test/tests/execution.rs).
+- Explicit generic instance ownership in private wrappers and handler clauses:
+  [`source-owner semantic tests`](../../crates/veln-sema/src/tests/generic_explicit_direct_calls/cross_package_source_identity.rs).
+  Checked [`undeclared effect`](../../examples/specification/check/generic-cross-package-source-identity-effect-missing/)
+  and [`declared effect`](../../examples/specification/check/generic-cross-package-source-identity-effect-declared/)
+  cases verify public effect requirements through real dependency loading with
+  equal package-relative source names and call positions.
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
 - Wall-clock record type boundaries:
   `examples/specification/check/transport-wall-clock-record-type/` and
