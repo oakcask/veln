@@ -1,0 +1,44 @@
+use fs from "std"
+use io from "std"
+
+# The prototype still requires nominal effects to be discharged at a runnable
+# entry. These scoped guards reject accidental lexical fallback; they never
+# supply file contents or successful operations. The captured host does the IO.
+fn rejected(operation: String) -> io::Error
+	io::Error::Error(operation, io::ErrorKind::InvalidResource, None, None, None, None, "unexpected lexical fallback instead of captured host")
+end
+
+fn mutation(operation: String) -> fs::MutationOutcome
+	fs::MutationOutcome::MutationFailed(io::Commit::No, rejected(operation))
+end
+
+fn transfer(operation: String) -> io::WriteOutcome
+	io::WriteOutcome::WriteFailed(io::Progress::Known(ByteCount(0)), rejected(operation))
+end
+
+pub handler mutate() for fs::Mutate
+	open_write(filesystem, path, mode) => Err(rejected("open_write"))
+	open_read_write(filesystem, path, mode) => Err(rejected("open_read_write"))
+	open_append(filesystem, path, create) => Err(rejected("open_append"))
+	create_directory(filesystem, path) => mutation("create_directory")
+	remove_file(filesystem, path) => mutation("remove_file")
+	remove_directory(filesystem, path) => mutation("remove_directory")
+	rename(filesystem, from_path, to_path) => mutation("rename")
+	truncate(file, size) => mutation("truncate")
+end
+
+pub handler seek() for io::Seek
+	seek(seeker, origin) => Err(rejected("seek"))
+end
+
+pub handler write_at() for io::WriteAt
+	write_at(writer, offset, bytes) => transfer("write_at")
+end
+
+pub handler write() for io::Write
+	write(writer, bytes) => transfer("write")
+end
+
+pub handler close() for io::Close
+	close(closer) => io::CloseOutcome::CloseFailed(io::Commit::No, rejected("close"))
+end

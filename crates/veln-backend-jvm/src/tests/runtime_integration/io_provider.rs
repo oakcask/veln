@@ -226,3 +226,12 @@ fn io_provider_atomic_state_controls_admission_cancellation_publication_and_rele
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn jvm_host_filesystem_positional_write_preserves_native_position_and_failure_progress() {
+    run_io_provider_runtime_harness(
+        "host-filesystem-positional-write",
+        "HostFilesystemWriteAtHarness.java",
+        include_str!("../../../test-support/HostFilesystemWriteAtHarness.java"),
+    );
+}

@@ -17,7 +17,8 @@ five runtime resource families, transfer bytes between independently owned
 fake resources, validate direct byte-transfer replies, complete bounded reads
 and writes, exercise per-open cursors, seek-beyond-end sequential extension,
 and positional IO in a scoped fake, exercise a bounded JVM rooted-host
-write after seeking beyond end, publish its rooted namespace token and
+write after seeking beyond end and positional write without moving the shared
+sequential cursor, publish its rooted namespace token and
 host-backed write resource without replacing concurrent provider
 registrations, keep
 immutable fake-provider state in shared cells, and retain
@@ -510,9 +511,9 @@ The JVM `fs::system_handler()` has one bounded real-host path for feasibility
 evidence. Within an active provider scope, `fs::system(root)` captures the
 selected directory as an absolute rooted token. `fs::open_write` accepts only
 an existing portable child path with `WriteMode(Existing, false)`. The returned
-`WriteFile` supports sequential write, seek, and close; its positional write,
-sync, truncate, other open modes, and other namespace operations are outside
-this path. The root check is lexical and does not provide filesystem
+`WriteFile` supports sequential write, `io::write_at`, seek, and close; sync,
+truncate, other open modes, and other namespace operations are outside this
+path. The root check is lexical and does not provide filesystem
 confinement: a followed symbolic link in the selected child path can resolve
 outside the selected directory.
 
@@ -539,6 +540,35 @@ overflowing target is rejected as `InvalidInput` before changing the host
 position, so the known cursor, file bytes, and length are preserved. This
 preservation rule does not cover an arbitrary host exception after a seek is
 attempted; uncertain host cursor failures remain unimplemented.
+
+For a positional write, pass the file's positional writer, an absolute byte
+offset, and the input chunk to `io::write_at`. In-file writes replace exactly
+the reported input prefix and preserve all other existing bytes. A nonempty
+write at EOF or beyond EOF extends the file through that prefix when the
+reported count is positive. The old prefix and written suffix are preserved;
+new gap bytes have no portable value requirement. A successful positional
+write leaves the native sequential position unchanged, including for aliases
+of the same open. A subsequent sequential write starts at that saved position.
+The adapter uses the host's positional transfer, not sequential seek/write/seek
+emulation. It returns the actual host count without retrying or turning a short
+success into a full success. The caller must explicitly handle any remaining
+suffix. The checked example
+[`filesystem-host-positional-write`](../../examples/specification/run/filesystem-host-positional-write/main.veln)
+shows that composition with a seeded file.
+
+A negative positional offset returns `WriteFailed(Known(0), error)` with
+operation `write_at` and kind `InvalidInput` before host transfer. This rejection
+preserves file bytes, length, and the known sequential position. A nonempty
+request after explicit close returns the same failure shape with kind `Closed`
+and cannot invoke a different provider or lexical fallback. A channel already
+known to be closed is likewise rejected with known zero progress. An IO
+exception from an attempted positional transfer instead returns
+`WriteFailed(Unknown(0), error)` with operation `write_at` and kind `Other`:
+no exact committed count is established. This includes host interruption,
+which can close the channel and invalidate all views of that open. Later writes
+then report `Closed`; the adapter does not reopen the file, promise rollback,
+or recover a cursor from a closed channel. General host error translation,
+concurrent admission, and uncertain-seek recovery remain outside this slice.
 
 Ordinary `perform` retains lexical handler selection and does not receive the
 broader captured invocation authority. An accepted lexical provider open
@@ -689,7 +719,8 @@ dispatch, bounded `copy` outcomes and progress, complete-transfer helper
 outcomes, direct facade provider-count validation, serialized completed
 fake-provider writes, and the bounded owner-release lifecycle are limited to
 the observations above. Remaining provider positional conformance, host
-positional conformance, host translation, uncertain host-seek cursor behavior,
+positional IO outside the bounded `WriteFile` write path, broader host
+translation, uncertain host-seek cursor behavior,
 the remaining open-mode, namespace, metadata, mutation, truncate, append, and
 sync outcomes, cleanup retry and failure precedence, general host filesystem
 selection, and network-to-byte adapters remain unimplemented.
@@ -728,6 +759,18 @@ static capability and effect boundary.
   [`filesystem_host_seek_beyond_end.veln`](../../crates/veln-backend-jvm/test-support/filesystem_host_seek_beyond_end.veln),
   exercised by the focused runtime integration test in
   [`runtime_integration.rs`](../../crates/veln-backend-jvm/src/tests/runtime_integration.rs).
+- Rooted-host positional replacement and EOF/beyond-EOF extension with
+  host-defined gap bytes, native position preservation across aliases and a
+  subsequent sequential write, pre-transfer negative/closed rejection, and
+  interrupted-transfer unknown progress with shared-channel invalidation:
+  [`HostFilesystemWriteAtHarness.java`](../../crates/veln-backend-jvm/test-support/HostFilesystemWriteAtHarness.java),
+  exercised by the focused test in
+  [`io_provider.rs`](../../crates/veln-backend-jvm/src/tests/runtime_integration/io_provider.rs)
+  through `bash scripts/agent-test -p veln-backend-jvm jvm_host_filesystem_positional_write`,
+  and the checked
+  [`filesystem-host-positional-write`](../../examples/specification/run/filesystem-host-positional-write/case.toml)
+  real-file example through
+  `bash scripts/agent-test -p veln-cli --test toolchain_harness filesystem_host_positional_write`.
 - Rooted-host namespace publication under owner closure, namespace and
   write-resource publication under provider-slot contention, rejection after
   owner closure with preservation of preceding registry identities and one

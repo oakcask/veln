@@ -18,10 +18,11 @@ complete-transfer helper outcome matrices are implemented, as are scoped-fake
 open-resource seek, zero-gap sequential extension after a beyond-end seek, and
 positional-cursor observations. A bounded JVM rooted-host case also establishes
 seek-beyond-end sequential extension without imposing a gap-byte value and
-prevalidated invalid-seek preservation. The remaining F4 provider and host
-positional IO conformance, host translation, uncertain host-seek behavior,
-open-mode, metadata,
-namespace-mutation, truncate, append, and sync behavior, F5 cleanup behavior,
+prevalidated invalid-seek preservation. Bounded rooted-host `WriteFile`
+positional writes and their documented failure/lifetime limits also belong to
+the current specification. The remaining F4 provider positional conformance and
+host positional IO outside that write slice, broader host translation,
+uncertain host-seek behavior, open-mode, metadata, namespace-mutation, truncate, append, and sync behavior, F5 cleanup behavior,
 and the remaining host integration evidence remain planned.
 This is a Ready implementation target with a fixed source API and outcome
 contract. Production delivery reuses the conformance foundation from
@@ -36,8 +37,8 @@ reading, text writing, existence checks, and directory listing. The current
 [filesystem and byte IO prototype](../specification/standard-library-filesystem-io.md)
 owns the implemented source surface and bounded runtime foundation, including
 complete-transfer helpers. It provides
-a bounded rooted-host writable-open, seek, sequential-write, and close path for
-the current feasibility evidence, not production filesystem execution. This
+a bounded rooted-host writable-open, seek, sequential/positional-write, and
+close path for the current feasibility evidence, not production filesystem execution. This
 proposal replaces the minimal production
 boundary; retaining its source API is not required.
 
