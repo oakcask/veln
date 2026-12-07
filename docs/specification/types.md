@@ -247,10 +247,15 @@ preserves the existing incomplete type facts of enclosing monomorphic locals;
 a later valid use can complete them with another type. Independent argument
 diagnostics remain observable. A successful call commits compatible local
 completion. This preservation also applies to transparent local aliases of the
-same incomplete local.
+same incomplete local. Completion through an alias introduced inside an
+argument block affects shared outer-local facts even after that block ends.
+A successful nested call does not make its completion permanent if the enclosing explicit call is rejected. A
+successful enclosing call retains compatible completion of outer locals,
+without exposing the argument block's bindings outside their lexical scope.
 
-For example, the rejected call below does not fix `xs` to `Vec<Int>`. The later
-call through `alias` completes both locals as `Vec<String>`:
+With `identity` as defined above, the rejected call below does not fix `xs`
+to `Vec<Int>`. The later call completes `xs` as `Vec<String>` despite the
+nested successful instance through `alias`:
 
 ```veln
 fn first<T>(first: T, second: T) -> T
@@ -259,9 +264,11 @@ end
 
 fn recovery() -> ()
 	let xs = []
-	let alias = xs
-	let bad = first<Vec<Int>>(xs, ["bad"])
-	let good = first<Vec<String>>(alias, ["good"])
+	let bad = first<Vec<Int>>(begin
+		let alias = xs
+		identity<Vec<Int>>(alias)
+	end, ["bad"])
+	let good = first<Vec<String>>(xs, ["good"])
 	let fixed: Vec<String> = xs
 	()
 end
@@ -293,6 +300,12 @@ Within a recursive declaration group, explicit ordinary arguments must be the
 caller's unchanged rigid parameters in declaration order. The group includes
 dependencies through executable contracts as well as function bodies, including
 known function-value arguments and monomorphic aliases of declarations.
+Grouping does not change a contract callback's declaration identity:
+`invoke(cycle::bounce)` and `invoke(((cycle::bounce)))` create the same
+dependency when the qualifier resolves to the same declaration. Explicit import
+aliases preserve that identity. Function parameters and `ensure` result
+bindings shadow same-spelled declarations in their contract scope. String
+literal contents and record field names are not function references.
 Statically selected handler operations also form execution dependencies,
 including when a helper performs the operation. Unselected operations and
 lexically shadowed function names do not create those dependencies.
@@ -323,7 +336,12 @@ The checked [`boundary success`](../../examples/specification/check/generic-expl
 [`JSON failures`](../../examples/specification/check/generic-explicit-boundaries-json/), and
 [`JVM boundary execution`](../../examples/specification/run/generic-explicit-boundaries/)
 cover the connection to existing monomorphic inference, concrete effects,
-recursive dependencies, and same-owner qualified calls.
+recursive dependencies, and same-owner qualified calls. The checked
+[`nested recovery success`](../../examples/specification/check/generic-explicit-recovery-and-contract-groups/),
+[`human failures`](../../examples/specification/check/generic-explicit-recovery-and-contract-groups-human/), and
+[`JSON failures`](../../examples/specification/check/generic-explicit-recovery-and-contract-groups-json/)
+cover argument-block aliases, nested completion, and grouped qualified contract
+callbacks with and without a recursive cycle.
 
 ## Inference rules
 
