@@ -171,35 +171,30 @@ fn type_for_effect_call(
         && context.explicit_calls.supports_inference(signature)
         && args.len() == signature.params.len()
     {
-        let arguments = args.iter().collect::<Vec<_>>();
-        return crate::call_resolution::generic::infer_instance(
-            signature,
-            Some(expected),
-            context.adts,
-            |index, param| {
-                type_for_effect_call_argument(
-                    arguments[index],
-                    if param.contains_unknown() {
-                        &Type::Unknown
-                    } else {
-                        param
-                    },
-                    context,
-                )
-            },
-        )
-        .map(|instance| instance.result);
+        return type_for_inferred_effect_call(signature, args, expected, context);
     }
 
     if let Some(constructed) = type_for_effect_constructor_call(callee, args, expected, context) {
         return Some(constructed);
     }
+    type_for_callable_effect_call(
+        effect_value_type_for_expr(callee, context)?.callable()?,
+        args,
+        context,
+    )
+}
+
+fn type_for_callable_effect_call(
+    callable: EffectCallableType<'_>,
+    args: EffectCallArguments<'_>,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
     let EffectCallableType {
         params,
         variadic,
         return_type,
         call_bound_effect_row,
-    } = effect_value_type_for_expr(callee, context)?.callable()?;
+    } = callable;
     let arity_matches =
         args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
     if !arity_matches {
@@ -222,6 +217,62 @@ fn type_for_effect_call(
         return None;
     }
     Some(instantiate_effect_rows_in_type(return_type, &substitutions))
+}
+
+pub(super) fn inferred_ordinary_call_effects(
+    signature: &FunctionSignature,
+    args: EffectCallArguments<'_>,
+    context: &ExprEffectContext<'_>,
+) -> Option<Vec<String>> {
+    use crate::aggregate_type_join::GenericTypeConstraints;
+    let (templates, _) = crate::call_resolution::generic::constraint_templates(signature);
+    let (shapes, _) = crate::call_resolution::generic::instantiate(
+        signature,
+        &vec![Type::Unknown; signature.type_parameters.len()],
+    );
+    let mut constraints = GenericTypeConstraints::new(signature.type_parameters.len());
+    for (index, arg) in args.iter().enumerate() {
+        if let Some(actual) = type_for_effect_call_argument(arg, &Type::Unknown, context) {
+            if !crate::type_relations::is_assignable_with_registry(
+                &shapes[index],
+                &actual,
+                context.adts,
+            ) {
+                return None;
+            }
+            constraints.contribute(&templates[index], &actual, Some(index), context.adts);
+        }
+    }
+    // Result context may complete an ordinary binder later. Concrete effects
+    // do not depend on that choice, but known conflicting bounds reject it.
+    constraints.solve(context.adts).ok()?;
+    Some(signature.effects.clone())
+}
+
+fn type_for_inferred_effect_call(
+    signature: &crate::types::signatures::FunctionSignature,
+    args: EffectCallArguments<'_>,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    let arguments = args.iter().collect::<Vec<_>>();
+    crate::call_resolution::generic::infer_instance(
+        signature,
+        Some(expected),
+        context.adts,
+        |index, param| {
+            type_for_effect_call_argument(
+                arguments[index],
+                if param.contains_unknown() {
+                    &Type::Unknown
+                } else {
+                    param
+                },
+                context,
+            )
+        },
+    )
+    .map(|instance| instance.result)
 }
 
 fn type_for_explicit_effect_call(

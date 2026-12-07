@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use super::*;
+use crate::semantic_model::GenericCallInstance;
 use crate::types::TypeParameterIdentityContext;
 use veln_ast::Function;
 use veln_diagnostics::{JsonValue, source_span_to_json};
@@ -53,14 +54,6 @@ fn substitute_unresolved_alternatives(
             )
         })
         .collect()
-}
-
-#[derive(Clone)]
-pub(crate) struct GenericCallInstance {
-    pub(crate) target_name: String,
-    pub(crate) params: TypeArgs,
-    pub(crate) result: Type,
-    pub(crate) callsite: bool,
 }
 
 impl GenericCallInstance {
@@ -304,6 +297,25 @@ pub(crate) struct ExplicitCallType {
     pub(crate) result: Type,
 }
 
+fn inferred_declarations(
+    functions: &[FunctionSignature],
+    environment: &TypeEnvironment,
+) -> std::collections::HashSet<crate::semantic_model::FunctionKey> {
+    functions
+        .iter()
+        .filter(|function| {
+            !function.type_parameters.is_empty() && in_direct_scope(function, environment)
+        })
+        .map(|function| {
+            (
+                function.package_name.clone(),
+                function.module_name.clone(),
+                function.name.clone(),
+            )
+        })
+        .collect()
+}
+
 impl ExplicitCallTypes {
     pub(crate) fn new(
         module: &veln_ast::SurfaceModule,
@@ -329,21 +341,8 @@ impl ExplicitCallTypes {
                 )
             })
             .collect::<HashMap<_, _>>();
-        let inferred_declarations = functions
-            .iter()
-            .filter(|function| {
-                !function.type_parameters.is_empty() && in_direct_scope(function, environment)
-            })
-            .map(|function| {
-                (
-                    function.package_name.clone(),
-                    function.module_name.clone(),
-                    function.name.clone(),
-                )
-            })
-            .collect();
         let mut index = Self {
-            inferred_declarations,
+            inferred_declarations: inferred_declarations(functions, environment),
             ..Self::default()
         };
         for caller in &module.functions {
@@ -489,12 +488,22 @@ pub(crate) fn infer_instance(
         solution = next;
         pending = deferred;
     }
+    validated_instance(function, expected, adts, &solution, &actuals)
+}
+
+fn validated_instance(
+    function: &FunctionSignature,
+    expected: Option<&Type>,
+    adts: &crate::adt::registry::AdtRegistry,
+    solution: &[Type],
+    actuals: &[Type],
+) -> Option<GenericCallInstance> {
     if solution.iter().any(Type::contains_unknown) || actuals.iter().any(Type::contains_unknown) {
         return None;
     }
-    let (params, result) = instantiate(function, &solution);
+    let (params, result) = instantiate(function, solution);
     if params.iter().zip(actuals).any(|(param, actual)| {
-        !crate::type_relations::is_assignable_with_registry(param, &actual, adts)
+        !crate::type_relations::is_assignable_with_registry(param, actual, adts)
     }) || expected.is_some_and(|expected| {
         !crate::type_relations::is_assignable_with_registry(expected, &result, adts)
     }) {

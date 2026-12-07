@@ -50,79 +50,90 @@ fn inferred_source_dependency_calls_keep_owners_nominal_types_and_typed_ir() {
                 "api",
             ),
         );
-        let diagnostics = analyze_surface_module(&module);
-        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-        let environment = TypeEnvironment::from_module(&module);
-        let caller = module
-            .functions
-            .iter()
-            .find(|f| f.name.as_deref() == Some("caller"))
-            .unwrap();
-        let facts = crate::analysis::check_function_body_with_facts(
-            caller,
-            &environment,
-            &mut crate::analysis::VariantDiagnosticInterner::default(),
-        );
-        assert_eq!(facts.checked_call_types.generic.len(), 3);
-        for line in caller.body.iter().take(3) {
-            let BodyLineKind::Let { expr, .. } = &line.kind else {
-                panic!("{line:?}")
-            };
-            let ExprKind::Call { callee, .. } = &expr.kind else {
-                panic!("{expr:?}")
-            };
-            let instance = &facts.checked_call_types.generic[&callee.node_id];
-            let declaration =
-                crate::call_resolution::generic::direct_function(callee, caller, &environment)
-                    .unwrap();
-            assert_eq!(declaration.package_name.as_deref(), Some("dependency/pkg"));
-            assert_eq!(instance.target_name, declaration.target_name);
-            if let Type::Record(fields) = &instance.result {
-                let (
-                    Type::Named {
-                        identity: first, ..
-                    },
-                    Type::Named {
-                        identity: second, ..
-                    }
-                    | Type::VariantRefinement {
-                        identity: second, ..
-                    },
-                ) = (&fields[0].1, &fields[1].1)
-                else {
-                    panic!("{fields:?}")
-                };
-                assert_ne!(first, second);
-                assert!(first.contains("dependency/pkg"), "{first}");
-                assert!(second.contains("consumer/pkg"), "{second}");
+        assert_dependency_instances(&module);
+        assert_dependency_lowering(&module);
+    }
+}
+
+fn assert_dependency_instances(module: &SurfaceModule) {
+    let diagnostics = analyze_surface_module(module);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let environment = TypeEnvironment::from_module(module);
+    let caller = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("caller"))
+        .unwrap();
+    let facts = crate::analysis::check_function_body_with_facts(
+        caller,
+        &environment,
+        &mut crate::analysis::VariantDiagnosticInterner::default(),
+    );
+    assert_eq!(facts.checked_call_types.generic.len(), 3);
+    for line in caller.body.iter().take(3) {
+        let BodyLineKind::Let { expr, .. } = &line.kind else {
+            panic!("{line:?}")
+        };
+        let ExprKind::Call { callee, .. } = &expr.kind else {
+            panic!("{expr:?}")
+        };
+        let instance = &facts.checked_call_types.generic[&callee.node_id];
+        let declaration =
+            crate::call_resolution::generic::direct_function(callee, caller, &environment).unwrap();
+        assert_eq!(declaration.package_name.as_deref(), Some("dependency/pkg"));
+        assert_eq!(instance.target_name, declaration.target_name);
+        assert_distinct_nominal_owners(&instance.result);
+    }
+}
+
+fn assert_distinct_nominal_owners(result: &Type) {
+    if let Type::Record(fields) = result {
+        let (
+            Type::Named {
+                identity: first, ..
+            },
+            Type::Named {
+                identity: second, ..
             }
-        }
-        let lowered = lower_checked_surface_module(&module);
-        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-        let core = lowered.core.unwrap();
-        let ir = lowered.ir.unwrap();
-        let checked = core
-            .functions
-            .iter()
-            .find(|f| f.name.ends_with("::caller"))
-            .unwrap();
-        let typed = ir
-            .functions
-            .iter()
-            .find(|f| f.name == checked.name)
-            .unwrap();
-        for (checked, typed) in checked.body.iter().zip(typed.body.iter()).take(3) {
-            let CoreStmtKind::Let { expr: checked, .. } = &checked.kind else {
-                panic!()
-            };
-            let veln_ir::IrStmtKind::Let { value: typed, .. } = &typed.kind else {
-                panic!()
-            };
-            assert_eq!(checked.ty, typed.ty);
-            assert!(
-                matches!(&checked.kind, CoreExprKind::Call { target: CoreCallTarget::Function(owner), .. } if owner.contains("dependency/pkg"))
-            );
-        }
+            | Type::VariantRefinement {
+                identity: second, ..
+            },
+        ) = (&fields[0].1, &fields[1].1)
+        else {
+            panic!("{fields:?}")
+        };
+        assert_ne!(first, second);
+        assert!(first.contains("dependency/pkg"), "{first}");
+        assert!(second.contains("consumer/pkg"), "{second}");
+    }
+}
+
+fn assert_dependency_lowering(module: &SurfaceModule) {
+    let lowered = lower_checked_surface_module(module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    let checked = core
+        .functions
+        .iter()
+        .find(|f| f.name.ends_with("::caller"))
+        .unwrap();
+    let typed = ir
+        .functions
+        .iter()
+        .find(|f| f.name == checked.name)
+        .unwrap();
+    for (checked, typed) in checked.body.iter().zip(typed.body.iter()).take(3) {
+        let CoreStmtKind::Let { expr: checked, .. } = &checked.kind else {
+            panic!()
+        };
+        let veln_ir::IrStmtKind::Let { value: typed, .. } = &typed.kind else {
+            panic!()
+        };
+        assert_eq!(checked.ty, typed.ty);
+        assert!(
+            matches!(&checked.kind, CoreExprKind::Call { target: CoreCallTarget::Function(owner), .. } if owner.contains("dependency/pkg"))
+        );
     }
 }
 

@@ -120,70 +120,60 @@ impl GenericTypeConstraints {
     }
 
     pub(crate) fn solve(&self, adts: &AdtRegistry) -> Result<Vec<Type>, GenericConstraintFailure> {
-        self.parameters
-            .iter()
-            .map(|bounds| {
-                let context = exact_generic_bounds(bounds.context.iter().map(|ty| (ty, None)))?;
-                let equality = exact_generic_bounds(
-                    bounds
-                        .equality
-                        .iter()
-                        .map(|bound| (&bound.ty, bound.source())),
-                )?;
-                let selected = context.or(equality).or_else(|| {
-                    if !bounds.lower.is_empty() {
-                        bounded_join_refs(
-                            adts,
-                            &bounds
-                                .lower
-                                .iter()
-                                .map(|bound| &bound.ty)
-                                .collect::<Vec<_>>(),
-                        )
-                    } else if !bounds.upper.is_empty() {
-                        bounded_meet_refs(
-                            adts,
-                            &bounds
-                                .upper
-                                .iter()
-                                .map(|bound| &bound.ty)
-                                .collect::<Vec<_>>(),
-                        )
-                    } else {
-                        None
-                    }
-                });
-                let Some(selected) = selected else {
-                    if let Some(first) = bounds.lower.first()
-                        && let Some(witness) = bounds.lower.iter().find(|bound| {
-                            !is_assignable_nested_with_registry(&first.ty, &bound.ty, adts)
-                        })
-                    {
-                        return Err(witness.conflict(&first.ty, &witness.ty));
-                    }
-                    return Ok(Type::Unknown);
-                };
-                for lower in &bounds.lower {
-                    if !is_assignable_nested_with_registry(&selected, &lower.ty, adts) {
-                        return Err(lower.conflict(&selected, &lower.ty));
-                    }
-                }
-                for upper in &bounds.upper {
-                    if !is_assignable_nested_with_registry(&upper.ty, &selected, adts) {
-                        return Err(upper.conflict(&upper.ty, &selected));
-                    }
-                }
-                for equal in &bounds.equality {
-                    if !invariant_args_match(
-                        std::slice::from_ref(&selected),
-                        std::slice::from_ref(&equal.ty),
-                    ) {
-                        return Err(equal.conflict(&equal.ty, &selected));
-                    }
-                }
-                Ok(selected)
+        self.parameters.iter().map(|bounds| bounds.solve(adts)).collect()
+    }
+}
+
+impl GenericParameterBounds {
+    fn solve(&self, adts: &AdtRegistry) -> Result<Type, GenericConstraintFailure> {
+        let context = exact_generic_bounds(self.context.iter().map(|ty| (ty, None)))?;
+        let equality = exact_generic_bounds(self.equality.iter().map(|bound| (&bound.ty, bound.source())))?;
+        let selected = context.or(equality).or_else(|| self.directional_candidate(adts));
+        let Some(selected) = selected else {
+            return self.unresolved(adts);
+        };
+        self.validate(&selected, adts)?;
+        Ok(selected)
+    }
+
+    fn directional_candidate(&self, adts: &AdtRegistry) -> Option<Type> {
+        if !self.lower.is_empty() {
+            bounded_join_refs(adts, &self.lower.iter().map(|bound| &bound.ty).collect::<Vec<_>>())
+        } else if !self.upper.is_empty() {
+            bounded_meet_refs(adts, &self.upper.iter().map(|bound| &bound.ty).collect::<Vec<_>>())
+        } else {
+            None
+        }
+    }
+
+    fn unresolved(&self, adts: &AdtRegistry) -> Result<Type, GenericConstraintFailure> {
+        if let Some(first) = self.lower.first()
+            && let Some(witness) = self.lower.iter().find(|bound| {
+                !is_assignable_nested_with_registry(&first.ty, &bound.ty, adts)
             })
-            .collect()
+        {
+            return Err(witness.conflict(&first.ty, &witness.ty));
+        }
+        Ok(Type::Unknown)
+    }
+
+    fn validate(&self, selected: &Type, adts: &AdtRegistry) -> Result<(), GenericConstraintFailure> {
+        for lower in &self.lower {
+            if !is_assignable_nested_with_registry(selected, &lower.ty, adts) {
+                return Err(lower.conflict(selected, &lower.ty));
+            }
+        }
+        for upper in &self.upper {
+            if !is_assignable_nested_with_registry(&upper.ty, selected, adts) {
+                return Err(upper.conflict(&upper.ty, selected));
+            }
+        }
+        for equal in &self.equality {
+            if !invariant_args_match(std::slice::from_ref(selected), std::slice::from_ref(&equal.ty)) {
+                return Err(equal.conflict(&equal.ty, selected));
+            }
+        }
+        Ok(())
     }
 }
 

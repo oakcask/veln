@@ -35,12 +35,7 @@ fn checked_types(text: &str, count: usize) -> Vec<Type> {
         .zip(caller_core.body.iter())
         .take(count)
         .map(|(line, statement)| {
-            let veln_ast::BodyLineKind::Let { expr, .. } = &line.kind else {
-                panic!("{line:?}")
-            };
-            let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
-                panic!("{expr:?}")
-            };
+            let callee = let_call_callee(line);
             let ty = if let Some(instance) = facts.checked_call_types.generic.get(&callee.node_id) {
                 instance.result.clone()
             } else {
@@ -48,13 +43,27 @@ fn checked_types(text: &str, count: usize) -> Vec<Type> {
                     .unwrap()
                     .return_type
             };
-            let CoreStmtKind::Let { expr, .. } = &statement.kind else {
-                panic!("{statement:?}")
-            };
-            assert_eq!(expr.ty, crate::type_lowering::core_type(&ty));
+            assert_lowered_type(statement, &ty);
             ty
         })
         .collect()
+}
+
+fn assert_lowered_type(statement: &veln_core::CoreStmt, ty: &Type) {
+    let CoreStmtKind::Let { expr, .. } = &statement.kind else {
+        panic!("{statement:?}")
+    };
+    assert_eq!(expr.ty, crate::type_lowering::core_type(ty));
+}
+
+fn let_call_callee(line: &veln_ast::BodyLine) -> &veln_ast::Expr {
+    let veln_ast::BodyLineKind::Let { expr, .. } = &line.kind else {
+        panic!("{line:?}")
+    };
+    let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
+        panic!("{expr:?}")
+    };
+    callee
 }
 
 #[test]

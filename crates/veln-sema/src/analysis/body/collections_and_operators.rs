@@ -701,6 +701,21 @@ impl<'a> FunctionChecker<'a> {
         Type::int()
     }
 
+    fn shallow_generic_function(&self, callee: &Expr) -> Option<&FunctionSignature> {
+        if matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
+        {
+            return None;
+        }
+        let function = crate::call_resolution::generic::direct_function(
+            callee,
+            self.function,
+            self.environment,
+        )?;
+        (!function.type_parameters.is_empty()
+            && crate::call_resolution::generic::in_direct_scope(function, self.environment))
+        .then_some(function)
+    }
+
     pub(super) fn shallow_expr_type(&self, expr: &Expr) -> Option<Type> {
         match &expr.kind {
             ExprKind::StringLiteral(_) => Some(Type::string()),
@@ -708,26 +723,8 @@ impl<'a> FunctionChecker<'a> {
             ExprKind::FloatLiteral { .. } => Some(Type::float()),
             ExprKind::BoolLiteral(_) => Some(Type::bool()),
             ExprKind::NamePath { segments, .. } => self.shallow_name_path_type(segments),
-            ExprKind::Call { callee, args }
-                if !matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
-                    && crate::call_resolution::generic::direct_function(
-                        callee,
-                        self.function,
-                        self.environment,
-                    )
-                    .is_some_and(|function| {
-                        !function.type_parameters.is_empty()
-                            && crate::call_resolution::generic::in_direct_scope(
-                                function,
-                                self.environment,
-                            )
-                    }) =>
-            {
-                let function = crate::call_resolution::generic::direct_function(
-                    callee,
-                    self.function,
-                    self.environment,
-                )?;
+            ExprKind::Call { callee, args } if self.shallow_generic_function(callee).is_some() => {
+                let function = self.shallow_generic_function(callee)?;
                 (args.len() == function.params.len())
                     .then(|| {
                         crate::call_resolution::generic::infer_instance(
