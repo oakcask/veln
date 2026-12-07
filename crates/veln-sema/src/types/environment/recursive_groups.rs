@@ -23,7 +23,18 @@ impl TypeEnvironment {
         if self.explicit_generic_declarations.is_empty() {
             return;
         }
-        let handler_functions = module
+        let handler_functions = self.recursive_handler_functions(module);
+        let functions = module
+            .functions
+            .iter()
+            .chain(&handler_functions)
+            .collect::<Vec<_>>();
+        let graph = self.recursive_dependency_graph(&functions, module.functions.len());
+        self.record_recursive_components(&functions, &graph);
+    }
+
+    fn recursive_handler_functions(&self, module: &SurfaceModule) -> Vec<Function> {
+        module
             .handlers
             .iter()
             .flat_map(|handler| {
@@ -45,14 +56,11 @@ impl TypeEnvironment {
                     })
                 })
             })
-            .collect::<Vec<_>>();
-        let functions = module
-            .functions
-            .iter()
-            .chain(&handler_functions)
-            .collect::<Vec<_>>();
-        let graph = self.recursive_dependency_graph(&functions, module.functions.len());
-        for (group, members) in crate::graph::strongly_connected_index_components(&graph)
+            .collect()
+    }
+
+    fn record_recursive_components(&mut self, functions: &[&Function], graph: &[Vec<usize>]) {
+        for (group, members) in crate::graph::strongly_connected_index_components(graph)
             .into_iter()
             .enumerate()
         {
@@ -74,6 +82,31 @@ impl TypeEnvironment {
         functions: &[&Function],
         ordinary_count: usize,
     ) -> Vec<Vec<usize>> {
+        let targets = self.recursive_dependency_targets(functions, ordinary_count);
+        let mut dependencies = Dependencies::new(functions.len(), targets);
+        for (index, function) in functions.iter().enumerate() {
+            let mut collector = Collector {
+                environment: self,
+                function,
+                dependencies: &mut dependencies,
+                caller: index,
+                bindings: function
+                    .params
+                    .iter()
+                    .map(|param| param.name.clone())
+                    .collect(),
+            };
+            collector.contracts();
+            collector.body(&function.body, 0);
+        }
+        dependencies.finish()
+    }
+
+    fn recursive_dependency_targets(
+        &self,
+        functions: &[&Function],
+        ordinary_count: usize,
+    ) -> HashMap<String, usize> {
         // Build once per environment, not by searching the graph at every call.
         let positions = functions
             .iter()
@@ -100,23 +133,7 @@ impl TypeEnvironment {
                 index,
             );
         }
-        let mut dependencies = Dependencies::new(functions.len(), targets);
-        for (index, function) in functions.iter().enumerate() {
-            let mut collector = Collector {
-                environment: self,
-                function,
-                dependencies: &mut dependencies,
-                caller: index,
-                bindings: function
-                    .params
-                    .iter()
-                    .map(|param| param.name.clone())
-                    .collect(),
-            };
-            collector.contracts();
-            collector.body(&function.body, 0);
-        }
-        dependencies.finish()
+        targets
     }
 
     pub(crate) fn supports_explicit_generic_call(&self, function: &FunctionSignature) -> bool {

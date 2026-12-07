@@ -184,17 +184,9 @@ fn type_for_effect_call(
         && let Some(instance) = context.explicit_calls.get(callee)
         && !matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().any(|binding| binding.name == *name))
     {
-        if args.len() != instance.params.len() {
-            return None;
-        }
-        let comparisons = effect_call_argument_comparisons(args, &instance.params, None, context)?;
-        return comparisons
-            .iter()
-            .all(|(expected, actual)| {
-                crate::type_relations::is_assignable_with_registry(expected, actual, context.adts)
-            })
-            .then(|| instance.result.clone());
+        return type_for_explicit_effect_call(instance, args, context);
     }
+
     if let Some(constructed) = type_for_effect_constructor_call(callee, args, expected, context) {
         return Some(constructed);
     }
@@ -226,6 +218,23 @@ fn type_for_effect_call(
         return None;
     }
     Some(instantiate_effect_rows_in_type(return_type, &substitutions))
+}
+
+fn type_for_explicit_effect_call(
+    instance: &crate::call_resolution::generic::ExplicitCallType,
+    args: EffectCallArguments<'_>,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    if args.len() != instance.params.len() {
+        return None;
+    }
+    let comparisons = effect_call_argument_comparisons(args, &instance.params, None, context)?;
+    comparisons
+        .iter()
+        .all(|(expected, actual)| {
+            crate::type_relations::is_assignable_with_registry(expected, actual, context.adts)
+        })
+        .then(|| instance.result.clone())
 }
 
 fn effect_call_argument_comparisons<'a>(
