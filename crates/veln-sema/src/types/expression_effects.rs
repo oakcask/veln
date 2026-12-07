@@ -262,6 +262,17 @@ impl ExprEffectCollector<'_, '_, '_> {
         if self.collect_builtin_call_effects(segments, args) {
             return None;
         }
+        self.collect_lexical_call_effects(segments, args, expected)
+    }
+
+    // After scheme, qualified declaration, and builtin dispatch, lexical values
+    // take precedence over bare declarations and imported fallback paths.
+    fn collect_lexical_call_effects(
+        &mut self,
+        segments: &[String],
+        args: EffectCallArguments<'_>,
+        expected: Option<&Type>,
+    ) -> Option<crate::semantic_model::TypeArgs> {
         if let [name] = segments
             && local_call_has_bound_effect_row(name, self.context)
         {

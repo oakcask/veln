@@ -78,16 +78,7 @@ fn visit_effect_body_expressions(
                     (
                         function_type_for_expr(expr, &expr_context),
                         call_bound_effect_row_for_expr(expr, &expr_context),
-                        (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
-                            .then(|| match effect_value_type_for_expr(expr, &expr_context) {
-                                Some(EffectValueType::Function(function))
-                                    if context.explicit_calls.supports_inference(function) =>
-                                {
-                                    Some(std::sync::Arc::new(function.clone()))
-                                }
-                                _ => None,
-                            })
-                            .flatten(),
+                        initializer_scheme(pattern, annotation.as_deref(), expr, &expr_context),
                     )
                 };
                 visit_effect_expr(
@@ -147,6 +138,26 @@ fn visit_effect_body_expressions(
             }
         }
     }
+}
+
+// Only transparent, unannotated single-name initializers retain a declaration
+// scheme. Query it before visiting nested regions or publishing the binding.
+fn initializer_scheme(
+    pattern: &veln_ast::Pattern,
+    annotation: Option<&str>,
+    expr: &Expr,
+    context: &ExprEffectContext<'_>,
+) -> Option<std::sync::Arc<FunctionSignature>> {
+    if annotation.is_some() || !matches!(pattern.kind, PatternKind::Binding(_)) {
+        return None;
+    }
+    let EffectValueType::Function(function) = effect_value_type_for_expr(expr, context)? else {
+        return None;
+    };
+    context
+        .explicit_calls
+        .supports_inference(function)
+        .then(|| std::sync::Arc::new(function.clone()))
 }
 
 #[allow(clippy::too_many_arguments)]
