@@ -1,0 +1,10 @@
+# Compiler/CLI contract: public effects retain aggregate scheme selection and wrapper provenance.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

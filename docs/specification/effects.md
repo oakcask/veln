@@ -104,8 +104,14 @@ retains the same concrete invocation effects. Creating a direct or transitive
 alias is pure; calling it or invoking a monotype selected from it requires the
 owning declaration's effects. Explicit and inferred alias calls contribute
 these effects to private-wrapper inference only after successful argument
-checking. A rejected call adds no callee effects, while independently evaluated
-arguments retain their own effects. Pending alias-call results keep initializer
+checking. This includes a scheme alias selected inside a record or list
+argument: independent sibling arguments or the available result context can
+complete the member's monomorphic function type. Sibling argument order does
+not change the accepted call's effects. The aggregate transports selected
+callbacks without invoking them; the call still requires the callee's own
+concrete effects. A rejected callback selection or conflicting sibling bounds
+add no callee effects, while independently evaluated arguments retain their own
+effects. Pending alias-call results keep initializer
 effects at their original execution point; later type completion does not
 repeat them. The
 [`local-alias semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
@@ -113,6 +119,11 @@ check private factories, invocation wrappers, contextual callback selection,
 and rejected-call effect preservation. The checked
 [`execution example`](../../examples/specification/run/generic-local-scheme-aliases/)
 observes alias creation before body effects and left-to-right argument effects.
+The aggregate-selection
+[`human`](../../examples/specification/check/generic-local-scheme-aggregate-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-local-scheme-aggregate-effects-json/)
+companions check the public effect requirement and private-wrapper provenance
+when a sibling completes a callback member's type.
 
 The [explicit](types.md#explicit-generic-direct-calls),
 [inferred](types.md#inferred-generic-direct-calls), and

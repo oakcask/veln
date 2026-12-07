@@ -509,16 +509,12 @@ fn private_name_value_type(
             )
         })
         .map(|function| {
-            if let Some(expected) = expected.filter(|expected| {
-                crate::call_resolution::generic::complete_function_context(expected)
-                    && signatures.is_some_and(|signatures| {
-                        signatures.explicit_calls.supports_inference(function)
-                    })
-            }) {
-                return crate::call_resolution::generic::function_value_instance(
+            if signatures
+                .is_some_and(|signatures| signatures.explicit_calls.supports_inference(function))
+            {
+                return crate::call_resolution::generic::function_value_inference_type(
                     function, expected, adts,
                 )
-                .map(|(_, instance)| instance.ty)
                 .unwrap_or(Type::Unknown);
             }
             function.ty()

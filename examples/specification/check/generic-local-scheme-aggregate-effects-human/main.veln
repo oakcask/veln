@@ -1,0 +1,68 @@
+# Compiler/CLI contract: aggregate callback selection retains invocation effects
+# through private wrappers, independently of sibling order or explicit arguments.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn invoke<T>(callbacks: Vec<fn(T) -> T>, value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn invoke_record<T>(value: T, callbacks: {callback: fn(T) -> T}) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn inferred_wrapper() -> Int
+	let id = identity
+	let call = invoke
+	call([id], 42)
+end
+
+fn reversed_wrapper() -> Int
+	let id = identity
+	let call = invoke_record
+	call(42, {callback: id})
+end
+
+fn explicit_wrapper() -> Int
+	let id = identity
+	let call = invoke
+	call<Int>([id], 42)
+end
+
+fn local_wrapper() -> Int
+	let id: fn(Int) -> Int = identity
+	let call = invoke
+	call([id], 42)
+end
+
+fn direct_wrapper() -> Int
+	let id = identity
+	invoke([id], 42)
+end
+
+pub fn inferred_entry() -> Int
+	inferred_wrapper()
+end
+
+pub fn reversed_entry() -> Int
+	reversed_wrapper()
+end
+
+pub fn explicit_entry() -> Int
+	explicit_wrapper()
+end
+
+pub fn local_entry() -> Int
+	local_wrapper()
+end
+
+pub fn direct_entry() -> Int
+	direct_wrapper()
+end
+
+pub fn declared_entry() -> Int effects [stdio]
+	inferred_wrapper() + reversed_wrapper() + explicit_wrapper() + local_wrapper() + direct_wrapper()
+end

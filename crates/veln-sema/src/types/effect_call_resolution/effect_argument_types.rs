@@ -46,6 +46,7 @@ pub(super) fn type_for_effect_call_argument(
             ..
         } => type_for_effect_perform(effect, operation, args, context),
         ExprKind::Record(fields) => type_for_effect_record(fields, expected, context),
+        ExprKind::List(items) => type_for_effect_list(items, expected, context),
         ExprKind::Call { callee, args } => type_for_effect_call(
             callee,
             EffectCallArguments::positional(args),
@@ -80,31 +81,16 @@ fn contextual_function_type(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    if let Some(function) = contextual_generic_function(expr, expected, context) {
-        return crate::call_resolution::generic::function_value_instance(
-            function,
-            expected,
-            context.adts,
-        )
-        .ok()
-        .map(|(_, instance)| instance.ty);
-    }
-    function_type_for_expr(expr, context)
-}
-
-fn contextual_generic_function<'a>(
-    expr: &Expr,
-    expected: &Type,
-    context: &ExprEffectContext<'a>,
-) -> Option<&'a FunctionSignature> {
-    if crate::call_resolution::generic::complete_function_context(expected)
-        && let Some(EffectValueType::Function(function)) = effect_value_type_for_expr(expr, context)
+    if let Some(EffectValueType::Function(function)) = effect_value_type_for_expr(expr, context)
         && context.explicit_calls.supports_inference(function)
     {
-        Some(function)
-    } else {
-        None
+        return crate::call_resolution::generic::function_value_inference_type(
+            function,
+            Some(expected),
+            context.adts,
+        );
     }
+    function_type_for_expr(expr, context)
 }
 
 fn type_for_effect_perform(
@@ -135,6 +121,35 @@ fn type_for_effect_perform(
         }
     }
     Some(operation.return_type.clone())
+}
+
+// Keep element queries in this read-only context, just like record fields.
+// Falling back to private body inference would copy every visible binding for
+// every list argument and every contextual retry.
+fn type_for_effect_list(
+    items: &[Expr],
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    let element = expected.vec_part().unwrap_or(&Type::Unknown);
+    if !element.contains_unknown() {
+        for item in items {
+            let actual = type_for_effect_call_argument(item, element, context)?;
+            if !crate::type_relations::is_assignable_with_registry(element, &actual, context.adts) {
+                return None;
+            }
+        }
+        return Some(Type::vec(element.clone()));
+    }
+    let mut joined =
+        crate::aggregate_type_join::AggregateTypeJoin::new(context.adts, &Type::Unknown)?;
+    for item in items {
+        let actual = type_for_effect_call_argument(item, element, context)?;
+        if !joined.try_join(context.adts, &actual) {
+            return None;
+        }
+    }
+    joined.resolved_result_type().map(Type::vec)
 }
 
 fn type_for_effect_record(
@@ -259,91 +274,38 @@ pub(super) fn inferred_ordinary_call_effects(
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<String>> {
-    use crate::aggregate_type_join::GenericTypeConstraints;
-    let (templates, _) = crate::call_resolution::generic::constraint_templates(signature);
-    let (shapes, _) = crate::call_resolution::generic::instantiate(
-        signature,
-        &vec![Type::Unknown; signature.type_parameters.len()],
-    );
-    let mut constraints = GenericTypeConstraints::new(signature.type_parameters.len());
-    let mut deferred_values = Vec::new();
-    for (index, arg) in args.iter().enumerate() {
-        // A known scheme is not independent rigid-type evidence. Select it
-        // only once sibling arguments provide a complete monotype context.
-        let function = match effect_value_type_for_expr(arg, context) {
-            Some(EffectValueType::Function(function))
-                if context.explicit_calls.supports_inference(function) =>
-            {
-                Some(function)
-            }
-            _ => None,
-        };
-        if let Some(function) = function
-            && !crate::call_resolution::generic::complete_function_context(&shapes[index])
-        {
-            deferred_values.push((index, function));
-            continue;
-        }
-        let actual = if let Some(function) = function {
-            Some(
-                crate::call_resolution::generic::function_value_instance(
-                    function,
-                    &shapes[index],
-                    context.adts,
-                )
-                .ok()?
-                .1
-                .ty,
-            )
-        } else {
-            type_for_effect_call_argument(arg, &shapes[index], context)
-        };
-        if let Some(actual) = actual {
-            if !crate::type_relations::is_assignable_with_registry(
-                &shapes[index],
-                &actual,
-                context.adts,
-            ) {
-                return None;
-            }
-            constraints.contribute(&templates[index], &actual, Some(index), context.adts);
-        }
-    }
-    validate_deferred_effect_call_values(signature, &constraints, &deferred_values, context)?;
+    infer_effect_call_instance(signature, args, None, context)?;
     Some(signature.effects.clone())
 }
 
-fn validate_deferred_effect_call_values(
+fn infer_effect_call_instance(
     signature: &FunctionSignature,
-    constraints: &crate::aggregate_type_join::GenericTypeConstraints,
-    deferred_values: &[(usize, &FunctionSignature)],
+    args: EffectCallArguments<'_>,
+    expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
-) -> Option<()> {
-    // Result-only unknowns may remain pending. Concrete invocation effects
-    // need no result substitution, but every callback selection must succeed.
-    let solution = constraints.solve(context.adts).ok()?;
-    if !deferred_values.is_empty() {
-        let (params, _) = crate::call_resolution::generic::instantiate(signature, &solution);
-        for &(index, function) in deferred_values {
-            match crate::call_resolution::generic::function_value_instance(
-                function,
-                &params[index],
-                context.adts,
-            ) {
-                Ok(_) => {}
-                // The enclosing result context can still complete this shape.
-                // As with result-only pending binders, it does not change the
-                // callee's concrete effects. This is not a published selection.
-                Err(crate::call_resolution::generic::FunctionValueFailure::Ambiguous)
-                    if !crate::call_resolution::generic::complete_function_context(
-                        &params[index],
-                    ) => {}
-                Err(_) => return None,
-            }
-        }
-    }
-
-    Some(())
+) -> Option<crate::call_resolution::generic::InstanceProgress> {
+    let arguments = args.iter().collect::<Vec<_>>();
+    let mut rejected = vec![false; arguments.len()];
+    // Use the same bounded sibling completion and context-change retries as
+    // type inference. In particular an aggregate of scheme references is
+    // pending evidence, not an aggregate of rigid declaration types.
+    let progress = crate::call_resolution::generic::infer_instance(
+        signature,
+        expected,
+        context.adts,
+        context.retry_generic_arguments,
+        |index, param, retry| {
+            let mut context = context.clone();
+            context.retry_generic_arguments = retry;
+            let actual = type_for_effect_call_argument(arguments[index], param, &context);
+            rejected[index] = actual.is_none() && !param.contains_unknown();
+            actual
+        },
+    )?;
+    // Result-only holes can still complete later, without changing concrete
+    // invocation effects. A failed query under a complete argument context,
+    // however, is rejection rather than evidence for a pending result.
+    (!rejected.iter().any(|rejected| *rejected)).then_some(progress)
 }
 
 fn type_for_inferred_effect_call(
@@ -352,19 +314,7 @@ fn type_for_inferred_effect_call(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    let arguments = args.iter().collect::<Vec<_>>();
-    crate::call_resolution::generic::infer_instance(
-        signature,
-        Some(expected),
-        context.adts,
-        context.retry_generic_arguments,
-        |index, param, retry| {
-            let mut context = context.clone();
-            context.retry_generic_arguments = retry;
-            type_for_effect_call_argument(arguments[index], param, &context)
-        },
-    )
-    .map(|progress| {
+    infer_effect_call_instance(signature, args, Some(expected), context).map(|progress| {
         if context.retry_generic_arguments {
             progress.into_result_type()
         } else {

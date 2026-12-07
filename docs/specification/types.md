@@ -523,6 +523,12 @@ collections do not create new quantified bindings. A scheme alias used as a
 value in those expressions needs a complete monotype context at that use;
 an unannotated aggregate cannot wait for its first call to choose a type.
 Existing complete aggregate contexts can still select monomorphic members.
+Within a generic call, independent sibling arguments or the available expected
+result can complete such a context before selecting a member. For example,
+passing `[id]` to `Vec<fn(T) -> T>` beside a `T` argument `42` selects `id` at
+`fn(Int) -> Int`, in either argument order. This is selection for that call,
+not generalization of the list or its members. The accepted call retains the
+callee's concrete [invocation effects](effects.md#effect-labels).
 
 The checked [`compiler example`](../../examples/specification/check/generic-local-scheme-aliases/),
 [`human diagnostics`](../../examples/specification/check/generic-local-scheme-aliases-human/),

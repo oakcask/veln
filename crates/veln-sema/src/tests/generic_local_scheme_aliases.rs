@@ -452,7 +452,7 @@ fn generic_local_scheme_aliases_defer_capture_matches_monomorphic_call_control()
 fn alias_work_source(mode: &str, count: usize) -> SourceFile {
     let mut body = String::new();
     for index in 0..count {
-        let (f, g) = if mode == "alias" {
+        let (f, g) = if mode == "alias" || mode == "aggregate" {
             body.push_str(&format!(
                 " let f{index} = identity\n let g{index} = f{index}\n"
             ));
@@ -460,13 +460,21 @@ fn alias_work_source(mode: &str, count: usize) -> SourceFile {
         } else {
             ("identity".into(), "identity".into())
         };
-        body.push_str(&format!(
-            " let n{index} = {f}(42)\n let s{index} = {g}<String>(\"ok\")\n"
-        ));
+        if mode == "aggregate" {
+            body.push_str(&format!(
+                " let n{index} = call([{f}], 42)\n let s{index} = call([{g}], \"ok\")\n"
+            ));
+        } else {
+            body.push_str(&format!(
+                " let n{index} = {f}(42)\n let s{index} = {g}<String>(\"ok\")\n"
+            ));
+        }
     }
     SourceFile::new(
         "main.veln",
-        format!("{IDENTITY}fn caller() -> ()\n{body} ()\nend\n"),
+        format!(
+            "{IDENTITY}fn invoke<T>(callbacks: Vec<fn(T) -> T>, value: T) -> T effects [stdio]\n stdio::println(\"body\")\n value\nend\nfn caller() -> ()\n let call = invoke\n{body} ()\nend\n"
+        ),
     )
 }
 
@@ -494,7 +502,7 @@ fn measure_alias_analysis_work(mode: &str, count: usize) -> usize {
 
 #[test]
 fn generic_local_scheme_aliases_have_bounded_work_at_adjacent_sizes() {
-    for mode in ["direct", "alias"] {
+    for mode in ["direct", "alias", "aggregate"] {
         let measurements = [32, 64, 128].map(|count| measure_alias_analysis_work(mode, count));
         for pair in measurements.windows(2) {
             assert!(pair[1] <= pair[0] * 3, "{mode}: {measurements:?}");
@@ -536,5 +544,158 @@ fn generic_local_scheme_aliases_keep_effects_when_result_context_selects_callbac
             .unwrap()
             .effects,
         ["stdio"]
+    );
+}
+
+#[test]
+fn generic_local_scheme_aliases_keep_aggregate_callback_invocation_effects() {
+    for (callback_type, callback) in [
+        ("fn(T) -> T", "id"),
+        ("Vec<fn(T) -> T>", "[id]"),
+        ("{callback: fn(T) -> T}", "{callback: id}"),
+    ] {
+        for value_first in [false, true] {
+            let (params, args) = if value_first {
+                (
+                    format!("value: T, callbacks: {callback_type}"),
+                    format!("42, {callback}"),
+                )
+            } else {
+                (
+                    format!("callbacks: {callback_type}, value: T"),
+                    format!("{callback}, 42"),
+                )
+            };
+            for (binding, callee) in [
+                ("let id = identity", "call"),
+                ("let id = identity", "invoke"),
+                ("let id = identity", "call<Int>"),
+                ("let id: fn(Int) -> Int = identity", "call"),
+            ] {
+                let source = format!(
+                    "{IDENTITY}fn invoke<T>({params}) -> T effects [stdio]\n stdio::println(\"body\")\n value\nend\nfn wrapper() -> Int\n {binding}\n let call = invoke\n {callee}({args})\nend\npub fn caller() -> Int\n wrapper()\nend\n"
+                );
+                let (module, diagnostics) = analyze(&source);
+                let checked = facts(&module, "wrapper");
+                assert_eq!(checked.generic.len(), 1, "{source}\n{diagnostics:#?}");
+                let instance = checked.generic.values().next().unwrap();
+                assert_eq!(instance.target_name, "invoke");
+                assert_eq!(instance.result, Type::int());
+                assert!(!instance.params.iter().any(Type::contains_unknown));
+                assert_eq!(checked.generic_values.len(), 1);
+                let callback = checked.generic_values.values().next().unwrap();
+                assert_eq!(callback.target_name, "identity");
+                assert!(
+                    matches!(&callback.ty, Type::Function { params, return_type, effects, .. }
+                    if params == &[Type::int()] && return_type.as_ref() == &Type::int() && effects.is_empty())
+                );
+                assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+                assert_eq!(diagnostics[0].id, "effect.missing_public");
+                assert_eq!(
+                    TypeEnvironment::from_module(&module)
+                        .function("wrapper")
+                        .unwrap()
+                        .effects,
+                    ["stdio"],
+                    "{source}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_keep_aggregate_result_context_effects() {
+    for (callback_type, callback) in [
+        ("Vec<fn(T) -> T>", "[id]"),
+        ("{callback: fn(T) -> T}", "{callback: id}"),
+    ] {
+        let (module, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn make<T>(callbacks: {callback_type}) -> Vec<T> effects [stdio]\n stdio::println(\"body\")\n []\nend\nfn wrapper() -> Vec<Int>\n let id = identity\n let call = make\n let items: Vec<Int> = call({callback})\n items\nend\npub fn caller() -> Vec<Int>\n wrapper()\nend\n"
+        ));
+        assert_eq!(facts(&module, "wrapper").generic.len(), 1);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "effect.missing_public");
+        assert_eq!(
+            TypeEnvironment::from_module(&module)
+                .function("wrapper")
+                .unwrap()
+                .effects,
+            ["stdio"]
+        );
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_reject_aggregate_callbacks_without_callee_effects() {
+    for (callback_type, callback, bad_callback) in [
+        ("Vec<fn(T) -> T>", "[id]", "[bad]"),
+        (
+            "{callback: fn(T) -> T}",
+            "{callback: id}",
+            "{callback: bad}",
+        ),
+    ] {
+        for rejected_args in [
+            format!("{bad_callback}, argument(), 42"),
+            format!("{callback}, argument(), \"conflict\""),
+        ] {
+            let source = format!(
+                "{IDENTITY}fn incompatible<T>(value: T) -> String\n \"bad\"\nend\nfn argument() -> Int effects [time]\n 42\nend\nfn invoke<T>(callbacks: {callback_type}, left: T, right: T) -> T effects [stdio]\n stdio::println(\"body\")\n left\nend\nfn wrapper() -> ()\n let id = identity\n let bad = incompatible\n let call = invoke\n let rejected = call({rejected_args})\n let valid: String = call({callback}, \"ok\", \"ok\")\n ()\nend\nfn rejected_only() -> ()\n let id = identity\n let bad = incompatible\n let call = invoke\n let rejected = call({rejected_args})\n ()\nend\n"
+            );
+            let (module, diagnostics) = analyze(&source);
+            assert!(!diagnostics.is_empty(), "{source}");
+            assert!(
+                diagnostics.iter().all(|d| d.id.starts_with("type.")),
+                "{diagnostics:#?}"
+            );
+            let env = TypeEnvironment::from_module(&module);
+            assert_eq!(
+                env.function("rejected_only").unwrap().effects,
+                ["time"],
+                "{source}"
+            );
+            let effects = &env.function("wrapper").unwrap().effects;
+            assert!(
+                effects.iter().any(|e| e == "time") && effects.iter().any(|e| e == "stdio"),
+                "{effects:?}"
+            );
+            let checked = facts(&module, "wrapper");
+            let instances = checked
+                .generic
+                .values()
+                .filter(|i| i.target_name == "invoke")
+                .collect::<Vec<_>>();
+            assert_eq!(instances.len(), 1, "{diagnostics:#?}");
+            assert_eq!(instances[0].result, Type::string());
+            // The failed callback selection must not leave value facts either.
+            assert_eq!(checked.generic_values.len(), 1);
+            let callback = checked.generic_values.values().next().unwrap();
+            assert_eq!(callback.target_name, "identity");
+            assert!(
+                matches!(&callback.ty, Type::Function { params, return_type, .. }
+                if params == &[Type::string()] && return_type.as_ref() == &Type::string())
+            );
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_do_not_accept_unselectable_aggregate_shapes() {
+    let (module, diagnostics) = analyze(
+        "fn unused<U>(value: Int) -> Int\n value\nend\nfn invoke<T>(callbacks: Vec<fn(T) -> T>, value: T) -> T effects [stdio]\n stdio::println(\"body\")\n value\nend\nfn wrapper() -> Int\n let id = unused\n let call = invoke\n call([id], 42)\nend\n",
+    );
+    assert!(
+        diagnostics.iter().any(|d| d.id == "type.generic_ambiguity"),
+        "{diagnostics:#?}"
+    );
+    assert!(facts(&module, "wrapper").generic.is_empty());
+    assert!(facts(&module, "wrapper").generic_values.is_empty());
+    assert!(
+        TypeEnvironment::from_module(&module)
+            .function("wrapper")
+            .unwrap()
+            .effects
+            .is_empty()
     );
 }
