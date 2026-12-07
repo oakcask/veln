@@ -1,0 +1,29 @@
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn unused<T>(value: Int) -> Int
+	value
+end
+
+fn noisy<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn invoke(f: fn(Int) -> String) -> ()
+	()
+end
+
+fn rejected() -> ()
+	let mismatch: fn(Int) -> String = identity
+	let ambiguous: fn(Int) -> Int = unused
+	let pure: fn(Int) -> Int = noisy
+	invoke((identity))
+	let good: fn(String) -> String = identity
+	let ints: fn(Int) -> Int = identity
+	let alias = ints
+	let wrong = alias("bad")
+	let fine = good("ok")
+	()
+end

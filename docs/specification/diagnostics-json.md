@@ -192,6 +192,20 @@ rules apply when an import path or module import alias selects a declaration in
 another module or source-loaded dependency package. Related declaration and binder spans
 refer to that declaration's source file, not a caller-local namesake.
 
+For [generic monotype function-value selection](types.md#generic-declarations-as-monomorphic-function-values),
+`type.mismatch` reports that the generic function cannot satisfy the expected
+function type at the declaration reference. An undetermined ordinary binder
+reports `type.generic_ambiguity` at that reference. Related notes appear in
+order: `generic_declaration` identifies the resolved owner,
+`type_parameter_declaration` identifies each binder, and
+`generic_function_context` identifies the origin of the expected monotype.
+Imported references retain the selected declaration's source locations. A
+later incompatible call to an already selected value uses the ordinary
+argument mismatch, not a fresh generic instantiation. The checked
+[`human`](../../examples/specification/check/generic-monotype-function-values-human/)
+and [`JSON`](../../examples/specification/check/generic-monotype-function-values-json/)
+cases fix primary spans, expected-type messages, and related-note locations.
+
 For [immediate inferred direct calls](types.md#inferred-generic-direct-calls),
 `type.generic_ambiguity` reports that ordinary type arguments are not uniquely
 determined at the complete call expression. A `generic_declaration` note

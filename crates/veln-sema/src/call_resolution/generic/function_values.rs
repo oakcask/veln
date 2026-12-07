@@ -1,0 +1,72 @@
+use super::*;
+use crate::adt::registry::AdtRegistry;
+use crate::aggregate_type_join::GenericTypeConstraints;
+use crate::semantic_model::GenericFunctionValueInstance;
+
+pub(crate) enum FunctionValueFailure {
+    Ambiguous,
+    Incompatible,
+}
+
+// Select one monotype without changing the declaration or any local facts.
+// Treating the entire callable as a result constraint preserves function-input
+// polarity, nested ADT variance, and the existing bounded join/meet rules.
+pub(crate) fn function_value_instance(
+    function: &FunctionSignature,
+    expected: &Type,
+    adts: &AdtRegistry,
+) -> Result<(Vec<Type>, GenericFunctionValueInstance), FunctionValueFailure> {
+    let (params, result) = constraint_templates(function);
+    let template = Type::Function {
+        params,
+        variadic: None,
+        return_type: Box::new(result),
+        effects: function.effects.clone(),
+    };
+    let mut constraints = GenericTypeConstraints::new(function.type_parameters.len());
+    constraints.contribute(&template, expected, None, adts);
+    let arguments = constraints
+        .solve(adts)
+        .map_err(|_| FunctionValueFailure::Incompatible)?;
+    let (params, result) = instantiate(function, &arguments);
+    let ty = Type::Function {
+        params,
+        variadic: None,
+        return_type: Box::new(result),
+        effects: function.effects.clone(),
+    };
+    if !crate::type_relations::is_assignable_with_registry(expected, &ty, adts) {
+        return Err(FunctionValueFailure::Incompatible);
+    }
+    if arguments.iter().any(Type::contains_unknown) {
+        return Err(FunctionValueFailure::Ambiguous);
+    }
+    Ok((
+        arguments,
+        GenericFunctionValueInstance {
+            target_name: function.target_name.clone(),
+            ty,
+            callsite: function.callsite,
+        },
+    ))
+}
+
+pub(crate) fn complete_function_context(expected: &Type) -> bool {
+    let Type::Function {
+        params,
+        variadic,
+        return_type,
+        effects,
+    } = expected
+    else {
+        return false;
+    };
+    !expected.contains_unknown()
+        && crate::effect_rows::call_bound_effect_row(
+            params,
+            variadic.as_deref(),
+            return_type,
+            effects,
+        )
+        .is_none()
+}

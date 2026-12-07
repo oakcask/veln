@@ -57,7 +57,7 @@ pub(super) fn type_for_effect_call_argument(
             left,
             right,
         } => type_for_effect_pipeline(left, right, expected, context),
-        _ => function_type_for_expr(expr, context).or_else(|| {
+        _ => contextual_function_type(expr, expected, context).or_else(|| {
             infer_checked_effect_argument_type(
                 expr,
                 expected,
@@ -73,6 +73,26 @@ pub(super) fn type_for_effect_call_argument(
             )
         }),
     }
+}
+
+fn contextual_function_type(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    if crate::call_resolution::generic::complete_function_context(expected)
+        && let Some(EffectValueType::Function(function)) = effect_value_type_for_expr(expr, context)
+        && context.explicit_calls.supports_inference(function)
+    {
+        return crate::call_resolution::generic::function_value_instance(
+            function,
+            expected,
+            context.adts,
+        )
+        .ok()
+        .map(|(_, instance)| instance.ty);
+    }
+    function_type_for_expr(expr, context)
 }
 
 fn type_for_effect_perform(

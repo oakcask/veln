@@ -1,0 +1,14 @@
+# Backend contract: primitive boxing/unboxing and record/ADT representations
+# survive indirect function-value calls into shared erased declaration bodies.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

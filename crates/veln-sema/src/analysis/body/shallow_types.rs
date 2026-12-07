@@ -93,7 +93,26 @@ impl<'a> FunctionChecker<'a> {
             return Some(ty);
         }
         match &expr.kind {
-            ExprKind::NamePath { segments, .. } => self.shallow_scoped_name_type(segments, locals),
+            ExprKind::NamePath { segments, .. } => {
+                if let Some(instance) = self.checked_call_types.generic_values.get(&expr.node_id) {
+                    return Some(instance.ty.clone());
+                }
+                if !matches!(segments.as_slice(), [name] if locals.iter().any(|(local, _)| local == name))
+                    && let Some(expected) = expected.filter(|expected| {
+                        crate::call_resolution::generic::complete_function_context(expected)
+                    })
+                    && let Some(function) = self.shallow_generic_function(expr)
+                {
+                    return crate::call_resolution::generic::function_value_instance(
+                        function,
+                        expected,
+                        &self.environment.adts,
+                    )
+                    .ok()
+                    .map(|(_, instance)| instance.ty);
+                }
+                self.shallow_scoped_name_type(segments, locals)
+            }
             ExprKind::Prefix { op, expr } => self.shallow_prefix_type(*op, expr, expected, locals),
             ExprKind::Binary { op, left, right } => {
                 self.shallow_binary_type(*op, left, right, expected, locals)

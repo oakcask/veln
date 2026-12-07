@@ -1,0 +1,50 @@
+# Backend contract: selected monotypes call one erased Object body indirectly.
+# Creating an effectful function value does not execute that body.
+type Boxed<T>
+	Boxed(value: T)
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn noisy<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn invoke(f: fn(Int) -> Int, value: Int) -> Int
+	f(value)
+end
+
+fn outer<U>(value: U) -> U
+	let f: fn(U) -> U = identity
+	f(value)
+end
+
+pub fn main() -> () effects [stdio]
+	let ints: fn(Int) -> Int = identity
+	let texts: fn(String) -> String = (identity)
+	let floats: fn(Float) -> Float = identity
+	let bools: fn(Bool) -> Bool = identity
+	let units: fn(()) -> () = identity
+	let records: fn({item: Int}) -> {item: Int} = identity
+	let adts: fn(Boxed<String>) -> Boxed<String> = identity
+	let effectful: fn(Int) -> Int effects [stdio] = noisy
+	stdio::println("created")
+	stdio::println(int_to_string(invoke(identity, ints(42))))
+	stdio::println(texts("hello"))
+	if floats(1.5) + floats(2.5) == 4.0 and bools(true)
+		stdio::println("primitives")
+	else
+		stdio::println("bad")
+	end
+	let unit = units(())
+	let record = records({item: 43})
+	stdio::println(int_to_string(record.item))
+	match adts(Boxed("structural"))
+		Boxed(value) => stdio::println(value)
+	end
+	stdio::println(outer<String>("rigid"))
+	stdio::println(int_to_string(effectful(44)))
+end
