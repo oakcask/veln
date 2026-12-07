@@ -1,0 +1,10 @@
+main.veln:7:3: error[type.mismatch]: expected `T`, but found `Int`
+  note: main.veln:6:19: Expected type parameter `T` is declared by function `invalid_result` here.
+main.veln:11:3: error[type.mismatch]: expected `Int`, but found `T`
+  note: main.veln:10:17: Actual type parameter `T` is declared by function `invalid_body` here.
+main.veln:15:8: error[type.mismatch]: expected `Int`, but found `T`
+  note: main.veln:14:21: Actual type parameter `T` is declared by function `invalid_contract` here.
+main.veln:20:16: error[type.mismatch]: expected `T`, but found `Int`
+  note: main.veln:10:17: Expected type parameter `T` is declared by function `invalid_body` here.
+main.veln:24:3: error[type.mismatch]: expected `Int`, but found `Bool`
+main.veln:28:3: error[type.mismatch]: expected `Int`, but found `Bool`

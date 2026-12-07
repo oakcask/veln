@@ -44,8 +44,9 @@ impl<'a> FunctionChecker<'a> {
                 && left.1.start.offset == right.1.start.offset
                 && left.1.end.offset == right.1.end.offset
         });
-        for (actual_type, span) in invalid {
-            self.diagnostics.push(Diagnostic::new(
+        for (actual, span) in invalid {
+            let actual_type = actual.render();
+            let mut diagnostic = Diagnostic::new(
                 "type.mismatch",
                 Severity::Error,
                 DiagnosticKind::Type,
@@ -63,7 +64,14 @@ impl<'a> FunctionChecker<'a> {
                         node_id.display("predicate"),
                     ],
                 ),
-            ));
+            );
+            diagnostics_and_repairs::append_rigid_type_parameter_context(
+                &mut diagnostic,
+                &Type::int(),
+                &actual,
+                self.environment,
+            );
+            self.diagnostics.push(diagnostic);
         }
     }
 
@@ -73,7 +81,7 @@ impl<'a> FunctionChecker<'a> {
         predicate_tokens: &[veln_ast::PredicateTokenSpan],
         bindings: &[Binding],
         range: std::ops::Range<usize>,
-    ) -> Option<(String, SourceSpan)> {
+    ) -> Option<(Type, SourceSpan)> {
         let text = &predicate[range.clone()];
         let mismatch = predicate_remainder_operand_mismatch(text, bindings, &|callee| {
             self.contract_call_signature(callee)
@@ -89,7 +97,7 @@ impl<'a> FunctionChecker<'a> {
             .find(|token| token.text_range.start < mismatch_range.end)?;
         let mut span = first.source_span.clone();
         span.end = last.source_span.end;
-        Some((mismatch.actual.render(), span))
+        Some((mismatch.actual, span))
     }
 }
 

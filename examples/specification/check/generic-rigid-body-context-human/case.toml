@@ -1,0 +1,11 @@
+# Compiler diagnostic contract: exact primary locations and ordered binder notes,
+# with no binder context for ordinary errors or errors in the valid identity.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

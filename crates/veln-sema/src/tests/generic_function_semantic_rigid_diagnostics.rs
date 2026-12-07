@@ -1,4 +1,6 @@
 use super::*;
+use veln_diagnostics::{JsonValue, source_span_to_json};
+use veln_source::SourceSpan;
 
 fn analyze(source_text: &str) -> (SurfaceModule, Vec<Diagnostic>) {
     let source = SourceFile::new("main.veln", source_text);
@@ -143,5 +145,197 @@ fn distinct_rigid_mismatch_through_alias_uses_original_binder_owner() {
         ) && actual.contains("\"line\":5")
             && actual.contains("\"column\":20"),
         "{mismatch:#?}"
+    );
+}
+
+fn assert_single_rigid_context(
+    diagnostic: &Diagnostic,
+    kind: &str,
+    message: &str,
+    binder: &SourceSpan,
+) {
+    assert_eq!(
+        JsonValue::array(diagnostic.related.clone()).to_json(),
+        JsonValue::array([JsonValue::object([
+            ("kind", JsonValue::string(kind)),
+            ("message", JsonValue::string(message)),
+            ("span", source_span_to_json(binder)),
+        ])])
+        .to_json(),
+        "{diagnostic:#?}"
+    );
+    let json = veln_diagnostics::diagnostic_to_json(diagnostic).to_json();
+    assert!(!json.contains("type-parameter:"), "{json}");
+}
+
+#[test]
+fn rigid_body_result_and_operands_identify_only_the_compared_binder() {
+    let (module, diagnostics) = analyze(concat!(
+        "fn unrelated<T>(value: T) -> T\n  value\nend\n",
+        "fn invalid_result<T>(value: T) -> T\n  0\nend\n",
+        "fn invalid_body<T>(value: T) -> T\n  value + 1\nend\n",
+        "fn invalid_contract<T>(value: T) -> result: T\n",
+        "ensure result % 2 == 0\n  value\nend\n",
+        "fn concrete_caller() -> Int\n  invalid_body(1)\nend\n",
+    ));
+    for (line, column, expected, actual, owner, side) in [
+        (5, 3, "T", "Int", 1, "Expected"),
+        (8, 3, "Int", "T", 2, "Actual"),
+        (11, 8, "Int", "T", 3, "Actual"),
+    ] {
+        let mismatch = diagnostics
+            .iter()
+            .find(|diagnostic| {
+                diagnostic.id == "type.mismatch"
+                    && diagnostic
+                        .span
+                        .as_ref()
+                        .is_some_and(|span| (span.start.line, span.start.column) == (line, column))
+                    && diagnostic.message == format!("expected `{expected}`, but found `{actual}`")
+            })
+            .expect("body or contract type mismatch");
+        let function = &module.functions[owner];
+        assert_single_rigid_context(
+            mismatch,
+            if side == "Expected" {
+                "expected_rigid_type_parameter"
+            } else {
+                "actual_rigid_type_parameter"
+            },
+            &format!(
+                "{side} type parameter `T` is declared by function `{}` here.",
+                function.name.as_deref().expect("named function")
+            ),
+            &function.type_binders[0].span,
+        );
+        let details = mismatch.details.to_json();
+        assert!(details.contains(&format!("\"expected_type\":\"{expected}\"")));
+        assert!(details.contains(&format!("\"actual_type\":\"{actual}\"")));
+    }
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.id == "type.mismatch"
+                && diagnostic
+                    .span
+                    .as_ref()
+                    .is_some_and(|span| span.start.line == 15)
+                && diagnostic.message == "expected `T`, but found `Int`"
+        }),
+        "concrete callers must not specialize definitions: {diagnostics:#?}"
+    );
+}
+
+#[test]
+fn ordinary_mismatches_and_valid_rigid_results_do_not_gain_binder_context() {
+    let (_, diagnostics) = analyze(concat!(
+        "fn identity<T>(value: T) -> T\n  value\nend\n",
+        "fn invalid<T>(value: T) -> Int\n  true\nend\n",
+        "fn ordinary(value: Bool) -> Int\n  value + 1\nend\n",
+        "fn ordinary_contract(value: Bool) -> result: Bool\n",
+        "ensure result % 2 == 0\n  value\nend\n",
+    ));
+    assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
+    for diagnostic in &diagnostics {
+        assert_eq!(diagnostic.id, "type.mismatch");
+        assert_eq!(diagnostic.message, "expected `Int`, but found `Bool`");
+        assert!(diagnostic.related.is_empty(), "{diagnostic:#?}");
+    }
+}
+
+#[test]
+fn one_sided_rigid_provenance_work_is_bounded_by_binders_and_identity_probes() {
+    fn work(count: usize) -> ((usize, usize), usize) {
+        let mut source = String::new();
+        for index in 0..count {
+            source.push_str(&format!(
+                "fn result{index}<T>(value: T) -> T\n  0\nend\n\
+                 fn operand{index}<T>(value: T) -> Int\n  value + 1\nend\n\
+                 fn contract{index}<T>(value: T) -> result: T\n\
+                 ensure (result % 2) % 2 == 0\n  value\nend\n"
+            ));
+        }
+        crate::types::reset_function_type_parameter_provenance_work();
+        let (_, diagnostics) = analyze(&source);
+        assert_eq!(diagnostics.len(), count * 3, "{diagnostics:#?}");
+        assert!(diagnostics.iter().all(|diagnostic| {
+            diagnostic.id == "type.mismatch" && diagnostic.related.len() == 1
+        }));
+        (
+            crate::types::take_function_type_parameter_provenance_work(),
+            diagnostics.len(),
+        )
+    }
+    let measurements = [16, 32, 64].map(work);
+    for ((entries, probes), mismatches) in measurements {
+        assert!(entries >= mismatches && entries <= mismatches * 8);
+        assert_eq!(probes, mismatches);
+    }
+    for adjacent in measurements.windows(2) {
+        assert!(adjacent[1].0.0 <= adjacent[0].0.0 * 2);
+    }
+    eprintln!("one-sided rigid provenance work for sizes 16/32/64: {measurements:?}");
+}
+
+#[test]
+fn body_and_contract_call_operands_keep_the_return_types_original_binder() {
+    let (module, diagnostics) = analyze(concat!(
+        "fn source<T>(value: T) -> T\n  value\nend\n",
+        "fn body<T>(value: T) -> Int\n  source(value) + 1\nend\n",
+        "fn contract<T>(value: T) -> result: T\n",
+        "ensure source(value) % 2 == 0\n  value\nend\n",
+    ));
+    let operands = diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.id == "type.mismatch"
+                && diagnostic.message == "expected `Int`, but found `T`"
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(operands.len(), 2, "{diagnostics:#?}");
+    for (diagnostic, line, column) in [(operands[0], 5, 3), (operands[1], 8, 8)] {
+        let span = diagnostic.span.as_ref().expect("operand span");
+        assert_eq!((span.start.line, span.start.column), (line, column));
+        assert_single_rigid_context(
+            diagnostic,
+            "actual_rigid_type_parameter",
+            "Actual type parameter `T` is declared by function `source` here.",
+            &module.functions[0].type_binders[0].span,
+        );
+    }
+}
+
+#[test]
+fn rigid_context_preserves_explicit_instantiation_notes_without_repeating_them() {
+    let (module, diagnostics) = analyze(concat!(
+        "fn identity<U>(value: U) -> U\n  value\nend\n",
+        "fn caller<T>(value: T) -> T\n  identity<T>(0)\nend\n",
+    ));
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    let diagnostic = &diagnostics[0];
+    assert_eq!(diagnostic.id, "type.mismatch");
+    assert_eq!(diagnostic.message, "expected `T`, but found `Int`");
+    assert_eq!(diagnostic.related.len(), 3, "{diagnostic:#?}");
+    let mut provenance_only = diagnostic.clone();
+    provenance_only.related.truncate(1);
+    assert_single_rigid_context(
+        &provenance_only,
+        "expected_rigid_type_parameter",
+        "Expected type parameter `T` is declared by function `caller` here.",
+        &module.functions[1].type_binders[0].span,
+    );
+    assert!(
+        diagnostic.related[1]
+            .to_json()
+            .contains("\"kind\":\"explicit_instantiation\"")
+    );
+    assert!(
+        diagnostic.related[2]
+            .to_json()
+            .contains("\"kind\":\"type_parameter_declaration\"")
+    );
+    assert!(
+        diagnostic.related[2]
+            .to_json()
+            .contains("Type parameter `U` declared here.")
     );
 }

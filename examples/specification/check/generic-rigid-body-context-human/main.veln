@@ -1,0 +1,29 @@
+fn identity<T>(value: T) -> result: T
+ensure result == value
+  value
+end
+
+fn invalid_result<T>(value: T) -> T
+  0
+end
+
+fn invalid_body<T>(value: T) -> Int
+  value + 1
+end
+
+fn invalid_contract<T>(value: T) -> result: T
+ensure result % 2 == 0
+  value
+end
+
+fn concrete_caller() -> Int
+  invalid_body(1)
+end
+
+fn ordinary(value: Bool) -> Int
+  value + 1
+end
+
+fn ordinary_in_generic<T>(value: T) -> Int
+  true
+end

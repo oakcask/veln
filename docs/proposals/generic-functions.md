@@ -488,7 +488,6 @@ using machine addresses or exposing transient solver identifiers as identities.
 
 | Remaining diagnostic work | Primary diagnostic location | Related context to add |
 | --- | --- | --- |
-| Missing binder provenance for an invalid body result or operation on rigid `T` | Existing failed expression or operand | Binder declaration and required type. |
 | Wrong explicit type arity through imported, alias, or joint type/row schemes | Type argument list | Declared binder list and required count. |
 | Incompatible inferred, imported, alias, or joint type/row substitution | Failed argument or explicit type argument | Relevant parameter/binder and conflicting bound. |
 | Unresolved immediate instance | Call expression | Unresolved binder and annotation/explicit-argument hint. |
@@ -500,7 +499,9 @@ owns the implemented binder-shadow identifier, primary span, details, and
 related visible declaration. It also owns the expected-then-actual binder
 provenance for a call argument that crosses two declaration-owned rigid
 parameters, including when a transparent alias selects the expected
-declaration. Choose identifiers for the remaining rows during
+declaration. Body-result and concrete-only body or executable-contract operand
+mismatches also carry the compared rigid parameter's declaration provenance
+under that contract. Choose identifiers for the remaining rows during
 their implementation using the repository's existing registry. Human and JSON
 cases must establish those failure facts and spans; human output must include
 the related binder context. Fixing names or serialized field layouts without
@@ -580,7 +581,6 @@ by themselves make the design unready.
 | Combined `apply` with pure, `stdio`, and rigid enclosing-row callbacks; incompatible input or row upper bound | Produce the Q5 substitutions; publish neither tentative type nor row on failure. | Joint-solver tests and effect-boundary cases. |
 | Generic signature exported, serialized, loaded, and re-exported | Preserve owner identity, arity, visibility, and independent use; reject an unsupported schema version. | Artifact round-trip and separate consumer tests. |
 | Rigid-`T` hole with a local of `T` and an unrelated `Int` local | Render `T`; include the former candidate and exclude the latter. | Hover/hole JSON and human output cases. |
-| A rejected concrete-only contract operation on rigid `T` | Add binder provenance to the existing operation-local type mismatch. | Human and JSON contract diagnostic cases with related binder context. |
 
 During implementation, move remaining supported behavior and checked acceptance
 examples into the current type, effect, and affected tooling
