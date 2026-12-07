@@ -1,0 +1,234 @@
+use super::*;
+
+#[test]
+fn generic_explicit_failures_do_not_contaminate_later_calls_or_local_inference() {
+    let (module, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn ordinary(value: Int) -> Int\n value\nend\nfn caller() -> ()\n\
+        let a = identity<Int>(\"bad\")\n\
+        let b: String = identity<String>(\"ok\")\n\
+        let c = identity<Int, String>(1)\n\
+        let d = ordinary<Int>(1)\n\
+        let e = identity<Missing>(1)\n\
+        let f: String = identity<Int>(1)\n\
+        let local = []\n\
+        let fixed: Vec<Int> = local\n\
+        ()\nend\n"
+    ));
+    for (id, line) in [
+        ("type.mismatch", 8),
+        ("type.type_argument_count", 10),
+        ("type.type_argument_count", 11),
+        ("name.unresolved", 12),
+        ("type.mismatch", 13),
+    ] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| diagnostic.id == id
+                && diagnostic.span.as_ref().unwrap().start.line == line),
+            "{diagnostics:#?}"
+        );
+    }
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|diagnostic| [9, 14, 15].contains(&diagnostic.span.as_ref().unwrap().start.line)),
+        "{diagnostics:#?}"
+    );
+    let environment = TypeEnvironment::from_module(&module);
+    assert_eq!(
+        environment.function("ordinary").unwrap().params,
+        [Type::int()]
+    );
+    let signature = environment.function("identity").unwrap();
+    assert!(
+        matches!(&signature.params[0], Type::Named { identity, .. } if identity.as_ref() == signature.type_parameters[0].identity)
+    );
+}
+
+#[test]
+fn generic_explicit_rejected_calls_restore_shared_pending_locals() {
+    for (rejected, annotation) in [
+        ("first<Vec<Int>>(xs, [\"bad\"])", ""),
+        ("identity<Vec<Int>>(first<Vec<Int>>(xs, [\"bad\"]))", ""),
+        ("identity<Vec<Int>>(xs)", ": String"),
+    ] {
+        let (_, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn first<T>(first: T, second: T) -> T\n first\nend\n\
+            fn caller() -> ()\n\
+             let xs = []\n\
+             let alias = xs\n\
+             let bad{annotation} = {rejected}\n\
+             let good = first<Vec<String>>(alias, [\"good\"])\n\
+             let fixed: Vec<String> = xs\n\
+             let probe: Vec<Int> = xs\n\
+             ()\nend\n"
+        ));
+        let mismatches = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (
+                    diagnostic.id.as_str(),
+                    diagnostic.span.as_ref().unwrap().start.line,
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            mismatches,
+            [("type.mismatch", 10), ("type.mismatch", 13)],
+            "{diagnostics:#?}"
+        );
+        assert_eq!(
+            diagnostics[1].message,
+            "expected `Vec<Int>`, but found `Vec<String>`"
+        );
+    }
+}
+
+#[test]
+fn generic_explicit_wrong_value_arity_does_not_complete_a_shared_local() {
+    let (module, diagnostics) = analyze(concat!(
+        "fn first<T>(first: T, second: T) -> T\n first\nend\n",
+        "fn caller() -> ()\n",
+        " let xs = []\n",
+        " let bad = first<Vec<Int>>(xs)\n",
+        " let good = first<Vec<String>>(xs, [\"good\"])\n",
+        " ()\nend\n",
+    ));
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    // Value arity is diagnosed by checked lowering, after semantic recovery.
+    let lowered = lower_checked_surface_module(&module);
+    assert_eq!(lowered.diagnostics.len(), 1, "{:#?}", lowered.diagnostics);
+    assert_eq!(lowered.diagnostics[0].id, "core.call_arity_mismatch");
+    assert_eq!(lowered.diagnostics[0].span.as_ref().unwrap().start.line, 6);
+}
+
+#[test]
+fn generic_explicit_recovery_keeps_independent_argument_diagnostics() {
+    let (_, diagnostics) = analyze(concat!(
+        "fn first<T>(first: T, second: T, third: T) -> T\n first\nend\n",
+        "fn caller() -> ()\n",
+        " let xs = []\n",
+        " let bad = first<Vec<Int>>(xs, [\"bad\"], [true])\n",
+        " let good = first<Vec<String>>(xs, [\"good\"], [])\n",
+        " ()\nend\n",
+    ));
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.id == "type.mismatch"
+                && diagnostic.span.as_ref().unwrap().start.line == 6),
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
+fn generic_explicit_unresolved_unused_arguments_do_not_complete_pending_locals() {
+    for (initializer, outer, local) in [
+        ("[]", "Vec", "xs"),
+        ("[]", "Vec", "alias"),
+        ("Some([])", "Option<Vec", "alias"),
+    ] {
+        let (int_type, string_type) = if outer == "Vec" {
+            ("Vec<Int>", "Vec<String>")
+        } else {
+            ("Option<Vec<Int>>", "Option<Vec<String>>")
+        };
+        let alias = if local == "alias" {
+            " let alias = xs\n"
+        } else {
+            ""
+        };
+        let (_, diagnostics) = analyze(&format!(
+            "fn first<A, B>(first: A) -> A\n first\nend\nfn caller() -> ()\n let xs = {initializer}\n{alias} let bad = first<{int_type}, Missing>(xs)\n let good = first<{string_type}, Int>({local})\n let probe: {int_type} = xs\n let fixed: {string_type} = {local}\n ()\nend\n"
+        ));
+        let bad_line = if alias.is_empty() { 6 } else { 7 };
+        assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.id == "name.unresolved"
+                    && d.span.as_ref().unwrap().start.line == bad_line),
+            "{diagnostics:#?}"
+        );
+        let mismatch = diagnostics
+            .iter()
+            .find(|d| d.id == "type.mismatch")
+            .unwrap_or_else(|| panic!("{diagnostics:#?}"));
+        assert_eq!(mismatch.span.as_ref().unwrap().start.line, bad_line + 2);
+        assert!(mismatch.message.contains("String"), "{mismatch:#?}");
+    }
+}
+
+#[test]
+fn generic_explicit_argument_local_aliases_preserve_shared_facts_across_transactions() {
+    for (argument, second, failure_fragment) in [
+        ("let alias = xs\n alias", "[\"bad\"]", "[\"bad\"]"),
+        (
+            "let alias = xs\n identity<Vec<Int>>(alias)",
+            "[\"bad\"]",
+            "[\"bad\"]",
+        ),
+        (
+            "let alias = xs\n let rejected = first<Vec<Int>>(alias, [\"inner bad\"])\n alias",
+            "[1]",
+            "[\"inner bad\"]",
+        ),
+    ] {
+        let text = format!(
+            "{IDENTITY}fn first<T>(first: T, second: T) -> T\n first\nend\n\
+             fn caller() -> ()\n let xs = []\n let bad = first<Vec<Int>>(begin\n {argument}\n end, {second})\n\
+             let good = first<Vec<String>>(xs, [\"good\"])\n let fixed: Vec<String> = xs\n\
+             let probe: Vec<Int> = xs\n ()\nend\n"
+        );
+        let (_, diagnostics) = analyze(&text);
+        let line_of = |fragment| {
+            text.lines()
+                .position(|line| line.contains(fragment))
+                .unwrap()
+                + 1
+        };
+        assert_eq!(diagnostics.len(), 2, "{text}\n{diagnostics:#?}");
+        for (diagnostic, line) in diagnostics
+            .iter()
+            .zip([line_of(failure_fragment), line_of("let probe")])
+        {
+            assert_eq!(diagnostic.id, "type.mismatch", "{diagnostic:#?}");
+            assert_eq!(
+                diagnostic.span.as_ref().unwrap().start.line,
+                line,
+                "{text}\n{diagnostics:#?}"
+            );
+        }
+        assert_eq!(
+            diagnostics[1].message,
+            "expected `Vec<Int>`, but found `Vec<String>`"
+        );
+    }
+}
+
+#[test]
+fn generic_explicit_success_commits_argument_local_alias_completion_without_reviving_scopes() {
+    let (_, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn first<T>(first: T, second: T) -> T\n first\nend\n\
+         fn caller() -> ()\n let xs = []\n let good = first<Vec<Int>>(begin\n\
+         let alias = xs\n identity<Vec<Int>>(alias)\n end, [1])\n\
+         let fixed: Vec<Int> = xs\n let probe: Vec<String> = xs\n ()\nend\n"
+    ));
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    assert_eq!(
+        diagnostics[0].message,
+        "expected `Vec<String>`, but found `Vec<Int>`"
+    );
+
+    let (_, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn first<T>(first: T, second: T) -> T\n first\nend\n\
+         fn caller() -> ()\n let xs = []\n let bad = first<Vec<Int>>(begin\n\
+         let temporary = []\n let completed = identity<Vec<Int>>(temporary)\n\
+         let alias = xs\n identity<Vec<Int>>(alias)\n end, begin\n\
+         let temporary = []\n let completed = identity<Vec<String>>(temporary)\n completed\n end)\n\
+         let temporary = []\n let temporary_fixed: Vec<Bool> = temporary\n\
+         let good = first<Vec<String>>(xs, [\"good\"])\n let fixed: Vec<String> = xs\n ()\nend\n"
+    ));
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    assert_eq!(diagnostics[0].id, "type.mismatch");
+}
