@@ -73,7 +73,12 @@ impl<'a> FunctionChecker<'a> {
     ) -> Type {
         let operand_type = match op {
             veln_ast::PrefixOp::Not => Type::bool(),
-            veln_ast::PrefixOp::Negate => self.numeric_operand_type(expected_result, &[expr]),
+            veln_ast::PrefixOp::Negate => {
+                let Some(ty) = self.numeric_operand_type(expected_result, &[expr]) else {
+                    return self.infer_uncontextualized_numeric_operands(&[expr]);
+                };
+                ty
+            }
             veln_ast::PrefixOp::BitwiseNot => Type::int(),
         };
         if operand_type == Type::float()
@@ -112,11 +117,19 @@ impl<'a> FunctionChecker<'a> {
         self.report_invalid_literal_shift_count(op, right);
 
         let numeric_type = if op == BinaryOp::Remainder {
-            Type::int()
+            Some(Type::int())
         } else if is_ordering_op(op) {
             self.numeric_operand_type(None, &[left, right])
         } else {
             self.numeric_operand_type(expected_result, &[left, right])
+        };
+        let numeric_type = match numeric_type {
+            Some(ty) => ty,
+            None if is_ordering_op(op) || float_arithmetic_prelude_name(op).is_some() => {
+                let ty = self.infer_uncontextualized_numeric_operands(&[left, right]);
+                return binary_operator_types(op, ty).1;
+            }
+            None => Type::int(),
         };
         if numeric_type == Type::float() {
             if let Some(name) = float_comparison_prelude_name(op) {
@@ -152,6 +165,30 @@ impl<'a> FunctionChecker<'a> {
             "operator_operand",
         );
         result_type
+    }
+
+    fn infer_uncontextualized_numeric_operands(&mut self, operands: &[&Expr]) -> Type {
+        let actuals = operands
+            .iter()
+            .map(|expr| self.infer_expr(expr, None))
+            .collect::<Vec<_>>();
+        let ty = if actuals.iter().any(|ty| *ty == Type::float()) {
+            Type::float()
+        } else {
+            Type::int()
+        };
+        for (expr, actual) in operands.iter().zip(actuals) {
+            let expected = ExpectedType {
+                ty: ty.clone(),
+                source: ExpectedTypeSource::Inferred,
+                origin_node_id: expr.node_id,
+                origin_span: Some(expr.span.clone()),
+                declaration_span: None,
+                origin_message: "Operator operand type inferred here.",
+            };
+            self.check_numeric_operator_assignable(expr, &ty, &actual, &expected);
+        }
+        ty
     }
 
     pub(in crate::analysis::body) fn infer_pipeline(

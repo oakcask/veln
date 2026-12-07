@@ -13,6 +13,18 @@ pub(crate) fn infer_private_signature_call_type(
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
         return Type::Unknown;
     };
+    // A lexical value shadows every declaration/prelude, even when it is not
+    // callable. Read the callable's result (which may itself be a function),
+    // not the result of invoking a transported callback.
+    if let [name] = segments.as_slice()
+        && let Some(binding) = context
+            .bindings
+            .iter()
+            .rev()
+            .find(|binding| binding.name == *name)
+    {
+        return infer_private_lexical_call(binding.ty.clone(), args, context);
+    }
     if let Some(constructor) = private_payload_constructor(segments, expected, context) {
         return infer_private_constructor_call(constructor, args, expected, context);
     }
@@ -25,6 +37,46 @@ pub(crate) fn infer_private_signature_call_type(
         return return_type.clone();
     }
     infer_private_prelude_call(segments, args, expected, context).unwrap_or(Type::Unknown)
+}
+
+fn infer_private_lexical_call(
+    callable: Type,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    let before = *context.failures;
+    context.bindings.begin_inference_transaction();
+    let result = if let Type::Function {
+        params,
+        variadic,
+        return_type,
+        ..
+    } = callable
+    {
+        if args.len() < params.len() || (variadic.is_none() && args.len() != params.len()) {
+            *context.failures += 1;
+        }
+        for (index, arg) in args.iter().enumerate() {
+            if let Some(param) = params.get(index).or(variadic.as_deref()) {
+                context.infer_expected_outcome(arg, param);
+            } else {
+                context.infer_outcome(arg, None);
+            }
+        }
+        *return_type
+    } else {
+        *context.failures += 1;
+        for arg in args {
+            context.infer_outcome(arg, None);
+        }
+        Type::Unknown
+    };
+    if *context.failures == before {
+        context.bindings.commit_inference_transaction();
+    } else {
+        context.bindings.rollback_inference_transaction();
+    }
+    result
 }
 
 fn infer_private_declared_signature_call(

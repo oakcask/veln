@@ -467,7 +467,9 @@ The completed expression also participates in existing private monomorphic
 signature inference. A private wrapper returning a completed call infers that
 call's result type, including when an argument was initially unresolved.
 A completed monomorphic function value retains its full parameter, result,
-and effect types, whether supplied as a name or selected by a branch or block.
+and effect types, whether supplied as a name, returned by a monomorphic local
+factory call, or selected by a branch or block. Calling that factory retains
+the full returned callable type; it does not invoke the returned callback.
 A private wrapper returning that value infers a callable result, not the result
 of invoking the transported function. Qualified names select the imported owner;
 lexical value bindings still shadow unqualified declarations.
@@ -486,6 +488,14 @@ do not change its numeric type. A complete `if` or `match` result supplies the
 same information, including through pattern-bound values. The local's type
 reaches the enclosing generic instance and numeric operation, while the binding
 remains scoped to its block or match arm.
+Existing pipeline expressions supply the same completed call result as ordinary
+calls: for `forward(x: Float) -> Float`,
+`identity(1.5 |> forward()) + identity(2.5 |> forward())` selects `Float`.
+The piped value supplies the target call's first argument. An unavailable
+auxiliary type query does not fix a generic result to `Int`; numeric operands
+can instead complete independently during checking. This does not give an
+unconstrained generic call a default type, and a written `Int` result context
+still rejects a completed `Float` result.
 
 Unresolved instances must finish within their expression. Standalone
 `empty()`, `unused<T>() -> ()`
@@ -523,7 +533,9 @@ numeric operands, and rejection recovery. They also compare analysis work for
 resolved and ambiguous nested calls at several adjacent depths. The checked
 [`reader-boundary execution`](../../examples/specification/run/generic-inferred-reader-boundaries/)
 corroborates completed callable results and compares inferred, explicit, and
-annotated numeric operands through branches and destructured block locals.
+annotated numeric operands through branches, destructured block locals, and
+pipelines. It also observes lexical factory results and once-only pipeline
+argument evaluation.
 
 ## Inference rules
 

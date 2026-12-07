@@ -1,0 +1,154 @@
+# Compiler/CLI contract: lexical call results retain invocation effects,
+# public declaration spans, and wrapper-call provenance. Transport stays pure.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file":"main.veln","start":{"line":68,"column":1,"offset":1054},"end":{"line":71,"column":1,"offset":1108}}
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `inferred_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span"
+equals = {"file":"main.veln","start":{"line":69,"column":2,"offset":1085},"end":{"line":69,"column":20,"offset":1103}}
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file":"main.veln","start":{"line":72,"column":1,"offset":1109},"end":{"line":75,"column":1,"offset":1159}}
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Call to `branch_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span"
+equals = {"file":"main.veln","start":{"line":73,"column":2,"offset":1138},"end":{"line":73,"column":18,"offset":1154}}
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file":"main.veln","start":{"line":76,"column":1,"offset":1160},"end":{"line":79,"column":1,"offset":1214}}
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `explicit_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span"
+equals = {"file":"main.veln","start":{"line":77,"column":2,"offset":1191},"end":{"line":77,"column":20,"offset":1209}}
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file":"main.veln","start":{"line":80,"column":1,"offset":1215},"end":{"line":83,"column":1,"offset":1263}}
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `typed_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span"
+equals = {"file":"main.veln","start":{"line":81,"column":2,"offset":1243},"end":{"line":81,"column":17,"offset":1258}}
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.4.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.4.span"
+equals = {"file":"main.veln","start":{"line":84,"column":1,"offset":1264},"end":{"line":87,"column":1,"offset":1314}}
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.message"
+equals = "Call to `direct_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span"
+equals = {"file":"main.veln","start":{"line":85,"column":2,"offset":1293},"end":{"line":85,"column":18,"offset":1309}}

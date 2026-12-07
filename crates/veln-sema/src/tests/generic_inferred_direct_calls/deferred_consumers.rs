@@ -200,6 +200,10 @@ fn fixed_result_context_still_rejects_late_wider_bounds() {
 #[test]
 fn private_callback_transport_is_pure_but_invocation_keeps_concrete_effects() {
     for call in [
+        "identity(begin\n make()\nend)",
+        "identity(if true\n make()\nelse\n make()\nend)",
+        "identity<fn() -> () effects [stdio]>(begin\n make()\nend)",
+        "identity(make())",
         "identity(noisy)",
         "identity(match true\n true => noisy\n false => noisy\nend)",
         "identity(if true\n noisy\nelse\n noisy\nend)",
@@ -220,7 +224,9 @@ fn private_callback_transport_is_pure_but_invocation_keeps_concrete_effects() {
                 fn unbox<T>(r: {{x: T}}) -> T\n r.x\nend\n\
                 fn unbox_adt<T>(value: Boxed<T>) -> T\n match value\n Boxed(x) => x\nend\nend\n\
                 fn noisy() -> () effects [stdio]\n stdio::println(\"noise\")\nend\n\
-                fn wrapper() -> ()\n let f = {call}\n {}\nend\n\
+                fn factory() -> fn() -> () effects [stdio]\n noisy\nend\n\
+                fn make() -> String\n \"shadowed\"\nend\n\
+                fn wrapper() -> ()\n let make = factory\n let f = {call}\n {}\nend\n\
                 pub fn caller() -> ()\n wrapper()\nend\n",
                 if invoke { "f()" } else { "()" }
             ));
@@ -241,6 +247,13 @@ fn private_callback_transport_is_pure_but_invocation_keeps_concrete_effects() {
 #[test]
 fn structural_float_results_reach_unannotated_numeric_operands() {
     for (left, right) in [
+        ("identity(1.5 |> forward())", "identity(2.5 |> forward())"),
+        ("identity(1.5 |> identity())", "identity(2.5 |> identity())"),
+        (
+            "identity<Float>(1.5 |> forward())",
+            "identity<Float>(2.5 |> forward())",
+        ),
+        ("identity(forward(1.5))", "identity(forward(2.5))"),
         ("identity(-1.5)", "identity(-2.5)"),
         (
             "identity(begin\n let {x: x} = {x: 1.5}\n x\nend)",
@@ -290,6 +303,7 @@ fn structural_float_results_reach_unannotated_numeric_operands() {
             fn empty<T>() -> Vec<T>\n []\nend\n\
             fn use_values<T>(items: Vec<T>, value: T) -> T\n value\nend\n\
             fn invoke<T>(f: fn() -> T) -> T\n f()\nend\n\
+            fn forward(x: Float) -> Float\n x\nend\n\
             fn first() -> Float\n 1.5\nend\nfn second() -> Float\n 2.5\nend\n\
             fn caller() -> ()\n let x = {left} + {right}\n ()\nend\n"
         ));
@@ -532,13 +546,15 @@ fn private_wrappers_return_completed_callable_values() {
         "match true\n true => answer\n false => answer\nend",
         "if true\n answer\nelse\n answer\nend",
         "begin\n let alias = answer\n alias\nend",
+        "begin\n make()\nend",
+        "if true\n make()\nelse\n make()\nend",
     ] {
         for call in [
             format!("identity({argument})"),
             format!("identity<fn() -> Int>({argument})"),
         ] {
             let (module, diagnostics) = analyze(&format!(
-                "{IDENTITY}fn answer() -> Int\n 42\nend\nfn wrapper()\n {call}\nend\nfn caller() -> ()\n let f = wrapper()\n let result: Int = f()\n ()\nend\n"
+                "{IDENTITY}fn answer() -> Int\n 42\nend\nfn factory() -> fn() -> Int\n answer\nend\nfn make() -> String\n \"shadowed\"\nend\nfn wrapper()\n let make = factory\n {call}\nend\nfn caller() -> ()\n let f = wrapper()\n let result: Int = f()\n ()\nend\n"
             ));
             assert!(diagnostics.is_empty(), "{call}: {diagnostics:#?}");
             let environment = TypeEnvironment::from_module(&module);
@@ -637,5 +653,70 @@ fn structural_numeric_queries_have_bounded_analysis_work() {
         // Repeated read-only numeric queries revisit descendants, but must not
         // introduce speculative full-body rechecking at each enclosing call.
         assert!(pair[1] <= pair[0] * 5, "{measurements:?}");
+    }
+}
+
+#[test]
+fn unknown_numeric_query_does_not_supply_a_fixed_generic_result_context() {
+    for expression in [
+        "identity(value()?) + identity(value()?)",
+        "-identity(value()?)",
+        "identity(value()?) < identity(value()?)",
+    ] {
+        let (module, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn value() -> Result<Float, String>\n Ok(1.5)\nend\n\
+             fn caller() -> Result<(), String>\n let result = {expression}\n Ok(())\nend\n"
+        ));
+        assert!(diagnostics.is_empty(), "{expression}: {diagnostics:#?}");
+        let lowered = lower_checked_surface_module(&module);
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+        let expected = if expression.contains(" < ") {
+            Type::bool()
+        } else {
+            Type::float()
+        };
+        let core = lowered.core.unwrap();
+        assert_lowered_type(
+            &core
+                .functions
+                .iter()
+                .find(|f| f.name == "caller")
+                .unwrap()
+                .body[0],
+            &expected,
+        );
+        let ir = lowered.ir.unwrap();
+        let caller = ir.functions.iter().find(|f| f.name == "caller").unwrap();
+        let veln_ir::IrStmtKind::Let { value, .. } = &caller.body[0].kind else {
+            panic!()
+        };
+        assert_eq!(value.ty, crate::type_lowering::core_type(&expected));
+    }
+    let (_, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn empty<T>() -> T\n empty<T>()\nend\n\
+         fn caller() -> ()\n let bad = identity(empty()) + identity(empty())\n let good = identity(1.5)\n ()\nend\n"
+    ));
+    assert!(!diagnostics.is_empty());
+    assert!(
+        diagnostics.iter().all(|d| d.id == "type.generic_ambiguity"),
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
+fn pipe_numeric_results_still_reject_a_written_int_context() {
+    for expression in [
+        "identity(1.5 |> forward()) + identity(2.5 |> forward())",
+        "identity(1.5 |> forward())",
+    ] {
+        let (_, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn forward(x: Float) -> Float\n x\nend\n\
+             fn caller() -> ()\n let bad: Int = {expression}\n let good = identity(\"ok\")\n ()\nend\n"
+        ));
+        assert!(!diagnostics.is_empty());
+        assert!(
+            diagnostics.iter().all(|d| d.id == "type.mismatch"),
+            "{diagnostics:#?}"
+        );
     }
 }

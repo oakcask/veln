@@ -6,17 +6,22 @@ impl<'a> FunctionChecker<'a> {
         &self,
         expected_result: Option<&ExpectedType>,
         operands: &[&Expr],
-    ) -> Type {
+    ) -> Option<Type> {
         if expected_result.is_some_and(|expected| expected.ty == Type::float()) {
-            return Type::float();
+            return Some(Type::float());
         }
-        if operands.iter().any(|expr| {
-            self.shallow_expr_type(expr)
-                .is_some_and(|ty| ty == Type::float())
-        }) {
-            return Type::float();
+        let mut complete = true;
+        for expr in operands {
+            match self.shallow_expr_type(expr) {
+                Some(ty) if ty == Type::float() => return Some(ty),
+                Some(ty) if !ty.contains_unknown() => {}
+                _ => complete = false,
+            }
         }
-        Type::int()
+        // Failure to answer this read-only query is not an Int constraint.
+        // The checker can type those operands once without a fabricated result
+        // context, then validate the numeric operation using the actual types.
+        complete.then(Type::int)
     }
 
     fn shallow_generic_function(&self, callee: &Expr) -> Option<&FunctionSignature> {
@@ -75,7 +80,7 @@ impl<'a> FunctionChecker<'a> {
             }
             ExprKind::Record(fields) => self.shallow_record_type(fields, expected, locals),
             ExprKind::Call { callee, args } => {
-                self.shallow_call_type(callee, args, expected, locals)
+                self.shallow_call_type(callee, &args.iter().collect::<Vec<_>>(), expected, locals)
             }
             ExprKind::FieldAccess { base, field, .. } => self
                 .shallow_expr_type_with_expected(base, None, locals)?
@@ -173,7 +178,18 @@ impl<'a> FunctionChecker<'a> {
             | BinaryOp::ShiftRight
             | BinaryOp::ShiftRightLogical
             | BinaryOp::Remainder => Some(Type::int()),
-            BinaryOp::PipeGreater => None,
+            BinaryOp::PipeGreater => {
+                // Use the same named-call boundary and first-argument insertion
+                // as infer_pipeline, without cloning the expression trees.
+                let ExprKind::Call { callee, args } = &right.kind else {
+                    return None;
+                };
+                if !matches!(callee.kind, ExprKind::NamePath { .. }) {
+                    return None;
+                }
+                let args = std::iter::once(left).chain(args.iter()).collect::<Vec<_>>();
+                self.shallow_call_type(callee, &args, expected, locals)
+            }
         }
     }
 
@@ -345,7 +361,7 @@ impl<'a> FunctionChecker<'a> {
     fn shallow_call_type(
         &self,
         callee: &Expr,
-        args: &[Expr],
+        args: &[&Expr],
         expected: Option<&Type>,
         locals: &mut Vec<(String, Type)>,
     ) -> Option<Type> {
@@ -363,7 +379,7 @@ impl<'a> FunctionChecker<'a> {
                 expected,
                 &self.environment.adts,
                 |index, param| {
-                    self.shallow_expr_type_with_expected(&args[index], Some(param), locals)
+                    self.shallow_expr_type_with_expected(args[index], Some(param), locals)
                 },
             )
             .map(crate::call_resolution::generic::InstanceProgress::into_result_type);
@@ -382,7 +398,7 @@ impl<'a> FunctionChecker<'a> {
     fn shallow_constructor_type(
         &self,
         callee: &Expr,
-        args: &[Expr],
+        args: &[&Expr],
         expected: Option<&Type>,
         locals: &mut Vec<(String, Type)>,
     ) -> Option<Type> {

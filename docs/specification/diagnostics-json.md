@@ -227,7 +227,14 @@ payload, alongside pure transport-only controls. The checked branch-selection
 and [`JSON`](../../examples/specification/check/generic-inferred-branch-callback-effects-json/)
 companions verify that a function name selected within a branch has the same
 public-declaration primary span and wrapper-call provenance as explicit and
-typed-local controls.
+typed-local controls. The same distinction holds for
+callbacks returned by a monomorphic lexical factory inside a generic argument's
+block or branch. The lexical-call
+[`human`](../../examples/specification/check/generic-inferred-lexical-call-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-lexical-call-effects-json/)
+cases compare omitted, explicit, typed-local, and ordinary-call controls while
+checking the public primary span, `inferred_effects`, and related wrapper-call
+provenance.
 
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note

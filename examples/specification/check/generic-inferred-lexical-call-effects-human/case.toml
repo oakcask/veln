@@ -1,0 +1,11 @@
+# Compiler/CLI contract: lexical call results retain invocation effects,
+# public declaration spans, and wrapper-call provenance. Transport stays pure.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"
