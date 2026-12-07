@@ -541,7 +541,7 @@ fn infer_private_ordinary_call(
     let adts = context.adts;
     let instance = (args.len() == signature.params.len())
         .then(|| {
-            crate::call_resolution::generic::infer_instance(
+            crate::call_resolution::generic::infer_instance_with_evidence(
                 signature,
                 expected,
                 adts,
@@ -549,10 +549,12 @@ fn infer_private_ordinary_call(
                 |index, param, retry| {
                     let previous = std::mem::replace(&mut context.retry_generic_arguments, retry);
                     let before = *context.failures;
+                    let accepted = std::mem::replace(&mut context.accepted, true);
                     context.bindings.begin_inference_transaction();
                     let outcome = context
                         .infer_outcome(&args[index], (param != &Type::Unknown).then_some(param));
                     context.retry_generic_arguments = previous;
+                    context.accepted = accepted;
                     if !retry || (outcome.ty.contains_unknown() && *context.failures == before) {
                         context.bindings.rollback_inference_transaction();
                     } else {
@@ -561,7 +563,12 @@ fn infer_private_ordinary_call(
                     if !retry {
                         *context.failures = before;
                     }
-                    outcome.may_contribute.then_some(outcome.ty)
+                    outcome.may_contribute.then_some(
+                        crate::call_resolution::generic::InstanceArgument {
+                            ty: outcome.ty,
+                            accepted: outcome.accepted,
+                        },
+                    )
                 },
             )
         })
@@ -569,6 +576,7 @@ fn infer_private_ordinary_call(
     if let Some(progress) = instance
         && *context.failures == before
     {
+        context.accepted &= progress.complete || progress.result_only_pending;
         if progress.complete && context.retry_generic_arguments {
             context.bindings.commit_inference_transaction();
         } else {

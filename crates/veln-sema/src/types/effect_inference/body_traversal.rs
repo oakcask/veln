@@ -285,18 +285,42 @@ fn visit_nested_effect_regions(
             handled_effects.truncate(handled_effect_count);
         }
         _ => {
-            let params = if let ExprKind::Call { callee, args } = &expr.kind {
+            // Normalize supported pipelines to the same argument order as the
+            // effect collector: the left operand precedes positional arguments.
+            let call = match &expr.kind {
+                ExprKind::Call { callee, args } => {
+                    Some((callee.as_ref(), EffectCallArguments::positional(args)))
+                }
+                ExprKind::Binary {
+                    op: veln_ast::BinaryOp::PipeGreater,
+                    left,
+                    right,
+                } => match &right.kind {
+                    ExprKind::Call { callee, args }
+                        if matches!(callee.kind, ExprKind::NamePath { .. }) =>
+                    {
+                        Some((
+                            callee.as_ref(),
+                            EffectCallArguments {
+                                piped: Some(left),
+                                positional: args,
+                            },
+                        ))
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            let params = call.and_then(|(callee, args)| {
                 let expr_context =
                     context.expression_context(current_module, current_package, bindings);
                 super::super::expression_effects::effect_call_parameter_contexts(
                     callee,
-                    EffectCallArguments::positional(args),
+                    args,
                     expected,
                     &expr_context,
                 )
-            } else {
-                None
-            };
+            });
             let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
                 visit_nested_effect_regions(
                     child,
@@ -334,6 +358,25 @@ fn visit_effect_region_children(
             visit(callee, None);
             for (index, argument) in args.iter().enumerate() {
                 visit(argument, call_params.and_then(|params| params.get(index)));
+            }
+        }
+        ExprKind::Binary {
+            op: veln_ast::BinaryOp::PipeGreater,
+            left,
+            right,
+        } if matches!(&right.kind, ExprKind::Call { callee, .. }
+            if matches!(callee.kind, ExprKind::NamePath { .. })) =>
+        {
+            let ExprKind::Call { callee, args } = &right.kind else {
+                unreachable!()
+            };
+            visit(left, call_params.and_then(|params| params.first()));
+            visit(callee, None);
+            for (index, argument) in args.iter().enumerate() {
+                visit(
+                    argument,
+                    call_params.and_then(|params| params.get(index + 1)),
+                );
             }
         }
         ExprKind::TypeApply { .. } | ExprKind::Binary { .. } => {

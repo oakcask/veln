@@ -1,5 +1,6 @@
 mod callback_constraints;
 mod callback_effect_acceptance;
+mod fallback_acceptance;
 mod invocation_effects;
 
 use super::*;

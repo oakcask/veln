@@ -208,29 +208,35 @@ fn generic_local_scheme_aliases_argument_regions_keep_selected_callback_effects(
                 format!("begin\n {call}\n end"),
                 format!("if true\n {call}\n else\n []\n end"),
             ] {
-                let source = format!(
-                    "{CALLBACK_IDENTITY}{ARGUMENT}fn invoke<T>(callback: fn(T) -> T, n: Int) -> Vec<T> effects [stdio]\n stdio::println(\"body\")\n []\nend\nfn consume(value: Vec<Int>) -> ()\n ()\nend\nfn wrapper() -> ()\n let id = identity\n let call = invoke\n consume({argument})\n ()\nend\npub fn entry() -> () effects [time]\n wrapper()\nend\n"
-                );
-                let (module, diagnostics) = analyze(&source);
-                assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
-                assert_eq!(diagnostics[0].id, "effect.missing_public");
-                assert_eq!(
-                    TypeEnvironment::from_module(&module)
-                        .function("wrapper")
-                        .unwrap()
-                        .effects,
-                    ["stdio", "time"],
-                    "{source}"
-                );
-                let checked = facts(&module, "wrapper");
-                assert_eq!(checked.generic.len(), 1);
-                let instance = checked.generic.values().next().unwrap();
-                assert_eq!(instance.target_name, "invoke");
-                assert_eq!(instance.result, Type::vec(Type::int()));
-                assert_eq!(checked.generic_values.len(), 1);
-                let selected = checked.generic_values.values().next().unwrap();
-                assert_eq!(selected.target_name, "identity");
-                assert_eq!(selected.ty.render(), "fn(Int) -> Int");
+                for invocation in [
+                    format!("consume({argument})"),
+                    format!("{argument} |> consume()"),
+                    format!("0 |> consume_second({argument})"),
+                ] {
+                    let source = format!(
+                        "{CALLBACK_IDENTITY}{ARGUMENT}fn invoke<T>(callback: fn(T) -> T, n: Int) -> Vec<T> effects [stdio]\n stdio::println(\"body\")\n []\nend\nfn consume(value: Vec<Int>) -> ()\n ()\nend\nfn consume_second(n: Int, value: Vec<Int>) -> ()\n ()\nend\nfn wrapper() -> ()\n let id = identity\n let call = invoke\n {invocation}\n ()\nend\npub fn entry() -> () effects [time]\n wrapper()\nend\n"
+                    );
+                    let (module, diagnostics) = analyze(&source);
+                    assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+                    assert_eq!(diagnostics[0].id, "effect.missing_public");
+                    assert_eq!(
+                        TypeEnvironment::from_module(&module)
+                            .function("wrapper")
+                            .unwrap()
+                            .effects,
+                        ["stdio", "time"],
+                        "{source}"
+                    );
+                    let checked = facts(&module, "wrapper");
+                    assert_eq!(checked.generic.len(), 1);
+                    let instance = checked.generic.values().next().unwrap();
+                    assert_eq!(instance.target_name, "invoke");
+                    assert_eq!(instance.result, Type::vec(Type::int()));
+                    assert_eq!(checked.generic_values.len(), 1);
+                    let selected = checked.generic_values.values().next().unwrap();
+                    assert_eq!(selected.target_name, "identity");
+                    assert_eq!(selected.ty.render(), "fn(Int) -> Int");
+                }
             }
         }
     }
@@ -377,22 +383,39 @@ fn generic_local_scheme_aliases_fixed_nested_shapes_retry_selection_in_complete_
     // the inner call's concrete Int shape as accepted before sibling retry.
     for hint in ["42", "items()"] {
         let hint_type = if hint == "items()" { "Vec<T>" } else { "T" };
-        let source = format!(
-            "{CALLBACK_IDENTITY}{ARGUMENT}fn items() -> Vec<Int>\n [42]\nend\nfn inner<U>(callback: fn(U) -> U, value: U) -> Int\n 42\nend\nfn outer<T>(n: Int, hint: {hint_type}) -> () effects [stdio]\n stdio::println(\"body\")\n ()\nend\nfn wrapper() -> ()\n let id = identity\n let call = inner\n let selected = outer(call(id, argument()), {hint})\n ()\nend\npub fn entry() -> () effects [time]\n wrapper()\nend\n"
-        );
-        let (module, diagnostics) = analyze(&source);
-        assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
-        assert_eq!(diagnostics[0].id, "effect.missing_public");
-        assert_eq!(
-            TypeEnvironment::from_module(&module)
-                .function("wrapper")
-                .unwrap()
-                .effects,
-            ["stdio", "time"]
-        );
-        let checked = facts(&module, "wrapper");
-        assert_eq!(checked.generic.len(), 2);
-        assert_eq!(checked.generic_values.len(), 1);
+        for call in [
+            "call(id, argument())".to_string(),
+            "begin\n call(id, argument())\n end".to_string(),
+            "if true\n call(id, argument())\n else\n 42\n end".to_string(),
+        ] {
+            for (params, args) in [
+                (
+                    format!("n: Int, hint: {hint_type}"),
+                    format!("{call}, {hint}"),
+                ),
+                (
+                    format!("hint: {hint_type}, n: Int"),
+                    format!("{hint}, {call}"),
+                ),
+            ] {
+                let source = format!(
+                    "{CALLBACK_IDENTITY}{ARGUMENT}fn items() -> Vec<Int>\n [42]\nend\nfn inner<U>(callback: fn(U) -> U, value: U) -> Int\n 42\nend\nfn outer<T>({params}) -> () effects [stdio]\n stdio::println(\"body\")\n ()\nend\nfn wrapper() -> ()\n let id = identity\n let call = inner\n let selected = outer({args})\n ()\nend\npub fn entry() -> () effects [time]\n wrapper()\nend\n"
+                );
+                let (module, diagnostics) = analyze(&source);
+                assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+                assert_eq!(diagnostics[0].id, "effect.missing_public");
+                assert_eq!(
+                    TypeEnvironment::from_module(&module)
+                        .function("wrapper")
+                        .unwrap()
+                        .effects,
+                    ["stdio", "time"]
+                );
+                let checked = facts(&module, "wrapper");
+                assert_eq!(checked.generic.len(), 2);
+                assert_eq!(checked.generic_values.len(), 1);
+            }
+        }
     }
 }
 

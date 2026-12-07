@@ -210,6 +210,7 @@ pub(super) fn infer_private_body_type(
         failures,
         expected_is_admitted: false,
         retry_generic_arguments: true,
+        accepted: true,
     };
     infer_private_body_lines(body, expected, &mut context)
 }
@@ -245,6 +246,7 @@ pub(super) fn infer_private_body_lines(
         body_may_contribute &= line_may_contribute;
     }
     tail.may_contribute &= body_may_contribute;
+    tail.accepted &= context.accepted;
     tail
 }
 
@@ -330,18 +332,14 @@ fn infer_private_body_expr(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    infer_private_signature_expr_type_with_failures(
-        expr,
-        expected,
-        context.current_module,
-        context.current_package,
-        context.uses,
-        context.bindings,
-        context.signatures_by_path,
-        context.returns_by_path,
-        context.adts,
-        context.failures,
-    )
+    // Body expressions are independent inference roots: an initializer may
+    // complete an earlier block-local monotype even during an enclosing call's
+    // shape probe. Preserve that progress, but also retain its acceptance; a
+    // concrete tail cannot erase a rejected initializer or branch invocation.
+    let retry = std::mem::replace(&mut context.retry_generic_arguments, true);
+    let outcome = context.infer_outcome(expr, expected);
+    context.retry_generic_arguments = retry;
+    outcome
 }
 
 pub(crate) fn canonicalize_private_annotation_type(

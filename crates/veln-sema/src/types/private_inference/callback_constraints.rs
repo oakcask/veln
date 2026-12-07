@@ -155,6 +155,7 @@ pub(crate) fn collect_private_prelude_callback_call_constraints(
             failures: &mut failures,
             expected_is_admitted: false,
             retry_generic_arguments: true,
+            accepted: true,
         },
         context.function_by_path,
     ) else {

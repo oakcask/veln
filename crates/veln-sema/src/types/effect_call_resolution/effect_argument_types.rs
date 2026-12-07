@@ -58,39 +58,45 @@ pub(super) fn type_for_effect_call_argument(
             left,
             right,
         } => type_for_effect_pipeline(left, right, expected, context),
-        _ => contextual_function_type(expr, expected, context).or_else(|| {
-            infer_checked_effect_argument_type(
-                expr,
-                expected,
-                context.current_module,
-                context.current_package,
-                context.uses,
-                context.bindings,
-                context.argument_types.get_or_init(|| {
-                    CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
-                }),
-                context.adts,
-                context.retry_generic_arguments,
-            )
-        }),
+        _ => {
+            if let Some(EffectValueType::Function(function)) =
+                effect_value_type_for_expr(expr, context)
+                && context.explicit_calls.supports_inference(function)
+            {
+                // A known scheme either selects here or awaits a complete
+                // context. Private inference cannot add independent evidence;
+                // do not copy visible bindings just to repeat that selection.
+                return crate::call_resolution::generic::function_value_inference_type(
+                    function,
+                    Some(expected),
+                    context.adts,
+                );
+            }
+            function_type_for_expr(expr, context).or_else(|| {
+                infer_checked_effect_argument_type(
+                    expr,
+                    expected,
+                    context.current_module,
+                    context.current_package,
+                    context.uses,
+                    context.bindings,
+                    context.argument_types.get_or_init(|| {
+                        CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+                    }),
+                    context.adts,
+                    context.retry_generic_arguments,
+                )
+                .map(|argument| {
+                    if !argument.accepted
+                        && let Some(incomplete) = context.incomplete_argument
+                    {
+                        incomplete.set(true);
+                    }
+                    argument.ty
+                })
+            })
+        }
     }
-}
-
-fn contextual_function_type(
-    expr: &Expr,
-    expected: &Type,
-    context: &ExprEffectContext<'_>,
-) -> Option<Type> {
-    if let Some(EffectValueType::Function(function)) = effect_value_type_for_expr(expr, context)
-        && context.explicit_calls.supports_inference(function)
-    {
-        return crate::call_resolution::generic::function_value_inference_type(
-            function,
-            Some(expected),
-            context.adts,
-        );
-    }
-    function_type_for_expr(expr, context)
 }
 
 fn type_for_effect_perform(
@@ -141,15 +147,27 @@ fn type_for_effect_list(
         }
         return Some(Type::vec(element.clone()));
     }
-    let mut joined =
-        crate::aggregate_type_join::AggregateTypeJoin::new(context.adts, &Type::Unknown)?;
+    let mut result = Type::Unknown;
+    let mut joined: Option<crate::aggregate_type_join::AggregateTypeJoin> = None;
     for item in items {
         let actual = type_for_effect_call_argument(item, element, context)?;
-        if !joined.try_join(context.adts, &actual) {
+        if let Some(joined) = joined.as_mut() {
+            if !joined.try_join(context.adts, &actual) {
+                return None;
+            }
+        } else if result == Type::Unknown {
+            // Unknown is not a join domain. Scalars use exact equality;
+            // records and ADTs initialize a structural join from real evidence.
+            joined = crate::aggregate_type_join::AggregateTypeJoin::new(context.adts, &actual);
+            result = actual;
+        } else if actual != result && actual != Type::Unknown {
             return None;
         }
     }
-    joined.resolved_result_type().map(Type::vec)
+    match joined {
+        Some(joined) => joined.resolved_result_type().map(Type::vec),
+        None => Some(Type::vec(result)),
+    }
 }
 
 fn type_for_effect_record(

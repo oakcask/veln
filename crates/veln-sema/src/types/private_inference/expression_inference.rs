@@ -64,7 +64,7 @@ pub(crate) fn infer_checked_effect_argument_type(
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
-) -> Option<Type> {
+) -> Option<crate::call_resolution::generic::InstanceArgument> {
     let mut bindings = PrivateBindings::without_builtin(bindings.to_vec());
     let mut failures = 0;
     let outcome = infer_private_signature_expr_type_with_expected_kind(
@@ -81,13 +81,21 @@ pub(crate) fn infer_checked_effect_argument_type(
         false,
         retry_generic_arguments,
     );
-    (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(outcome.ty)
+    (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(
+        crate::call_resolution::generic::InstanceArgument {
+            ty: outcome.ty,
+            accepted: outcome.accepted,
+        },
+    )
 }
 
 #[derive(Clone, Debug)]
 pub(super) struct PrivateExprInference {
     pub(super) ty: Type,
     pub(super) may_contribute: bool,
+    // Independent of recovery shape and constraint contribution. Failed probes
+    // may supply useful bounds without proving an invocation was selected.
+    pub(super) accepted: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -134,6 +142,7 @@ fn infer_private_signature_expr_type_with_expected_kind(
     expected_is_admitted: bool,
     retry_generic_arguments: bool,
 ) -> PrivateExprInference {
+    let before = *failures;
     let mut context = PrivateSignatureInferContext {
         current_module,
         current_package,
@@ -146,25 +155,36 @@ fn infer_private_signature_expr_type_with_expected_kind(
         failures,
         expected_is_admitted,
         retry_generic_arguments,
+        accepted: true,
     };
+    let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
+    outcome.accepted &= context.accepted && *context.failures == before;
+    outcome
+}
+
+fn infer_private_expr_with_context(
+    expr: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
     if let Some(ty) = infer_private_leaf_type(expr) {
         return PrivateExprInference::successful(ty);
     }
-    if let Some(ty) = infer_private_branch_type(expr, expected, &mut context) {
+    if let Some(ty) = infer_private_branch_type(expr, expected, context) {
         return PrivateExprInference::successful(ty);
     }
-    if let Some(outcome) = infer_private_value_type(expr, expected, &mut context) {
+    if let Some(outcome) = infer_private_value_type(expr, expected, context) {
         return outcome;
     }
-    if let Some(ty) = infer_private_schema_type(expr, expected, &mut context) {
+    if let Some(ty) = infer_private_schema_type(expr, expected, context) {
         return PrivateExprInference::successful(ty);
     }
     match &expr.kind {
         ExprKind::Prefix { op, expr } => PrivateExprInference::successful(
-            infer_private_prefix_type(*op, expr, expected, &mut context),
+            infer_private_prefix_type(*op, expr, expected, context),
         ),
         ExprKind::Binary { op, left, right } => PrivateExprInference::successful(
-            infer_private_binary_type(*op, left, right, expected, &mut context),
+            infer_private_binary_type(*op, left, right, expected, context),
         ),
         _ => unreachable!("delegated expressions return before operator inference"),
     }
@@ -175,6 +195,7 @@ impl PrivateExprInference {
         Self {
             ty,
             may_contribute: true,
+            accepted: true,
         }
     }
 }
@@ -534,6 +555,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(crate) failures: &'f mut usize,
     pub(crate) expected_is_admitted: bool,
     pub(crate) retry_generic_arguments: bool,
+    pub(super) accepted: bool,
 }
 
 impl PrivateSignatureInferContext<'_, '_> {
@@ -583,6 +605,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.retry_generic_arguments,
         );
         outcome.may_contribute &= *self.failures == failure_count;
+        self.accepted &= outcome.accepted;
         outcome
     }
 
@@ -607,6 +630,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.retry_generic_arguments,
         );
         outcome.may_contribute &= *self.failures == failure_count;
+        self.accepted &= outcome.accepted;
         outcome
     }
 
@@ -629,6 +653,8 @@ impl PrivateSignatureInferContext<'_, '_> {
             *self.failures += 1;
         }
         outcome.may_contribute &= !rejected_here;
+        outcome.accepted &= !rejected_here;
+        self.accepted &= outcome.accepted;
         outcome
     }
 
@@ -651,6 +677,8 @@ impl PrivateSignatureInferContext<'_, '_> {
             *self.failures += 1;
         }
         outcome.may_contribute &= !rejected_here;
+        outcome.accepted &= !rejected_here;
+        self.accepted &= outcome.accepted;
         outcome
     }
 
@@ -659,6 +687,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         record_scoped_binding_count(self.bindings);
         let outcome = infer_private_body_lines(body, expected, self);
         self.bindings.truncate(binding_count);
+        self.accepted &= outcome.accepted;
         outcome.ty
     }
 }

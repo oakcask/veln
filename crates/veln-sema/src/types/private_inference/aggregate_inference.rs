@@ -29,6 +29,7 @@ pub(super) fn infer_private_list_type(
             return PrivateExprInference {
                 ty: Type::Unknown,
                 may_contribute: false,
+                accepted: false,
             };
         };
         item_type = resolved;
@@ -36,6 +37,7 @@ pub(super) fn infer_private_list_type(
     PrivateExprInference {
         ty: Type::vec(item_type),
         may_contribute: *context.failures == failure_count,
+        accepted: context.accepted,
     }
 }
 
@@ -77,6 +79,7 @@ pub(super) fn infer_private_dict_type(
             return PrivateExprInference {
                 ty: Type::Unknown,
                 may_contribute: false,
+                accepted: false,
             };
         };
         key_type = resolved;
@@ -86,6 +89,7 @@ pub(super) fn infer_private_dict_type(
             return PrivateExprInference {
                 ty: Type::Unknown,
                 may_contribute: false,
+                accepted: false,
             };
         };
         value_type = resolved;
@@ -93,6 +97,7 @@ pub(super) fn infer_private_dict_type(
     PrivateExprInference {
         ty: Type::dict(key_type, value_type),
         may_contribute: *context.failures == failure_count,
+        accepted: context.accepted,
     }
 }
 

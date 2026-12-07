@@ -1,0 +1,181 @@
+# Compiler evidence: call contexts and accepted arguments govern effect publication.
+fn identity<U>(value: U) -> U
+	value
+end
+
+fn argument() -> Int effects [time]
+	42
+end
+
+fn invoke<T>(callback: fn(T) -> T, n: Int) -> Vec<T> effects [stdio]
+	stdio::println("body")
+	[]
+end
+
+fn consume(value: Vec<Int>) -> ()
+	()
+end
+
+fn consume_second(n: Int, value: Vec<Int>) -> ()
+	()
+end
+
+fn preserve<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn unresolved<T>(callback: fn(T) -> T, n: Int) -> Int effects [stdio]
+	stdio::println("body")
+	n
+end
+
+fn pipeline_lhs_block() -> ()
+	begin
+		invoke(identity, argument())
+	end |> consume()
+end
+
+fn pipeline_lhs_branch() -> ()
+	let id = identity
+	let call = invoke
+	if true
+		call(id, argument())
+	else
+		[]
+	end |> consume()
+end
+
+fn pipeline_rhs_block() -> ()
+	let id = identity
+	let call = invoke
+	0 |> consume_second(begin
+		call(id, argument())
+	end)
+end
+
+fn pipeline_rhs_branch() -> ()
+	0 |> consume_second(if true
+		invoke(identity, argument())
+	else
+		[]
+	end)
+end
+
+# No callback or result annotation supplies the inferred list element type.
+fn list_direct() -> ()
+	let result = preserve([42])
+	()
+end
+
+fn list_alias() -> ()
+	let outer = preserve
+	let result = outer([42])
+	()
+end
+
+fn list_explicit_direct() -> ()
+	let result = preserve<Vec<Int>>([42])
+	()
+end
+
+fn list_explicit_alias() -> ()
+	let outer = preserve
+	let result = outer<Vec<Int>>([42])
+	()
+end
+
+# The concrete branch result does not select the callback's type parameter.
+fn rejected_direct() -> ()
+	let result = preserve(if true
+		unresolved(identity, argument())
+	else
+		42
+	end)
+	()
+end
+
+fn rejected_alias() -> ()
+	let id = identity
+	let inner = unresolved
+	let outer = preserve
+	let result = outer(if true
+		inner(id, argument())
+	else
+		42
+	end)
+	let after_string = id("ok")
+	let after_int = id(42)
+	()
+end
+
+fn selected_direct() -> ()
+	let result = preserve(if true
+		unresolved<Int>(identity, argument())
+	else
+		42
+	end)
+	()
+end
+
+fn selected_alias() -> ()
+	let id = identity
+	let inner = unresolved
+	let outer = preserve
+	let result = outer(if true
+		inner<Int>(id, argument())
+	else
+		42
+	end)
+	()
+end
+
+pub fn pipeline_lhs_block_entry() -> () effects [time]
+	pipeline_lhs_block()
+end
+
+pub fn pipeline_lhs_branch_entry() -> () effects [time]
+	pipeline_lhs_branch()
+end
+
+pub fn pipeline_rhs_block_entry() -> () effects [time]
+	pipeline_rhs_block()
+end
+
+pub fn pipeline_rhs_branch_entry() -> () effects [time]
+	pipeline_rhs_branch()
+end
+
+pub fn list_direct_entry() -> ()
+	list_direct()
+end
+
+pub fn list_alias_entry() -> ()
+	list_alias()
+end
+
+pub fn list_explicit_direct_entry() -> ()
+	list_explicit_direct()
+end
+
+pub fn list_explicit_alias_entry() -> ()
+	list_explicit_alias()
+end
+
+pub fn rejected_entry() -> () effects [time]
+	rejected_direct()
+	rejected_alias()
+end
+
+# Observe the independent argument effect, but neither rejected callee's stdio.
+pub fn rejected_effects_entry() -> ()
+	rejected_alias()
+end
+
+pub fn selected_direct_entry() -> () effects [time]
+	selected_direct()
+end
+
+pub fn selected_alias_entry() -> () effects [time]
+	selected_alias()
+end
