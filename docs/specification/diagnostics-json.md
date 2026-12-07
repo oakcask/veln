@@ -373,6 +373,29 @@ and [`JSON`](../../examples/specification/check/generic-scheme-callback-effect-r
 companions check the ambiguity spans and related notes together with the
 independent-argument and selected-callee effect diagnostics.
 
+A complete callee parameter context also selects callbacks in the result of an
+argument's `begin` block or `if` branches. If that inner call requires `stdio`,
+a private wrapper retains it just as for an ordinary expression argument. A
+public caller declaring only `time` reports `effect.missing_public` for
+undeclared `stdio` at its declaration, with an `effect_provenance` note at the
+wrapper call. The argument-region
+[`human`](../../examples/specification/check/generic-callback-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-region-effects-json/)
+companions check this diagnostic and provenance across ordinary, block, and
+branch arguments.
+
+Conversely, a nested call with an unselected callback reports
+`type.generic_ambiguity` at that callback even if its written result is a fixed
+`Int`. The fixed result does not authorize the enclosing call's callee effects.
+A public caller that declares all independent argument effects receives no
+additional effect error from either rejected call. Completing the inner call
+with explicit type arguments selects the callback and restores the accepted
+calls' effect requirements. The nested-call
+[`human`](../../examples/specification/check/generic-callback-nested-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-nested-effects-json/)
+companions check both outcomes for direct and alias calls, including callback
+owner and bound notes on rejection and wrapper-call provenance on success.
+
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note
 identifies the selected declaration and its ordinary binder count. Its

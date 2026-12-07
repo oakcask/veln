@@ -443,6 +443,14 @@ its known type without another selection. Rigid parameters from the enclosing
 declaration remain valid monomorphic context; they are not the unselected
 callback's binders.
 
+A complete call parameter type also supplies the expected result of an
+argument's `begin` block or `if` branches. For `consume(value: Vec<Int>)`,
+passing a block ending in `invoke(identity)` supplies the same `Vec<Int>` context
+as `consume(invoke(identity))` and selects the callback at `fn(Int) -> Int`.
+The block or branch carries a monomorphic result, not a scheme. Bindings
+introduced inside it remain local; contextual selection does not change lexical
+shadowing or let a binding escape its scope.
+
 Selection uses the existing bounded constraints and function-input polarity,
 including nested records, ADTs, and function types. Every ordinary binder must
 be determined, and the entire substituted function type must be assignable to
@@ -485,7 +493,15 @@ an initializer annotation. The
 [`callback constraint tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_constraints.rs)
 check independent result and sibling contexts, fixed callable structure,
 enclosing rigid types, monomorphic callbacks, and unchanged local inference
-after rejection.
+after rejection. The argument-region
+[`human`](../../examples/specification/check/generic-callback-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-region-effects-json/)
+examples corroborate complete parameter contexts through blocks and branches.
+The nested-call
+[`human`](../../examples/specification/check/generic-callback-nested-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-nested-effects-json/)
+examples corroborate rejection despite a fixed result shape and acceptance
+with explicit type arguments.
 
 ## Local generic function scheme aliases
 
@@ -672,6 +688,18 @@ determines the corresponding `marker` element type. Neither the record field
 order nor the initially incomplete marker prevents the nested instances from
 completing. All instances still finish in this expression, not in a later
 statement.
+
+A nested call's independently known result shape can constrain the enclosing
+instance without proving that the nested call is valid. For example, with
+`unresolved<T>(f: fn(T) -> T, n: Int) -> Int`, the written `Int` result does not
+select `identity` in `unresolved(identity, 42)`. Passing that expression to
+another generic call still fails at the callback reference. Neither call
+publishes an accepted instance or contributes its callee effects; independent
+argument effects remain. Writing `unresolved<Int>(identity, 42)` completes the
+selection and lets the enclosing call proceed. This boundary applies equally
+to direct declarations and local scheme aliases and preserves later independent
+uses after rejection. The [effect rules](effects.md#effect-labels) define the
+corresponding invocation requirements.
 
 Existing monomorphic local completion inside an argument block finishes before
 the enclosing call is accepted. For example, a block that completes a local
