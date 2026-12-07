@@ -181,3 +181,49 @@ pub(crate) fn referenced_names(predicate: &str) -> Vec<String> {
 pub(crate) fn is_contract_keyword(name: &str) -> bool {
     matches!(name, "and" | "or" | "not")
 }
+
+// Collect paths from lexical tokens, not argument spellings: grouping is not
+// part of declaration identity, and literal contents and field names are not
+// references to top-level functions. Contracts have no local binding forms;
+// the caller supplies their parameter/result scope when resolving these paths.
+pub(crate) fn referenced_name_paths(predicate: &str) -> Vec<Vec<String>> {
+    let tokens = lex(&SourceFile::new("<contract-predicate>", predicate))
+        .tokens
+        .into_iter()
+        .filter(|token| {
+            !matches!(
+                token.kind,
+                TokenKind::Whitespace | TokenKind::Comment | TokenKind::Newline
+            )
+        })
+        .collect::<Vec<_>>();
+    let mut paths = Vec::new();
+    let mut index = 0;
+    while index < tokens.len() {
+        if !tokens[index].kind.is_bare_expression_identifier() {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        let mut segments =
+            vec![predicate[tokens[index].range.start..tokens[index].range.end].to_string()];
+        index += 1;
+        while index + 1 < tokens.len()
+            && tokens[index].kind == TokenKind::DoubleColon
+            && tokens[index + 1].kind.is_contextual_identifier()
+        {
+            let range = tokens[index + 1].range;
+            segments.push(predicate[range.start..range.end].to_string());
+            index += 2;
+        }
+        if start == 0
+            || !matches!(
+                tokens[start - 1].kind,
+                TokenKind::Dot | TokenKind::DoubleColon
+            )
+        {
+            paths.push(segments);
+        }
+    }
+    paths
+}

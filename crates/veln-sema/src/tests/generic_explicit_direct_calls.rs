@@ -655,3 +655,148 @@ fn generic_explicit_private_inference_keeps_omitted_and_foreign_rigid_calls_out(
         "{diagnostics:#?}"
     );
 }
+
+#[test]
+fn generic_explicit_argument_local_aliases_preserve_shared_facts_across_transactions() {
+    for (argument, second, failure_fragment) in [
+        ("let alias = xs\n alias", "[\"bad\"]", "[\"bad\"]"),
+        (
+            "let alias = xs\n identity<Vec<Int>>(alias)",
+            "[\"bad\"]",
+            "[\"bad\"]",
+        ),
+        (
+            "let alias = xs\n let rejected = first<Vec<Int>>(alias, [\"inner bad\"])\n alias",
+            "[1]",
+            "[\"inner bad\"]",
+        ),
+    ] {
+        let text = format!(
+            "{IDENTITY}fn first<T>(first: T, second: T) -> T\n first\nend\n\
+             fn caller() -> ()\n let xs = []\n let bad = first<Vec<Int>>(begin\n {argument}\n end, {second})\n\
+             let good = first<Vec<String>>(xs, [\"good\"])\n let fixed: Vec<String> = xs\n\
+             let probe: Vec<Int> = xs\n ()\nend\n"
+        );
+        let (_, diagnostics) = analyze(&text);
+        let line_of = |fragment| {
+            text.lines()
+                .position(|line| line.contains(fragment))
+                .unwrap()
+                + 1
+        };
+        assert_eq!(diagnostics.len(), 2, "{text}\n{diagnostics:#?}");
+        for (diagnostic, line) in diagnostics
+            .iter()
+            .zip([line_of(failure_fragment), line_of("let probe")])
+        {
+            assert_eq!(diagnostic.id, "type.mismatch", "{diagnostic:#?}");
+            assert_eq!(
+                diagnostic.span.as_ref().unwrap().start.line,
+                line,
+                "{text}\n{diagnostics:#?}"
+            );
+        }
+        assert_eq!(
+            diagnostics[1].message,
+            "expected `Vec<Int>`, but found `Vec<String>`"
+        );
+    }
+}
+
+#[test]
+fn generic_explicit_success_commits_argument_local_alias_completion_without_reviving_scopes() {
+    let (_, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn first<T>(first: T, second: T) -> T\n first\nend\n\
+         fn caller() -> ()\n let xs = []\n let good = first<Vec<Int>>(begin\n\
+         let alias = xs\n identity<Vec<Int>>(alias)\n end, [1])\n\
+         let fixed: Vec<Int> = xs\n let probe: Vec<String> = xs\n ()\nend\n"
+    ));
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    assert_eq!(
+        diagnostics[0].message,
+        "expected `Vec<String>`, but found `Vec<Int>`"
+    );
+
+    let (_, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn first<T>(first: T, second: T) -> T\n first\nend\n\
+         fn caller() -> ()\n let xs = []\n let bad = first<Vec<Int>>(begin\n\
+         let temporary = []\n let completed = identity<Vec<Int>>(temporary)\n\
+         let alias = xs\n identity<Vec<Int>>(alias)\n end, begin\n\
+         let temporary = []\n let completed = identity<Vec<String>>(temporary)\n completed\n end)\n\
+         let temporary = []\n let temporary_fixed: Vec<Bool> = temporary\n\
+         let good = first<Vec<String>>(xs, [\"good\"])\n let fixed: Vec<String> = xs\n ()\nend\n"
+    ));
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    assert_eq!(diagnostics[0].id, "type.mismatch");
+}
+
+#[test]
+fn generic_explicit_contract_callback_dependencies_keep_grouped_qualified_identity() {
+    for import in ["use cycle", "use cycle as route"] {
+        let qualifier = if import.ends_with("route") {
+            "route"
+        } else {
+            "cycle"
+        };
+        for callback in [
+            format!("{qualifier}::bounce"),
+            format!("({qualifier}::bounce)"),
+            format!("(({qualifier}::bounce))"),
+        ] {
+            for kind in ["require", "ensure"] {
+                for (bounce, failures) in [("left<Int>(1)", 2), ("true", 0)] {
+                    let module = merged_modules_with_identities(vec![(
+                        "cycle",
+                        SourceFile::new(
+                            "cycle.veln",
+                            format!(
+                                "{import}\nfn left<T>(value: T) -> Bool\n right<Vec<T>>([value])\nend\n\
+                             fn right<U>(value: U) -> Bool\n {kind} invoke({callback})\n true\nend\n\
+                             fn invoke(callback: fn() -> Bool) -> Bool\n callback()\nend\n\
+                             pub fn bounce() -> Bool\n {bounce}\nend\n\
+                             pub fn main() -> Bool\n left<String>(\"start\")\nend\n"
+                            ),
+                        ),
+                    )]);
+                    let diagnostics = analyze_surface_module(&module);
+                    assert_eq!(
+                        diagnostics.len(),
+                        failures,
+                        "{import}: {kind} {callback}: {diagnostics:#?}"
+                    );
+                    assert!(
+                        diagnostics
+                            .iter()
+                            .all(|d| d.id == "type.polymorphic_recursion"),
+                        "{diagnostics:#?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn generic_explicit_contract_dependency_tokens_exclude_literals_and_respect_contract_scopes() {
+    for right in [
+        "fn right<U>(value: U, bounce: fn() -> Bool) -> Bool\n require invoke(((bounce)))\n true\nend",
+        "fn right<U>(value: U, unused: fn() -> Bool) -> bounce: Bool\n ensure ((bounce))\n true\nend",
+        "fn right<U>(value: U, unused: fn() -> Bool) -> Bool\n require label(\"((cycle::bounce))\")\n true\nend",
+    ] {
+        let module = merged_modules_with_identities(vec![(
+            "cycle",
+            SourceFile::new(
+                "cycle.veln",
+                format!(
+                    "use cycle\nfn left<T>(value: T) -> Bool\n right<Vec<T>>([value], always)\nend\n{right}\n\
+                 fn invoke(callback: fn() -> Bool) -> Bool\n callback()\nend\n\
+                 fn label(value: String) -> Bool\n true\nend\n\
+                 fn always() -> Bool\n true\nend\n\
+                 pub fn bounce() -> Bool\n left<Int>(1)\nend\n"
+                ),
+            ),
+        )]);
+        let diagnostics = analyze_surface_module(&module);
+        assert!(diagnostics.is_empty(), "{right}: {diagnostics:#?}");
+    }
+}

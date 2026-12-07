@@ -602,7 +602,9 @@ pub(crate) use boolean_core::{
     reset_static_boolean_work, take_static_boolean_work,
     take_wide_boolean_full_width_fallback_bytes,
 };
-pub(crate) use contract_calls::{contract_calls, is_contract_keyword, referenced_names};
+pub(crate) use contract_calls::{
+    contract_calls, is_contract_keyword, referenced_name_paths, referenced_names,
+};
 pub(crate) use predicate_remainder_typing::{
     PredicateRemainderTypingContext, missing_contract_field, predicate_is_boolean_with_calls,
     predicate_type_with_remainder_context,

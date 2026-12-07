@@ -1,0 +1,143 @@
+# CLI contract: rejected argument-local completion does not add later errors;
+# grouped qualified callbacks cannot hide type-changing recursion or its provenance.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 3
+
+[[diagnostics]]
+id = "type.mismatch"
+severity = "error"
+kind = "type"
+message = "expected `Int`, but found `String`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 16
+column = 8
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Vec<T>` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 23
+column = 8
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Int` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 33
+column = 7
+
+[[json_assert]]
+path = "diagnostics.0.related"
+length = 2
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Explicit type arguments fix this call's parameter types here."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.file"
+equals = "main.veln"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.column"
+equals = 12
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.file"
+equals = "main.veln"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 8
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.column"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.1.related"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Function `right` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.file"
+equals = "main.veln"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 25
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.2.related"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Function `left` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.file"
+equals = "main.veln"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 22
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.column"
+equals = 1

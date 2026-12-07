@@ -128,22 +128,23 @@ impl FunctionChecker<'_> {
     }
 
     pub(in crate::analysis) fn set_binding_type(&mut self, index: usize, ty: Type) {
-        if self
-            .binding_inference_transactions
-            .last()
-            .is_some_and(|(_, binding_count)| index < *binding_count)
-        {
-            let alias_group = self.bindings[index].transparent_alias_group.map(|group| {
-                (
-                    group,
-                    self.transparent_alias_groups[group].feasible_type.clone(),
-                )
-            });
-            self.binding_inference_changes.push(BindingInferenceChange {
-                binding_index: index,
-                binding_type: self.bindings[index].ty.clone(),
-                alias_group,
-            });
+        if let Some(transaction) = self.binding_inference_transactions.last() {
+            if index < transaction.binding_count {
+                self.binding_inference_changes
+                    .push(BindingInferenceChange::Binding {
+                        index,
+                        ty: self.bindings[index].ty.clone(),
+                    });
+            }
+            if let Some(group) = self.bindings[index].transparent_alias_group
+                && group < transaction.alias_group_count
+            {
+                self.binding_inference_changes
+                    .push(BindingInferenceChange::AliasGroup {
+                        index: group,
+                        feasible_type: self.transparent_alias_groups[group].feasible_type.clone(),
+                    });
+            }
         }
         self.bindings[index].ty = ty.clone();
         if let Some(group) = self.bindings[index].transparent_alias_group {
@@ -156,36 +157,47 @@ impl FunctionChecker<'_> {
 
     pub(in crate::analysis) fn begin_binding_inference_transaction(&mut self) {
         self.binding_inference_transactions
-            .push((self.binding_inference_changes.len(), self.bindings.len()));
+            .push(BindingInferenceTransaction {
+                start: self.binding_inference_changes.len(),
+                binding_count: self.bindings.len(),
+                alias_group_count: self.transparent_alias_groups.len(),
+            });
     }
 
     pub(in crate::analysis) fn commit_binding_inference_transaction(&mut self) {
-        let (start, _) = self
+        let transaction = self
             .binding_inference_transactions
             .pop()
             .expect("binding inference transaction");
-        if let Some((_, parent_binding_count)) = self.binding_inference_transactions.last() {
-            let changes = self.binding_inference_changes.split_off(start);
-            self.binding_inference_changes.extend(
-                changes
-                    .into_iter()
-                    .filter(|change| change.binding_index < *parent_binding_count),
-            );
+        if let Some(parent) = self.binding_inference_transactions.last() {
+            let changes = self.binding_inference_changes.split_off(transaction.start);
+            self.binding_inference_changes
+                .extend(changes.into_iter().filter(|change| match change {
+                    BindingInferenceChange::Binding { index, .. } => *index < parent.binding_count,
+                    BindingInferenceChange::AliasGroup { index, .. } => {
+                        *index < parent.alias_group_count
+                    }
+                }));
         } else {
             self.binding_inference_changes.clear();
         }
     }
 
     pub(in crate::analysis) fn rollback_binding_inference_transaction(&mut self) {
-        let (start, _) = self
+        let transaction = self
             .binding_inference_transactions
             .pop()
             .expect("binding inference transaction");
-        let changes = self.binding_inference_changes.split_off(start);
+        let changes = self.binding_inference_changes.split_off(transaction.start);
         for change in changes.into_iter().rev() {
-            self.bindings[change.binding_index].ty = change.binding_type;
-            if let Some((group, feasible_type)) = change.alias_group {
-                self.transparent_alias_groups[group].feasible_type = feasible_type;
+            match change {
+                BindingInferenceChange::Binding { index, ty } => self.bindings[index].ty = ty,
+                BindingInferenceChange::AliasGroup {
+                    index,
+                    feasible_type,
+                } => {
+                    self.transparent_alias_groups[index].feasible_type = feasible_type;
+                }
             }
         }
     }

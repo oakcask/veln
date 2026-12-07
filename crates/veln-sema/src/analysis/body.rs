@@ -149,7 +149,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     pub(super) declaration_types_are_quarantined: bool,
     pub(super) type_parameter_context: crate::types::TypeParameterIdentityContext<'a>,
     pub(super) bindings: Vec<Binding>,
-    binding_inference_transactions: Vec<(usize, usize)>,
+    binding_inference_transactions: Vec<BindingInferenceTransaction>,
     binding_inference_changes: Vec<BindingInferenceChange>,
     binding_positions: HashMap<String, Vec<usize>>,
     next_stable_record_root: usize,
@@ -184,10 +184,17 @@ struct TransparentAliasGroup {
     member_count: usize,
 }
 
-struct BindingInferenceChange {
-    binding_index: usize,
-    binding_type: Type,
-    alias_group: Option<(usize, Type)>,
+struct BindingInferenceTransaction {
+    start: usize,
+    binding_count: usize,
+    alias_group_count: usize,
+}
+
+// A block-local alias can change a group that outlives the alias itself.
+// Journal each storage owner against its own transaction lifetime boundary.
+enum BindingInferenceChange {
+    Binding { index: usize, ty: Type },
+    AliasGroup { index: usize, feasible_type: Type },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

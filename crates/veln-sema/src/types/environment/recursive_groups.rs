@@ -172,27 +172,8 @@ impl Collector<'_> {
                 .as_ref()
                 .filter(|_| contract.kind == veln_ast::ContractKind::Ensure);
             let introduced = result.filter(|result| self.bindings.insert(result.name.clone()));
-            for (callee, _) in &contract.call_callee_spans {
-                let segments = callee.split("::").map(str::to_string).collect::<Vec<_>>();
-                self.name_path(&segments, 0);
-            }
-            for name in crate::contracts::referenced_names(&contract.text) {
-                self.name_path(&[name], 0);
-            }
-            for call in crate::contracts::contract_calls(&contract.text) {
-                for argument in call.args {
-                    let segments = argument.split("::").map(str::to_string).collect::<Vec<_>>();
-                    if segments.len() > 1
-                        && segments.iter().all(|segment| {
-                            !segment.is_empty()
-                                && segment
-                                    .bytes()
-                                    .all(|ch| ch.is_ascii_alphanumeric() || ch == b'_')
-                        })
-                    {
-                        self.name_path(&segments, 0);
-                    }
-                }
+            for path in crate::contracts::referenced_name_paths(&contract.text) {
+                self.name_path(&path, 0);
             }
             if let Some(result) = introduced {
                 self.bindings.remove(&result.name);

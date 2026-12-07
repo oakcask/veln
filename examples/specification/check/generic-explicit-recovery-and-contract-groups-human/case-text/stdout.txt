@@ -1,0 +1,7 @@
+main.veln:16:8: error[type.mismatch]: expected `Int`, but found `String`
+  note: main.veln:13:12: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:8:10: Type parameter `T` declared here.
+main.veln:23:8: error[type.polymorphic_recursion]: recursive type argument `Vec<T>` changes the rigid instance
+  note: main.veln:25:1: Function `right` declares 1 ordinary type parameter(s).
+main.veln:33:7: error[type.polymorphic_recursion]: recursive type argument `Int` changes the rigid instance
+  note: main.veln:22:1: Function `left` declares 1 ordinary type parameter(s).
