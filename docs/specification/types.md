@@ -520,7 +520,10 @@ import-selected owners, typed IR, and bounded contribution work. The
 [`deferred-consumer tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/deferred_consumers.rs)
 corroborate late sibling bounds, private return inference, callback effects,
 numeric operands, and rejection recovery. They also compare analysis work for
-resolved and ambiguous nested calls at several adjacent depths.
+resolved and ambiguous nested calls at several adjacent depths. The checked
+[`reader-boundary execution`](../../examples/specification/run/generic-inferred-reader-boundaries/)
+corroborates completed callable results and compares inferred, explicit, and
+annotated numeric operands through branches and destructured block locals.
 
 ## Inference rules
 

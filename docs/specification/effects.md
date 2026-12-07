@@ -81,6 +81,11 @@ the supported ordinary instantiation boundary. The checked
 [`human`](../../examples/specification/check/generic-inferred-private-callback-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-inferred-private-callback-effects-json/)
 diagnostics corroborate the private-wrapper distinction for both call forms.
+The branch-selected callback
+[`human`](../../examples/specification/check/generic-inferred-branch-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-branch-callback-effects-json/)
+companions check that the same distinction and wrapper-call provenance hold
+when a branch selects a function name rather than an annotated local.
 
 One user-defined function declaration may bind one effect row. An effect-only
 declaration uses `<effect E>`. When ordinary type binders are present, the

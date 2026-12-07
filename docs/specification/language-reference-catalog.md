@@ -103,18 +103,27 @@ link to the owning declaration's shared body without concrete specialization.
 Retained type-argument text preserves lexical word boundaries.
 The topic explains contextual projection, complete lower joins, upper meets,
 invariant equality, function-input polarity, immediate ambiguity, and unchanged
-monomorphic locals after rejected inferred calls. It identifies cross-statement
-pending generic completion, artifact-only cross-package consumption, indirect
-schemes, joint ordinary-type/effect-row instantiation,
+monomorphic locals after rejected inferred calls. Completed inferred results
+also supply private monomorphic signatures and unannotated numeric operands.
+The topic distinguishes returning a callable from invoking it: branches and
+blocks preserve its complete callable type, and transport alone remains pure.
+Its selected reader-boundary example compares inferred, explicit, and annotated
+`Float` operands through record destructuring and branch results, and observes
+a returned callable and private callback invocation. Block and pattern bindings
+remain local; unresolved generic instances do not gain a default type.
+It identifies cross-statement pending generic completion, artifact-only
+cross-package consumption, indirect schemes, joint ordinary-type/effect-row instantiation,
 and runtime type witnesses as outside that facility. Its selected execution examples
 demonstrate independent instances, nested substitution, Float arithmetic without
 result annotations, an acyclic contract helper, recursion, ordered evaluation,
 same-owner qualified targeting, cross-module and source-dependency declaration
 linkage and namesake separation, owner-specific nominal types, private
 inference, and effectful callbacks.
-The current [type rules](types.md#explicit-generic-direct-calls) and
-[execution rules](execution.md#explicit-generic-call-execution) own those
-contracts.
+The current [explicit](types.md#explicit-generic-direct-calls) and
+[inferred type rules](types.md#inferred-generic-direct-calls), together with the
+[explicit](execution.md#explicit-generic-call-execution) and
+[inferred execution rules](execution.md#inferred-generic-call-execution), own
+those contracts.
 
 The same topic includes the executable productions
 for variant-refinement type text. Every alternative requires an uppercase
