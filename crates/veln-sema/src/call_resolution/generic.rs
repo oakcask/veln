@@ -24,70 +24,16 @@ pub(crate) fn instantiate(function: &FunctionSignature, arguments: &[Type]) -> (
 }
 
 fn substitute(ty: &Type, substitutions: &HashMap<&str, &Type>) -> Type {
-    match ty {
-        Type::Unknown => Type::Unknown,
-        Type::Named {
-            name,
-            identity,
-            args,
-        } => {
-            if args.is_empty()
-                && let Some(replacement) = substitutions.get(identity.as_ref())
-            {
-                return (*replacement).clone();
-            }
-            Type::Named {
-                name: name.clone(),
-                identity: identity.clone(),
-                args: substitute_types(args, substitutions),
-            }
-        }
-        Type::VariantRefinement {
-            name,
-            identity,
-            args,
-            variants,
-            unresolved_alternatives,
-        } => Type::VariantRefinement {
-            name: name.clone(),
-            identity: identity.clone(),
-            variants: variants.clone(),
-            args: substitute_types(args, substitutions),
-            unresolved_alternatives: substitute_unresolved_alternatives(
-                unresolved_alternatives,
-                substitutions,
-            ),
-        },
-        Type::Record(fields) => Type::Record(
-            fields
-                .iter()
-                .map(|(name, ty)| (name.clone(), substitute(ty, substitutions)))
-                .collect(),
-        ),
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            effects,
-        } => Type::Function {
-            params: substitute_types(params, substitutions),
-            variadic: variadic
-                .as_deref()
-                .map(|ty| Box::new(substitute(ty, substitutions))),
-            return_type: Box::new(substitute(return_type, substitutions)),
-            effects: effects.clone(),
-        },
+    if let Type::Named { identity, args, .. } = ty
+        && args.is_empty()
+        && let Some(replacement) = substitutions.get(identity.as_ref())
+    {
+        return (*replacement).clone();
     }
-}
-
-fn substitute_types<Collection: FromIterator<Type>>(
-    types: &[Type],
-    substitutions: &HashMap<&str, &Type>,
-) -> Collection {
-    types
-        .iter()
-        .map(|ty| substitute(ty, substitutions))
-        .collect()
+    ty.map_structure(
+        &mut |child| substitute(child, substitutions),
+        &mut |alternatives| substitute_unresolved_alternatives(alternatives, substitutions),
+    )
 }
 
 fn substitute_unresolved_alternatives(
@@ -99,7 +45,9 @@ fn substitute_unresolved_alternatives(
         .map(|(name, args, reason)| {
             (
                 name.clone(),
-                substitute_types(args, substitutions),
+                args.iter()
+                    .map(|ty| substitute(ty, substitutions))
+                    .collect(),
                 reason.clone(),
             )
         })
@@ -384,3 +332,6 @@ impl ExplicitCallTypes {
         }
     }
 }
+
+#[cfg(test)]
+mod substitution_tests;

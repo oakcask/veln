@@ -6,6 +6,7 @@ use veln_ast::NodeId;
 use veln_source::SourceSpan;
 
 mod type_lifecycle;
+mod type_structure;
 
 pub(crate) use type_lifecycle::drop_type_iteratively;
 #[cfg(test)]

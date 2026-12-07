@@ -451,67 +451,21 @@ pub(super) fn substitute_type_parameters_with(
     template: &Type,
     resolve: &mut impl FnMut(usize) -> Option<Type>,
 ) -> Type {
-    match template {
-        Type::Named {
-            name, args: nested, ..
-        } if name.starts_with("$param") && nested.is_empty() => name
+    if let Type::Named { name, args, .. } = template
+        && name.starts_with("$param")
+        && args.is_empty()
+    {
+        return name
             .trim_start_matches("$param")
             .parse::<usize>()
             .ok()
             .and_then(resolve)
-            .unwrap_or(Type::Unknown),
-        Type::Named {
-            name,
-            identity,
-            args: nested,
-        } => Type::Named {
-            name: name.clone(),
-            identity: identity.clone(),
-            args: nested
-                .iter()
-                .map(|arg| substitute_type_parameters_with(arg, resolve))
-                .collect(),
-        },
-        Type::VariantRefinement {
-            name,
-            identity,
-            args: nested,
-            variants,
-            unresolved_alternatives,
-        } => Type::VariantRefinement {
-            name: name.clone(),
-            identity: identity.clone(),
-            args: nested
-                .iter()
-                .map(|arg| substitute_type_parameters_with(arg, resolve))
-                .collect(),
-            variants: variants.clone(),
-            unresolved_alternatives: unresolved_alternatives.clone(),
-        },
-        Type::Record(fields) => Type::Record(
-            fields
-                .iter()
-                .map(|(name, ty)| (name.clone(), substitute_type_parameters_with(ty, resolve)))
-                .collect(),
-        ),
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            effects,
-        } => Type::Function {
-            params: params
-                .iter()
-                .map(|ty| substitute_type_parameters_with(ty, resolve))
-                .collect(),
-            variadic: variadic
-                .as_deref()
-                .map(|ty| Box::new(substitute_type_parameters_with(ty, resolve))),
-            return_type: Box::new(substitute_type_parameters_with(return_type, resolve)),
-            effects: effects.clone(),
-        },
-        Type::Unknown => Type::Unknown,
+            .unwrap_or(Type::Unknown);
     }
+    template.map_structure(
+        &mut |child| substitute_type_parameters_with(child, resolve),
+        &mut |alternatives| alternatives.to_vec(),
+    )
 }
 
 pub(super) fn visit_type_parameter_contributions(
@@ -599,3 +553,6 @@ pub(super) fn visit_type_parameter_indices(template: &Type, visit: &mut impl FnM
         }
     }
 }
+
+#[cfg(test)]
+mod substitution_tests;
