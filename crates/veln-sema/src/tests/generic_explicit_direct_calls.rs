@@ -15,6 +15,7 @@ const IDENTITY: &str = "fn identity<T>(value: T) -> T\n value\nend\n";
 
 mod cross_module;
 mod cross_package;
+mod cross_package_source_identity;
 mod recovery;
 
 #[test]

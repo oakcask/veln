@@ -5,8 +5,8 @@ use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind, Function};
 use veln_core::{CoreFunction, CoreStmt};
 use veln_ir::{IrFunction, IrStmt};
 
-fn owned(text: &str, package: &str, name: &str) -> SurfaceModule {
-    let source = SourceFile::new(format!("{package}/{name}.veln"), text);
+pub(super) fn owned(text: &str, package: &str, name: &str) -> SurfaceModule {
+    let source = SourceFile::new(format!("{name}.veln"), text);
     let parsed = parse(&source);
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let mut module = veln_ast::lower_surface_ast_with_package_module_identity(
@@ -267,10 +267,10 @@ fn generic_cross_package_failures_preserve_pending_locals_and_independent_diagno
             );
         } else {
             assert!(
-                lowered.diagnostics.iter().any(|d| d
-                    .related
+                lowered
+                    .diagnostics
                     .iter()
-                    .any(|r| r.to_json().contains("dependency/pkg/api.veln"))),
+                    .any(|d| d.related.iter().any(|r| r.to_json().contains("api.veln"))),
                 "{:#?}",
                 lowered.diagnostics
             );
@@ -362,7 +362,7 @@ fn generic_cross_package_definitions_are_rigid_and_recursive_groups_keep_owner_i
     assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
     assert_eq!(
         diagnostics[0].span.as_ref().unwrap().file.as_str(),
-        "dependency/pkg/api.veln"
+        "api.veln"
     );
     assert_eq!(diagnostics[0].span.as_ref().unwrap().start.line, 2);
     for (argument, value, failures) in [("T", "value", 0), ("Vec<T>", "[value]", 1)] {

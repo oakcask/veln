@@ -1,0 +1,16 @@
+# Compiler/source-loader contract: package-relative main.veln paths and callee
+# offsets (53) coincide; private type/effect inference must retain caller ownership.
+# The dependency's leading comment intentionally aligns the calls. Only check is
+# run: stdio is an effect requirement here, not a standard-library value test.
+command = ["check", "--json", "."]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

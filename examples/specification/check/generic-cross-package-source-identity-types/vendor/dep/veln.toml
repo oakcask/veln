@@ -1,0 +1,5 @@
+[package]
+name = "review/dep"
+
+[lib]
+exports = ["main.veln"]

@@ -1,0 +1,5 @@
+[package]
+name = "review/app"
+
+[dependencies."review/dep"]
+path = "vendor/dep"
