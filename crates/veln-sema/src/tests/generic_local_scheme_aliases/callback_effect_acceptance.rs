@@ -302,33 +302,7 @@ fn generic_local_scheme_aliases_nested_rejected_calls_do_not_authorize_outer_eff
                         assert_eq!(instance.result, Type::int());
                     }
                     if inner == "unresolved" {
-                        let env = TypeEnvironment::from_module(&module);
-                        let signatures = ["identity", "unresolved", "consume"]
-                            .map(|name| env.function(name).unwrap().clone());
-                        let explicit = crate::call_resolution::generic::ExplicitCallTypes::new(
-                            &module,
-                            &signatures,
-                            &env,
-                        );
-                        let wrapper = module
-                            .functions
-                            .iter()
-                            .find(|f| f.name.as_deref() == Some("wrapper"))
-                            .unwrap();
-                        let BodyLineKind::Let { expr, .. } = &wrapper.body[3].kind else {
-                            panic!()
-                        };
-                        let ExprKind::Call { args, .. } = &expr.kind else {
-                            panic!()
-                        };
-                        let ExprKind::Call { callee, .. } = &args[0].kind else {
-                            panic!()
-                        };
-                        let instance = explicit.get(callee, None, None).unwrap();
-                        assert_eq!(instance.target_name, "unresolved");
-                        assert_eq!(instance.params[0].render(), "fn(Int) -> Int");
-                        assert_eq!(instance.params[1], Type::int());
-                        assert_eq!(instance.result, Type::int());
+                        assert_explicit_inner_instance(&module);
                     }
                     let callback = checked.generic_values.values().next().unwrap();
                     assert_eq!(callback.target_name, "identity");
@@ -337,6 +311,34 @@ fn generic_local_scheme_aliases_nested_rejected_calls_do_not_authorize_outer_eff
             }
         }
     }
+}
+
+// Direct explicit calls use the declaration-owned index rather than alias facts.
+fn assert_explicit_inner_instance(module: &SurfaceModule) {
+    let env = TypeEnvironment::from_module(module);
+    let signatures =
+        ["identity", "unresolved", "consume"].map(|name| env.function(name).unwrap().clone());
+    let explicit =
+        crate::call_resolution::generic::ExplicitCallTypes::new(module, &signatures, &env);
+    let wrapper = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("wrapper"))
+        .unwrap();
+    let BodyLineKind::Let { expr, .. } = &wrapper.body[3].kind else {
+        panic!()
+    };
+    let ExprKind::Call { args, .. } = &expr.kind else {
+        panic!()
+    };
+    let ExprKind::Call { callee, .. } = &args[0].kind else {
+        panic!()
+    };
+    let instance = explicit.get(callee, None, None).unwrap();
+    assert_eq!(instance.target_name, "unresolved");
+    assert_eq!(instance.params[0].render(), "fn(Int) -> Int");
+    assert_eq!(instance.params[1], Type::int());
+    assert_eq!(instance.result, Type::int());
 }
 
 #[test]

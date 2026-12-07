@@ -284,43 +284,19 @@ fn visit_nested_effect_regions(
             );
             handled_effects.truncate(handled_effect_count);
         }
-        ExprKind::Call { callee, args } => {
-            let expr_context =
-                context.expression_context(current_module, current_package, bindings);
-            let params = super::super::expression_effects::effect_call_parameter_contexts(
-                callee,
-                EffectCallArguments::positional(args),
-                expected,
-                &expr_context,
-            );
-            visit_nested_effect_regions(
-                callee,
-                region_nodes,
-                None,
-                current_module,
-                current_package,
-                context,
-                bindings,
-                handled_effects,
-                track_handled_effects,
-                visit,
-            );
-            for (index, argument) in args.iter().enumerate() {
-                visit_nested_effect_regions(
-                    argument,
-                    region_nodes,
-                    params.as_ref().and_then(|params| params.get(index)),
-                    current_module,
-                    current_package,
-                    context,
-                    bindings,
-                    handled_effects,
-                    track_handled_effects,
-                    visit,
-                );
-            }
-        }
         _ => {
+            let params = if let ExprKind::Call { callee, args } = &expr.kind {
+                let expr_context =
+                    context.expression_context(current_module, current_package, bindings);
+                super::super::expression_effects::effect_call_parameter_contexts(
+                    callee,
+                    EffectCallArguments::positional(args),
+                    expected,
+                    &expr_context,
+                )
+            } else {
+                None
+            };
             let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
                 visit_nested_effect_regions(
                     child,
@@ -336,22 +312,43 @@ fn visit_nested_effect_regions(
                 );
                 false
             };
-            match &expr.kind {
-                ExprKind::TypeApply { .. } | ExprKind::Binary { .. } => {
-                    expr.for_each_child(&mut |child| {
-                        visit_child(child, None);
-                    });
-                }
-                ExprKind::Match { scrutinee, arms } => {
-                    visit_child(scrutinee, None);
-                    for arm in arms {
-                        visit_child(&arm.expr, expected);
-                    }
-                }
-                _ => {
-                    any_private_constraint_child(expr, expected, &mut visit_child);
-                }
+            visit_effect_region_children(
+                expr,
+                expected,
+                params.as_ref().map(|params| params.as_slice()),
+                &mut visit_child,
+            );
+        }
+    }
+}
+
+// Route expression contexts separately from lexical binding and handler scopes.
+fn visit_effect_region_children(
+    expr: &Expr,
+    expected: Option<&Type>,
+    call_params: Option<&[Type]>,
+    mut visit: impl FnMut(&Expr, Option<&Type>) -> bool,
+) {
+    match &expr.kind {
+        ExprKind::Call { callee, args } => {
+            visit(callee, None);
+            for (index, argument) in args.iter().enumerate() {
+                visit(argument, call_params.and_then(|params| params.get(index)));
             }
+        }
+        ExprKind::TypeApply { .. } | ExprKind::Binary { .. } => {
+            expr.for_each_child(&mut |child| {
+                visit(child, None);
+            });
+        }
+        ExprKind::Match { scrutinee, arms } => {
+            visit(scrutinee, None);
+            for arm in arms {
+                visit(&arm.expr, expected);
+            }
+        }
+        _ => {
+            any_private_constraint_child(expr, expected, &mut visit);
         }
     }
 }
