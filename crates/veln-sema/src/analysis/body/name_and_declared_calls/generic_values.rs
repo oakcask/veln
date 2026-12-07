@@ -59,6 +59,22 @@ impl FunctionChecker<'_> {
             .clone()
     }
 
+    // Actual calls reference the source binding even when their checked target
+    // is the scheme's declaration. Keep this separate from read-only lookup
+    // used by probes, and outside the instance's type/effect transaction.
+    pub(super) fn reference_local_generic_scheme(
+        &mut self,
+        expr: &Expr,
+    ) -> Option<std::sync::Arc<FunctionSignature>> {
+        let [name] = expr.callee_name_path()? else {
+            return None;
+        };
+        let index = self.visible_binding_index(name)?;
+        let scheme = self.bindings[index].generic_scheme.clone()?;
+        self.record_defer_capture(index, name);
+        Some(scheme)
+    }
+
     pub(super) fn infer_declared_function_value(
         &mut self,
         function: &FunctionSignature,

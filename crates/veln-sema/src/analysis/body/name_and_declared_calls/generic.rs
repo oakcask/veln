@@ -12,7 +12,7 @@ impl FunctionChecker<'_> {
         if !matches!(callee.kind, ExprKind::TypeApply { .. }) {
             return None;
         }
-        let local_scheme = self.local_generic_scheme(callee);
+        let local_scheme = self.reference_local_generic_scheme(callee);
         if local_scheme.is_none()
             && let Some([name]) = callee.callee_name_path()
             && let Some(index) = self.visible_binding_index(name)

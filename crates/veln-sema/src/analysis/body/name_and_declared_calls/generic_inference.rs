@@ -35,7 +35,7 @@ impl FunctionChecker<'_> {
         if !matches!(callee.kind, ExprKind::NamePath { .. }) {
             return None;
         }
-        let local_scheme = self.local_generic_scheme(callee);
+        let local_scheme = self.reference_local_generic_scheme(callee);
         if self.bare_call_is_ambiguous(callee)
             || (local_scheme.is_none()
                 && matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some()))

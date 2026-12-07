@@ -358,6 +358,97 @@ fn generic_local_scheme_aliases_do_not_inherit_companion_direct_call_privilege()
     assert_eq!(diagnostics[0].message, "unresolved value `math::identity`");
 }
 
+#[test]
+fn generic_local_scheme_aliases_defer_capture_across_call_paths_keeps_binding_owners() {
+    let mut failures = Vec::new();
+    for transitive in [false, true] {
+        let (alias, declaration) = if transitive {
+            ("g", " let g = f\n")
+        } else {
+            ("f", "")
+        };
+        for (body, result) in [
+            (format!("let x = {alias}(1)"), Type::int()),
+            (format!("let x = {alias}<Int>(1)"), Type::int()),
+            (format!("let x: Int = {alias}(1)"), Type::int()),
+            (format!("let x: Int = {alias}<Int>(1)"), Type::int()),
+            (format!("{alias}(())"), Type::unit()),
+            (format!("{alias}<()>(())"), Type::unit()),
+        ] {
+            let (module, diagnostics) = analyze(&format!(
+                "{IDENTITY}fn replacement<T>(value: T) -> T\n value\nend\nfn caller() -> ()\n let f = identity\n{declaration} defer\n {body}\n ()\n end\n let {alias} = replacement\n let after = {alias}(\"new\")\n ()\nend\n"
+            ));
+            if !diagnostics.is_empty() {
+                failures.push(format!("{alias}: {body}: {diagnostics:#?}"));
+                continue;
+            }
+            let checked = facts(&module, "caller");
+            assert_eq!(checked.generic.len(), 2, "{body}");
+            for (owner, ty) in [("identity", result), ("replacement", Type::string())] {
+                let instance = checked
+                    .generic
+                    .values()
+                    .find(|i| i.target_name == owner)
+                    .unwrap();
+                assert_eq!(instance.params, vec![ty.clone()], "{body}");
+                assert_eq!(instance.result, ty, "{body}");
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn generic_local_scheme_aliases_defer_capture_does_not_admit_uncaptured_duplicates() {
+    for (setup, body, later) in [
+        ("", "()", "let f = identity"),
+        ("let g = f", "let x = g(1)", "let f = identity"),
+        ("", "let x = f(1)", "let f = identity\n let f = identity"),
+        (
+            "",
+            "let x = f<Int>(1)",
+            "let f = identity\n let f = identity",
+        ),
+    ] {
+        let (_, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn caller() -> ()\n let f = identity\n {setup}\n defer\n {body}\n ()\n end\n {later}\n ()\nend\n"
+        ));
+        assert_eq!(diagnostics.len(), 1, "{body}: {diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "name.duplicate");
+        assert_eq!(diagnostics[0].message, "duplicate local binding name `f`");
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_defer_capture_survives_rejected_instances() {
+    for call in ["f<Int>(\"bad\")", "f()"] {
+        let (module, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn caller() -> ()\n let f = identity\n defer\n let bad = {call}\n ()\n end\n let f = identity\n let good = f(\"new\")\n ()\nend\n"
+        ));
+        assert_eq!(diagnostics.len(), 1, "{call}: {diagnostics:#?}");
+        assert!(matches!(
+            diagnostics[0].id.as_str(),
+            "type.mismatch" | "core.call_arity_mismatch"
+        ));
+        let checked = facts(&module, "caller");
+        assert_eq!(checked.generic.len(), 1);
+        assert_eq!(
+            checked.generic.values().next().unwrap().result,
+            Type::string()
+        );
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_defer_capture_matches_monomorphic_call_control() {
+    for body in ["let x = f(1)", "let x: Int = f(1)", "f(1)\n ()"] {
+        let (_, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn caller() -> ()\n let f: fn(Int) -> Int = identity\n defer\n {body}\n ()\n end\n let f = identity\n ()\nend\n"
+        ));
+        assert!(diagnostics.is_empty(), "{body}: {diagnostics:#?}");
+    }
+}
+
 fn alias_work_source(mode: &str, count: usize) -> SourceFile {
     let mut body = String::new();
     for index in 0..count {
