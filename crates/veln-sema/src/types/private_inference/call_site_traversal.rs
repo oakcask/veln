@@ -25,6 +25,7 @@ pub(crate) struct PrivateCallbackBindingContext<'a, 'function> {
     pub(crate) current_module: Option<&'a str>,
     pub(crate) current_package: Option<&'a str>,
     pub(crate) uses: &'a [UseDecl],
+    pub(crate) signatures_by_path: Option<&'a FunctionSignatureMap>,
     pub(crate) function_by_path: &'a FunctionAstMap<'function>,
     pub(crate) returns_by_path: &'a FunctionReturnMap,
     pub(crate) adts: &'a AdtRegistry,
@@ -136,6 +137,7 @@ fn collect_private_call_site_body_constraints(
                         current_module,
                         current_package,
                         uses: context.uses,
+                        signatures_by_path: Some(context.signatures_by_path),
                         function_by_path: context.function_by_path,
                         returns_by_path: context.returns_by_path,
                         adts: context.adts,
@@ -196,16 +198,20 @@ pub(crate) fn collect_private_callback_let_bindings(
         })
         .flatten();
     let ty = annotation_type.unwrap_or_else(|| {
-        infer_private_signature_expr_type(
+        let mut failures = 0;
+        infer_private_signature_expr_type_with_failures(
             expression,
             None,
             context.current_module,
             context.current_package,
             context.uses,
             bindings,
+            context.signatures_by_path,
             context.returns_by_path,
             context.adts,
+            &mut failures,
         )
+        .ty
     });
     collect_let_pattern_bindings(pattern, &ty, initializer_private_function, bindings);
 }
@@ -430,22 +436,25 @@ fn collect_private_omitted_call_constraints(
     {
         for (index, arg) in args.iter().enumerate() {
             if omitted_params.get(index).copied().unwrap_or(false) {
-                let actual = infer_private_signature_expr_type(
+                let mut failures = 0;
+                let actual = infer_private_signature_expr_type_with_failures(
                     arg,
                     None,
                     context.current_module,
                     context.current_package,
                     context.constraints.uses,
                     context.bindings,
+                    Some(context.constraints.signatures_by_path),
                     context.constraints.returns_by_path,
                     context.constraints.adts,
+                    &mut failures,
                 );
-                if !type_has_unknown(&actual) {
+                if failures == 0 && actual.may_contribute && !type_has_unknown(&actual.ty) {
                     update_private_signature_param(
                         context.constraints.functions,
                         target_key,
                         index,
-                        actual,
+                        actual.ty,
                         context.constraints.changed,
                     );
                 }

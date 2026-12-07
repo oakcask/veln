@@ -17,6 +17,7 @@ mod declarations_and_names;
 mod deferred_cleanup;
 mod direct_conditional_bodies;
 mod effect_rows;
+mod generic_explicit_direct_calls;
 mod generic_function_semantic_annotation_resolution;
 mod generic_function_semantic_annotation_scaling;
 mod generic_function_semantic_binder_identity;

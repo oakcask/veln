@@ -1,0 +1,13 @@
+# Compiler contract: explicit instances feed existing private signature and concrete-effect inference before public checking.
+command = ["check", "--json", "channel.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

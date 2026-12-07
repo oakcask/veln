@@ -1,0 +1,30 @@
+# CLI contract: generic instantiation failures retain precise primary spans and related declaration context.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = [
+  'main.veln:10:33: error[type.mismatch]: expected `Int`, but found `String`',
+  "note: main.veln:10:19: Explicit type arguments fix this call's parameter types here.",
+  'note: main.veln:1:13: Type parameter `T` declared here.',
+  'main.veln:12:14: error[type.type_argument_count]: expected 1 type argument(s), but found 2',
+  'note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).',
+  'main.veln:13:13: error[type.type_argument_count]: expected 0 type argument(s), but found 1',
+  'main.veln:14:25: error[name.unresolved]: unresolved type `Missing`',
+  'main.veln:15:24: error[type.mismatch]: expected `String`, but found `Int`',
+  'main.veln:20:10: error[type.polymorphic_recursion]: recursive type argument `Vec<T>` changes the rigid instance',
+  'main.veln:24:8: error[type.polymorphic_recursion]: recursive type argument `Vec<T>` changes the rigid instance',
+  'note: main.veln:27:1: Function `right` declares 1 ordinary type parameter(s).',
+  'main.veln:38:33: error[type.mismatch]: expected `Int`, but found `String`',
+  "note: main.veln:38:12: Explicit type arguments fix this call's parameter types here.",
+  'note: main.veln:32:10: Type parameter `T` declared here.',
+  'main.veln:46:17: error[type.polymorphic_recursion]: recursive type argument `Vec<T>` changes the rigid instance',
+  'note: main.veln:49:1: Function `contract_right` declares 1 ordinary type parameter(s).',
+  'main.veln:55:16: error[type.polymorphic_recursion]: recursive type argument `Int` changes the rigid instance',
+  'note: main.veln:45:1: Function `contract_left` declares 1 ordinary type parameter(s).',
+]
+not_contains = ['main.veln:39:', 'main.veln:40:']
+
+[stderr]
+format = "empty"

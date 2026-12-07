@@ -56,11 +56,24 @@ unknown effect label. The checker currently infers `stdio`, `fs`,
 other labels are reserved coarse-grained public boundary labels for source
 compatibility.
 
+An accepted explicit ordinary-type instance retains the declaration's concrete
+effects after parameter substitution. Private wrappers infer those effects, so
+a public caller must declare them even when it calls only the private wrapper.
+A monomorphic callback supplied as an explicit type argument retains its own
+concrete invocation effects; transporting the callback does not perform them,
+but invoking it does. A call with value arguments incompatible with the
+substituted parameters does not contribute the callee's effects.
+The [type rules](types.md#explicit-generic-direct-calls) define the supported
+ordinary instantiation boundary.
+
 One user-defined function declaration may bind one effect row. An effect-only
 declaration uses `<effect E>`. When ordinary type binders are present, the
 effect binder is the final entry, as in `<T, effect E>`. The
 [source-surface specification](source-surface.md#function-declaration-binders)
-owns the accepted declaration-list forms. The bound row may appear as the final
+owns the accepted declaration-list forms. Ordinary-type call instantiation for
+a declaration with both binder kinds is not implemented; the
+[explicit generic direct-call facility](types.md#explicit-generic-direct-calls)
+excludes effect-row binders. The bound row may appear as the final
 `...E` entry in that function's declared effect set and in nested function type
 effect sets inside the function signature. An unbound row tail, more than one
 row tail in one effect set, or a row tail before a later effect entry is

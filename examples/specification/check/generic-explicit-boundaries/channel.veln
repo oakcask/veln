@@ -1,0 +1,52 @@
+# Compiler/JVM contract: same-owner qualified instances select the checked shared body, not a similarly spelled host operation.
+use channel
+
+pub fn bounded<T>(value: T) -> T
+	value
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn helper(value)
+	value
+end
+
+fn wrapper()
+	identity<Int>(42)
+end
+
+fn emit<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn hidden() -> Int
+	emit<Int>(1)
+end
+
+fn noisy(value: Int) -> Int effects [stdio]
+	stdio::println("noisy")
+	value
+end
+
+fn callback() -> Int
+	let cb = identity<fn(Int) -> Int effects [stdio]>(noisy)
+	cb(7)
+end
+
+pub fn main() -> () effects [stdio]
+	stdio::println(channel::bounded<String>("custom"))
+	stdio::println(bounded<String>("bare"))
+	let number = helper(identity<Float>(1.5))
+	let integer = wrapper()
+	if number == 1.5
+		stdio::println("float")
+	else
+		stdio::println("bad")
+	end
+	stdio::println(int_to_string(integer))
+	stdio::println(int_to_string(hidden()))
+	stdio::println(int_to_string(callback()))
+end

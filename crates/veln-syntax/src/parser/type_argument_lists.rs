@@ -119,6 +119,20 @@ impl TypeArgumentListState {
                 false
             }
             TypeArgumentTokenAction::Append => {
+                // Keep lexical word boundaries when the annotation is parsed again.
+                if self
+                    .current
+                    .chars()
+                    .last()
+                    .is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
+                    && token
+                        .text
+                        .chars()
+                        .next()
+                        .is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
+                {
+                    self.current.push(' ');
+                }
                 self.current.push_str(&token.text);
                 self.extend_current_range(token.range);
                 self.current_tokens.push(token.clone());

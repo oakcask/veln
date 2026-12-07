@@ -493,6 +493,11 @@ impl<'a> CoreLowerer<'a> {
         evidence: crate::call_resolution::CallArgumentEvidence<'_, CoreType>,
     ) -> Option<CoreCallSignature> {
         record_core_call_signature_work();
+        if let Some(signature) =
+            crate::call_resolution::generic::core_signature(callee, self.function, self.environment)
+        {
+            return Some(signature);
+        }
         let bindings = self
             .bindings
             .iter()

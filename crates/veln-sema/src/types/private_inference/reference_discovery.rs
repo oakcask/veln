@@ -243,20 +243,26 @@ pub(crate) fn private_reference_name_path_target(
     private_name_path_target(segments, current_module, current_package, function_by_path)
 }
 
-pub(crate) fn signatures_by_path(functions: &[FunctionSignature]) -> FunctionSignatureMap {
-    functions
-        .iter()
-        .map(|function| {
-            (
+pub(crate) fn signatures_by_path(
+    functions: &[FunctionSignature],
+    explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+) -> FunctionSignatureMap {
+    FunctionSignatureMap {
+        explicit_calls: explicit_calls.clone(),
+        signatures: functions
+            .iter()
+            .map(|function| {
                 (
-                    function.package_name.clone(),
-                    function.module_name.clone(),
-                    function.name.clone(),
-                ),
-                function.clone(),
-            )
-        })
-        .collect()
+                    (
+                        function.package_name.clone(),
+                        function.module_name.clone(),
+                        function.name.clone(),
+                    ),
+                    function.clone(),
+                )
+            })
+            .collect(),
+    }
 }
 
 pub(crate) fn private_call_site_constraint_contributors(
@@ -293,8 +299,9 @@ pub(crate) fn private_call_site_constraint_contributors(
 pub(crate) fn signatures_by_path_with_aliases(
     module: &SurfaceModule,
     functions: &[FunctionSignature],
+    explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) -> FunctionSignatureMap {
-    let mut signatures = signatures_by_path(functions);
+    let mut signatures = signatures_by_path(functions, explicit_calls);
     for alias in function_alias_signatures(module, functions) {
         let key = (
             alias.package_name.clone(),

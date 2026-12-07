@@ -1,0 +1,37 @@
+# Compiler contract: rejected nested instances restore facts shared by argument-local aliases;
+# grouped qualified contract callbacks retain declaration identity in recursive groups.
+use main as cycle
+
+fn identity<T>(value: T) -> T
+	value
+end
+fn first<T>(first: T, second: T) -> T
+	first
+end
+fn recovery() -> ()
+	let xs = []
+	let bad = first<Vec<Int>>(begin
+		let alias = xs
+		identity<Vec<Int>>(alias)
+	end, ["bad"])
+	let good = first<Vec<String>>(xs, ["good"])
+	let fixed: Vec<String> = xs
+	()
+end
+
+fn left<T>(value: T) -> Bool
+	right<Vec<T>>([value])
+end
+fn right<U>(value: U) -> Bool
+	require invoke(((cycle::bounce)))
+	true
+end
+fn invoke(callback: fn() -> Bool) -> Bool
+	callback()
+end
+pub fn bounce() -> Bool
+	left<Int>(1)
+end
+pub fn main() -> Bool
+	left<String>("start")
+end

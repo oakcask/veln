@@ -53,8 +53,8 @@ function declaration binder lists. Ordinary function type binders precede an
 optional final effect-row binder. The topic states that parsing retains binder
 names and spans, lowering and the AST wire form preserve them, formatting emits
 the canonical list, and semantic analysis gives them declaration-owned rigid
-scope while rejecting visible-type shadowing. Independently instantiable
-generic schemes and call instantiation remain unimplemented. It also
+scope while rejecting visible-type shadowing. It routes call instantiation
+to the `types-inference-constructors` topic. It also
 states typed module-value finite-data initializer checking, same-module and
 imported lookup, package-aware visibility, dependency-cycle validation across
 package sources, checked-core and typed-IR identity preservation, and runtime
@@ -73,7 +73,40 @@ selects executable conditional examples with separate trace support sources. The
 own branch typing, selection, no-op fallback, and cleanup behavior. The checked
 catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar.
-The `types-inference-constructors` topic includes the executable productions
+The `types-inference-constructors` topic publishes same-module explicit
+generic direct calls with complete type arguments, fixed substitutions, rigid
+definition and recursive-group checking, and shared JVM execution without
+runtime type arguments. Its descriptor explains that rejected calls preserve
+incomplete monomorphic locals and their transparent local aliases, while
+retaining independent argument diagnostics. Rejection restores shared outer-local
+facts even when an alias introduced inside an argument block was completed by
+a successful nested call. Successful enclosing calls retain compatible outer
+completion without exposing block-local bindings. This preservation includes an
+unresolved type argument whose binder is unused in the signature. Recursive
+groups include executable-contract dependencies, known function-value arguments,
+monomorphic aliases, and statically selected handler operations, but not
+unselected operations or lexically shadowed names. Grouped qualified contract
+callbacks and explicit import aliases retain the selected declaration identity;
+contract parameters and `ensure` result bindings keep their shadowing scope.
+Literal contents and record field names do not add function dependencies.
+Explicit substituted results participate in ordinary operator typing without
+an expected result annotation
+and in existing private monomorphic signature inference. Concrete effects remain
+required through private wrappers and on invocation of transported callbacks.
+Qualified names and self-import aliases that select the caller's package and
+module owner remain direct calls to that declaration, not to a similarly spelled
+host operation. Retained type-argument text preserves lexical word boundaries.
+The topic identifies omitted-argument inference, schemes owned by another module
+or package, indirect schemes, joint ordinary-type/effect-row instantiation, and
+runtime type witnesses as outside that facility. Its selected execution examples
+demonstrate independent instances, nested substitution, Float arithmetic without
+result annotations, an acyclic contract helper, recursion, ordered evaluation,
+same-owner qualified targeting, private inference, and effectful callbacks.
+The current [type rules](types.md#explicit-generic-direct-calls) and
+[execution rules](execution.md#explicit-generic-call-execution) own those
+contracts.
+
+The same topic includes the executable productions
 for variant-refinement type text. Every alternative requires an uppercase
 final segment. A non-generic alternative also requires an uppercase base leaf.
 An alternative with type arguments retains any `TypePath` before those

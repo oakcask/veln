@@ -1,0 +1,18 @@
+# CLI contract: successful nested completion and an acyclic grouped qualified
+# contract callback produce a successful whole-module check, not false cycles.
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "ok"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

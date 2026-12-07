@@ -4,6 +4,7 @@ pub(crate) fn infer_private_function_body_return_types(
     module: &SurfaceModule,
     functions: &mut [FunctionSignature],
     adts: &AdtRegistry,
+    explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) {
     if omitted_private_return_functions(module).next().is_none() {
         return;
@@ -16,7 +17,7 @@ pub(crate) fn infer_private_function_body_return_types(
         if omitted_private_returns.is_empty() {
             return;
         }
-        let signatures_by_path = signatures_by_path(functions);
+        let signatures_by_path = signatures_by_path(functions, explicit_calls);
         let returns_by_path = returns_by_path(functions);
         for function in module.functions.iter().filter(|function| {
             function.kind == FunctionKind::Function
@@ -99,6 +100,7 @@ pub(crate) fn infer_private_function_call_site_signature_types(
     module: &SurfaceModule,
     functions: &mut [FunctionSignature],
     adts: &AdtRegistry,
+    explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) {
     let initial_omitted_private_slots = omitted_private_slots_that_can_change(module, functions);
     if initial_omitted_private_slots.is_empty() {
@@ -127,7 +129,7 @@ pub(crate) fn infer_private_function_call_site_signature_types(
         if omitted_private_slots.is_empty() {
             return;
         }
-        let signatures_by_path = signatures_by_path_with_aliases(module, functions);
+        let signatures_by_path = signatures_by_path_with_aliases(module, functions, explicit_calls);
         let returns_by_path = returns_by_path(functions);
         for function in module.functions.iter().filter(|function| {
             function_key(function).is_some_and(|key| contributors.contains(&key))

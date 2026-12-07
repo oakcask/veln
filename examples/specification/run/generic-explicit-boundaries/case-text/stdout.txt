@@ -1,0 +1,8 @@
+custom
+bare
+float
+42
+body
+1
+noisy
+7

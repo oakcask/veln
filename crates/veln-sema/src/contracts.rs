@@ -136,18 +136,15 @@ fn predicate_has_symbol_dependent_float_comparison(
         else {
             continue;
         };
-        let has_float_operand = [left, right].into_iter().any(|operand| {
-            predicate_type_with_calls(operand, bindings, call_type) == Some(Type::float())
-        });
-        if has_float_operand
-            && !(indexed_float_literal_bits(left, float_literals).is_some()
-                && indexed_float_literal_bits(right, float_literals).is_some())
-        {
-            let strict_self_comparison = matches!(operator, "<" | ">")
-                && compact_predicate_text(left) == compact_predicate_text(right);
-            if !strict_self_comparison {
-                return true;
-            }
+        if float_comparison_requires_runtime(
+            left,
+            operator,
+            right,
+            float_literals,
+            bindings,
+            call_type,
+        ) {
+            return true;
         }
         return predicate_has_symbol_dependent_float_comparison(
             left,
@@ -162,6 +159,29 @@ fn predicate_has_symbol_dependent_float_comparison(
         );
     }
     false
+}
+
+fn float_comparison_requires_runtime(
+    left: &str,
+    operator: &str,
+    right: &str,
+    float_literals: &HashMap<String, u64>,
+    bindings: &[Binding],
+    call_type: &impl Fn(&str) -> Option<Type>,
+) -> bool {
+    let has_float_operand = [left, right].into_iter().any(|operand| {
+        predicate_type_with_calls(operand, bindings, call_type) == Some(Type::float())
+    });
+    if !has_float_operand {
+        return false;
+    }
+    if indexed_float_literal_bits(left, float_literals).is_some()
+        && indexed_float_literal_bits(right, float_literals).is_some()
+    {
+        return false;
+    }
+    !(matches!(operator, "<" | ">")
+        && compact_predicate_text(left) == compact_predicate_text(right))
 }
 
 fn type_contains_float(ty: &Type) -> bool {
@@ -602,7 +622,9 @@ pub(crate) use boolean_core::{
     reset_static_boolean_work, take_static_boolean_work,
     take_wide_boolean_full_width_fallback_bytes,
 };
-pub(crate) use contract_calls::{contract_calls, is_contract_keyword, referenced_names};
+pub(crate) use contract_calls::{
+    contract_calls, is_contract_keyword, referenced_name_paths, referenced_names,
+};
 pub(crate) use predicate_remainder_typing::{
     PredicateRemainderTypingContext, missing_contract_field, predicate_is_boolean_with_calls,
     predicate_type_with_remainder_context,

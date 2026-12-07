@@ -7,6 +7,9 @@ pub(crate) fn infer_private_signature_call_type(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
+    if matches!(callee.kind, ExprKind::TypeApply { .. }) {
+        return infer_private_explicit_call(callee, args, context).unwrap_or(Type::Unknown);
+    }
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
         return Type::Unknown;
     };
@@ -255,18 +258,14 @@ fn private_constructor_payload_context<'a>(
             context.uses,
             &|name| context.projection_local_context(name),
         );
-    let admitted_payload_context = if immediately_independent {
-        Type::Unknown
-    } else if context.expected_is_admitted {
-        let mut local = type_args.payload_expected(None, constructor, index, false);
-        if type_has_unknown(&local) {
-            let admitted = type_args.payload_expected(expected, constructor, index, false);
-            adt::merge_type_holes(&mut local, &admitted);
-        }
-        local
-    } else {
-        type_args.payload_expected(expected, constructor, index, false)
-    };
+    let admitted_payload_context = admitted_private_payload_context(
+        immediately_independent,
+        constructor,
+        index,
+        expected,
+        type_args,
+        context,
+    );
     let sole_direct_payload = index == 0
         && constructor.variant.payload_fields.len() == 1
         && field.is_some_and(|field| matches!(field.ty, AdtPayloadType::TypeParameter(_)));
@@ -306,6 +305,28 @@ fn private_constructor_payload_context<'a>(
         field,
         expected,
         admitted_direct,
+    }
+}
+
+fn admitted_private_payload_context(
+    immediately_independent: bool,
+    constructor: AdtConstructor<'_>,
+    index: usize,
+    expected: Option<&Type>,
+    type_args: &PrivateConstructorTypeArgInference,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    if immediately_independent {
+        Type::Unknown
+    } else if context.expected_is_admitted {
+        let mut local = type_args.payload_expected(None, constructor, index, false);
+        if type_has_unknown(&local) {
+            let admitted = type_args.payload_expected(expected, constructor, index, false);
+            adt::merge_type_holes(&mut local, &admitted);
+        }
+        local
+    } else {
+        type_args.payload_expected(expected, constructor, index, false)
     }
 }
 
@@ -454,4 +475,38 @@ fn private_declared_call_return<'a>(
         }),
         _ => None,
     }
+}
+
+fn infer_private_explicit_call(
+    callee: &Expr,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Type> {
+    let instance = context
+        .signatures_by_path?
+        .explicit_calls
+        .get(callee)?
+        .clone();
+    if matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().rev().any(|binding| binding.name == *name))
+    {
+        return None;
+    }
+    let failures = *context.failures;
+    context.bindings.begin_inference_transaction();
+    if args.len() != instance.params.len() {
+        *context.failures += 1;
+    }
+    for (index, arg) in args.iter().enumerate() {
+        if let Some(param) = instance.params.get(index) {
+            context.infer_expected_outcome(arg, param);
+        } else {
+            context.infer_outcome(arg, None);
+        }
+    }
+    if *context.failures == failures {
+        context.bindings.commit_inference_transaction();
+    } else {
+        context.bindings.rollback_inference_transaction();
+    }
+    Some(instance.result)
 }

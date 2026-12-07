@@ -460,17 +460,31 @@ impl<'a> FunctionChecker<'a> {
                 schema_encode_callable: self.bindings[*index].schema_encode_callable,
             })
             .collect::<Vec<_>>();
-        let signature = crate::call_resolution::type_call_signature(
+        let explicit = crate::call_resolution::generic::explicit_function(
             callee,
-            expected,
-            evidence,
-            &bindings,
-            crate::call_resolution::CallResolutionContext {
-                environment: self.environment,
-                current_module: self.function.module_name.as_deref(),
-                current_package: self.function.package_name.as_deref(),
-            },
-        )?;
+            self.function,
+            self.environment,
+        )
+        .is_some();
+        let signature = if explicit {
+            if matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
+            {
+                return None;
+            }
+            crate::call_resolution::generic::type_signature(callee, self.function, self.environment)
+        } else {
+            crate::call_resolution::type_call_signature(
+                callee,
+                expected,
+                evidence,
+                &bindings,
+                crate::call_resolution::CallResolutionContext {
+                    environment: self.environment,
+                    current_module: self.function.module_name.as_deref(),
+                    current_package: self.function.package_name.as_deref(),
+                },
+            )
+        }?;
         Some((
             signature.params,
             signature.variadic,
@@ -580,6 +594,26 @@ impl<'a> FunctionChecker<'a> {
                 ("resolution_status", JsonValue::string("ambiguous")),
             ]),
         );
+        self.add_function_import_candidates(&mut diagnostic, name);
+        let source_prelude_is_listed = self
+            .environment
+            .unqualified_function_import_candidates(name, self.function.module_name.as_deref())
+            .iter()
+            .any(|candidate| candidate.module_name.as_deref() == Some("std::prelude"));
+        if prelude_symbol(name).is_some() && !source_prelude_is_listed {
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("import_candidate")),
+                (
+                    "message",
+                    JsonValue::string(format!(
+                        "The standard prelude exports `{name}`; use `prelude::{name}` to select it.",
+                    )),
+                ),
+            ]));
+        }
+        self.diagnostics.push(diagnostic);
+    }
+    fn add_function_import_candidates(&self, diagnostic: &mut Diagnostic, name: &str) {
         for candidate in self
             .environment
             .unqualified_function_import_candidates(name, self.function.module_name.as_deref())
@@ -604,23 +638,6 @@ impl<'a> FunctionChecker<'a> {
                 ("span", span_json(&use_decl.span)),
             ]));
         }
-        let source_prelude_is_listed = self
-            .environment
-            .unqualified_function_import_candidates(name, self.function.module_name.as_deref())
-            .iter()
-            .any(|candidate| candidate.module_name.as_deref() == Some("std::prelude"));
-        if prelude_symbol(name).is_some() && !source_prelude_is_listed {
-            diagnostic.related.push(JsonValue::object([
-                ("kind", JsonValue::string("import_candidate")),
-                (
-                    "message",
-                    JsonValue::string(format!(
-                        "The standard prelude exports `{name}`; use `prelude::{name}` to select it.",
-                    )),
-                ),
-            ]));
-        }
-        self.diagnostics.push(diagnostic);
     }
 }
 

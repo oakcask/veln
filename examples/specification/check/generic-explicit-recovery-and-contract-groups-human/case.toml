@@ -1,0 +1,11 @@
+# CLI contract: exact human output shows only the rejected argument and the
+# two type-changing cycle edges, with declaration context in related notes.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

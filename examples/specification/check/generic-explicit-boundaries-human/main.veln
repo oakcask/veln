@@ -1,0 +1,76 @@
+# Compiler contract: generic effects survive private helpers; rejected type names do not freeze pending locals; known execution dependencies cannot hide type-changing cycles.
+fn emit<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+fn hidden() -> Int
+	emit<Int>(1)
+end
+pub fn missing_effect() -> Int
+	hidden()
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+fn noisy(value: Int) -> Int effects [stdio]
+	stdio::println("noisy")
+	value
+end
+fn callback() -> Int
+	let cb = identity<fn(Int) -> Int effects [stdio]>(noisy)
+	cb(7)
+end
+pub fn missing_callback_effect() -> Int
+	callback()
+end
+
+fn first<A, B>(first: A) -> A
+	first
+end
+fn recovery() -> ()
+	let xs = []
+	let bad = first<Vec<Int>, Missing>(xs)
+	let good = first<Vec<String>, Int>(xs)
+	let fixed: Vec<String> = xs
+	let probe: Vec<Int> = xs
+	()
+end
+
+fn alias_left<T>(value: T) -> Bool
+	alias_right<Vec<T>>([value])
+end
+fn alias_right<U>(value: U) -> Bool
+	bridge()
+end
+pub fn bridge = bounce
+fn bounce() -> Bool
+	alias_left<Int>(1)
+end
+
+fn contract_left<T>(value: T) -> Bool
+	contract_right<Vec<T>>([value])
+end
+fn contract_right<U>(value: U) -> Bool
+	require invoke(contract_bounce)
+	true
+end
+fn invoke(callback: fn() -> Bool) -> Bool
+	callback()
+end
+fn contract_bounce() -> Bool
+	contract_left<Int>(1)
+end
+
+effect Jump
+	get() -> Bool
+end
+handler jump() for Jump
+	get() => handler_left<Int>(1)
+end
+fn handler_left<T>(value: T) -> Bool
+	handler_right<Vec<T>>([value])
+end
+fn handler_right<U>(value: U) -> Bool
+	handle perform Jump::get() with jump()
+end

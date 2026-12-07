@@ -69,8 +69,12 @@ an effect-only function may retain a variadic parameter or the `callsite`
 modifier under the corresponding existing function rules. The
 [type specification](types.md#usage-and-annotations) defines how semantic
 analysis binds the retained ordinary names and checks a declaration rigidly.
-Generic type schemes, call instantiation, and execution remain outside the
-implemented contract.
+The [explicit direct-call rules](types.md#explicit-generic-direct-calls) define
+same-module instantiation with a complete ordinary type-argument list and no
+effect-row binder. The [execution rules](execution.md#explicit-generic-call-execution)
+define its shared JVM body. Omitted-argument inference, imported and indirect
+scheme calls, and joint ordinary-type/effect-row instantiation remain outside
+that facility.
 
 Malformed-list recovery retains each binder recognized before the failed
 entry. If the failure reaches the parameter-list boundary, parsing resumes at
@@ -111,6 +115,28 @@ newline, the malformed declaration ends there and the next top-level
 declaration remains a separate syntax item.
 The focused parser diagnostics for these failures are specified by
 [Check JSON And Diagnostics](diagnostics-json.md#diagnostic-families).
+
+### Explicit call type arguments
+
+A direct call can apply a comma-separated type-argument list between `<` and
+`>` before its value arguments: `identity<Int>(42)`. Nested type arguments,
+records, and function types keep their own delimiter boundaries, so their
+internal commas do not separate the outer list.
+
+Parsing preserves lexical word boundaries in retained type-argument text. For
+example, `identity<fn(Int) -> Int effects [stdio]>(noisy)` retains `Int` and
+`effects` as separate words, not the type name `Inteffects`. Formatting retains
+that distinction and is stable on a second pass. Adjacent nested angle closers
+remain accepted, as in `identity<Vec<Option<Int>>>([])`. The
+[type rules](types.md#explicit-generic-direct-calls) define which ordinary
+function calls can instantiate these types; parsing a type application alone
+does not make its target callable.
+
+Parser preservation and formatter stability are checked in
+[`calls_and_generics.rs`](../../crates/veln-syntax/src/tests/calls_and_generics.rs).
+The checked
+[`callback execution`](../../examples/specification/run/generic-explicit-boundaries/)
+corroborates the retained function type and its concrete invocation effects.
 
 ### Import alias preservation and formatting
 

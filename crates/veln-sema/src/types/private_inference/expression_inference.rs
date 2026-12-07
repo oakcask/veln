@@ -34,11 +34,14 @@ pub(crate) struct CheckedEffectArgumentTypes {
 }
 
 impl CheckedEffectArgumentTypes {
-    pub(crate) fn new(functions: &[FunctionSignature]) -> Self {
+    pub(crate) fn new(
+        functions: &[FunctionSignature],
+        explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    ) -> Self {
         #[cfg(test)]
         crate::types::effect_inference_counters::record_argument_signature_copies(functions.len());
         Self {
-            signatures: signatures_by_path(functions),
+            signatures: signatures_by_path(functions, explicit_calls),
             returns: returns_by_path(functions),
         }
     }

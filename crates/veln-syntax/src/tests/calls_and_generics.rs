@@ -164,7 +164,7 @@ fn type_argument_commas_split_only_at_the_outer_delimiter() {
     assert_eq!(
         type_args,
         &vec![
-            "fn(Int,String)->Booleffects[stdio,concurrency]".to_string(),
+            "fn(Int,String)->Bool effects[stdio,concurrency]".to_string(),
             "{left:Int,right:String}".to_string(),
             "Result<Int,AppError>".to_string(),
         ]
@@ -344,4 +344,33 @@ fn reports_extra_tokens_after_let_pattern() {
         panic!("expected let statement");
     };
     assert!(matches!(pattern.kind, PatternKind::Binding(ref name) if name == "value"));
+}
+
+#[test]
+fn explicit_callback_type_arguments_preserve_word_boundaries_and_formatting() {
+    let source = SourceFile::new(
+        "main.veln",
+        "fn main() -> ()\n identity<fn(Int) -> Int effects [stdio]>(noisy)\n identity<Vec<Option<Int>>>([])\nend\n",
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let function = first_function(&parsed);
+    let BodyLine::Expr { expr, .. } = &function.body[0] else {
+        panic!("expected expression");
+    };
+    let ExprKind::Call { callee, .. } = &expr.kind else {
+        panic!("expected call");
+    };
+    let ExprKind::TypeApply { type_args, .. } = &callee.kind else {
+        panic!("expected type application");
+    };
+    assert_eq!(type_args, &["fn(Int)->Int effects[stdio]"]);
+    let formatted = format_tree(&parsed.tree);
+    assert!(
+        formatted.contains("fn(Int)->Int effects[stdio]"),
+        "{formatted}"
+    );
+    let again = parse(&SourceFile::new("main.veln", &formatted));
+    assert!(again.diagnostics.is_empty(), "{:#?}", again.diagnostics);
+    assert_eq!(format_tree(&again.tree), formatted);
 }

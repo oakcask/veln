@@ -11,6 +11,37 @@ This page is the authority for execution readiness, runtime values, codecs,
 host boundaries, and observable output. HTTP/2 protocol details belong to
 [http2.md](http2.md).
 
+## Explicit generic call execution
+
+The [explicit generic direct-call facility](types.md#explicit-generic-direct-calls)
+retains substituted parameter and result types in checked lowering. Every
+instantiation calls one erased, shared JVM body for the declaration; concrete
+type tuples do not generate additional methods. Ordinary type arguments add no
+runtime parameters. The selected declaration's identity determines the target,
+including for qualified names and self-import aliases within the same owner.
+A spelling shared with a compiler-known host call does not redirect an ordinary
+generic instance to that host call. Primitive values cross the existing boxed Object method
+boundary, and records, nested ADTs, and monomorphic callbacks retain their
+ordinary runtime representations. A substituted `Float` result used directly
+as an arithmetic operand retains `Float` typing through lowering and execution,
+including when an unannotated local stores the operation's result.
+
+Calls evaluate value arguments once, left to right, and preserve concrete
+effects from both argument expressions and the generic body. Private wrappers
+retain those effects at public call boundaries. A returned monomorphic callback
+also retains its concrete invocation effects. Recursion uses
+the same shared body and remains subject to the rigid recursive-group typing
+rule; erasure does not permit type-changing recursion. The checked
+[`generic-explicit-direct-calls`](../../examples/specification/run/generic-explicit-direct-calls/)
+execution covers representation compatibility and observable evaluation order.
+The [`boundary execution`](../../examples/specification/run/generic-explicit-boundaries/)
+checks qualified declaration targeting and effectful callback representation.
+The backend's
+[`generic_explicit_direct_calls.rs`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
+checks the generated method table and Object descriptors independently of
+runtime output. Imported schemes, indirect generic calls, runtime type
+witnesses, and monomorphization are not part of this facility.
+
 ## Runtime readiness and host boundaries
 
 Building the JVM backend requires `javac` major version 25 or newer. The build

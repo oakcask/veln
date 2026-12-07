@@ -10,6 +10,7 @@ mod contracts;
 mod diagnostics;
 mod effect_rows;
 mod effects;
+mod graph;
 mod inference_work;
 mod lowering;
 mod name_recovery;

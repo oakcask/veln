@@ -39,11 +39,21 @@ rigid operand. Concrete callers cannot specialize the enclosing declaration
 to make that contract valid, and a binder does not grant capabilities beyond
 the operations that already accept its rigid operand. The
 [type specification](types.md#usage-and-annotations) defines binder scope and
-the current lack of independently instantiable calls. Contract grammar,
-purity, and runtime timing are unchanged. Checked human and JSON evidence is in
+the [explicit instantiation boundary](types.md#explicit-generic-direct-calls)
+for ordinary function-body calls. Contract grammar, purity, and runtime timing
+are unchanged. Checked human and JSON evidence is in
 [`generic-function-semantic-binders-human`](../../examples/specification/check/generic-function-semantic-binders-human/)
 and
 [`generic-function-semantic-binders-json`](../../examples/specification/check/generic-function-semantic-binders-json/).
+
+Function references in executable contracts also participate in the
+[recursive declaration-group rules](types.md#explicit-generic-direct-calls).
+For example, a grouped qualified callback in
+`require invoke(((cycle::bounce)))` can close a cycle through `bounce` and
+subject the group to rigid recursion checking. An acyclic callback does not
+by itself make the declarations recursive. The linked type rules define which
+references create dependencies and how grouping and contract scope affect
+the selected identity.
 
 Pure calls returning numbers may occur inside comparisons, and pure calls
 returning records may feed field access. A numeric expression alone is not a
@@ -262,3 +272,9 @@ failure and declaration quarantine rules.
   `crates/veln-sema/src/tests/remainder.rs`.
 - Runtime contract examples and diagnostics: `examples/specification/test/` and
   `examples/specification/run/` contract cases.
+- Grouped qualified callback dependencies and acyclic acceptance:
+  [`checked success`](../../examples/specification/check/generic-explicit-recovery-and-contract-groups/),
+  [`human diagnostics`](../../examples/specification/check/generic-explicit-recovery-and-contract-groups-human/),
+  and [`JSON diagnostics`](../../examples/specification/check/generic-explicit-recovery-and-contract-groups-json/).
+- Contract callback identity, parameter and result shadowing, and literal
+  exclusion: `crates/veln-sema/src/tests/generic_explicit_direct_calls.rs`.
