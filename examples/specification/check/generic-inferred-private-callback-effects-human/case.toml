@@ -1,0 +1,10 @@
+# Compiler/CLI contract: inferred and explicit callback transport preserve private invocation effects and public boundary diagnostics.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

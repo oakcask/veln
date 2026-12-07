@@ -27,7 +27,7 @@ use crate::prelude::{
     float_arithmetic_prelude_name, float_comparison_prelude_name, float_prefix_prelude_name,
     prelude_signature, qualified_prelude_signature,
 };
-use crate::semantic_model::{Binding, StateCallTypes, Type};
+use crate::semantic_model::{Binding, CheckedCallTypes, Type};
 use crate::type_lowering::core_type;
 use crate::type_syntax::{parse_type_annotation, parse_type_or_unknown};
 use crate::types::environment::TypeEnvironment;
@@ -39,6 +39,7 @@ use crate::types::signatures::{
 };
 
 mod call_lowering;
+mod contract_lowering;
 mod data_and_control_flow;
 mod expression_lowering;
 mod function_lowering;
@@ -155,7 +156,7 @@ struct IfLoweringTarget<'a> {
 struct CoreLowerer<'a> {
     function: &'a Function,
     environment: &'a TypeEnvironment,
-    state_call_types: &'a HashMap<veln_ast::NodeId, Type>,
+    checked_call_types: &'a crate::semantic_model::FunctionCallTypes,
     block_unsupported_callsite_runtime: bool,
     bindings: Vec<CoreBinding>,
     blockers: Vec<CoreBlocker>,
@@ -224,7 +225,7 @@ impl LoweredFunctions {
         &mut self,
         function: &Function,
         environment: &TypeEnvironment,
-        state_call_types: &StateCallTypes,
+        checked_call_types: &CheckedCallTypes,
         block_unsupported_callsite_runtime: bool,
     ) {
         let function_key = (
@@ -232,11 +233,11 @@ impl LoweredFunctions {
             function.module_name.clone(),
             function.name.clone().unwrap_or_default(),
         );
-        let empty = HashMap::new();
+        let empty = crate::semantic_model::FunctionCallTypes::default();
         let mut lowerer = CoreLowerer::new(
             function,
             environment,
-            state_call_types.get(&function_key).unwrap_or(&empty),
+            checked_call_types.get(&function_key).unwrap_or(&empty),
             block_unsupported_callsite_runtime,
         );
         self.functions.push(lowerer.lower_function());
@@ -248,29 +249,29 @@ impl LoweredFunctions {
 pub(crate) fn lower_surface_module_to_core(
     module: &SurfaceModule,
     environment: &TypeEnvironment,
-    state_call_types: &StateCallTypes,
+    checked_call_types: &CheckedCallTypes,
 ) -> CoreLoweringOutput {
-    lower_surface_module_to_core_if(module, environment, state_call_types, false, |_| true)
+    lower_surface_module_to_core_if(module, environment, checked_call_types, false, |_| true)
 }
 
 pub(crate) fn lower_executable_surface_module_to_core(
     module: &SurfaceModule,
     environment: &TypeEnvironment,
-    state_call_types: &StateCallTypes,
+    checked_call_types: &CheckedCallTypes,
 ) -> CoreLoweringOutput {
-    lower_surface_module_to_core_if(module, environment, state_call_types, true, |_| true)
+    lower_surface_module_to_core_if(module, environment, checked_call_types, true, |_| true)
 }
 
 pub(crate) fn lower_project_surface_module_to_core(
     module: &SurfaceModule,
     environment: &TypeEnvironment,
-    state_call_types: &StateCallTypes,
+    checked_call_types: &CheckedCallTypes,
 ) -> CoreLoweringOutput {
     let has_application_functions = module
         .functions
         .iter()
         .any(|function| function.package_name.as_deref() != Some(veln_stdlib::PACKAGE_NAME));
-    lower_surface_module_to_core_if(module, environment, state_call_types, false, |function| {
+    lower_surface_module_to_core_if(module, environment, checked_call_types, false, |function| {
         !has_application_functions
             || function.package_name.as_deref() != Some(veln_stdlib::PACKAGE_NAME)
     })
@@ -279,7 +280,7 @@ pub(crate) fn lower_project_surface_module_to_core(
 fn lower_surface_module_to_core_if(
     module: &SurfaceModule,
     environment: &TypeEnvironment,
-    state_call_types: &StateCallTypes,
+    checked_call_types: &CheckedCallTypes,
     block_unsupported_callsite_runtime: bool,
     include: impl Fn(&Function) -> bool,
 ) -> CoreLoweringOutput {
@@ -290,7 +291,7 @@ fn lower_surface_module_to_core_if(
     } = lower_module_functions(
         module,
         environment,
-        state_call_types,
+        checked_call_types,
         block_unsupported_callsite_runtime,
         include,
     );
@@ -320,7 +321,7 @@ fn lower_surface_module_to_core_if(
 fn lower_module_functions(
     module: &SurfaceModule,
     environment: &TypeEnvironment,
-    state_call_types: &StateCallTypes,
+    checked_call_types: &CheckedCallTypes,
     block_unsupported_callsite_runtime: bool,
     include: impl Fn(&Function) -> bool,
 ) -> LoweredFunctions {
@@ -329,7 +330,7 @@ fn lower_module_functions(
         lowered.push(
             function,
             environment,
-            state_call_types,
+            checked_call_types,
             block_unsupported_callsite_runtime,
         );
     }
@@ -338,7 +339,7 @@ fn lower_module_functions(
             lowered.push(
                 &function,
                 environment,
-                state_call_types,
+                checked_call_types,
                 block_unsupported_callsite_runtime,
             );
         }

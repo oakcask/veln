@@ -74,7 +74,9 @@ source-loaded instantiation with a complete ordinary type-argument list and no
 effect-row binder, including visible functions in other modules and dependency
 packages selected through imports and module import aliases. The
 [execution rules](execution.md#explicit-generic-call-execution) define its shared
-JVM body. Omitted-argument inference, indirect scheme calls, joint
+JVM body. The same unchanged call grammar supports
+[immediate omitted-argument inference](types.md#inferred-generic-direct-calls).
+Indirect scheme calls, joint
 ordinary-type/effect-row instantiation, and consumption of schemes only from
 compiled package/interface artifacts remain outside that facility.
 

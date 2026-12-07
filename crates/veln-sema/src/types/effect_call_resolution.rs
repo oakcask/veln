@@ -2,7 +2,7 @@ mod effect_argument_types;
 
 use super::effect_inference::EffectsByFunction;
 use super::*;
-use effect_argument_types::type_for_effect_call_argument;
+use effect_argument_types::{inferred_ordinary_call_effects, type_for_effect_call_argument};
 
 use crate::effect_rows::{
     call_bound_effect_row, instantiate_effect_rows, instantiate_effect_rows_in_type,
@@ -38,6 +38,15 @@ pub(super) fn instantiate_call_effect_rows(
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<String>> {
+    if !signature.type_parameters.is_empty()
+        && context.explicit_calls.supports_inference(signature)
+        && args.len() == signature.params.len()
+    {
+        // This scope excludes call-bound rows: ordinary substitution cannot
+        // change the declaration's concrete effect set. Argument effects are
+        // collected independently by the caller even when its type is rejected.
+        return inferred_ordinary_call_effects(signature, args, context);
+    }
     instantiate_callable_effect_rows(
         &signature.params,
         signature.variadic.as_ref(),
@@ -242,13 +251,7 @@ fn effect_value_type_for_expr<'a>(
 }
 
 pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_>) -> Option<Type> {
-    if let ExprKind::Call { callee, .. } = &expr.kind
-        && matches!(callee.kind, ExprKind::TypeApply { .. })
-        && context
-            .explicit_calls
-            .get(callee, context.current_module, context.current_package)
-            .is_some()
-    {
+    if matches!(expr.kind, ExprKind::Call { .. }) {
         return effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context);
     }
     effect_value_type_for_expr(expr, context).map(|value| match value {

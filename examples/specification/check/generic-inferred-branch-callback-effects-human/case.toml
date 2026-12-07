@@ -1,0 +1,10 @@
+# Compiler/CLI contract: inferred, explicit, and typed-local controls retain callback effects, declaration spans, and call provenance.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

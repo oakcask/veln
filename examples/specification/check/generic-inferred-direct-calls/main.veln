@@ -1,0 +1,283 @@
+# Compiler/JVM contract: all instances use one erased declaration, with boxed values and ordered single evaluation.
+type Boxed<T>
+	Boxed(value: T)
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn second<A, B>(first: A, second: B) -> B
+	second
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn record<T>(value: {item: T}) -> {item: T}
+	value
+end
+
+fn nested<T>(value: Boxed<Option<Vec<T>>>) -> Boxed<Option<Vec<T>>>
+	value
+end
+
+fn callback<T>(value: fn(T) -> T) -> fn(T) -> T
+	value
+end
+
+fn increment(value: Int) -> Int
+	value + 1
+end
+
+fn emit<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn mark(label: String, value: Int) -> Int effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn recurse<T>(value: T, count: Int) -> T
+	if count == 0
+		value
+	else
+		recurse(value, count - 1)
+	end
+end
+
+fn helper<T>(value: T) -> T
+	identity(value)
+end
+
+fn noisy(value: Int) -> Int effects [stdio]
+	stdio::println("callback body")
+	value + 1
+end
+
+fn ordinary_float() -> Float
+	1.5
+end
+
+fn contract_left<T>(value: T) -> Bool
+	contract_right([value])
+end
+
+fn contract_right<U>(value: U) -> Bool
+	require contract_helper()
+	true
+end
+
+fn contract_helper() -> Bool
+	true
+end
+
+# Compiler contract: late sibling bounds, private return inference, callback effects,
+# and numeric operand selection consume the same completed ordinary instances.
+type State
+	Ready
+	Closed
+end
+
+fn make<U>() -> {value: State, items: Vec<U>}
+	{value: Ready, items: []}
+end
+
+fn select<T, U>(value: T, other: {value: T, items: Vec<U>}, item: U) -> T
+	other.value
+end
+
+fn select_reordered<T, U>(other: {value: T, items: Vec<U>}, item: U, value: T) -> T
+	other.value
+end
+
+fn use_values<T>(items: Vec<T>, value: T) -> T
+	value
+end
+
+fn private_number()
+	use_values(empty(), 42)
+end
+
+fn private_transport() -> ()
+	let callback = identity(noisy)
+	()
+end
+
+fn private_invoke() -> Int
+	let callback = identity(noisy)
+	callback(47)
+end
+
+fn unbox<T>(value: {x: T}) -> T
+	value.x
+end
+
+fn unbox_adt<T>(value: Boxed<T>) -> T
+	match value
+		Boxed(x) => x
+	end
+end
+
+fn invoke<T>(callback: fn() -> T) -> T
+	callback()
+end
+
+
+# Compiler contract: partial structural bounds and private list results finish within one expression.
+fn make_deep<U>() -> {whole: {value: State, items: Vec<U>}, marker: Vec<U>}
+	{whole: {value: Ready, items: []}, marker: []}
+end
+
+fn select_deep<T, U>(value: T, other: {whole: T, marker: Vec<U>}, item: U) -> T
+	other.whole
+end
+
+fn select_deep_reordered<T, U>(other: {whole: T, marker: Vec<U>}, item: U, value: T) -> T
+	other.whole
+end
+
+fn values<T>(items: Vec<T>) -> Vec<T>
+	items
+end
+
+fn private_states()
+	values([Ready, Closed])
+end
+
+fn private_states_reversed()
+	values([Closed, Ready])
+end
+
+fn nested_callback() -> Int
+	let callback = unbox_adt(identity(Boxed(noisy)))
+	callback(48)
+end
+
+pub fn main() -> () effects [stdio]
+	let number = identity<Int>(42)
+	let text = identity("hello")
+	stdio::println(int_to_string(number))
+	stdio::println(text)
+	let text_first = identity("string first")
+	let number_second = identity(43)
+	stdio::println(text_first)
+	stdio::println(int_to_string(number_second))
+	let r = record({item: "record"})
+	stdio::println(r.item)
+	let n: Boxed<Option<Vec<Int>>> = nested(Boxed(Some([44])))
+	match n
+		Boxed(Some(items)) => stdio::println(int_to_string(vec_len(items)))
+		Boxed(None) => stdio::println("bad")
+	end
+	let cb = callback(increment)
+	stdio::println(int_to_string(cb(44)))
+	let boxed_cb = identity(increment)
+	stdio::println(int_to_string(boxed_cb(45)))
+	let b = identity(true)
+	if b
+		stdio::println("bool")
+	else
+		stdio::println("bad")
+	end
+	let f = identity(1.5)
+	if f == 1.5
+		stdio::println("float")
+	else
+		stdio::println("bad")
+	end
+	# Compiler contract: independently inferred Float results select Float arithmetic.
+	let sum = identity(1.5) + identity(2.5)
+	let left_sum = identity(1.5) + ordinary_float()
+	let right_sum = ordinary_float() + identity(2.5)
+	let control_sum = ordinary_float() + ordinary_float()
+	if sum == 4.0 and left_sum == 3.0 and right_sum == 4.0 and control_sum == 3.0
+		stdio::println("float arithmetic")
+	else
+		stdio::println("bad")
+	end
+	if contract_left("acyclic")
+		stdio::println("contract helper")
+	else
+		stdio::println("bad")
+	end
+	let unit = identity(())
+	let items: Vec<Int> = empty()
+	let count = vec_len(items)
+	stdio::println(int_to_string(count))
+	stdio::println(second(1, "binder order"))
+	stdio::println(helper("rigid helper"))
+	stdio::println(int_to_string(recurse(46, 3)))
+	stdio::println(recurse("recursive string", 2))
+	let transported = identity(noisy)
+	stdio::println(int_to_string(transported(46)))
+	let selected = second(mark("first", 1), emit(mark("second", 2)))
+	stdio::println(int_to_string(selected))
+	private_transport()
+	stdio::println(int_to_string(private_invoke()))
+	stdio::println(int_to_string(private_number()))
+	let joined = select(Closed, make(), 42)
+	let reordered = select_reordered(make(), 42, Closed)
+	match joined
+		Ready => stdio::println("joined state")
+		Closed => stdio::println("bad")
+	end
+	match reordered
+		Ready => stdio::println("reordered state")
+		Closed => stdio::println("bad")
+	end
+	let record_sum = unbox({x: 1.5}) + unbox({x: 2.5})
+	let adt_sum = unbox_adt(Boxed(1.5)) + unbox_adt(Boxed(2.5))
+	let callback_sum = invoke(ordinary_float) + invoke(ordinary_float)
+	let deferred_sum = use_values(empty(), 1.5) + use_values(empty(), 2.5)
+	let explicit_sum = unbox<Float>({x: 1.5}) + unbox<Float>({x: 2.5})
+	if record_sum == 4.0 and adt_sum == 4.0 and callback_sum == 3.0 and deferred_sum == 4.0 and explicit_sum == 4.0
+		stdio::println("structural float arithmetic")
+	else
+		stdio::println("bad")
+	end
+
+	let deep = select_deep({value: Closed, items: [1]}, make_deep(), 42)
+	let deep_reordered = select_deep_reordered(make_deep(), 42, {value: Closed, items: [1]})
+	match deep.value
+		Ready => stdio::println("deep joined state")
+		Closed => stdio::println("bad")
+	end
+	match deep_reordered.value
+		Ready => stdio::println("deep reordered state")
+		Closed => stdio::println("bad")
+	end
+	let states = private_states()
+	let states_reversed = private_states_reversed()
+	stdio::println(int_to_string(vec_len(states)))
+	stdio::println(int_to_string(vec_len(states_reversed)))
+	stdio::println(int_to_string(nested_callback()))
+	# Compiler/JVM contract: completed negative and block Float results choose Float arithmetic.
+	let negative_sum = identity(-1.5) + identity(-2.5)
+	let negative_explicit = identity<Float>(-1.5) + identity<Float>(-2.5)
+	let block_sum = identity(begin
+		1.5
+	end) + identity(begin
+		2.5
+	end)
+	let block_explicit = identity<Float>(begin
+		1.5
+	end) + identity<Float>(begin
+		2.5
+	end)
+	let local_block_sum = identity(begin
+		let first = -1.5 * 1.0
+		first
+	end) + identity(begin
+		let second = -2.5
+		second
+	end)
+	if negative_sum == -4.0 and negative_sum == negative_explicit and block_sum == 4.0 and block_sum == block_explicit and local_block_sum == -4.0
+		stdio::println("negative and block float arithmetic")
+	else
+		stdio::println("bad")
+	end
+end

@@ -408,17 +408,16 @@ fn rigid_body_and_contract_operations_are_not_specialized_by_concrete_callers() 
         [Some(2), Some(5)]
     );
     assert!(
-        diagnostics.iter().any(|diagnostic| {
-            diagnostic.id == "type.mismatch"
-                && diagnostic.span.as_ref().map(|span| span.start.line) == Some(9)
-                && diagnostic.message == "expected `T`, but found `Int`"
-        }),
-        "the still-unsupported generic call must not specialize the definition: {diagnostics:#?}"
+        !diagnostics.iter().any(|diagnostic| diagnostic
+            .span
+            .as_ref()
+            .is_some_and(|span| span.start.line == 9)),
+        "the accepted concrete instance cannot specialize its rigid definition: {diagnostics:#?}"
     );
 }
 
 #[test]
-fn implicit_generic_calls_still_do_not_infer_type_arguments() {
+fn implicit_generic_calls_infer_type_arguments_from_immediate_context() {
     let (_, diagnostics) = analyze(concat!(
         "fn identity<T>(value: T) -> T\n",
         "  value\n",
@@ -428,14 +427,7 @@ fn implicit_generic_calls_still_do_not_infer_type_arguments() {
         "end\n",
     ));
 
-    assert!(
-        diagnostics.iter().any(|diagnostic| {
-            diagnostic.id == "type.mismatch"
-                && diagnostic.message.contains("expected `T`")
-                && diagnostic.message.contains("found `Int`")
-        }),
-        "{diagnostics:#?}"
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
 }
 
 #[test]

@@ -75,7 +75,7 @@ catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar.
 The `types-inference-constructors` topic publishes source-loaded cross-module
 and cross-package explicit generic direct calls with complete type arguments,
-fixed substitutions, rigid
+plus expression-local omitted-argument inference, fixed substitutions, rigid
 definition and recursive-group checking, and shared JVM execution without
 runtime type arguments. Its descriptor explains that rejected calls preserve
 incomplete monomorphic locals and their transparent local aliases, while
@@ -101,17 +101,54 @@ spelled host operation or consumer-owned namesake. Imports, package exports,
 visibility, and lexical value shadowing remain required. Dependency instances
 link to the owning declaration's shared body without concrete specialization.
 Retained type-argument text preserves lexical word boundaries.
-The topic identifies omitted-argument inference, artifact-only cross-package
-consumption, indirect schemes, joint ordinary-type/effect-row instantiation,
+The topic explains contextual projection, complete lower joins, upper meets,
+invariant equality, function-input polarity, immediate ambiguity, and unchanged
+monomorphic locals after rejected inferred calls. Matching invariant structural
+holes complete from independent equal contributions in either order without
+widening concrete conflicts. Partially inferred list elements and `?`
+propagation retain independently known sibling and value types. Typed parameters,
+locals, and constructors supply the same lower bounds. A provisional singleton
+or record-width candidate does not fix the context for a later independent
+contribution; all lower bounds still participate in the join. Explicit type
+arguments and complete expected-result projections remain fixed and reject
+incompatible bounds. Completing a monomorphic local inside an argument block
+preserves the enclosing generic result type and does not hide unrelated errors.
+The selected composite check example demonstrates invariant and list completion,
+nested calls completed
+by independent `?`-propagated hints, and singleton and record-width joins between
+typed parameters and propagated bounds in either argument order. It compares
+those joins with explicit instances and complete result annotations. Its run
+companion observes concrete block results and left-to-right, once-only argument
+effects.
+Completed inferred results
+also supply private monomorphic signatures and unannotated numeric operands.
+The topic distinguishes returning a callable from invoking it: branches and
+blocks preserve its complete callable type, including when a monomorphic
+lexical factory returns it. Calling that factory requires the factory's own
+effects, not those of the returned callback. The topic also explains numeric
+type retention through pipeline results and `?` propagation. Pipelines supply
+the left value as the target's first argument and evaluate it before the
+remaining arguments, once each. Its selected reader-boundary example compares
+inferred, explicit, and annotated `Float` operands through record destructuring,
+branch results, and pipelines. It also observes propagated `Float` values, a
+returned callable, lexical factory results, and private callback invocation.
+Block and pattern bindings remain local; unresolved generic instances do not
+gain a default type. The topic also distinguishes numeric completion of a bare
+omitted monomorphic local from an unresolved generic operand: the selected
+numeric type can constrain the local, but does not default a generic instance.
+It identifies cross-statement pending generic completion, artifact-only
+cross-package consumption, indirect schemes, joint ordinary-type/effect-row instantiation,
 and runtime type witnesses as outside that facility. Its selected execution examples
 demonstrate independent instances, nested substitution, Float arithmetic without
 result annotations, an acyclic contract helper, recursion, ordered evaluation,
 same-owner qualified targeting, cross-module and source-dependency declaration
 linkage and namesake separation, owner-specific nominal types, private
 inference, and effectful callbacks.
-The current [type rules](types.md#explicit-generic-direct-calls) and
-[execution rules](execution.md#explicit-generic-call-execution) own those
-contracts.
+The current [explicit](types.md#explicit-generic-direct-calls) and
+[inferred type rules](types.md#inferred-generic-direct-calls), together with the
+[explicit](execution.md#explicit-generic-call-execution) and
+[inferred execution rules](execution.md#inferred-generic-call-execution), own
+those contracts.
 
 The same topic includes the executable productions
 for variant-refinement type text. Every alternative requires an uppercase

@@ -118,18 +118,24 @@ and
 [`generic semantic gap JSON`](../../examples/specification/check/generic-function-semantic-gap-json/)
 cases fix these rendered and structured outcomes.
 
-A call argument whose type is a rigid parameter cannot satisfy a different
-declaration's same-spelled rigid parameter. The resulting `type.mismatch` stays
-at the failed argument and renders the source spelling on both sides. Its first
+A monomorphic indirect call does not instantiate ordinary type binders. If its
+parameter retains one declaration's rigid `T`, an argument with a different
+declaration's same-spelled rigid `T` cannot satisfy it. The resulting
+`type.mismatch` stays at the failed argument and renders the source spelling on both sides. Its first
 related entry has kind `expected_rigid_type_parameter`, identifies the expected
 parameter's owning function, and spans the callee binder. Its second entry has
 kind `actual_rigid_type_parameter`, identifies the actual parameter's owning
 function, and spans the caller binder. This order is deterministic, and neither
 entry exposes the internal rigid identity. When the callee is selected through
 a transparent function alias, the expected entry still identifies and spans
-the original function's binder. The checked generic-binder human and JSON cases
-fix both messages and exact binder spans. The focused semantic coverage also
-checks the alias boundary.
+the original function's binder. The focused semantic coverage checks both
+local callable bindings and transparent function aliases, including messages
+and exact binder spans. By contrast, an
+[inferred direct call](types.md#inferred-generic-direct-calls) can substitute
+the caller's rigid parameter for the callee's binder. For example, a direct
+`identity(value)` inside `helper<T>(value: T) -> T` succeeds without equating
+the two declarations' binder identities. The checked generic-binder human and
+JSON cases confirm that this direct-call pattern has no argument mismatch.
 
 A rejected generic function-body result, such as returning `0` where `T` is
 required, keeps `type.mismatch` at the failed value expression. For an empty
@@ -146,8 +152,9 @@ required and actual source-visible types. Binder provenance belongs in related
 notes, not the primary message.
 
 Call-argument mismatches also carry provenance when only one compared type is
-rigid. Passing `Int` where a callee requires its rigid `T` adds only
-`expected_rigid_type_parameter` for the callee binder. Passing a rigid `T` to
+rigid. Passing `Int` through a monomorphic callable whose parameter retains
+the callee's rigid `T` adds only `expected_rigid_type_parameter` for the callee
+binder. Passing a rigid `T` to
 an `Int` parameter adds only `actual_rigid_type_parameter` for the argument
 type's binder. The primary span remains the failed argument.
 
@@ -184,6 +191,76 @@ relates the selected generic declaration. The same locations and related-note
 rules apply when an import path or module import alias selects a declaration in
 another module or source-loaded dependency package. Related declaration and binder spans
 refer to that declaration's source file, not a caller-local namesake.
+
+For [immediate inferred direct calls](types.md#inferred-generic-direct-calls),
+`type.generic_ambiguity` reports that ordinary type arguments are not uniquely
+determined at the complete call expression. A `generic_declaration` note
+identifies the owner; `type_parameter_declaration` notes identify binders and
+suggest an annotation or explicit type arguments. Argument or contextual bound
+conflicts use `type.mismatch` at the failed argument, or at the call when
+conflicting expected-result projections supply the failure. The primary
+message states the incompatible types, not their provenance or repair.
+`generic_argument_bound` notes identify contributing argument locations, and
+`generic_result_context` identifies the available expected result's origin.
+Applicable rigid-parameter provenance remains attached to the compared owner.
+These notes do not expose internal solver names or change successful sibling
+instances. Rejected calls retain independent argument diagnostics and do not
+complete enclosing monomorphic locals. The checked
+[`human`](../../examples/specification/check/generic-inferred-direct-calls-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-direct-calls-json/)
+cases corroborate primary and related locations, immediate ambiguity, and
+unchanged local inference after failure.
+
+An input lower bound is not a fixed expected-result context. A typed singleton
+argument and an independently propagated base-ADT argument can select the base
+type without a mismatch. In contrast, an explicit singleton type argument or a
+complete singleton result annotation rejects that base contribution. If the
+fixed type reaches a nested `Result` call through `?`, `type.mismatch` points
+at the nested expression whose result fails that expected type. Related notes
+identify the expected-type origin and the applicable explicit instantiation or
+inferred-call binder, argument bounds, and result context. A separate argument
+error, such as an `Int` supplied for `Bool`, remains observable. Rejecting the
+call also discards nested completion of an enclosing monomorphic local and its
+aliases, so a later compatible use can still select another type. The checked
+[`fixed-context human`](../../examples/specification/check/generic-inferred-provisional-bounds-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-provisional-bounds-json/)
+examples corroborate the nested primary spans, related origins, independent
+argument error, and absence of new errors on later local and alias uses.
+
+Completing an existing monomorphic local inside an argument block removes only
+that local's ambiguity. The call retains its concrete result type, so a later
+incompatible annotated use reports `type.mismatch` at that use. Independent
+argument errors remain visible, including when another part of a list or call
+is still ambiguous. The composite
+[`human`](../../examples/specification/check/generic-inferred-composite-completion-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-composite-completion-json/)
+examples corroborate these primary spans and the related invariant and list
+constraint locations.
+
+If a private wrapper invokes a callback transported by an accepted ordinary
+generic instance, its public caller reports `effect.missing_public` for any
+undeclared invocation effect. The primary span is the public declaration;
+an `effect_provenance` related note points to the call to the private wrapper.
+The diagnostic's `details.inferred_effects` retains the concrete effect. Merely
+transporting the callback produces no invocation-effect diagnostic. The
+[effect rules](effects.md#effect-labels) own this distinction. The checked
+[`human`](../../examples/specification/check/generic-inferred-private-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-private-callback-effects-json/)
+companions corroborate the same diagnostic and provenance for explicit and
+inferred instances, including nested generic calls carrying an ADT callback
+payload, alongside pure transport-only controls. The checked branch-selection
+[`human`](../../examples/specification/check/generic-inferred-branch-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-branch-callback-effects-json/)
+companions verify that a function name selected within a branch has the same
+public-declaration primary span and wrapper-call provenance as explicit and
+typed-local controls. The same distinction holds for
+callbacks returned by a monomorphic lexical factory inside a generic argument's
+block or branch. The lexical-call
+[`human`](../../examples/specification/check/generic-inferred-lexical-call-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-lexical-call-effects-json/)
+cases compare omitted, explicit, typed-local, and ordinary-call controls while
+checking the public primary span, `inferred_effects`, and related wrapper-call
+provenance.
 
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note

@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: supporting
-update-when: Function type variance, constructor generic constraint polarity, bounded join or meet selection, or explicit-context ambiguity behavior changes.
+update-when: Function type variance, constructor or ordinary generic-call constraint polarity, bounded join or meet selection, or explicit-context ambiguity behavior changes.
 ---
 
 # Constructor Constraint Polarity
@@ -20,6 +20,13 @@ replacement result can be more specific, while a replacement input must still
 accept every value accepted by the expected function. It also lets ordinary
 constructor checking and inferred private signatures use one polarity model
 without adding declaration-site variance syntax.
+
+[Immediate ordinary generic calls](../../../specification/types.md#inferred-generic-direct-calls)
+also use this polarity model and the same representable bounded joins and
+meets. They collect argument and available result-context bounds for an
+independent instance instead of specializing the rigid declaration. The type
+specification owns contextual projection, equality bounds, and immediate
+ambiguity; this reuse does not add pending-local or joint type/effect inference.
 
 ## Source basis and limits
 

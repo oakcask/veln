@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use super::*;
+use crate::semantic_model::GenericCallInstance;
 use crate::types::TypeParameterIdentityContext;
 use veln_ast::Function;
 use veln_diagnostics::{JsonValue, source_span_to_json};
@@ -53,6 +54,43 @@ fn substitute_unresolved_alternatives(
             )
         })
         .collect()
+}
+
+impl GenericCallInstance {
+    pub(crate) fn core_signature(&self) -> CoreCallSignature {
+        CoreCallSignature {
+            target: core_target_from_signature_name(&self.target_name),
+            params: self.params.iter().map(core_type).collect(),
+            variadic: None,
+            return_type: core_type(&self.result),
+            callsite: self.callsite,
+        }
+    }
+}
+
+pub(crate) fn direct_function<'a>(
+    callee: &Expr,
+    caller: &'a Function,
+    environment: &'a TypeEnvironment,
+) -> Option<&'a FunctionSignature> {
+    let ExprKind::NamePath { segments, .. } = &callee.kind else {
+        return None;
+    };
+    resolve_function(
+        segments,
+        CallResolutionContext {
+            environment,
+            current_module: caller.module_name.as_deref(),
+            current_package: caller.package_name.as_deref(),
+        },
+    )
+}
+
+pub(crate) fn constraint_templates(function: &FunctionSignature) -> (TypeArgs, Type) {
+    let parameters = (0..function.type_parameters.len())
+        .map(|index| Type::named(format!("$param{index}"), vec![]))
+        .collect::<Vec<_>>();
+    instantiate(function, &parameters)
 }
 
 pub(crate) fn explicit_function<'a>(
@@ -228,6 +266,7 @@ fn instance_types(
 #[derive(Clone, Default)]
 pub(crate) struct ExplicitCallTypes {
     calls: HashMap<ExplicitCallSite, ExplicitCallType>,
+    inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
 }
 
 // Source paths are package-relative, not globally unique. Use caller ownership
@@ -258,6 +297,25 @@ pub(crate) struct ExplicitCallType {
     pub(crate) result: Type,
 }
 
+fn inferred_declarations(
+    functions: &[FunctionSignature],
+    environment: &TypeEnvironment,
+) -> std::collections::HashSet<crate::semantic_model::FunctionKey> {
+    functions
+        .iter()
+        .filter(|function| {
+            !function.type_parameters.is_empty() && in_direct_scope(function, environment)
+        })
+        .map(|function| {
+            (
+                function.package_name.clone(),
+                function.module_name.clone(),
+                function.name.clone(),
+            )
+        })
+        .collect()
+}
+
 impl ExplicitCallTypes {
     pub(crate) fn new(
         module: &veln_ast::SurfaceModule,
@@ -283,7 +341,10 @@ impl ExplicitCallTypes {
                 )
             })
             .collect::<HashMap<_, _>>();
-        let mut index = Self::default();
+        let mut index = Self {
+            inferred_declarations: inferred_declarations(functions, environment),
+            ..Self::default()
+        };
         for caller in &module.functions {
             index.body(&caller.body, caller, environment, &signatures);
         }
@@ -306,6 +367,14 @@ impl ExplicitCallTypes {
             }
         }
         index
+    }
+
+    pub(crate) fn supports_inference(&self, function: &FunctionSignature) -> bool {
+        self.inferred_declarations.contains(&(
+            function.package_name.clone(),
+            function.module_name.clone(),
+            function.name.clone(),
+        ))
     }
 
     pub(crate) fn get(
@@ -381,4 +450,184 @@ impl ExplicitCallTypes {
 }
 
 #[cfg(test)]
+mod inference_tests;
+#[cfg(test)]
+pub(crate) mod inference_work;
+#[cfg(test)]
 mod substitution_tests;
+
+pub(crate) struct InstanceProgress {
+    pub(crate) instance: GenericCallInstance,
+    pub(crate) complete: bool,
+}
+
+impl InstanceProgress {
+    pub(crate) fn into_result_type(self) -> Type {
+        // An unused, unresolved binder must not look like a completed concrete
+        // result. Unknown-bearing results expose only independent sibling facts.
+        if self.complete || self.instance.result.contains_unknown() {
+            self.instance.result
+        } else {
+            Type::Unknown
+        }
+    }
+}
+
+// Bare-binder arguments already retry independently. Probe only composite
+// unknown-bearing contexts, where a sibling's progress would otherwise cause
+// the whole argument (including context-independent children) to be revisited.
+pub(crate) fn needs_independent_probe(params: &[Type]) -> bool {
+    params
+        .iter()
+        .any(|param| param != &Type::Unknown && param.contains_unknown())
+}
+
+// Pending is distinct from invalid: concrete sibling fields can constrain an
+// enclosing call, but only a complete instance may be published to consumers.
+pub(crate) fn infer_instance(
+    function: &FunctionSignature,
+    expected: Option<&Type>,
+    adts: &crate::adt::registry::AdtRegistry,
+    retry: bool,
+    mut infer: impl FnMut(usize, &Type, bool) -> Option<Type>,
+) -> Option<InstanceProgress> {
+    use crate::aggregate_type_join::GenericTypeConstraints;
+    #[cfg(test)]
+    inference_work::record_instance_query();
+    let (templates, result_template) = constraint_templates(function);
+    let mut constraints = GenericTypeConstraints::new(function.type_parameters.len());
+    if let Some(expected) = expected {
+        constraints.contribute(&result_template, expected, None, adts);
+    }
+    let mut solution = constraints.solve(adts).ok()?;
+    let mut arguments = PendingInstanceArguments::new(templates.len());
+    let (initial_params, _) = instantiate(function, &solution);
+    if retry && needs_independent_probe(&initial_params) {
+        arguments.probe(
+            &initial_params,
+            &templates,
+            &mut constraints,
+            adts,
+            &mut infer,
+        );
+        constraints.solve(adts).ok()?;
+        // A probe's partial answer is not a fixed parameter context. Query all
+        // arguments with the written result context before completing holes
+        // with a candidate selected from the full set of independent bounds.
+    }
+    loop {
+        let (params, _) = instantiate(function, &solution);
+        arguments.contribute(
+            &params,
+            &templates,
+            &mut constraints,
+            adts,
+            // Gather under holes without recursively completing nested calls.
+            // Independent siblings may change only one field of this parameter;
+            // recursive retries here would multiply whole-subtree queries.
+            &mut |index, param| infer(index, param, retry && !param.contains_unknown()),
+        );
+        let next = constraints.solve(adts).ok()?;
+        if !retry || arguments.pending.is_empty() || next == solution {
+            solution = next;
+            break;
+        }
+        solution = next;
+    }
+    validated_instance_progress(function, expected, adts, &solution, &arguments.actuals)
+}
+
+// Each argument is queried again only when its parameter context changes.
+// Keep the retry context and retained independent facts under the same owner.
+struct PendingInstanceArguments {
+    actuals: Vec<Type>,
+    pending: Vec<usize>,
+    contexts: Vec<Option<Type>>,
+}
+
+impl PendingInstanceArguments {
+    fn new(count: usize) -> Self {
+        Self {
+            actuals: vec![Type::Unknown; count],
+            pending: (0..count).collect(),
+            contexts: vec![None; count],
+        }
+    }
+
+    // The query callback's no-retry answer is already an independent
+    // collection pass. Retain that answer instead of querying the same tree
+    // again under holes. A declined probe still gets the normal fallback;
+    // an incomplete answer waits for the full set of sibling bounds.
+    fn probe(
+        &mut self,
+        params: &[Type],
+        templates: &[Type],
+        constraints: &mut crate::aggregate_type_join::GenericTypeConstraints,
+        adts: &crate::adt::registry::AdtRegistry,
+        infer: &mut impl FnMut(usize, &Type, bool) -> Option<Type>,
+    ) {
+        self.pending.retain(|&index| {
+            let Some(actual) = infer(index, &params[index], false) else {
+                return true;
+            };
+            constraints.contribute(&templates[index], &actual, Some(index), adts);
+            self.contexts[index] = Some(params[index].clone());
+            let incomplete = actual.contains_unknown();
+            self.actuals[index] = actual;
+            incomplete
+        });
+    }
+
+    fn contribute(
+        &mut self,
+        params: &[Type],
+        templates: &[Type],
+        constraints: &mut crate::aggregate_type_join::GenericTypeConstraints,
+        adts: &crate::adt::registry::AdtRegistry,
+        infer: &mut impl FnMut(usize, &Type) -> Option<Type>,
+    ) {
+        let mut deferred = Vec::new();
+        for index in std::mem::take(&mut self.pending) {
+            if self.contexts[index].as_ref() == Some(&params[index]) {
+                deferred.push(index);
+                continue;
+            }
+            self.contexts[index] = Some(params[index].clone());
+            let actual = infer(index, &params[index]).unwrap_or(Type::Unknown);
+            if actual.contains_unknown() {
+                deferred.push(index);
+            }
+            constraints.contribute(&templates[index], &actual, Some(index), adts);
+            self.actuals[index] = actual;
+        }
+        self.pending = deferred;
+    }
+}
+
+fn validated_instance_progress(
+    function: &FunctionSignature,
+    expected: Option<&Type>,
+    adts: &crate::adt::registry::AdtRegistry,
+    solution: &[Type],
+    actuals: &[Type],
+) -> Option<InstanceProgress> {
+    let complete =
+        !solution.iter().any(Type::contains_unknown) && !actuals.iter().any(Type::contains_unknown);
+    let (params, result) = instantiate(function, solution);
+    if params.iter().zip(actuals).any(|(param, actual)| {
+        !crate::type_relations::is_assignable_with_registry(param, actual, adts)
+    }) || expected.is_some_and(|expected| {
+        !crate::type_relations::is_assignable_with_registry(expected, &result, adts)
+    }) {
+        return None;
+    }
+    Some(InstanceProgress {
+        instance: GenericCallInstance {
+            target_name: function.target_name.clone(),
+            params,
+            result,
+            callsite: function.callsite,
+        },
+        complete,
+    })
+}

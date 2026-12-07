@@ -1,0 +1,245 @@
+# CLI contract: composite inference failures retain primary spans and binder, parameter, and argument provenance in JSON.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "expected `String`, but found `Int`"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file":"main.veln","start":{"line":32,"column":23,"offset":644},"end":{"line":32,"column":29,"offset":650}}
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "expected `Vec<Int>`, but found `Vec<String>`"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file":"main.veln","start":{"line":33,"column":31,"offset":681},"end":{"line":33,"column":36,"offset":686}}
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "nested_type_incompatibility"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span"
+equals = {"file":"main.veln","start":{"line":22,"column":1,"offset":415},"end":{"line":25,"column":1,"offset":470}}
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span"
+equals = {"file":"main.veln","start":{"line":22,"column":1,"offset":415},"end":{"line":25,"column":1,"offset":470}}
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.2.span"
+equals = {"file":"main.veln","start":{"line":22,"column":11,"offset":425},"end":{"line":22,"column":12,"offset":426}}
+
+[[json_assert]]
+path = "diagnostics.1.related.3.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.1.related.3.span"
+equals = {"file":"main.veln","start":{"line":33,"column":24,"offset":674},"end":{"line":33,"column":29,"offset":679}}
+
+[[json_assert]]
+path = "diagnostics.1.related.4.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.1.related.4.span"
+equals = {"file":"main.veln","start":{"line":33,"column":31,"offset":681},"end":{"line":33,"column":36,"offset":686}}
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "expected `{items: Vec<Int>, label: String}`, but found `{items: Vec<Int>, label: Bool}`"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file":"main.veln","start":{"line":34,"column":42,"offset":729},"end":{"line":34,"column":71,"offset":758}}
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "nested_type_incompatibility"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.span"
+equals = {"file":"main.veln","start":{"line":10,"column":1,"offset":207},"end":{"line":13,"column":1,"offset":308}}
+
+[[json_assert]]
+path = "diagnostics.2.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.2.span"
+equals = {"file":"main.veln","start":{"line":10,"column":12,"offset":218},"end":{"line":10,"column":13,"offset":219}}
+
+[[json_assert]]
+path = "diagnostics.2.related.3.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.3.span"
+equals = {"file":"main.veln","start":{"line":10,"column":15,"offset":221},"end":{"line":10,"column":16,"offset":222}}
+
+[[json_assert]]
+path = "diagnostics.2.related.4.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.2.related.4.span"
+equals = {"file":"main.veln","start":{"line":34,"column":10,"offset":697},"end":{"line":34,"column":72,"offset":759}}
+
+[[json_assert]]
+path = "diagnostics.2.related.5.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.2.related.5.span"
+equals = {"file":"main.veln","start":{"line":34,"column":74,"offset":761},"end":{"line":34,"column":103,"offset":790}}
+
+[[json_assert]]
+path = "diagnostics.2.related.6.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.2.related.6.span"
+equals = {"file":"main.veln","start":{"line":26,"column":1,"offset":471},"end":{"line":44,"column":1,"offset":941}}
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "ordinary type arguments are not uniquely determined"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file":"main.veln","start":{"line":34,"column":83,"offset":770},"end":{"line":34,"column":90,"offset":777}}
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span"
+equals = {"file":"main.veln","start":{"line":6,"column":1,"offset":174},"end":{"line":9,"column":1,"offset":206}}
+
+[[json_assert]]
+path = "diagnostics.3.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.1.span"
+equals = {"file":"main.veln","start":{"line":6,"column":10,"offset":183},"end":{"line":6,"column":11,"offset":184}}
+
+[[json_assert]]
+path = "diagnostics.3.related.2.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.3.related.2.span"
+equals = {"file":"main.veln","start":{"line":10,"column":1,"offset":207},"end":{"line":13,"column":1,"offset":308}}
+
+[[json_assert]]
+path = "diagnostics.3.related.3.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.3.span"
+equals = {"file":"main.veln","start":{"line":10,"column":12,"offset":218},"end":{"line":10,"column":13,"offset":219}}
+
+[[json_assert]]
+path = "diagnostics.3.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.4.span"
+equals = {"file":"main.veln","start":{"line":10,"column":15,"offset":221},"end":{"line":10,"column":16,"offset":222}}
+
+[[json_assert]]
+path = "diagnostics.3.related.5.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.3.related.5.span"
+equals = {"file":"main.veln","start":{"line":34,"column":10,"offset":697},"end":{"line":34,"column":72,"offset":759}}
+
+[[json_assert]]
+path = "diagnostics.3.related.6.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.3.related.6.span"
+equals = {"file":"main.veln","start":{"line":34,"column":74,"offset":761},"end":{"line":34,"column":103,"offset":790}}
+
+[[json_assert]]
+path = "diagnostics.3.related.7.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.3.related.7.span"
+equals = {"file":"main.veln","start":{"line":26,"column":1,"offset":471},"end":{"line":44,"column":1,"offset":941}}
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.4.message"
+equals = "expected `Bool`, but found `Int`"
+
+[[json_assert]]
+path = "diagnostics.4.span"
+equals = {"file":"main.veln","start":{"line":38,"column":23,"offset":887},"end":{"line":38,"column":24,"offset":888}}
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span"
+equals = {"file":"main.veln","start":{"line":2,"column":13,"offset":144},"end":{"line":2,"column":14,"offset":145}}
+
+[[json_assert]]
+path = "diagnostics.4.related.1.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.4.related.1.span"
+equals = {"file":"main.veln","start":{"line":35,"column":24,"offset":815},"end":{"line":40,"column":5,"offset":898}}

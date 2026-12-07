@@ -1,0 +1,224 @@
+use super::{Type, TypeArgs};
+use std::collections::HashMap;
+use veln_ast::NodeId;
+use veln_source::SourceSpan;
+
+pub(crate) type FunctionKey = (Option<String>, Option<String>, String);
+pub(crate) type CheckedCallTypes = HashMap<FunctionKey, FunctionCallTypes>;
+
+#[derive(Default)]
+pub(crate) struct FunctionCallTypes {
+    pub(crate) state: HashMap<NodeId, Type>,
+    pub(crate) generic: HashMap<NodeId, GenericCallInstance>,
+}
+
+impl FunctionCallTypes {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.state.is_empty() && self.generic.is_empty()
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct GenericCallInstance {
+    pub(crate) target_name: String,
+    pub(crate) params: TypeArgs,
+    pub(crate) result: Type,
+    pub(crate) callsite: bool,
+}
+
+pub(crate) struct CallOrigin {
+    pub(crate) node_id: NodeId,
+    pub(crate) span: SourceSpan,
+    pub(crate) declaration_span: Option<SourceSpan>,
+    pub(crate) symbol: String,
+    pub(crate) effects: Vec<String>,
+    pub(crate) schema_encode: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct EffectUse {
+    pub(crate) effect: String,
+    pub(crate) node_id: NodeId,
+    pub(crate) span: SourceSpan,
+    pub(crate) kind: &'static str,
+    pub(crate) symbol: String,
+}
+
+#[cfg_attr(not(test), derive(Clone))]
+pub(crate) struct Binding {
+    pub(crate) name: String,
+    pub(crate) ty: Type,
+    pub(crate) transparent_alias_group: Option<usize>,
+    pub(crate) stable_record_root: Option<usize>,
+    pub(crate) stable_place: Option<usize>,
+    pub(crate) type_origin: Option<TypeOrigin>,
+    pub(crate) call_bound_effect_row: Option<String>,
+    pub(crate) private_function_value: Option<FunctionKey>,
+    pub(crate) schema_encode_callable: bool,
+    pub(crate) is_diagnosed_unknown: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct TypeOrigin {
+    pub(crate) node_id: NodeId,
+    pub(crate) span: SourceSpan,
+    pub(crate) declaration_span: Option<SourceSpan>,
+    pub(crate) source: ExpectedTypeSource,
+    pub(crate) message: &'static str,
+}
+
+#[cfg(test)]
+thread_local! {
+    static BINDING_CLONES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static MAX_SCOPED_BINDINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+impl Clone for Binding {
+    fn clone(&self) -> Self {
+        BINDING_CLONES.set(BINDING_CLONES.get() + 1);
+        Self {
+            name: self.name.clone(),
+            ty: self.ty.clone(),
+            transparent_alias_group: self.transparent_alias_group,
+            stable_record_root: self.stable_record_root,
+            stable_place: self.stable_place,
+            type_origin: self.type_origin.clone(),
+            call_bound_effect_row: self.call_bound_effect_row.clone(),
+            private_function_value: self.private_function_value.clone(),
+            schema_encode_callable: self.schema_encode_callable,
+            is_diagnosed_unknown: self.is_diagnosed_unknown,
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn reset_binding_clone_count() {
+    BINDING_CLONES.set(0);
+    MAX_SCOPED_BINDINGS.set(0);
+}
+
+#[cfg(test)]
+pub(crate) fn binding_clone_count() -> usize {
+    BINDING_CLONES.get()
+}
+
+#[cfg(test)]
+pub(crate) fn record_scoped_binding_count(count: usize) {
+    MAX_SCOPED_BINDINGS.set(MAX_SCOPED_BINDINGS.get().max(count));
+}
+
+#[cfg(test)]
+pub(crate) fn max_scoped_binding_count() -> usize {
+    MAX_SCOPED_BINDINGS.get()
+}
+
+impl Binding {
+    pub(crate) fn new(name: String, ty: Type) -> Self {
+        Self {
+            name,
+            ty,
+            transparent_alias_group: None,
+            stable_record_root: None,
+            stable_place: None,
+            type_origin: None,
+            call_bound_effect_row: None,
+            private_function_value: None,
+            schema_encode_callable: false,
+            is_diagnosed_unknown: false,
+        }
+    }
+
+    pub(crate) fn builtin_callsite() -> Self {
+        Self {
+            name: "callsite".to_string(),
+            ty: Type::source_location(),
+            transparent_alias_group: None,
+            stable_record_root: None,
+            stable_place: None,
+            type_origin: None,
+            call_bound_effect_row: None,
+            private_function_value: None,
+            schema_encode_callable: false,
+            is_diagnosed_unknown: false,
+        }
+    }
+
+    pub(crate) fn private_function_value(name: String, ty: Type, target: FunctionKey) -> Self {
+        Self {
+            name,
+            ty,
+            transparent_alias_group: None,
+            stable_record_root: None,
+            stable_place: None,
+            type_origin: None,
+            call_bound_effect_row: None,
+            private_function_value: Some(target),
+            schema_encode_callable: false,
+            is_diagnosed_unknown: false,
+        }
+    }
+
+    pub(crate) fn diagnosed_unknown(name: String, ty: Type) -> Self {
+        Self {
+            name,
+            ty,
+            transparent_alias_group: None,
+            stable_record_root: None,
+            stable_place: None,
+            type_origin: None,
+            call_bound_effect_row: None,
+            private_function_value: None,
+            schema_encode_callable: false,
+            is_diagnosed_unknown: true,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct ExpectedType {
+    pub(crate) ty: Type,
+    pub(crate) source: ExpectedTypeSource,
+    pub(crate) origin_node_id: NodeId,
+    pub(crate) origin_span: Option<SourceSpan>,
+    pub(crate) declaration_span: Option<SourceSpan>,
+    pub(crate) origin_message: &'static str,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ExpectedTypeSource {
+    DeclaredReturn,
+    DeclaredParameter,
+    SchemaEncodeParameter,
+    LocalAnnotation,
+    Inferred,
+    AdmittedAggregate,
+    ImplicitUnitFallback,
+    Unknown,
+}
+
+impl ExpectedTypeSource {
+    pub(crate) fn as_type_source(self) -> &'static str {
+        match self {
+            Self::DeclaredReturn => "declared_return",
+            Self::DeclaredParameter => "declared_parameter",
+            Self::SchemaEncodeParameter => "declared_parameter",
+            Self::LocalAnnotation => "local_annotation",
+            Self::Inferred | Self::AdmittedAggregate | Self::ImplicitUnitFallback => {
+                "inferred_expression"
+            }
+            Self::Unknown => "unknown",
+        }
+    }
+
+    pub(crate) fn as_hole_source(self) -> &'static str {
+        match self {
+            Self::DeclaredReturn
+            | Self::DeclaredParameter
+            | Self::SchemaEncodeParameter
+            | Self::LocalAnnotation => "declared",
+            Self::Inferred | Self::AdmittedAggregate | Self::ImplicitUnitFallback => "inferred",
+            Self::Unknown => "unknown",
+        }
+    }
+}

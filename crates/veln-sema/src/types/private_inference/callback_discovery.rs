@@ -577,6 +577,7 @@ pub(crate) fn private_prelude_callback_call_references_slot(
             adts: context.adts,
             failures: &mut failures,
             expected_is_admitted: false,
+            retry_generic_arguments: true,
         },
         context.function_by_path,
     ) else {

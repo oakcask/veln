@@ -1,0 +1,72 @@
+# Compiler/JVM contract: a typed singleton and a propagated base bound share one
+# instance; record width joins and argument evaluation do not depend on probing.
+type State
+	Ready
+	Closed
+end
+
+fn mark<T>(label: String, value: T) -> T effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn hint() -> Result<{value: State}, String> effects [stdio]
+	stdio::println("second")
+	Ok({value: Ready})
+end
+
+fn choose<T>(a: T, b: {value: T}) -> T
+	b.value
+end
+
+fn reverse<T>(b: {value: T}, a: T) -> T
+	b.value
+end
+
+fn records<T>(a: T, b: Vec<T>) -> T
+	a
+end
+
+fn record_hint() -> Result<Vec<{x: Int}>, String>
+	Ok([{x: 42}])
+end
+
+fn joined(closed: State::Closed) -> Result<(), String> effects [stdio]
+	let inferred = choose(mark("first", closed), hint()?)
+	let explicit = choose<State>(closed, {value: Ready})
+	let contextual: State = choose(closed, {value: Ready})
+	let reordered = reverse({value: Ready}, closed)
+	let _ = match inferred
+		Ready => stdio::println("joined")
+		Closed => stdio::println("bad")
+	end
+	let _ = match explicit
+		Ready => stdio::println("explicit state")
+		Closed => stdio::println("bad")
+	end
+	let _ = match contextual
+		Ready => stdio::println("contextual state")
+		Closed => stdio::println("bad")
+	end
+	let _ = match reordered
+		Ready => stdio::println("reordered state")
+		Closed => stdio::println("bad")
+	end
+	let wide = {x: 1, y: "wide"}
+	let record = records(wide, record_hint()?)
+	let explicit_record = records<{x: Int}>(wide, [{x: 42}])
+	let contextual_record: {x: Int} = records(wide, [{x: 42}])
+	let _ = if record.x == 1 and explicit_record.x == 1 and contextual_record.x == 1
+		stdio::println("record width")
+	else
+		stdio::println("bad")
+	end
+	Ok(())
+end
+
+pub fn main() -> () effects [stdio]
+	match joined(Closed)
+		Ok(_) => stdio::println("done")
+		Err(message) => stdio::println(message)
+	end
+end

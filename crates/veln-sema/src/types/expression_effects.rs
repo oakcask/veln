@@ -4,7 +4,9 @@ use super::*;
 use crate::adt::registry::AdtRegistry;
 use crate::effects::{is_stdio_call, prelude_effects, standard_library_effects};
 
+#[derive(Clone)]
 pub(super) struct ExprEffectContext<'a> {
+    pub(super) retry_generic_arguments: bool,
     pub(super) uses: &'a [UseDecl],
     pub(super) current_module: Option<&'a str>,
     pub(super) current_package: Option<&'a str>,

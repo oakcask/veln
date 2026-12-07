@@ -1,0 +1,10 @@
+# Compiler contract: immediate ordinary type inference succeeds through nested structures, callbacks, rigid helpers, and concrete effects.
+command = ["check", "main.veln"]
+exit = 0
+
+[stdout]
+format = "text"
+contains = ["ok"]
+
+[stderr]
+format = "empty"

@@ -1,0 +1,113 @@
+# Compiler contract: partial invariant and list constraints complete independently; resolved block locals retain their result type.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn combine<T, U>(a: Vec<{items: Vec<T>, label: U}>, b: Vec<{items: Vec<U>, label: T}>) -> ()
+	()
+end
+
+type Cell<T>
+	Cell(read: fn() -> T, write: fn(T) -> ())
+end
+
+fn make<U>() -> Cell<Vec<U>>
+	make<U>()
+end
+
+fn choose<T>(a: Cell<T>, b: Cell<T>) -> Cell<T>
+	a
+end
+
+fn check_cells(known: Cell<Vec<Int>>) -> ()
+	let first = choose(make(), known)
+	let second = choose(known, make())
+	let explicit = choose(make<Int>(), known)
+	()
+end
+
+pub fn main() -> ()
+	let answer = identity(begin
+		let x = None
+		let fixed: Option<Int> = x
+		42
+	end)
+	let number: Int = answer
+	let text: String = identity("hello")
+	combine([{items: empty(), label: "ok"}], [{items: empty(), label: 42}])
+	combine([{label: "ok", items: empty()}, {items: empty(), label: "yes"}], [{label: 42, items: empty()}])
+	()
+end
+
+fn text_label() -> Result<String, String>
+	Ok("ok")
+end
+
+fn number_label() -> Result<Int, String>
+	Ok(42)
+end
+
+fn propagated_labels() -> Result<(), String>
+	let result = combine([{items: empty(), label: text_label()?}], [{items: empty(), label: number_label()?}])
+	Ok(())
+end
+
+# Compiler contract: nested composite completion also works when a propagated
+# independent hint cannot be answered by the shallow argument probe.
+fn step<T, U>(value: {items: Vec<T>, marker: Vec<U>}, hint: U) -> Vec<T>
+	value.items
+end
+
+fn propagated_nested_hint() -> Result<(), String>
+	let value = step({items: step({items: empty<Int>(), marker: empty()}, number_label()?), marker: empty()}, number_label()?)
+	let fixed: Vec<Int> = value
+	Ok(())
+end
+
+# Compiler contract: independent base and narrower-record bounds still join when
+# the first lower bound is readable by a probe but the propagated bound is not.
+type State
+	Ready
+	Closed
+end
+
+fn state_hint() -> Result<{value: State}, String>
+	Ok({value: Ready})
+end
+
+fn select<T>(a: T, b: {value: T}) -> T
+	b.value
+end
+
+fn select_reverse<T>(b: {value: T}, a: T) -> T
+	b.value
+end
+
+fn record_hint() -> Result<Vec<{x: Int}>, String>
+	Ok([{x: 42}])
+end
+
+fn records<T>(a: T, b: Vec<T>) -> T
+	a
+end
+
+fn record_reverse<T>(b: Vec<T>, a: T) -> T
+	a
+end
+
+fn provisional_bounds(closed: State::Closed, wide: {x: Int, y: String}) -> Result<(), String>
+	let joined = select(closed, state_hint()?)
+	let reversed = select_reverse(state_hint()?, closed)
+	let explicit = select<State>(closed, state_hint()?)
+	let contextual: State = select(closed, state_hint()?)
+	let literal = select(Closed, state_hint()?)
+	let record = records(wide, record_hint()?)
+	let reversed_record = record_reverse(record_hint()?, wide)
+	let explicit_record = records<{x: Int}>(wide, record_hint()?)
+	let contextual_record: {x: Int} = records(wide, record_hint()?)
+	Ok(())
+end

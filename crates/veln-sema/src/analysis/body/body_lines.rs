@@ -393,16 +393,24 @@ impl<'a> FunctionChecker<'a> {
     }
 
     pub(super) fn remove_suppressed_diagnostics(&mut self) {
-        if self.suppressed_diagnostic_indices.is_empty() {
+        self.remove_scoped_suppressed_diagnostics(0);
+    }
+
+    // Compact only a finished scope's tail: no surviving omitted-local handle
+    // points into it. Diagnostic indices owned by enclosing scopes stay stable.
+    fn remove_scoped_suppressed_diagnostics(&mut self, start: usize) {
+        let suppressed = self.suppressed_diagnostic_indices.split_off(&start);
+        if suppressed.is_empty() {
             return;
         }
-        self.diagnostics = std::mem::take(&mut self.diagnostics)
-            .into_iter()
-            .enumerate()
-            .filter_map(|(index, diagnostic)| {
-                (!self.suppressed_diagnostic_indices.contains(&index)).then_some(diagnostic)
-            })
-            .collect();
+        let tail = self.diagnostics.split_off(start);
+        self.diagnostics.extend(
+            tail.into_iter()
+                .enumerate()
+                .filter_map(|(offset, diagnostic)| {
+                    (!suppressed.contains(&(start + offset))).then_some(diagnostic)
+                }),
+        );
     }
 
     pub(super) fn check_implicit_unit_return(&mut self) {

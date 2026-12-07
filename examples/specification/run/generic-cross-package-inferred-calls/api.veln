@@ -1,0 +1,4 @@
+# The consumer owns a namesake module and binder; dependency calls must not use it.
+pub fn bounded<T>(value: T) -> String
+	"consumer owner"
+end

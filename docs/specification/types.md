@@ -312,10 +312,9 @@ an expected result annotation: `identity<Float>(1.5) + identity<Float>(2.5)`
 selects `Float` arithmetic. A concrete explicit result also participates in the
 existing private monomorphic signature inference: `helper(identity<Float>(1.5))`
 can constrain an omitted private parameter, and a private wrapper returning
-`identity<Int>(42)` can infer `Int`. This does not infer omitted generic type
-arguments or allow a caller's rigid parameter to escape into a monomorphic
-helper signature. Calls in different packages remain independent even when
-package-relative source names and call positions coincide. A dependency's
+`identity<Int>(42)` can infer `Int`. This does not allow a caller's rigid
+parameter to escape into a monomorphic helper signature. Calls in different
+packages remain independent even when package-relative source names and call positions coincide. A dependency's
 instance cannot change the inferred private parameter or result types of an
 unrelated consumer call.
 
@@ -339,11 +338,11 @@ argument expressions retain their existing left-to-right, single-evaluation
 behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
-This direct-call facility does not infer omitted type arguments, preserve a
-polymorphic scheme through a local or transparent alias, or expose schemes in
-package/interface artifacts. Cross-package support requires the dependency
-declaration source to be loaded; consuming only compiled artifacts is not
-supported by this facility.
+Omitted arguments use the immediate inference rules below. Neither form
+preserves a polymorphic scheme through a local or transparent alias or exposes
+schemes in package/interface artifacts. Cross-package support requires the
+dependency declaration source to be loaded; consuming only compiled artifacts
+is not supported by this facility.
 It does not support
 functions with an effect-row binder, partial type lists, standalone
 `identity<Int>` values, or higher-rank callbacks. Existing compiler-known typed
@@ -388,6 +387,222 @@ recursive dependencies, and same-owner qualified calls. The checked
 [`JSON failures`](../../examples/specification/check/generic-explicit-recovery-and-contract-groups-json/)
 cover argument-block aliases, nested completion, and grouped qualified contract
 callbacks with and without a recursive cycle.
+
+## Inferred generic direct calls
+
+The same source-loaded declarations and direct-name resolution boundary as
+[explicit calls](#explicit-generic-direct-calls) accept omitted ordinary type
+arguments when value arguments and the expression's available expected result
+uniquely determine every binder. Each call has an independent instance; neither
+successful nor failed calls change the declaration's rigid signature.
+
+```veln
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn both() -> ()
+	let number = identity(42)
+	let text = identity("hello")
+	let items: Vec<Int> = empty()
+	()
+end
+```
+
+Arguments contribute through matching records, ADT arguments, and monomorphic
+callback types. Record fields and function results preserve polarity; function
+inputs reverse it; named arguments compose it with checked ADT variance.
+Positive occurrences supply lower bounds, negative occurrences supply upper
+bounds, invariant positions require equality, and irrelevant positions supply
+no bound. Rigid enclosing parameters compare by declaration identity.
+The complete set of independently available contributions constrains one
+instance, including contributions that arrive after an initially unresolved
+prefix. Reordering independent contributions does not change the selected type.
+
+| Available information for a binder | Selection and validation |
+| --- | --- |
+| Explicit type argument | Fix that type; inferred widening cannot replace it. |
+| Complete expected result projecting one consistent type through a bare result binder, matching record fields, or matching named arguments with checked variance | Fix the projected type and validate all bounds. This permits explicit base-type widening. Conflicting repeated projections reject the call. |
+| Equality bounds, without a projected type | Require one equal type and validate all directional bounds. |
+| Lower bounds, without a fixed type | Select their complete bounded join and validate every upper bound. |
+| Upper bounds only | Select their complete bounded meet. |
+| No effective bound or no unique supported result | Report immediate ambiguity; no default or universal top type is chosen. |
+
+Other expected-result structures supply directional constraints on
+`instantiated result <: expected result`; they do not invert arbitrary subtype
+relations. Complete argument and result shapes must also be compatible. An
+unrelated outer ADT cannot supply a nested bound. Invariant conflicts and
+unrelated `Int`/`String` bounds reject the call even though other contributions
+might resolve another binder.
+
+For an ADT `State` with exactly `Ready` and `Closed`, `identity(Ready)` retains
+`State::Ready` without context, while an explicit expected `State` selects
+`State`. Two input occurrences receiving `Ready` and `Closed` select `State`
+in either order. A `Ready` lower bound with a callback-input upper bound
+`State` retains `State::Ready`; a `State` lower bound with upper bound
+`State::Ready` fails. Upper bounds `State` and `State::Ready` alone select the
+latter. Record contributions `{x: Int}` and `{x: Int, y: String}` select the
+contributed `{x: Int}` shape in either order, not invented fields or a new top
+type. Two function-input reversals produce a positive binder occurrence.
+
+An argument needing context may wait for independent value or result facts
+inside the same call. For example, a `Vec<T>` argument `empty()` can resolve
+from another `T` argument `42` in either argument order. Independently known
+sibling result fields can contribute before the remaining fields complete.
+For example, a result `{value: State, items: Vec<U>}` contributes `State` to
+an enclosing call even while `U` still needs another argument's context. This
+permits a lower-bound join to widen an earlier `State::Closed` contribution;
+a fixed, written `State::Closed` result context still rejects `State`.
+The same rule applies when a binder receives an incomplete structure as a
+whole. Lower bounds `{value: State::Closed, items: Vec<Int>}` and
+`{value: State, items: Vec<U>}` retain both known `value` contributions while
+`U` waits for an independent `Int` argument. Completing `U` selects
+`{value: State, items: Vec<Int>}`; the earlier singleton is not a fixed context.
+
+Invariant equality contributions also complete holes in matching structures.
+For invariant `Cell<T>`, an argument of type `Cell<Vec<U>>` can wait for a
+sibling `Cell<Vec<Int>>`; together they determine `T = Vec<Int>` and `U = Int`
+in either order. Complementary holes in equal record structures complete in
+the same way. This is equality completion, not widening: conflicting concrete
+fields or named arguments still reject the call.
+
+A partially inferred list element retains independently known record fields.
+An unresolved `items: Vec<T>` field does not erase a known sibling `label` type;
+those labels can determine the binders needed by other arguments' `items`
+fields within the same call. Propagating a `Result` with `?` also retains its
+independently known value type under an incomplete parameter context.
+A typed parameter or local contributes the same lower bound as a constructor
+expression. For `choose<T>(a: T, b: {value: T}) -> T`, a parameter
+`closed: State::Closed` and a propagated `{value: State}` select `T = State`
+in either argument order. An earlier readable singleton does not turn into a
+fixed context for the propagated argument. Likewise, a `{x: Int, y: String}`
+parameter and a propagated `Vec<{x: Int}>` argument to
+`records<T>(a: T, b: Vec<T>) -> T` select `{x: Int}`, not the wider record shape.
+
+This completion also works across nested calls within one expression. For
+`step<T, U>(value: {items: Vec<T>, marker: Vec<U>}, hint: U) -> Vec<T>` and
+`hint() -> Result<Int, String>`, the following binding has type `Vec<Int>` in
+a function with a compatible `Result` return type:
+
+```veln
+let value = step({items: step({items: empty<Int>(), marker: empty()}, hint()?), marker: empty()}, hint()?)
+```
+
+The concrete leaf determines each `items` type, while each propagated hint
+determines the corresponding `marker` element type. Neither the record field
+order nor the initially incomplete marker prevents the nested instances from
+completing. All instances still finish in this expression, not in a later
+statement.
+
+Existing monomorphic local completion inside an argument block finishes before
+the enclosing call is accepted. For example, a block that completes a local
+`None` as `Option<Int>` and ends in `42` gives `identity` an `Int` result.
+Assigning that result to `String` fails at the later use. Resolving the local's
+ambiguity does not hide independent errors in the block or turn the call's
+result into an unknown type.
+
+The completed expression also participates in existing private monomorphic
+signature inference. A private wrapper returning a completed call infers that
+call's result type, including when an argument was initially unresolved.
+A completed monomorphic function value retains its full parameter, result,
+and effect types, whether supplied as a name, returned by a monomorphic local
+factory call, or selected by a branch or block. Calling that factory retains
+the full returned callable type; it does not invoke the returned callback.
+A private wrapper returning that value infers a callable result, not the result
+of invoking the transported function. Qualified names select the imported owner;
+lexical value bindings still shadow unqualified declarations.
+An incomplete element context does not suppress independently known list
+members: a private wrapper returning `values([Ready, Closed])`, for
+`values<T>(items: Vec<T>) -> Vec<T>`, infers `Vec<State>` in either element order.
+The same completed result supplies numeric operand typing without a written
+result annotation. For `unbox<T>(value: {x: T}) -> T`, the expression
+`unbox({x: 1.5}) + unbox({x: 2.5})` selects `Float` arithmetic.
+Negation and block results preserve this information as well:
+`identity(-1.5) + identity(-2.5)` selects `Float`, as do calls whose arguments
+are blocks ending in independently inferred `Float` expressions. Such a block
+may bind a local, destructure a record, or bind a monomorphic local alias and
+return it as its final expression. Preceding statements unrelated to that result
+do not change its numeric type. A complete `if` or `match` result supplies the
+same information, including through pattern-bound values. The local's type
+reaches the enclosing generic instance and numeric operation, while the binding
+remains scoped to its block or match arm.
+Existing pipeline expressions supply the same completed call result as ordinary
+calls: for `forward(x: Float) -> Float`,
+`identity(1.5 |> forward()) + identity(2.5 |> forward())` selects `Float`.
+The piped value supplies the target call's first argument. Operands also retain
+their numeric type through `?` propagation: for
+`fallible() -> Result<Float, String>`,
+`identity(fallible()?) + identity(fallible()?)` selects `Float` arithmetic in a
+function returning `Result<Float, String>`. These rules do not give an
+unconstrained generic call a default type, and a written `Int` result context
+still rejects a completed `Float` result.
+
+Unresolved instances must finish within their expression. Standalone
+`empty()`, `unused<T>() -> ()`
+without supplied type arguments, and `let xs = empty()` without immediately
+resolving context report `type.generic_ambiguity` at the call. Later statements
+do not complete a new pending generic instance.
+
+Rejected calls preserve enclosing monomorphic locals, including incomplete
+collection types and transparent local aliases. Independent argument errors
+remain observable, and a later valid call can infer a different type. An
+accepted instance retains its parameter and result types through checked core
+and typed IR, with the selected declaration owner and nominal identities.
+Inferred recursion must use the caller's unchanged rigid parameters in
+[recursive declaration order](#explicit-generic-direct-calls); inference cannot
+admit type-changing recursion. Concrete declaration effects, argument effects,
+and transported callback invocation effects remain required.
+
+This facility does not preserve schemes through function-value aliases or
+indirect calls, combine ordinary type and effect-row inference, or consume a
+scheme only from compiled artifacts. It adds no syntax and does not extend the
+separate textual contract-predicate call checker.
+
+The checked [`success case`](../../examples/specification/check/generic-inferred-direct-calls/),
+[`human diagnostics`](../../examples/specification/check/generic-inferred-direct-calls-human/),
+[`JSON diagnostics`](../../examples/specification/check/generic-inferred-direct-calls-json/),
+[`shared-body execution`](../../examples/specification/run/generic-inferred-direct-calls/),
+and [`source-dependency execution`](../../examples/specification/run/generic-cross-package-inferred-calls/)
+corroborate this compiler and backend boundary. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls.rs)
+also assert selected singleton types, polarity, rejection, state preservation,
+import-selected owners, typed IR, and bounded contribution work. The
+[`deferred-consumer tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/deferred_consumers.rs)
+corroborate late sibling bounds, private return inference, callback effects,
+and rejection recovery. They also compare analysis work for resolved and
+ambiguous nested calls at several adjacent depths. The
+[`numeric-context tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context.rs)
+corroborate completed `Float` operands, numeric completion of omitted
+monomorphic locals, and rejection of unresolved generic operands. The checked
+[`reader-boundary execution`](../../examples/specification/run/generic-inferred-reader-boundaries/)
+corroborates completed callable results and compares inferred, explicit, and
+annotated numeric operands through branches, destructured block locals, and
+pipelines. It also observes lexical factory results and once-only pipeline
+argument evaluation.
+
+The [`composite completion examples`](../../examples/specification/check/generic-inferred-composite-completion/)
+and their [`human`](../../examples/specification/check/generic-inferred-composite-completion-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-composite-completion-json/)
+companions corroborate invariant and list completion and preserved block-result
+types. The [`composite semantic tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/composite_completion.rs)
+compare nested instance types through core and typed IR, rejection recovery,
+and analysis work at adjacent depths for resolved, ambiguous, and explicit
+calls with independently progressing fields inside a composite argument. This
+includes nested calls whose independent hint uses `?`, even when a read-only
+argument probe cannot determine its type. The
+[`shared instance-query tests`](../../crates/veln-sema/src/call_resolution/generic/inference_tests.rs)
+check that unavailable-probe boundary separately from source-expression support.
+The [`provisional-bound tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/composite_completion/provisional_bounds.rs)
+corroborate singleton and record-width joins with unprobed contributions, fixed
+context rejection, rollback, private results, and bounded nested analysis work.
+The checked [`human`](../../examples/specification/check/generic-inferred-provisional-bounds-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-provisional-bounds-json/)
+examples retain fixed-context failure spans and related provenance, without
+new failures on later aliases or independent instances.
 
 ## Inference rules
 
@@ -447,7 +662,8 @@ binding type with `unknown`, later same-function uses may fix the binding to
 one concrete type. Implemented constraining uses are declared return
 positions, local `let` annotations, call arguments, record fields, match arm
 results, `if` branch results, constructor payloads, collection elements, and
-dictionary values.
+dictionary values. Numeric operands also constrain a bare local to the selected
+operand type under the [operator rules](#operators-and-diagnostics).
 The expected type must be concrete; expected types that still contain
 `unknown` are not enough to fix the binding. The binding remains monomorphic:
 after one concrete type is fixed, a later incompatible use reports
@@ -1320,9 +1536,10 @@ diagnostic cases, and the
 The type checker retains ordinary function binders as declaration-owned rigid
 parameters. Complete explicit type lists instantiate the source-loaded direct
 calls described [above](#explicit-generic-direct-calls), including visible
-cross-module and dependency-owned declarations; omitted lists do not infer
-ordinary type arguments. Scheme-preserving aliases, artifact-only cross-package
-consumption, and ordinary-type/effect-row joint inference remain unsupported. The
+cross-module and dependency-owned declarations. Omitted lists use
+[immediate direct-call inference](#inferred-generic-direct-calls).
+Scheme-preserving aliases, artifact-only cross-package consumption, and
+ordinary-type/effect-row joint inference remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 
@@ -2658,6 +2875,14 @@ Implemented operator typing:
   expression is checked as the first argument of that call, and the pipeline
   result is the call result. A non-call target, or a call whose callee is not a
   name path, reports `type.pipeline_target`.
+
+A selected numeric operand type can complete a bare monomorphic local whose
+annotation was omitted. For example, `observed + 1`, `-observed`, or
+`observed < 1` can constrain an incomplete numeric `observed` to `Int`.
+This is local completion, not generic instantiation: a standalone unresolved
+generic operand still reports `type.generic_ambiguity` rather than receiving
+an `Int` default. Completed generic operands retain their inferred numeric
+type as specified by [inferred direct calls](#inferred-generic-direct-calls).
 
 Operator typing permits `Int` operands where a selected `Float` operator
 expects a numeric operand. This widening is limited to numeric operators;

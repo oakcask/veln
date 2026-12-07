@@ -1,0 +1,6 @@
+local
+42
+hello
+left
+right
+combined

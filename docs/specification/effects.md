@@ -56,19 +56,45 @@ unknown effect label. The checker currently infers `stdio`, `fs`,
 other labels are reserved coarse-grained public boundary labels for source
 compatibility.
 
-An accepted explicit ordinary-type instance retains the declaration's concrete
-effects after parameter substitution. Private wrappers infer those effects, so
-a public caller must declare them even when it calls only the private wrapper.
+An accepted explicit or immediately inferred ordinary-type instance retains
+the declaration's concrete effects after parameter substitution. Private
+wrappers infer those effects, so a public caller must declare them even when it
+calls only the private wrapper.
 This rule also applies to source-loaded dependency calls and calls in handler
 operation clauses. Each caller retains the effects of its selected instance;
 an unrelated pure instance in another package cannot remove them, even when
 package-relative source names and call positions coincide.
-A monomorphic callback supplied as an explicit type argument retains its own
+A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,
-but invoking it does. A call with value arguments incompatible with the
-substituted parameters does not contribute the callee's effects.
-The [type rules](types.md#explicit-generic-direct-calls) define the supported
-ordinary instantiation boundary.
+but invoking it does. Nested ordinary generic calls and ADT constructor
+payloads preserve that callback type and its invocation effects, even without
+a written result context. Selecting a function value in a branch or returning
+it from a block preserves the same concrete callable type; neither operation
+invokes it. A monomorphic lexical factory called inside a generic argument's
+block or branch retains the full callable type of its result. Calling the
+factory requires its own invocation effects, not those of the returned callback;
+invoking the returned callback requires that callback's effects. This distinction
+also holds when a private wrapper stores the inferred callback in a local
+before invoking it. A public caller of that wrapper must declare the callback's
+effects; a wrapper that only transports the callback adds no invocation effects.
+A call with value arguments incompatible with the substituted parameters does
+not contribute the callee's effects.
+The [explicit](types.md#explicit-generic-direct-calls) and
+[immediately inferred](types.md#inferred-generic-direct-calls) type rules define
+the supported ordinary instantiation boundary. The checked
+[`human`](../../examples/specification/check/generic-inferred-private-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-private-callback-effects-json/)
+diagnostics corroborate the private-wrapper distinction for both call forms.
+The branch-selected callback
+[`human`](../../examples/specification/check/generic-inferred-branch-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-branch-callback-effects-json/)
+companions check that the same distinction and wrapper-call provenance hold
+when a branch selects a function name rather than an annotated local. The
+lexical-factory
+[`human`](../../examples/specification/check/generic-inferred-lexical-call-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-lexical-call-effects-json/)
+companions compare inferred, explicit, typed-local, and ordinary-call forms,
+including a pure transport-only control.
 
 One user-defined function declaration may bind one effect row. An effect-only
 declaration uses `<effect E>`. When ordinary type binders are present, the
@@ -759,6 +785,14 @@ only channel helper in this set that also infers `time`, because observing its
 inferred from the expected record type, such as
 `{tx: Sender<String>, rx: Receiver<String>}`. `channel::bounded<T>(capacity)`
 uses the explicit item type when no expected record type is present.
+Explicit concurrency type arguments resolve in the caller's owning package and
+module, including imported type paths and aliases. For example, with an imported
+`api::Report` ADT, `channel::bounded<api::Report>(2)` retains that nominal
+identity in both endpoints and in each `channel::recv(pair.rx)` result.
+Reading the endpoint through a record field does not create a different
+payload identity. These compiler-known calls retain their separate typing
+rules; their type arguments do not enable joint ordinary-type/effect-row
+inference for user-defined generic functions.
 `channel::clone` returns another sender endpoint for the same channel and
 preserves the sender item type. `channel::send` waits while a positive-capacity
 channel is full, returns `Ok(())` when the value is queued or transferred
@@ -917,6 +951,9 @@ sections.
   cases verify public effect requirements through real dependency loading with
   equal package-relative source names and call positions.
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
+- Imported nominal payload identity through channel endpoint fields:
+  [`inferred-call import tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/imports.rs)
+  check semantic analysis and checked lowering of repeated receives.
 - Wall-clock record type boundaries:
   `examples/specification/check/transport-wall-clock-record-type/` and
   `examples/specification/check/transport-wall-clock-name-shadowing/`.

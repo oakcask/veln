@@ -1,0 +1,13 @@
+# Compiler/JVM contract: inferred instances retain types and use one shared erased body; arguments evaluate once in source order.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

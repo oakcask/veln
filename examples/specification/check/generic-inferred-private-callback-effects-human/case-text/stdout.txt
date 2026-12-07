@@ -1,0 +1,10 @@
+main.veln:25:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:26:2: Call to `inferred_wrapper` requires this effect.
+main.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:30:2: Call to `explicit_wrapper` requires this effect.
+main.veln:67:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:68:2: Call to `nested_inferred_wrapper` requires this effect.
+main.veln:71:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:72:2: Call to `nested_explicit_inner_wrapper` requires this effect.
+main.veln:75:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:76:2: Call to `nested_explicit_outer_wrapper` requires this effect.

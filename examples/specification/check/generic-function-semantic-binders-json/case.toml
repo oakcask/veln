@@ -14,7 +14,7 @@ equals = "error"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 13
+equals = 10
 
 [[diagnostics]]
 id = "name.type_parameter_shadow"
@@ -92,39 +92,6 @@ message = "expected `Int`, but found `T`"
 file = "main.veln"
 line = 34
 column = 8
-
-[[diagnostics]]
-id = "type.mismatch"
-severity = "error"
-kind = "type"
-message = "expected `T`, but found `Int`"
-
-[diagnostics.span]
-file = "main.veln"
-line = 39
-column = 16
-
-[[diagnostics]]
-id = "type.mismatch"
-severity = "error"
-kind = "type"
-message = "expected `Int`, but found `T`"
-
-[diagnostics.span]
-file = "main.veln"
-line = 39
-column = 3
-
-[[diagnostics]]
-id = "type.mismatch"
-severity = "error"
-kind = "type"
-message = "expected `T`, but found `T`"
-
-[diagnostics.span]
-file = "main.veln"
-line = 43
-column = 10
 
 [[diagnostics]]
 id = "name.unresolved"
@@ -228,39 +195,39 @@ path = "diagnostics.2.related.0.span.start.line"
 equals = 5
 
 [[json_assert]]
-path = "diagnostics.11.details.boundary"
+path = "diagnostics.8.details.boundary"
 equals = "function_type_parameter"
 
 [[json_assert]]
-path = "diagnostics.11.details.name"
+path = "diagnostics.8.details.name"
 equals = "WallTime"
 
 [[json_assert]]
-path = "diagnostics.11.details.ordinal"
+path = "diagnostics.8.details.ordinal"
 equals = 0
 
 [[json_assert]]
-path = "diagnostics.11.details.shadowed_kind"
+path = "diagnostics.8.details.shadowed_kind"
 equals = "builtin_type"
 
 [[json_assert]]
-path = "diagnostics.11.related.0.kind"
+path = "diagnostics.8.related.0.kind"
 equals = "shadowed_type_declaration"
 
 [[json_assert]]
-path = "diagnostics.11.related.0.span.file"
+path = "diagnostics.8.related.0.span.file"
 equals = "main.veln"
 
 [[json_assert]]
-path = "diagnostics.11.related.0.span.start.line"
+path = "diagnostics.8.related.0.span.start.line"
 equals = 59
 
 [[json_assert]]
-path = "diagnostics.9.details.symbol"
+path = "diagnostics.6.details.symbol"
 equals = "api::Missing"
 
 [[json_assert]]
-path = "diagnostics.10.details.symbol"
+path = "diagnostics.7.details.symbol"
 equals = "api::Private"
 
 [[json_assert]]
@@ -270,67 +237,3 @@ equals = "operator_operand"
 [[json_assert]]
 path = "diagnostics.5.details.constraint"
 equals = "operator_operand"
-
-[[json_assert]]
-path = "diagnostics.6.details.constraint"
-equals = "call_argument"
-
-[[json_assert]]
-path = "diagnostics.8.details.constraint"
-equals = "call_argument"
-
-[[json_assert]]
-path = "diagnostics.8.related.0.kind"
-equals = "expected_rigid_type_parameter"
-
-[[json_assert]]
-path = "diagnostics.8.related.0.message"
-equals = "Expected type parameter `T` is declared by function `second` here."
-
-[[json_assert]]
-path = "diagnostics.8.related.0.span.file"
-equals = "main.veln"
-
-[[json_assert]]
-path = "diagnostics.8.related.0.span.start.line"
-equals = 13
-
-[[json_assert]]
-path = "diagnostics.8.related.0.span.start.column"
-equals = 11
-
-[[json_assert]]
-path = "diagnostics.8.related.0.span.end.line"
-equals = 13
-
-[[json_assert]]
-path = "diagnostics.8.related.0.span.end.column"
-equals = 12
-
-[[json_assert]]
-path = "diagnostics.8.related.1.kind"
-equals = "actual_rigid_type_parameter"
-
-[[json_assert]]
-path = "diagnostics.8.related.1.message"
-equals = "Actual type parameter `T` is declared by function `passes_to_second` here."
-
-[[json_assert]]
-path = "diagnostics.8.related.1.span.file"
-equals = "main.veln"
-
-[[json_assert]]
-path = "diagnostics.8.related.1.span.start.line"
-equals = 42
-
-[[json_assert]]
-path = "diagnostics.8.related.1.span.start.column"
-equals = 21
-
-[[json_assert]]
-path = "diagnostics.8.related.1.span.end.line"
-equals = 42
-
-[[json_assert]]
-path = "diagnostics.8.related.1.span.end.column"
-equals = 22

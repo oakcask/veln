@@ -1,0 +1,268 @@
+use super::*;
+
+#[test]
+fn numeric_operators_complete_omitted_monomorphic_locals() {
+    for expression in ["observed + 1", "-observed", "observed < 1"] {
+        let (module, diagnostics) = analyze(&format!(
+            "fn caller(counter: {{rx: Receiver<Int>}}) -> () effects [concurrency]\n \
+             let observed = option_unwrap_or(channel::recv(counter.rx), 0)\n \
+             let result = {expression}\n ()\nend\n"
+        ));
+        assert!(diagnostics.is_empty(), "{expression}: {diagnostics:#?}");
+        let lowered = lower_checked_surface_module(&module);
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    }
+}
+
+#[test]
+fn structural_float_results_reach_unannotated_numeric_operands() {
+    for (left, right) in [
+        ("identity(1.5 |> forward())", "identity(2.5 |> forward())"),
+        ("identity(1.5 |> identity())", "identity(2.5 |> identity())"),
+        (
+            "identity<Float>(1.5 |> forward())",
+            "identity<Float>(2.5 |> forward())",
+        ),
+        ("identity(forward(1.5))", "identity(forward(2.5))"),
+        ("identity(-1.5)", "identity(-2.5)"),
+        (
+            "identity(begin\n let {x: x} = {x: 1.5}\n x\nend)",
+            "identity(begin\n let {x: {y: x}} = {x: {y: 2.5}}\n x\nend)",
+        ),
+        (
+            "identity(begin\n let {x: x} = {x: 42}\n 1.5\nend)",
+            "identity(begin\n let _ = {x: 42}\n 2.5\nend)",
+        ),
+        (
+            "identity(if true\n 1.5\nelse\n 2.5\nend)",
+            "identity(match true\n true => 1.5\n false => 2.5\nend)",
+        ),
+        (
+            "identity(match {x: 1.5}\n {x: x} => x\nend)",
+            "identity(match Boxed(2.5)\n Boxed(x) => x\nend)",
+        ),
+        ("identity(-1.5 * 1.0)", "identity(-2.5 / 1.0)"),
+        (
+            "identity(begin\n let x = -1.5 + 0.0\n x\nend)",
+            "identity(begin\n -2.5 - 0.0\nend)",
+        ),
+        (
+            "identity(begin\n let x = -1.5\n x\nend)",
+            "identity(begin\n let x = -2.5\n x\nend)",
+        ),
+        (
+            "identity(begin\n let x = 1.5\n begin\n let inner = 2\n ()\nend\n x\nend)",
+            "identity(begin\n let first = 2.5\n let alias = first\n alias\nend)",
+        ),
+        ("identity<Float>(-1.5)", "identity<Float>(-2.5)"),
+        ("identity(begin\n 1.5\nend)", "identity(begin\n 2.5\nend)"),
+        (
+            "identity<Float>(begin\n 1.5\nend)",
+            "identity<Float>(begin\n 2.5\nend)",
+        ),
+        ("unbox({x: 1.5})", "unbox({x: 2.5})"),
+        ("unbox<Float>({x: 1.5})", "unbox<Float>({x: 2.5})"),
+        ("unbox_adt(Boxed(1.5))", "unbox_adt(Boxed(2.5))"),
+        ("invoke(first)", "invoke(second)"),
+        ("use_values(empty(), 1.5)", "use_values(empty(), 2.5)"),
+    ] {
+        let (module, diagnostics) = analyze(&format!(
+            "{IDENTITY}type Boxed<T>\n Boxed(value: T)\nend\n\
+            fn unbox<T>(r: {{x: T}}) -> T\n r.x\nend\n\
+            fn unbox_adt<T>(value: Boxed<T>) -> T\n match value\n Boxed(x) => x\nend\nend\n\
+            fn empty<T>() -> Vec<T>\n []\nend\n\
+            fn use_values<T>(items: Vec<T>, value: T) -> T\n value\nend\n\
+            fn invoke<T>(f: fn() -> T) -> T\n f()\nend\n\
+            fn forward(x: Float) -> Float\n x\nend\n\
+            fn first() -> Float\n 1.5\nend\nfn second() -> Float\n 2.5\nend\n\
+            fn caller() -> ()\n let x = {left} + {right}\n ()\nend\n"
+        ));
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        assert_float_operand_lowering(&module);
+        let environment = TypeEnvironment::from_module(&module);
+        let caller = module
+            .functions
+            .iter()
+            .find(|f| f.name.as_deref() == Some("caller"))
+            .unwrap();
+        let facts = crate::analysis::check_function_body_with_facts(
+            caller,
+            &environment,
+            &mut crate::analysis::VariantDiagnosticInterner::default(),
+        );
+        assert!(
+            facts
+                .checked_call_types
+                .generic
+                .values()
+                .all(|i| !i.result.contains_unknown())
+        );
+        assert!(
+            facts
+                .checked_call_types
+                .generic
+                .values()
+                .any(|i| i.result == Type::float())
+                || left.contains("<Float>")
+        );
+    }
+}
+
+fn assert_float_operand_lowering(module: &SurfaceModule) {
+    let lowered = lower_checked_surface_module(module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let core_caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
+    assert_lowered_type(&core_caller.body[0], &Type::float());
+    let ir = lowered.ir.unwrap();
+    let ir_caller = ir.functions.iter().find(|f| f.name == "caller").unwrap();
+    let veln_ir::IrStmtKind::Let { value, .. } = &ir_caller.body[0].kind else {
+        panic!()
+    };
+    assert_eq!(value.ty, crate::type_lowering::core_type(&Type::float()));
+    let CoreStmtKind::Let { expr, .. } = &core_caller.body[0].kind else {
+        panic!()
+    };
+    let CoreExprKind::Call {
+        args: core_args, ..
+    } = &expr.kind
+    else {
+        panic!()
+    };
+    let veln_ir::IrExprKind::Call { args: ir_args, .. } = &value.kind else {
+        panic!()
+    };
+    assert_eq!(core_args.len(), 2);
+    assert_eq!(ir_args.len(), 2);
+    assert!(core_args.iter().all(|arg| arg.ty == value.ty));
+    assert!(ir_args.iter().all(|arg| arg.ty == value.ty));
+}
+
+#[test]
+fn structural_numeric_queries_do_not_complete_unconstrained_calls_or_fix_written_contexts() {
+    let (_, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn empty<T>() -> Vec<T>\n []\nend\nfn unused<T>() -> ()\n ()\nend\n\
+        fn caller() -> ()\n let xs = []\n let alias = xs\n\
+        let bad = identity(begin\n let {{x: x}} = {{x: 1.5}}\n unused()\n x\nend) + identity(1.5)\n\
+        let missing = empty()\n\
+        let fixed: Int = identity(begin\n let {{x: x}} = {{x: 1.5}}\n x\nend)\n\
+        let good: Vec<String> = alias\n let original: Vec<String> = xs\n let retry = identity(\"ok\")\n ()\nend\n"
+    ));
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "type.generic_ambiguity")
+            .count(),
+        2,
+        "{diagnostics:#?}"
+    );
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "type.mismatch")
+            .count(),
+        1,
+        "{diagnostics:#?}"
+    );
+    assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
+}
+
+#[test]
+fn structural_numeric_queries_have_bounded_analysis_work() {
+    let measurements = [16, 32, 64, 128].map(|depth| {
+        let mut expr = "begin\n let {x: x} = {x: 1.5}\n x\nend".to_string();
+        for _ in 0..depth {
+            expr = format!("identity({expr}) + 0.0");
+        }
+        let parsed = parse(&SourceFile::new(
+            "main.veln",
+            format!("{IDENTITY}fn caller() -> ()\n let value = {expr}\n ()\nend\n"),
+        ));
+        assert!(parsed.diagnostics.is_empty());
+        let module = lower_surface_ast(&parsed.tree);
+        crate::aggregate_type_join::reset_work();
+        crate::aggregate_type_join::reset_bounded_frames();
+        let started = std::time::Instant::now();
+        let (diagnostics, clones) =
+            crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let work = clones
+            + crate::aggregate_type_join::take_work()
+            + crate::aggregate_type_join::take_bounded_frames();
+        eprintln!(
+            "structural numeric depth={depth}: analyze={:?}, work={work}",
+            started.elapsed()
+        );
+        work
+    });
+    for pair in measurements.windows(2) {
+        // Repeated read-only numeric queries revisit descendants, but must not
+        // introduce speculative full-body rechecking at each enclosing call.
+        assert!(pair[1] <= pair[0] * 5, "{measurements:?}");
+    }
+}
+
+#[test]
+fn unknown_numeric_query_does_not_supply_a_fixed_generic_result_context() {
+    for expression in [
+        "identity(value()?) + identity(value()?)",
+        "-identity(value()?)",
+        "identity(value()?) < identity(value()?)",
+    ] {
+        let (module, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn value() -> Result<Float, String>\n Ok(1.5)\nend\n\
+             fn caller() -> Result<(), String>\n let result = {expression}\n Ok(())\nend\n"
+        ));
+        assert!(diagnostics.is_empty(), "{expression}: {diagnostics:#?}");
+        let lowered = lower_checked_surface_module(&module);
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+        let expected = if expression.contains(" < ") {
+            Type::bool()
+        } else {
+            Type::float()
+        };
+        let core = lowered.core.unwrap();
+        assert_lowered_type(
+            &core
+                .functions
+                .iter()
+                .find(|f| f.name == "caller")
+                .unwrap()
+                .body[0],
+            &expected,
+        );
+        let ir = lowered.ir.unwrap();
+        let caller = ir.functions.iter().find(|f| f.name == "caller").unwrap();
+        let veln_ir::IrStmtKind::Let { value, .. } = &caller.body[0].kind else {
+            panic!()
+        };
+        assert_eq!(value.ty, crate::type_lowering::core_type(&expected));
+    }
+    let (_, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn empty<T>() -> T\n empty<T>()\nend\n\
+         fn caller() -> ()\n let bad = identity(empty()) + identity(empty())\n let good = identity(1.5)\n ()\nend\n"
+    ));
+    assert!(!diagnostics.is_empty());
+    assert!(
+        diagnostics.iter().all(|d| d.id == "type.generic_ambiguity"),
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
+fn pipe_numeric_results_still_reject_a_written_int_context() {
+    for expression in [
+        "identity(1.5 |> forward()) + identity(2.5 |> forward())",
+        "identity(1.5 |> forward())",
+    ] {
+        let (_, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn forward(x: Float) -> Float\n x\nend\n\
+             fn caller() -> ()\n let bad: Int = {expression}\n let good = identity(\"ok\")\n ()\nend\n"
+        ));
+        assert!(!diagnostics.is_empty());
+        assert!(
+            diagnostics.iter().all(|d| d.id == "type.mismatch"),
+            "{diagnostics:#?}"
+        );
+    }
+}

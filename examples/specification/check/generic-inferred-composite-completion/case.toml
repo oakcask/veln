@@ -1,0 +1,10 @@
+# Compiler contract: omitted calls retain concrete results through block-local completion, invariant ADTs, and partially inferred lists.
+command = ["check", "main.veln"]
+exit = 0
+
+[stdout]
+format = "text"
+contains = ["ok"]
+
+[stderr]
+format = "empty"

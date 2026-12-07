@@ -1,0 +1,33 @@
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn seed<T>(label: String, value: T) -> T effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn hint(label: String) -> Result<Int, String> effects [stdio]
+	stdio::println(label)
+	Ok(42)
+end
+
+fn step<T, U>(value: {items: T, marker: Vec<U>}, hint: U) -> T effects [stdio]
+	stdio::println("body")
+	value.items
+end
+
+fn exercise() -> Result<(), String> effects [stdio]
+	let number = step({items: step({items: seed("int leaf", 42), marker: empty()}, hint("int inner hint")?), marker: empty()}, hint("int outer hint")?)
+	stdio::println(int_to_string(number))
+	let text = step({items: step({items: seed("string leaf", "hello"), marker: empty()}, hint("string inner hint")?), marker: empty()}, hint("string outer hint")?)
+	stdio::println(text)
+	Ok(())
+end
+
+pub fn main() -> () effects [stdio]
+	match exercise()
+		Ok(value) => value
+		Err(message) => stdio::println(message)
+	end
+end

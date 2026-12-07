@@ -63,10 +63,11 @@ pub(crate) fn infer_checked_effect_argument_type(
     bindings: &[Binding],
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
+    retry_generic_arguments: bool,
 ) -> Option<Type> {
     let mut bindings = PrivateBindings::without_builtin(bindings.to_vec());
     let mut failures = 0;
-    let outcome = infer_private_signature_expr_type_with_failures(
+    let outcome = infer_private_signature_expr_type_with_expected_kind(
         expr,
         Some(expected),
         current_module,
@@ -77,6 +78,8 @@ pub(crate) fn infer_checked_effect_argument_type(
         &argument_types.returns,
         adts,
         &mut failures,
+        false,
+        retry_generic_arguments,
     );
     (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(outcome.ty)
 }
@@ -112,6 +115,7 @@ pub(super) fn infer_private_signature_expr_type_with_failures(
         adts,
         failures,
         false,
+        true,
     )
 }
 
@@ -128,6 +132,7 @@ fn infer_private_signature_expr_type_with_expected_kind(
     adts: &AdtRegistry,
     failures: &mut usize,
     expected_is_admitted: bool,
+    retry_generic_arguments: bool,
 ) -> PrivateExprInference {
     let mut context = PrivateSignatureInferContext {
         current_module,
@@ -140,6 +145,7 @@ fn infer_private_signature_expr_type_with_expected_kind(
         adts,
         failures,
         expected_is_admitted,
+        retry_generic_arguments,
     };
     if let Some(ty) = infer_private_leaf_type(expr) {
         return PrivateExprInference::successful(ty);
@@ -230,7 +236,7 @@ fn infer_private_value_type(
                 context.current_package,
                 context.uses,
                 context.bindings,
-                context.returns_by_path,
+                context.signatures_by_path,
                 context.adts,
             ),
         )),
@@ -415,7 +421,7 @@ pub(crate) fn infer_private_signature_name_type(
     current_package: Option<&str>,
     uses: &[UseDecl],
     bindings: &mut PrivateBindings,
-    returns_by_path: &BTreeMap<FunctionKey, Type>,
+    signatures: Option<&FunctionSignatureMap>,
     adts: &AdtRegistry,
 ) -> Type {
     if let [name] = segments
@@ -456,14 +462,7 @@ pub(crate) fn infer_private_signature_name_type(
             .unwrap_or_else(|| vec![Type::Unknown; constructor.descriptor.type_parameters.len()]);
         return adt::refined_constructed_type_from_args(constructor, &args);
     }
-    private_name_value_type(
-        segments,
-        current_module,
-        current_package,
-        uses,
-        bindings,
-        returns_by_path,
-    )
+    private_name_value_type(segments, current_module, current_package, uses, signatures)
 }
 
 fn private_nullary_constructor<'a>(
@@ -503,43 +502,22 @@ fn private_name_value_type(
     current_module: Option<&str>,
     current_package: Option<&str>,
     uses: &[UseDecl],
-    bindings: &[Binding],
-    returns_by_path: &BTreeMap<FunctionKey, Type>,
+    signatures: Option<&FunctionSignatureMap>,
 ) -> Type {
-    match segments {
-        [name] => bindings
-            .iter()
-            .rev()
-            .find(|binding| binding.name == *name)
-            .map(|binding| binding.ty.clone())
-            .or_else(|| {
-                returns_by_path
-                    .get(&(
-                        current_package.map(str::to_string),
-                        current_module.map(str::to_string),
-                        name.clone(),
-                    ))
-                    .cloned()
-            })
-            .unwrap_or(Type::Unknown),
-        [_, .., name] => imported_use_for_path_in_owner(
-            uses,
-            &segments[..segments.len() - 1],
-            current_module,
-            current_package,
-        )
-        .and_then(|use_decl| {
-            returns_by_path
-                .get(&(
-                    use_decl.resolved_target().package,
-                    Some(use_decl.name.clone()),
-                    name.clone(),
-                ))
-                .cloned()
+    // A name denotes the callable value, not the result of invoking it.
+    // Lexical bindings have already taken precedence in the name reader.
+    signatures
+        .and_then(|signatures| {
+            private_call_site_declared_signature(
+                segments,
+                current_module,
+                current_package,
+                uses,
+                signatures,
+            )
         })
-        .unwrap_or(Type::Unknown),
-        _ => Type::Unknown,
-    }
+        .map(FunctionSignature::ty)
+        .unwrap_or(Type::Unknown)
 }
 
 pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
@@ -553,6 +531,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(crate) adts: &'a AdtRegistry,
     pub(crate) failures: &'f mut usize,
     pub(crate) expected_is_admitted: bool,
+    pub(crate) retry_generic_arguments: bool,
 }
 
 impl PrivateSignatureInferContext<'_, '_> {
@@ -599,6 +578,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.adts,
             self.failures,
             false,
+            self.retry_generic_arguments,
         );
         outcome.may_contribute &= *self.failures == failure_count;
         outcome
@@ -622,6 +602,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.adts,
             self.failures,
             true,
+            self.retry_generic_arguments,
         );
         outcome.may_contribute &= *self.failures == failure_count;
         outcome

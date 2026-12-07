@@ -35,7 +35,7 @@ pub(crate) fn check_function_body(
 
 pub(crate) struct FunctionBodyAnalysis {
     pub(crate) diagnostics: Vec<Diagnostic>,
-    pub(crate) state_call_types: HashMap<NodeId, Type>,
+    pub(crate) checked_call_types: crate::semantic_model::FunctionCallTypes,
 }
 
 pub(crate) fn check_function_body_with_facts(
@@ -49,7 +49,7 @@ pub(crate) fn check_function_body_with_facts(
     checker.check_unavailable_constructor_patterns();
     FunctionBodyAnalysis {
         diagnostics: std::mem::take(&mut checker.diagnostics),
-        state_call_types: std::mem::take(&mut checker.state_call_types),
+        checked_call_types: std::mem::take(&mut checker.checked_call_types),
     }
 }
 
@@ -150,6 +150,8 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     pub(super) type_parameter_context: crate::types::TypeParameterIdentityContext<'a>,
     pub(super) bindings: Vec<Binding>,
     binding_inference_transactions: Vec<BindingInferenceTransaction>,
+    // Collect incomplete argument contexts once before nested completion.
+    retry_generic_arguments: bool,
     binding_inference_changes: Vec<BindingInferenceChange>,
     binding_positions: HashMap<String, Vec<usize>>,
     next_stable_record_root: usize,
@@ -171,7 +173,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     pub(super) inferred_return_type: Option<Type>,
     inferred_return_unknown_is_diagnosed: bool,
     pub(super) diagnostics: Vec<Diagnostic>,
-    pub(super) state_call_types: HashMap<NodeId, Type>,
+    pub(super) checked_call_types: crate::semantic_model::FunctionCallTypes,
     suppressed_diagnostic_indices: BTreeSet<usize>,
     defer_blocks: Vec<SourceSpan>,
     refined_match_domains: adt_and_match::RefinedMatchDomainCache,
@@ -532,6 +534,7 @@ impl<'a> FunctionChecker<'a> {
             type_parameter_context,
             bindings: Vec::new(),
             binding_inference_transactions: Vec::new(),
+            retry_generic_arguments: true,
             binding_inference_changes: Vec::new(),
             binding_positions: HashMap::new(),
             next_stable_record_root: 0,
@@ -553,7 +556,7 @@ impl<'a> FunctionChecker<'a> {
             inferred_return_type: None,
             inferred_return_unknown_is_diagnosed: false,
             diagnostics: Vec::new(),
-            state_call_types: HashMap::new(),
+            checked_call_types: Default::default(),
             suppressed_diagnostic_indices: BTreeSet::new(),
             defer_blocks: Vec::new(),
             refined_match_domains: adt_and_match::RefinedMatchDomainCache::default(),
@@ -604,6 +607,7 @@ mod control_flow_results;
 mod diagnostics_and_repairs;
 mod hole_repair_candidates;
 mod name_resolution_diagnostics;
+mod shallow_types;
 mod variant_mismatch_diagnostics;
 pub(crate) use variant_mismatch_diagnostics::VariantDiagnosticInterner;
 #[cfg(test)]

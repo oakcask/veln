@@ -1,0 +1,35 @@
+# Compiler/JVM contract: inferred block and list instances keep concrete types, effects, and left-to-right single argument evaluation.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn combine<T, U>(a: Vec<{items: Vec<T>, label: U}>, b: Vec<{items: Vec<U>, label: T}>) -> () effects [stdio]
+	stdio::println("combined")
+end
+
+fn mark_text(label: String, value: String) -> String effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn mark_int(label: String, value: Int) -> Int effects [stdio]
+	stdio::println(label)
+	value
+end
+
+pub fn main() -> () effects [stdio]
+	let answer = identity(begin
+		let x = None
+		let fixed: Option<Int> = x
+		stdio::println("local")
+		42
+	end)
+	let number: Int = answer
+	stdio::println(int_to_string(number))
+	stdio::println(identity("hello"))
+	combine([{items: empty(), label: mark_text("left", "ok")}], [{items: empty(), label: mark_int("right", 42)}])
+end

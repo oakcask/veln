@@ -1,0 +1,5 @@
+[package]
+name = "example/other"
+
+[lib]
+exports = ["api.veln"]

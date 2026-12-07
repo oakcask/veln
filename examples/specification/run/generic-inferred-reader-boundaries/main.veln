@@ -1,0 +1,155 @@
+# Compiler/JVM contract: these observations detect lost callable representation,
+# erased invocation effects, or premature Int selection for completed Float calls.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn answer() -> Int
+	42
+end
+
+fn private_callable()
+	identity(match true
+		true => answer
+		false => answer
+	end)
+end
+
+fn noisy() -> () effects [stdio]
+	stdio::println("noise")
+end
+
+fn private_invoke() -> ()
+	let f = identity(match true
+		true => noisy
+		false => noisy
+	end)
+	f()
+end
+
+fn transport_only() -> ()
+	let f = identity(match true
+		true => noisy
+		false => noisy
+	end)
+	()
+end
+
+fn factory() -> fn() -> Int
+	answer
+end
+
+fn private_factory_callable()
+	let make = factory
+	identity(begin
+		make()
+	end)
+end
+
+fn noisy_factory() -> fn() -> () effects [stdio]
+	noisy
+end
+
+fn private_factory_invoke() -> ()
+	let make = noisy_factory
+	let f = identity(if true
+		make()
+	else
+		make()
+	end)
+	f()
+end
+
+fn factory_transport_only() -> ()
+	let make = noisy_factory
+	let f = identity(begin
+		make()
+	end)
+	()
+end
+
+fn forward(x: Float) -> Float
+	x
+end
+
+fn add(x: Float, y: Float) -> Float
+	x + y
+end
+
+# Output observes compiler evaluation order and duplication, not stdio API behavior.
+fn probe(label: String, value: Float) -> Float effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn fallible_float() -> Result<Float, String>
+	Ok(1.5)
+end
+
+fn unqueried_numeric() -> Result<Float, String>
+	let result = identity(fallible_float()?) + identity(fallible_float()?)
+	Ok(result)
+end
+
+pub fn main() -> () effects [stdio]
+	pipes()
+	let factory_callback = private_factory_callable()
+	stdio::println(int_to_string(factory_callback()))
+	factory_transport_only()
+	private_factory_invoke()
+	let f = private_callable()
+	stdio::println(int_to_string(f()))
+	transport_only()
+	private_invoke()
+	let inferred = identity(begin
+		let {x: x} = {x: 1.5}
+		x
+	end) + identity(begin
+		let {x: x} = {x: 1.5}
+		x
+	end)
+	let explicit = identity<Float>(begin
+		let {x: x} = {x: 1.5}
+		x
+	end) + identity<Float>(1.5)
+	let annotated: Float = identity(begin
+		let {x: x} = {x: 1.5}
+		x
+	end) + identity(1.5)
+	let unrelated = identity(begin
+		let {x: x} = {x: 42}
+		1.5
+	end) + identity(1.5)
+	let branches = identity(if true
+		1.5
+	else
+		2.5
+	end) + identity(match true
+		true => 1.5
+		false => 2.5
+	end)
+	if inferred == 3.0 and inferred == explicit and inferred == annotated and unrelated == 3.0 and branches == 3.0
+		stdio::println("3.0")
+	else
+		stdio::println("bad Float result")
+	end
+end
+
+# Piped arguments must retain completed Float results, independent instantiation,
+# and once-only left-to-right evaluation through erased shared generic calls.
+pub fn pipes() -> () effects [stdio]
+	let result = identity(probe("left", 1.5) |> forward()) + identity(probe("right", 2.5) |> forward())
+	let explicit = identity<Float>(1.5 |> forward()) + identity<Float>(2.5 |> forward())
+	let annotated: Float = identity(1.5 |> forward()) + identity(2.5 |> forward())
+	let ordinary = identity(forward(1.5)) + identity(forward(2.5))
+	let inserted = identity(probe("pipe", 1.5) |> add(probe("arg", 2.5)))
+	let unqueried_ok = match unqueried_numeric()
+		Ok(x) => x == 3.0
+		Err(_) => false
+	end
+	if result == 4.0 and result == explicit and result == annotated and result == ordinary and inserted == 4.0 and unqueried_ok
+		stdio::println("4.0")
+	else
+		stdio::println("bad pipe result")
+	end
+end

@@ -72,11 +72,28 @@ fn unknown_declared_effect_diagnostic(
     effect: &str,
     effect_index: usize,
 ) -> Diagnostic {
+    let mut diagnostic = unknown_declared_effect_record(handler, effect, effect_index);
+    diagnostic.related.push(JsonValue::object([
+        ("kind", JsonValue::string("repair_hint")),
+        (
+            "message",
+            JsonValue::string("Use a known effect label or remove the declaration."),
+        ),
+        ("span", span_json(&handler.span)),
+    ]));
+    diagnostic
+}
+
+fn unknown_declared_effect_record(
+    handler: &HandlerDecl,
+    effect: &str,
+    effect_index: usize,
+) -> Diagnostic {
     let declared_effects = handler
         .effects
         .as_ref()
         .expect("unknown effect diagnostics require a declared effects clause");
-    let mut diagnostic = Diagnostic::new(
+    Diagnostic::new(
         "effect.unknown",
         Severity::Error,
         DiagnosticKind::Effect,
@@ -104,16 +121,7 @@ fn unknown_declared_effect_diagnostic(
                 JsonValue::array(KNOWN_EFFECT_LABELS.iter().copied().map(JsonValue::string)),
             ),
         ]),
-    );
-    diagnostic.related.push(JsonValue::object([
-        ("kind", JsonValue::string("repair_hint")),
-        (
-            "message",
-            JsonValue::string("Use a known effect label or remove the declaration."),
-        ),
-        ("span", span_json(&handler.span)),
-    ]));
-    diagnostic
+    )
 }
 
 fn unknown_effect_diagnostic(handler: &HandlerDecl, environment: &TypeEnvironment) -> Diagnostic {
@@ -376,20 +384,20 @@ fn clause_body_analysis(
     diagnostics.extend(clause_effect_diagnostics(
         handler, clause, operation, signature, effect, &checker,
     ));
-    let mut state_call_types = crate::semantic_model::StateCallTypes::new();
-    if !checker.state_call_types.is_empty() {
-        state_call_types.insert(
+    let mut checked_call_types = crate::semantic_model::CheckedCallTypes::new();
+    if !checker.checked_call_types.is_empty() {
+        checked_call_types.insert(
             (
                 synthetic.package_name.clone(),
                 synthetic.module_name.clone(),
                 synthetic.name.clone().unwrap_or_default(),
             ),
-            std::mem::take(&mut checker.state_call_types),
+            std::mem::take(&mut checker.checked_call_types),
         );
     }
     HandlerAnalysis {
         diagnostics,
-        state_call_types,
+        checked_call_types,
     }
 }
 

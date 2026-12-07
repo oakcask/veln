@@ -209,6 +209,7 @@ pub(super) fn infer_private_body_type(
         adts,
         failures,
         expected_is_admitted: false,
+        retry_generic_arguments: true,
     };
     infer_private_body_lines(body, expected, &mut context)
 }

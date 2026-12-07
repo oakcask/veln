@@ -54,6 +54,64 @@ Object method per reachable owner. Schemes loaded only from compiled
 package/interface artifacts, indirect generic calls, runtime type witnesses,
 and monomorphization are not part of this facility.
 
+## Inferred generic call execution
+
+[Immediate inferred direct calls](types.md#inferred-generic-direct-calls) retain
+the accepted instance's parameter and result types through checked core and
+typed IR. They use the same erased, shared declaration body and boxed Object
+boundary as [explicit calls](#explicit-generic-call-execution); omitting type
+arguments does not create specialized methods or runtime type arguments.
+Imported source-dependency instances retain their owning target and nominal
+type identities rather than selecting a caller-local namesake or host call.
+Value arguments still evaluate once, left to right, with concrete argument and
+declaration effects. Different primitive, record, ADT, and monomorphic callback
+instances do not freeze each other or change runtime representation.
+A result determined from structural arguments retains its
+[numeric operand type](types.md#inferred-generic-direct-calls) through lowering
+and execution, including negative values and block results and when the
+operation's result has no written annotation. Destructured block locals and
+complete branch results preserve the same operand type as explicit instances
+and result annotations. Pipelines preserve their completed call result too;
+the piped value evaluates before the target's remaining arguments, once each.
+Private wrappers retain a transported callback's invocation effects
+when they call it, including callbacks carried through nested generic calls
+and ADT payloads; merely transporting that callback remains pure. A callback
+selected by a branch, or returned by a monomorphic local factory inside a
+block or branch, remains callable when returned through a private wrapper.
+Calling the factory transports the callback; calling the returned callback
+requires its concrete invocation effects.
+
+A call whose argument block completes an existing monomorphic local preserves
+its concrete result type at the erased boundary. Independently completed list
+fields likewise retain their selected instance types. Resolving these static
+constraints does not execute argument effects; runtime evaluation remains once
+per argument in source order. The
+[`composite execution example`](../../examples/specification/run/generic-inferred-composite-completion/)
+observes an `Int` block result, an independent `String` instance, and ordered
+list-label effects followed by the generic declaration's effect. Nested calls
+whose record arguments complete from independent `?`-propagated hints retain
+the same runtime boundary. The
+[`nested propagated-hint example`](../../examples/specification/run/generic-inferred-fallback/)
+observes separate `Int` and `String` results and the leaf, inner hint, inner
+body, outer hint, and outer body effects in that order, once each.
+The [`provisional-bound execution`](../../examples/specification/run/generic-inferred-provisional-bounds/)
+compares inferred, explicit, and annotated instances after singleton and
+record-width joins. It observes the propagated base variant and the first and
+second argument effects once each, in that order.
+
+The checked [`direct-call execution`](../../examples/specification/run/generic-inferred-direct-calls/)
+and [`source-dependency execution`](../../examples/specification/run/generic-cross-package-inferred-calls/)
+observe independent instances, Float operand typing, nested structures,
+callback invocation, and ordered effectful evaluation. The checked
+[`reader-boundary execution`](../../examples/specification/run/generic-inferred-reader-boundaries/)
+compares inferred, explicit, and annotated Float operands and observes a returned
+callable, lexical factory results, private invocation effects, and pipeline
+argument evaluation order. The backend
+[`method-table tests`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
+check shared Object descriptors independently of output. This boundary does
+not add indirect scheme execution, joint ordinary-type/effect-row inference,
+or artifact-only generic consumers.
+
 ## Runtime readiness and host boundaries
 
 Building the JVM backend requires `javac` major version 25 or newer. The build

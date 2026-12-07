@@ -1,0 +1,90 @@
+# Compiler/CLI contract: invoking a callback returned by a lexical factory keeps
+# its concrete effect through generic blocks/branches and private wrappers.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn noisy() -> () effects [stdio]
+	stdio::println("noise")
+end
+
+fn factory() -> fn() -> () effects [stdio]
+	noisy
+end
+
+# The lexical factory must shadow this declaration in every reader.
+fn make() -> String
+	"shadowed"
+end
+
+fn inferred_wrapper() -> ()
+	let make = factory
+	let f = identity(begin
+		make()
+	end)
+	f()
+end
+
+fn branch_wrapper() -> ()
+	let make = factory
+	let f = identity(if true
+		make()
+	else
+		make()
+	end)
+	f()
+end
+
+fn explicit_wrapper() -> ()
+	let make = factory
+	let f = identity<fn() -> () effects [stdio]>(begin
+		make()
+	end)
+	f()
+end
+
+fn typed_wrapper() -> ()
+	let make = factory
+	let f: fn() -> () effects [stdio] = identity(begin
+		make()
+	end)
+	f()
+end
+
+fn direct_wrapper() -> ()
+	let make = factory
+	let f = identity(make())
+	f()
+end
+
+fn transport_only() -> ()
+	let make = factory
+	let f = identity(begin
+		make()
+	end)
+	()
+end
+
+pub fn inferred_entry() -> ()
+	inferred_wrapper()
+end
+
+pub fn branch_entry() -> ()
+	branch_wrapper()
+end
+
+pub fn explicit_entry() -> ()
+	explicit_wrapper()
+end
+
+pub fn typed_entry() -> ()
+	typed_wrapper()
+end
+
+pub fn direct_entry() -> ()
+	direct_wrapper()
+end
+
+pub fn pure_entry() -> ()
+	transport_only()
+end

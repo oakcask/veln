@@ -3,13 +3,13 @@ use super::*;
 #[derive(Default)]
 pub(crate) struct HandlerAnalysis {
     pub(crate) diagnostics: Vec<Diagnostic>,
-    pub(crate) state_call_types: crate::semantic_model::StateCallTypes,
+    pub(crate) checked_call_types: crate::semantic_model::CheckedCallTypes,
 }
 
 impl HandlerAnalysis {
     pub(super) fn extend(&mut self, other: Self) {
         self.diagnostics.extend(other.diagnostics);
-        self.state_call_types.extend(other.state_call_types);
+        self.checked_call_types.extend(other.checked_call_types);
     }
 }
 

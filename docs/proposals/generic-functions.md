@@ -5,16 +5,18 @@ update-when: Generic function binder syntax, rigid body checking, call instantia
 
 # Generic Functions
 
-Support explicitly declared generic functions whose type arguments are inferred
-independently at each use. Preserve that polymorphism through transparent
-function aliases, and check function bodies against their declared abstraction.
+Extend generic functions with pending local completion, scheme-preserving
+function aliases, indirect calls, joint ordinary-type/effect-row inference, and
+artifact-only consumers.
 This proposal is a Ready implementation target. Q1–Q9 have first-delivery
 decisions or explicit exclusions and an identified
 [implementation approach](#implementation-approach). The semantic, tooling,
 artifact, and backend outcomes below describe the remaining work. The current
 [type rules](../specification/types.md#explicit-generic-direct-calls) own
 source-loaded explicit direct-call instantiation across modules and dependency
-packages, rigid definitions, and recursive-group restrictions. The current
+packages, rigid definitions, and recursive-group restrictions. The
+[immediate inference rules](../specification/types.md#inferred-generic-direct-calls)
+own omitted-argument calls that resolve within their expression. The current
 [execution rules](../specification/execution.md#explicit-generic-call-execution)
 own their shared JVM body, representation, and evaluation behavior. The current
 [source-surface specification](../specification/source-surface.md#function-declaration-binders)
@@ -57,9 +59,11 @@ and dependency-owned functions selected by complete import paths and module
 import aliases. This includes the existing package export boundary; it does
 not serialize schemes or support consumers of compiled artifacts alone. Their
 concrete results participate in existing private monomorphic inference, and their
-concrete effects remain required through private wrappers. Inferred instances,
-artifact-only cross-package consumption, scheme-preserving aliases, and
-joint ordinary-type/effect-row instances remain this proposal's scope.
+concrete effects remain required through private wrappers. Omitted ordinary
+arguments also resolve within one expression under the current
+[inference rules](../specification/types.md#inferred-generic-direct-calls).
+Cross-statement completion, artifact-only consumers, scheme-preserving aliases,
+indirect calls, and joint ordinary-type/effect-row instances remain planned.
 The
 [effect specification](../specification/effects.md#effect-labels) already
 supports one declared effect-row parameter and call-specific substitution.
@@ -85,44 +89,17 @@ The [first-delivery decisions](#first-delivery-decisions) cite the current
 source syntax and define planned inference, runtime representation, and
 explicit extension boundaries.
 
-### Independent instantiation and contextual inference
+### Pending and non-direct instantiation
 
-```veln
-fn use_identity() -> ()
-	let number: Int = identity(42)
-	let text: String = identity("hello")
-	let explicit: Int = identity<Int>(42)
-	()
-end
-```
-
-Every non-recursive use instantiates the scheme independently. Calling one
-instance with `Int` cannot constrain another instance to `Int`. Explicit type
-arguments fix the declared parameters in declaration order. A complete list
-with the wrong arity, or an argument incompatible with a fixed type, is
-rejected. Partial lists, placeholders, and explicit effect-row arguments are
-not supported. See [Q1](#q1-source-surface-and-name-resolution).
-
-Value arguments and an available expected result type constrain the same
-instance. For `empty<T>() -> Vec<T>`, whose body is `[]`, a `Vec<Int>` expected
-result or `empty<Int>()` supplies `T = Int`. An instance with no unique
-supported solution is ambiguous; the checker cannot choose an arbitrary type
-or leave an unknown type in executable output. A direct call initializing an
-unannotated local may retain one pending monomorphic instance for later
-same-function completion under [Q3](#q3-context-and-local-completion).
-
-The inference relation must respect the existing nominal identities,
-structural function variance, ADT variance, and bounded refinement joins and
-meets. This proposal does not add a universal top type or an arbitrary
-cross-ADT union to make arguments fit. For a context-free `identity(Ready)`,
-the result retains `State::Ready`; a compatible expected `State` may widen
-that result. Repeated-parameter selection follows the bounded constraint rules
-in [Q4](#q4-bounded-type-constraints), rather than equality unification alone.
-
-A rejected call must not publish tentative substitutions into a reusable
-scheme, a sibling call, or an enclosing monomorphic local's inferred facts.
-Argument diagnostics remain independently observable. A subsequent valid use
-of the same generic function must still infer its own instance.
+Independent source-loaded direct instances and expression-local contextual
+inference belong to the current
+[type rules](../specification/types.md#inferred-generic-direct-calls). Remaining
+work extends that boundary to pending monomorphic local instances under
+[Q3](#q3-context-and-local-completion), scheme-preserving aliases and indirect
+uses, and joint ordinary-type/effect-row instances under
+[Q5](#q5-type-and-effect-substitution). These extensions must retain the current
+bounded constraint selection and rejection-state preservation rules rather
+than introduce defaults or first-use specialization.
 
 ### Function values and aliases
 
@@ -170,19 +147,12 @@ shared-state concern illustrated by
 
 ### Recursion, effects, and public interfaces
 
-Within a recursive declaration group, recursive references use the group's
-declared type parameters rigidly. Ordinary recursion at the same type is
-supported. A recursive cycle that changes an instance from `T` to `Vec<T>`
-is rejected in the baseline. Independent completed generic helpers can still
-be instantiated with expressions involving an enclosing rigid `T`.
-
-Type instantiation must preserve the declared function's effects and the
-effects of evaluating arguments. Type parameters cannot stand for effect rows.
-A typed callback's concrete effect set must not disappear when passed through
-a generic function. The current declaration syntax accepts ordinary type
-binders followed by a final effect-row binder, such as `<T, U, effect E>`.
-[Q5](#q5-type-and-effect-substitution) defines the remaining joint
-instantiation and failure boundary.
+The current type and execution specifications own rigid recursive groups,
+concrete-effect preservation, and shared bodies for explicit and immediate
+inferred direct calls. The remaining indirect and joint forms must preserve
+those restrictions. [Q5](#q5-type-and-effect-substitution) specifies the joint
+ordinary-type/effect-row extension; ordinary type parameters do not stand for
+rows.
 
 Aliases, imports, generated documentation, and tooling must preserve binder
 scope and scheme structure. Public visibility checks continue through
@@ -202,21 +172,16 @@ evidence belongs to implementation and is not a prerequisite for Ready.
 
 | Input or boundary | Required observation | Planned verification |
 | --- | --- | --- |
-| `identity<T>(value: T) -> T` used without explicit arguments with `Int` and `String`, in either order | Both uses succeed independently and return the matching values. | Semantic type tests and a compiler-instantiation/backend case. |
-| `wrap<T>` constructs `Some(value)` | Rigid `T` flows through the constructor and inferred call result. | Semantic tests for generic ADT substitution. |
-| `empty<T>() -> Vec<T>` without explicit arguments and with expected `Vec<Int>` | Resolve `T` and produce an empty vector of that type. | Contextual call and lowering tests. |
-| Result-only instance with no resolving context | A pending direct local initializer reports incompleteness at the binding if unused or unresolved; other unresolved calls report ambiguity at the call. | Diagnostic and later-completion cases under Q3. |
+| Result-only pending local initializer | Complete one monomorphic instance later in the same function, or report incompleteness at the binding. | Diagnostic and later-completion cases under Q3. |
 | Direct and transitive unannotated aliases of `identity` | Preserve use-by-use polymorphism in both call orders. | Scheme/alias tests and indirect-call backend case. |
 | Annotated `fn(Int) -> Int` alias, then a `String` call | Reject the second call; preserve the binding's explicit type. | Semantic and diagnostic fixtures. |
 | Pass `identity` to a monomorphic callback parameter | Instantiate once for that parameter; no higher-rank promise. | Higher-order call tests. |
 | Function parameter aliased locally, then used at incompatible types | Reject; aliasing does not generalize the parameter's type. | Negative alias/scope tests. |
-| `identity(Ready)` without widening context; compatible explicit base context | Preserve the singleton in the first case and permit widening in the second. | Refinement type assertions. |
-| Repeated `T` in input and callback positions, including incompatible invariant arguments | Respect polarity, report conflicts, and infer the same supported result when independent contributions are reordered. | Constraint cases specified under Q4, including argument-order permutations. |
-| Failed inferred or joint type/row instance followed by a valid different instance | Failure leaves no tentative type or effect facts in the later call or enclosing local. | Recovery/state-preservation tests. |
-| Inferred cross-package generic function, scheme-preserving public function alias, and artifact-only consumer | Retain the scheme, nominal identities, visibility, and independent instances across modules/packages. | Import and public-interface cases. |
+| Failed pending, indirect, or joint type/row instance followed by a valid different instance | Failure leaves no tentative type or effect facts in the later call or enclosing local. | Recovery/state-preservation tests. |
+| Scheme-preserving public function alias and artifact-only consumer | Retain the scheme, nominal identities, visibility, and independent instances across modules/packages. | Import and public-interface cases. |
 | Callback with concrete effects; generic function with a row binder | Retain concrete effects and rigid enclosing tails; commit or discard both substitutions together under Q5. | Effect-signature tests and boundary diagnostics. |
 | Generated docs, hover, and typed hole inside a generic body | Render the retained declaration binders and show rigid types without exposing internal inference identifiers. | Focused tool output cases. |
-| Inferred cross-package, indirect, and joint type/row instances with primitive, record, nested ADT, and callback arguments | Agree on checked result and runtime representation; no cross-instance cast or linkage failure. | JVM lowering and execution boundary cases. |
+| Indirect, artifact-only cross-package, and joint type/row instances with primitive, record, nested ADT, and callback arguments | Agree on checked result and runtime representation; no cross-instance cast or linkage failure. | JVM lowering and execution boundary cases. |
 
 The current source-surface specification owns accepted and rejected declaration
 fixtures plus formatter round trips. Put inference, rigidity, scheme scope,
@@ -269,8 +234,8 @@ The current [type rules](../specification/types.md#usage-and-annotations) own
 ordinary binder declaration identity, declaration-local scope, and visible-type
 shadow rejection for public and private functions. Shadow lookup is scoped by
 the declaration's owning package and module. They also require complete
-signatures on binder-bearing declarations and complete explicit instantiation
-for source-loaded direct calls without an effect-row binder, including public
+signatures on binder-bearing declarations and explicit or immediate inferred
+instantiation for source-loaded direct calls without an effect-row binder, including public
 cross-module and dependency functions selected through imports and module
 import aliases. Remaining Q1 work is scheme selection through indirect
 references, function-value aliases, and ordinary-type/effect-row calls.
@@ -314,14 +279,10 @@ a sufficient safety condition for new quantifiers.
 
 ### Q3: Context and local completion
 
-An explicit type list fixes the instance. Otherwise use the immediately
-available expected result or function-value monotype and the argument facts
-under Q4. Context can flow into nested calls and callbacks through those
-resolved parameter types. An argument whose type depends on a not-yet-resolved
-parameter waits for independent argument or result facts within the same call.
-Do not search other function bodies or use a caller to specialize a generic
-definition. If the complete call still lacks a supported solution, require a
-type annotation or explicit type arguments.
+Current direct calls must resolve inside their expression under the
+[immediate inference rules](../specification/types.md#inferred-generic-direct-calls).
+The remaining extension adds the following cross-statement local boundary and
+applies the same immediate constraints to indirect and joint instances.
 
 There is one deferred-call boundary: a direct generic call initializing an
 unannotated local may retain its fresh instance as part of that binding's
@@ -346,58 +307,14 @@ completion is static checking and never repeats runtime evaluation.
 
 ### Q4: Bounded type constraints
 
-Adapt the current
-[constructor constraint model](../specification/types.md#inference-rules)
-and [bounded joins and meets](../specification/types.md#bounded-joins-and-meets).
-For an actual argument assignable to a parameter template, start positive in
-the template. Record fields and function results preserve polarity; function
-inputs reverse it; named arguments compose with checked ADT variance.
-Invariant positions require equality. Irrelevant positions contribute no bound.
-Rigid enclosing variables compare by declaration identity, never as unknowns.
-
-| Available facts for one parameter | Selected substitution and validation |
-| --- | --- |
-| Explicit type argument | Fix that type; validate all lower, upper, equality, and result bounds. No inferred widening overrides it. |
-| Complete expected result projecting one consistent type for the parameter through matching result structure | Try that contextual type, including a permitted widening, and validate every bound. A conflict rejects the call; do not ignore the context. Repeated incompatible projections require explicit arguments. |
-| Equality bounds | Require resolved equality among them; select that type and validate every lower and upper bound. |
-| Lower bounds, without a fixed contextual or equality type | Select the complete set's bounded join and validate all upper bounds. |
-| Upper bounds only | Select the complete set's bounded meet. |
-| No effective bounds, or no unique supported bounded result | Leave pending only under Q3; otherwise report ambiguity. |
-
-Expected results constrain `instantiated result <: expected result`; they do
-not reverse argument polarity. The contextual projection row applies to a
-bare result `T` or occurrences reached through matching record fields or named
-type arguments with known variance. It does not guess a type by inverting
-arbitrary subtype relations. Other expected-result shapes contribute their
-directional bounds; add an annotation or explicit list if those bounds cannot
-select a supported solution. An expected function-value monotype constrains
-the whole instantiated function by ordinary function compatibility.
-
-Here `A <: B` means assignment compatibility. The following decision cases
-fix the intended outcomes. `State` has exactly `Ready` and `Closed` variants;
-`R1 = { x: Int }` and `R2 = { x: Int, y: String }`.
-
-| Constraints or call context | Expected outcome |
-| --- | --- |
-| `identity(Ready)` without context | `T = State::Ready`. |
-| `identity(Ready)` expected as `State` | `T = State` by contextual projection. |
-| Two input occurrences receive `Ready` and `Closed`, in either order | `T = State` by the bounded join. |
-| Input lower bound `Ready`, callback-input upper bound `State` | `T = State::Ready` without a result context. |
-| Input lower bound `State`, callback-input upper bound `State::Ready` | Reject the incompatible bounds. |
-| Lower bounds `R1` and `R2`, in either order | `T = R1`, the unique admitted contributed record accepting both. Do not invent other record fields. |
-| Only unrelated lower bounds `Int` and `String` | Reject; no supported common type exists. |
-| Two invariant ADT occurrences require `State::Ready` and `State::Closed` | Reject even though their covariant join would be `State`. |
-| `fn(fn(T) -> ()) -> ()` inside a parameter template | Two input reversals give a positive occurrence of `T`. |
-| Explicit `<State::Ready>` with a `Closed` argument or incompatible result context | Reject without widening the fixed argument. |
-| A parameter occurs only in irrelevant positions | Require explicit or result context; no arbitrary default type. |
-
-Use the complete set of independently available contributions, not a pairwise
-fold that discards an unresolved prefix. No universal top, cross-ADT union,
-synthetic intersection, or type-class constraint is introduced. Validate the
-complete argument shapes too; an unrelated outer ADT cannot contribute a
-usable nested bound. Rejection leaves reusable schemes, sibling instances,
-and enclosing monomorphic inference unchanged. Diagnostics for independent
-arguments remain available even when another argument fails.
+The current [inferred direct-call rules](../specification/types.md#inferred-generic-direct-calls)
+own contextual projection, lower joins, upper meets, invariant equality,
+function-input polarity, full argument-shape validation, and immediate
+ambiguity. Remaining pending-local, indirect, and joint type/row instances
+must use those same bounded rules. A pending completion must validate all
+retained bounds before publishing a substitution. No extension may introduce a
+universal top, synthetic intersection, cross-ADT union, or arbitrary default to
+complete an otherwise unresolved parameter.
 
 ### Q5: Type and effect substitution
 
@@ -428,45 +345,24 @@ local until completion. Row-only declarations retain their current behavior.
 
 ### Q6: Shared JVM implementation
 
-Choose erased, shared implementations for the first delivery. Do not generate
-a method per concrete type tuple. One checked declaration has one runtime
-body; ordinary type and row parameters have no runtime type argument. Keep
-semantic type arguments through checking and typed lowering for visibility,
-compatibility, and diagnostics, then erase their quantifiers for emission.
-Schema reflection or operations requiring a concrete runtime type descriptor
-cannot accept arbitrary `T` without a separately designed witness mechanism.
+The current [execution rules](../specification/execution.md#explicit-generic-call-execution)
+and [inferred-call boundary](../specification/execution.md#inferred-generic-call-execution)
+own one erased Object-boundary body per source-loaded declaration, boxed
+primitive and structural representations, retained checked instance types, and
+ordered single argument evaluation. These rules also preserve rigid recursive
+groups; erasure does not admit type-changing recursion.
 
-At proposal revision `c868eb540`, the design direction is supported by the
-existing all-Object method
-boundary in `object_method_descriptor` in
-`crates/veln-backend-jvm/src/classfile/contracts_and_tail_recursion.rs` and the
-direct-call emission in
-`crates/veln-backend-jvm/src/classfile/call_emission.rs`. Primitive literal
-emission already boxes values in `crates/veln-backend-jvm/src/classfile.rs`.
-Source-loaded explicit direct calls, including cross-package imports, now use this
-boundary, as specified in the current [execution rules](../specification/execution.md#explicit-generic-call-execution).
-Those rules and checked examples own the implemented representation evidence.
-
-The remaining inferred, indirect, and joint type/row calls must use compatible
-boxed primitive, record, ADT, and callback representations. A transparent alias refers to the
-same body, not to a first-use specialization. Same-type recursion calls that
-body. The rigid recursive-group rule still rejects type-changing recursion;
-erasure does not relax typing. Acyclic generic helpers may receive `Vec<T>`
-without generating an expanding family of methods. No generation cutoff acts
-as a typing rule. Defer monomorphization and hybrid specialization until a
-separate performance case justifies their complexity.
-
-Generic bodies are already checked once with rigid parameters, and explicit
-source-loaded calls across modules and packages lower to one shared
-Object-boundary body per declaration.
-The remaining implementation must preserve inferred and joint type/row
-substitutions through lowering to that boundary. Function-value aliases and
-artifact-only cross-package references must select the owning declaration's
-shared body; callbacks must use the existing function-value call boundary. Ready does not
-require a separate JVM prototype. Inferred and indirect representation cases,
-artifact-only linkage, and joint type/row effect preservation remain acceptance
-requirements; source-loaded explicit direct-call evidence does not establish
-that those broader cases already pass.
+Remaining function-value aliases, indirect calls, joint type/row instances,
+and artifact-only consumers must select that owning shared body and preserve
+compatible primitive, record, ADT, and callback representations. A transparent
+alias cannot select a first-use specialization. Retain the accepted type and
+row substitutions through checking and typed lowering; ordinary type and row
+arguments add no runtime type parameters. Use the existing function-value call
+boundary for callbacks. Schema reflection requiring a concrete runtime type
+descriptor remains outside this proposal without a separately designed witness.
+Defer monomorphization and hybrid specialization until a separate performance
+case justifies them. Indirect representation, artifact-only linkage, and joint
+type/row effect preservation still require executable acceptance evidence.
 
 ### Q7: Artifacts, tooling, and diagnostics
 
@@ -478,7 +374,7 @@ distinguish ordinary binders, effect-row binders, instantiations, and recovery
 unknowns. Core and typed IR retain schemes on declarations and each accepted
 call's substitution until the erasure boundary; JVM emission follows Q6.
 
-Source-loaded explicit instances already retain substituted types and owning
+Source-loaded explicit and immediate inferred instances retain substituted types and owning
 targets through semantic queries, checked core, and typed IR, including
 dependency-owned binders and nominal types. This does not establish artifact
 round-trip support. The remaining package/interface artifacts must retain
@@ -500,14 +396,14 @@ using machine addresses or exposing transient solver identifiers as identities.
 | Remaining diagnostic work | Primary diagnostic location | Related context to add |
 | --- | --- | --- |
 | Wrong explicit type arity through function-alias or joint type/row schemes | Type argument list | Declared binder list and required count. |
-| Incompatible inferred, function-alias, or joint type/row substitution | Failed argument or explicit type argument | Relevant parameter/binder and conflicting bound. |
-| Unresolved immediate instance | Call expression | Unresolved binder and annotation/explicit-argument hint. |
+| Incompatible pending, function-alias, or joint type/row substitution | Failed argument or explicit type argument | Relevant parameter/binder and conflicting bound. |
 | Unresolved pending local | Omitted local binding | Initializing call and unresolved binder. |
 
 The current
 [diagnostic contract](../specification/diagnostics-json.md#diagnostic-families)
-owns the implemented binder-shadow identifier, primary span, details, and
-related visible declaration. It also owns the expected-then-actual binder
+owns immediate inferred ambiguity and bound conflicts, as well as the
+implemented binder-shadow identifier, primary span, details, and related
+visible declaration. It also owns the expected-then-actual binder
 provenance for a call argument that crosses two declaration-owned rigid
 parameters, including when a transparent alias selects the expected
 declaration. Body-result and concrete-only body or executable-contract operand
@@ -565,11 +461,11 @@ support still needs the changes and acceptance coverage described here.
 
 | Concern | Existing starting point | Planned change |
 | --- | --- | --- |
-| Typed generic calls | Source-loaded complete explicit calls across modules and packages independently substitute declaration-owned binders through checking and typed lowering. | Extend Q1 scheme selection to function-alias and ordinary-type/effect-row calls without changing the source grammar. |
-| Rigid definitions and independent instances | Semantic function signatures carry declaration-owned ordinary binders through complete annotations and rigid body checking; current private inference applies only to declarations without ordinary binders and rejects signature contributions containing another declaration's rigid parameter. | Extend independent instantiation and rigid recursive-group checks to inferred and indirect uses under Q9. |
-| Type and effect inference | Constructor inference already collects polarity-sensitive bounds, and effect calls already substitute one row. | Apply Q3–Q5 to generic call instances, retaining complete constraints and publishing type and row solutions together. Pending locals retain one monomorphic instance. |
+| Typed generic calls | Source-loaded explicit and immediate inferred calls across modules and packages independently substitute declaration-owned binders through checking and typed lowering. | Extend Q1 scheme selection to function-alias and ordinary-type/effect-row calls without changing the source grammar. |
+| Rigid definitions and independent instances | Semantic function signatures carry declaration-owned ordinary binders through complete annotations and rigid body checking; current private inference applies only to declarations without ordinary binders and rejects signature contributions containing another declaration's rigid parameter. | Extend independent instantiation and rigid recursive-group checks to indirect and joint uses under Q9. |
+| Type and effect inference | Immediate ordinary calls collect complete polarity-sensitive bounds and expected-result context; effect calls substitute one row separately. | Extend Q3–Q5 to pending and joint instances, publishing type and row solutions together. Pending locals retain one monomorphic instance. |
 | Aliases and public interfaces | Name resolution identifies declarations and imports; function values already have monomorphic signatures. | Preserve the owning scheme for transparent aliases and exports, instantiate at monotype boundaries, and retain binder identity in versioned interfaces under Q7. |
-| JVM emission | Source-loaded cross-module and cross-package explicit primitive, record, nested ADT, and callback calls use one shared Object method per declaration. | Extend typed lowering and the shared-body boundary to inferred, function-alias, joint type/row, and artifact-only cross-package instances under Q6. |
+| JVM emission | Source-loaded explicit and immediate inferred primitive, record, nested ADT, and callback calls use one shared Object method per declaration. | Extend typed lowering and the shared-body boundary to function-alias, joint type/row, and artifact-only cross-package instances under Q6. |
 
 Q1 identifies the current declaration syntax. Q4 and Q5 identify the current
 inference and effect rules being extended, and Q6 identifies the relevant
@@ -588,7 +484,7 @@ by themselves make the design unready.
 | `if`, record field, or factory-selected callable with and without a complete monotype context | Accept only the supported monotype use; reject attempts to retain quantifiers. | Context and negative generalization tests. |
 | `let xs = empty()` followed by a `Vec<Int>` context, then a `Vec<String>` context | Complete once as `Vec<Int>`; reject the later incompatible use. | Local inference and human/JSON cases. |
 | Pending local completion conflicts with retained bounds, followed by valid completion | Failed completion leaves the pending constraints intact; valid completion succeeds. | Recovery tests with type and row assertions. |
-| Unused pending local, standalone `empty()`, or `unused<T>() -> ()` without explicit arguments | Diagnose the unresolved local or call at the Q3 boundary. | Ambiguity and incompleteness diagnostics. |
+| Unused pending local | Diagnose the unresolved local at the Q3 boundary rather than retaining a pending instance in checked output. | Incompleteness diagnostics. |
 | Combined `apply` with pure, `stdio`, and rigid enclosing-row callbacks; incompatible input or row upper bound | Produce the Q5 substitutions; publish neither tentative type nor row on failure. | Joint-solver tests and effect-boundary cases. |
 | Generic signature exported, serialized, loaded, and re-exported | Preserve owner identity, arity, visibility, and independent use; reject an unsupported schema version. | Artifact round-trip and separate consumer tests. |
 | Rigid-`T` hole with a local of `T` and an unrelated `Int` local | Render `T`; include the former candidate and exclude the latter. | Hover/hole JSON and human output cases. |

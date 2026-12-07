@@ -139,14 +139,15 @@ impl FunctionChecker<'_> {
         Some(arguments)
     }
 
-    fn validate_recursive_generic_arguments(
+    pub(super) fn validate_recursive_generic_arguments(
         &mut self,
         callee: &Expr,
         function: &FunctionSignature,
         arguments: &[Type],
     ) -> bool {
-        let ExprKind::TypeApply { type_arg_paths, .. } = &callee.kind else {
-            return false;
+        let type_arg_paths = match &callee.kind {
+            ExprKind::TypeApply { type_arg_paths, .. } => Some(type_arg_paths),
+            _ => None,
         };
         if self
             .environment
@@ -159,7 +160,7 @@ impl FunctionChecker<'_> {
                     Type::Named { identity, args, .. } if args.is_empty() && identity.as_ref() == parameter.identity));
                 if !same {
                     let span = type_arg_paths
-                        .get(index)
+                        .and_then(|paths| paths.get(index))
                         .and_then(|paths| paths.first())
                         .map(|path| &path.application_span)
                         .unwrap_or(&callee.span);
@@ -214,7 +215,7 @@ impl FunctionChecker<'_> {
         }
     }
 
-    fn generic_call_failure(
+    pub(super) fn generic_call_failure(
         &mut self,
         span: &SourceSpan,
         function: &FunctionSignature,

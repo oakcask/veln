@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: supporting
-update-when: Compiler-owned Dict variance metadata or its assignment, context-free inference, or constructor generic constraint inference consumption, source-ADT variance composition, dictionary lookup equality, persistent dictionary updates, or widened-dictionary companion coverage changes.
+update-when: Compiler-owned Dict variance metadata or its assignment, context-free inference, constructor generic constraint inference, or ordinary generic-call constraint inference consumption, source-ADT variance composition, dictionary lookup equality, persistent dictionary updates, or widened-dictionary companion coverage changes.
 ---
 
 # Dictionary Key Covariance
@@ -30,6 +30,13 @@ parameter inside `Dict`. Both dictionary arguments preserve the incoming
 constraint polarity because both parameters are covariant. This decision does
 not give either argument a separate inference rule or make key arguments
 invariant during context-free inference.
+
+[Immediate ordinary generic calls](../../../specification/types.md#inferred-generic-direct-calls)
+reuse the same structural constraint traversal. A `Dict<K, V>` parameter
+therefore preserves the incoming polarity for both `K` and `V`, rather than
+introducing a key-specific equality constraint. This extends the consumers of
+the existing metadata; it does not change dictionary assignment or runtime
+semantics.
 
 Source-ADT composition requires checked metadata with the constructor's
 declared arity. For another source declaration, owner-aware lookup must resolve

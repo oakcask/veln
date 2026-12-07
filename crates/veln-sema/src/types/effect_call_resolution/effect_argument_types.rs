@@ -69,6 +69,7 @@ pub(super) fn type_for_effect_call_argument(
                     CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
                 }),
                 context.adts,
+                context.retry_generic_arguments,
             )
         }),
     }
@@ -109,8 +110,10 @@ fn type_for_effect_record(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    let Type::Record(expected_fields) = expected else {
-        return None;
+    let expected_fields = match expected {
+        Type::Record(fields) => fields.as_slice(),
+        Type::Unknown => &[],
+        _ => return None,
     };
     fields
         .iter()
@@ -118,7 +121,7 @@ fn type_for_effect_record(
             let expected_field = expected_fields
                 .iter()
                 .find(|(name, _)| name == &field.name)
-                .map(|(_, ty)| ty)?;
+                .map_or(&Type::Unknown, |(_, ty)| ty);
             Some((
                 field.name.clone(),
                 type_for_effect_call_argument(&field.expr, expected_field, context)?,
@@ -167,15 +170,34 @@ fn type_for_effect_call(
         return type_for_explicit_effect_call(instance, args, context);
     }
 
+    if let Some(EffectValueType::Function(signature)) = effect_value_type_for_expr(callee, context)
+        && context.explicit_calls.supports_inference(signature)
+        && args.len() == signature.params.len()
+    {
+        return type_for_inferred_effect_call(signature, args, expected, context);
+    }
+
     if let Some(constructed) = type_for_effect_constructor_call(callee, args, expected, context) {
         return Some(constructed);
     }
+    type_for_callable_effect_call(
+        effect_value_type_for_expr(callee, context)?.callable()?,
+        args,
+        context,
+    )
+}
+
+fn type_for_callable_effect_call(
+    callable: EffectCallableType<'_>,
+    args: EffectCallArguments<'_>,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
     let EffectCallableType {
         params,
         variadic,
         return_type,
         call_bound_effect_row,
-    } = effect_value_type_for_expr(callee, context)?.callable()?;
+    } = callable;
     let arity_matches =
         args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
     if !arity_matches {
@@ -198,6 +220,63 @@ fn type_for_effect_call(
         return None;
     }
     Some(instantiate_effect_rows_in_type(return_type, &substitutions))
+}
+
+pub(super) fn inferred_ordinary_call_effects(
+    signature: &FunctionSignature,
+    args: EffectCallArguments<'_>,
+    context: &ExprEffectContext<'_>,
+) -> Option<Vec<String>> {
+    use crate::aggregate_type_join::GenericTypeConstraints;
+    let (templates, _) = crate::call_resolution::generic::constraint_templates(signature);
+    let (shapes, _) = crate::call_resolution::generic::instantiate(
+        signature,
+        &vec![Type::Unknown; signature.type_parameters.len()],
+    );
+    let mut constraints = GenericTypeConstraints::new(signature.type_parameters.len());
+    for (index, arg) in args.iter().enumerate() {
+        if let Some(actual) = type_for_effect_call_argument(arg, &Type::Unknown, context) {
+            if !crate::type_relations::is_assignable_with_registry(
+                &shapes[index],
+                &actual,
+                context.adts,
+            ) {
+                return None;
+            }
+            constraints.contribute(&templates[index], &actual, Some(index), context.adts);
+        }
+    }
+    // Result context may complete an ordinary binder later. Concrete effects
+    // do not depend on that choice, but known conflicting bounds reject it.
+    constraints.solve(context.adts).ok()?;
+    Some(signature.effects.clone())
+}
+
+fn type_for_inferred_effect_call(
+    signature: &crate::types::signatures::FunctionSignature,
+    args: EffectCallArguments<'_>,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    let arguments = args.iter().collect::<Vec<_>>();
+    crate::call_resolution::generic::infer_instance(
+        signature,
+        Some(expected),
+        context.adts,
+        context.retry_generic_arguments,
+        |index, param, retry| {
+            let mut context = context.clone();
+            context.retry_generic_arguments = retry;
+            type_for_effect_call_argument(arguments[index], param, &context)
+        },
+    )
+    .map(|progress| {
+        if context.retry_generic_arguments {
+            progress.into_result_type()
+        } else {
+            progress.instance.result
+        }
+    })
 }
 
 fn type_for_explicit_effect_call(
@@ -265,19 +344,34 @@ fn type_for_effect_constructor_call(
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
     let segments = callee.callee_name_path()?;
-    let descriptor = context
+    let constructor = if let Some(descriptor) = context
         .adts
-        .descriptor_for_type_prefer_module(expected, context.current_module)?;
-    let constructor = context.adts.constructor_for_descriptor(
-        segments,
-        descriptor,
-        context.current_module,
-        context.uses,
-    )?;
-    if args.len() != constructor.variant.payload_fields.len() {
+        .descriptor_for_type_prefer_module(expected, context.current_module)
+    {
+        context.adts.constructor_for_descriptor(
+            segments,
+            descriptor,
+            context.current_module,
+            context.uses,
+        )?
+    } else {
+        let crate::adt::registry::ConstructorLookup::Found(constructor) =
+            context
+                .adts
+                .constructor(segments, context.current_module, context.uses)
+        else {
+            return None;
+        };
+        constructor
+    };
+    if matches!(segments, [name] if context.bindings.iter().any(|binding| binding.name == *name))
+        || args.len() != constructor.variant.payload_fields.len()
+    {
         return None;
     }
-    let expected_args = crate::adt::unification::adt_args(expected, descriptor)?;
+    let unknown_args = vec![Type::Unknown; constructor.descriptor.type_parameters.len()];
+    let expected_args = crate::adt::unification::adt_args(expected, constructor.descriptor)
+        .unwrap_or(&unknown_args);
     let EffectConstructorPayloads {
         mut actual_args,
         comparisons: payload_comparisons,

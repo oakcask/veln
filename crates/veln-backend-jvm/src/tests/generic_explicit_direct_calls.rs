@@ -39,6 +39,28 @@ fn generic_explicit_instances_emit_one_object_method_per_declaration() {
     );
 }
 
+#[test]
+fn generic_inferred_instances_share_erased_methods_and_retain_typed_ir() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/run/generic-inferred-direct-calls/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in [
+        "identity", "second", "empty", "record", "nested", "callback", "emit", "recurse", "helper",
+    ] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, function.params.len());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}
+
 // Read the emitted method table, rather than counting constant-pool strings:
 // a descriptor or name can be interned once even when several methods use it.
 fn class_methods(bytes: &[u8]) -> Vec<(String, String)> {
@@ -197,27 +219,33 @@ fn generic_cross_module_reachability_links_one_shared_body_per_owner() {
 
 #[test]
 fn generic_cross_package_source_reachability_emits_one_object_method_per_owner() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/specification/run/generic-cross-package-explicit-calls");
-    let project = Project::discover(root, &[".".into()]).unwrap();
-    let analysis = analyze_project(project, DoctestMode::Exclude);
-    let diagnostics = analysis.checked_diagnostics();
-    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-    let lowered = analysis
-        .lower_reachable_entry("main", FunctionKind::Function)
-        .lowered;
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let ir = lowered.ir.unwrap();
-    let program = generate_classfiles_with_entry(&ir, "main");
-    let methods = class_methods(program.class("VelnProgram.class").unwrap());
-    assert_eq!(
-        methods
-            .iter()
-            .filter(|(name, _)| name.starts_with("fn_"))
-            .count(),
-        ir.functions.len()
-    );
-    assert_dependency_object_methods(&methods, &ir);
+    for case in [
+        "generic-cross-package-explicit-calls",
+        "generic-cross-package-inferred-calls",
+    ] {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/specification/run")
+            .join(case);
+        let project = Project::discover(root, &[".".into()]).unwrap();
+        let analysis = analyze_project(project, DoctestMode::Exclude);
+        let diagnostics = analysis.checked_diagnostics();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let lowered = analysis
+            .lower_reachable_entry("main", FunctionKind::Function)
+            .lowered;
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+        let ir = lowered.ir.unwrap();
+        let program = generate_classfiles_with_entry(&ir, "main");
+        let methods = class_methods(program.class("VelnProgram.class").unwrap());
+        assert_eq!(
+            methods
+                .iter()
+                .filter(|(name, _)| name.starts_with("fn_"))
+                .count(),
+            ir.functions.len()
+        );
+        assert_dependency_object_methods(&methods, &ir);
+    }
 }
 
 fn assert_dependency_object_methods(methods: &[(String, String)], ir: &veln_ir::TypedProgram) {
