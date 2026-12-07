@@ -253,116 +253,24 @@ fn collect_type_references_in_cleanup<'a>(
                 ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
                     pending.extend(body.iter().rev().map(CleanupReferenceWork::BodyLine));
                 }
-                _ => queue_cleanup_expr_children(expr, &mut pending),
+                ExprKind::Handle {
+                    body: veln_syntax::HandleBody::Block { body, .. },
+                    entries,
+                    ..
+                } => {
+                    // The expression visitor omits body-line annotations.
+                    pending.extend(body.iter().map(CleanupReferenceWork::BodyLine));
+                    for entry in entries {
+                        pending.extend(entry.args.iter().map(CleanupReferenceWork::Expr));
+                    }
+                }
+                _ => expr.for_each_child(&mut |child| {
+                    pending.push(CleanupReferenceWork::Expr(child));
+                }),
             },
         }
     }
     spans
-}
-
-fn queue_cleanup_expr_children<'a>(expr: &'a Expr, pending: &mut Vec<CleanupReferenceWork<'a>>) {
-    match &expr.kind {
-        ExprKind::TypeApply { callee, .. }
-        | ExprKind::SchemaEncode { value: callee, .. }
-        | ExprKind::FieldAccess { base: callee, .. }
-        | ExprKind::Try { expr: callee, .. }
-        | ExprKind::Prefix { expr: callee, .. } => {
-            pending.push(CleanupReferenceWork::Expr(callee));
-        }
-        ExprKind::Call { callee, args } => {
-            pending.push(CleanupReferenceWork::Expr(callee));
-            pending.extend(args.iter().map(CleanupReferenceWork::Expr));
-        }
-        ExprKind::Handle { body, entries, .. } => {
-            match body {
-                veln_syntax::HandleBody::Expression(expr) => {
-                    pending.push(CleanupReferenceWork::Expr(expr));
-                }
-                veln_syntax::HandleBody::Block { body, .. } => {
-                    pending.extend(body.iter().map(CleanupReferenceWork::BodyLine));
-                }
-            }
-            for entry in entries {
-                pending.extend(entry.args.iter().map(CleanupReferenceWork::Expr));
-            }
-        }
-        ExprKind::Perform { args, .. } | ExprKind::List(args) => {
-            pending.extend(args.iter().map(CleanupReferenceWork::Expr));
-        }
-        ExprKind::SchemaDecode { input, base, .. }
-        | ExprKind::SchemaValidate {
-            value: input, base, ..
-        }
-        | ExprKind::Binary {
-            left: input,
-            right: base,
-            ..
-        } => {
-            pending.push(CleanupReferenceWork::Expr(input));
-            pending.push(CleanupReferenceWork::Expr(base));
-        }
-        _ => queue_structured_cleanup_expr_children(expr, pending),
-    }
-}
-
-fn queue_structured_cleanup_expr_children<'a>(
-    expr: &'a Expr,
-    pending: &mut Vec<CleanupReferenceWork<'a>>,
-) {
-    match &expr.kind {
-        ExprKind::Record(fields) => pending.extend(
-            fields
-                .iter()
-                .map(|field| CleanupReferenceWork::Expr(&field.expr)),
-        ),
-        ExprKind::Dict(entries) => {
-            for entry in entries {
-                pending.push(CleanupReferenceWork::Expr(&entry.key));
-                pending.push(CleanupReferenceWork::Expr(&entry.value));
-            }
-        }
-        ExprKind::Match { scrutinee, arms } => {
-            pending.push(CleanupReferenceWork::Expr(scrutinee));
-            pending.extend(arms.iter().map(|arm| CleanupReferenceWork::Expr(&arm.expr)));
-        }
-        ExprKind::If {
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-        } => {
-            pending.push(CleanupReferenceWork::Expr(condition));
-            pending.push(CleanupReferenceWork::Expr(then_branch));
-            for branch in else_if_branches {
-                pending.push(CleanupReferenceWork::Expr(&branch.condition));
-                pending.push(CleanupReferenceWork::Expr(&branch.expr));
-            }
-            if let Some(else_branch) = else_branch {
-                pending.push(CleanupReferenceWork::Expr(else_branch));
-            }
-        }
-        ExprKind::Begin { .. } | ExprKind::BranchBody { .. }
-        | ExprKind::Missing
-        | ExprKind::Hole { .. }
-        | ExprKind::NamePath { .. }
-        | ExprKind::StringLiteral(_)
-        | ExprKind::IntLiteral(_)
-        | ExprKind::FloatLiteral { .. }
-        | ExprKind::BoolLiteral(_)
-        | ExprKind::Unit => {}
-        ExprKind::TypeApply { .. }
-        | ExprKind::SchemaEncode { .. }
-        | ExprKind::FieldAccess { .. }
-        | ExprKind::Try { .. }
-        | ExprKind::Prefix { .. }
-        | ExprKind::Call { .. }
-        | ExprKind::Handle { .. }
-        | ExprKind::Perform { .. }
-        | ExprKind::List(_)
-        | ExprKind::SchemaDecode { .. }
-        | ExprKind::SchemaValidate { .. }
-        | ExprKind::Binary { .. } => unreachable!("linear expression children handled first"),
-    }
 }
 
 fn collect_type_references_in_cleanup_line<'a>(

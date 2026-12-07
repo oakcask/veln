@@ -563,6 +563,10 @@ mod signature_shadow_tests {
 }
 
 #[cfg(test)]
+#[path = "navigation/cleanup_type_reference_tests.rs"]
+mod cleanup_type_reference_tests;
+
+#[cfg(test)]
 #[path = "navigation/classification_tests.rs"]
 mod classification_tests;
 
