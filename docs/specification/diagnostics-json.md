@@ -421,6 +421,19 @@ companions and the pattern-binding
 and [`JSON`](../../examples/specification/check/generic-pattern-binding-effects-json/)
 companions check these outcomes without argument or result annotations.
 
+The same diagnostic and wrapper-call provenance remain required when a later
+use completes an initially incomplete monomorphic argument. For example,
+`let xs = []` followed by `let fixed: Vec<Int> = xs` allows a subsequent
+inferred generic call to use `xs` at `Vec<Int>`; it does not remove the accepted
+callee's effects from the private wrapper. Completion through a transparent
+monomorphic alias or a known parameter has the same diagnostic behavior,
+including for `None` and pending generic call results. The completed-binding
+[`human`](../../examples/specification/check/generic-completed-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-completed-binding-effects-json/)
+companions check `effect.missing_public`, `details.inferred_effects`, and
+`effect_provenance` at the wrapper call. Their public caller declaring `stdio`
+adds no diagnostic.
+
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note
 identifies the selected declaration and its ordinary binder count. Its

@@ -981,6 +981,18 @@ the inferred concrete type, including for private-parameter completeness
 checking. An explicitly annotated member keeps its own declared presentation
 while the group retains one feasible match domain.
 
+Later direct and local-scheme-alias calls use the completed monotype of the
+original binding and its transparent aliases, not the incomplete initializer
+type. For example, after `let xs = []`, `let ys = xs`, and
+`let fixed: Vec<Int> = ys`, `identity(xs)` selects `T = Vec<Int>`. A known
+parameter context can supply the same completion. This also applies to `None`
+and pending ordinary generic call results. Completion of these monomorphic
+values does not select an unresolved generic callback or specialize a retained
+function scheme. A rejected enclosing call leaves no tentative completion in
+the alias group, even when an argument block contains a successful nested use.
+Accepted calls retain their concrete
+[invocation effects](effects.md#effect-labels) through private wrappers.
+
 Non-empty `Vec<T>` and `Dict<K, V>` literals infer their element, key, and
 value positions from every successfully typed contribution. Same-constructor
 compiler-owned immutable types recursively join every argument. For source

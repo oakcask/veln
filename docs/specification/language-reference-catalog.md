@@ -216,7 +216,14 @@ aliases, record destructuring, and match payload bindings preserve generic
 argument types and accepted invocation effects without requiring annotations.
 Match payloads retain the scrutinee's resolved ADT owner and instantiated
 arguments; pattern bindings remain arm-local. These bindings do not introduce
-schemes or generalize unresolved types. The current
+schemes or generalize unresolved types. Later uses that complete an initially
+incomplete monotype also supply the original binding and its transparent aliases
+with the completed generic argument type. The descriptor includes annotation
+and known-parameter completion of empty lists, nullary constructors, and pending
+call results, without losing accepted invocation effects at public boundaries.
+Rejected enclosing calls leave no tentative completion in those alias groups;
+completion does not select unresolved callbacks or specialize function schemes.
+The current
 [type rules](types.md#inferred-generic-direct-calls),
 [monotype selection rules](types.md#generic-declarations-as-monomorphic-function-values),
 and [effect rules](effects.md#effect-labels) own these contextual boundaries.
