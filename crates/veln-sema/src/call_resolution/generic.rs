@@ -503,15 +503,13 @@ pub(crate) fn infer_instance(
     let mut arguments = PendingInstanceArguments::new(templates.len());
     let (initial_params, _) = instantiate(function, &solution);
     if retry && needs_independent_probe(&initial_params) {
-        // Gather independent facts in one traversal before context-sensitive
-        // completion. The callback's probe mode must not recursively retry or
-        // publish binding/effect facts. Otherwise a changed sibling field can
-        // multiply the work at every enclosing aggregate.
-        for (index, param) in initial_params.iter().enumerate() {
-            if let Some(actual) = infer(index, param, false) {
-                constraints.contribute(&templates[index], &actual, Some(index), adts);
-            }
-        }
+        probe_instance_arguments(
+            &initial_params,
+            &templates,
+            &mut constraints,
+            adts,
+            &mut infer,
+        );
         solution = constraints.solve(adts).ok()?;
     }
     loop {
@@ -534,6 +532,23 @@ pub(crate) fn infer_instance(
         solution = next;
     }
     validated_instance_progress(function, expected, adts, &solution, &arguments.actuals)
+}
+
+// Gather independent facts in one traversal before context-sensitive
+// completion. Probe callbacks must not recursively retry or publish binding/
+// effect facts: changing one sibling field must not multiply subtree work.
+fn probe_instance_arguments(
+    params: &[Type],
+    templates: &[Type],
+    constraints: &mut crate::aggregate_type_join::GenericTypeConstraints,
+    adts: &crate::adt::registry::AdtRegistry,
+    infer: &mut impl FnMut(usize, &Type, bool) -> Option<Type>,
+) {
+    for (index, param) in params.iter().enumerate() {
+        if let Some(actual) = infer(index, param, false) {
+            constraints.contribute(&templates[index], &actual, Some(index), adts);
+        }
+    }
 }
 
 // Each argument is queried again only when its parameter context changes.

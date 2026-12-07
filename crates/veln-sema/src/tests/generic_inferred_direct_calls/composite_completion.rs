@@ -117,7 +117,7 @@ fn composite_arguments_have_bounded_analysis_work() {
     }
 }
 
-fn measure_composite_inference(depth: usize, mode: &str, private_result: bool) -> [usize; 3] {
+fn composite_inference_source(depth: usize, mode: &str, private_result: bool) -> String {
     let mut expr = if mode.ends_with("ambiguous") {
         "empty()"
     } else {
@@ -146,9 +146,13 @@ fn measure_composite_inference(depth: usize, mode: &str, private_result: bool) -
     } else {
         format!("fn caller() -> Result<(), String>\n let value = {expr}\n Ok(())\nend\n")
     };
-    let text = format!(
+    format!(
         "{EMPTY}fn hint() -> Result<Int, String>\n Ok(42)\nend\nfn result<T>(value: T) -> Result<T, String>\n Ok(value)\nend\nfn step<T, U>(value: {{items: Vec<T>, marker: Vec<U>}}, hint: U) -> Vec<T>\n value.items\nend\n{caller}"
-    );
+    )
+}
+
+fn measure_composite_inference(depth: usize, mode: &str, private_result: bool) -> [usize; 3] {
+    let text = composite_inference_source(depth, mode, private_result);
     let started = std::time::Instant::now();
     let parsed = parse(&SourceFile::new("main.veln", text));
     let parse_time = started.elapsed();

@@ -22,24 +22,18 @@ impl FunctionChecker<'_> {
             return None;
         }
         let diagnostic_start = self.diagnostics.len();
-        let mut checked_before = std::mem::take(&mut self.checked_call_types);
+        let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
         let result = self.infer_ordinary_instance(expr, callee, args, expected, function);
-        if self.diagnostics.len() == diagnostic_start
+        let accepted = self.diagnostics.len() == diagnostic_start
             && !result.contains_unknown()
-            && args.len() == function.params.len()
-        {
+            && args.len() == function.params.len();
+        if accepted {
             self.commit_binding_inference_transaction();
-            checked_before
-                .state
-                .extend(std::mem::take(&mut self.checked_call_types.state));
-            checked_before
-                .generic
-                .extend(std::mem::take(&mut self.checked_call_types.generic));
         } else {
             self.rollback_binding_inference_transaction();
         }
-        self.checked_call_types = checked_before;
+        self.finish_ordinary_checked_calls(checked_before, accepted);
         Some(result)
     }
 
@@ -147,18 +141,8 @@ impl FunctionChecker<'_> {
         let diagnostics_before = self.diagnostics.len();
         let effects_before = self.inferred_effects.len();
         self.begin_binding_inference_transaction();
-        // An incomplete context is a constraint-gathering pass, not permission
-        // for each nested call to run its own completion loop. Once this call
-        // has gathered all siblings, it retries only with the improved context.
-        // This bounds fallback work even when the read-only probe cannot answer.
-        let retry = self.retry_generic_arguments;
-        self.retry_generic_arguments = retry && !parameter.contains_unknown();
-        let mut checked_before = std::mem::take(&mut self.checked_call_types);
-        let actual = self.infer_expr(arg, (parameter != &Type::Unknown).then_some(&context));
-        self.retry_generic_arguments = retry;
-        // Reject fixed outer structure and fixed sibling fields before allowing
-        // a nested binder to contribute a bound.
-        self.check_assignable(arg, parameter, &actual, &context, "call_argument");
+        let checked_before = std::mem::take(&mut self.checked_call_types);
+        let actual = self.check_ordinary_argument_type(arg, parameter, &context);
         let diagnostics = &self.diagnostics[diagnostics_before..];
         let incomplete = ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
         if (diagnostics.is_empty() || incomplete)
@@ -180,15 +164,47 @@ impl FunctionChecker<'_> {
             inference.deferred_diagnostics[index].clear();
             self.commit_binding_inference_transaction();
             inference.actuals[index] = Some((actual, self.diagnostics.len() == diagnostics_before));
-            checked_before
+        }
+        self.finish_ordinary_checked_calls(checked_before, !incomplete);
+        incomplete
+    }
+
+    fn check_ordinary_argument_type(
+        &mut self,
+        arg: &Expr,
+        parameter: &Type,
+        context: &ExpectedType,
+    ) -> Type {
+        // An incomplete context is a constraint-gathering pass, not permission
+        // for each nested call to run its own completion loop. Once this call
+        // has gathered all siblings, it retries only with the improved context.
+        // This bounds fallback work even when the read-only probe cannot answer.
+        let retry = self.retry_generic_arguments;
+        self.retry_generic_arguments = retry && !parameter.contains_unknown();
+        let actual = self.infer_expr(arg, (parameter != &Type::Unknown).then_some(context));
+        self.retry_generic_arguments = retry;
+        // Reject fixed outer structure and fixed sibling fields before allowing
+        // a nested binder to contribute a bound.
+        self.check_assignable(arg, parameter, &actual, context, "call_argument");
+        actual
+    }
+
+    // Checked call facts follow the same acceptance boundary as bindings. Keep
+    // pre-existing facts, but publish speculative nested facts only on commit.
+    fn finish_ordinary_checked_calls(
+        &mut self,
+        mut previous: crate::semantic_model::FunctionCallTypes,
+        accepted: bool,
+    ) {
+        if accepted {
+            previous
                 .state
                 .extend(std::mem::take(&mut self.checked_call_types.state));
-            checked_before
+            previous
                 .generic
                 .extend(std::mem::take(&mut self.checked_call_types.generic));
         }
-        self.checked_call_types = checked_before;
-        incomplete
+        self.checked_call_types = previous;
     }
 
     fn restore_deferred_ordinary_diagnostics(
