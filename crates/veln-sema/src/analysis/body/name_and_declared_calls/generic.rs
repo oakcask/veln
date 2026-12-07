@@ -7,38 +7,57 @@ impl FunctionChecker<'_> {
         expr: &Expr,
         callee: &Expr,
         args: &[Expr],
+        expected: Option<&ExpectedType>,
     ) -> Option<Type> {
         let function = generic::explicit_function(callee, self.function, self.environment)?;
+        let diagnostic_start = self.diagnostics.len();
+        self.begin_binding_inference_transaction();
+        let (result, valid_arguments) =
+            self.infer_explicit_generic_instance(expr, callee, args, function);
+        let valid_result = expected.is_none_or(|expected| {
+            is_assignable_with_registry(&expected.ty, &result, &self.environment.adts)
+        });
+        if valid_arguments && self.diagnostics.len() == diagnostic_start && valid_result {
+            self.commit_binding_inference_transaction();
+        } else {
+            // Keep independent argument diagnostics, but publish no tentative
+            // completion of an enclosing local (including transparent aliases).
+            self.rollback_binding_inference_transaction();
+        }
+        Some(result)
+    }
+
+    fn infer_explicit_generic_instance(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        args: &[Expr],
+        function: &FunctionSignature,
+    ) -> (Type, bool) {
         let ExprKind::TypeApply { type_args, .. } = &callee.kind else {
-            return None;
+            unreachable!("explicit generic callee");
         };
         if !self.validate_explicit_generic_target(callee, function, type_args.len()) {
             self.infer_unconstrained_arguments(args);
-            return Some(Type::Unknown);
+            return (Type::Unknown, false);
         }
         let Some(arguments) = self.parse_explicit_generic_arguments(callee) else {
             self.infer_unconstrained_arguments(args);
-            return Some(Type::Unknown);
+            return (Type::Unknown, false);
         };
         if !self.validate_recursive_generic_arguments(callee, function, &arguments) {
             self.infer_unconstrained_arguments(args);
-            return Some(Type::Unknown);
+            return (Type::Unknown, false);
         }
         let (params, result) = generic::instantiate(function, &arguments);
-        let origin = CallOrigin {
-            node_id: function.node_id,
-            span: function.span.clone(),
-            declaration_span: Some(function.span.clone()),
-            symbol: function.name.clone(),
-            effects: function.effects.clone(),
-            schema_encode: false,
-        };
+        let origin = generic::call_origin(function);
         let diagnostic_start = self.diagnostics.len();
-        if let Some(effects) = self.check_call_arguments(args, &params, None, &origin) {
-            self.record_call_effects(expr, &origin, &effects);
+        let effects = self.check_call_arguments(args, &params, None, &origin);
+        if let Some(effects) = &effects {
+            self.record_call_effects(expr, &origin, effects);
         }
         self.annotate_explicit_argument_mismatches(diagnostic_start, callee, function);
-        Some(result)
+        (result, effects.is_some())
     }
 
     fn validate_explicit_generic_target(

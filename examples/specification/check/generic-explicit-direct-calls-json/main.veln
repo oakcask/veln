@@ -27,3 +27,30 @@ end
 fn right<U>(value: U) -> ()
 	left<U>(value)
 end
+
+# A rejected call must not fix the existing monomorphic local for later calls.
+fn first<T>(first: T, second: T) -> T
+	first
+end
+
+fn recovery() -> ()
+	let xs = []
+	let bad = first<Vec<Int>>(xs, ["bad"])
+	let good = first<Vec<String>>(xs, ["good"])
+	let fixed: Vec<String> = xs
+	()
+end
+
+# Executable contracts contribute edges to the rigid recursive group.
+fn contract_left<T>(value: T) -> Bool
+	contract_right<Vec<T>>([value])
+end
+
+fn contract_right<U>(value: U) -> Bool
+	require bounce()
+	true
+end
+
+fn bounce() -> Bool
+	contract_left<Int>(1)
+end

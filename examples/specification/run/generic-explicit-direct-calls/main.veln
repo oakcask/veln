@@ -53,6 +53,23 @@ fn helper<T>(value: T) -> T
 	identity<T>(value)
 end
 
+fn ordinary_float() -> Float
+	1.5
+end
+
+fn contract_left<T>(value: T) -> Bool
+	contract_right<Vec<T>>([value])
+end
+
+fn contract_right<U>(value: U) -> Bool
+	require contract_helper()
+	true
+end
+
+fn contract_helper() -> Bool
+	true
+end
+
 pub fn main() -> () effects [stdio]
 	let number = identity<Int>(42)
 	let text = identity<String>("hello")
@@ -82,6 +99,21 @@ pub fn main() -> () effects [stdio]
 	let f = identity<Float>(1.5)
 	if f == 1.5
 		stdio::println("float")
+	else
+		stdio::println("bad")
+	end
+	# No expected type on these locals: the explicit result selects Float arithmetic.
+	let sum = identity<Float>(1.5) + identity<Float>(2.5)
+	let left_sum = identity<Float>(1.5) + ordinary_float()
+	let right_sum = ordinary_float() + identity<Float>(2.5)
+	let control_sum = ordinary_float() + ordinary_float()
+	if sum == 4.0 and left_sum == 3.0 and right_sum == 4.0 and control_sum == 3.0
+		stdio::println("float arithmetic")
+	else
+		stdio::println("bad")
+	end
+	if contract_left<String>("acyclic")
+		stdio::println("contract helper")
 	else
 		stdio::println("bad")
 	end

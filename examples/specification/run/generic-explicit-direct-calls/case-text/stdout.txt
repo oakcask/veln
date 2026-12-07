@@ -8,6 +8,8 @@ record
 46
 bool
 float
+float arithmetic
+contract helper
 0
 binder order
 rigid helper

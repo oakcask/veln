@@ -170,11 +170,53 @@ pub(crate) fn explicit_arguments(
         .collect()
 }
 
+pub(crate) fn call_origin(function: &FunctionSignature) -> CallOrigin {
+    CallOrigin {
+        node_id: function.node_id,
+        span: function.span.clone(),
+        declaration_span: Some(function.span.clone()),
+        symbol: function.name.clone(),
+        effects: function.effects.clone(),
+        schema_encode: false,
+    }
+}
+
+// A silent query for a complete explicit instance. Both semantic queries and
+// checked lowering use the same scope, arity, identity and substitution rules.
+pub(crate) fn type_signature(
+    callee: &Expr,
+    caller: &Function,
+    environment: &TypeEnvironment,
+) -> Option<TypeCallSignature> {
+    let (function, params, result) = instantiated_signature(callee, caller, environment)?;
+    Some(TypeCallSignature {
+        params,
+        variadic: None,
+        return_type: result,
+        origin: call_origin(function),
+    })
+}
+
 pub(crate) fn core_signature(
     callee: &Expr,
     caller: &Function,
     environment: &TypeEnvironment,
 ) -> Option<CoreCallSignature> {
+    let (function, params, result) = instantiated_signature(callee, caller, environment)?;
+    Some(CoreCallSignature {
+        target: core_target_from_signature_name(&function.target_name),
+        params: params.iter().map(core_type).collect(),
+        variadic: None,
+        return_type: core_type(&result),
+        callsite: function.callsite,
+    })
+}
+
+fn instantiated_signature<'a>(
+    callee: &Expr,
+    caller: &'a Function,
+    environment: &'a TypeEnvironment,
+) -> Option<(&'a FunctionSignature, TypeArgs, Type)> {
     let function = explicit_function(callee, caller, environment)?;
     if !in_direct_scope(function, caller, environment) || function.type_parameters.is_empty() {
         return None;
@@ -184,11 +226,5 @@ pub(crate) fn core_signature(
         return None;
     }
     let (params, result) = instantiate(function, &arguments);
-    Some(CoreCallSignature {
-        target: core_target_from_signature_name(&function.target_name),
-        params: params.iter().map(core_type).collect(),
-        variadic: None,
-        return_type: core_type(&result),
-        callsite: function.callsite,
-    })
+    Some((function, params, result))
 }

@@ -131,6 +131,132 @@ fn generic_explicit_failures_do_not_contaminate_later_calls_or_local_inference()
 }
 
 #[test]
+fn generic_explicit_rejected_calls_restore_shared_pending_locals() {
+    for (rejected, annotation) in [
+        ("first<Vec<Int>>(xs, [\"bad\"])", ""),
+        ("identity<Vec<Int>>(first<Vec<Int>>(xs, [\"bad\"]))", ""),
+        ("identity<Vec<Int>>(xs)", ": String"),
+    ] {
+        let (_, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn first<T>(first: T, second: T) -> T\n first\nend\n\
+            fn caller() -> ()\n\
+             let xs = []\n\
+             let alias = xs\n\
+             let bad{annotation} = {rejected}\n\
+             let good = first<Vec<String>>(alias, [\"good\"])\n\
+             let fixed: Vec<String> = xs\n\
+             let probe: Vec<Int> = xs\n\
+             ()\nend\n"
+        ));
+        let mismatches = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (
+                    diagnostic.id.as_str(),
+                    diagnostic.span.as_ref().unwrap().start.line,
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            mismatches,
+            [("type.mismatch", 10), ("type.mismatch", 13)],
+            "{diagnostics:#?}"
+        );
+        assert_eq!(
+            diagnostics[1].message,
+            "expected `Vec<Int>`, but found `Vec<String>`"
+        );
+    }
+}
+
+#[test]
+fn generic_explicit_wrong_value_arity_does_not_complete_a_shared_local() {
+    let (module, diagnostics) = analyze(concat!(
+        "fn first<T>(first: T, second: T) -> T\n first\nend\n",
+        "fn caller() -> ()\n",
+        " let xs = []\n",
+        " let bad = first<Vec<Int>>(xs)\n",
+        " let good = first<Vec<String>>(xs, [\"good\"])\n",
+        " ()\nend\n",
+    ));
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    // Value arity is diagnosed by checked lowering, after semantic recovery.
+    let lowered = lower_checked_surface_module(&module);
+    assert_eq!(lowered.diagnostics.len(), 1, "{:#?}", lowered.diagnostics);
+    assert_eq!(lowered.diagnostics[0].id, "core.call_arity_mismatch");
+    assert_eq!(lowered.diagnostics[0].span.as_ref().unwrap().start.line, 6);
+}
+
+#[test]
+fn generic_explicit_recovery_keeps_independent_argument_diagnostics() {
+    let (_, diagnostics) = analyze(concat!(
+        "fn first<T>(first: T, second: T, third: T) -> T\n first\nend\n",
+        "fn caller() -> ()\n",
+        " let xs = []\n",
+        " let bad = first<Vec<Int>>(xs, [\"bad\"], [true])\n",
+        " let good = first<Vec<String>>(xs, [\"good\"], [])\n",
+        " ()\nend\n",
+    ));
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.id == "type.mismatch"
+                && diagnostic.span.as_ref().unwrap().start.line == 6),
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
+fn generic_explicit_recursive_groups_include_executable_contract_calls() {
+    for contract in ["require bounce()", "ensure bounce()"] {
+        for (bounce, expected_failures) in [("left<Int>(1)", 2), ("true", 0)] {
+            let (_, diagnostics) = analyze(&format!(
+                "fn left<T>(value: T) -> Bool\n right<Vec<T>>([value])\nend\n\
+                fn right<U>(value: U) -> Bool\n {contract}\n let bounce = 1\n true\nend\n\
+                fn bounce() -> Bool\n {bounce}\nend\n\
+                pub fn main() -> Bool\n left<String>(\"start\")\nend\n"
+            ));
+            assert_eq!(diagnostics.len(), expected_failures, "{diagnostics:#?}");
+            assert!(
+                diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.id == "type.polymorphic_recursion"),
+                "{diagnostics:#?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn generic_explicit_results_select_float_operators_without_expected_types() {
+    let (module, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn ordinary() -> Float\n 1.5\nend\n\
+        fn caller() -> Float\n\
+         let both = identity<Float>(1.5) + identity<Float>(2.5)\n\
+         let left = identity<Float>(1.5) + ordinary()\n\
+         let right = ordinary() + identity<Float>(2.5)\n\
+         let control = ordinary() + ordinary()\n\
+         both + left + right + control\nend\n"
+    ));
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let caller = core
+        .functions
+        .iter()
+        .find(|function| function.name == "caller")
+        .unwrap();
+    for statement in caller.body.iter().take(4) {
+        let CoreStmtKind::Let { expr, .. } = &statement.kind else {
+            panic!("{statement:?}");
+        };
+        assert_eq!(expr.ty, CoreType::float());
+    }
+}
+
+#[test]
 fn generic_explicit_helpers_accept_caller_rigid_types_but_cycles_cannot_change_them() {
     let (_, diagnostics) = analyze(&format!(
         "{IDENTITY}\

@@ -10,7 +10,7 @@ format = "empty"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 8
+equals = 11
 
 [[diagnostics]]
 id = "name.unresolved"
@@ -143,3 +143,70 @@ equals = 19
 [[json_assert]]
 path = "diagnostics.7.related.0.span.start.line"
 equals = 27
+
+# The shared xs local completes as Vec<String> after the rejected Int call:
+# there is one recovery diagnostic, and no cascade on the later valid use.
+[[diagnostics]]
+id = "type.mismatch"
+severity = "error"
+kind = "type"
+message = "expected `Int`, but found `String`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 38
+column = 33
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Vec<T>` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 46
+column = 17
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Int` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 55
+column = 16
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.span.start.line"
+equals = 38
+
+[[json_assert]]
+path = "diagnostics.8.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.8.related.1.span.start.line"
+equals = 32
+
+[[json_assert]]
+path = "diagnostics.9.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.9.related.0.span.start.line"
+equals = 49
+
+[[json_assert]]
+path = "diagnostics.10.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.10.related.0.span.start.line"
+equals = 45

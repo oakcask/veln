@@ -301,7 +301,7 @@ impl<'a> FunctionChecker<'a> {
         if let Some(ty) = self.infer_constructor_call(expr, callee, args, expected) {
             return ty;
         }
-        if let Some(ty) = self.infer_explicit_generic_call(expr, callee, args) {
+        if let Some(ty) = self.infer_explicit_generic_call(expr, callee, args, expected) {
             return ty;
         }
         if let Some(ty) = self.infer_declared_call(expr, callee, args, expected) {

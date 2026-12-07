@@ -460,17 +460,31 @@ impl<'a> FunctionChecker<'a> {
                 schema_encode_callable: self.bindings[*index].schema_encode_callable,
             })
             .collect::<Vec<_>>();
-        let signature = crate::call_resolution::type_call_signature(
+        let explicit = crate::call_resolution::generic::explicit_function(
             callee,
-            expected,
-            evidence,
-            &bindings,
-            crate::call_resolution::CallResolutionContext {
-                environment: self.environment,
-                current_module: self.function.module_name.as_deref(),
-                current_package: self.function.package_name.as_deref(),
-            },
-        )?;
+            self.function,
+            self.environment,
+        )
+        .is_some();
+        let signature = if explicit {
+            if matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
+            {
+                return None;
+            }
+            crate::call_resolution::generic::type_signature(callee, self.function, self.environment)
+        } else {
+            crate::call_resolution::type_call_signature(
+                callee,
+                expected,
+                evidence,
+                &bindings,
+                crate::call_resolution::CallResolutionContext {
+                    environment: self.environment,
+                    current_module: self.function.module_name.as_deref(),
+                    current_package: self.function.package_name.as_deref(),
+                },
+            )
+        }?;
         Some((
             signature.params,
             signature.variadic,

@@ -61,6 +61,7 @@ impl TypeEnvironment {
                     .collect(),
                 edges: &mut graph[index],
             };
+            collector.contracts();
             collector.body(&function.body);
         }
         graph
@@ -92,6 +93,56 @@ struct Collector<'a> {
 }
 
 impl Collector<'_> {
+    fn contracts(&mut self) {
+        // Contracts execute in parameter scope, before any body-local bindings.
+        // Only an ensure contract also sees the named result binding.
+        for contract in &self.function.contracts {
+            let result = self
+                .function
+                .return_binding
+                .as_ref()
+                .filter(|_| contract.kind == veln_ast::ContractKind::Ensure);
+            let introduced = result.filter(|result| self.bindings.insert(result.name.clone()));
+            for (callee, _) in &contract.call_callee_spans {
+                let segments = callee.split("::").map(str::to_string).collect::<Vec<_>>();
+                self.name_path(&segments);
+            }
+            if let Some(result) = introduced {
+                self.bindings.remove(&result.name);
+            }
+        }
+    }
+
+    fn name_path(&mut self, segments: &[String]) {
+        // Function values also form dependency edges; lexical bindings do not.
+        if matches!(segments, [name] if self.bindings.contains(name))
+            || (self.function.callsite.is_some()
+                && matches!(segments, [name] if name == "callsite"))
+        {
+            return;
+        }
+        let function = match segments {
+            [name] => self
+                .environment
+                .unqualified_function_in_owner(
+                    name,
+                    self.function.module_name.as_deref(),
+                    self.function.package_name.as_deref(),
+                )
+                .found(),
+            _ => self.environment.function_path_in_owner(
+                segments,
+                self.function.module_name.as_deref(),
+                self.function.package_name.as_deref(),
+            ),
+        };
+        if let Some(function) = function
+            && let Some(index) = self.positions.get(&function_publication_key(function))
+        {
+            self.edges.push(*index);
+        }
+    }
+
     fn body(&mut self, body: &[BodyLine]) {
         let mut introduced = Vec::new();
         for line in body {
@@ -144,33 +195,7 @@ impl Collector<'_> {
                     }
                 }
             }
-            ExprKind::NamePath { segments, .. } => {
-                // Function values also form dependency edges; a local binding
-                // must not accidentally turn an acyclic helper into recursion.
-                if matches!(segments.as_slice(), [name] if self.bindings.contains(name)) {
-                    return;
-                }
-                let function = match segments.as_slice() {
-                    [name] => self
-                        .environment
-                        .unqualified_function_in_owner(
-                            name,
-                            self.function.module_name.as_deref(),
-                            self.function.package_name.as_deref(),
-                        )
-                        .found(),
-                    _ => self.environment.function_path_in_owner(
-                        segments,
-                        self.function.module_name.as_deref(),
-                        self.function.package_name.as_deref(),
-                    ),
-                };
-                if let Some(function) = function
-                    && let Some(index) = self.positions.get(&function_publication_key(function))
-                {
-                    self.edges.push(*index);
-                }
-            }
+            ExprKind::NamePath { segments, .. } => self.name_path(segments),
             _ => expr.for_each_child(&mut |child| self.expr(child)),
         }
     }

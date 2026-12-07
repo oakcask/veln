@@ -239,7 +239,11 @@ monomorphic function types. A result-only binder can therefore be supplied by
 `empty<Int>()` for a declaration returning `Vec<T>`. Type arguments resolve in
 the caller's package, module, and rigid binder scope, with the existing type
 visibility and nominal-identity rules. The declaration's signature and binder
-identities remain unchanged by successful or failed calls.
+identities remain unchanged by successful or failed calls. A rejected call also
+preserves the existing incomplete type facts of enclosing monomorphic locals;
+a later valid use can complete them with another type. Independent argument
+diagnostics remain observable. A successful call commits compatible local
+completion.
 
 Value arguments must be assignable to the substituted parameter types, and the
 result must be assignable to its surrounding expected type. Explicit arguments
@@ -247,9 +251,13 @@ are fixed: an incompatible value or result context does not widen or replace
 them. Wrong type-argument counts, unresolved type names, and type arguments on
 monomorphic functions are errors. Generic definitions are still checked once
 with rigid parameters; a concrete call does not specialize an invalid body.
+The substituted result participates in ordinary operator typing even without
+an expected result annotation: `identity<Float>(1.5) + identity<Float>(2.5)`
+selects `Float` arithmetic.
 
 Within a recursive declaration group, explicit ordinary arguments must be the
-caller's unchanged rigid parameters in declaration order. Self-recursion and
+caller's unchanged rigid parameters in declaration order. The group includes
+dependencies through executable contracts as well as function bodies. Self-recursion and
 mutual recursion cannot replace `T` by `Vec<T>` or a concrete type. An acyclic
 generic helper can receive a caller's rigid type, including inside a composite
 type. Concrete effects remain required, and argument expressions retain their

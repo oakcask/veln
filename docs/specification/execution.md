@@ -19,7 +19,9 @@ instantiation calls one erased, shared JVM body for the declaration; concrete
 type tuples do not generate additional methods. Ordinary type arguments add no
 runtime parameters. Primitive values cross the existing boxed Object method
 boundary, and records, nested ADTs, and monomorphic callbacks retain their
-ordinary runtime representations.
+ordinary runtime representations. A substituted `Float` result used directly
+as an arithmetic operand retains `Float` typing through lowering and execution,
+including when an unannotated local stores the operation's result.
 
 Calls evaluate value arguments once, left to right, and preserve concrete
 effects from both argument expressions and the generic body. Recursion uses
