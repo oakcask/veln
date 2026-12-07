@@ -1,0 +1,325 @@
+use super::*;
+
+impl<'a> FunctionChecker<'a> {
+    pub(in crate::analysis::body) fn infer_try(
+        &mut self,
+        expr: &Expr,
+        inner: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> Type {
+        let (mut inner_expected, value_type, error_type) = self.try_inner_expected(expr, expected);
+        let actual = self.infer_expr(inner, Some(&inner_expected));
+        if expected.is_none()
+            && let Some((actual_value, _)) = adt::result_parts(&actual)
+        {
+            inner_expected.ty = adt::result_type(actual_value.clone(), error_type);
+        }
+        self.check_assignable(
+            inner,
+            &inner_expected.ty,
+            &actual,
+            &inner_expected,
+            "return_value",
+        );
+        expected.map_or_else(
+            || {
+                adt::result_parts(&actual)
+                    .map(|(value, _)| value.clone())
+                    .unwrap_or(Type::Unknown)
+            },
+            |_| value_type,
+        )
+    }
+
+    fn try_inner_expected(
+        &self,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> (ExpectedType, Type, Type) {
+        let return_result = self
+            .function
+            .return_type
+            .as_deref()
+            .and_then(|return_type| parse_type_annotation(return_type).ok())
+            .map(|ty| self.canonicalize_annotation(ty))
+            .and_then(|return_type| {
+                adt::result_parts(&return_type).map(|(value, error)| (value.clone(), error.clone()))
+            });
+        let (value_type, error_type) = match (expected, return_result) {
+            (Some(expected), Some((_, error_type))) => (expected.ty.clone(), error_type),
+            (Some(expected), None) => (expected.ty.clone(), Type::Unknown),
+            (None, Some((_, error_type))) => (Type::Unknown, error_type),
+            (None, None) => (Type::Unknown, Type::Unknown),
+        };
+        let inner_expected = ExpectedType {
+            ty: adt::result_type(value_type.clone(), error_type.clone()),
+            source: ExpectedTypeSource::Inferred,
+            origin_node_id: expected.map_or(expr.node_id, |expected| expected.origin_node_id),
+            origin_span: expected.and_then(|expected| expected.origin_span.clone()),
+            declaration_span: None,
+            origin_message: expected.map_or(
+                "Result propagation expected type inferred here.",
+                |expected| expected.origin_message,
+            ),
+        };
+        (inner_expected, value_type, error_type)
+    }
+
+    pub(in crate::analysis::body) fn infer_prefix(
+        &mut self,
+        op: veln_ast::PrefixOp,
+        expr: &Expr,
+        expected_result: Option<&ExpectedType>,
+    ) -> Type {
+        let operand_type = match op {
+            veln_ast::PrefixOp::Not => Type::bool(),
+            veln_ast::PrefixOp::Negate => self.numeric_operand_type(expected_result, &[expr]),
+            veln_ast::PrefixOp::BitwiseNot => Type::int(),
+        };
+        if operand_type == Type::float()
+            && let Some(name) = float_prefix_prelude_name(op)
+        {
+            return self.infer_builtin_unary_call(name, expr);
+        }
+        let expected = ExpectedType {
+            ty: operand_type,
+            source: ExpectedTypeSource::Inferred,
+            origin_node_id: expr.node_id,
+            origin_span: Some(expr.span.clone()),
+            declaration_span: None,
+            origin_message: "Operator operand type inferred here.",
+        };
+        let actual = self.infer_expr(expr, Some(&expected));
+        self.check_assignable(expr, &expected.ty, &actual, &expected, "operator_operand");
+        expected.ty
+    }
+
+    pub(in crate::analysis::body) fn infer_binary(
+        &mut self,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+        expected_result: Option<&ExpectedType>,
+    ) -> Type {
+        if op == BinaryOp::PipeGreater {
+            return self.infer_pipeline(left, right, expected_result);
+        }
+
+        if op == BinaryOp::Remainder {
+            self.report_literal_zero_remainder(left, right);
+        }
+
+        self.report_invalid_literal_shift_count(op, right);
+
+        let numeric_type = if op == BinaryOp::Remainder {
+            Type::int()
+        } else if is_ordering_op(op) {
+            self.numeric_operand_type(None, &[left, right])
+        } else {
+            self.numeric_operand_type(expected_result, &[left, right])
+        };
+        if numeric_type == Type::float() {
+            if let Some(name) = float_comparison_prelude_name(op) {
+                return self.infer_builtin_binary_call(name, left, right);
+            }
+            if let Some(name) = float_arithmetic_prelude_name(op) {
+                return self.infer_builtin_binary_call(name, left, right);
+            }
+        }
+        let (operand_type, result_type) = binary_operator_types(op, numeric_type);
+        let expected = ExpectedType {
+            ty: operand_type,
+            source: ExpectedTypeSource::Inferred,
+            origin_node_id: left.node_id,
+            origin_span: Some(left.span.clone()),
+            declaration_span: None,
+            origin_message: "Operator operand type inferred here.",
+        };
+        let actual_left = self.infer_expr(left, Some(&expected));
+        self.check_assignable(
+            left,
+            &expected.ty,
+            &actual_left,
+            &expected,
+            "operator_operand",
+        );
+        let actual_right = self.infer_expr(right, Some(&expected));
+        self.check_assignable(
+            right,
+            &expected.ty,
+            &actual_right,
+            &expected,
+            "operator_operand",
+        );
+        result_type
+    }
+
+    pub(in crate::analysis::body) fn infer_pipeline(
+        &mut self,
+        left: &Expr,
+        right: &Expr,
+        expected_result: Option<&ExpectedType>,
+    ) -> Type {
+        let ExprKind::Call { callee, args } = &right.kind else {
+            self.infer_expr(left, None);
+            self.infer_expr(right, None);
+            self.push_pipeline_target_diagnostic(
+                right,
+                "pipeline target is not a call",
+                "call",
+                "expression",
+            );
+            return Type::Unknown;
+        };
+        if !matches!(callee.kind, ExprKind::NamePath { .. }) {
+            self.infer_expr(left, None);
+            self.infer_expr(right, expected_result);
+            self.push_pipeline_target_diagnostic(
+                right,
+                "pipeline target is not a named call",
+                "named_call",
+                "call",
+            );
+            return Type::Unknown;
+        }
+
+        let mut piped_args = Vec::with_capacity(args.len() + 1);
+        piped_args.push(left.clone());
+        piped_args.extend(args.iter().cloned());
+        self.infer_call(right, callee, &piped_args, expected_result)
+    }
+
+    fn push_pipeline_target_diagnostic(
+        &mut self,
+        right: &Expr,
+        message: &str,
+        expected: &str,
+        actual: &str,
+    ) {
+        self.diagnostics.push(Diagnostic::new(
+            "type.pipeline_target",
+            Severity::Error,
+            DiagnosticKind::Type,
+            message,
+            Some(right.span.clone()),
+            JsonValue::object([
+                ("phase", JsonValue::string("type")),
+                ("node_id", JsonValue::string(right.node_id.display("expr"))),
+                ("expected", JsonValue::string(expected)),
+                ("actual", JsonValue::string(actual)),
+                ("constraint", JsonValue::string("pipeline_target")),
+            ]),
+        ));
+    }
+
+    pub(in crate::analysis::body) fn infer_builtin_unary_call(
+        &mut self,
+        name: &str,
+        arg: &Expr,
+    ) -> Type {
+        let Some((params, return_type)) = prelude_signature(name, None) else {
+            return Type::Unknown;
+        };
+        let Some(param_type) = params.first() else {
+            return return_type;
+        };
+        let expected = ExpectedType {
+            ty: param_type.clone(),
+            source: ExpectedTypeSource::Inferred,
+            origin_node_id: arg.node_id,
+            origin_span: Some(arg.span.clone()),
+            declaration_span: None,
+            origin_message: "Builtin operator parameter type inferred here.",
+        };
+        let actual = self.infer_expr(arg, Some(&expected));
+        self.check_numeric_operator_assignable(arg, &expected.ty, &actual, &expected);
+        return_type
+    }
+
+    pub(in crate::analysis::body) fn infer_builtin_binary_call(
+        &mut self,
+        name: &str,
+        left: &Expr,
+        right: &Expr,
+    ) -> Type {
+        let Some((params, return_type)) = prelude_signature(name, None) else {
+            return Type::Unknown;
+        };
+        for (arg, param_type) in [left, right].into_iter().zip(params) {
+            let expected = ExpectedType {
+                ty: param_type,
+                source: ExpectedTypeSource::Inferred,
+                origin_node_id: arg.node_id,
+                origin_span: Some(arg.span.clone()),
+                declaration_span: None,
+                origin_message: "Builtin operator parameter type inferred here.",
+            };
+            let actual = self.infer_expr(arg, Some(&expected));
+            self.check_numeric_operator_assignable(arg, &expected.ty, &actual, &expected);
+        }
+        return_type
+    }
+
+    pub(in crate::analysis::body) fn check_numeric_operator_assignable(
+        &mut self,
+        expr: &Expr,
+        expected: &Type,
+        actual: &Type,
+        expected_context: &ExpectedType,
+    ) {
+        if expected == &Type::float() && actual == &Type::int() {
+            return;
+        }
+        self.check_assignable(expr, expected, actual, expected_context, "operator_operand");
+    }
+
+    pub(in crate::analysis::body) fn check_prelude_argument_assignable(
+        &mut self,
+        helper_name: &str,
+        arg_index: usize,
+        arg: &Expr,
+        expected: &ExpectedType,
+        actual: &Type,
+    ) {
+        let diagnostic_count = self.diagnostics.len();
+        self.check_assignable(arg, &expected.ty, actual, expected, "call_argument");
+        let Some(diagnostic) = self.diagnostics.get_mut(diagnostic_count) else {
+            return;
+        };
+        if helper_name == "vec_map"
+            && arg_index == 1
+            && function_returns_result(&expected.ty).is_none()
+            && function_returns_result(actual).is_some()
+        {
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("repair_hint")),
+                (
+                    "message",
+                    JsonValue::string("Use `vec_try_map` when the callback returns `Result`."),
+                ),
+                ("span", span_json(&arg.span)),
+            ]));
+        }
+    }
+}
+
+fn binary_operator_types(op: BinaryOp, numeric_type: Type) -> (Type, Type) {
+    match op {
+        BinaryOp::Or | BinaryOp::And => (Type::bool(), Type::bool()),
+        BinaryOp::BitwiseOr
+        | BinaryOp::BitwiseXor
+        | BinaryOp::BitwiseAnd
+        | BinaryOp::ShiftLeft
+        | BinaryOp::ShiftRight
+        | BinaryOp::ShiftRightLogical => (Type::int(), Type::int()),
+        BinaryOp::Equal | BinaryOp::NotEqual => (Type::Unknown, Type::bool()),
+        BinaryOp::Less | BinaryOp::LessEqual | BinaryOp::Greater | BinaryOp::GreaterEqual => {
+            (numeric_type, Type::bool())
+        }
+        BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide => {
+            (numeric_type.clone(), numeric_type)
+        }
+        BinaryOp::Remainder => (Type::int(), Type::int()),
+        BinaryOp::PipeGreater => unreachable!("pipeline handled before binary operators"),
+    }
+}

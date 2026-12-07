@@ -63,18 +63,13 @@ impl<'a> FunctionChecker<'a> {
                 else_if_branches,
                 else_branch,
                 ..
-            } => {
-                if else_branch.is_none() {
-                    return Some(Type::unit());
-                }
-                self.shallow_branch_types(
-                    std::iter::once(then_branch.as_ref())
-                        .chain(else_if_branches.iter().map(|branch| &branch.expr))
-                        .chain(else_branch.as_deref()),
-                    expected,
-                    locals,
-                )
-            }
+            } => self.shallow_if_type(
+                then_branch,
+                else_if_branches,
+                else_branch.as_deref(),
+                expected,
+                locals,
+            ),
             ExprKind::Match { scrutinee, arms } => {
                 self.shallow_match_type(scrutinee, arms, expected, locals)
             }
@@ -89,6 +84,26 @@ impl<'a> FunctionChecker<'a> {
             ExprKind::List(items) => self.shallow_list_type(items, expected, locals),
             _ => None,
         }
+    }
+
+    fn shallow_if_type(
+        &self,
+        then_branch: &Expr,
+        else_if_branches: &[veln_ast::IfBranch],
+        else_branch: Option<&Expr>,
+        expected: Option<&Type>,
+        locals: &mut Vec<(String, Type)>,
+    ) -> Option<Type> {
+        if else_branch.is_none() {
+            return Some(Type::unit());
+        }
+        self.shallow_branch_types(
+            std::iter::once(then_branch)
+                .chain(else_if_branches.iter().map(|branch| &branch.expr))
+                .chain(else_branch),
+            expected,
+            locals,
+        )
     }
 
     fn shallow_scoped_name_type(

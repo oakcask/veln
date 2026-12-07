@@ -39,6 +39,7 @@ use crate::types::signatures::{
 };
 
 mod call_lowering;
+mod contract_lowering;
 mod data_and_control_flow;
 mod expression_lowering;
 mod function_lowering;
