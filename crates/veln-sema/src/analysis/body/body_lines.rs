@@ -1,5 +1,6 @@
 use super::*;
 
+mod let_initializer;
 mod scoped_body;
 
 struct LetBindingContext {
@@ -16,15 +17,6 @@ struct LetBindingContext {
     schema_encode_callable: bool,
     call_bound_effect_row: Option<String>,
 }
-
-type LetInitializer = (
-    Type,
-    Option<TypeOrigin>,
-    bool,
-    bool,
-    Option<usize>,
-    Option<std::sync::Arc<name_and_declared_calls::PendingGenericCall>>,
-);
 
 fn repair(message: &str, span: &SourceSpan) -> JsonValue {
     JsonValue::object([
@@ -136,72 +128,6 @@ impl<'a> FunctionChecker<'a> {
         for binding in pattern_bindings {
             self.bind_let_pattern(binding, &binding_context);
         }
-    }
-
-    fn infer_let_initializer(
-        &mut self,
-        line: &BodyLine,
-        single_binding: bool,
-        annotation: Option<&str>,
-        annotation_refinements: &[veln_ast::VariantRefinementType],
-        annotation_paths: &[veln_ast::TypePathSegments],
-        expr: &Expr,
-    ) -> LetInitializer {
-        let expected = annotation.and_then(|annotation| {
-            self.parse_annotation(
-                annotation,
-                (annotation_refinements, annotation_paths),
-                line.node_id,
-                &line.span,
-                ExpectedTypeSource::LocalAnnotation,
-                "Type annotation declared here.",
-            )
-        });
-        let initializer_diagnostic_count = self.diagnostics.len();
-        let (actual, pending_generic_call) = if single_binding && annotation.is_none() {
-            self.infer_local_generic_initializer(expr)
-                .unwrap_or_else(|| (self.infer_expr(expr, expected.as_ref()), None))
-        } else {
-            (self.infer_expr(expr, expected.as_ref()), None)
-        };
-        let diagnosed_unknown = type_contains_unknown(&actual)
-            && (self.diagnostics[initializer_diagnostic_count..]
-                .iter()
-                .any(|diagnostic| diagnostic.id == "name.callsite_requires_modifier")
-                || self.expr_is_diagnosed_unknown_reference(expr));
-        let deferred_diagnostic = annotation
-            .is_none()
-            .then(|| {
-                self.deferred_ambiguous_initializer_diagnostic(
-                    initializer_diagnostic_count,
-                    expr,
-                    &actual,
-                )
-            })
-            .flatten();
-        if let Some(expected) = &expected {
-            self.check_assignable(expr, &expected.ty, &actual, expected, "assignable");
-        }
-        let initializer_failed = self.diagnostics.len() != initializer_diagnostic_count;
-        let binding_type = expected
-            .as_ref()
-            .map_or_else(|| actual.clone(), |expected| expected.ty.clone());
-        (
-            binding_type,
-            expected.as_ref().and_then(|expected| {
-                expected.origin_span.as_ref().map(|span| TypeOrigin {
-                    node_id: expected.origin_node_id,
-                    span: span.clone(),
-                    declaration_span: expected.declaration_span.clone(),
-                    source: expected.source,
-                    message: expected.origin_message,
-                })
-            }),
-            initializer_failed,
-            diagnosed_unknown,
-            deferred_diagnostic,
-            pending_generic_call,
-        )
     }
 
     fn bind_let_pattern(&mut self, binding: PatternBinding, context: &LetBindingContext) {

@@ -51,7 +51,7 @@ fn inferred_source_dependency_calls_keep_owners_nominal_types_and_typed_ir() {
             ),
         );
         assert_dependency_instances(&module);
-        assert_dependency_lowering(&module);
+        assert_dependency_lowering(&module, 3);
     }
 }
 
@@ -108,7 +108,7 @@ fn assert_distinct_nominal_owners(result: &Type) {
     }
 }
 
-fn assert_dependency_lowering(module: &SurfaceModule) {
+fn assert_dependency_lowering(module: &SurfaceModule, call_count: usize) {
     let lowered = lower_checked_surface_module(module);
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
     let core = lowered.core.unwrap();
@@ -123,7 +123,7 @@ fn assert_dependency_lowering(module: &SurfaceModule) {
         .iter()
         .find(|f| f.name == checked.name)
         .unwrap();
-    for (checked, typed) in checked.body.iter().zip(typed.body.iter()).take(3) {
+    for (checked, typed) in checked.body.iter().zip(typed.body.iter()).take(call_count) {
         let CoreStmtKind::Let { expr: checked, .. } = &checked.kind else {
             panic!()
         };
@@ -264,6 +264,12 @@ fn private_callable_results_resolve_qualified_owners_and_lexical_shadowing() {
 
 #[test]
 fn pending_source_dependency_calls_retain_owners_nominal_identity_and_typed_ir() {
+    let module = pending_dependency_module();
+    assert_pending_dependency_instances(&module);
+    assert_dependency_lowering(&module, 2);
+}
+
+fn pending_dependency_module() -> SurfaceModule {
     let mut module = owned(
         "use api as channel from \"dependency/pkg\"\ntype Item\n Item(value: String)\nend\nfn pending<T>(owned: Item) -> Bool\n true\nend\nfn caller() -> ()\n let first = channel::pending(channel::Item(1))\n let second = api::pending(channel::Item(2))\n let ints: {owned: channel::Item, items: Vec<Int>} = first\n let locals: {owned: channel::Item, items: Vec<Item>} = second\n ()\nend\n",
         "consumer/pkg",
@@ -277,9 +283,13 @@ fn pending_source_dependency_calls_retain_owners_nominal_identity_and_typed_ir()
             "api",
         ),
     );
-    let diagnostics = analyze_surface_module(&module);
+    module
+}
+
+fn assert_pending_dependency_instances(module: &SurfaceModule) {
+    let diagnostics = analyze_surface_module(module);
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-    let environment = TypeEnvironment::from_module(&module);
+    let environment = TypeEnvironment::from_module(module);
     let caller = module
         .functions
         .iter()
@@ -317,30 +327,4 @@ fn pending_source_dependency_calls_retain_owners_nominal_identity_and_typed_ir()
         panic!()
     };
     assert!(identity.contains("consumer/pkg"), "{identity}");
-    let lowered = lower_checked_surface_module(&module);
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.unwrap();
-    let ir = lowered.ir.unwrap();
-    let checked = core
-        .functions
-        .iter()
-        .find(|f| f.name.ends_with("::caller"))
-        .unwrap();
-    let typed = ir
-        .functions
-        .iter()
-        .find(|f| f.name == checked.name)
-        .unwrap();
-    for (checked, typed) in checked.body.iter().zip(&typed.body).take(2) {
-        let CoreStmtKind::Let { expr, .. } = &checked.kind else {
-            panic!()
-        };
-        let veln_ir::IrStmtKind::Let { value, .. } = &typed.kind else {
-            panic!()
-        };
-        assert_eq!(expr.ty, value.ty);
-        assert!(
-            matches!(&expr.kind, CoreExprKind::Call { target: CoreCallTarget::Function(owner), .. } if owner.contains("dependency/pkg"))
-        );
-    }
 }

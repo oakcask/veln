@@ -30,17 +30,7 @@ impl FunctionChecker<'_> {
         {
             return None;
         }
-        let mut result_identities = BTreeSet::new();
-        collect_result_identities(&call.function.return_type, &mut result_identities);
-        if call
-            .function
-            .type_parameters
-            .iter()
-            .zip(&inference.solution)
-            .any(|(parameter, ty)| {
-                ty.contains_unknown() && !result_identities.contains(parameter.identity.as_str())
-            })
-        {
+        if !unresolved_parameters_occur_in_result(call.function, &inference.solution) {
             return None;
         }
         Some(std::sync::Arc::new(PendingGenericCall {
@@ -74,21 +64,7 @@ impl FunctionChecker<'_> {
             .as_ref()
             .unwrap()
             .clone();
-        // Already known portions are part of the binding's monotype. Project
-        // the new context only into its unresolved declaration parameters.
-        let arguments = pending
-            .solution
-            .iter()
-            .enumerate()
-            .map(|(index, ty)| {
-                if ty.contains_unknown() {
-                    Type::named(format!("$param{index}"), vec![])
-                } else {
-                    ty.clone()
-                }
-            })
-            .collect::<Vec<_>>();
-        let (_, template) = generic::instantiate(&pending.function, &arguments);
+        let template = pending.result_template();
         // Solve a copy. A rejected context must not add bounds, publish a call,
         // or complete any alias of this binding.
         let mut constraints = pending.constraints.clone();
@@ -123,6 +99,18 @@ impl FunctionChecker<'_> {
             // assignment diagnose the same fixed result structure again.
             return Type::Unknown;
         }
+        self.publish_pending_generic_local(index, group, pending, params, &result);
+        result
+    }
+
+    fn publish_pending_generic_local(
+        &mut self,
+        index: usize,
+        group: usize,
+        pending: std::sync::Arc<PendingGenericCall>,
+        params: crate::semantic_model::TypeArgs,
+        result: &Type,
+    ) {
         self.set_binding_type(index, result.clone());
         if let Some(transaction) = self.binding_inference_transactions.last() {
             if group < transaction.alias_group_count {
@@ -147,11 +135,28 @@ impl FunctionChecker<'_> {
                 callsite: pending.function.callsite,
             },
         );
-        result
     }
 }
 
 impl PendingGenericCall {
+    fn result_template(&self) -> Type {
+        // Already known portions are part of the binding's monotype. Project
+        // the new context only into its unresolved declaration parameters.
+        let arguments = self
+            .solution
+            .iter()
+            .enumerate()
+            .map(|(index, ty)| {
+                if ty.contains_unknown() {
+                    Type::named(format!("$param{index}"), vec![])
+                } else {
+                    ty.clone()
+                }
+            })
+            .collect::<Vec<_>>();
+        generic::instantiate(&self.function, &arguments).1
+    }
+
     pub(in crate::analysis::body) fn annotate_incomplete(&self, diagnostic: &mut Diagnostic) {
         diagnostic.related.push(self.initializer_note());
         for (parameter, ty) in self.function.type_parameters.iter().zip(&self.solution) {
@@ -210,6 +215,18 @@ impl PendingGenericCall {
             }
         }
     }
+}
+
+fn unresolved_parameters_occur_in_result(function: &FunctionSignature, solution: &[Type]) -> bool {
+    let mut result_identities = BTreeSet::new();
+    collect_result_identities(&function.return_type, &mut result_identities);
+    function
+        .type_parameters
+        .iter()
+        .zip(solution)
+        .all(|(parameter, ty)| {
+            !ty.contains_unknown() || result_identities.contains(parameter.identity.as_str())
+        })
 }
 
 fn collect_result_identities<'a>(ty: &'a Type, identities: &mut BTreeSet<&'a str>) {

@@ -61,27 +61,7 @@ fn pending_completion_rolls_back_with_rejected_outer_instances_without_losing_ef
         for (index, line) in caller.body.iter().enumerate() {
             checker.check_body_line(index, line);
             if index == 3 {
-                assert_eq!(checker.checked_call_types.generic.len(), 1);
-                assert_eq!(
-                    checker
-                        .checked_call_types
-                        .generic
-                        .values()
-                        .next()
-                        .unwrap()
-                        .result,
-                    Type::bool()
-                );
-                for name in ["pending", "alias"] {
-                    let index = checker.visible_binding_index(name).unwrap();
-                    assert_eq!(checker.binding_type(index), Type::vec(Type::Unknown));
-                    let group = checker.bindings[index].transparent_alias_group.unwrap();
-                    assert!(
-                        checker.transparent_alias_groups[group]
-                            .pending_generic_call
-                            .is_some()
-                    );
-                }
+                assert_rejected_call_preserves_pending_and_existing_instances(&checker);
             }
         }
         checker.check_omitted_local_inference_complete();
@@ -105,4 +85,32 @@ fn pending_completion_rolls_back_with_rejected_outer_instances_without_losing_ef
         assert_eq!(instance.params, [Type::bool()]);
         assert_eq!(instance.result, Type::vec(Type::string()));
     }
+}
+
+fn assert_pending_aliases_uncompleted(checker: &FunctionChecker<'_>) {
+    for name in ["pending", "alias"] {
+        let index = checker.visible_binding_index(name).unwrap();
+        assert_eq!(checker.binding_type(index), Type::vec(Type::Unknown));
+        let group = checker.bindings[index].transparent_alias_group.unwrap();
+        assert!(
+            checker.transparent_alias_groups[group]
+                .pending_generic_call
+                .is_some()
+        );
+    }
+}
+
+fn assert_rejected_call_preserves_pending_and_existing_instances(checker: &FunctionChecker<'_>) {
+    assert_eq!(checker.checked_call_types.generic.len(), 1);
+    assert_eq!(
+        checker
+            .checked_call_types
+            .generic
+            .values()
+            .next()
+            .unwrap()
+            .result,
+        Type::bool()
+    );
+    assert_pending_aliases_uncompleted(checker);
 }
