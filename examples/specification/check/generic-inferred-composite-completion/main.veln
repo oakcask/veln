@@ -55,3 +55,15 @@ fn propagated_labels() -> Result<(), String>
 	let result = combine([{items: empty(), label: text_label()?}], [{items: empty(), label: number_label()?}])
 	Ok(())
 end
+
+# Compiler contract: nested composite completion also works when a propagated
+# independent hint cannot be answered by the shallow argument probe.
+fn step<T, U>(value: {items: Vec<T>, marker: Vec<U>}, hint: U) -> Vec<T>
+	value.items
+end
+
+fn propagated_nested_hint() -> Result<(), String>
+	let value = step({items: step({items: empty<Int>(), marker: empty()}, number_label()?), marker: empty()}, number_label()?)
+	let fixed: Vec<Int> = value
+	Ok(())
+end

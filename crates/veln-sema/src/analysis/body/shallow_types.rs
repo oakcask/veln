@@ -68,14 +68,19 @@ impl<'a> FunctionChecker<'a> {
     }
 
     pub(super) fn probe_generic_argument(&self, expr: &Expr, expected: &Type) -> Option<Type> {
-        self.shallow_expr_type_with_expected(
+        let actual = self.shallow_expr_type_with_expected(
             expr,
             Some(expected),
             &mut ShallowTypeQuery {
                 locals: Vec::new(),
                 retry: false,
             },
-        )
+        );
+        #[cfg(test)]
+        if actual.is_none() {
+            crate::call_resolution::generic::inference_work::record_probe_miss();
+        }
+        actual
     }
 
     fn shallow_expr_type_with_expected(

@@ -150,6 +150,8 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     pub(super) type_parameter_context: crate::types::TypeParameterIdentityContext<'a>,
     pub(super) bindings: Vec<Binding>,
     binding_inference_transactions: Vec<BindingInferenceTransaction>,
+    // Collect incomplete argument contexts once before nested completion.
+    retry_generic_arguments: bool,
     binding_inference_changes: Vec<BindingInferenceChange>,
     binding_positions: HashMap<String, Vec<usize>>,
     next_stable_record_root: usize,
@@ -532,6 +534,7 @@ impl<'a> FunctionChecker<'a> {
             type_parameter_context,
             bindings: Vec::new(),
             binding_inference_transactions: Vec::new(),
+            retry_generic_arguments: true,
             binding_inference_changes: Vec::new(),
             binding_positions: HashMap::new(),
             next_stable_record_root: 0,

@@ -90,40 +90,64 @@ fn list_partial_sibling_fields_contribute_in_either_order() {
 #[test]
 fn composite_arguments_have_bounded_analysis_work() {
     for private_result in [false, true] {
-        for mode in ["success", "ambiguous", "explicit"] {
-            let measurements = [6, 8, 10, 12, 14, 16]
-                .map(|depth| measure_composite_inference(depth, mode, private_result));
-            for pair in measurements.windows(2) {
-                // Protect work growth, not a machine-dependent time limit. The
-                // former whole-record retry multiplied work by four per pair.
-                assert!(pair[1] <= pair[0] * 2, "{mode}: {measurements:?}");
+        for mode in [
+            "success",
+            "ambiguous",
+            "explicit",
+            "fallback-success",
+            "fallback-ambiguous",
+            "fallback-explicit",
+        ] {
+            let mut measurements: Vec<[usize; 3]> = Vec::new();
+            for depth in [6, 8, 10, 12, 14, 16, 18, 20] {
+                let next = measure_composite_inference(depth, mode, private_result);
+                // Check each adjacent pair before generating a larger input, so
+                // a regression fails without running the largest slow tree.
+                if let Some(previous) = measurements.last() {
+                    for metric in 0..3 {
+                        assert!(
+                            next[metric] <= previous[metric] * 2,
+                            "{mode} private_result={private_result} metric={metric}: {measurements:?}, next={next:?}"
+                        );
+                    }
+                }
+                measurements.push(next);
             }
         }
     }
 }
 
-fn measure_composite_inference(depth: usize, mode: &str, private_result: bool) -> usize {
-    let mut expr = if mode == "ambiguous" {
+fn measure_composite_inference(depth: usize, mode: &str, private_result: bool) -> [usize; 3] {
+    let mut expr = if mode.ends_with("ambiguous") {
         "empty()"
     } else {
         "empty<Int>()"
     }
     .to_string();
     for _ in 0..depth {
-        let call = if mode == "explicit" {
+        let call = if mode.ends_with("explicit") {
             "step<Int, Int>"
         } else {
             "step"
         };
-        expr = format!("{call}({{items: {expr}, marker: empty()}}, 42)");
+        let hint = if mode.starts_with("fallback-") {
+            "hint()?"
+        } else {
+            "42"
+        };
+        expr = format!("{call}({{items: {expr}, marker: empty()}}, {hint})");
     }
-    let caller = if private_result {
+    let caller = if private_result && !mode.starts_with("fallback-") {
         format!("fn wrapper()\n {expr}\nend\nfn caller() -> ()\n wrapper()\n ()\nend\n")
+    } else if private_result {
+        format!(
+            "fn wrapper()\n result({expr})\nend\nfn caller() -> Result<(), String>\n let value = wrapper()?\n Ok(())\nend\n"
+        )
     } else {
-        format!("fn caller() -> ()\n let value = {expr}\n ()\nend\n")
+        format!("fn caller() -> Result<(), String>\n let value = {expr}\n Ok(())\nend\n")
     };
     let text = format!(
-        "{EMPTY}fn step<T, U>(value: {{items: Vec<T>, marker: Vec<U>}}, hint: U) -> Vec<T>\n value.items\nend\n{caller}"
+        "{EMPTY}fn hint() -> Result<Int, String>\n Ok(42)\nend\nfn result<T>(value: T) -> Result<T, String>\n Ok(value)\nend\nfn step<T, U>(value: {{items: Vec<T>, marker: Vec<U>}}, hint: U) -> Vec<T>\n value.items\nend\n{caller}"
     );
     let started = std::time::Instant::now();
     let parsed = parse(&SourceFile::new("main.veln", text));
@@ -132,6 +156,7 @@ fn measure_composite_inference(depth: usize, mode: &str, private_result: bool) -
     let started = std::time::Instant::now();
     let module = lower_surface_ast(&parsed.tree);
     let lower_time = started.elapsed();
+    crate::call_resolution::generic::inference_work::take();
     crate::aggregate_type_join::reset_work();
     crate::aggregate_type_join::reset_bounded_frames();
     let started = std::time::Instant::now();
@@ -139,22 +164,40 @@ fn measure_composite_inference(depth: usize, mode: &str, private_result: bool) -
         crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
     assert_eq!(
         diagnostics.is_empty(),
-        mode != "ambiguous",
+        !mode.ends_with("ambiguous"),
         "{diagnostics:#?}"
     );
     assert!(
         diagnostics.iter().all(|d| d.id == "type.generic_ambiguity"
-            || (private_result && d.id == "type.private_inference_incomplete")),
+            || (private_result
+                && matches!(
+                    d.id.as_str(),
+                    "type.private_inference_incomplete" | "type.local_inference_incomplete"
+                ))),
         "{diagnostics:#?}"
     );
     let work = clones
         + crate::aggregate_type_join::take_work()
         + crate::aggregate_type_join::take_bounded_frames();
+    let visits = crate::call_resolution::generic::inference_work::take();
+    assert!(
+        visits.checker_visits > 0 && visits.instance_queries > 0,
+        "{visits:?}"
+    );
+    if mode.starts_with("fallback-")
+        && !mode.ends_with("explicit")
+        && (!private_result || mode.ends_with("success"))
+    {
+        assert!(
+            visits.probe_misses > 0,
+            "the fallback must actually run: {visits:?}"
+        );
+    }
     eprintln!(
-        "composite generic {mode} private_result={private_result} depth={depth}: parse={parse_time:?}, lower={lower_time:?}, analyze={:?}, work={work}",
+        "composite generic {mode} private_result={private_result} depth={depth}: parse={parse_time:?}, lower={lower_time:?}, analyze={:?}, work={work}, visits={visits:?}",
         started.elapsed()
     );
-    work
+    [work, visits.checker_visits, visits.instance_queries]
 }
 
 #[test]
@@ -380,5 +423,56 @@ fn deferred_diagnostic_moves_do_not_suppress_a_later_independent_error() {
             .any(|d| d.message == "expected `Bool`, but found `Int`"
                 && d.span.as_ref().unwrap().start.line == 12),
         "{diagnostics:#?}"
+    );
+}
+
+const FALLBACK_STEP: &str = "fn hint() -> Result<Int, String>\n Ok(42)\nend\nfn step<T, U>(value: {items: Vec<T>, marker: Vec<U>}, hint: U) -> Vec<T>\n value.items\nend\n";
+
+#[test]
+fn fallback_completion_retains_every_nested_instance_through_typed_ir() {
+    for leaf in ["identity([42])", "identity([\"ok\"])"] {
+        for fields in [
+            format!("items: step({{items: {leaf}, marker: empty()}}, hint()?), marker: empty()"),
+            format!("marker: empty(), items: step({{marker: empty(), items: {leaf}}}, hint()?)"),
+        ] {
+            let text = format!(
+                "{IDENTITY}{EMPTY}{FALLBACK_STEP}fn caller() -> Result<(), String>\n let value = step({{{fields}}}, hint()?)\n Ok(())\nend\n"
+            );
+            let ty = if leaf.contains("42") {
+                Type::int()
+            } else {
+                Type::string()
+            };
+            assert_eq!(checked_types(&text, 1), [Type::vec(ty)]);
+            assert_instance_layers(&text, &["step", "step", "empty", "empty", "identity"]);
+        }
+    }
+}
+
+#[test]
+fn rejected_fallback_discards_nested_checked_facts_and_restores_outer_aliases() {
+    let text = format!(
+        "{EMPTY}{FALLBACK_STEP}fn checked<T, U>(value: {{items: Vec<T>, marker: Vec<U>}}, hint: U, fixed: Bool) -> Vec<T>\n value.items\nend\nfn caller() -> Result<(), String>\n let xs = []\n let alias = xs\n let bad: Vec<Int> = checked({{items: step({{items: alias, marker: empty()}}, hint()?), marker: empty()}}, hint()?, 7)\n let good: Vec<String> = alias\n let original: Vec<String> = xs\n let retry = step({{items: [\"ok\"], marker: empty()}}, hint()?)\n Ok(())\nend\n"
+    );
+    let (module, diagnostics) = analyze(&text);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    assert_eq!(diagnostics[0].message, "expected `Bool`, but found `Int`");
+    let environment = TypeEnvironment::from_module(&module);
+    let caller = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("caller"))
+        .unwrap();
+    let facts = crate::analysis::check_function_body_with_facts(
+        caller,
+        &environment,
+        &mut Default::default(),
+    );
+    // Neither the rejected parent nor successful speculative descendants escape.
+    assert_instance_targets(&facts.checked_call_types, &["step", "empty"]);
+    let retry = let_call_callee(&caller.body[5]);
+    assert_eq!(
+        facts.checked_call_types.generic[&retry.node_id].result,
+        Type::vec(Type::string())
     );
 }

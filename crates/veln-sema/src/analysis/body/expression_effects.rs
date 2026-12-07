@@ -32,6 +32,8 @@ impl<'a> FunctionChecker<'a> {
         expr: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Type {
+        #[cfg(test)]
+        crate::call_resolution::generic::inference_work::record_checker_visit();
         if let Some(inferred) = self.infer_atomic_expr(expr, expected) {
             return inferred;
         }

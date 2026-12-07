@@ -1,0 +1,12 @@
+int leaf
+int inner hint
+body
+int outer hint
+body
+42
+string leaf
+string inner hint
+body
+string outer hint
+body
+hello

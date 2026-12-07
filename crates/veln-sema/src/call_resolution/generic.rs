@@ -450,6 +450,10 @@ impl ExplicitCallTypes {
 }
 
 #[cfg(test)]
+mod inference_tests;
+#[cfg(test)]
+pub(crate) mod inference_work;
+#[cfg(test)]
 mod substitution_tests;
 
 pub(crate) struct InstanceProgress {
@@ -488,6 +492,8 @@ pub(crate) fn infer_instance(
     mut infer: impl FnMut(usize, &Type, bool) -> Option<Type>,
 ) -> Option<InstanceProgress> {
     use crate::aggregate_type_join::GenericTypeConstraints;
+    #[cfg(test)]
+    inference_work::record_instance_query();
     let (templates, result_template) = constraint_templates(function);
     let mut constraints = GenericTypeConstraints::new(function.type_parameters.len());
     if let Some(expected) = expected {
@@ -515,7 +521,10 @@ pub(crate) fn infer_instance(
             &templates,
             &mut constraints,
             adts,
-            &mut |index, param| infer(index, param, retry),
+            // Gather under holes without recursively completing nested calls.
+            // Independent siblings may change only one field of this parameter;
+            // recursive retries here would multiply whole-subtree queries.
+            &mut |index, param| infer(index, param, retry && !param.contains_unknown()),
         );
         let next = constraints.solve(adts).ok()?;
         if !retry || arguments.pending.is_empty() || next == solution {

@@ -22,6 +22,7 @@ impl FunctionChecker<'_> {
             return None;
         }
         let diagnostic_start = self.diagnostics.len();
+        let mut checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
         let result = self.infer_ordinary_instance(expr, callee, args, expected, function);
         if self.diagnostics.len() == diagnostic_start
@@ -29,9 +30,16 @@ impl FunctionChecker<'_> {
             && args.len() == function.params.len()
         {
             self.commit_binding_inference_transaction();
+            checked_before
+                .state
+                .extend(std::mem::take(&mut self.checked_call_types.state));
+            checked_before
+                .generic
+                .extend(std::mem::take(&mut self.checked_call_types.generic));
         } else {
             self.rollback_binding_inference_transaction();
         }
+        self.checked_call_types = checked_before;
         Some(result)
     }
 
@@ -71,7 +79,7 @@ impl FunctionChecker<'_> {
         inference: &mut OrdinaryArguments,
     ) -> bool {
         let (params, _) = generic::instantiate(call.function, &inference.solution);
-        if generic::needs_independent_probe(&params) {
+        if self.retry_generic_arguments && generic::needs_independent_probe(&params) {
             let mut constraints = inference.constraints.clone();
             for (index, arg) in call.args.iter().enumerate() {
                 if let Some(template) = inference.templates.get(index)
@@ -96,12 +104,17 @@ impl FunctionChecker<'_> {
                 .filter(|&index| self.infer_ordinary_argument(call, inference, &params, index))
                 .collect::<Vec<_>>();
             match inference.constraints.solve(&self.environment.adts) {
-                Ok(next) if !deferred.is_empty() && next != inference.solution => {
+                Ok(next)
+                    if self.retry_generic_arguments
+                        && !deferred.is_empty()
+                        && next != inference.solution =>
+                {
                     inference.solution = next;
                     pending = deferred;
                 }
                 Ok(next) => {
                     inference.solution = next;
+                    inference.incomplete = !deferred.is_empty();
                     self.restore_deferred_ordinary_diagnostics(inference, deferred);
                     return true;
                 }
@@ -134,7 +147,15 @@ impl FunctionChecker<'_> {
         let diagnostics_before = self.diagnostics.len();
         let effects_before = self.inferred_effects.len();
         self.begin_binding_inference_transaction();
+        // An incomplete context is a constraint-gathering pass, not permission
+        // for each nested call to run its own completion loop. Once this call
+        // has gathered all siblings, it retries only with the improved context.
+        // This bounds fallback work even when the read-only probe cannot answer.
+        let retry = self.retry_generic_arguments;
+        self.retry_generic_arguments = retry && !parameter.contains_unknown();
+        let mut checked_before = std::mem::take(&mut self.checked_call_types);
         let actual = self.infer_expr(arg, (parameter != &Type::Unknown).then_some(&context));
+        self.retry_generic_arguments = retry;
         // Reject fixed outer structure and fixed sibling fields before allowing
         // a nested binder to contribute a bound.
         self.check_assignable(arg, parameter, &actual, &context, "call_argument");
@@ -159,7 +180,14 @@ impl FunctionChecker<'_> {
             inference.deferred_diagnostics[index].clear();
             self.commit_binding_inference_transaction();
             inference.actuals[index] = Some((actual, self.diagnostics.len() == diagnostics_before));
+            checked_before
+                .state
+                .extend(std::mem::take(&mut self.checked_call_types.state));
+            checked_before
+                .generic
+                .extend(std::mem::take(&mut self.checked_call_types.generic));
         }
+        self.checked_call_types = checked_before;
         incomplete
     }
 
@@ -210,7 +238,7 @@ impl FunctionChecker<'_> {
             diagnostic_start: start,
             ..
         } = *call;
-        if inference.solution.iter().any(Type::contains_unknown) {
+        if inference.incomplete || inference.solution.iter().any(Type::contains_unknown) {
             if self.diagnostics.len() != start {
                 self.annotate_inferred_generic_diagnostics(start, function, args, expected);
             } else {
@@ -227,7 +255,7 @@ impl FunctionChecker<'_> {
             // instance even while another binder is waiting for context. This
             // is not an accepted instance and publishes no checked call facts.
             let (_, partial) = generic::instantiate(function, &inference.solution);
-            return if partial.contains_unknown() {
+            return if !self.retry_generic_arguments || partial.contains_unknown() {
                 partial
             } else {
                 Type::Unknown
@@ -376,6 +404,7 @@ struct OrdinaryArguments {
     actuals: Vec<Option<(Type, bool)>>,
     contexts: Vec<Option<Type>>,
     deferred_diagnostics: Vec<Vec<Diagnostic>>,
+    incomplete: bool,
 }
 
 impl OrdinaryArguments {
@@ -395,6 +424,7 @@ impl OrdinaryArguments {
             actuals: vec![None; call.args.len()],
             contexts: vec![None; call.args.len()],
             deferred_diagnostics: (0..call.args.len()).map(|_| Vec::new()).collect(),
+            incomplete: false,
         }
     }
 }
@@ -413,3 +443,6 @@ fn ordinary_argument_is_incomplete(
             )
         })
 }
+
+#[cfg(test)]
+mod tests;
