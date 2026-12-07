@@ -420,7 +420,7 @@ impl<'a> FunctionChecker<'a> {
         if is_assignable_with_registry(&expected.ty, &actual, &self.environment.adts) {
             return;
         }
-        self.diagnostics.push(Diagnostic::new(
+        let mut diagnostic = Diagnostic::new(
             "type.mismatch",
             Severity::Error,
             DiagnosticKind::Type,
@@ -442,7 +442,14 @@ impl<'a> FunctionChecker<'a> {
                     expected.origin_node_id.display("fn"),
                 ],
             ),
-        ));
+        );
+        super::diagnostics_and_repairs::append_rigid_type_parameter_context(
+            &mut diagnostic,
+            &expected.ty,
+            &actual,
+            self.environment,
+        );
+        self.diagnostics.push(diagnostic);
     }
 
     pub(super) fn check_private_inference_complete(&mut self) {

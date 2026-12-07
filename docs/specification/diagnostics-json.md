@@ -131,10 +131,47 @@ the original function's binder. The checked generic-binder human and JSON cases
 fix both messages and exact binder spans. The focused semantic coverage also
 checks the alias boundary.
 
+A rejected generic function-body result, such as returning `0` where `T` is
+required, keeps `type.mismatch` at the failed value expression. For an empty
+body or one ending in a statement, the implicit `()` mismatch instead spans the
+whole function. Its details retain `actual_type_source: "implicit_unit"` and
+function node IDs. In both cases, the `expected_rigid_type_parameter` related
+note identifies the function that declares the expected `T` and spans that
+binder. A concrete-only operand check,
+such as `value + 1` in a body or `result % 2` in an executable contract, keeps
+its mismatch at the failed operand. When the actual operand is rigid `T`, its
+`actual_rigid_type_parameter` note identifies and spans that type's binder.
+The primary message and `expected_type` / `actual_type` details retain the
+required and actual source-visible types. Binder provenance belongs in related
+notes, not the primary message.
+
+Call-argument mismatches also carry provenance when only one compared type is
+rigid. Passing `Int` where a callee requires its rigid `T` adds only
+`expected_rigid_type_parameter` for the callee binder. Passing a rigid `T` to
+an `Int` parameter adds only `actual_rigid_type_parameter` for the argument
+type's binder. The primary span remains the failed argument.
+
+These notes follow the declaration-owned types used in the comparison, not a
+lookup by the spelling `T` or by the function currently being checked. If a
+call result supplies the invalid operand, the note points to the return type's
+original binder. A concrete caller does not specialize the definition. Existing
+related notes are retained; each applicable binder-side note appears once,
+with expected-side provenance before actual-side provenance. The notes expose
+neither rigid identities nor transient inference identifiers. Ordinary type
+mismatches do not acquire unrelated binder notes, even inside a generic
+function, and correct rigid returns remain accepted. The checked
+[`rigid-body human`](../../examples/specification/check/generic-rigid-body-context-human/)
+and
+[`rigid-body JSON`](../../examples/specification/check/generic-rigid-body-context-json/)
+cases fix these messages, required types, primary spans, and exact binder spans.
+
 The focused semantic and scaling coverage is in
 [`generic_function_semantic_binders.rs`](../../crates/veln-sema/src/tests/generic_function_semantic_binders.rs)
 and
-[`generic_function_semantic_diagnostics.rs`](../../crates/veln-sema/src/tests/generic_function_semantic_diagnostics.rs).
+[`generic_function_semantic_diagnostics.rs`](../../crates/veln-sema/src/tests/generic_function_semantic_diagnostics.rs),
+with binder-provenance, original-owner, related-note preservation, and bounded
+identity-lookup coverage in
+[`generic_function_semantic_rigid_diagnostics.rs`](../../crates/veln-sema/src/tests/generic_function_semantic_rigid_diagnostics.rs).
 
 For [explicit generic direct calls](types.md#explicit-generic-direct-calls),
 `type.type_argument_count` reports the expected and supplied counts at the
@@ -146,12 +183,16 @@ call reports `type.polymorphic_recursion` at the changing type argument and
 relates the selected generic declaration.
 
 An argument incompatible with a fixed explicit substitution uses the existing
-`type.mismatch` at the failed value expression. Related notes have kind
-`explicit_instantiation` for the type-applied callee and then
-`type_parameter_declaration` for each binder in declaration order. They do not
-move provenance into the primary mismatch message. Unresolved explicit type
-names retain `name.unresolved`; an incompatible result context retains the
-ordinary `type.mismatch`. The checked
+`type.mismatch` at the failed value expression. Its explicit-call context
+contains an `explicit_instantiation` note for the type-applied callee followed
+by a `type_parameter_declaration` note for each callee binder in declaration
+order. When a fixed substitution is an enclosing function's rigid parameter,
+the applicable rigid-parameter provenance precedes those explicit-call notes.
+For example, a rejected `identity<T>(0)` inside `caller<T>` first identifies
+`caller`'s expected `T`, then the explicit call and `identity`'s declared binder.
+These notes do not move provenance into the primary mismatch message.
+Unresolved explicit type names retain `name.unresolved`; an incompatible result
+context retains the ordinary `type.mismatch`. The checked
 [`human`](../../examples/specification/check/generic-explicit-direct-calls-human/)
 and [`JSON`](../../examples/specification/check/generic-explicit-direct-calls-json/)
 cases corroborate primary spans and related locations. The checked

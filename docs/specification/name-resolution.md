@@ -1131,8 +1131,9 @@ not become fallback targets.
   `crates/veln-sema/src/tests/generic_function_semantic_diagnostics.rs`.
 - Rigid-parameter provenance lookup scaling:
   `distinct_rigid_provenance_work_is_bounded_by_binders_and_identity_probes`
+  and `one_sided_rigid_provenance_work_is_bounded_by_binders_and_identity_probes`
   in
-  `crates/veln-sema/src/tests/generic_function_semantic_diagnostics.rs`.
+  `crates/veln-sema/src/tests/generic_function_semantic_rigid_diagnostics.rs`.
 - Same-terminal bare-import annotation selection:
   `annotation_consistent_imported_alias_selection_preserves_behavior` in
   `crates/veln-sema/src/tests/generic_function_semantic_diagnostics.rs` and

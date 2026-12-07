@@ -1,0 +1,50 @@
+fn identity<T>(value: T) -> result: T
+ensure result == value
+  value
+end
+
+fn invalid_result<T>(value: T) -> T
+  0
+end
+
+fn invalid_body<T>(value: T) -> Int
+  value + 1
+end
+
+fn invalid_contract<T>(value: T) -> result: T
+ensure result % 2 == 0
+  value
+end
+
+fn concrete_caller() -> Int
+  invalid_body(1)
+end
+
+fn ordinary(value: Bool) -> Int
+  value + 1
+end
+
+fn ordinary_in_generic<T>(value: T) -> Int
+  true
+end
+
+fn invalid_empty<T>(value: T) -> T
+end
+
+fn invalid_let<T>(value: T) -> T
+  let copy = value
+end
+
+fn ordinary_empty() -> Int
+end
+
+fn concrete_let<T>(value: T) -> Int
+  let copy = value
+end
+
+fn unit_empty() -> ()
+end
+
+fn unit_let<T>(value: T) -> ()
+  let copy = value
+end
