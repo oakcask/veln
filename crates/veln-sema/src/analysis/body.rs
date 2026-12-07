@@ -184,6 +184,7 @@ struct TransparentAliasGroup {
     feasible_type: Type,
     active_refinements: Vec<Type>,
     member_count: usize,
+    pending_generic_call: Option<std::sync::Arc<name_and_declared_calls::PendingGenericCall>>,
 }
 
 struct BindingInferenceTransaction {
@@ -195,8 +196,21 @@ struct BindingInferenceTransaction {
 // A block-local alias can change a group that outlives the alias itself.
 // Journal each storage owner against its own transaction lifetime boundary.
 enum BindingInferenceChange {
-    Binding { index: usize, ty: Type },
-    AliasGroup { index: usize, feasible_type: Type },
+    Binding {
+        index: usize,
+        ty: Type,
+    },
+    AliasGroup {
+        index: usize,
+        feasible_type: Type,
+    },
+    PendingGenericCall {
+        group: usize,
+        pending: std::sync::Arc<name_and_declared_calls::PendingGenericCall>,
+    },
+    CompletedGenericCall {
+        callee: NodeId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -224,6 +238,7 @@ struct InvalidBindingRecovery {
 }
 
 struct OmittedLocalBinding {
+    binding_index: usize,
     name: String,
     node_id: NodeId,
     span: SourceSpan,

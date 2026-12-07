@@ -9,6 +9,8 @@ mod generic_inference;
 mod io_provider_state;
 mod local_context;
 
+pub(super) use generic_inference::PendingGenericCall;
+
 use call_argument_checks::call_argument_expected;
 use diagnostics::{ambiguous_module_value_candidate, module_value_not_callable_diagnostic};
 use io_provider_state::{
@@ -25,7 +27,7 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
     ) -> Type {
         if let [name] = segments
-            && let Some(ty) = self.infer_local_binding_name(name, expected)
+            && let Some(ty) = self.infer_local_binding_name(name, expr, expected)
         {
             return ty;
         }
@@ -261,10 +263,18 @@ impl<'a> FunctionChecker<'a> {
     pub(super) fn infer_local_binding_name(
         &mut self,
         name: &str,
+        expr: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Option<Type> {
         let index = self.visible_binding_index(name)?;
         self.record_defer_capture(index, name);
+        if let Some(group) = self.bindings[index].transparent_alias_group
+            && self.transparent_alias_groups[group]
+                .pending_generic_call
+                .is_some()
+        {
+            return Some(self.complete_pending_generic_local(index, group, expr, expected));
+        }
         let current = self.binding_type(index);
         if matches!(current, Type::Record(ref fields) if fields.is_empty())
             && let Some(expected) = expected

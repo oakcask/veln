@@ -56,7 +56,7 @@ unknown effect label. The checker currently infers `stdio`, `fs`,
 other labels are reserved coarse-grained public boundary labels for source
 compatibility.
 
-An accepted explicit or immediately inferred ordinary-type instance retains
+An accepted explicit or inferred ordinary-type instance retains
 the declaration's concrete effects after parameter substitution. Private
 wrappers infer those effects, so a public caller must declare them even when it
 calls only the private wrapper.
@@ -77,10 +77,16 @@ invoking the returned callback requires that callback's effects. This distinctio
 also holds when a private wrapper stores the inferred callback in a local
 before invoking it. A public caller of that wrapper must declare the callback's
 effects; a wrapper that only transports the callback adds no invocation effects.
+A pending direct-call local initializer retains concrete declaration and
+argument-evaluation effects from initialization. Later completion fixes its one
+monomorphic instance; it does not defer execution or perform those effects again.
+A returned callback retains its invocation effects through completion and
+transparent monomorphic aliases. Ordinary type completion does not infer an
+effect-row substitution.
 A call with value arguments incompatible with the substituted parameters does
 not contribute the callee's effects.
 The [explicit](types.md#explicit-generic-direct-calls) and
-[immediately inferred](types.md#inferred-generic-direct-calls) type rules define
+[inferred](types.md#inferred-generic-direct-calls) type rules define
 the supported ordinary instantiation boundary. The checked
 [`human`](../../examples/specification/check/generic-inferred-private-callback-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-inferred-private-callback-effects-json/)
@@ -94,7 +100,13 @@ lexical-factory
 [`human`](../../examples/specification/check/generic-inferred-lexical-call-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-inferred-lexical-call-effects-json/)
 companions compare inferred, explicit, typed-local, and ordinary-call forms,
-including a pure transport-only control.
+including a pure transport-only control. The
+[`pending-local semantic tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/pending_local.rs)
+check declaration, argument, and returned-callback effects through completion
+and a private wrapper. The
+[`pending-local execution example`](../../examples/specification/run/generic-pending-local-completion/)
+observes initializer effects before later completing contexts and callback
+effects only on invocation.
 
 One user-defined function declaration may bind one effect row. An effect-only
 declaration uses `<effect E>`. When ordinary type binders are present, the

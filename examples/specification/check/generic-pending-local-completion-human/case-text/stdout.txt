@@ -1,0 +1,27 @@
+main.veln:29:33: error[type.mismatch]: expected `{right: String}`, but found `{left: Int}`
+  note: main.veln:29:2: Nested type comparison failed at record field `right` (expected type accepts actual type).
+  note: main.veln:29:2: Type annotation declared here.
+  note: main.veln:27:16: This call initializes the pending monomorphic instance.
+  note: main.veln:10:1: Function `upper` declares 1 ordinary type parameter(s).
+  note: main.veln:10:10: Type parameter `T` declared here.
+  note: main.veln:27:22: Argument 1 contributes a retained constraint to this initializer.
+  note: main.veln:27:28: Argument 2 contributes a retained constraint to this initializer.
+main.veln:33:34: error[type.mismatch]: expected `Vec<String>`, but found `Vec<Int>`
+  note: main.veln:33:2: Nested type comparison failed at named argument 0 (expected type accepts actual type).
+  note: main.veln:33:2: Type annotation declared here.
+main.veln:35:19: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
+  note: main.veln:6:1: Function `unused` declares 1 ordinary type parameter(s).
+  note: main.veln:6:11: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+main.veln:36:2: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
+  note: main.veln:2:1: Function `empty` declares 1 ordinary type parameter(s).
+  note: main.veln:2:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:26:1: Expected result `()` constrains this call here.
+main.veln:37:24: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
+  note: main.veln:2:1: Function `empty` declares 1 ordinary type parameter(s).
+  note: main.veln:2:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:22:13: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:37:24: Argument 1 contributes to this call's type constraints.
+main.veln:34:6: error[type.local_inference_incomplete]: omitted local binding `unfinished` has no concrete inferred type
+  note: main.veln:34:19: This call initializes the pending monomorphic instance.
+  note: main.veln:2:10: Type parameter `T` is unresolved in this initializer; supply an annotation or explicit type arguments.
+  note: main.veln:34:6: Add a type annotation or a later same-function use that fixes the type.

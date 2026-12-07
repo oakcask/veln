@@ -211,6 +211,27 @@ and [`JSON`](../../examples/specification/check/generic-inferred-direct-calls-js
 cases corroborate primary and related locations, immediate ambiguity, and
 unchanged local inference after failure.
 
+A [pending direct-call initializer](types.md#inferred-generic-direct-calls) that
+remains unresolved reports `type.local_inference_incomplete` at the omitted
+binding name, not `type.generic_ambiguity` at the call. Details retain
+`slot_kind: "local_binding"`, `binding`, and `inferred_type`. A
+`generic_initializer` related note points to the complete initializing call;
+`type_parameter_declaration` notes identify only its unresolved binders and
+suggest an annotation or explicit type arguments. Standalone unresolved calls,
+result-absent binders, and nested calls outside this exception retain immediate
+ambiguity.
+
+A completing context that conflicts with retained bounds reports `type.mismatch`
+at the binding use supplying that context. The primary message states the
+incompatible types. Related notes identify the expected-type origin, the
+initializing call, the owning generic declaration and binders, and the original
+argument contributions (`generic_argument_bound`). Rejected completion leaves
+the binding pending; a subsequent valid context can complete it. The
+[`pending-local human`](../../examples/specification/check/generic-pending-local-completion-human/)
+and [`JSON`](../../examples/specification/check/generic-pending-local-completion-json/)
+examples check these primary and related spans, including an incompatible use
+after successful completion.
+
 An input lower bound is not a fixed expected-result context. A typed singleton
 argument and an independently propagated base-ADT argument can select the base
 type without a mismatch. In contrast, an explicit singleton type argument or a

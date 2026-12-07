@@ -23,12 +23,13 @@ also states it.
 - [Preserve Callback Results Through Tracing](tracing-result-polymorphism.md):
   generalize tracing wrappers after ordinary generic-function support; preserve
   callback values, typed errors, effects, and cleanup behavior.
-- [Generic Functions](generic-functions.md): complete cross-statement pending-local
-  inference, scheme-preserving aliases, indirect calls, artifact-only cross-package
+- [Generic Functions](generic-functions.md): complete scheme-preserving aliases,
+  indirect calls, artifact-only cross-package
   consumption, joint type/effect inference, artifacts, and remaining tooling/backend
   acceptance. Source-loaded explicit direct calls across modules and dependency
-  packages and expression-local omitted-argument inference, with shared JVM bodies,
-  are current behavior in the type and execution specifications, alongside rigid
+  packages, expression-local omitted-argument inference, and ordinary-type
+  pending-local completion, with shared JVM bodies, are current behavior in the
+  type and execution specifications, alongside rigid
   definition checking.
   Qualified spellings with the same declaration owner, concrete private
   inference, and private-wrapper effect retention belong to that current boundary.

@@ -31,12 +31,13 @@ constraint polarity because both parameters are covariant. This decision does
 not give either argument a separate inference rule or make key arguments
 invariant during context-free inference.
 
-[Immediate ordinary generic calls](../../../specification/types.md#inferred-generic-direct-calls)
+[Ordinary generic direct calls](../../../specification/types.md#inferred-generic-direct-calls)
 reuse the same structural constraint traversal. A `Dict<K, V>` parameter
 therefore preserves the incoming polarity for both `K` and `V`, rather than
-introducing a key-specific equality constraint. This extends the consumers of
-the existing metadata; it does not change dictionary assignment or runtime
-semantics.
+introducing a key-specific equality constraint. Pending local initializers
+retain those bounds for validation against a later concrete completion context
+under the same type rules. This extends the consumers of the existing metadata;
+it does not change dictionary assignment or runtime semantics.
 
 Source-ADT composition requires checked metadata with the constructor's
 declared arity. For another source declaration, owner-aware lookup must resolve

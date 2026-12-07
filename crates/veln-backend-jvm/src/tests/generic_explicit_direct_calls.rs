@@ -275,3 +275,41 @@ fn assert_dependency_object_methods(methods: &[(String, String)], ir: &veln_ir::
         assert_shared_object_method(methods, functions[0], functions[0].params.len());
     }
 }
+
+#[test]
+fn pending_local_instances_use_shared_owner_methods_after_typed_lowering() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/specification/run/generic-pending-local-completion");
+    let project = Project::discover(root, &[".".into()]).unwrap();
+    let analysis = analyze_project(project, DoctestMode::Exclude);
+    let diagnostics = analysis.checked_diagnostics();
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let lowered = analysis
+        .lower_reachable_entry("main", FunctionKind::Function)
+        .lowered;
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let ir = lowered.ir.unwrap();
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for suffix in ["::pending", "empty"] {
+        let functions = ir
+            .functions
+            .iter()
+            .filter(|f| f.name.ends_with(suffix))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            functions.len(),
+            1,
+            "suffix={suffix}, functions={:?}",
+            ir.functions.iter().map(|f| &f.name).collect::<Vec<_>>()
+        );
+        assert_shared_object_method(&methods, functions[0], functions[0].params.len());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}

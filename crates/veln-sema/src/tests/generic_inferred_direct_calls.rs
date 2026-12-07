@@ -179,7 +179,7 @@ fn nested_calls_wait_for_independent_argument_facts_in_either_order() {
 }
 
 #[test]
-fn unresolved_immediate_instances_diagnose_call_without_defaulting_or_later_completion() {
+fn unresolved_local_instances_and_immediate_calls_have_distinct_boundaries() {
     let (_, diagnostics) = analyze(
         "fn empty<T>() -> Vec<T>\n []\nend\nfn unused<T>() -> ()\n ()\nend\nfn caller() -> ()\n let xs = empty()\n unused()\n ()\nend\n",
     );
@@ -187,9 +187,13 @@ fn unresolved_immediate_instances_diagnose_call_without_defaulting_or_later_comp
         .iter()
         .filter(|d| d.id == "type.generic_ambiguity")
         .collect::<Vec<_>>();
-    assert_eq!(ambiguous.len(), 2, "{diagnostics:#?}");
-    assert_eq!(ambiguous[0].span.as_ref().unwrap().start.line, 8);
-    assert_eq!(ambiguous[1].span.as_ref().unwrap().start.line, 9);
+    assert_eq!(ambiguous.len(), 1, "{diagnostics:#?}");
+    assert_eq!(ambiguous[0].span.as_ref().unwrap().start.line, 9);
+    let incomplete = diagnostics
+        .iter()
+        .find(|d| d.id == "type.local_inference_incomplete")
+        .unwrap();
+    assert_eq!(incomplete.span.as_ref().unwrap().start.line, 8);
     assert!(ambiguous.iter().all(|d| d.related.len() >= 2));
 }
 
@@ -326,7 +330,7 @@ fn failed_bound_reports_the_conflicting_contribution_not_an_unrelated_last_argum
 }
 
 #[test]
-fn irrelevant_positions_require_explicit_or_complete_result_context() {
+fn irrelevant_positions_can_wait_for_local_completion_but_do_not_default() {
     let (_, diagnostics) = analyze(concat!(
         "type Phantom<T>\n Phantom\nend\n",
         "fn phantom<T>(value: Phantom<T>) -> Phantom<T>\n value\nend\n",
@@ -336,7 +340,7 @@ fn irrelevant_positions_require_explicit_or_complete_result_context() {
         " let explicit = phantom<Int>(value)\n ()\nend\n",
     ));
     assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
-    assert_eq!(diagnostics[0].id, "type.generic_ambiguity");
+    assert_eq!(diagnostics[0].id, "type.local_inference_incomplete");
 }
 
 mod imports;
@@ -403,8 +407,8 @@ fn unrelated_upper_bounds_are_ambiguous_and_wrong_outer_shapes_do_not_infer_a_pa
         "fn caller() -> ()\n let a = upper(ints, strings)\n let b = option(Other(1))\n ()\nend\n",
     ));
     assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
-    assert_eq!(diagnostics[0].id, "type.generic_ambiguity");
-    assert_eq!(diagnostics[1].id, "type.mismatch");
+    assert_eq!(diagnostics[0].id, "type.mismatch");
+    assert_eq!(diagnostics[1].id, "type.local_inference_incomplete");
 }
 
 #[test]
@@ -438,3 +442,5 @@ mod deferred_consumers;
 mod numeric_context;
 
 mod composite_completion;
+
+mod pending_local;
