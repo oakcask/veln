@@ -210,13 +210,20 @@ fn type_applied_call_signature(
     }
     let canonical_argument = |argument: &String| {
         parse_type_annotation(argument).ok().map(|ty| {
-            resolution
+            let canonical = resolution
                 .environment
                 .canonicalize_type_annotation_in_owner(
-                    ty,
+                    ty.clone(),
                     resolution.current_module,
                     resolution.current_package,
-                )
+                );
+            // Annotation validation owns rejected written arguments. Keep their
+            // recovery type rather than adding an incomplete-local cascade.
+            if canonical.contains_unknown() {
+                ty
+            } else {
+                canonical
+            }
         })
     };
     let explicit_item = type_args.first().and_then(canonical_argument);
