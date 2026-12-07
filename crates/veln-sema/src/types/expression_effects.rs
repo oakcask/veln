@@ -150,7 +150,9 @@ struct ExprEffectCollector<'context, 'data, 'output> {
 impl ExprEffectCollector<'_, '_, '_> {
     fn collect(&mut self, expr: &Expr) {
         match &expr.kind {
-            ExprKind::Call { callee, args } => self.collect_call(callee, args),
+            ExprKind::Call { callee, args } => {
+                self.collect_call(callee, EffectCallArguments::positional(args))
+            }
             ExprKind::Binary {
                 op: veln_ast::BinaryOp::PipeGreater,
                 left,
@@ -163,16 +165,16 @@ impl ExprEffectCollector<'_, '_, '_> {
         }
     }
 
-    fn collect_all(&mut self, expressions: &[Expr]) {
+    fn collect_all<'a>(&mut self, expressions: impl IntoIterator<Item = &'a Expr>) {
         for expression in expressions {
             self.collect(expression);
         }
     }
 
-    fn collect_call(&mut self, callee: &Expr, args: &[Expr]) {
+    fn collect_call(&mut self, callee: &Expr, args: EffectCallArguments<'_>) {
         let Some(segments) = callee.callee_name_path() else {
             self.collect(callee);
-            self.collect_all(args);
+            self.collect_all(args.iter());
             return;
         };
         if matches!(callee.kind, ExprKind::TypeApply { .. })
@@ -197,10 +199,10 @@ impl ExprEffectCollector<'_, '_, '_> {
         } else {
             self.collect_named_call_effects(segments, args);
         }
-        self.collect_all(args);
+        self.collect_all(args.iter());
     }
 
-    fn collect_named_call_effects(&mut self, segments: &[String], args: &[Expr]) {
+    fn collect_named_call_effects(&mut self, segments: &[String], args: EffectCallArguments<'_>) {
         if segments.len() > 1
             && let Some(signature) = effect_function_signature_path(
                 segments,
@@ -258,7 +260,11 @@ impl ExprEffectCollector<'_, '_, '_> {
         }
     }
 
-    fn collect_builtin_call_effects(&mut self, segments: &[String], args: &[Expr]) -> bool {
+    fn collect_builtin_call_effects(
+        &mut self,
+        segments: &[String],
+        args: EffectCallArguments<'_>,
+    ) -> bool {
         if is_stdio_call(segments) {
             push_unique_effect(self.inferred, "stdio");
         } else if let Some(effects) = concurrency_effects_for_call(segments, args, self.context) {
@@ -284,10 +290,13 @@ impl ExprEffectCollector<'_, '_, '_> {
             self.collect(right);
             return;
         }
-        let mut piped_args = Vec::with_capacity(args.len() + 1);
-        piped_args.push(left.clone());
-        piped_args.extend(args.iter().cloned());
-        self.collect_call(callee, &piped_args);
+        self.collect_call(
+            callee,
+            EffectCallArguments {
+                piped: Some(left),
+                positional: args,
+            },
+        );
     }
 
     fn collect_perform(&mut self, effect: &[String], args: &[Expr]) {

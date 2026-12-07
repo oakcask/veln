@@ -3,6 +3,8 @@ mod dependency_graph;
 #[cfg(test)]
 mod dependency_tests;
 mod handler_bodies;
+#[cfg(test)]
+mod pipeline_tests;
 
 use body_traversal::{ActiveHandledEffects, visit_effect_expr, visit_function_body_expressions};
 use dependency_graph::effect_dependency_graph;
