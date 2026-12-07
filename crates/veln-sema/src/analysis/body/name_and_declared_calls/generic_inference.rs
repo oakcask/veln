@@ -148,21 +148,13 @@ impl FunctionChecker<'_> {
         let actual = self.check_ordinary_argument_type(arg, parameter, &context);
         let diagnostics = &self.diagnostics[diagnostics_before..];
         let incomplete = ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
-        // Only a clean or ambiguity-only result supplies independent bounds.
-        // A real mismatch may still need a retry to complete unrelated holes,
-        // but its actual type must not become constraint evidence.
-        if (diagnostics.is_empty()
-            || (incomplete && diagnostics.iter().all(ordinary_diagnostic_is_ambiguity)))
-            && let Some(template) = inference.templates.get(index)
-        {
-            // An incomplete aggregate can still supply complete sibling fields.
-            inference.constraints.contribute(
-                template,
-                &actual,
-                Some(index),
-                &self.environment.adts,
-            );
-        }
+        inference.contribute_checked_argument(
+            index,
+            &actual,
+            diagnostics,
+            incomplete,
+            &self.environment.adts,
+        );
         if incomplete {
             self.rollback_binding_inference_transaction();
             inference.deferred_diagnostics[index] = self.diagnostics.split_off(diagnostics_before);
@@ -448,6 +440,27 @@ impl OrdinaryArguments {
             contexts: vec![None; call.args.len()],
             deferred_diagnostics: (0..call.args.len()).map(|_| Vec::new()).collect(),
             incomplete: false,
+        }
+    }
+
+    fn contribute_checked_argument(
+        &mut self,
+        index: usize,
+        actual: &Type,
+        diagnostics: &[Diagnostic],
+        incomplete: bool,
+        adts: &crate::adt::registry::AdtRegistry,
+    ) {
+        // Only a clean or ambiguity-only result supplies independent bounds.
+        // A real mismatch may still need a retry to complete unrelated holes,
+        // but its actual type must not become constraint evidence.
+        if (diagnostics.is_empty()
+            || (incomplete && diagnostics.iter().all(ordinary_diagnostic_is_ambiguity)))
+            && let Some(template) = self.templates.get(index)
+        {
+            // An incomplete aggregate can still supply complete sibling fields.
+            self.constraints
+                .contribute(template, actual, Some(index), adts);
         }
     }
 }

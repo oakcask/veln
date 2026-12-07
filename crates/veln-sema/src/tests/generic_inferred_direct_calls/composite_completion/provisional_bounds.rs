@@ -164,23 +164,7 @@ fn nested_unprobed_widening_has_bounded_analysis_work() {
         for explicit in [false, true] {
             let mut measurements: Vec<[usize; 3]> = Vec::new();
             for depth in [6, 8, 10, 12, 14, 16, 18, 20] {
-                let call = if explicit { "choose<State>" } else { "choose" };
-                let mut expr = "hint()?".to_string();
-                for _ in 0..depth {
-                    expr = format!("{call}(closed, {{value: {expr}, marker: hint()?}})");
-                }
-                let wrapper = if private_result {
-                    format!(
-                        "fn wrapper(closed: State::Closed)\n result({expr})\nend\nfn caller() -> Result<(), String>\n let value = wrapper(Closed)?\n Ok(())\nend\n"
-                    )
-                } else {
-                    format!(
-                        "fn caller(closed: State::Closed) -> Result<(), String>\n let value = {expr}\n Ok(())\nend\n"
-                    )
-                };
-                let text = format!(
-                    "{STATE}fn hint() -> Result<State, String>\n Ok(Ready)\nend\nfn result<T>(value: T) -> Result<T, String>\n Ok(value)\nend\nfn choose<T>(a: T, b: {{value: T, marker: State}}) -> T\n b.value\nend\n{wrapper}"
-                );
+                let text = nested_widening_source(depth, private_result, explicit);
                 let started = std::time::Instant::now();
                 let parsed = parse(&SourceFile::new("main.veln", text));
                 let parse_time = started.elapsed();
@@ -220,4 +204,24 @@ fn nested_unprobed_widening_has_bounded_analysis_work() {
             }
         }
     }
+}
+
+fn nested_widening_source(depth: usize, private_result: bool, explicit: bool) -> String {
+    let call = if explicit { "choose<State>" } else { "choose" };
+    let mut expr = "hint()?".to_string();
+    for _ in 0..depth {
+        expr = format!("{call}(closed, {{value: {expr}, marker: hint()?}})");
+    }
+    let wrapper = if private_result {
+        format!(
+            "fn wrapper(closed: State::Closed)\n result({expr})\nend\nfn caller() -> Result<(), String>\n let value = wrapper(Closed)?\n Ok(())\nend\n"
+        )
+    } else {
+        format!(
+            "fn caller(closed: State::Closed) -> Result<(), String>\n let value = {expr}\n Ok(())\nend\n"
+        )
+    };
+    format!(
+        "{STATE}fn hint() -> Result<State, String>\n Ok(Ready)\nend\nfn result<T>(value: T) -> Result<T, String>\n Ok(value)\nend\nfn choose<T>(a: T, b: {{value: T, marker: State}}) -> T\n b.value\nend\n{wrapper}"
+    )
 }

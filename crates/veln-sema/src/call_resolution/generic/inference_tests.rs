@@ -156,23 +156,27 @@ fn unavailable_probe_collects_a_wider_bound_before_contextual_completion() {
             if expected == Some(&narrow) {
                 assert!(progress.is_none_or(|p| !p.complete));
             } else {
-                let progress = progress.expect("compatible independent bounds");
-                assert!(progress.complete);
-                assert_eq!(progress.instance.result, broad);
-                let expected_params = if reverse {
-                    vec![
-                        Type::Record(vec![("value".into(), broad.clone())]),
-                        broad.clone(),
-                    ]
-                } else {
-                    vec![
-                        broad.clone(),
-                        Type::Record(vec![("value".into(), broad.clone())]),
-                    ]
-                };
-                assert_eq!(progress.instance.params, expected_params);
+                assert_widening_instance(progress, &broad, reverse);
             }
             assert!(visits.iter().all(|&count| count <= 2), "{visits:?}");
         }
     }
+}
+
+fn assert_widening_instance(progress: Option<InstanceProgress>, broad: &Type, reverse: bool) {
+    let progress = progress.expect("compatible independent bounds");
+    assert!(progress.complete);
+    assert_eq!(progress.instance.result, *broad);
+    let expected_params = if reverse {
+        vec![
+            Type::Record(vec![("value".into(), broad.clone())]),
+            broad.clone(),
+        ]
+    } else {
+        vec![
+            broad.clone(),
+            Type::Record(vec![("value".into(), broad.clone())]),
+        ]
+    };
+    assert_eq!(progress.instance.params, expected_params);
 }
