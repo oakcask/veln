@@ -28,7 +28,11 @@ ordinary binder within the expression.
 [Complete monotype function-value selection](../specification/types.md#generic-declarations-as-monomorphic-function-values)
 also works for source-loaded ordinary generic declarations without effect-row
 binders, including imported declarations passed to monomorphic callback
-parameters. These facilities do not satisfy the wrappers' dependency on joint
+parameters.
+[Transparent local scheme aliases](../specification/types.md#local-generic-function-scheme-aliases)
+retain those ordinary-type schemes for independent calls and per-use monotype
+selection. They still exclude effect-row binders and public function re-exports.
+These facilities do not satisfy the wrappers' dependency on joint
 ordinary-type/effect-row instantiation and retained schemes in artifacts. The
 [generic-functions proposal](generic-functions.md) owns those remaining
 requirements. These are concrete language limitations

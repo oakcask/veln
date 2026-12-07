@@ -149,9 +149,9 @@ provenance; standalone and unresolved nested calls retain immediate ambiguity.
 Its selected pending-local execution example demonstrates independent instances,
 source-dependency ownership, cross-module completion, and initializer effects
 occurring once before completing contexts, with callback effects on invocation.
-It identifies artifact-only cross-package consumption, indirect schemes, joint
-ordinary-type/effect-row instantiation, and runtime type witnesses as outside that
-facility. Its selected execution examples demonstrate independent instances, nested substitution, Float arithmetic without
+It identifies artifact-only cross-package consumption, scheme-preserving public
+function aliases, joint ordinary-type/effect-row instantiation, and runtime type
+witnesses as outside that facility. Its selected execution examples demonstrate independent instances, nested substitution, Float arithmetic without
 result annotations, an acyclic contract helper, recursion, ordered evaluation,
 same-owner qualified targeting, cross-module and source-dependency declaration
 linkage and namesake separation, owner-specific nominal types, private
@@ -171,12 +171,28 @@ concrete invocation effects, and rejection-state preservation. The selected
 [`function-value execution example`](../../examples/specification/run/generic-monotype-function-values/)
 illustrates independent primitive and structural instances, a callback argument,
 and value creation without body execution. Indirect calls use the owning
-shared erased body. Stored schemes, incomplete-context pending completion,
-joint type/row instantiation, and artifact-only consumers remain outside this
-boundary. The current
+shared erased body. Incomplete expected function types do not gain pending
+selection; joint type/row instantiation and artifact-only consumers remain
+outside this boundary. The current
 [type rules](types.md#generic-declarations-as-monomorphic-function-values) and
 [execution contract](execution.md#generic-monotype-function-value-execution)
 own selection and invocation behavior.
+
+The topic also publishes transparent ordinary-type local scheme aliases.
+Its descriptor distinguishes `let f = identity`, which retains the owning
+scheme, from `let xs = make()`, which retains one pending monomorphic call
+result. Direct, transitive, and parenthesized aliases support independent
+explicit and inferred calls and complete per-use monotype selection without
+first-use freezing. Imported owners, concrete invocation effects, rigid
+recursive-group restrictions, and rejection-state preservation remain intact.
+The selected
+[`local-alias execution example`](../../examples/specification/run/generic-local-scheme-aliases/)
+illustrates independent primitive, record, ADT, and callback instances,
+owner linkage, pure alias creation, and ordered single evaluation. Public
+function re-exports, effect-row binders, artifact-only consumers, and new
+quantification through evaluated initializers or aggregates remain excluded.
+The current [type rules](types.md#local-generic-function-scheme-aliases) and
+[execution contract](execution.md#local-scheme-alias-execution) own this boundary.
 
 The same topic includes the executable productions
 for variant-refinement type text. Every alternative requires an uppercase

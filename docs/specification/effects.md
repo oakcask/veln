@@ -99,6 +99,21 @@ arguments still contribute their own effects.
 Selection does not instantiate effect-row binders or infer a joint type/row
 substitution.
 
+A [transparent local scheme alias](types.md#local-generic-function-scheme-aliases)
+retains the same concrete invocation effects. Creating a direct or transitive
+alias is pure; calling it or invoking a monotype selected from it requires the
+owning declaration's effects. Explicit and inferred alias calls contribute
+these effects to private-wrapper inference only after successful argument
+checking. A rejected call adds no callee effects, while independently evaluated
+arguments retain their own effects. Pending alias-call results keep initializer
+effects at their original execution point; later type completion does not
+repeat them. The
+[`local-alias semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
+check private factories, invocation wrappers, contextual callback selection,
+and rejected-call effect preservation. The checked
+[`execution example`](../../examples/specification/run/generic-local-scheme-aliases/)
+observes alias creation before body effects and left-to-right argument effects.
+
 The [explicit](types.md#explicit-generic-direct-calls),
 [inferred](types.md#inferred-generic-direct-calls), and
 [monotype selection](types.md#generic-declarations-as-monomorphic-function-values)

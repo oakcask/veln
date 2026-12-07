@@ -46,6 +46,16 @@ corroborate nested structures, enclosing rigid types, and rejection-state
 preservation. Incomplete expected types do not gain pending completion, and
 aliases of the selected value retain only its monotype.
 
+[Transparent local scheme aliases](../../../specification/types.md#local-generic-function-scheme-aliases)
+reuse the owning declaration's constraints for each call or complete monotype
+selection. Keeping the scheme does not specialize it at the first use or add
+a new polarity model. A pending call result still completes one monomorphic
+instance under the retained-bound rules above; it is not the retained function
+scheme. The
+[`local-alias semantic tests`](../../../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
+corroborate bounded record selection, independent instances, and rejection-state
+preservation through this boundary.
+
 ## Source basis and limits
 
 The Rust Project's
