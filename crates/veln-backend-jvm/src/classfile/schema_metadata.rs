@@ -736,37 +736,52 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         );
     }
 
+    // Runtime ABI order, shared by flat codec arguments and nested schema lists.
+    // Encoding omits only the schema-level validation slot.
+    pub(super) const SCHEMA_VALIDATION_INDEX: usize = 16;
+    pub(super) const SCHEMA_METADATA_PARTS: [fn(&mut Self, &mut MethodCode, &IrSchemaDecodeSpec);
+        23] = [
+        Self::emit_schema_name,
+        Self::emit_schema_field_names,
+        Self::emit_schema_field_widths,
+        Self::emit_schema_field_max_values,
+        Self::emit_schema_field_little_endian_values,
+        Self::emit_schema_repeat_count_fields,
+        Self::emit_schema_repeat_widths,
+        Self::emit_schema_repeat_max_values,
+        Self::emit_schema_repeat_little_endian_values,
+        Self::emit_schema_repeat_reserved_values,
+        Self::emit_schema_repeat_byte_view_length_fields,
+        Self::emit_schema_repeat_schema_specs,
+        Self::emit_schema_reserved_bit_widths,
+        Self::emit_schema_reserved_values,
+        Self::emit_schema_field_predicates,
+        Self::emit_schema_byte_view_multiples,
+        Self::emit_schema_validation,
+        Self::emit_schema_dispatch_tag_fields,
+        Self::emit_schema_dispatch_length_fields,
+        Self::emit_schema_dispatch_case_tags,
+        Self::emit_schema_dispatch_case_widths,
+        Self::emit_schema_dispatch_case_little_endian_values,
+        Self::emit_schema_dispatch_case_schema_specs,
+    ];
+
+    fn emit_schema_name(&mut self, code: &mut MethodCode, schema: &IrSchemaDecodeSpec) {
+        code.ldc_string(&schema.schema_name);
+    }
+
     pub(super) fn emit_schema_metadata(
         &mut self,
         code: &mut MethodCode,
         schema: &IrSchemaDecodeSpec,
     ) {
-        self.emit_object_array(code, 23, |this, code, index| match index {
-            0 => code.ldc_string(&schema.schema_name),
-            1 => this.emit_schema_field_names(code, schema),
-            2 => this.emit_schema_field_widths(code, schema),
-            3 => this.emit_schema_field_max_values(code, schema),
-            4 => this.emit_schema_field_little_endian_values(code, schema),
-            5 => this.emit_schema_repeat_count_fields(code, schema),
-            6 => this.emit_schema_repeat_widths(code, schema),
-            7 => this.emit_schema_repeat_max_values(code, schema),
-            8 => this.emit_schema_repeat_little_endian_values(code, schema),
-            9 => this.emit_schema_repeat_reserved_values(code, schema),
-            10 => this.emit_schema_repeat_byte_view_length_fields(code, schema),
-            11 => this.emit_schema_repeat_schema_specs(code, schema),
-            12 => this.emit_schema_reserved_bit_widths(code, schema),
-            13 => this.emit_schema_reserved_values(code, schema),
-            14 => this.emit_schema_field_predicates(code, schema),
-            15 => this.emit_schema_byte_view_multiples(code, schema),
-            16 => this.emit_schema_validation(code, schema),
-            17 => this.emit_schema_dispatch_tag_fields(code, schema),
-            18 => this.emit_schema_dispatch_length_fields(code, schema),
-            19 => this.emit_schema_dispatch_case_tags(code, schema),
-            20 => this.emit_schema_dispatch_case_widths(code, schema),
-            21 => this.emit_schema_dispatch_case_little_endian_values(code, schema),
-            22 => this.emit_schema_dispatch_case_schema_specs(code, schema),
-            _ => unreachable!(),
-        });
+        self.emit_object_array(
+            code,
+            Self::SCHEMA_METADATA_PARTS.len(),
+            |this, code, index| {
+                Self::SCHEMA_METADATA_PARTS[index](this, code, schema);
+            },
+        );
         code.invokestatic(
             &self.program.options.runtime_class,
             "list",

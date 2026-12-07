@@ -45,41 +45,9 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         code: &mut MethodCode,
         schema: &IrSchemaDecodeSpec,
     ) {
-        self.emit_schema_binary_metadata(code, schema);
-        self.emit_schema_validation(code, schema);
-        self.emit_schema_dispatch_metadata(code, schema);
-    }
-
-    fn emit_schema_binary_metadata(&mut self, code: &mut MethodCode, schema: &IrSchemaDecodeSpec) {
-        code.ldc_string(&schema.schema_name);
-        self.emit_schema_field_names(code, schema);
-        self.emit_schema_field_widths(code, schema);
-        self.emit_schema_field_max_values(code, schema);
-        self.emit_schema_field_little_endian_values(code, schema);
-        self.emit_schema_repeat_count_fields(code, schema);
-        self.emit_schema_repeat_widths(code, schema);
-        self.emit_schema_repeat_max_values(code, schema);
-        self.emit_schema_repeat_little_endian_values(code, schema);
-        self.emit_schema_repeat_reserved_values(code, schema);
-        self.emit_schema_repeat_byte_view_length_fields(code, schema);
-        self.emit_schema_repeat_schema_specs(code, schema);
-        self.emit_schema_reserved_bit_widths(code, schema);
-        self.emit_schema_reserved_values(code, schema);
-        self.emit_schema_field_predicates(code, schema);
-        self.emit_schema_byte_view_multiples(code, schema);
-    }
-
-    fn emit_schema_dispatch_metadata(
-        &mut self,
-        code: &mut MethodCode,
-        schema: &IrSchemaDecodeSpec,
-    ) {
-        self.emit_schema_dispatch_tag_fields(code, schema);
-        self.emit_schema_dispatch_length_fields(code, schema);
-        self.emit_schema_dispatch_case_tags(code, schema);
-        self.emit_schema_dispatch_case_widths(code, schema);
-        self.emit_schema_dispatch_case_little_endian_values(code, schema);
-        self.emit_schema_dispatch_case_schema_specs(code, schema);
+        for emit in Self::SCHEMA_METADATA_PARTS {
+            emit(self, code, schema);
+        }
     }
 
     pub(super) fn emit_schema_encode_call(
@@ -174,8 +142,12 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         code: &mut MethodCode,
         schema: &IrSchemaDecodeSpec,
     ) {
-        self.emit_schema_binary_metadata(code, schema);
-        self.emit_schema_dispatch_metadata(code, schema);
+        for emit in Self::SCHEMA_METADATA_PARTS[..Self::SCHEMA_VALIDATION_INDEX]
+            .iter()
+            .chain(&Self::SCHEMA_METADATA_PARTS[Self::SCHEMA_VALIDATION_INDEX + 1..])
+        {
+            emit(self, code, schema);
+        }
     }
 }
 
