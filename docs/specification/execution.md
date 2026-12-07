@@ -18,7 +18,8 @@ retains substituted parameter and result types in checked lowering. Every
 instantiation calls one erased, shared JVM body for the declaration; concrete
 type tuples do not generate additional methods. Ordinary type arguments add no
 runtime parameters. The selected declaration's identity determines the target,
-including for qualified names and self-import aliases within the same owner.
+including for complete import paths and module import aliases that select a
+visible declaration in another module of the same package.
 A spelling shared with a compiler-known host call does not redirect an ordinary
 generic instance to that host call. Primitive values cross the existing boxed Object method
 boundary, and records, nested ADTs, and monomorphic callbacks retain their
@@ -39,8 +40,12 @@ checks qualified declaration targeting and effectful callback representation.
 The backend's
 [`generic_explicit_direct_calls.rs`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 checks the generated method table and Object descriptors independently of
-runtime output. Imported schemes, indirect generic calls, runtime type
-witnesses, and monomorphization are not part of this facility.
+runtime output. The checked
+[`cross-module execution`](../../examples/specification/run/generic-cross-module-explicit-calls/)
+also covers import-selected linkage, namesake separation, structural values,
+monomorphic callbacks, and ordered effectful arguments. Cross-package schemes,
+indirect generic calls, runtime type witnesses, and monomorphization are not
+part of this facility.
 
 ## Runtime readiness and host boundaries
 

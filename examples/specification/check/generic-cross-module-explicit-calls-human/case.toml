@@ -1,0 +1,10 @@
+# CLI contract: imported generic failures keep precise primary facts and cross-file declaration/binder notes; rejected instances leave later local completion valid.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

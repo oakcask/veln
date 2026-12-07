@@ -1,0 +1,10 @@
+# CLI contract: checked lowering rejects value arity at the call and relates the imported declaration, without leaking tentative local types.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -24,11 +24,11 @@ also states it.
   generalize tracing wrappers after ordinary generic-function support; preserve
   callback values, typed errors, effects, and cleanup behavior.
 - [Generic Functions](generic-functions.md): complete omitted-type-argument
-  inference, scheme-preserving aliases and imported calls, joint type/effect
-  inference, artifacts, remaining tooling, and indirect backend acceptance.
-  Same-module explicit direct calls and their shared JVM bodies are current
-  behavior in the type and execution specifications, alongside rigid definition
-  checking.
+  inference, scheme-preserving aliases, cross-package and indirect calls,
+  joint type/effect inference, artifacts, and remaining tooling/backend acceptance.
+  Same-package explicit direct calls across modules and their shared JVM bodies
+  are current behavior in the type and execution specifications, alongside rigid
+  definition checking.
   Qualified spellings with the same declaration owner, concrete private
   inference, and private-wrapper effect retention belong to that current boundary.
   Binder provenance for rejected body results, concrete-only body and contract

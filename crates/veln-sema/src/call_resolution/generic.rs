@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use super::*;
 use crate::types::TypeParameterIdentityContext;
 use veln_ast::Function;
+use veln_diagnostics::{JsonValue, source_span_to_json};
 
 // Substitution keys are declaration-owned identities, never source spellings.
 // This operation owns its result and cannot mutate a reusable signature.
@@ -80,8 +81,10 @@ pub(crate) fn in_direct_scope(
     caller: &Function,
     environment: &TypeEnvironment,
 ) -> bool {
+    // Resolution has already selected the visible declaration through the caller's
+    // imports. Instantiation is package-local, not module-local; never select a
+    // namesake or change the declaration-owned binder identities here.
     environment.supports_explicit_generic_call(function)
-        && function.module_name == caller.module_name
         && function.package_name == caller.package_name
         && function.variadic.is_none()
         && crate::effect_rows::call_bound_effect_row(
@@ -135,6 +138,22 @@ pub(crate) fn explicit_arguments(
             )
         })
         .collect()
+}
+
+// Keep semantic and checked-lowering failures tied to the resolved owner.
+pub(crate) fn declaration_note(function: &FunctionSignature) -> JsonValue {
+    JsonValue::object([
+        ("kind", JsonValue::string("generic_declaration")),
+        (
+            "message",
+            JsonValue::string(format!(
+                "Function `{}` declares {} ordinary type parameter(s).",
+                function.name,
+                function.type_parameters.len()
+            )),
+        ),
+        ("span", source_span_to_json(&function.span)),
+    ])
 }
 
 pub(crate) fn call_origin(function: &FunctionSignature) -> CallOrigin {

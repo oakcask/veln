@@ -1,0 +1,186 @@
+# CLI contract: JSON retains the selected cross-module owner, ordered binder context, and exactly the failures unaffected by recovery.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 7
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Vec<T>` changes the rigid instance"
+
+[diagnostics.span]
+file = "api.veln"
+line = 21
+column = 14
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `cycle` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.file"
+equals = "main.veln"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 22
+
+[[diagnostics]]
+id = "type.mismatch"
+severity = "error"
+kind = "type"
+message = "expected `Int`, but found `String`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 8
+column = 8
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Explicit type arguments fix this call's parameter types here."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.file"
+equals = "main.veln"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.file"
+equals = "api.veln"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 7
+
+[[diagnostics]]
+id = "type.type_argument_count"
+severity = "error"
+kind = "type"
+message = "expected 1 type argument(s), but found 2"
+
+[diagnostics.span]
+file = "main.veln"
+line = 11
+column = 14
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.file"
+equals = "api.veln"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 3
+
+[[diagnostics]]
+id = "name.unresolved"
+severity = "error"
+kind = "name"
+message = "unresolved call_target `selected::hidden`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 13
+column = 16
+
+[[diagnostics]]
+id = "name.unresolved"
+severity = "error"
+kind = "name"
+message = "unresolved call_target `unimported::identity`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 14
+column = 23
+
+[[diagnostics]]
+id = "effect.missing_public"
+severity = "error"
+kind = "effect"
+message = "public function uses undeclared effect `stdio`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 18
+column = 1
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.message"
+equals = "Call to `emit` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.5.related.0.span.file"
+equals = "main.veln"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.span.start.line"
+equals = 19
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+severity = "error"
+kind = "type"
+message = "type arguments require a direct generic function"
+
+[diagnostics.span]
+file = "shadow.veln"
+line = 4
+column = 12
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.file"
+equals = "api.veln"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.start.line"
+equals = 3

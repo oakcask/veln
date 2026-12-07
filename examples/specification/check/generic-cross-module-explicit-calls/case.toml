@@ -1,0 +1,13 @@
+# CLI/compiler contract: resolved cross-module explicit instances check without diagnostics.
+command = ["check", "--json", "."]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

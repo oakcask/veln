@@ -269,12 +269,29 @@ impl<'a> CoreLowerer<'a> {
             },
         );
         if let Some(signature) = &signature {
+            let diagnostic_start = self.diagnostics.len();
             self.validate_call_arity(
                 expr,
                 args.len(),
                 signature.params.len(),
                 signature.variadic.is_some(),
             );
+            if self.diagnostics.len() > diagnostic_start
+                && let Some(function) = crate::call_resolution::generic::explicit_function(
+                    callee,
+                    self.function,
+                    self.environment,
+                )
+                && crate::call_resolution::generic::in_direct_scope(
+                    function,
+                    self.function,
+                    self.environment,
+                )
+            {
+                self.diagnostics[diagnostic_start]
+                    .related
+                    .push(crate::call_resolution::generic::declaration_note(function));
+            }
             if joined_state_initializer.is_some()
                 && let (Some(initial), Some(expected)) =
                     (lowered_args.first_mut(), signature.params.first())
