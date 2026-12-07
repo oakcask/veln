@@ -137,6 +137,26 @@ and [`JSON`](../../examples/specification/check/generic-callback-nested-effects-
 examples distinguish rejected calls from explicit selection, including public
 boundary diagnostics and wrapper-call provenance.
 
+Pipelines use the same contextual selection as ordinary calls. The piped
+expression receives the first parameter's context, and written arguments
+receive the remaining contexts, including through `begin` and `if`. An accepted
+inner call retains its concrete effects in either position. A list whose
+elements independently determine its type also permits accepted callee effects
+without a written annotation; explicit type arguments and inferred list types
+have the same effect requirements. An empty list still needs an element context.
+
+A rejected call remains rejected inside a branch or a block initializer even
+when another branch or the block's tail has a concrete type. Neither the inner
+nor the enclosing generic call contributes callee effects. Independently
+evaluated argument effects remain required, and later independent scheme uses
+and pending-local completion remain available. Explicitly selecting the inner
+callback restores the accepted calls' effects. The argument-context
+[`human`](../../examples/specification/check/generic-argument-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-argument-context-effects-json/)
+examples check these distinctions and public wrapper-call provenance. The
+[`scoped inference tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/fallback_acceptance.rs)
+corroborate non-tail rejection and state preservation as well as list inference.
+
 The
 [`local-alias semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
 check private factories, invocation wrappers, contextual callback selection,

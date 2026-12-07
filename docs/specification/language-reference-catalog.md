@@ -202,6 +202,17 @@ and [`JSON`](../../examples/specification/check/generic-scheme-callback-effect-r
 companions check that distinction at the public effect boundary, while the
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_effect_acceptance.rs)
 also cover valid pending calls and rejection-state preservation.
+The descriptor also explains callback selection from complete parameter contexts
+through `begin` and `if`, including the piped first argument and the remaining
+written arguments of a pipeline. Independently inferred nonempty lists can
+supply generic argument types without an annotation; empty lists still need
+an element context. Accepted calls retain their concrete effects in both forms.
+A rejected nested callback selection remains rejected through branches and
+non-tail block initializers, even when another result has a concrete type.
+Neither rejected call contributes callee effects; independent argument effects
+and later independent scheme uses or pending-local completion remain intact.
+The current [type rules](types.md#generic-declarations-as-monomorphic-function-values)
+and [effect rules](effects.md#effect-labels) own these contextual boundaries.
 The selected
 [`local-alias execution example`](../../examples/specification/run/generic-local-scheme-aliases/)
 illustrates independent primitive, record, ADT, and callback instances,

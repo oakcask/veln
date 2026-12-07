@@ -396,6 +396,18 @@ and [`JSON`](../../examples/specification/check/generic-callback-nested-effects-
 companions check both outcomes for direct and alias calls, including callback
 owner and bound notes on rejection and wrapper-call provenance on success.
 
+These diagnostic boundaries also hold when a pipeline supplies the parameter
+context for a block or branch argument. An independently inferred nonempty list
+can likewise select an accepted generic instance without an annotation; its
+callee effects still require public declarations. Conversely, a concrete branch
+result does not remove ambiguity at an unselected nested callback or add either
+rejected callee's effects. Independent argument effects still produce their own
+public boundary diagnostic when undeclared. The argument-context
+[`human`](../../examples/specification/check/generic-argument-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-argument-context-effects-json/)
+companions check callback-reference spans, declaration and bound notes, and
+public wrapper-call effect provenance for these outcomes.
+
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note
 identifies the selected declaration and its ordinary binder count. Its

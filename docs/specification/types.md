@@ -449,7 +449,12 @@ passing a block ending in `invoke(identity)` supplies the same `Vec<Int>` contex
 as `consume(invoke(identity))` and selects the callback at `fn(Int) -> Int`.
 The block or branch carries a monomorphic result, not a scheme. Bindings
 introduced inside it remain local; contextual selection does not change lexical
-shadowing or let a binding escape its scope.
+shadowing or let a binding escape its scope. Pipelines supply these contexts in
+call-argument order: the piped expression receives the first parameter's type,
+and written arguments receive the remaining parameter types. Thus a block
+ending in `invoke(identity)` can select the callback both in
+`begin ... end |> consume()` and as a written argument after a piped value.
+This does not execute the selected callback or generalize the block result.
 
 Selection uses the existing bounded constraints and function-input polarity,
 including nested records, ADTs, and function types. Every ordinary binder must
@@ -502,6 +507,14 @@ The nested-call
 and [`JSON`](../../examples/specification/check/generic-callback-nested-effects-json/)
 examples corroborate rejection despite a fixed result shape and acceptance
 with explicit type arguments.
+
+The argument-context [`human`](../../examples/specification/check/generic-argument-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-argument-context-effects-json/)
+examples corroborate pipeline parameter contexts, independently inferred lists,
+and nested branch rejection. The
+[`scoped inference tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/fallback_acceptance.rs)
+also check rejection through non-tail initializers, later independent scheme
+uses, and block-local monotype completion.
 
 ## Local generic function scheme aliases
 
@@ -698,8 +711,14 @@ publishes an accepted instance or contributes its callee effects; independent
 argument effects remain. Writing `unresolved<Int>(identity, 42)` completes the
 selection and lets the enclosing call proceed. This boundary applies equally
 to direct declarations and local scheme aliases and preserves later independent
-uses after rejection. The [effect rules](effects.md#effect-labels) define the
-corresponding invocation requirements.
+uses after rejection. Wrapping the rejected call in a `begin` block or an `if`
+branch does not change this outcome. A block with a rejected initializer also
+cannot authorize the enclosing call merely by ending in an independently typed
+value such as `42`. Annotating that initializer's fixed `Int` result does not
+supply the missing callback type. Unrelated scheme uses and pending monomorphic
+locals remain independently completable after rejection. The
+[effect rules](effects.md#effect-labels) define the corresponding invocation
+requirements.
 
 Existing monomorphic local completion inside an argument block finishes before
 the enclosing call is accepted. For example, a block that completes a local
@@ -721,6 +740,14 @@ lexical value bindings still shadow unqualified declarations.
 An incomplete element context does not suppress independently known list
 members: a private wrapper returning `values([Ready, Closed])`, for
 `values<T>(items: Vec<T>) -> Vec<T>`, infers `Vec<State>` in either element order.
+A list can also determine a bare binder: for `preserve<T>(value: T) -> T`,
+`preserve([42])` and a call through its local scheme alias infer `Vec<Int>`
+without a written result context. Compatible record or ADT elements use the
+existing structural list joins. An empty list supplies no element type:
+`preserve([])` needs an independent context such as a `Vec<Int>` result
+annotation or explicit type arguments. Accepted inferred and explicit calls
+retain the same concrete callee effects; list inference does not make a call
+pure.
 The same completed result supplies numeric operand typing without a written
 result annotation. For `unbox<T>(value: {x: T}) -> T`, the expression
 `unbox({x: 1.5}) + unbox({x: 2.5})` selects `Float` arithmetic.
