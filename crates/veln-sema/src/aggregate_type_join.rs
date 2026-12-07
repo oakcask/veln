@@ -24,3 +24,7 @@ include!("aggregate_type_join/structural_admission.rs");
 include!("aggregate_type_join/candidate_canonicalization.rs");
 
 include!("aggregate_type_join/generic_constraints.rs");
+
+#[cfg(test)]
+#[path = "aggregate_type_join/bound_resolution_tests.rs"]
+mod bound_resolution_tests;

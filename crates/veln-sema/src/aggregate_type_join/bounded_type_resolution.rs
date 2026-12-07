@@ -51,21 +51,17 @@ fn bounded_join(adts: &AdtRegistry, contributions: &[Type]) -> Option<Type> {
 }
 
 fn bounded_join_refs(adts: &AdtRegistry, contributions: &[&Type]) -> Option<Type> {
-    let mut relation_cache = HashMap::new();
-    reset_relation_cache_current_key_bytes();
-    let resolved = bounded_join_iterative(adts, contributions, &mut relation_cache, false);
-    reset_relation_cache_current_key_bytes();
-    resolved
+    resolve_bounded_refs(adts, contributions, BoundDirection::Join, false)
 }
 
 // Generic arguments may expose structural facts before their expression-local
 // holes finish. Ignore only a hole itself, never its containing structure.
 fn bounded_generic_join_refs(adts: &AdtRegistry, contributions: &[&Type]) -> Option<Type> {
-    let mut relation_cache = HashMap::new();
-    reset_relation_cache_current_key_bytes();
-    let resolved = bounded_join_iterative(adts, contributions, &mut relation_cache, true);
-    reset_relation_cache_current_key_bytes();
-    resolved
+    resolve_bounded_refs(adts, contributions, BoundDirection::Join, true)
+}
+
+fn bounded_meet_refs(adts: &AdtRegistry, contributions: &[&Type]) -> Option<Type> {
+    resolve_bounded_refs(adts, contributions, BoundDirection::Meet, false)
 }
 
 enum BoundTask<'a> {
@@ -90,60 +86,23 @@ enum BoundTask<'a> {
     },
 }
 
-fn bounded_join_iterative(
+fn resolve_bounded_refs(
     adts: &AdtRegistry,
     contributions: &[&Type],
-    relation_cache: &mut HashMap<(String, String), bool>,
+    direction: BoundDirection,
     allow_holes: bool,
 ) -> Option<Type> {
-    let mut tasks = vec![BoundTask::Evaluate {
-        contributions: contributions.to_vec(),
-        direction: BoundDirection::Join,
-    }];
-    let mut results = Vec::new();
-    let mut evaluation = BoundEvaluation { allow_holes, function_presence_cache: HashMap::new() };
-    while let Some(task) = tasks.pop() {
-        match task {
-            BoundTask::Ready(result) => results.push(result),
-            BoundTask::Evaluate {
-                contributions,
-                direction,
-            } => evaluate_bound_task(
-                adts,
-                &mut tasks,
-                &mut results,
-                contributions,
-                direction,
-                relation_cache,
-                &mut evaluation,
-            ),
-            BoundTask::BuildRecord { names } => build_record_bound(&mut results, names),
-            BoundTask::BuildNamed {
-                name,
-                identity,
-                variants,
-                argument_count,
-            } => build_named_bound(&mut results, name, identity, variants, argument_count),
-            BoundTask::BuildFunction {
-                parameter_count,
-                has_variadic,
-                effects,
-            } => build_function_bound(&mut results, parameter_count, has_variadic, effects),
-        }
-    }
-    debug_assert_eq!(results.len(), 1);
-    results.pop().flatten()
-}
-
-fn bounded_meet_refs(adts: &AdtRegistry, contributions: &[&Type]) -> Option<Type> {
     let mut relation_cache = HashMap::new();
     reset_relation_cache_current_key_bytes();
     let mut tasks = vec![BoundTask::Evaluate {
         contributions: contributions.to_vec(),
-        direction: BoundDirection::Meet,
+        direction,
     }];
     let mut results = Vec::new();
-    let mut evaluation = BoundEvaluation { allow_holes: false, function_presence_cache: HashMap::new() };
+    let mut evaluation = BoundEvaluation {
+        allow_holes,
+        function_presence_cache: HashMap::new(),
+    };
     while let Some(task) = tasks.pop() {
         match task {
             BoundTask::Ready(result) => results.push(result),
