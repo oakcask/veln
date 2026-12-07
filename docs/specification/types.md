@@ -1076,8 +1076,30 @@ values. `Nil` in an omitted local binding may also be fixed by a later
 same-function use. Empty dictionary literals use `{}` when the expected type
 is `Dict<K, V>`; a later same-function use may fix an omitted local `{}`
 binding to that dictionary type. Without a dictionary expectation, `{}`
-remains an empty record literal. An expected collection type that still
-contains `unknown` is not concrete enough for an empty collection literal.
+remains an empty record literal. Transparent monomorphic aliases share this
+later dictionary completion. For example:
+
+```veln
+fn completed() -> Dict<String, Int>
+	let xs = {}
+	let ys = xs
+	let fixed: Dict<String, Int> = ys
+	xs
+end
+```
+
+The annotation fixes both `xs` and `ys` to `Dict<String, Int>`. A known call
+parameter or an explicit ordinary type argument can supply the same concrete
+dictionary context, including directly to a `{}` argument. This chooses one
+monotype; it does not generalize the bindings. A rejected enclosing generic
+call leaves no tentative dictionary completion in either alias, so a later
+valid context can still choose another dictionary type. The
+[`dictionary semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/dictionary_effects.rs)
+check direct and aliased arguments, context-free empty records, and rejection
+recovery.
+
+An expected collection type that still contains `unknown` is not concrete enough
+for an empty collection literal.
 When an empty collection literal still lacks concrete context, its
 `type.inference_ambiguous` JSON details identify the empty collection slot,
 current inferred type, and empty collection type-context constraint.

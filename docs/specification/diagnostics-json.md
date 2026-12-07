@@ -434,6 +434,16 @@ companions check `effect.missing_public`, `details.inferred_effects`, and
 `effect_provenance` at the wrapper call. Their public caller declaring `stdio`
 adds no diagnostic.
 
+This diagnostic contract also applies when a concrete dictionary context
+completes a local `{}` through a transparent monomorphic alias. The accepted
+generic call still contributes its declaration's effects to the private wrapper.
+The dictionary argument
+[`human`](../../examples/specification/check/generic-dictionary-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-dictionary-argument-effects-json/)
+companions check `effect.missing_public` with `details.inferred_effects` containing
+`stdio` and an `effect_provenance` note at the wrapper call. Their public caller
+that declares `stdio` receives no diagnostic.
+
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note
 identifies the selected declaration and its ordinary binder count. Its

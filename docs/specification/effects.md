@@ -142,6 +142,24 @@ constraints. The completed binding [`human`](../../examples/specification/check/
 and [`JSON`](../../examples/specification/check/generic-completed-binding-effects-json/)
 examples check the missing public effect and private-wrapper call provenance.
 
+[Empty dictionary completion](types.md#inference-rules) follows the same effect
+rule. With `let xs = {}` and `let ys = xs`, a concrete `Dict<String, Int>`
+annotation or known parameter context on either binding lets subsequent direct
+or local-scheme-alias calls use that dictionary type. Such accepted calls retain
+the callee's concrete invocation effects through private wrappers. A concrete
+dictionary parameter or explicit type argument also supplies context directly
+to a `{}` argument. Without dictionary context, `{}` remains an empty record;
+an accepted generic call with that record still requires its callee's effects.
+A rejected enclosing call discards tentative dictionary completion and adds no
+rejected callee effects, while independently evaluated arguments retain their
+own effects. The dictionary argument
+[`human`](../../examples/specification/check/generic-dictionary-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-dictionary-argument-effects-json/)
+examples check the public diagnostic after completion through an alias. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/dictionary_effects.rs)
+also cover direct literals, explicit type arguments, context-free records, and
+rejection recovery.
+
 A match arm uses the monomorphic payload types of its scrutinee. Thus `Some(n)`
 matched against `Some(42)` supplies `n: Int` to a direct or alias call, including
 inside an arm's `begin` block. The accepted call retains its concrete invocation
