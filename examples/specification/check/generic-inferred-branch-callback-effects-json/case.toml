@@ -1,0 +1,97 @@
+# Compiler/CLI contract: inferred, explicit, and typed-local controls retain callback effects, declaration spans, and call provenance.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 3
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file":"main.veln","start":{"line":45,"column":1,"offset":721},"end":{"line":48,"column":1,"offset":775}}
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `inferred_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span"
+equals = {"file":"main.veln", "start":{"line":46, "column":2, "offset":752}, "end":{"line":46, "column":20, "offset":770}}
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file":"main.veln","start":{"line":49,"column":1,"offset":776},"end":{"line":52,"column":1,"offset":830}}
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Call to `explicit_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span"
+equals = {"file":"main.veln", "start":{"line":50, "column":2, "offset":807}, "end":{"line":50, "column":20, "offset":825}}
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file":"main.veln","start":{"line":53,"column":1,"offset":831},"end":{"line":56,"column":1,"offset":879}}
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `typed_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span"
+equals = {"file":"main.veln", "start":{"line":54, "column":2, "offset":859}, "end":{"line":54, "column":17, "offset":874}}

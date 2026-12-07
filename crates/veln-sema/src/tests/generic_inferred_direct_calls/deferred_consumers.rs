@@ -201,6 +201,11 @@ fn fixed_result_context_still_rejects_late_wider_bounds() {
 fn private_callback_transport_is_pure_but_invocation_keeps_concrete_effects() {
     for call in [
         "identity(noisy)",
+        "identity(match true\n true => noisy\n false => noisy\nend)",
+        "identity(if true\n noisy\nelse\n noisy\nend)",
+        "identity(begin\n noisy\nend)",
+        "identity<fn() -> () effects [stdio]>(match true\n true => noisy\n false => noisy\nend)",
+        "identity(begin\n let noisy: fn() -> () effects [stdio] = noisy\n noisy\nend)",
         "identity<fn() -> () effects [stdio]>(noisy)",
         "unbox({x: noisy})",
         "unbox_adt(Boxed(noisy))",
@@ -237,6 +242,22 @@ fn private_callback_transport_is_pure_but_invocation_keeps_concrete_effects() {
 fn structural_float_results_reach_unannotated_numeric_operands() {
     for (left, right) in [
         ("identity(-1.5)", "identity(-2.5)"),
+        (
+            "identity(begin\n let {x: x} = {x: 1.5}\n x\nend)",
+            "identity(begin\n let {x: {y: x}} = {x: {y: 2.5}}\n x\nend)",
+        ),
+        (
+            "identity(begin\n let {x: x} = {x: 42}\n 1.5\nend)",
+            "identity(begin\n let _ = {x: 42}\n 2.5\nend)",
+        ),
+        (
+            "identity(if true\n 1.5\nelse\n 2.5\nend)",
+            "identity(match true\n true => 1.5\n false => 2.5\nend)",
+        ),
+        (
+            "identity(match {x: 1.5}\n {x: x} => x\nend)",
+            "identity(match Boxed(2.5)\n Boxed(x) => x\nend)",
+        ),
         ("identity(-1.5 * 1.0)", "identity(-2.5 / 1.0)"),
         (
             "identity(begin\n let x = -1.5 + 0.0\n x\nend)",
@@ -501,5 +522,120 @@ fn private_generic_list_arguments_join_without_a_fixed_element_context() {
             diagnostics.iter().any(|d| d.id == "type.mismatch"),
             "{diagnostics:#?}"
         );
+    }
+}
+
+#[test]
+fn private_wrappers_return_completed_callable_values() {
+    for argument in [
+        "answer",
+        "match true\n true => answer\n false => answer\nend",
+        "if true\n answer\nelse\n answer\nend",
+        "begin\n let alias = answer\n alias\nend",
+    ] {
+        for call in [
+            format!("identity({argument})"),
+            format!("identity<fn() -> Int>({argument})"),
+        ] {
+            let (module, diagnostics) = analyze(&format!(
+                "{IDENTITY}fn answer() -> Int\n 42\nend\nfn wrapper()\n {call}\nend\nfn caller() -> ()\n let f = wrapper()\n let result: Int = f()\n ()\nend\n"
+            ));
+            assert!(diagnostics.is_empty(), "{call}: {diagnostics:#?}");
+            let environment = TypeEnvironment::from_module(&module);
+            assert_eq!(
+                environment
+                    .function("wrapper")
+                    .unwrap()
+                    .return_type
+                    .render(),
+                "fn() -> Int"
+            );
+            let lowered = lower_checked_surface_module(&module);
+            assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+            let core = lowered.core.unwrap();
+            let ir = lowered.ir.unwrap();
+            let expected =
+                crate::type_lowering::core_type(&Type::function(vec![], Type::int(), vec![]));
+            assert_eq!(
+                core.functions
+                    .iter()
+                    .find(|f| f.name == "wrapper")
+                    .unwrap()
+                    .return_type,
+                expected
+            );
+            assert_eq!(
+                ir.functions
+                    .iter()
+                    .find(|f| f.name == "wrapper")
+                    .unwrap()
+                    .return_type,
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn structural_numeric_queries_do_not_complete_unconstrained_calls_or_fix_written_contexts() {
+    let (_, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn empty<T>() -> Vec<T>\n []\nend\nfn unused<T>() -> ()\n ()\nend\n\
+        fn caller() -> ()\n let xs = []\n let alias = xs\n\
+        let bad = identity(begin\n let {{x: x}} = {{x: 1.5}}\n unused()\n x\nend) + identity(1.5)\n\
+        let missing = empty()\n\
+        let fixed: Int = identity(begin\n let {{x: x}} = {{x: 1.5}}\n x\nend)\n\
+        let good: Vec<String> = alias\n let original: Vec<String> = xs\n let retry = identity(\"ok\")\n ()\nend\n"
+    ));
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "type.generic_ambiguity")
+            .count(),
+        2,
+        "{diagnostics:#?}"
+    );
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "type.mismatch")
+            .count(),
+        1,
+        "{diagnostics:#?}"
+    );
+    assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
+}
+
+#[test]
+fn structural_numeric_queries_have_bounded_analysis_work() {
+    let measurements = [16, 32, 64, 128].map(|depth| {
+        let mut expr = "begin\n let {x: x} = {x: 1.5}\n x\nend".to_string();
+        for _ in 0..depth {
+            expr = format!("identity({expr}) + 0.0");
+        }
+        let parsed = parse(&SourceFile::new(
+            "main.veln",
+            format!("{IDENTITY}fn caller() -> ()\n let value = {expr}\n ()\nend\n"),
+        ));
+        assert!(parsed.diagnostics.is_empty());
+        let module = lower_surface_ast(&parsed.tree);
+        crate::aggregate_type_join::reset_work();
+        crate::aggregate_type_join::reset_bounded_frames();
+        let started = std::time::Instant::now();
+        let (diagnostics, clones) =
+            crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let work = clones
+            + crate::aggregate_type_join::take_work()
+            + crate::aggregate_type_join::take_bounded_frames();
+        eprintln!(
+            "structural numeric depth={depth}: analyze={:?}, work={work}",
+            started.elapsed()
+        );
+        work
+    });
+    for pair in measurements.windows(2) {
+        // Repeated read-only numeric queries revisit descendants, but must not
+        // introduce speculative full-body rechecking at each enclosing call.
+        assert!(pair[1] <= pair[0] * 5, "{measurements:?}");
     }
 }

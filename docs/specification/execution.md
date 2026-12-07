@@ -69,15 +69,21 @@ instances do not freeze each other or change runtime representation.
 A result determined from structural arguments retains its
 [numeric operand type](types.md#inferred-generic-direct-calls) through lowering
 and execution, including negative values and block results and when the
-operation's result has no written annotation.
+operation's result has no written annotation. Destructured block locals and
+complete branch results preserve the same operand type as explicit instances
+and result annotations.
 Private wrappers retain a transported callback's invocation effects
 when they call it, including callbacks carried through nested generic calls
-and ADT payloads; merely transporting that callback remains pure.
+and ADT payloads; merely transporting that callback remains pure. A callback
+selected by a branch remains callable when returned through a private wrapper.
 
 The checked [`direct-call execution`](../../examples/specification/run/generic-inferred-direct-calls/)
 and [`source-dependency execution`](../../examples/specification/run/generic-cross-package-inferred-calls/)
 observe independent instances, Float operand typing, nested structures,
-callback invocation, and ordered effectful evaluation. The backend
+callback invocation, and ordered effectful evaluation. The checked
+[`reader-boundary execution`](../../examples/specification/run/generic-inferred-reader-boundaries/)
+compares inferred, explicit, and annotated Float operands and observes a returned
+callable and private invocation effects. The backend
 [`method-table tests`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 check shared Object descriptors independently of output. This boundary does
 not add indirect scheme execution, joint ordinary-type/effect-row inference,

@@ -1,0 +1,75 @@
+# Compiler/JVM contract: these observations detect lost callable representation,
+# erased invocation effects, or premature Int selection for completed Float calls.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn answer() -> Int
+	42
+end
+
+fn private_callable()
+	identity(match true
+		true => answer
+		false => answer
+	end)
+end
+
+fn noisy() -> () effects [stdio]
+	stdio::println("noise")
+end
+
+fn private_invoke() -> ()
+	let f = identity(match true
+		true => noisy
+		false => noisy
+	end)
+	f()
+end
+
+fn transport_only() -> ()
+	let f = identity(match true
+		true => noisy
+		false => noisy
+	end)
+	()
+end
+
+pub fn main() -> () effects [stdio]
+	let f = private_callable()
+	stdio::println(int_to_string(f()))
+	transport_only()
+	private_invoke()
+	let inferred = identity(begin
+		let {x: x} = {x: 1.5}
+		x
+	end) + identity(begin
+		let {x: x} = {x: 1.5}
+		x
+	end)
+	let explicit = identity<Float>(begin
+		let {x: x} = {x: 1.5}
+		x
+	end) + identity<Float>(1.5)
+	let annotated: Float = identity(begin
+		let {x: x} = {x: 1.5}
+		x
+	end) + identity(1.5)
+	let unrelated = identity(begin
+		let {x: x} = {x: 42}
+		1.5
+	end) + identity(1.5)
+	let branches = identity(if true
+		1.5
+	else
+		2.5
+	end) + identity(match true
+		true => 1.5
+		false => 2.5
+	end)
+	if inferred == 3.0 and inferred == explicit and inferred == annotated and unrelated == 3.0 and branches == 3.0
+		stdio::println("3.0")
+	else
+		stdio::println("bad Float result")
+	end
+end

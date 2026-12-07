@@ -1,3 +1,4 @@
+use super::control_flow_results::{ControlFlowResultJoin, contribute_control_flow_result};
 use super::*;
 
 impl<'a> FunctionChecker<'a> {
@@ -56,6 +57,26 @@ impl<'a> FunctionChecker<'a> {
             }
             ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
                 self.shallow_body_type(body, expected, locals)
+            }
+            ExprKind::If {
+                then_branch,
+                else_if_branches,
+                else_branch,
+                ..
+            } => {
+                if else_branch.is_none() {
+                    return Some(Type::unit());
+                }
+                self.shallow_branch_types(
+                    std::iter::once(then_branch.as_ref())
+                        .chain(else_if_branches.iter().map(|branch| &branch.expr))
+                        .chain(else_branch.as_deref()),
+                    expected,
+                    locals,
+                )
+            }
+            ExprKind::Match { scrutinee, arms } => {
+                self.shallow_match_type(scrutinee, arms, expected, locals)
             }
             ExprKind::Record(fields) => self.shallow_record_type(fields, expected, locals),
             ExprKind::Call { callee, args } => {
@@ -163,7 +184,7 @@ impl<'a> FunctionChecker<'a> {
         locals: &mut Vec<(String, Type)>,
     ) -> Option<Type> {
         // The query owns a lightweight lexical stack, not checker bindings.
-        // Restore it even when an unsupported initializer ends this query.
+        // Restore it even when the tail cannot supply a type.
         let start = locals.len();
         let result = (|| {
             for (index, line) in body.iter().enumerate() {
@@ -174,9 +195,6 @@ impl<'a> FunctionChecker<'a> {
                         expr,
                         ..
                     } => {
-                        let veln_ast::PatternKind::Binding(name) = &pattern.kind else {
-                            return None;
-                        };
                         let annotation = annotation.as_ref().and_then(|text| {
                             let ty = parse_type_annotation(text).ok()?;
                             Some(self.environment.canonicalize_type_annotation_in_owner(
@@ -185,12 +203,12 @@ impl<'a> FunctionChecker<'a> {
                                 self.function.package_name.as_deref(),
                             ))
                         });
-                        let ty = self.shallow_expr_type_with_expected(
-                            expr,
-                            annotation.as_ref(),
-                            locals,
-                        )?;
-                        locals.push((name.clone(), annotation.unwrap_or(ty)));
+                        let ty = self
+                            .shallow_expr_type_with_expected(expr, annotation.as_ref(), locals)
+                            .unwrap_or(Type::Unknown);
+                        // An unknown initializer must still shadow outer names,
+                        // but cannot hide an independently known tail result.
+                        self.shallow_pattern_bindings(pattern, &annotation.unwrap_or(ty), locals);
                     }
                     veln_ast::BodyLineKind::Expr { expr } if index + 1 == body.len() => {
                         return self.shallow_expr_type_with_expected(expr, expected, locals);
@@ -202,6 +220,89 @@ impl<'a> FunctionChecker<'a> {
         })();
         locals.truncate(start);
         result
+    }
+
+    fn shallow_pattern_bindings(
+        &self,
+        pattern: &Pattern,
+        ty: &Type,
+        locals: &mut Vec<(String, Type)>,
+    ) {
+        match &pattern.kind {
+            veln_ast::PatternKind::Binding(name) => locals.push((name.clone(), ty.clone())),
+            veln_ast::PatternKind::Record(fields) => {
+                for field in fields {
+                    self.shallow_pattern_bindings(
+                        &field.pattern,
+                        ty.record_field(&field.name).unwrap_or(&Type::Unknown),
+                        locals,
+                    );
+                }
+            }
+            veln_ast::PatternKind::Constructor { name, args, .. } => {
+                let constructor = self
+                    .environment
+                    .adts
+                    .descriptor_for_type_prefer_module(ty, self.function.module_name.as_deref())
+                    .and_then(|descriptor| {
+                        self.environment.adts.constructor_for_descriptor(
+                            name,
+                            descriptor,
+                            self.function.module_name.as_deref(),
+                            &self.resolution_uses,
+                        )
+                    });
+                for (index, pattern) in args.iter().enumerate() {
+                    let payload = constructor
+                        .and_then(|constructor| adt::payload_type(ty, constructor, index));
+                    self.shallow_pattern_bindings(
+                        pattern,
+                        payload.as_ref().unwrap_or(&Type::Unknown),
+                        locals,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn shallow_branch_types<'e>(
+        &self,
+        branches: impl Iterator<Item = &'e Expr>,
+        expected: Option<&Type>,
+        locals: &mut Vec<(String, Type)>,
+    ) -> Option<Type> {
+        let mut joined = ControlFlowResultJoin::new(Type::Unknown);
+        for branch in branches {
+            let actual = self.shallow_expr_type_with_expected(branch, expected, locals)?;
+            if !contribute_control_flow_result(&self.environment.adts, &mut joined, &actual) {
+                return None;
+            }
+        }
+        Some(joined.materialize())
+    }
+
+    fn shallow_match_type(
+        &self,
+        scrutinee: &Expr,
+        arms: &[veln_ast::MatchArm],
+        expected: Option<&Type>,
+        locals: &mut Vec<(String, Type)>,
+    ) -> Option<Type> {
+        let scrutinee = self
+            .shallow_expr_type_with_expected(scrutinee, None, locals)
+            .unwrap_or(Type::Unknown);
+        let mut joined = ControlFlowResultJoin::new(Type::Unknown);
+        for arm in arms {
+            let start = locals.len();
+            self.shallow_pattern_bindings(&arm.pattern, &scrutinee, locals);
+            let actual = self.shallow_expr_type_with_expected(&arm.expr, expected, locals);
+            locals.truncate(start);
+            if !contribute_control_flow_result(&self.environment.adts, &mut joined, &actual?) {
+                return None;
+            }
+        }
+        Some(joined.materialize())
     }
 
     fn shallow_record_type(

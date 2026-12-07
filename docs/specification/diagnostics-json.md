@@ -222,7 +222,12 @@ transporting the callback produces no invocation-effect diagnostic. The
 and [`JSON`](../../examples/specification/check/generic-inferred-private-callback-effects-json/)
 companions corroborate the same diagnostic and provenance for explicit and
 inferred instances, including nested generic calls carrying an ADT callback
-payload, alongside pure transport-only controls.
+payload, alongside pure transport-only controls. The checked branch-selection
+[`human`](../../examples/specification/check/generic-inferred-branch-callback-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-branch-callback-effects-json/)
+companions verify that a function name selected within a branch has the same
+public-declaration primary span and wrapper-call provenance as explicit and
+typed-local controls.
 
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note

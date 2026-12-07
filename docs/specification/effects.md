@@ -68,7 +68,9 @@ A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,
 but invoking it does. Nested ordinary generic calls and ADT constructor
 payloads preserve that callback type and its invocation effects, even without
-a written result context. This distinction also holds when a private wrapper
+a written result context. Selecting a function value in a branch or returning
+it from a block preserves the same concrete callable type; neither operation
+invokes it. This distinction also holds when a private wrapper
 stores the inferred callback in a local before invoking it. A public caller of
 that wrapper must declare the callback's effects; a wrapper that only transports
 the callback adds no invocation effects. A call with value arguments incompatible

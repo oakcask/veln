@@ -194,3 +194,70 @@ fn shallow_field_evidence_keeps_resolved_nominal_channel_payloads() {
     let lowered = lower_checked_surface_module(&module);
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
 }
+
+#[test]
+fn private_callable_results_resolve_qualified_owners_and_lexical_shadowing() {
+    let module = merged_modules_with_identities(vec![
+        (
+            "library::api",
+            SourceFile::new(
+                "api.veln",
+                "pub fn answer() -> Int effects [stdio]\n stdio::println(\"noise\")\n 42\nend\nfn hidden() -> Int\n 0\nend\n",
+            ),
+        ),
+        (
+            "app",
+            SourceFile::new(
+                "app.veln",
+                format!(
+                    "use library::api as selected\n{IDENTITY}\
+                    fn answer() -> String\n \"local\"\nend\n\
+                    fn wrapper()\n identity(match true\n true => selected::answer\n false => library::api::answer\nend)\nend\n\
+                    fn shadowed()\n let answer: fn() -> Int effects [stdio] = selected::answer\n identity(if true\n answer\nelse\n answer\nend)\nend\n\
+                    fn caller() -> ()\n let f = wrapper()\n let g = shadowed()\n let a: Int = f()\n let b: Int = g()\n ()\nend\n"
+                ),
+            ),
+        ),
+    ]);
+    let diagnostics = analyze_surface_module(&module);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let environment = TypeEnvironment::from_module(&module);
+    for name in ["wrapper", "shadowed"] {
+        let function = environment
+            .unqualified_function_in_owner(name, Some("app"), None)
+            .found()
+            .unwrap();
+        assert_eq!(function.return_type.render(), "fn() -> Int effects [stdio]");
+    }
+    let caller = environment
+        .unqualified_function_in_owner("caller", Some("app"), None)
+        .found()
+        .unwrap();
+    assert_eq!(caller.effects, ["stdio"]);
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+
+    // The imported private value must not become callable via inference.
+    let inaccessible = merged_modules_with_identities(vec![
+        (
+            "library::api",
+            SourceFile::new("api.veln", "fn hidden() -> Int\n 0\nend\n"),
+        ),
+        (
+            "app",
+            SourceFile::new(
+                "app.veln",
+                format!(
+                    "use library::api as selected\n{IDENTITY}fn wrapper()\n identity(selected::hidden)\nend\n"
+                ),
+            ),
+        ),
+    ]);
+    let diagnostics = analyze_surface_module(&inaccessible);
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.id == "name.unresolved" && d.message.contains("selected::hidden")),
+        "{diagnostics:#?}"
+    );
+}

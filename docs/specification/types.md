@@ -466,6 +466,11 @@ whole. Lower bounds `{value: State::Closed, items: Vec<Int>}` and
 The completed expression also participates in existing private monomorphic
 signature inference. A private wrapper returning a completed call infers that
 call's result type, including when an argument was initially unresolved.
+A completed monomorphic function value retains its full parameter, result,
+and effect types, whether supplied as a name or selected by a branch or block.
+A private wrapper returning that value infers a callable result, not the result
+of invoking the transported function. Qualified names select the imported owner;
+lexical value bindings still shadow unqualified declarations.
 An incomplete element context does not suppress independently known list
 members: a private wrapper returning `values([Ready, Closed])`, for
 `values<T>(items: Vec<T>) -> Vec<T>`, infers `Vec<State>` in either element order.
@@ -475,9 +480,12 @@ result annotation. For `unbox<T>(value: {x: T}) -> T`, the expression
 Negation and block results preserve this information as well:
 `identity(-1.5) + identity(-2.5)` selects `Float`, as do calls whose arguments
 are blocks ending in independently inferred `Float` expressions. Such a block
-may bind a local or a monomorphic local alias and return it as its final
-expression. The local's type reaches the enclosing generic instance and numeric
-operation, while the binding remains scoped to the block.
+may bind a local, destructure a record, or bind a monomorphic local alias and
+return it as its final expression. Preceding statements unrelated to that result
+do not change its numeric type. A complete `if` or `match` result supplies the
+same information, including through pattern-bound values. The local's type
+reaches the enclosing generic instance and numeric operation, while the binding
+remains scoped to its block or match arm.
 
 Unresolved instances must finish within their expression. Standalone
 `empty()`, `unused<T>() -> ()`
