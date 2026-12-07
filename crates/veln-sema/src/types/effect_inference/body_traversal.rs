@@ -285,33 +285,7 @@ fn visit_nested_effect_regions(
             handled_effects.truncate(handled_effect_count);
         }
         _ => {
-            // Normalize supported pipelines to the same argument order as the
-            // effect collector: the left operand precedes positional arguments.
-            let call = match &expr.kind {
-                ExprKind::Call { callee, args } => {
-                    Some((callee.as_ref(), EffectCallArguments::positional(args)))
-                }
-                ExprKind::Binary {
-                    op: veln_ast::BinaryOp::PipeGreater,
-                    left,
-                    right,
-                } => match &right.kind {
-                    ExprKind::Call { callee, args }
-                        if matches!(callee.kind, ExprKind::NamePath { .. }) =>
-                    {
-                        Some((
-                            callee.as_ref(),
-                            EffectCallArguments {
-                                piped: Some(left),
-                                positional: args,
-                            },
-                        ))
-                    }
-                    _ => None,
-                },
-                _ => None,
-            };
-            let params = call.and_then(|(callee, args)| {
+            let params = effect_region_call_arguments(expr).and_then(|(callee, args)| {
                 let expr_context =
                     context.expression_context(current_module, current_package, bindings);
                 super::super::expression_effects::effect_call_parameter_contexts(
@@ -343,6 +317,32 @@ fn visit_nested_effect_regions(
                 &mut visit_child,
             );
         }
+    }
+}
+
+// Normalize supported pipelines in collector order without managing lexical scopes.
+fn effect_region_call_arguments(expr: &Expr) -> Option<(&Expr, EffectCallArguments<'_>)> {
+    match &expr.kind {
+        ExprKind::Call { callee, args } => {
+            Some((callee.as_ref(), EffectCallArguments::positional(args)))
+        }
+        ExprKind::Binary {
+            op: veln_ast::BinaryOp::PipeGreater,
+            left,
+            right,
+        } => match &right.kind {
+            ExprKind::Call { callee, args } if matches!(callee.kind, ExprKind::NamePath { .. }) => {
+                Some((
+                    callee.as_ref(),
+                    EffectCallArguments {
+                        piped: Some(left),
+                        positional: args,
+                    },
+                ))
+            }
+            _ => None,
+        },
+        _ => None,
     }
 }
 

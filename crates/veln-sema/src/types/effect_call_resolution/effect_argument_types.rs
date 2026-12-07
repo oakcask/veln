@@ -58,45 +58,51 @@ pub(super) fn type_for_effect_call_argument(
             left,
             right,
         } => type_for_effect_pipeline(left, right, expected, context),
-        _ => {
-            if let Some(EffectValueType::Function(function)) =
-                effect_value_type_for_expr(expr, context)
-                && context.explicit_calls.supports_inference(function)
-            {
-                // A known scheme either selects here or awaits a complete
-                // context. Private inference cannot add independent evidence;
-                // do not copy visible bindings just to repeat that selection.
-                return crate::call_resolution::generic::function_value_inference_type(
-                    function,
-                    Some(expected),
-                    context.adts,
-                );
-            }
-            function_type_for_expr(expr, context).or_else(|| {
-                infer_checked_effect_argument_type(
-                    expr,
-                    expected,
-                    context.current_module,
-                    context.current_package,
-                    context.uses,
-                    context.bindings,
-                    context.argument_types.get_or_init(|| {
-                        CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
-                    }),
-                    context.adts,
-                    context.retry_generic_arguments,
-                )
-                .map(|argument| {
-                    if !argument.accepted
-                        && let Some(incomplete) = context.incomplete_argument
-                    {
-                        incomplete.set(true);
-                    }
-                    argument.ty
-                })
-            })
-        }
+        _ => type_for_contextual_effect_argument(expr, expected, context),
     }
+}
+
+// Keep scheme selection and private recovery acceptance at one boundary.
+fn type_for_contextual_effect_argument(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    if let Some(EffectValueType::Function(function)) = effect_value_type_for_expr(expr, context)
+        && context.explicit_calls.supports_inference(function)
+    {
+        // A known scheme either selects here or awaits a complete
+        // context. Private inference cannot add independent evidence;
+        // do not copy visible bindings just to repeat that selection.
+        return crate::call_resolution::generic::function_value_inference_type(
+            function,
+            Some(expected),
+            context.adts,
+        );
+    }
+    function_type_for_expr(expr, context).or_else(|| {
+        infer_checked_effect_argument_type(
+            expr,
+            expected,
+            context.current_module,
+            context.current_package,
+            context.uses,
+            context.bindings,
+            context.argument_types.get_or_init(|| {
+                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+            }),
+            context.adts,
+            context.retry_generic_arguments,
+        )
+        .map(|argument| {
+            if !argument.accepted
+                && let Some(incomplete) = context.incomplete_argument
+            {
+                incomplete.set(true);
+            }
+            argument.ty
+        })
+    })
 }
 
 fn type_for_effect_perform(

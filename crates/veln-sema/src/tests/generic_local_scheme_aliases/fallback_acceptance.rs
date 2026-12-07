@@ -18,93 +18,100 @@ fn generic_local_scheme_aliases_nested_regions_preserve_acceptance_and_state() {
                     format!("begin\n let non_tail: Int = {call}\n 42\n end"),
                     format!("if true\n begin\n let non_tail = {call}\n 42\n end\n else\n 42\n end"),
                 ] {
-                    let source = format!(
-                        "{CALLBACK_IDENTITY}{ARGUMENT}fn empty<T>() -> Vec<T>\n []\nend\nfn unresolved<T>(callback: fn(T) -> T, n: Int) -> Int\n n\nend\nfn consume<T>(n: T) -> T effects [stdio]\n stdio::println(\"body\")\n n\nend\nfn wrapper() -> ()\n let id = identity\n let inner = unresolved\n let outer = consume\n let pending = empty()\n let rejected = {outer}({argument})\n let too_late: Int = rejected\n let after_string = id(\"ok\")\n let after_int = id(42)\n let fixed: Vec<String> = pending\n ()\nend\npub fn entry() -> () effects [time]\n wrapper()\nend\n"
-                    );
-                    let (module, diagnostics) = analyze(&source);
-                    let selected = !explicit.is_empty();
-                    assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
-                    assert_eq!(
-                        diagnostics[0].id,
-                        if selected {
-                            "effect.missing_public"
-                        } else {
-                            "type.generic_ambiguity"
-                        },
-                        "{source}"
-                    );
-                    assert_eq!(
-                        TypeEnvironment::from_module(&module)
-                            .function("wrapper")
-                            .unwrap()
-                            .effects,
-                        if selected {
-                            vec!["stdio", "time"]
-                        } else {
-                            vec!["time"]
-                        },
-                        "{source}"
-                    );
-                    let checked = facts(&module, "wrapper");
-                    assert_eq!(
-                        checked.generic.len(),
-                        3 + if selected {
-                            1 + usize::from(inner == "inner")
-                        } else {
-                            0
-                        },
-                        "{source}"
-                    );
-                    for ty in [Type::string(), Type::int()] {
-                        assert!(
-                            checked.generic.values().any(|i| i.target_name == "identity"
-                                && i.params == vec![ty.clone()]
-                                && i.result == ty),
-                            "{source}"
-                        );
-                    }
-                    assert!(
-                        checked
-                            .generic
-                            .values()
-                            .any(|i| i.target_name == "empty"
-                                && i.result == Type::vec(Type::string()))
-                    );
-                    assert_eq!(
-                        checked.generic_values.len(),
-                        usize::from(selected),
-                        "{source}"
-                    );
-                    if selected {
-                        let callback = checked.generic_values.values().next().unwrap();
-                        assert_eq!(callback.target_name, "identity");
-                        assert_eq!(callback.ty.render(), "fn(Int) -> Int");
-                        for owner in if inner == "inner" {
-                            vec!["consume", "unresolved"]
-                        } else {
-                            vec!["consume"]
-                        } {
-                            assert!(
-                                checked
-                                    .generic
-                                    .values()
-                                    .any(|i| i.target_name == owner && i.result == Type::int()),
-                                "{source}"
-                            );
-                        }
-                    } else {
-                        assert!(
-                            checked
-                                .generic
-                                .values()
-                                .all(|i| !["consume", "unresolved"]
-                                    .contains(&i.target_name.as_str())),
-                            "{source}"
-                        );
-                    }
+                    assert_nested_region_acceptance_and_state(outer, inner, explicit, &argument);
                 }
             }
         }
+    }
+}
+
+fn assert_nested_region_acceptance_and_state(
+    outer: &str,
+    inner: &str,
+    explicit: &str,
+    argument: &str,
+) {
+    let source = format!(
+        "{CALLBACK_IDENTITY}{ARGUMENT}fn empty<T>() -> Vec<T>\n []\nend\nfn unresolved<T>(callback: fn(T) -> T, n: Int) -> Int\n n\nend\nfn consume<T>(n: T) -> T effects [stdio]\n stdio::println(\"body\")\n n\nend\nfn wrapper() -> ()\n let id = identity\n let inner = unresolved\n let outer = consume\n let pending = empty()\n let rejected = {outer}({argument})\n let too_late: Int = rejected\n let after_string = id(\"ok\")\n let after_int = id(42)\n let fixed: Vec<String> = pending\n ()\nend\npub fn entry() -> () effects [time]\n wrapper()\nend\n"
+    );
+    let (module, diagnostics) = analyze(&source);
+    let selected = !explicit.is_empty();
+    assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+    assert_eq!(
+        diagnostics[0].id,
+        if selected {
+            "effect.missing_public"
+        } else {
+            "type.generic_ambiguity"
+        },
+        "{source}"
+    );
+    assert_eq!(
+        TypeEnvironment::from_module(&module)
+            .function("wrapper")
+            .unwrap()
+            .effects,
+        if selected {
+            vec!["stdio", "time"]
+        } else {
+            vec!["time"]
+        },
+        "{source}"
+    );
+    let checked = facts(&module, "wrapper");
+    assert_eq!(
+        checked.generic.len(),
+        3 + if selected {
+            1 + usize::from(inner == "inner")
+        } else {
+            0
+        },
+        "{source}"
+    );
+    for ty in [Type::string(), Type::int()] {
+        assert!(
+            checked.generic.values().any(|i| i.target_name == "identity"
+                && i.params == vec![ty.clone()]
+                && i.result == ty),
+            "{source}"
+        );
+    }
+    assert!(
+        checked
+            .generic
+            .values()
+            .any(|i| i.target_name == "empty" && i.result == Type::vec(Type::string()))
+    );
+    assert_eq!(
+        checked.generic_values.len(),
+        usize::from(selected),
+        "{source}"
+    );
+    if selected {
+        let callback = checked.generic_values.values().next().unwrap();
+        assert_eq!(callback.target_name, "identity");
+        assert_eq!(callback.ty.render(), "fn(Int) -> Int");
+        for owner in if inner == "inner" {
+            vec!["consume", "unresolved"]
+        } else {
+            vec!["consume"]
+        } {
+            assert!(
+                checked
+                    .generic
+                    .values()
+                    .any(|i| i.target_name == owner && i.result == Type::int()),
+                "{source}"
+            );
+        }
+    } else {
+        assert!(
+            checked
+                .generic
+                .values()
+                .all(|i| !["consume", "unresolved"].contains(&i.target_name.as_str())),
+            "{source}"
+        );
     }
 }
 
