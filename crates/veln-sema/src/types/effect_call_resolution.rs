@@ -10,9 +10,32 @@ use crate::effect_rows::{
 };
 use crate::effects::concurrency_effects;
 
+#[derive(Clone, Copy)]
+pub(super) struct EffectCallArguments<'a> {
+    pub(super) piped: Option<&'a Expr>,
+    pub(super) positional: &'a [Expr],
+}
+
+impl<'a> EffectCallArguments<'a> {
+    pub(super) fn positional(args: &'a [Expr]) -> Self {
+        Self {
+            piped: None,
+            positional: args,
+        }
+    }
+
+    pub(super) fn len(self) -> usize {
+        usize::from(self.piped.is_some()) + self.positional.len()
+    }
+
+    pub(super) fn iter(self) -> impl Iterator<Item = &'a Expr> {
+        self.piped.into_iter().chain(self.positional.iter())
+    }
+}
+
 pub(super) fn instantiate_call_effect_rows(
     signature: &FunctionSignature,
-    args: &[Expr],
+    args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<String>> {
     instantiate_callable_effect_rows(
@@ -27,7 +50,7 @@ pub(super) fn instantiate_call_effect_rows(
 
 pub(super) fn instantiate_local_call_effect_rows(
     name: &str,
-    args: &[Expr],
+    args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<String>> {
     let binding = context
@@ -69,7 +92,7 @@ fn instantiate_callable_effect_rows(
     variadic: Option<&Type>,
     return_type: &Type,
     effects: &[String],
-    args: &[Expr],
+    args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<String>> {
     let row = call_bound_effect_row(params, variadic, return_type, effects);
@@ -88,7 +111,7 @@ fn instantiate_callable_effect_rows_with_row(
     variadic: Option<&Type>,
     effects: &[String],
     row: Option<&str>,
-    args: &[Expr],
+    args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<String>> {
     let arity_matches =
@@ -132,7 +155,11 @@ fn instantiate_callable_effect_rows_with_row(
     Some(instantiate_effect_rows(effects, &row_substitutions))
 }
 
-fn pure_row_free_call_wraps_call(row: Option<&str>, effects: &[String], args: &[Expr]) -> bool {
+fn pure_row_free_call_wraps_call(
+    row: Option<&str>,
+    effects: &[String],
+    args: EffectCallArguments<'_>,
+) -> bool {
     row.is_none()
         && effects.is_empty()
         && args
@@ -256,7 +283,7 @@ pub(super) fn call_bound_effect_row_for_expr(
 
 pub(super) fn concurrency_effects_for_call(
     segments: &[String],
-    args: &[Expr],
+    args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<String>> {
     let mut effects = concurrency_effects(segments)?
@@ -264,20 +291,21 @@ pub(super) fn concurrency_effects_for_call(
         .map(|effect| (*effect).to_string())
         .collect::<Vec<_>>();
     if matches!(segments, [module, name] if module == "task" && matches!(name.as_str(), "spawn" | "spawn_with"))
-        && let Some(job_effects) =
-            args.first()
-                .and_then(Expr::callee_name_path)
-                .and_then(|segments| {
-                    effects_for_callee_path(
-                        segments,
-                        context.uses,
-                        context.current_module,
-                        context.current_package,
-                        context.bindings,
-                        context.effects_by_function,
-                        context.companion_access_targets,
-                    )
-                })
+        && let Some(job_effects) = args
+            .iter()
+            .next()
+            .and_then(Expr::callee_name_path)
+            .and_then(|segments| {
+                effects_for_callee_path(
+                    segments,
+                    context.uses,
+                    context.current_module,
+                    context.current_package,
+                    context.bindings,
+                    context.effects_by_function,
+                    context.companion_access_targets,
+                )
+            })
     {
         for effect in job_effects {
             push_unique_effect(&mut effects, effect);
@@ -639,7 +667,7 @@ pub(super) fn effect_function_signature_path<'a>(
 pub(super) fn instantiate_explicit_call_effects(
     instance: &crate::call_resolution::generic::ExplicitCallType,
     signature: &FunctionSignature,
-    args: &[Expr],
+    args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<String>> {
     instantiate_callable_effect_rows(

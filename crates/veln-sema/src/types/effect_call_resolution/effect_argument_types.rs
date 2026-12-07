@@ -4,29 +4,6 @@ use crate::effect_rows::{
 };
 use crate::types::effect_inference::user_effect_signature_for_path;
 
-#[derive(Clone, Copy)]
-struct EffectCallArguments<'a> {
-    piped: Option<&'a Expr>,
-    positional: &'a [Expr],
-}
-
-impl<'a> EffectCallArguments<'a> {
-    fn positional(args: &'a [Expr]) -> Self {
-        Self {
-            piped: None,
-            positional: args,
-        }
-    }
-
-    fn len(self) -> usize {
-        usize::from(self.piped.is_some()) + self.positional.len()
-    }
-
-    fn iter(self) -> impl Iterator<Item = &'a Expr> {
-        self.piped.into_iter().chain(self.positional.iter())
-    }
-}
-
 pub(super) fn type_for_effect_call_argument(
     expr: &Expr,
     expected: &Type,
