@@ -1736,8 +1736,11 @@ parameters. Complete explicit type lists instantiate the source-loaded direct
 calls described [above](#explicit-generic-direct-calls), including visible
 cross-module and dependency-owned declarations. Omitted lists use
 [direct-call inference and local completion](#inferred-generic-direct-calls).
-Scheme-preserving aliases, artifact-only cross-package consumption, and
-ordinary-type/effect-row joint inference remain unsupported. The
+Transparent local aliases of fixed-arity source-loaded declarations with
+ordinary type binders and no effect-row binder retain the scheme under the
+[local alias rules](#local-generic-function-scheme-aliases). Scheme preservation
+through public function aliases or re-exports, artifact-only cross-package
+consumption, and ordinary-type/effect-row joint inference remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 
