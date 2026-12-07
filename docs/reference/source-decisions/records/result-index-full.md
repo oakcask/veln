@@ -40,6 +40,8 @@ smallest category page.
 - [One-Shot Resumable Handler Boundary](result-one-shot-resumable-handler-boundary.md)
 - [Pipeline Style](result-pipeline-style.md)
 - [Postcondition Result Binding](result-postcondition-result-binding.md)
+- [Predicate Work Policy Rationale](../predicate-work-policy.md): isolated model
+  and evidence for a planned policy, not production static verification.
 - [Public Function Type Boundaries](result-public-function-type-boundaries.md)
 - [Scoping and Name Resolution](result-scoping-and-name-resolution.md)
 - [Test Declaration Syntax](result-test-declaration-syntax.md)

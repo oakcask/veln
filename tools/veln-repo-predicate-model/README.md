@@ -6,6 +6,36 @@ summaries. `src/oracle.rs` enumerates concrete truth/order representatives;
 `src/lib.rs` enumerates atomic truth assignments and checks difference constraints.
 Neither procedure calls the other.
 
+## Inputs and outcomes
+
+The Rust interface accepts a complete verification unit as a slice of `Query`
+values. Each query has a unique stable obligation `id`, a `facts` formula and a
+`goal` formula. A scalar path is a resolved root identity plus an ordered field
+sequence, not a source spelling. `Model::run` validates and schedules the unit
+by obligation ID, then shares one policy budget across all its queries.
+`Model::control` validates the same inputs without proof search. The binary
+runs the fixed measurement workloads; it does not parse Veln source or accept
+arbitrary queries from the command line.
+
+The caller supplies `facts` as logical premises. The model checks implications
+under those premises; it does not check that source bodies or summaries justify
+them. Summary-shaped workloads do not authenticate or publish summaries.
+
+| Result | Meaning under the supplied facts |
+| --- | --- |
+| `Proven` | At least one assignment satisfies the facts, and every such assignment satisfies the goal. |
+| `Refuted` | At least one assignment satisfies the facts, and every such assignment violates the goal. A single counterexample is insufficient. |
+| `Vacuous` | No assignment satisfies the facts. This is distinct from a non-vacuous proof. |
+| `Unknown(Mixed)` | Both satisfying and violating goal assignments exist under the facts. |
+| `Unknown(Steps)` / `Unknown(Retention)` | Search did not establish an outcome within the remaining unit allowance. Later queries receive the same budget reason without further search. |
+
+Invalid input rejects the whole unit with `InputError` before search, even
+when a query has inconsistent facts. Errors include duplicate obligation IDs,
+conflicting scalar types for one path, exceeded input caps, and unsupported
+policy versions. They are not proof outcomes or source-language diagnostics.
+Scratch proof state is released after every query, including exhaustion;
+reusing a `Model` retains allocation capacity but not facts, results or budgets.
+
 ## Fixed workload envelope
 
 These caps precede measurement. Do not expand them in response to a timeout.

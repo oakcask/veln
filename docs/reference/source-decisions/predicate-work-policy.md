@@ -56,10 +56,17 @@ decision. Existing runtime clauses do not acquire this rejection behavior.
   including exhaustion. No summary facts survive a query. Input AST/path
   storage and bounded outcome maps are not proof facts; input units account
   for the former. Reused vector capacity is not a new logical fact.
-- **Reuse:** every synthetic summary occurrence is charged again. No pending
-  or failed summary can be imported as an assumption. A future cache must
-  replay the same canonical logical charges, or change the policy version;
-  a warm proof is not free authority.
+- **Reuse:** every synthetic summary occurrence is charged again. The model
+  has no summary-import interface. A future cache must replay the same canonical
+  logical charges, or change the policy version; a warm proof is not free
+  authority.
+
+A query supplies its facts as logical premises. The model does not authenticate
+their origin or verify that a source body establishes them. Synthetic summary
+workloads submit proof obligations; they do not establish a production trust
+boundary. Integration must validate summary provenance before supplying facts
+from a summary. A `Proven` result establishes only the submitted implication,
+not the validity of caller-supplied premises.
 
 The selected v1 ceiling is 65,536 steps and 1,024 live logical slots. The step
 ceiling admits the complete small mandatory domain with a conservative bound
@@ -118,8 +125,9 @@ and exhaustion separately. Mixed inputs never mean universal refutation.
 ## Maintenance and interpretation
 
 The model's tests and deterministic measurements own the executable evidence.
-`tools/veln-repo-predicate-model/README.md` maps observations to adjacent tests
-and gives the guarded test/measurement commands. Regenerating the CSV checks every cold/warm and
+The model README at `tools/veln-repo-predicate-model/README.md` explains inputs
+and outcomes, maps observations to adjacent tests, and gives the guarded
+test/measurement commands. Regenerating the CSV checks every cold/warm and
 reversed-order run, including exact step and retention boundaries. The
 no-search control constructs and validates the same inputs. Timing columns
 compare input preparation with total model time and are intentionally excluded

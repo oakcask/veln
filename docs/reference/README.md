@@ -42,6 +42,9 @@ material.
 - Implemented rationale: [source-decisions/README.md](source-decisions/README.md),
   then [source-decisions/topic-map.md](source-decisions/topic-map.md) when the
   category is unclear.
+- Isolated predicate-model work accounting, mandatory-domain limits, and oracle
+  basis: [Predicate Work Policy Rationale](source-decisions/predicate-work-policy.md).
+  This supports a planned policy, not current compiler verification.
 - Source support behind rationale: [bibliography/README.md](bibliography/README.md).
 
 ## Read When
