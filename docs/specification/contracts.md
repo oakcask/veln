@@ -43,8 +43,10 @@ to make that contract valid, and a binder does not grant capabilities beyond
 the operations that already accept its rigid operand. The
 [type specification](types.md#usage-and-annotations) defines binder scope and
 the [explicit instantiation boundary](types.md#explicit-generic-direct-calls)
-for ordinary function-body calls. Contract grammar, purity, and runtime timing
-are unchanged. Checked scope and validation evidence is in
+and [immediate inferred calls](types.md#inferred-generic-direct-calls) for
+ordinary function-body calls. Those facilities do not extend the separate
+textual contract-predicate call checker. Contract grammar, purity, and runtime
+timing are unchanged. Checked scope and validation evidence is in
 [`generic-function-semantic-binders-human`](../../examples/specification/check/generic-function-semantic-binders-human/)
 and
 [`generic-function-semantic-binders-json`](../../examples/specification/check/generic-function-semantic-binders-json/).

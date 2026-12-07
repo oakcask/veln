@@ -108,9 +108,11 @@ size must not exceed twice the smaller value plus eight operations.
 
 Rigid-parameter provenance lookup has a separate deterministic scaling check.
 The workload defines `N` pairs of generic functions for `N = 16` and `32`.
-Each pair produces one mismatch between two same-spelled parameters owned by
-different declarations. The metric counts binder entries processed while
-building the provenance index and identity probes used to produce the related
+Each pair calls a local monomorphic function binding and produces one mismatch
+between two same-spelled rigid parameters owned by different declarations. A
+direct call instead uses the
+[inferred instantiation rules](types.md#inferred-generic-direct-calls). The metric
+counts binder entries processed while building the provenance index and identity probes used to produce the related
 diagnostic context. Doubling `N` must not make the entry count exceed twice
 the smaller count, and each mismatch performs exactly two identity probes.
 The check counts operations instead of elapsed time, so runner timing noise

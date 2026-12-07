@@ -312,9 +312,9 @@ an expected result annotation: `identity<Float>(1.5) + identity<Float>(2.5)`
 selects `Float` arithmetic. A concrete explicit result also participates in the
 existing private monomorphic signature inference: `helper(identity<Float>(1.5))`
 can constrain an omitted private parameter, and a private wrapper returning
-`identity<Int>(42)` can infer `Int`. This does not allow a caller's rigid parameter to escape into a monomorphic
-helper signature. Calls in different packages remain independent even when
-package-relative source names and call positions coincide. A dependency's
+`identity<Int>(42)` can infer `Int`. This does not allow a caller's rigid
+parameter to escape into a monomorphic helper signature. Calls in different
+packages remain independent even when package-relative source names and call positions coincide. A dependency's
 instance cannot change the inferred private parameter or result types of an
 unrelated consumer call.
 
@@ -338,11 +338,11 @@ argument expressions retain their existing left-to-right, single-evaluation
 behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
-Omitted arguments use the immediate inference rules below. Neither form preserves a
-polymorphic scheme through a local or transparent alias, or exposes schemes in
-package/interface artifacts. Cross-package support requires the dependency
-declaration source to be loaded; consuming only compiled artifacts is not
-supported by this facility.
+Omitted arguments use the immediate inference rules below. Neither form
+preserves a polymorphic scheme through a local or transparent alias or exposes
+schemes in package/interface artifacts. Cross-package support requires the
+dependency declaration source to be loaded; consuming only compiled artifacts
+is not supported by this facility.
 It does not support
 functions with an effect-row binder, partial type lists, standalone
 `identity<Int>` values, or higher-rank callbacks. Existing compiler-known typed
@@ -1414,8 +1414,9 @@ The type checker retains ordinary function binders as declaration-owned rigid
 parameters. Complete explicit type lists instantiate the source-loaded direct
 calls described [above](#explicit-generic-direct-calls), including visible
 cross-module and dependency-owned declarations. Omitted lists use
-[immediate direct-call inference](#inferred-generic-direct-calls). Scheme-preserving aliases, artifact-only cross-package
-consumption, and ordinary-type/effect-row joint inference remain unsupported. The
+[immediate direct-call inference](#inferred-generic-direct-calls).
+Scheme-preserving aliases, artifact-only cross-package consumption, and
+ordinary-type/effect-row joint inference remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 

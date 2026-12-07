@@ -118,18 +118,24 @@ and
 [`generic semantic gap JSON`](../../examples/specification/check/generic-function-semantic-gap-json/)
 cases fix these rendered and structured outcomes.
 
-A call argument whose type is a rigid parameter cannot satisfy a different
-declaration's same-spelled rigid parameter. The resulting `type.mismatch` stays
-at the failed argument and renders the source spelling on both sides. Its first
+A monomorphic indirect call does not instantiate ordinary type binders. If its
+parameter retains one declaration's rigid `T`, an argument with a different
+declaration's same-spelled rigid `T` cannot satisfy it. The resulting
+`type.mismatch` stays at the failed argument and renders the source spelling on both sides. Its first
 related entry has kind `expected_rigid_type_parameter`, identifies the expected
 parameter's owning function, and spans the callee binder. Its second entry has
 kind `actual_rigid_type_parameter`, identifies the actual parameter's owning
 function, and spans the caller binder. This order is deterministic, and neither
 entry exposes the internal rigid identity. When the callee is selected through
 a transparent function alias, the expected entry still identifies and spans
-the original function's binder. The checked generic-binder human and JSON cases
-fix both messages and exact binder spans. The focused semantic coverage also
-checks the alias boundary.
+the original function's binder. The focused semantic coverage checks both
+local callable bindings and transparent function aliases, including messages
+and exact binder spans. By contrast, an
+[inferred direct call](types.md#inferred-generic-direct-calls) can substitute
+the caller's rigid parameter for the callee's binder. For example, a direct
+`identity(value)` inside `helper<T>(value: T) -> T` succeeds without equating
+the two declarations' binder identities. The checked generic-binder human and
+JSON cases confirm that this direct-call pattern has no argument mismatch.
 
 A rejected generic function-body result, such as returning `0` where `T` is
 required, keeps `type.mismatch` at the failed value expression. For an empty
@@ -146,8 +152,9 @@ required and actual source-visible types. Binder provenance belongs in related
 notes, not the primary message.
 
 Call-argument mismatches also carry provenance when only one compared type is
-rigid. Passing `Int` where a callee requires its rigid `T` adds only
-`expected_rigid_type_parameter` for the callee binder. Passing a rigid `T` to
+rigid. Passing `Int` through a monomorphic callable whose parameter retains
+the callee's rigid `T` adds only `expected_rigid_type_parameter` for the callee
+binder. Passing a rigid `T` to
 an `Int` parameter adds only `actual_rigid_type_parameter` for the argument
 type's binder. The primary span remains the failed argument.
 
