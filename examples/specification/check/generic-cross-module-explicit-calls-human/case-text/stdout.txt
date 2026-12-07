@@ -1,0 +1,13 @@
+api.veln:21:14: error[type.polymorphic_recursion]: recursive type argument `Vec<T>` changes the rigid instance
+  note: main.veln:22:1: Function `cycle` declares 1 ordinary type parameter(s).
+main.veln:8:8: error[type.mismatch]: expected `Int`, but found `String`
+  note: main.veln:5:12: Explicit type arguments fix this call's parameter types here.
+  note: api.veln:7:14: Type parameter `T` declared here.
+main.veln:11:14: error[type.type_argument_count]: expected 1 type argument(s), but found 2
+  note: api.veln:3:1: Function `identity` declares 1 ordinary type parameter(s).
+main.veln:13:16: error[name.unresolved]: unresolved call_target `selected::hidden`
+main.veln:14:23: error[name.unresolved]: unresolved call_target `unimported::identity`
+main.veln:18:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:19:2: Call to `emit` requires this effect.
+shadow.veln:4:12: error[type.explicit_type_arguments]: type arguments require a direct generic function
+  note: api.veln:3:1: Function `identity` declares 1 ordinary type parameter(s).

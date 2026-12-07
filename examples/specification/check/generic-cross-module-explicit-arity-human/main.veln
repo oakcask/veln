@@ -1,0 +1,9 @@
+use api as selected
+
+fn caller() -> ()
+	let xs = []
+	let bad = selected::first<Vec<Int>>(xs)
+	let good = selected::first<Vec<String>>(xs, ["good"])
+	let fixed: Vec<String> = xs
+	()
+end

@@ -1,0 +1,6 @@
+use api
+
+fn caller(identity: fn(Int) -> Int) -> ()
+	let bad = identity<Int>(1)
+	()
+end

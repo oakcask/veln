@@ -73,8 +73,8 @@ selects executable conditional examples with separate trace support sources. The
 own branch typing, selection, no-op fallback, and cleanup behavior. The checked
 catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar.
-The `types-inference-constructors` topic publishes same-module explicit
-generic direct calls with complete type arguments, fixed substitutions, rigid
+The `types-inference-constructors` topic publishes same-package cross-module
+explicit generic direct calls with complete type arguments, fixed substitutions, rigid
 definition and recursive-group checking, and shared JVM execution without
 runtime type arguments. Its descriptor explains that rejected calls preserve
 incomplete monomorphic locals and their transparent local aliases, while
@@ -93,15 +93,18 @@ Explicit substituted results participate in ordinary operator typing without
 an expected result annotation
 and in existing private monomorphic signature inference. Concrete effects remain
 required through private wrappers and on invocation of transported callbacks.
-Qualified names and self-import aliases that select the caller's package and
-module owner remain direct calls to that declaration, not to a similarly spelled
-host operation. Retained type-argument text preserves lexical word boundaries.
-The topic identifies omitted-argument inference, schemes owned by another module
-or package, indirect schemes, joint ordinary-type/effect-row instantiation, and
+Qualified names, complete written import paths, and module import aliases that
+select a visible declaration in the caller's package remain direct calls to
+that declaration, including across modules, not to a similarly spelled host
+operation. Imports, visibility, and lexical value shadowing remain required.
+Retained type-argument text preserves lexical word boundaries.
+The topic identifies omitted-argument inference, schemes owned by another
+package, indirect schemes, joint ordinary-type/effect-row instantiation, and
 runtime type witnesses as outside that facility. Its selected execution examples
 demonstrate independent instances, nested substitution, Float arithmetic without
 result annotations, an acyclic contract helper, recursion, ordered evaluation,
-same-owner qualified targeting, private inference, and effectful callbacks.
+same-owner qualified targeting, cross-module declaration linkage and namesake
+separation, private inference, and effectful callbacks.
 The current [type rules](types.md#explicit-generic-direct-calls) and
 [execution rules](execution.md#explicit-generic-call-execution) own those
 contracts.

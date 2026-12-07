@@ -19,14 +19,16 @@ returning a value or a domain-specific error therefore needs an adapter merely
 to add tracing. Their bodies forward results without inspecting them.
 
 The current [type rules](../specification/types.md#explicit-generic-direct-calls)
-support same-module calls with complete explicit ordinary type arguments and
-no effect-row binder. That facility does not satisfy these wrappers' dependency
-on joint ordinary-type/effect-row instantiation, imported calls, and retained
-schemes in artifacts. The [generic-functions proposal](generic-functions.md)
-owns those remaining requirements. These are concrete language limitations
+support same-package direct calls with complete explicit ordinary type arguments
+and no effect-row binder, including visible cross-module functions selected
+through imports and module import aliases. That facility does not satisfy these
+wrappers' dependency on joint ordinary-type/effect-row instantiation,
+cross-package calls, and retained schemes in artifacts. The
+[generic-functions proposal](generic-functions.md) owns those remaining
+requirements. These are concrete language limitations
 relevant to generalizing the wrappers, not evidence of poor historical design.
 The inspected source does not establish the original author's intent. Implement
-this proposal once the remaining generic boundaries work through imported
+this proposal once the remaining generic boundaries work through cross-package
 callbacks, artifacts, and JVM emission.
 
 ## Proposed signatures

@@ -1,0 +1,2 @@
+main.veln:5:12: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 1
+  note: api.veln:1:1: Function `first` declares 1 ordinary type parameter(s).

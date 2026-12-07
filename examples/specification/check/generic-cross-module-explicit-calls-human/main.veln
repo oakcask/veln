@@ -1,0 +1,24 @@
+use api as selected
+
+fn recovery() -> ()
+	let xs = []
+	let bad = selected::first<Vec<Int>>(begin
+		let alias = xs
+		selected::identity<Vec<Int>>(alias)
+	end, ["bad"])
+	let good = selected::first<Vec<String>>(xs, ["good"])
+	let fixed: Vec<String> = xs
+	let count = selected::identity<Int, String>(1)
+	let later: String = selected::identity<String>("ok")
+	let private = selected::hidden<Int>(1)
+	let missing_import = unimported::identity<Int>(1)
+	()
+end
+
+pub fn noisy() -> Int
+	selected::emit<Int>(42)
+end
+
+pub fn cycle<U>(value: U) -> ()
+	selected::loop<U>(value)
+end

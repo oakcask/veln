@@ -1,0 +1,44 @@
+# CLI contract: imported explicit value arity reports call counts and the selected declaration's cross-file provenance.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 1
+
+[[diagnostics]]
+id = "core.call_arity_mismatch"
+severity = "error"
+kind = "type"
+message = "call expects 2 argument(s), but got 1"
+
+[diagnostics.span]
+file = "main.veln"
+line = 5
+column = 12
+
+[[json_assert]]
+path = "diagnostics.0.details.facts"
+equals = {"expected_argument_count": 2, "actual_argument_count": 1}
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `first` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.file"
+equals = "api.veln"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 1

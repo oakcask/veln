@@ -235,18 +235,7 @@ impl FunctionChecker<'_> {
                 ),
             ]),
         );
-        diagnostic.related.push(JsonValue::object([
-            ("kind", JsonValue::string("generic_declaration")),
-            (
-                "message",
-                JsonValue::string(format!(
-                    "Function `{}` declares {} ordinary type parameter(s).",
-                    function.name,
-                    function.type_parameters.len()
-                )),
-            ),
-            ("span", span_json(&function.span)),
-        ]));
+        diagnostic.related.push(generic::declaration_note(function));
         self.diagnostics.push(diagnostic);
     }
 }

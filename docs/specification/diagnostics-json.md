@@ -180,7 +180,20 @@ applied callee. Its details include `expected_type_argument_count`, and a
 count. Unsupported direct-call boundaries report `type.explicit_type_arguments`
 at that callee with the same declaration context. A type-changing recursive
 call reports `type.polymorphic_recursion` at the changing type argument and
-relates the selected generic declaration.
+relates the selected generic declaration. The same locations and related-note
+rules apply when an import path or module import alias selects a declaration in
+another module of the caller's package. Related declaration and binder spans
+refer to that declaration's source file, not a caller-local namesake.
+
+A wrong value-argument count reports `core.call_arity_mismatch` at the call.
+For an explicit generic direct call, a `generic_declaration` related note
+identifies the selected declaration and its ordinary binder count. Its
+`details.facts` retain `expected_argument_count` and `actual_argument_count`.
+Rejected value arity does not commit tentative completion of enclosing locals.
+The checked
+[`arity human`](../../examples/specification/check/generic-cross-module-explicit-arity-human/)
+and [`arity JSON`](../../examples/specification/check/generic-cross-module-explicit-arity-json/)
+cases check those counts and cross-file context.
 
 An argument incompatible with a fixed explicit substitution uses the existing
 `type.mismatch` at the failed value expression. Its explicit-call context
@@ -195,7 +208,12 @@ Unresolved explicit type names retain `name.unresolved`; an incompatible result
 context retains the ordinary `type.mismatch`. The checked
 [`human`](../../examples/specification/check/generic-explicit-direct-calls-human/)
 and [`JSON`](../../examples/specification/check/generic-explicit-direct-calls-json/)
-cases corroborate primary spans and related locations. The checked
+cases corroborate primary spans and related locations. The
+[`cross-module human`](../../examples/specification/check/generic-cross-module-explicit-calls-human/)
+and [`cross-module JSON`](../../examples/specification/check/generic-cross-module-explicit-calls-json/)
+cases corroborate imported declaration/binder provenance, unchanged local
+completion after a rejected nested instance, visibility and shadowing failures,
+concrete effects, and cross-module recursive groups. The checked
 [`boundary human`](../../examples/specification/check/generic-explicit-boundaries-human/)
 and [`boundary JSON`](../../examples/specification/check/generic-explicit-boundaries-json/)
 cases also check recursive-call provenance through monomorphic aliases,
