@@ -484,34 +484,61 @@ pub(crate) fn infer_instance(
         constraints.contribute(&result_template, expected, None, adts);
     }
     let mut solution = constraints.solve(adts).ok()?;
-    let mut actuals = vec![Type::Unknown; templates.len()];
-    let mut pending = (0..templates.len()).collect::<Vec<_>>();
-    let mut contexts = vec![None; templates.len()];
+    let mut arguments = PendingInstanceArguments::new(templates.len());
     loop {
         let (params, _) = instantiate(function, &solution);
+        arguments.contribute(&params, &templates, &mut constraints, adts, &mut infer);
+        let next = constraints.solve(adts).ok()?;
+        if arguments.pending.is_empty() || next == solution {
+            solution = next;
+            break;
+        }
+        solution = next;
+    }
+    validated_instance_progress(function, expected, adts, &solution, &arguments.actuals)
+}
+
+// Each argument is queried again only when its parameter context changes.
+// Keep the retry context and retained independent facts under the same owner.
+struct PendingInstanceArguments {
+    actuals: Vec<Type>,
+    pending: Vec<usize>,
+    contexts: Vec<Option<Type>>,
+}
+
+impl PendingInstanceArguments {
+    fn new(count: usize) -> Self {
+        Self {
+            actuals: vec![Type::Unknown; count],
+            pending: (0..count).collect(),
+            contexts: vec![None; count],
+        }
+    }
+
+    fn contribute(
+        &mut self,
+        params: &[Type],
+        templates: &[Type],
+        constraints: &mut crate::aggregate_type_join::GenericTypeConstraints,
+        adts: &crate::adt::registry::AdtRegistry,
+        infer: &mut impl FnMut(usize, &Type) -> Option<Type>,
+    ) {
         let mut deferred = Vec::new();
-        for index in pending {
-            if contexts[index].as_ref() == Some(&params[index]) {
+        for index in std::mem::take(&mut self.pending) {
+            if self.contexts[index].as_ref() == Some(&params[index]) {
                 deferred.push(index);
                 continue;
             }
-            contexts[index] = Some(params[index].clone());
+            self.contexts[index] = Some(params[index].clone());
             let actual = infer(index, &params[index]).unwrap_or(Type::Unknown);
             if actual.contains_unknown() {
                 deferred.push(index);
             }
             constraints.contribute(&templates[index], &actual, Some(index), adts);
-            actuals[index] = actual;
+            self.actuals[index] = actual;
         }
-        let next = constraints.solve(adts).ok()?;
-        if deferred.is_empty() || next == solution {
-            solution = next;
-            break;
-        }
-        solution = next;
-        pending = deferred;
+        self.pending = deferred;
     }
-    validated_instance_progress(function, expected, adts, &solution, &actuals)
 }
 
 fn validated_instance_progress(

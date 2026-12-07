@@ -58,7 +58,11 @@ fn assert_deferred_instance_types(text: &str) {
         .find(|i| i.target_name == "make")
         .unwrap();
     assert_eq!(make.result.render(), "{value: State, items: Vec<Int>}");
-    let lowered = lower_checked_surface_module(&module);
+    assert_deferred_lowering(&module, &select.result, &make.result);
+}
+
+fn assert_deferred_lowering(module: &SurfaceModule, result: &Type, nested: &Type) {
+    let lowered = lower_checked_surface_module(module);
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
     let core = lowered.core.unwrap();
     let ir = lowered.ir.unwrap();
@@ -70,7 +74,7 @@ fn assert_deferred_instance_types(text: &str) {
     let veln_ir::IrStmtKind::Let { value, .. } = &ir_caller.body[0].kind else {
         panic!()
     };
-    assert_eq!(expr.ty, crate::type_lowering::core_type(&select.result));
+    assert_eq!(expr.ty, crate::type_lowering::core_type(result));
     assert_eq!(value.ty, expr.ty);
     let CoreExprKind::Call {
         args: core_args, ..
@@ -84,7 +88,7 @@ fn assert_deferred_instance_types(text: &str) {
     for (core_arg, ir_arg) in core_args.iter().zip(ir_args) {
         assert_eq!(core_arg.ty, ir_arg.ty);
         if matches!(core_arg.kind, CoreExprKind::Call { .. }) {
-            assert_eq!(core_arg.ty, crate::type_lowering::core_type(&make.result));
+            assert_eq!(core_arg.ty, crate::type_lowering::core_type(nested));
         }
     }
 }

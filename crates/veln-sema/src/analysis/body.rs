@@ -604,6 +604,7 @@ mod control_flow_results;
 mod diagnostics_and_repairs;
 mod hole_repair_candidates;
 mod name_resolution_diagnostics;
+mod shallow_types;
 mod variant_mismatch_diagnostics;
 pub(crate) use variant_mismatch_diagnostics::VariantDiagnosticInterner;
 #[cfg(test)]
