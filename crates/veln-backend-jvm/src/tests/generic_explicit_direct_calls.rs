@@ -124,8 +124,7 @@ impl Reader<'_> {
     }
 }
 
-#[test]
-fn generic_cross_module_reachability_links_one_shared_body_per_owner() {
+fn cross_module_ir() -> TypedProgram {
     let files = [
         ("main.veln", include_str!("../../../../examples/specification/run/generic-cross-module-explicit-calls/main.veln")),
         ("library/api.veln", include_str!("../../../../examples/specification/run/generic-cross-module-explicit-calls/library/api.veln")),
@@ -144,7 +143,26 @@ fn generic_cross_module_reachability_links_one_shared_body_per_owner() {
         .lower_reachable_entry("main", FunctionKind::Function)
         .lowered;
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let ir = lowered.ir.unwrap();
+    lowered.ir.unwrap()
+}
+
+fn assert_shared_object_method(
+    methods: &[(String, String)],
+    function: &veln_ir::IrFunction,
+    arity: usize,
+) {
+    let descriptor = format!("({})Ljava/lang/Object;", "Ljava/lang/Object;".repeat(arity));
+    let method = format!("fn_{}", sanitize_identifier_text(&function.name));
+    assert_eq!(
+        methods.iter().filter(|(name, _)| name == &method).count(),
+        1
+    );
+    assert!(methods.contains(&(method, descriptor)), "{methods:?}");
+}
+
+#[test]
+fn generic_cross_module_reachability_links_one_shared_body_per_owner() {
+    let ir = cross_module_ir();
     let program = generate_classfiles_with_entry(&ir, "main");
     let methods = class_methods(program.class("VelnProgram.class").unwrap());
     let functions = methods
@@ -165,12 +183,7 @@ fn generic_cross_module_reachability_links_one_shared_body_per_owner() {
         ir.functions.iter().map(|f| &f.name).collect::<Vec<_>>()
     );
     for function in bounded {
-        let method = format!("fn_{}", sanitize_identifier_text(&function.name));
-        assert_eq!(
-            methods.iter().filter(|(name, _)| name == &method).count(),
-            1
-        );
-        assert!(methods.contains(&(method, "(Ljava/lang/Object;)Ljava/lang/Object;".to_string())));
+        assert_shared_object_method(&methods, function, 1);
     }
     for name in ["record", "nested", "callback", "emit", "recurse", "second"] {
         let function = ir
@@ -178,15 +191,6 @@ fn generic_cross_module_reachability_links_one_shared_body_per_owner() {
             .iter()
             .find(|f| f.name == name || f.name.ends_with(&format!("::{name}")))
             .unwrap();
-        let descriptor = format!(
-            "({})Ljava/lang/Object;",
-            "Ljava/lang/Object;".repeat(function.params.len())
-        );
-        let method = format!("fn_{}", sanitize_identifier_text(&function.name));
-        assert_eq!(
-            methods.iter().filter(|(name, _)| name == &method).count(),
-            1
-        );
-        assert!(methods.contains(&(method, descriptor)), "{methods:?}");
+        assert_shared_object_method(&methods, function, function.params.len());
     }
 }
