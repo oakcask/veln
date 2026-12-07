@@ -217,7 +217,10 @@ fn effect_value_type_for_expr<'a>(
 pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_>) -> Option<Type> {
     if let ExprKind::Call { callee, .. } = &expr.kind
         && matches!(callee.kind, ExprKind::TypeApply { .. })
-        && context.explicit_calls.get(callee).is_some()
+        && context
+            .explicit_calls
+            .get(callee, context.current_module, context.current_package)
+            .is_some()
     {
         return effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context);
     }

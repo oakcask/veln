@@ -1,0 +1,19 @@
+main.veln:2:1: error[module.unexported_import]: external module `internal` is not exported by package `example/dep`
+main.veln:20:47: error[name.unresolved]: unresolved type `selected::Hidden`
+main.veln:21:35: error[name.unresolved]: unresolved type `Absent`
+main.veln:13:8: error[type.mismatch]: expected `Int`, but found `String`
+  note: main.veln:10:12: Explicit type arguments fix this call's parameter types here.
+  note: api.veln:5:14: Type parameter `T` declared here.
+main.veln:16:14: error[type.type_argument_count]: expected 1 type argument(s), but found 2
+  note: api.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+main.veln:18:49: error[type.mismatch]: expected `Item`, but found `Item::Item`
+  note: main.veln:18:14: Explicit type arguments fix this call's parameter types here.
+  note: api.veln:1:17: Type parameter `T` declared here.
+main.veln:19:21: error[type.mismatch]: expected `Item`, but found `Item`
+main.veln:20:55: error[type.mismatch]: expected `selected::Hidden`, but found `Item::Item`
+  note: main.veln:20:18: Explicit type arguments fix this call's parameter types here.
+  note: api.veln:1:17: Type parameter `T` declared here.
+main.veln:21:43: error[name.unresolved]: unresolved value `unknown_argument`
+main.veln:22:16: error[name.unresolved]: unresolved call_target `selected::hidden`
+main.veln:27:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:28:2: Call to `emit` requires this effect.

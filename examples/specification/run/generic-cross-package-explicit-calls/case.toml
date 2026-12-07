@@ -1,0 +1,13 @@
+# Backend contract: source dependency imports, namesake packages, and host-call-like aliases link to shared generic declarations, not specialized bodies or host calls.
+command = ["run", "main", "."]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

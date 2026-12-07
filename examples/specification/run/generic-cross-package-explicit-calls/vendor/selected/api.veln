@@ -1,0 +1,44 @@
+pub type Boxed<T>
+	pub Boxed(value: T)
+end
+
+pub fn bounded<T>(value: T) -> T
+	value
+end
+
+pub fn second<A, B>(first: A, second: B) -> B
+	second
+end
+
+pub fn record<T>(value: {item: T}) -> {item: T}
+	value
+end
+
+pub fn nested<T>(value: Boxed<Option<Vec<T>>>) -> Boxed<Option<Vec<T>>>
+	value
+end
+
+pub fn callback<T>(value: fn(T) -> T) -> fn(T) -> T
+	value
+end
+
+pub fn emit<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+pub fn recurse<T>(value: T, count: Int) -> T
+	if count == 0
+		value
+	else
+		recurse<T>(value, count - 1)
+	end
+end
+
+pub type Item
+	pub Item(value: Int)
+end
+
+pub fn concrete<T>(owned: Item, value: T) -> {owned: Item, item: T}
+	{owned: owned, item: value}
+end

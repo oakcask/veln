@@ -402,7 +402,7 @@ fn generic_cross_module_effects_reach_public_boundaries() {
 }
 
 #[test]
-fn generic_cross_module_named_package_boundary_remains_closed_to_other_packages() {
+fn generic_cross_module_named_package_boundary_accepts_source_owned_declarations() {
     fn owned(text: &str, package: &str, module: &str) -> SurfaceModule {
         let source = SourceFile::new(format!("{module}.veln"), text);
         let parsed = parse(&source);
@@ -420,7 +420,7 @@ fn generic_cross_module_named_package_boundary_remains_closed_to_other_packages(
         }
         module
     }
-    for (package, failures) in [("owner/pkg", 0), ("dependency/pkg", 1)] {
+    for package in ["owner/pkg", "dependency/pkg"] {
         let mut module = owned(
             &format!(
                 "use api as selected from \"{package}\"\nfn caller() -> Int\n selected::identity<Int>(42)\nend\n"
@@ -433,12 +433,7 @@ fn generic_cross_module_named_package_boundary_remains_closed_to_other_packages(
             owned(&format!("pub {IDENTITY}"), package, "api"),
         );
         let diagnostics = analyze_surface_module(&module);
-        assert_eq!(diagnostics.len(), failures, "{diagnostics:#?}");
-        assert!(
-            diagnostics
-                .iter()
-                .all(|d| d.id == "type.explicit_type_arguments")
-        );
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     }
 }
 

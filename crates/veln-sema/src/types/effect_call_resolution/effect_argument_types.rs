@@ -181,7 +181,10 @@ fn type_for_effect_call(
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
     if matches!(callee.kind, ExprKind::TypeApply { .. })
-        && let Some(instance) = context.explicit_calls.get(callee)
+        && let Some(instance) =
+            context
+                .explicit_calls
+                .get(callee, context.current_module, context.current_package)
         && !matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().any(|binding| binding.name == *name))
     {
         return type_for_explicit_effect_call(instance, args, context);

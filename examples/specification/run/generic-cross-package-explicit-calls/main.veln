@@ -1,0 +1,61 @@
+# Compiler/JVM contract: source-dependency instances retain the owning target, boxed representations, concrete effects, and ordered single evaluation.
+use api as channel from "example/selected"
+use api as other from "example/other"
+use api as local
+
+type Item
+	Item(value: String)
+end
+
+fn increment(value: Int) -> Int
+	value + 1
+end
+
+fn mark(label: String, value: Int) -> Int effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn helper<T>(value: T) -> Vec<T>
+	channel::bounded<Vec<T>>([value])
+end
+
+pub fn main() -> () effects [stdio]
+	let number = channel::bounded<Int>(42)
+	let text = channel::bounded<String>("hello")
+	stdio::println(int_to_string(number))
+	stdio::println(text)
+	let text_first = channel::bounded<String>("string first")
+	let number_second = channel::bounded<Int>(43)
+	stdio::println(text_first)
+	stdio::println(int_to_string(number_second))
+	stdio::println(other::bounded<Int>(0))
+	stdio::println(local::bounded<Int>(0))
+	let owned = channel::concrete<Item>(channel::Item(7), Item("caller nominal"))
+	match owned.owned
+		channel::Item(value) => stdio::println(int_to_string(value))
+	end
+	match owned.item
+		Item(value) => stdio::println(value)
+	end
+	let r = channel::record<String>({item: "record"})
+	stdio::println(r.item)
+	let n: channel::Boxed<Option<Vec<Int>>> = channel::nested<Int>(channel::Boxed(Some([44])))
+	match n
+		channel::Boxed(Some(items)) => stdio::println(int_to_string(vec_len(items)))
+		channel::Boxed(None) => stdio::println("bad")
+	end
+	let cb = channel::callback<Int>(increment)
+	stdio::println(int_to_string(cb(44)))
+	if channel::bounded<Bool>(true) and channel::bounded<Float>(1.5) + channel::bounded<Float>(2.5) == 4.0
+		stdio::println("primitives")
+	else
+		stdio::println("bad")
+	end
+	let unit = channel::bounded<()>(())
+	stdio::println(int_to_string(vec_len(helper<Int>(1))))
+	stdio::println(channel::recurse<String>("recursive string", 2))
+	let selected = channel::second<Int, Int>(mark("first", 1), channel::emit<Int>(mark("second", 2)))
+	stdio::println(int_to_string(selected))
+	stdio::println(channel::second<Int, String>(1, "binder order"))
+end

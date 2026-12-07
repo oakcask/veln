@@ -70,12 +70,13 @@ modifier under the corresponding existing function rules. The
 [type specification](types.md#usage-and-annotations) defines how semantic
 analysis binds the retained ordinary names and checks a declaration rigidly.
 The [explicit direct-call rules](types.md#explicit-generic-direct-calls) define
-same-package instantiation with a complete ordinary type-argument list and no
-effect-row binder, including visible cross-module functions selected through
-imports and module import aliases. The
+source-loaded instantiation with a complete ordinary type-argument list and no
+effect-row binder, including visible functions in other modules and dependency
+packages selected through imports and module import aliases. The
 [execution rules](execution.md#explicit-generic-call-execution) define its shared
-JVM body. Omitted-argument inference, cross-package and indirect scheme calls,
-and joint ordinary-type/effect-row instantiation remain outside that facility.
+JVM body. Omitted-argument inference, indirect scheme calls, joint
+ordinary-type/effect-row instantiation, and consumption of schemes only from
+compiled package/interface artifacts remain outside that facility.
 
 Malformed-list recovery retains each binder recognized before the failed
 entry. If the failure reaches the parameter-list boundary, parsing resumes at

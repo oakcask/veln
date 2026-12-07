@@ -1,0 +1,7 @@
+use main as selected from "review/dep"
+fn wrapper()
+ selected::emit<Int>(42)
+end
+pub fn main() -> Int
+ wrapper()
+end

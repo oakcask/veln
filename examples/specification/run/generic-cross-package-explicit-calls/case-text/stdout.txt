@@ -1,0 +1,19 @@
+42
+hello
+string first
+43
+other owner
+consumer owner
+7
+caller nominal
+record
+1
+45
+primitives
+1
+recursive string
+first
+second
+body
+2
+binder order

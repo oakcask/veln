@@ -94,7 +94,7 @@ impl FunctionChecker<'_> {
             );
             return false;
         }
-        if !generic::in_direct_scope(function, self.function, self.environment) {
+        if !generic::in_direct_scope(function, self.environment) {
             self.generic_call_failure(
                 &callee.span,
                 function,

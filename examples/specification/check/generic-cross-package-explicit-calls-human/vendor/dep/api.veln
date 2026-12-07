@@ -1,0 +1,24 @@
+pub fn identity<T>(value: T) -> T
+	value
+end
+
+pub fn first<T>(first: T, second: T) -> T
+	first
+end
+
+pub type Item
+	pub Item
+end
+
+type Hidden
+	Hidden
+end
+
+fn hidden<T>(value: T) -> T
+	value
+end
+
+pub fn emit<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end

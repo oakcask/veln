@@ -214,8 +214,11 @@ impl ExprEffectCollector<'_, '_, '_> {
             && !matches!(segments, [name] if self.context.bindings.iter().any(|binding| binding.name == *name))
             && !signature.type_parameters.is_empty()
         {
-            if let Some(instance) = self.context.explicit_calls.get(callee)
-                && instance.target_name == signature.target_name
+            if let Some(instance) = self.context.explicit_calls.get(
+                callee,
+                self.context.current_module,
+                self.context.current_package,
+            ) && instance.target_name == signature.target_name
                 && let Some(effects) =
                     instantiate_explicit_call_effects(instance, signature, args, self.context)
             {

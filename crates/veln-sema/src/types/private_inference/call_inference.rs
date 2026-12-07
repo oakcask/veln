@@ -485,7 +485,7 @@ fn infer_private_explicit_call(
     let instance = context
         .signatures_by_path?
         .explicit_calls
-        .get(callee)?
+        .get(callee, context.current_module, context.current_package)?
         .clone();
     if matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().rev().any(|binding| binding.name == *name))
     {

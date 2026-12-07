@@ -1,0 +1,4 @@
+# A same-spelled declaration must not be linked in place of example/selected api::bounded.
+pub fn bounded<T>(value: T) -> String
+	"other owner"
+end

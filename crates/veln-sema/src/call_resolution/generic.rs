@@ -76,16 +76,11 @@ pub(crate) fn explicit_function<'a>(
     )
 }
 
-pub(crate) fn in_direct_scope(
-    function: &FunctionSignature,
-    caller: &Function,
-    environment: &TypeEnvironment,
-) -> bool {
+pub(crate) fn in_direct_scope(function: &FunctionSignature, environment: &TypeEnvironment) -> bool {
     // Resolution has already selected the visible declaration through the caller's
-    // imports. Instantiation is package-local, not module-local; never select a
-    // namesake or change the declaration-owned binder identities here.
+    // imports, including source-loaded dependencies. Instantiate that owner; never
+    // select a namesake or change declaration-owned binder identities here.
     environment.supports_explicit_generic_call(function)
-        && function.package_name == caller.package_name
         && function.variadic.is_none()
         && crate::effect_rows::call_bound_effect_row(
             &function.params,
@@ -214,7 +209,7 @@ fn instance_types(
     caller: &Function,
     environment: &TypeEnvironment,
 ) -> Option<(TypeArgs, Type)> {
-    if !in_direct_scope(function, caller, environment)
+    if !in_direct_scope(function, environment)
         || function.type_parameters.is_empty()
         || function.return_type.contains_unknown()
         || function.params.iter().any(Type::contains_unknown)
@@ -232,7 +227,28 @@ fn instance_types(
 // inference. Building this index does not recursively construct a TypeEnvironment.
 #[derive(Clone, Default)]
 pub(crate) struct ExplicitCallTypes {
-    calls: HashMap<(veln_source::SourcePath, usize), ExplicitCallType>,
+    calls: HashMap<ExplicitCallSite, ExplicitCallType>,
+}
+
+// Source paths are package-relative, not globally unique. Use caller ownership
+// for both insertion and lookup; a callee target cannot distinguish instances.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct ExplicitCallSite {
+    package: Option<String>,
+    module: Option<String>,
+    file: veln_source::SourcePath,
+    offset: usize,
+}
+
+impl ExplicitCallSite {
+    fn new(callee: &Expr, module: Option<&str>, package: Option<&str>) -> Self {
+        Self {
+            package: package.map(str::to_owned),
+            module: module.map(str::to_owned),
+            file: callee.span.file.clone(),
+            offset: callee.span.start.offset,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -292,9 +308,17 @@ impl ExplicitCallTypes {
         index
     }
 
-    pub(crate) fn get(&self, callee: &Expr) -> Option<&ExplicitCallType> {
-        self.calls
-            .get(&(callee.span.file.clone(), callee.span.start.offset))
+    pub(crate) fn get(
+        &self,
+        callee: &Expr,
+        current_module: Option<&str>,
+        current_package: Option<&str>,
+    ) -> Option<&ExplicitCallType> {
+        self.calls.get(&ExplicitCallSite::new(
+            callee,
+            current_module,
+            current_package,
+        ))
     }
 
     fn body(
@@ -333,7 +357,11 @@ impl ExplicitCallTypes {
             && let Some((params, result)) = instance_types(function, expr, caller, environment)
         {
             self.calls.insert(
-                (expr.span.file.clone(), expr.span.start.offset),
+                ExplicitCallSite::new(
+                    expr,
+                    caller.module_name.as_deref(),
+                    caller.package_name.as_deref(),
+                ),
                 ExplicitCallType {
                     target_name: function.target_name.clone(),
                     params,
