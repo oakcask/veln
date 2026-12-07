@@ -14,6 +14,7 @@ fn analyze(text: &str) -> (SurfaceModule, Vec<Diagnostic>) {
 const IDENTITY: &str = "fn identity<T>(value: T) -> T\n value\nend\n";
 
 mod cross_module;
+mod cross_package;
 mod recovery;
 
 #[test]

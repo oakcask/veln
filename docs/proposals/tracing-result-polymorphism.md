@@ -19,11 +19,11 @@ returning a value or a domain-specific error therefore needs an adapter merely
 to add tracing. Their bodies forward results without inspecting them.
 
 The current [type rules](../specification/types.md#explicit-generic-direct-calls)
-support same-package direct calls with complete explicit ordinary type arguments
-and no effect-row binder, including visible cross-module functions selected
-through imports and module import aliases. That facility does not satisfy these
-wrappers' dependency on joint ordinary-type/effect-row instantiation,
-cross-package calls, and retained schemes in artifacts. The
+support source-loaded direct calls with complete explicit ordinary type arguments
+and no effect-row binder, including visible cross-module and dependency-owned
+functions selected through imports and module import aliases. That facility
+does not satisfy these wrappers' dependency on joint ordinary-type/effect-row
+instantiation and retained schemes in artifacts. The
 [generic-functions proposal](generic-functions.md) owns those remaining
 requirements. These are concrete language limitations
 relevant to generalizing the wrappers, not evidence of poor historical design.

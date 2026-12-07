@@ -76,16 +76,11 @@ pub(crate) fn explicit_function<'a>(
     )
 }
 
-pub(crate) fn in_direct_scope(
-    function: &FunctionSignature,
-    caller: &Function,
-    environment: &TypeEnvironment,
-) -> bool {
+pub(crate) fn in_direct_scope(function: &FunctionSignature, environment: &TypeEnvironment) -> bool {
     // Resolution has already selected the visible declaration through the caller's
-    // imports. Instantiation is package-local, not module-local; never select a
-    // namesake or change the declaration-owned binder identities here.
+    // imports, including source-loaded dependencies. Instantiate that owner; never
+    // select a namesake or change declaration-owned binder identities here.
     environment.supports_explicit_generic_call(function)
-        && function.package_name == caller.package_name
         && function.variadic.is_none()
         && crate::effect_rows::call_bound_effect_row(
             &function.params,
@@ -214,7 +209,7 @@ fn instance_types(
     caller: &Function,
     environment: &TypeEnvironment,
 ) -> Option<(TypeArgs, Type)> {
-    if !in_direct_scope(function, caller, environment)
+    if !in_direct_scope(function, environment)
         || function.type_parameters.is_empty()
         || function.return_type.contains_unknown()
         || function.params.iter().any(Type::contains_unknown)

@@ -1,0 +1,9 @@
+# Compiler/CLI contract: source-package visibility and nominal identity are preserved; rejected instances leave later calls and incomplete locals unchanged.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+[stderr]
+format = "empty"

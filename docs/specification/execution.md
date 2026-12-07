@@ -19,7 +19,9 @@ instantiation calls one erased, shared JVM body for the declaration; concrete
 type tuples do not generate additional methods. Ordinary type arguments add no
 runtime parameters. The selected declaration's identity determines the target,
 including for complete import paths and module import aliases that select a
-visible declaration in another module of the same package.
+visible source-loaded declaration in another module or dependency package.
+Dependency instances link to the owning declaration's shared body; the consumer
+does not recheck or specialize its body for a concrete type tuple.
 A spelling shared with a compiler-known host call does not redirect an ordinary
 generic instance to that host call. Primitive values cross the existing boxed Object method
 boundary, and records, nested ADTs, and monomorphic callbacks retain their
@@ -43,9 +45,14 @@ checks the generated method table and Object descriptors independently of
 runtime output. The checked
 [`cross-module execution`](../../examples/specification/run/generic-cross-module-explicit-calls/)
 also covers import-selected linkage, namesake separation, structural values,
-monomorphic callbacks, and ordered effectful arguments. Cross-package schemes,
-indirect generic calls, runtime type witnesses, and monomorphization are not
-part of this facility.
+monomorphic callbacks, and ordered effectful arguments. The
+[`source-dependency execution`](../../examples/specification/run/generic-cross-package-explicit-calls/)
+checks the same boundary through dependency manifests, with same-spelled
+consumer and dependency declarations and owner-specific nominal types. The
+backend method-table test also loads those dependency sources and checks one
+Object method per reachable owner. Schemes loaded only from compiled
+package/interface artifacts, indirect generic calls, runtime type witnesses,
+and monomorphization are not part of this facility.
 
 ## Runtime readiness and host boundaries
 

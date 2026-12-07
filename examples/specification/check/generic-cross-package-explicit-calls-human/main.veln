@@ -1,0 +1,29 @@
+use api as selected from "example/dep"
+use internal from "example/dep"
+
+type Item
+	Item
+end
+
+fn recovery() -> ()
+	let xs = []
+	let bad = selected::first<Vec<Int>>(begin
+		let alias = xs
+		selected::identity<Vec<Int>>(alias)
+	end, ["bad"])
+	let good = selected::first<Vec<String>>(xs, ["good"])
+	let fixed: Vec<String> = xs
+	let count = selected::identity<Int, String>(1)
+	let later: String = selected::identity<String>("ok")
+	let wrong = selected::identity<selected::Item>(Item)
+	let result: Item = selected::identity<selected::Item>(selected::Item)
+	let invisible = selected::identity<selected::Hidden>(Item)
+	let missing = selected::identity<Absent>(unknown_argument)
+	let private = selected::hidden<Int>(1)
+	let unexported = internal::identity<Int>(1)
+	()
+end
+
+pub fn noisy() -> Int
+	selected::emit<Int>(42)
+end

@@ -1,0 +1,8 @@
+[package]
+name = "example/consumer"
+
+[dependencies."example/selected"]
+path = "vendor/selected"
+
+[dependencies."example/other"]
+path = "vendor/other"

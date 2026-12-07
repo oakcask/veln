@@ -13,8 +13,8 @@ decisions or explicit exclusions and an identified
 [implementation approach](#implementation-approach). The semantic, tooling,
 artifact, and backend outcomes below describe the remaining work. The current
 [type rules](../specification/types.md#explicit-generic-direct-calls) own
-same-package explicit direct-call instantiation across modules, rigid
-definitions, and recursive-group restrictions. The current
+source-loaded explicit direct-call instantiation across modules and dependency
+packages, rigid definitions, and recursive-group restrictions. The current
 [execution rules](../specification/execution.md#explicit-generic-call-execution)
 own their shared JVM body, representation, and evaluation behavior. The current
 [source-surface specification](../specification/source-surface.md#function-declaration-binders)
@@ -51,12 +51,14 @@ named-type lookup, and owner-scoped visible-type shadow rejection. The current
 [diagnostic contract](../specification/diagnostics-json.md#diagnostic-families)
 owns the resulting unresolved-name and shadow-classification records.
 Explicit binders also take precedence over the embedded standard package's
-temporary compatibility names. Same-package direct calls with complete explicit
+temporary compatibility names. Source-loaded direct calls with complete explicit
 ordinary arguments instantiate independently, including visible cross-module
-functions selected by complete import paths and module import aliases. Their
+and dependency-owned functions selected by complete import paths and module
+import aliases. This includes the existing package export boundary; it does
+not serialize schemes or support consumers of compiled artifacts alone. Their
 concrete results participate in existing private monomorphic inference, and their
 concrete effects remain required through private wrappers. Inferred instances,
-instances owned by another package, scheme-preserving aliases, and
+artifact-only cross-package consumption, scheme-preserving aliases, and
 joint ordinary-type/effect-row instances remain this proposal's scope.
 The
 [effect specification](../specification/effects.md#effect-labels) already
@@ -211,10 +213,10 @@ evidence belongs to implementation and is not a prerequisite for Ready.
 | `identity(Ready)` without widening context; compatible explicit base context | Preserve the singleton in the first case and permit widening in the second. | Refinement type assertions. |
 | Repeated `T` in input and callback positions, including incompatible invariant arguments | Respect polarity, report conflicts, and infer the same supported result when independent contributions are reordered. | Constraint cases specified under Q4, including argument-order permutations. |
 | Failed inferred or joint type/row instance followed by a valid different instance | Failure leaves no tentative type or effect facts in the later call or enclosing local. | Recovery/state-preservation tests. |
-| Cross-package generic function and public function re-export | Retain the scheme, nominal identities, visibility, and independent instances across modules/packages. | Import and public-interface cases. |
+| Inferred cross-package generic function, scheme-preserving public function alias, and artifact-only consumer | Retain the scheme, nominal identities, visibility, and independent instances across modules/packages. | Import and public-interface cases. |
 | Callback with concrete effects; generic function with a row binder | Retain concrete effects and rigid enclosing tails; commit or discard both substitutions together under Q5. | Effect-signature tests and boundary diagnostics. |
 | Generated docs, hover, and typed hole inside a generic body | Render the retained declaration binders and show rigid types without exposing internal inference identifiers. | Focused tool output cases. |
-| Cross-package and indirect instances with primitive, record, nested ADT, and callback arguments | Agree on checked result and runtime representation; no cross-instance cast or linkage failure. | JVM lowering and execution boundary cases. |
+| Inferred cross-package, indirect, and joint type/row instances with primitive, record, nested ADT, and callback arguments | Agree on checked result and runtime representation; no cross-instance cast or linkage failure. | JVM lowering and execution boundary cases. |
 
 The current source-surface specification owns accepted and rejected declaration
 fixtures plus formatter round trips. Put inference, rigidity, scheme scope,
@@ -268,10 +270,11 @@ ordinary binder declaration identity, declaration-local scope, and visible-type
 shadow rejection for public and private functions. Shadow lookup is scoped by
 the declaration's owning package and module. They also require complete
 signatures on binder-bearing declarations and complete explicit instantiation
-for same-package direct calls without an effect-row binder, including public
-cross-module functions selected through imports and module import aliases.
-Remaining Q1 work is scheme selection through cross-package and indirect
+for source-loaded direct calls without an effect-row binder, including public
+cross-module and dependency functions selected through imports and module
+import aliases. Remaining Q1 work is scheme selection through indirect
 references, function-value aliases, and ordinary-type/effect-row calls.
+Artifact-only cross-package consumption remains under Q7.
 
 When an unqualified or qualified `name<Type, ...>(arguments)` resolves to a
 scheme, explicit instantiation fixes every ordinary parameter in declaration
@@ -283,7 +286,7 @@ monomorphic function value instead.
 
 | Remaining typed-call boundary | Required observation |
 | --- | --- |
-| A cross-package, function-alias-selected, or ordinary-type/effect-row typed call whose callee resolves to a scheme | Check the complete explicit list against that scheme in declaration order. |
+| A function-alias-selected or ordinary-type/effect-row typed call whose callee resolves to a scheme | Check the complete explicit list against that scheme in declaration order. |
 | Such a call whose callee is monomorphic or whose explicit arity is wrong | Reject without changing any reusable scheme. |
 
 ### Q2: Scheme preservation without new generalization
@@ -440,11 +443,11 @@ boundary in `object_method_descriptor` in
 direct-call emission in
 `crates/veln-backend-jvm/src/classfile/call_emission.rs`. Primitive literal
 emission already boxes values in `crates/veln-backend-jvm/src/classfile.rs`.
-Same-package explicit direct calls, including cross-module imports, now use this
+Source-loaded explicit direct calls, including cross-package imports, now use this
 boundary, as specified in the current [execution rules](../specification/execution.md#explicit-generic-call-execution).
 Those rules and checked examples own the implemented representation evidence.
 
-The remaining inferred, cross-package, and indirect calls must use compatible
+The remaining inferred, indirect, and joint type/row calls must use compatible
 boxed primitive, record, ADT, and callback representations. A transparent alias refers to the
 same body, not to a first-use specialization. Same-type recursion calls that
 body. The rigid recursive-group rule still rejects type-changing recursion;
@@ -454,15 +457,16 @@ as a typing rule. Defer monomorphization and hybrid specialization until a
 separate performance case justifies their complexity.
 
 Generic bodies are already checked once with rigid parameters, and explicit
-same-package calls across modules lower to one shared Object-boundary body.
+source-loaded calls across modules and packages lower to one shared
+Object-boundary body per declaration.
 The remaining implementation must preserve inferred and joint type/row
 substitutions through lowering to that boundary. Function-value aliases and
-cross-package references must select the owning declaration's shared body;
-callbacks must use the existing function-value call boundary. Ready does not
-require a separate JVM prototype. The cross-package and indirect representation
-matrix and joint type/row effect-preservation cases remain acceptance requirements;
-same-package direct-call evidence does not establish that those broader cases
-already pass.
+artifact-only cross-package references must select the owning declaration's
+shared body; callbacks must use the existing function-value call boundary. Ready does not
+require a separate JVM prototype. Inferred and indirect representation cases,
+artifact-only linkage, and joint type/row effect preservation remain acceptance
+requirements; source-loaded explicit direct-call evidence does not establish
+that those broader cases already pass.
 
 ### Q7: Artifacts, tooling, and diagnostics
 
@@ -474,8 +478,12 @@ distinguish ordinary binders, effect-row binders, instantiations, and recovery
 unknowns. Core and typed IR retain schemes on declarations and each accepted
 call's substitution until the erasure boundary; JVM emission follows Q6.
 
-Package/interface artifacts retain ordered binders, signature structure,
-effects, and referenced nominal declaration identities. Re-exporting a function
+Source-loaded explicit instances already retain substituted types and owning
+targets through semantic queries, checked core, and typed IR, including
+dependency-owned binders and nominal types. This does not establish artifact
+round-trip support. The remaining package/interface artifacts must retain
+ordered binders, signature structure, effects, and referenced nominal declaration
+identities. Re-exporting a function
 retains its owning scheme identity. Round-trip loading and separate consumer
 checking must preserve independent instantiation. Version any affected
 artifact schema and reject an unsupported version explicitly instead of
@@ -491,8 +499,8 @@ using machine addresses or exposing transient solver identifiers as identities.
 
 | Remaining diagnostic work | Primary diagnostic location | Related context to add |
 | --- | --- | --- |
-| Wrong explicit type arity through cross-package, function-alias, or joint type/row schemes | Type argument list | Declared binder list and required count. |
-| Incompatible inferred, cross-package, function-alias, or joint type/row substitution | Failed argument or explicit type argument | Relevant parameter/binder and conflicting bound. |
+| Wrong explicit type arity through function-alias or joint type/row schemes | Type argument list | Declared binder list and required count. |
+| Incompatible inferred, function-alias, or joint type/row substitution | Failed argument or explicit type argument | Relevant parameter/binder and conflicting bound. |
 | Unresolved immediate instance | Call expression | Unresolved binder and annotation/explicit-argument hint. |
 | Unresolved pending local | Omitted local binding | Initializing call and unresolved binder. |
 
@@ -557,11 +565,11 @@ support still needs the changes and acceptance coverage described here.
 
 | Concern | Existing starting point | Planned change |
 | --- | --- | --- |
-| Typed generic calls | Same-package complete explicit calls across modules independently substitute declaration-owned binders through checking and typed lowering. | Extend Q1 scheme selection to cross-package, function-alias, and ordinary-type/effect-row calls without changing the source grammar. |
-| Rigid definitions and independent instances | Semantic function signatures carry declaration-owned ordinary binders through complete annotations and rigid body checking; current private inference applies only to declarations without ordinary binders and rejects signature contributions containing another declaration's rigid parameter. | Extend independent instantiation and rigid recursive-group checks to inferred, cross-package, and indirect uses under Q9. |
+| Typed generic calls | Source-loaded complete explicit calls across modules and packages independently substitute declaration-owned binders through checking and typed lowering. | Extend Q1 scheme selection to function-alias and ordinary-type/effect-row calls without changing the source grammar. |
+| Rigid definitions and independent instances | Semantic function signatures carry declaration-owned ordinary binders through complete annotations and rigid body checking; current private inference applies only to declarations without ordinary binders and rejects signature contributions containing another declaration's rigid parameter. | Extend independent instantiation and rigid recursive-group checks to inferred and indirect uses under Q9. |
 | Type and effect inference | Constructor inference already collects polarity-sensitive bounds, and effect calls already substitute one row. | Apply Q3–Q5 to generic call instances, retaining complete constraints and publishing type and row solutions together. Pending locals retain one monomorphic instance. |
 | Aliases and public interfaces | Name resolution identifies declarations and imports; function values already have monomorphic signatures. | Preserve the owning scheme for transparent aliases and exports, instantiate at monotype boundaries, and retain binder identity in versioned interfaces under Q7. |
-| JVM emission | Same-package cross-module explicit primitive, record, nested ADT, and callback calls use one shared Object method per declaration. | Extend typed lowering and the shared-body boundary to inferred, cross-package, function-alias, and joint type/row instances under Q6. |
+| JVM emission | Source-loaded cross-module and cross-package explicit primitive, record, nested ADT, and callback calls use one shared Object method per declaration. | Extend typed lowering and the shared-body boundary to inferred, function-alias, joint type/row, and artifact-only cross-package instances under Q6. |
 
 Q1 identifies the current declaration syntax. Q4 and Q5 identify the current
 inference and effect rules being extended, and Q6 identifies the relevant

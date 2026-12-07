@@ -282,11 +282,7 @@ impl<'a> CoreLowerer<'a> {
                     self.function,
                     self.environment,
                 )
-                && crate::call_resolution::generic::in_direct_scope(
-                    function,
-                    self.function,
-                    self.environment,
-                )
+                && crate::call_resolution::generic::in_direct_scope(function, self.environment)
             {
                 self.diagnostics[diagnostic_start]
                     .related

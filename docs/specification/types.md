@@ -224,9 +224,9 @@ Test declarations are not callable function values.
 ## Explicit generic direct calls
 
 A fixed-arity function with ordinary binders and complete parameter and result
-annotations accepts a direct `name<Type, ...>(arguments)` call when its selected
-declaration belongs to the caller's package. This includes public functions in
-another module selected through an existing import. Qualified names, complete
+annotations accepts a direct `name<Type, ...>(arguments)` call to a selected
+source-loaded declaration. This includes public functions in another module
+or dependency package selected through an existing import. Qualified names, complete
 written import paths, and module import aliases select the owning declaration,
 not a different host operation with the same spelling. Ordinary import exposure
 and visibility rules still apply. Explicit type arguments grant no extra access
@@ -249,7 +249,11 @@ end
 For a public `identity` in module `library::api`, an importing module can write
 `use library::api as selected` and call either
 `selected::identity<Int>(42)` or `library::api::identity<String>("hello")`.
-Both paths select the same declaration and its ordered binders. A function-value
+Both paths select the same declaration and its ordered binders. For a source
+dependency, use `use library::api as selected from "example/library"` with
+the existing dependency manifest and `[lib].exports` boundary. The same
+explicit calls then instantiate that dependency-owned declaration, not a
+consumer-owned namesake. A function-value
 alias such as `let f = selected::identity` does not preserve a generic scheme.
 
 Each call independently substitutes those types throughout parameter and result
@@ -333,8 +337,10 @@ behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
 This direct-call facility does not infer omitted type arguments, preserve a
-polymorphic scheme through a local or transparent alias, instantiate functions
-owned by another package, or expose schemes in package artifacts.
+polymorphic scheme through a local or transparent alias, or expose schemes in
+package/interface artifacts. Cross-package support requires the dependency
+declaration source to be loaded; consuming only compiled artifacts is not
+supported by this facility.
 It does not support
 functions with an effect-row binder, partial type lists, standalone
 `identity<Int>` values, or higher-rank callbacks. Existing compiler-known typed
@@ -355,7 +361,13 @@ and [`JVM execution`](../../examples/specification/run/generic-cross-module-expl
 The focused
 [`cross-module semantic tests`](../../crates/veln-sema/src/tests/generic_explicit_direct_calls/cross_module.rs)
 also check signature queries, checked core and IR targets, caller-owned types,
-package boundaries, and recursive groups.
+package boundaries, and recursive groups. Source dependency ownership, nominal
+identity, independent instances, and failure recovery are also checked by the
+[`cross-package semantic tests`](../../crates/veln-sema/src/tests/generic_explicit_direct_calls/cross_package.rs),
+with real manifests in the
+[`cross-package execution`](../../examples/specification/run/generic-cross-package-explicit-calls/),
+[`human failures`](../../examples/specification/check/generic-cross-package-explicit-calls-human/),
+and [`JSON failures`](../../examples/specification/check/generic-cross-package-explicit-calls-json/).
 
 The checked [`boundary success`](../../examples/specification/check/generic-explicit-boundaries/),
 [`human failures`](../../examples/specification/check/generic-explicit-boundaries-human/),
@@ -1298,11 +1310,11 @@ diagnostic cases, and the
 ## Compatibility and limits
 
 The type checker retains ordinary function binders as declaration-owned rigid
-parameters. Complete explicit type lists instantiate the same-package direct
+parameters. Complete explicit type lists instantiate the source-loaded direct
 calls described [above](#explicit-generic-direct-calls), including visible
-cross-module declarations; omitted lists do not infer ordinary type arguments.
-Scheme-preserving aliases, cross-package generic calls, and
-ordinary-type/effect-row joint inference remain unsupported. The
+cross-module and dependency-owned declarations; omitted lists do not infer
+ordinary type arguments. Scheme-preserving aliases, artifact-only cross-package
+consumption, and ordinary-type/effect-row joint inference remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 

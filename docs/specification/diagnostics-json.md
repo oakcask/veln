@@ -182,7 +182,7 @@ at that callee with the same declaration context. A type-changing recursive
 call reports `type.polymorphic_recursion` at the changing type argument and
 relates the selected generic declaration. The same locations and related-note
 rules apply when an import path or module import alias selects a declaration in
-another module of the caller's package. Related declaration and binder spans
+another module or source-loaded dependency package. Related declaration and binder spans
 refer to that declaration's source file, not a caller-local namesake.
 
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
@@ -213,7 +213,12 @@ cases corroborate primary spans and related locations. The
 and [`cross-module JSON`](../../examples/specification/check/generic-cross-module-explicit-calls-json/)
 cases corroborate imported declaration/binder provenance, unchanged local
 completion after a rejected nested instance, visibility and shadowing failures,
-concrete effects, and cross-module recursive groups. The checked
+concrete effects, and cross-module recursive groups. The
+[`source-dependency human`](../../examples/specification/check/generic-cross-package-explicit-calls-human/)
+and [`source-dependency JSON`](../../examples/specification/check/generic-cross-package-explicit-calls-json/)
+cases also check the dependency-owned declaration and binder notes, nominal
+mismatches, rejected private and unexported access, independent argument
+diagnostics, and unchanged local completion. The checked
 [`boundary human`](../../examples/specification/check/generic-explicit-boundaries-human/)
 and [`boundary JSON`](../../examples/specification/check/generic-explicit-boundaries-json/)
 cases also check recursive-call provenance through monomorphic aliases,
