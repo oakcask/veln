@@ -252,8 +252,22 @@ fn assert_instance_layers(text: &str, expected_targets: &[&str]) {
         &environment,
         &mut crate::analysis::VariantDiagnosticInterner::default(),
     );
+    assert_instance_targets(&facts.checked_call_types, expected_targets);
+    let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[0].kind else {
+        panic!()
+    };
+    let instances = collect_instance_types(expr, &facts.checked_call_types);
+    assert_eq!(instances.len(), expected_targets.len());
+    assert_lowered_instances(&module, &instances);
+}
+
+type InstanceTypes = std::collections::HashMap<veln_ast::NodeId, veln_core::CoreType>;
+
+fn assert_instance_targets(
+    facts: &crate::semantic_model::FunctionCallTypes,
+    expected_targets: &[&str],
+) {
     let mut targets = facts
-        .checked_call_types
         .generic
         .values()
         .map(|i| i.target_name.as_str())
@@ -262,30 +276,37 @@ fn assert_instance_layers(text: &str, expected_targets: &[&str]) {
     let mut expected_targets = expected_targets.to_vec();
     expected_targets.sort();
     assert_eq!(targets, expected_targets);
-    let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[0].kind else {
-        panic!()
-    };
-    let mut instances = std::collections::HashMap::new();
-    fn collect(
-        expr: &veln_ast::Expr,
-        facts: &crate::semantic_model::FunctionCallTypes,
-        result: &mut std::collections::HashMap<veln_ast::NodeId, veln_core::CoreType>,
-    ) {
-        if let veln_ast::ExprKind::Call { callee, .. } = &expr.kind
-            && let Some(instance) = facts.generic.get(&callee.node_id)
-        {
-            assert!(!instance.result.contains_unknown());
-            assert!(instance.params.iter().all(|t| !t.contains_unknown()));
-            result.insert(
-                expr.node_id,
-                crate::type_lowering::core_type(&instance.result),
-            );
-        }
-        expr.for_each_child(&mut |child| collect(child, facts, result));
+}
+
+fn collect_instance_types(
+    expr: &veln_ast::Expr,
+    facts: &crate::semantic_model::FunctionCallTypes,
+) -> InstanceTypes {
+    let mut instances = InstanceTypes::new();
+    collect_instance_types_into(expr, facts, &mut instances);
+    instances
+}
+
+fn collect_instance_types_into(
+    expr: &veln_ast::Expr,
+    facts: &crate::semantic_model::FunctionCallTypes,
+    result: &mut InstanceTypes,
+) {
+    if let veln_ast::ExprKind::Call { callee, .. } = &expr.kind
+        && let Some(instance) = facts.generic.get(&callee.node_id)
+    {
+        assert!(!instance.result.contains_unknown());
+        assert!(instance.params.iter().all(|t| !t.contains_unknown()));
+        result.insert(
+            expr.node_id,
+            crate::type_lowering::core_type(&instance.result),
+        );
     }
-    collect(expr, &facts.checked_call_types, &mut instances);
-    assert_eq!(instances.len(), expected_targets.len());
-    let lowered = lower_checked_surface_module(&module);
+    expr.for_each_child(&mut |child| collect_instance_types_into(child, facts, result));
+}
+
+fn assert_lowered_instances(module: &SurfaceModule, instances: &InstanceTypes) {
+    let lowered = lower_checked_surface_module(module);
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
     let core = lowered.core.unwrap();
     let ir = lowered.ir.unwrap();
@@ -297,34 +318,38 @@ fn assert_instance_layers(text: &str, expected_targets: &[&str]) {
     let veln_ir::IrStmtKind::Let { value, .. } = &ir.body[0].kind else {
         panic!()
     };
-    fn check(
-        core: &veln_core::CoreExpr,
-        ir: &veln_ir::IrExpr,
-        instances: &std::collections::HashMap<veln_ast::NodeId, veln_core::CoreType>,
-    ) -> usize {
-        assert_eq!(core.ty, ir.ty);
-        let mut count = 0;
-        if let Some(ty) = instances.get(&core.node_id) {
-            assert_eq!(&core.ty, ty);
-            count += 1;
-        }
-        match (&core.kind, &ir.kind) {
-            (CoreExprKind::Call { args: a, .. }, veln_ir::IrExprKind::Call { args: b, .. })
-            | (CoreExprKind::List(a), veln_ir::IrExprKind::List(b)) => {
-                for (a, b) in a.iter().zip(b) {
-                    count += check(a, b, instances);
-                }
-            }
-            (CoreExprKind::Record(a), veln_ir::IrExprKind::Record(b)) => {
-                for (a, b) in a.iter().zip(b) {
-                    count += check(&a.expr, &b.value, instances);
-                }
-            }
-            _ => {}
-        }
-        count
+    assert_eq!(
+        check_instance_types(expr, value, instances),
+        instances.len()
+    );
+}
+
+fn check_instance_types(
+    core: &veln_core::CoreExpr,
+    ir: &veln_ir::IrExpr,
+    instances: &InstanceTypes,
+) -> usize {
+    assert_eq!(core.ty, ir.ty);
+    let mut count = 0;
+    if let Some(ty) = instances.get(&core.node_id) {
+        assert_eq!(&core.ty, ty);
+        count += 1;
     }
-    assert_eq!(check(expr, value, &instances), expected_targets.len());
+    match (&core.kind, &ir.kind) {
+        (CoreExprKind::Call { args: a, .. }, veln_ir::IrExprKind::Call { args: b, .. })
+        | (CoreExprKind::List(a), veln_ir::IrExprKind::List(b)) => {
+            for (a, b) in a.iter().zip(b) {
+                count += check_instance_types(a, b, instances);
+            }
+        }
+        (CoreExprKind::Record(a), veln_ir::IrExprKind::Record(b)) => {
+            for (a, b) in a.iter().zip(b) {
+                count += check_instance_types(&a.expr, &b.value, instances);
+            }
+        }
+        _ => {}
+    }
+    count
 }
 
 #[test]

@@ -87,6 +87,11 @@ impl<'a> FunctionChecker<'a> {
         self.truncate_bindings(saved_bindings);
         self.invalid_binding_recoveries
             .truncate(saved_invalid_binding_recoveries);
+        self.restore_scoped_local_names();
+        result
+    }
+
+    fn restore_scoped_local_names(&mut self) {
         for (name, previous) in self
             .local_name_scopes
             .pop()
@@ -100,7 +105,6 @@ impl<'a> FunctionChecker<'a> {
                 self.local_names.remove(&name);
             }
         }
-        result
     }
 
     fn project_admitted_body_expectation(

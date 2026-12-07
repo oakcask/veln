@@ -74,31 +74,14 @@ impl<'a> FunctionChecker<'a> {
         item_type: &mut Type,
         joined_items: &mut Option<AggregateTypeJoin>,
     ) {
-        let inferred_context = match joined_items {
-            Some(joined) => joined.expression_admitted_context(
-                item,
-                &self.environment.adts,
-                self.function.module_name.as_deref(),
-                &self.resolution_uses,
-                &|name| self.projection_local_context(name),
-            ),
-            None => item_type.clone(),
-        };
-        let mut item_expected = collection_item_expected(
-            if inferred_context == Type::Unknown {
-                expected_item.clone()
-            } else {
-                inferred_context
-            },
+        let item_expected = self.list_item_expectation(
+            list,
+            item,
             expected,
-            list.node_id,
-            list.span.clone(),
-            "Vec element type inferred here.",
+            expected_item,
+            item_type,
+            joined_items,
         );
-        if joined_items.is_some() && item_expected.ty != Type::Unknown {
-            item_expected.source = ExpectedTypeSource::AdmittedAggregate;
-            item_expected.declaration_span = None;
-        }
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
         let actual = self.infer_expr(item, Some(&item_expected));
@@ -151,6 +134,43 @@ impl<'a> FunctionChecker<'a> {
                 .then(|| AggregateTypeJoin::new(&self.environment.adts, item_type))
                 .flatten();
         }
+    }
+
+    fn list_item_expectation(
+        &self,
+        list: &Expr,
+        item: &Expr,
+        expected: Option<&ExpectedType>,
+        expected_item: &Type,
+        item_type: &Type,
+        joined_items: &Option<AggregateTypeJoin>,
+    ) -> ExpectedType {
+        let inferred_context = match joined_items {
+            Some(joined) => joined.expression_admitted_context(
+                item,
+                &self.environment.adts,
+                self.function.module_name.as_deref(),
+                &self.resolution_uses,
+                &|name| self.projection_local_context(name),
+            ),
+            None => item_type.clone(),
+        };
+        let mut item_expected = collection_item_expected(
+            if inferred_context == Type::Unknown {
+                expected_item.clone()
+            } else {
+                inferred_context
+            },
+            expected,
+            list.node_id,
+            list.span.clone(),
+            "Vec element type inferred here.",
+        );
+        if joined_items.is_some() && item_expected.ty != Type::Unknown {
+            item_expected.source = ExpectedTypeSource::AdmittedAggregate;
+            item_expected.declaration_span = None;
+        }
+        item_expected
     }
 
     #[allow(clippy::too_many_arguments)]
