@@ -16,15 +16,36 @@ fn assert_binding_instance(source: &str, expected: Type) {
         ["stdio"],
         "{source}"
     );
-    let checked = facts(&module, "wrapper");
+    let instances = binding_call_instances(&module);
+    let instances = instances
+        .iter()
+        .filter(|i| i.0 == "noisy")
+        .collect::<Vec<_>>();
+    assert_eq!(instances.len(), 1, "{source}");
+    assert_eq!(instances[0].1.as_slice(), std::slice::from_ref(&expected));
+    assert_eq!(instances[0].2, expected);
+    // Declaring the same effect at the public boundary is sufficient.
+    let (_, diagnostics) = analyze(&source.replace(
+        "pub fn entry() -> ()",
+        "pub fn entry() -> () effects [stdio]",
+    ));
+    assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+}
+
+// Checked facts hold inferred/alias instances; explicit direct calls are
+// recorded by ExplicitCallTypes. Collect both representations before asserting.
+fn binding_call_instances(
+    module: &SurfaceModule,
+) -> Vec<(String, crate::semantic_model::TypeArgs, Type)> {
+    let checked = facts(module, "wrapper");
     let mut instances = checked
         .generic
         .values()
         .map(|i| (i.target_name.clone(), i.params.clone(), i.result.clone()))
         .collect::<Vec<_>>();
-    let env = TypeEnvironment::from_module(&module);
+    let env = TypeEnvironment::from_module(module);
     let explicit = crate::call_resolution::generic::ExplicitCallTypes::new(
-        &module,
+        module,
         &[env.function("noisy").unwrap().clone()],
         &env,
     );
@@ -53,19 +74,7 @@ fn assert_binding_instance(source: &str, expected: Type) {
             _ => panic!(),
         }
     }
-    let instances = instances
-        .iter()
-        .filter(|i| i.0 == "noisy")
-        .collect::<Vec<_>>();
-    assert_eq!(instances.len(), 1, "{source}");
-    assert_eq!(instances[0].1, [expected.clone()]);
-    assert_eq!(instances[0].2, expected);
-    // Declaring the same effect at the public boundary is sufficient.
-    let (_, diagnostics) = analyze(&source.replace(
-        "pub fn entry() -> ()",
-        "pub fn entry() -> () effects [stdio]",
-    ));
-    assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+    instances
 }
 
 #[test]
@@ -159,7 +168,7 @@ fn generic_local_scheme_aliases_restore_pattern_scopes_and_shadowing() {
         .values()
         .map(|i| {
             assert_eq!(i.target_name, "noisy");
-            assert_eq!(i.params, [i.result.clone()]);
+            assert_eq!(i.params.as_slice(), std::slice::from_ref(&i.result));
             i.result.render()
         })
         .collect::<Vec<_>>();
@@ -172,51 +181,58 @@ fn generic_local_scheme_aliases_binding_queries_have_bounded_work() {
     for mode in ["locals", "match", "match_region"] {
         let mut measurements = Vec::new();
         for count in [32, 64, 128] {
-            let mut body = String::new();
-            for index in 0..count {
-                match mode {
-                    "locals" => body.push_str(&format!(" let value{index} = begin\n let item = [42]\n item\n end\n let saved{index} = value{index}\n let _ = call(saved{index})\n")),
-                    "match" => body.push_str(&format!(" let value{index} = input\n let _ = match value{index}\n Some(n) => call(n)\n None => 0\n end\n")),
-                    "match_region" => body.push_str(&format!(" let value{index} = input\n let _ = match value{index}\n Some(n) => begin\n let saved = n\n call(saved)\n end\n None => 0\n end\n")),
-                    _ => unreachable!(),
-                }
-            }
-            let source = SourceFile::new(
-                "main.veln",
-                format!(
-                    "{NOISY}fn wrapper(input: Option<Int>) -> ()\n let call = noisy\n{body} ()\nend\n"
-                ),
-            );
-            let started = std::time::Instant::now();
-            let parsed = parse(&source);
-            assert!(parsed.diagnostics.is_empty());
-            let parse_time = started.elapsed();
-            let started = std::time::Instant::now();
-            let module = lower_surface_ast(&parsed.tree);
-            let lower_time = started.elapsed();
-            crate::aggregate_type_join::reset_work();
-            let started = std::time::Instant::now();
-            let (diagnostics, clones) =
-                crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
-            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-            let work = clones + crate::aggregate_type_join::take_work();
-            eprintln!(
-                "generic effect binding {mode} count={count}: parse={parse_time:?}, lower={lower_time:?}, analyze={:?}, work={work}",
-                started.elapsed()
-            );
-            assert_eq!(
-                TypeEnvironment::from_module(&module)
-                    .function("wrapper")
-                    .unwrap()
-                    .effects,
-                ["stdio"]
-            );
+            let source = binding_query_workload(mode, count);
+            let work = measure_binding_query_work(&source, mode, count);
             measurements.push(work);
         }
         for pair in measurements.windows(2) {
             assert!(pair[1] <= pair[0] * 3, "{mode}: {measurements:?}");
         }
     }
+}
+
+fn binding_query_workload(mode: &str, count: usize) -> SourceFile {
+    let mut body = String::new();
+    for index in 0..count {
+        match mode {
+            "locals" => body.push_str(&format!(" let value{index} = begin\n let item = [42]\n item\n end\n let saved{index} = value{index}\n let _ = call(saved{index})\n")),
+            "match" => body.push_str(&format!(" let value{index} = input\n let _ = match value{index}\n Some(n) => call(n)\n None => 0\n end\n")),
+            "match_region" => body.push_str(&format!(" let value{index} = input\n let _ = match value{index}\n Some(n) => begin\n let saved = n\n call(saved)\n end\n None => 0\n end\n")),
+            _ => unreachable!(),
+        }
+    }
+    SourceFile::new(
+        "main.veln",
+        format!("{NOISY}fn wrapper(input: Option<Int>) -> ()\n let call = noisy\n{body} ()\nend\n"),
+    )
+}
+
+fn measure_binding_query_work(source: &SourceFile, mode: &str, count: usize) -> usize {
+    let started = std::time::Instant::now();
+    let parsed = parse(source);
+    assert!(parsed.diagnostics.is_empty());
+    let parse_time = started.elapsed();
+    let started = std::time::Instant::now();
+    let module = lower_surface_ast(&parsed.tree);
+    let lower_time = started.elapsed();
+    crate::aggregate_type_join::reset_work();
+    let started = std::time::Instant::now();
+    let (diagnostics, clones) =
+        crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let work = clones + crate::aggregate_type_join::take_work();
+    eprintln!(
+        "generic effect binding {mode} count={count}: parse={parse_time:?}, lower={lower_time:?}, analyze={:?}, work={work}",
+        started.elapsed()
+    );
+    assert_eq!(
+        TypeEnvironment::from_module(&module)
+            .function("wrapper")
+            .unwrap()
+            .effects,
+        ["stdio"]
+    );
+    work
 }
 
 #[test]

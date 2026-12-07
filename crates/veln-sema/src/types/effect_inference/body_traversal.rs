@@ -294,48 +294,28 @@ fn visit_nested_effect_regions(
             handled_effects.truncate(handled_effect_count);
         }
         ExprKind::Match { scrutinee, arms } => {
-            let scrutinee_type = {
-                let expr_context =
-                    context.expression_context(current_module, current_package, bindings);
-                value_type_for_effect_expr(scrutinee, &expr_context).unwrap_or(Type::Unknown)
-            };
-            visit_nested_effect_regions(
+            visit_pattern_effect_regions(
                 scrutinee,
-                region_nodes,
-                None,
-                current_module,
-                current_package,
+                arms,
+                expected,
+                (current_module, current_package),
                 context,
                 bindings,
-                handled_effects,
-                track_handled_effects,
-                visit,
+                |child, child_expected, bindings| {
+                    visit_nested_effect_regions(
+                        child,
+                        region_nodes,
+                        child_expected,
+                        current_module,
+                        current_package,
+                        context,
+                        bindings,
+                        handled_effects,
+                        track_handled_effects,
+                        visit,
+                    );
+                },
             );
-            for arm in arms {
-                let binding_count = bindings.len();
-                record_scoped_binding_count(bindings);
-                collect_effect_pattern_bindings(
-                    &arm.pattern,
-                    &scrutinee_type,
-                    current_module,
-                    context.uses,
-                    context.adts,
-                    bindings,
-                );
-                visit_nested_effect_regions(
-                    &arm.expr,
-                    region_nodes,
-                    expected,
-                    current_module,
-                    current_package,
-                    context,
-                    bindings,
-                    handled_effects,
-                    track_handled_effects,
-                    visit,
-                );
-                bindings.truncate(binding_count);
-            }
         }
         _ => {
             let params = effect_region_call_arguments(expr).and_then(|(callee, args)| {
@@ -370,6 +350,39 @@ fn visit_nested_effect_regions(
                 &mut visit_child,
             );
         }
+    }
+}
+
+// Pattern payloads introduce arm-local monotypes, independently of the
+// argument-context routing and handler scopes managed by the region visitor.
+fn visit_pattern_effect_regions(
+    scrutinee: &Expr,
+    arms: &[veln_ast::MatchArm],
+    expected: Option<&Type>,
+    location: (Option<&str>, Option<&str>),
+    context: &FunctionEffectContext<'_>,
+    bindings: &mut PrivateBindings,
+    mut visit: impl FnMut(&Expr, Option<&Type>, &mut PrivateBindings),
+) {
+    let (current_module, current_package) = location;
+    let scrutinee_type = {
+        let expr_context = context.expression_context(current_module, current_package, bindings);
+        value_type_for_effect_expr(scrutinee, &expr_context).unwrap_or(Type::Unknown)
+    };
+    visit(scrutinee, None, bindings);
+    for arm in arms {
+        let binding_count = bindings.len();
+        record_scoped_binding_count(bindings);
+        collect_effect_pattern_bindings(
+            &arm.pattern,
+            &scrutinee_type,
+            current_module,
+            context.uses,
+            context.adts,
+            bindings,
+        );
+        visit(&arm.expr, expected, bindings);
+        bindings.truncate(binding_count);
     }
 }
 
