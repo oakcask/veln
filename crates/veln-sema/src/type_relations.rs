@@ -615,22 +615,17 @@ pub(crate) fn is_assignable_nested_with_registry(
     actual: &Type,
     adts: &dyn ParameterVarianceLookup,
 ) -> bool {
-    let mut pending = vec![(expected, actual)];
-    while let Some((expected, actual)) = pending.pop() {
-        if matches!(expected, Type::Unknown) || matches!(actual, Type::Unknown) {
-            continue;
-        }
-        if !push_assignable_nested_pair(expected, actual, adts, &mut pending) {
-            return false;
-        }
+    Assignability {
+        adts: Some(adts),
+        accept_identical_types: false,
     }
-    true
+    .is_assignable(expected, actual)
 }
 
 fn push_assignable_nested_pair<'a>(
     expected: &'a Type,
     actual: &'a Type,
-    adts: &dyn ParameterVarianceLookup,
+    adts: Option<&dyn ParameterVarianceLookup>,
     pending: &mut Vec<(&'a Type, &'a Type)>,
 ) -> bool {
     match (expected, actual) {
@@ -766,7 +761,7 @@ struct FunctionAssignableParts<'a> {
 fn push_assignable_variant_refinement<'a>(
     expected: VariantAssignableParts<'a>,
     actual: VariantAssignableParts<'a>,
-    adts: &dyn ParameterVarianceLookup,
+    adts: Option<&dyn ParameterVarianceLookup>,
     pending: &mut Vec<(&'a Type, &'a Type)>,
 ) -> bool {
     let expected_variants = expected
@@ -795,7 +790,7 @@ fn push_assignable_variant_refinement<'a>(
 fn push_assignable_named_type<'a>(
     expected: NamedAssignableParts<'a>,
     actual: NamedAssignableParts<'a>,
-    adts: &dyn ParameterVarianceLookup,
+    adts: Option<&dyn ParameterVarianceLookup>,
     pending: &mut Vec<(&'a Type, &'a Type)>,
 ) -> bool {
     same_type_identity(
@@ -860,7 +855,7 @@ fn push_assignable_named_args<'a>(
     expected_args: &'a TypeArgs,
     actual_identity: &str,
     actual_args: &'a TypeArgs,
-    adts: &dyn ParameterVarianceLookup,
+    adts: Option<&dyn ParameterVarianceLookup>,
     pending: &mut Vec<(&'a Type, &'a Type)>,
 ) -> bool {
     let compiler_variance = match (
@@ -880,8 +875,9 @@ fn push_assignable_named_args<'a>(
     if expected_identity != actual_identity {
         return invariant_args_match(expected_args, actual_args);
     }
-    let registry_variances =
-        adts.parameter_variances_for_identity(expected_identity, expected_args.len());
+    let registry_variances = adts.and_then(|adts| {
+        adts.parameter_variances_for_identity(expected_identity, expected_args.len())
+    });
     for (index, (expected, actual)) in expected_args.iter().zip(actual_args).enumerate() {
         let variance = compiler_variance
             .or_else(|| registry_variances.and_then(|variances| variances.get(index).copied()))
@@ -899,177 +895,45 @@ fn push_assignable_named_args<'a>(
 #[derive(Clone, Copy)]
 struct Assignability<'a> {
     adts: Option<&'a dyn ParameterVarianceLookup>,
+    // Ordinary assignment accepts identical recovery types, including records
+    // with duplicate fields. Nested constraint admission instead validates their
+    // structure. Keep that boundary while sharing all comparison rules.
+    accept_identical_types: bool,
 }
 
 impl<'a> Assignability<'a> {
     #[cfg(test)]
     fn without_registry() -> Self {
-        Self { adts: None }
+        Self {
+            adts: None,
+            accept_identical_types: true,
+        }
     }
 
     fn with_registry(adts: &'a dyn ParameterVarianceLookup) -> Self {
-        Self { adts: Some(adts) }
+        Self {
+            adts: Some(adts),
+            accept_identical_types: true,
+        }
     }
 
     fn is_assignable(self, expected: &Type, actual: &Type) -> bool {
-        if Self::trivially_assignable(expected, actual) {
-            return true;
-        }
-        match (expected, actual) {
-            (
-                Type::VariantRefinement {
-                    name: expected_name,
-                    identity: expected_identity,
-                    args: expected_args,
-                    variants: expected_variants,
-                    ..
-                },
-                Type::VariantRefinement {
-                    name: actual_name,
-                    identity: actual_identity,
-                    args: actual_args,
-                    variants: actual_variants,
-                    ..
-                },
-            ) => {
-                let expected_variants = expected_variants
-                    .iter()
-                    .map(String::as_str)
-                    .collect::<HashSet<_>>();
-                same_type_identity(
-                    expected_name,
-                    expected_identity,
-                    actual_name,
-                    actual_identity,
-                ) && self.named_args_are_assignable(
-                    expected_identity,
-                    expected_args,
-                    actual_identity,
-                    actual_args,
-                ) && actual_variants.iter().all(|variant| {
-                    record_variant_set_lookup();
-                    expected_variants.contains(variant.as_str())
-                })
-            }
-            (
-                Type::Named {
-                    name: expected_name,
-                    identity: expected_identity,
-                    args: expected_args,
-                    ..
-                },
-                Type::VariantRefinement {
-                    name: actual_name,
-                    identity: actual_identity,
-                    args: actual_args,
-                    ..
-                },
-            ) => {
-                same_type_identity(
-                    expected_name,
-                    expected_identity,
-                    actual_name,
-                    actual_identity,
-                ) && self.named_args_are_assignable(
-                    expected_identity,
-                    expected_args,
-                    actual_identity,
-                    actual_args,
-                )
-            }
-            _ => self.structurally_assignable(expected, actual),
-        }
+        self.check_pending(vec![(expected, actual)])
     }
 
-    fn trivially_assignable(expected: &Type, actual: &Type) -> bool {
-        expected == &Type::Unknown || actual == &Type::Unknown || expected == actual
-    }
-
-    fn structurally_assignable(self, expected: &Type, actual: &Type) -> bool {
-        match (expected, actual) {
-            (Type::Record(expected_fields), Type::Record(actual_fields)) => {
-                self.records_are_assignable(expected_fields, actual_fields)
+    fn check_pending<'b>(self, mut pending: Vec<(&'b Type, &'b Type)>) -> bool {
+        while let Some((expected, actual)) = pending.pop() {
+            if matches!(expected, Type::Unknown)
+                || matches!(actual, Type::Unknown)
+                || (self.accept_identical_types && expected == actual)
+            {
+                continue;
             }
-            (
-                Type::Named {
-                    name: expected_name,
-                    identity: expected_identity,
-                    args: expected_args,
-                },
-                Type::Named {
-                    name: actual_name,
-                    identity: actual_identity,
-                    args: actual_args,
-                },
-            ) => self.named_types_are_assignable(
-                expected_name,
-                expected_identity,
-                expected_args,
-                actual_name,
-                actual_identity,
-                actual_args,
-            ),
-            (
-                Type::Function {
-                    params: expected_params,
-                    variadic: expected_variadic,
-                    return_type: expected_return,
-                    effects: expected_effects,
-                },
-                Type::Function {
-                    params: actual_params,
-                    variadic: actual_variadic,
-                    return_type: actual_return,
-                    effects: actual_effects,
-                },
-            ) => {
-                self.parameters_are_assignable(expected_params, actual_params)
-                    && self.variadics_are_assignable(expected_variadic, actual_variadic)
-                    && self.is_assignable(expected_return, actual_return)
-                    && effects_are_assignable(expected_effects, actual_effects)
+            if !push_assignable_nested_pair(expected, actual, self.adts, &mut pending) {
+                return false;
             }
-            _ => false,
         }
-    }
-
-    fn records_are_assignable(
-        self,
-        expected: &[(String, Type)],
-        actual: &[(String, Type)],
-    ) -> bool {
-        expected.iter().all(|(expected_name, expected_ty)| {
-            actual
-                .iter()
-                .find(|(actual_name, _)| actual_name == expected_name)
-                .is_some_and(|(_, actual_ty)| self.is_assignable(expected_ty, actual_ty))
-        })
-    }
-
-    fn named_types_are_assignable(
-        self,
-        expected_name: &str,
-        expected_identity: &str,
-        expected_args: &TypeArgs,
-        actual_name: &str,
-        actual_identity: &str,
-        actual_args: &TypeArgs,
-    ) -> bool {
-        if !same_type_identity(
-            expected_name,
-            expected_identity,
-            actual_name,
-            actual_identity,
-        ) || expected_args.len() != actual_args.len()
-        {
-            return false;
-        }
-
-        self.named_args_are_assignable(
-            expected_identity,
-            expected_args,
-            actual_identity,
-            actual_args,
-        )
+        true
     }
 
     fn named_args_are_assignable(
@@ -1079,63 +943,15 @@ impl<'a> Assignability<'a> {
         actual_identity: &str,
         actual_args: &TypeArgs,
     ) -> bool {
-        let compiler_variance = match (
-            Type::is_compiler_covariant_identity(expected_identity),
-            Type::is_compiler_covariant_identity(actual_identity),
-        ) {
-            (true, true) => Some(Variance::Covariant),
-            (true, false) | (false, true) => return false,
-            (false, false) => None,
-        };
-        if expected_args.len() != actual_args.len() {
-            return false;
-        }
-        if expected_args.ptr_eq(actual_args) {
-            return true;
-        }
-        if expected_identity != actual_identity {
-            return invariant_args_match(expected_args, actual_args);
-        }
-        let registry_variances = self.adts.and_then(|adts| {
-            adts.parameter_variances_for_identity(expected_identity, expected_args.len())
-        });
-        expected_args
-            .iter()
-            .zip(actual_args)
-            .enumerate()
-            .all(|(index, (expected, actual))| {
-                let variance = compiler_variance
-                    .or_else(|| {
-                        registry_variances.and_then(|variances| variances.get(index).copied())
-                    })
-                    .unwrap_or(Variance::Invariant);
-                match variance {
-                    Variance::Covariant => self.is_assignable(expected, actual),
-                    Variance::Contravariant => self.is_assignable(actual, expected),
-                    Variance::Invariant => invariant_types_match(expected, actual),
-                    Variance::Irrelevant => true,
-                }
-            })
-    }
-
-    fn parameters_are_assignable(self, expected: &[Type], actual: &[Type]) -> bool {
-        expected.len() == actual.len()
-            && expected
-                .iter()
-                .zip(actual)
-                .all(|(expected, actual)| self.is_assignable(actual, expected))
-    }
-
-    fn variadics_are_assignable(
-        self,
-        expected: &Option<Box<Type>>,
-        actual: &Option<Box<Type>>,
-    ) -> bool {
-        match (expected, actual) {
-            (Some(expected), Some(actual)) => self.is_assignable(actual, expected),
-            (None, None) => true,
-            _ => false,
-        }
+        let mut pending = Vec::new();
+        push_assignable_named_args(
+            expected_identity,
+            expected_args,
+            actual_identity,
+            actual_args,
+            self.adts,
+            &mut pending,
+        ) && self.check_pending(pending)
     }
 }
 
@@ -1832,3 +1648,6 @@ fn effects_are_assignable(expected: &[String], actual: &[String]) -> bool {
         .iter()
         .all(|effect| expected.iter().any(|expected| expected == effect))
 }
+
+#[cfg(test)]
+mod assignability_tests;
