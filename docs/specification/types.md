@@ -243,7 +243,31 @@ identities remain unchanged by successful or failed calls. A rejected call also
 preserves the existing incomplete type facts of enclosing monomorphic locals;
 a later valid use can complete them with another type. Independent argument
 diagnostics remain observable. A successful call commits compatible local
-completion.
+completion. This preservation also applies to transparent local aliases of the
+same incomplete local.
+
+For example, the rejected call below does not fix `xs` to `Vec<Int>`. The later
+call through `alias` completes both locals as `Vec<String>`:
+
+```veln
+fn first<T>(first: T, second: T) -> T
+	first
+end
+
+fn recovery() -> ()
+	let xs = []
+	let alias = xs
+	let bad = first<Vec<Int>>(xs, ["bad"])
+	let good = first<Vec<String>>(alias, ["good"])
+	let fixed: Vec<String> = xs
+	()
+end
+```
+
+The `"bad"` element produces an `Int`/`String` mismatch. Neither the later call
+nor the `fixed` annotation produces a mismatch. Rejection because of the
+surrounding result type or an incorrect value-argument count also preserves
+incomplete local facts.
 
 Value arguments must be assignable to the substituted parameter types, and the
 result must be assignable to its surrounding expected type. Explicit arguments
@@ -257,11 +281,12 @@ selects `Float` arithmetic.
 
 Within a recursive declaration group, explicit ordinary arguments must be the
 caller's unchanged rigid parameters in declaration order. The group includes
-dependencies through executable contracts as well as function bodies. Self-recursion and
-mutual recursion cannot replace `T` by `Vec<T>` or a concrete type. An acyclic
-generic helper can receive a caller's rigid type, including inside a composite
-type. Concrete effects remain required, and argument expressions retain their
-existing left-to-right, single-evaluation behavior through the
+dependencies through executable contracts as well as function bodies.
+Self-recursion and mutual recursion cannot replace `T` by `Vec<T>` or a
+concrete type. An acyclic generic helper can receive a caller's rigid type,
+including inside a composite type. Concrete effects remain required, and
+argument expressions retain their existing left-to-right, single-evaluation
+behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
 This direct-call facility does not infer omitted type arguments, preserve a

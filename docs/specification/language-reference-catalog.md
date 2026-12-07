@@ -76,10 +76,16 @@ and the updated complete grammar.
 The `types-inference-constructors` topic publishes same-module explicit
 generic direct calls with complete type arguments, fixed substitutions, rigid
 definition and recursive-group checking, and shared JVM execution without
-runtime type arguments. It identifies omitted-argument inference, imported and
+runtime type arguments. Its descriptor explains that rejected calls preserve
+incomplete monomorphic locals and their transparent local aliases, while
+retaining independent argument diagnostics. It also states that recursive
+groups include executable-contract dependencies and that explicit substituted
+results participate in ordinary operator typing without an expected result
+annotation. It identifies omitted-argument inference, imported and
 indirect schemes, joint ordinary-type/effect-row instantiation, and runtime type
 witnesses as outside that facility. Its selected execution example demonstrates
-independent instances, nested substitution, recursion, and ordered evaluation.
+independent instances, nested substitution, Float arithmetic without result
+annotations, an acyclic contract helper, recursion, and ordered evaluation.
 The current [type rules](types.md#explicit-generic-direct-calls) and
 [execution rules](execution.md#explicit-generic-call-execution) own those
 contracts.
