@@ -551,8 +551,11 @@ also assert selected singleton types, polarity, rejection, state preservation,
 import-selected owners, typed IR, and bounded contribution work. The
 [`deferred-consumer tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/deferred_consumers.rs)
 corroborate late sibling bounds, private return inference, callback effects,
-numeric operands, and rejection recovery. They also compare analysis work for
-resolved and ambiguous nested calls at several adjacent depths. The checked
+and rejection recovery. They also compare analysis work for resolved and
+ambiguous nested calls at several adjacent depths. The
+[`numeric-context tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context.rs)
+corroborate completed `Float` operands, numeric completion of omitted
+monomorphic locals, and rejection of unresolved generic operands. The checked
 [`reader-boundary execution`](../../examples/specification/run/generic-inferred-reader-boundaries/)
 corroborates completed callable results and compares inferred, explicit, and
 annotated numeric operands through branches, destructured block locals, and
@@ -626,7 +629,8 @@ binding type with `unknown`, later same-function uses may fix the binding to
 one concrete type. Implemented constraining uses are declared return
 positions, local `let` annotations, call arguments, record fields, match arm
 results, `if` branch results, constructor payloads, collection elements, and
-dictionary values.
+dictionary values. Numeric operands also constrain a bare local to the selected
+operand type under the [operator rules](#operators-and-diagnostics).
 The expected type must be concrete; expected types that still contain
 `unknown` are not enough to fix the binding. The binding remains monomorphic:
 after one concrete type is fixed, a later incompatible use reports
@@ -2838,6 +2842,14 @@ Implemented operator typing:
   expression is checked as the first argument of that call, and the pipeline
   result is the call result. A non-call target, or a call whose callee is not a
   name path, reports `type.pipeline_target`.
+
+A selected numeric operand type can complete a bare monomorphic local whose
+annotation was omitted. For example, `observed + 1`, `-observed`, or
+`observed < 1` can constrain an incomplete numeric `observed` to `Int`.
+This is local completion, not generic instantiation: a standalone unresolved
+generic operand still reports `type.generic_ambiguity` rather than receiving
+an `Int` default. Completed generic operands retain their inferred numeric
+type as specified by [inferred direct calls](#inferred-generic-direct-calls).
 
 Operator typing permits `Int` operands where a selected `Float` operator
 expects a numeric operand. This widening is limited to numeric operators;

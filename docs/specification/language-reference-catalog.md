@@ -103,7 +103,15 @@ link to the owning declaration's shared body without concrete specialization.
 Retained type-argument text preserves lexical word boundaries.
 The topic explains contextual projection, complete lower joins, upper meets,
 invariant equality, function-input polarity, immediate ambiguity, and unchanged
-monomorphic locals after rejected inferred calls. Completed inferred results
+monomorphic locals after rejected inferred calls. Matching invariant structural
+holes complete from independent equal contributions in either order without
+widening concrete conflicts. Partially inferred list elements and `?`
+propagation retain independently known sibling and value types. Completing a
+monomorphic local inside an argument block preserves the enclosing generic
+result type and does not hide unrelated errors. The selected composite check
+example demonstrates invariant and list completion; its run companion observes
+concrete block results and left-to-right, once-only argument effects.
+Completed inferred results
 also supply private monomorphic signatures and unannotated numeric operands.
 The topic distinguishes returning a callable from invoking it: branches and
 blocks preserve its complete callable type, including when a monomorphic
@@ -116,7 +124,9 @@ inferred, explicit, and annotated `Float` operands through record destructuring,
 branch results, and pipelines. It also observes propagated `Float` values, a
 returned callable, lexical factory results, and private callback invocation.
 Block and pattern bindings remain local; unresolved generic instances do not
-gain a default type.
+gain a default type. The topic also distinguishes numeric completion of a bare
+omitted monomorphic local from an unresolved generic operand: the selected
+numeric type can constrain the local, but does not default a generic instance.
 It identifies cross-statement pending generic completion, artifact-only
 cross-package consumption, indirect schemes, joint ordinary-type/effect-row instantiation,
 and runtime type witnesses as outside that facility. Its selected execution examples
