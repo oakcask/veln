@@ -75,8 +75,9 @@ catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar.
 The `types-inference-constructors` topic publishes source-loaded cross-module
 and cross-package explicit generic direct calls with complete type arguments,
-plus expression-local omitted-argument inference, fixed substitutions, rigid
-definition and recursive-group checking, and shared JVM execution without
+plus expression-local omitted-argument inference, pending monomorphic local
+completion, fixed substitutions, rigid definition and recursive-group checking,
+and shared JVM execution without
 runtime type arguments. Its descriptor explains that rejected calls preserve
 incomplete monomorphic locals and their transparent local aliases, while
 retaining independent argument diagnostics. Rejection restores shared outer-local
@@ -136,10 +137,21 @@ Block and pattern bindings remain local; unresolved generic instances do not
 gain a default type. The topic also distinguishes numeric completion of a bare
 omitted monomorphic local from an unresolved generic operand: the selected
 numeric type can constrain the local, but does not default a generic instance.
-It identifies cross-statement pending generic completion, artifact-only
-cross-package consumption, indirect schemes, joint ordinary-type/effect-row instantiation,
-and runtime type witnesses as outside that facility. Its selected execution examples
-demonstrate independent instances, nested substitution, Float arithmetic without
+The topic also explains the pending-local boundary for an unannotated single-name
+local initialized by a source-loaded direct generic call without an effect-row
+binder. Every unresolved binder must occur in the result. Later concrete
+same-function contexts complete one monomorphic instance shared by transparent
+local aliases, not a reusable scheme. Completion validates retained bounds and
+argument shapes, preserves already known portions, and leaves pending state
+unchanged after rejection. An unfinished binding reports
+`type.local_inference_incomplete` with initializer and unresolved-binder
+provenance; standalone and unresolved nested calls retain immediate ambiguity.
+Its selected pending-local execution example demonstrates independent instances,
+source-dependency ownership, cross-module completion, and initializer effects
+occurring once before completing contexts, with callback effects on invocation.
+It identifies artifact-only cross-package consumption, indirect schemes, joint
+ordinary-type/effect-row instantiation, and runtime type witnesses as outside that
+facility. Its selected execution examples demonstrate independent instances, nested substitution, Float arithmetic without
 result annotations, an acyclic contract helper, recursion, ordered evaluation,
 same-owner qualified targeting, cross-module and source-dependency declaration
 linkage and namesake separation, owner-specific nominal types, private

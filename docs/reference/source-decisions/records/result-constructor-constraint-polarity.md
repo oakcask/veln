@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: supporting
-update-when: Function type variance, constructor or ordinary generic-call constraint polarity, bounded join or meet selection, or explicit-context ambiguity behavior changes.
+update-when: Function type variance, constructor or ordinary generic-call constraint polarity, bounded join or meet selection, explicit-context ambiguity, or pending-local retained-bound completion behavior changes.
 ---
 
 # Constructor Constraint Polarity
@@ -21,12 +21,17 @@ accept every value accepted by the expected function. It also lets ordinary
 constructor checking and inferred private signatures use one polarity model
 without adding declaration-site variance syntax.
 
-[Immediate ordinary generic calls](../../../specification/types.md#inferred-generic-direct-calls)
+[Ordinary generic direct calls](../../../specification/types.md#inferred-generic-direct-calls)
 also use this polarity model and the same representable bounded joins and
 meets. They collect argument and available result-context bounds for an
 independent instance instead of specializing the rigid declaration. The type
-specification owns contextual projection, equality bounds, and immediate
-ambiguity; this reuse does not add pending-local or joint type/effect inference.
+specification owns contextual projection, equality bounds, and the boundary
+between immediate ambiguity and pending-local completion. A pending initializer
+retains its argument bounds; a later concrete context must satisfy them before
+completing that one monomorphic instance. A rejected context leaves those bounds
+unchanged so a later valid context can complete it. This reuses the same bounded
+selection rather than adding defaults or a second polarity model. Joint
+type/effect inference remains outside this boundary.
 
 ## Source basis and limits
 
