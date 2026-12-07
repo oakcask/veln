@@ -1,0 +1,320 @@
+use super::*;
+
+impl FunctionChecker<'_> {
+    pub(in crate::analysis) fn fresh_transparent_alias_group(
+        &mut self,
+        feasible_type: Type,
+    ) -> Option<usize> {
+        if !type_contains_unknown(&feasible_type)
+            && self
+                .environment
+                .adts
+                .descriptor_for_type_prefer_module(
+                    &feasible_type,
+                    self.function.module_name.as_deref(),
+                )
+                .is_none()
+        {
+            return None;
+        }
+        let group = self.next_transparent_alias_group;
+        self.next_transparent_alias_group += 1;
+        self.transparent_alias_groups.push(TransparentAliasGroup {
+            feasible_type,
+            active_refinements: Vec::new(),
+            member_count: 0,
+        });
+        record_alias_group_created();
+        Some(group)
+    }
+
+    pub(in crate::analysis) fn push_binding(&mut self, binding: Binding) {
+        let mut binding = binding;
+        if binding.stable_record_root.is_none() && matches!(binding.ty, Type::Record(_)) {
+            binding.stable_record_root = Some(self.next_stable_record_root);
+            self.next_stable_record_root += 1;
+        }
+        self.binding_positions
+            .entry(binding.name.clone())
+            .or_default()
+            .push(self.bindings.len());
+        if let Some(group) = binding.transparent_alias_group {
+            self.transparent_alias_groups[group].member_count += 1;
+            record_alias_member_retained();
+        }
+        self.bindings.push(binding);
+    }
+
+    pub(in crate::analysis) fn truncate_bindings(&mut self, len: usize) {
+        for binding in &self.bindings[len..] {
+            let positions = self
+                .binding_positions
+                .get_mut(&binding.name)
+                .expect("binding position entry");
+            positions.pop();
+            if positions.is_empty() {
+                self.binding_positions.remove(&binding.name);
+            }
+            if let Some(group) = binding.transparent_alias_group {
+                self.transparent_alias_groups[group].member_count -= 1;
+                record_alias_member_released();
+            }
+        }
+        self.bindings.truncate(len);
+        while self
+            .transparent_alias_groups
+            .last()
+            .is_some_and(|group| group.member_count == 0 && group.active_refinements.is_empty())
+        {
+            self.transparent_alias_groups.pop();
+            self.next_transparent_alias_group -= 1;
+            record_alias_group_released();
+        }
+    }
+
+    pub(in crate::analysis) fn visible_binding_index(&self, name: &str) -> Option<usize> {
+        self.binding_positions
+            .get(name)
+            .and_then(|positions| positions.last().copied())
+    }
+
+    pub(super) fn alias_group_type(&self, group: usize) -> &Type {
+        record_alias_group_lookup();
+        self.transparent_alias_groups[group]
+            .active_refinements
+            .last()
+            .unwrap_or(&self.transparent_alias_groups[group].feasible_type)
+    }
+
+    pub(in crate::analysis) fn binding_type(&self, index: usize) -> Type {
+        record_alias_member_lookup();
+        let binding = &self.bindings[index];
+        if let Some(place) = binding.stable_place
+            && let Some(refinement) = self
+                .stable_place_refinements
+                .get(&place)
+                .and_then(|refinements| refinements.last())
+        {
+            return transparent_alias_presented_type(&binding.ty, refinement);
+        }
+        binding.transparent_alias_group.map_or_else(
+            || binding.ty.clone(),
+            |group| {
+                record_alias_group_lookup();
+                let alias_group = &self.transparent_alias_groups[group];
+                let mut persistent = binding.ty.clone();
+                if is_assignable_with_registry(
+                    &persistent,
+                    &alias_group.feasible_type,
+                    &self.environment.adts,
+                ) {
+                    adt::merge_type_holes(&mut persistent, &alias_group.feasible_type);
+                }
+                alias_group.active_refinements.last().map_or_else(
+                    || persistent.clone(),
+                    |refinement| transparent_alias_presented_type(&persistent, refinement),
+                )
+            },
+        )
+    }
+
+    pub(in crate::analysis) fn effective_visible_bindings(&self) -> Vec<(usize, Type)> {
+        self.bindings
+            .iter()
+            .enumerate()
+            .filter(|(index, binding)| self.visible_binding_index(&binding.name) == Some(*index))
+            .map(|(index, _)| (index, self.binding_type(index)))
+            .collect()
+    }
+
+    pub(in crate::analysis) fn set_binding_type(&mut self, index: usize, ty: Type) {
+        if self
+            .binding_inference_transactions
+            .last()
+            .is_some_and(|(_, binding_count)| index < *binding_count)
+        {
+            let alias_group = self.bindings[index].transparent_alias_group.map(|group| {
+                (
+                    group,
+                    self.transparent_alias_groups[group].feasible_type.clone(),
+                )
+            });
+            self.binding_inference_changes.push(BindingInferenceChange {
+                binding_index: index,
+                binding_type: self.bindings[index].ty.clone(),
+                alias_group,
+            });
+        }
+        self.bindings[index].ty = ty.clone();
+        if let Some(group) = self.bindings[index].transparent_alias_group {
+            let feasible_type = &mut self.transparent_alias_groups[group].feasible_type;
+            if is_assignable_with_registry(&ty, feasible_type, &self.environment.adts) {
+                adt::merge_type_holes(feasible_type, &ty);
+            }
+        }
+    }
+
+    pub(in crate::analysis) fn begin_binding_inference_transaction(&mut self) {
+        self.binding_inference_transactions
+            .push((self.binding_inference_changes.len(), self.bindings.len()));
+    }
+
+    pub(in crate::analysis) fn commit_binding_inference_transaction(&mut self) {
+        let (start, _) = self
+            .binding_inference_transactions
+            .pop()
+            .expect("binding inference transaction");
+        if let Some((_, parent_binding_count)) = self.binding_inference_transactions.last() {
+            let changes = self.binding_inference_changes.split_off(start);
+            self.binding_inference_changes.extend(
+                changes
+                    .into_iter()
+                    .filter(|change| change.binding_index < *parent_binding_count),
+            );
+        } else {
+            self.binding_inference_changes.clear();
+        }
+    }
+
+    pub(in crate::analysis) fn rollback_binding_inference_transaction(&mut self) {
+        let (start, _) = self
+            .binding_inference_transactions
+            .pop()
+            .expect("binding inference transaction");
+        let changes = self.binding_inference_changes.split_off(start);
+        for change in changes.into_iter().rev() {
+            self.bindings[change.binding_index].ty = change.binding_type;
+            if let Some((group, feasible_type)) = change.alias_group {
+                self.transparent_alias_groups[group].feasible_type = feasible_type;
+            }
+        }
+    }
+
+    pub(in crate::analysis) fn alias_group_match_type(&self, group: usize) -> Type {
+        self.alias_group_type(group).clone()
+    }
+
+    pub(in crate::analysis) fn push_alias_group_refinement(
+        &mut self,
+        group: usize,
+        refinement: Type,
+    ) {
+        self.transparent_alias_groups[group]
+            .active_refinements
+            .push(refinement);
+        self.transparent_alias_refinement_frames.push(group);
+        record_alias_refinement_retained();
+    }
+
+    pub(in crate::analysis) fn alias_refinement_frame_count(&self) -> usize {
+        self.transparent_alias_refinement_frames.len()
+    }
+
+    pub(in crate::analysis) fn restore_alias_refinement_frames(&mut self, len: usize) {
+        while self.transparent_alias_refinement_frames.len() > len {
+            let group = self
+                .transparent_alias_refinement_frames
+                .pop()
+                .expect("alias refinement frame");
+            self.transparent_alias_groups[group]
+                .active_refinements
+                .pop()
+                .expect("active alias refinement");
+            record_alias_refinement_released();
+        }
+    }
+
+    pub(super) fn push_stable_place_refinement(&mut self, place: usize, refinement: Type) {
+        self.stable_place_refinements
+            .entry(place)
+            .or_default()
+            .push(refinement);
+        self.stable_place_refinement_frames.push(place);
+        record_stable_place_refinement_retained();
+    }
+
+    pub(super) fn stable_place_refinement_frame_count(&self) -> usize {
+        self.stable_place_refinement_frames.len()
+    }
+
+    pub(super) fn restore_stable_place_refinement_frames(&mut self, len: usize) {
+        while self.stable_place_refinement_frames.len() > len {
+            let place = self
+                .stable_place_refinement_frames
+                .pop()
+                .expect("stable place refinement frame");
+            let refinements = self
+                .stable_place_refinements
+                .get_mut(&place)
+                .expect("stable place refinements");
+            refinements.pop().expect("active stable place refinement");
+            record_stable_place_refinement_released();
+            if refinements.is_empty() {
+                self.stable_place_refinements.remove(&place);
+            }
+        }
+    }
+
+    pub(super) fn intern_stable_place(&mut self, key: StablePlaceKey) -> usize {
+        record_stable_place_key_lookup();
+        if let Some(place) = self.stable_place_keys.get(&key) {
+            return *place;
+        }
+        let is_root = matches!(
+            key,
+            StablePlaceKey::Root(_) | StablePlaceKey::ModuleValue(_)
+        );
+        let place = self.stable_place_keys.len();
+        self.stable_place_keys.insert(key, place);
+        if is_root {
+            record_stable_place_root_created();
+        } else {
+            record_stable_place_key_created();
+        }
+        place
+    }
+}
+
+pub(super) fn transparent_alias_presented_type(presentation: &Type, fact: &Type) -> Type {
+    let Type::VariantRefinement {
+        identity: fact_identity,
+        args: fact_args,
+        variants: fact_variants,
+        ..
+    } = fact
+    else {
+        return presentation.clone();
+    };
+    match presentation {
+        Type::Named {
+            name,
+            identity,
+            args,
+        } if identity == fact_identity && args == fact_args => {
+            Type::resolved_variant_refinement_shared(
+                name.clone(),
+                identity.clone(),
+                args.to_vec(),
+                std::sync::Arc::clone(fact_variants),
+            )
+        }
+        Type::VariantRefinement {
+            name,
+            identity,
+            args,
+            variants,
+            ..
+        } if identity == fact_identity && args == fact_args => {
+            if variants.len() <= fact_variants.len() {
+                return presentation.clone();
+            }
+            Type::resolved_variant_refinement_shared(
+                name.clone(),
+                identity.clone(),
+                args.to_vec(),
+                std::sync::Arc::clone(fact_variants),
+            )
+        }
+        _ => presentation.clone(),
+    }
+}

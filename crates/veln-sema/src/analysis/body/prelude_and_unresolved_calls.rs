@@ -594,6 +594,26 @@ impl<'a> FunctionChecker<'a> {
                 ("resolution_status", JsonValue::string("ambiguous")),
             ]),
         );
+        self.add_function_import_candidates(&mut diagnostic, name);
+        let source_prelude_is_listed = self
+            .environment
+            .unqualified_function_import_candidates(name, self.function.module_name.as_deref())
+            .iter()
+            .any(|candidate| candidate.module_name.as_deref() == Some("std::prelude"));
+        if prelude_symbol(name).is_some() && !source_prelude_is_listed {
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("import_candidate")),
+                (
+                    "message",
+                    JsonValue::string(format!(
+                        "The standard prelude exports `{name}`; use `prelude::{name}` to select it.",
+                    )),
+                ),
+            ]));
+        }
+        self.diagnostics.push(diagnostic);
+    }
+    fn add_function_import_candidates(&self, diagnostic: &mut Diagnostic, name: &str) {
         for candidate in self
             .environment
             .unqualified_function_import_candidates(name, self.function.module_name.as_deref())
@@ -618,23 +638,6 @@ impl<'a> FunctionChecker<'a> {
                 ("span", span_json(&use_decl.span)),
             ]));
         }
-        let source_prelude_is_listed = self
-            .environment
-            .unqualified_function_import_candidates(name, self.function.module_name.as_deref())
-            .iter()
-            .any(|candidate| candidate.module_name.as_deref() == Some("std::prelude"));
-        if prelude_symbol(name).is_some() && !source_prelude_is_listed {
-            diagnostic.related.push(JsonValue::object([
-                ("kind", JsonValue::string("import_candidate")),
-                (
-                    "message",
-                    JsonValue::string(format!(
-                        "The standard prelude exports `{name}`; use `prelude::{name}` to select it.",
-                    )),
-                ),
-            ]));
-        }
-        self.diagnostics.push(diagnostic);
     }
 }
 

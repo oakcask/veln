@@ -577,15 +577,7 @@ impl<'a> FunctionChecker<'a> {
         args: &[Expr],
         expected: Option<&ExpectedType>,
     ) -> Option<Type> {
-        let operation = crate::call_resolution::io_provider_state_operation(
-            callee,
-            crate::call_resolution::CallResolutionContext {
-                environment: self.environment,
-                current_module: self.function.module_name.as_deref(),
-                current_package: self.function.package_name.as_deref(),
-            },
-        )?
-        .to_string();
+        let operation = self.io_provider_state_operation(callee)?;
         let mut actuals = self.infer_io_provider_state_actuals(&operation, args, expected);
         let (params, variadic, return_type, origin) = self.call_signature(
             callee,

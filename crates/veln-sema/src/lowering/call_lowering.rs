@@ -202,116 +202,6 @@ impl<'a> CoreLowerer<'a> {
         None
     }
 
-    pub(super) fn lower_name_concurrency_call(
-        &mut self,
-        expr: &Expr,
-        callee: &Expr,
-        args: &[Expr],
-        expected: Option<&CoreType>,
-    ) -> Option<CoreExpr> {
-        let ExprKind::NamePath { segments, .. } = &callee.kind else {
-            return None;
-        };
-        if !is_concurrency_call(segments) {
-            return None;
-        }
-        let handle_type = args.first().and_then(|arg| self.shallow_expr_type(arg));
-        let signature =
-            core_concurrency_signature(segments, expected, handle_type.as_ref(), None, None);
-        Some(self.lower_concurrency_call_with_signature(expr, segments, args, signature))
-    }
-
-    pub(super) fn lower_type_applied_concurrency_call(
-        &mut self,
-        expr: &Expr,
-        callee: &Expr,
-        args: &[Expr],
-        expected: Option<&CoreType>,
-    ) -> Option<CoreExpr> {
-        if let Some((segments, type_args)) = callee.callee_name_path_and_type_args()
-            && is_concurrency_call(segments)
-            && matches!(callee.kind, ExprKind::TypeApply { .. })
-        {
-            let type_args = type_args.unwrap_or(&[]);
-            if let Some(expected) = expected_concurrency_type_arg_count(segments)
-                && type_args.len() > expected
-            {
-                self.unsupported_expression(
-                    callee,
-                    "type_argument_count_mismatch",
-                    format!(
-                        "`{}` expects at most {expected} type argument(s), found {}",
-                        segments.join("::"),
-                        type_args.len()
-                    ),
-                    Some(JsonValue::object([
-                        (
-                            "expected_type_argument_count",
-                            JsonValue::Number(expected as i64),
-                        ),
-                        (
-                            "actual_type_argument_count",
-                            JsonValue::Number(type_args.len() as i64),
-                        ),
-                    ])),
-                );
-            }
-            let explicit_item = type_args
-                .first()
-                .and_then(|type_arg| parse_type_annotation(type_arg).ok())
-                .map(|ty| self.parsed_core_type(ty));
-            let explicit_context = type_args
-                .get(1)
-                .filter(|_| matches!(segments, [module, name] if module == "task" && name == "spawn_with"))
-                .and_then(|type_arg| parse_type_annotation(type_arg).ok())
-                .map(|ty| self.parsed_core_type(ty));
-            let handle_type = args.first().and_then(|arg| self.shallow_expr_type(arg));
-            let signature = core_concurrency_signature(
-                segments,
-                expected,
-                handle_type.as_ref(),
-                explicit_item.as_ref(),
-                explicit_context.as_ref(),
-            );
-            return Some(
-                self.lower_concurrency_call_with_signature(expr, segments, args, signature),
-            );
-        }
-        None
-    }
-
-    pub(super) fn lower_concurrency_call_with_signature(
-        &mut self,
-        expr: &Expr,
-        segments: &[String],
-        args: &[Expr],
-        signature: Option<(Vec<CoreType>, CoreType)>,
-    ) -> CoreExpr {
-        if let Some((params, _)) = &signature {
-            self.validate_call_arity(expr, args.len(), params.len(), false);
-        }
-        let lowered_args = self.lower_args_with_params(
-            args,
-            signature.as_ref().map(|(params, _)| params.as_slice()),
-        );
-        let name = segments.join("::");
-        let target = self.callback_boundary_target(
-            CoreCallbackTarget::ConcurrencyBuiltin(name),
-            &lowered_args,
-            expr,
-        );
-        self.core_expr(
-            expr,
-            signature
-                .map(|(_, return_type)| return_type)
-                .unwrap_or(CoreType::Unknown),
-            CoreExprKind::Call {
-                target,
-                args: lowered_args,
-            },
-        )
-    }
-
     pub(super) fn lower_general_call(
         &mut self,
         expr: &Expr,
@@ -487,69 +377,6 @@ impl<'a> CoreLowerer<'a> {
                 CoreCallbackTarget::PreludeBuiltin(name) => CoreCallTarget::PreludeBuiltin(name),
             }
         }
-    }
-
-    fn lower_direct_callsite(&self, expr: &Expr) -> CoreExpr {
-        if self.function.callsite.is_some() {
-            return self.core_expr(
-                expr,
-                self.parsed_core_type(Type::source_location()),
-                CoreExprKind::Local("callsite".to_string()),
-            );
-        }
-
-        let location = expr.span.resolved_or_generated();
-
-        let string_field = |name: &str, value: String| CoreRecordField {
-            node_id: expr.node_id,
-            name: name.to_string(),
-            expr: self.core_expr(expr, CoreType::string(), CoreExprKind::StringLiteral(value)),
-            span: expr.span.clone(),
-        };
-        let int_field = |name: &str, value: usize| CoreRecordField {
-            node_id: expr.node_id,
-            name: name.to_string(),
-            expr: self.core_expr(
-                expr,
-                CoreType::int(),
-                CoreExprKind::IntLiteral(value.to_string()),
-            ),
-            span: expr.span.clone(),
-        };
-        let package = self.function.package_name.clone().unwrap_or_default();
-        let module = self
-            .function
-            .module_name
-            .as_deref()
-            .map(|module_name| {
-                self.function.package_name.as_deref().map_or_else(
-                    || module_name.to_string(),
-                    |package_name| {
-                        module_name
-                            .strip_prefix(package_name)
-                            .and_then(|module_name| module_name.strip_prefix("::"))
-                            .unwrap_or(module_name)
-                            .to_string()
-                    },
-                )
-            })
-            .unwrap_or_default();
-        let fields = vec![
-            string_field("package", package),
-            string_field("module", module),
-            string_field("file", location.file.as_str().to_string()),
-            int_field("start_line", location.start.line),
-            int_field("start_column", location.start.column),
-            int_field("start_offset", location.start.offset),
-            int_field("end_line", location.end.line),
-            int_field("end_column", location.end.column),
-            int_field("end_offset", location.end.offset),
-        ];
-        self.core_expr(
-            expr,
-            self.parsed_core_type(Type::source_location()),
-            CoreExprKind::Record(fields),
-        )
     }
 
     pub(super) fn validate_call_arity(
@@ -788,3 +615,6 @@ fn retag_state_initializer(expr: &mut CoreExpr, expected: &CoreType) {
         _ => {}
     }
 }
+
+mod callsite;
+mod concurrency;

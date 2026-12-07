@@ -1,6 +1,18 @@
 use super::*;
 
 impl FunctionChecker<'_> {
+    pub(super) fn io_provider_state_operation(&self, callee: &Expr) -> Option<String> {
+        crate::call_resolution::io_provider_state_operation(
+            callee,
+            crate::call_resolution::CallResolutionContext {
+                environment: self.environment,
+                current_module: self.function.module_name.as_deref(),
+                current_package: self.function.package_name.as_deref(),
+            },
+        )
+        .map(str::to_string)
+    }
+
     pub(super) fn infer_io_provider_state_actuals(
         &mut self,
         operation: &str,
