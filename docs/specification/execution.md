@@ -56,7 +56,7 @@ and monomorphization are not part of this facility.
 
 ## Inferred generic call execution
 
-[Immediate inferred direct calls](types.md#inferred-generic-direct-calls) retain
+[Inferred direct calls](types.md#inferred-generic-direct-calls) retain
 the accepted instance's parameter and result types through checked core and
 typed IR. They use the same erased, shared declaration body and boxed Object
 boundary as [explicit calls](#explicit-generic-call-execution); omitting type
@@ -80,6 +80,17 @@ selected by a branch, or returned by a monomorphic local factory inside a
 block or branch, remains callable when returned through a private wrapper.
 Calling the factory transports the callback; calling the returned callback
 requires its concrete invocation effects.
+
+A pending direct call in an unannotated local uses its completed monomorphic
+parameter and result types at this same erased boundary. Later-statement
+completion is static: the initializer still executes at its original statement,
+once, before later uses. It does not replay argument or body effects. Aliases
+refer to the same monomorphic result, not a scheme or a new invocation. Concrete
+callback invocation effects remain on the returned value. The checked
+[`pending-local execution example`](../../examples/specification/run/generic-pending-local-completion/)
+observes ordered initializer effects, source-dependency nominal values, a
+returned callback, and cross-module completion. The method-table tests below
+also check that these completed instances share their owning Object methods.
 
 A call whose argument block completes an existing monomorphic local preserves
 its concrete result type at the erased boundary. Independently completed list

@@ -1,0 +1,13 @@
+# Compiler/JVM contract: later contexts complete one source-owned instance, retain nominal and callback types, and never repeat initializer effects.
+command = ["run", "main", "."]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

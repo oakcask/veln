@@ -261,3 +261,86 @@ fn private_callable_results_resolve_qualified_owners_and_lexical_shadowing() {
         "{diagnostics:#?}"
     );
 }
+
+#[test]
+fn pending_source_dependency_calls_retain_owners_nominal_identity_and_typed_ir() {
+    let mut module = owned(
+        "use api as channel from \"dependency/pkg\"\ntype Item\n Item(value: String)\nend\nfn pending<T>(owned: Item) -> Bool\n true\nend\nfn caller() -> ()\n let first = channel::pending(channel::Item(1))\n let second = api::pending(channel::Item(2))\n let ints: {owned: channel::Item, items: Vec<Int>} = first\n let locals: {owned: channel::Item, items: Vec<Item>} = second\n ()\nend\n",
+        "consumer/pkg",
+        "app",
+    );
+    extend_surface_module(
+        &mut module,
+        owned(
+            "pub type Item\n pub Item(value: Int)\nend\npub fn pending<T>(owned: Item) -> {owned: Item, items: Vec<T>}\n {owned: owned, items: []}\nend\n",
+            "dependency/pkg",
+            "api",
+        ),
+    );
+    let diagnostics = analyze_surface_module(&module);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let environment = TypeEnvironment::from_module(&module);
+    let caller = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("caller"))
+        .unwrap();
+    let facts = crate::analysis::check_function_body_with_facts(
+        caller,
+        &environment,
+        &mut Default::default(),
+    );
+    assert_eq!(facts.checked_call_types.generic.len(), 2);
+    for line in caller.body.iter().take(2) {
+        let instance = &facts.checked_call_types.generic[&let_call_callee(line).node_id];
+        assert!(
+            instance.target_name.contains("dependency/pkg"),
+            "{}",
+            instance.target_name
+        );
+        let Type::Record(fields) = &instance.result else {
+            panic!()
+        };
+        let Type::Named { identity, .. } = &fields[0].1 else {
+            panic!()
+        };
+        assert!(identity.contains("dependency/pkg"), "{identity}");
+    }
+    let second = &facts.checked_call_types.generic[&let_call_callee(&caller.body[1]).node_id];
+    let Type::Record(fields) = &second.result else {
+        panic!()
+    };
+    let Type::Named { args, .. } = &fields[1].1 else {
+        panic!()
+    };
+    let Type::Named { identity, .. } = &args[0] else {
+        panic!()
+    };
+    assert!(identity.contains("consumer/pkg"), "{identity}");
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    let checked = core
+        .functions
+        .iter()
+        .find(|f| f.name.ends_with("::caller"))
+        .unwrap();
+    let typed = ir
+        .functions
+        .iter()
+        .find(|f| f.name == checked.name)
+        .unwrap();
+    for (checked, typed) in checked.body.iter().zip(&typed.body).take(2) {
+        let CoreStmtKind::Let { expr, .. } = &checked.kind else {
+            panic!()
+        };
+        let veln_ir::IrStmtKind::Let { value, .. } = &typed.kind else {
+            panic!()
+        };
+        assert_eq!(expr.ty, value.ty);
+        assert!(
+            matches!(&expr.kind, CoreExprKind::Call { target: CoreCallTarget::Function(owner), .. } if owner.contains("dependency/pkg"))
+        );
+    }
+}

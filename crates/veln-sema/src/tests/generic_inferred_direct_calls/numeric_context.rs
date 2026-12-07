@@ -153,8 +153,13 @@ fn structural_numeric_queries_do_not_complete_unconstrained_calls_or_fix_written
             .iter()
             .filter(|d| d.id == "type.generic_ambiguity")
             .count(),
-        2,
+        1,
         "{diagnostics:#?}"
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.id == "type.local_inference_incomplete")
     );
     assert_eq!(
         diagnostics

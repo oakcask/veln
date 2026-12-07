@@ -10,6 +10,28 @@ impl FunctionChecker<'_> {
         args: &[Expr],
         expected: Option<&ExpectedType>,
     ) -> Option<Type> {
+        self.infer_ordinary_generic_call(expr, callee, args, expected, false)
+            .map(|(ty, _)| ty)
+    }
+
+    pub(in crate::analysis::body) fn infer_local_generic_initializer(
+        &mut self,
+        expr: &Expr,
+    ) -> Option<(Type, Option<std::sync::Arc<PendingGenericCall>>)> {
+        let ExprKind::Call { callee, args } = &expr.kind else {
+            return None;
+        };
+        self.infer_ordinary_generic_call(expr, callee, args, None, true)
+    }
+
+    fn infer_ordinary_generic_call(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        args: &[Expr],
+        expected: Option<&ExpectedType>,
+        allow_pending: bool,
+    ) -> Option<(Type, Option<std::sync::Arc<PendingGenericCall>>)> {
         if self.bare_call_is_ambiguous(callee)
             || matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
         {
@@ -21,12 +43,18 @@ impl FunctionChecker<'_> {
         {
             return None;
         }
+        // Initializer dispatch bypasses infer_expr only for this direct call.
+        #[cfg(test)]
+        if allow_pending {
+            crate::call_resolution::generic::inference_work::record_checker_visit();
+        }
         let diagnostic_start = self.diagnostics.len();
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
-        let result = self.infer_ordinary_instance(expr, callee, args, expected, function);
+        let (result, pending) =
+            self.infer_ordinary_instance(expr, callee, args, expected, function, allow_pending);
         let accepted = self.diagnostics.len() == diagnostic_start
-            && !result.contains_unknown()
+            && (pending.is_some() || !result.contains_unknown())
             && args.len() == function.params.len();
         if accepted {
             self.commit_binding_inference_transaction();
@@ -34,7 +62,7 @@ impl FunctionChecker<'_> {
             self.rollback_binding_inference_transaction();
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
-        Some(result)
+        Some((result, pending))
     }
 
     fn infer_ordinary_instance(
@@ -44,7 +72,8 @@ impl FunctionChecker<'_> {
         args: &[Expr],
         expected: Option<&ExpectedType>,
         function: &FunctionSignature,
-    ) -> Type {
+        allow_pending: bool,
+    ) -> (Type, Option<std::sync::Arc<PendingGenericCall>>) {
         let call = OrdinaryCall {
             expr,
             callee,
@@ -62,9 +91,14 @@ impl FunctionChecker<'_> {
                 args,
                 expected,
             );
-            return Type::Unknown;
+            return (Type::Unknown, None);
         }
-        self.complete_ordinary_instance(&call, inference)
+        if allow_pending && let Some(pending) = self.pending_ordinary_instance(&call, &inference) {
+            let (_, result) = generic::instantiate(function, &inference.solution);
+            self.record_call_effects(expr, &call.origin, &Default::default());
+            return (result, Some(pending));
+        }
+        (self.complete_ordinary_instance(&call, inference), None)
     }
 
     fn solve_ordinary_arguments(
@@ -484,3 +518,6 @@ fn ordinary_diagnostic_is_ambiguity(diagnostic: &Diagnostic) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+mod pending_local;
+pub(in crate::analysis::body) use pending_local::PendingGenericCall;

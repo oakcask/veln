@@ -201,7 +201,7 @@ impl<'a> FunctionChecker<'a> {
             let actual = if let ExprKind::NamePath { segments, .. } = &expr.kind
                 && let [name] = segments.as_slice()
             {
-                self.infer_local_binding_name(name, Some(&expected))
+                self.infer_local_binding_name(name, expr, Some(&expected))
                     .unwrap_or(actual)
             } else {
                 actual

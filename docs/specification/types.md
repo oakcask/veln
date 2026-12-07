@@ -338,7 +338,7 @@ argument expressions retain their existing left-to-right, single-evaluation
 behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
-Omitted arguments use the immediate inference rules below. Neither form
+Omitted arguments use the direct-call inference and local completion rules below. Neither form
 preserves a polymorphic scheme through a local or transparent alias or exposes
 schemes in package/interface artifacts. Cross-package support requires the
 dependency declaration source to be loaded; consuming only compiled artifacts
@@ -430,7 +430,7 @@ prefix. Reordering independent contributions does not change the selected type.
 | Equality bounds, without a projected type | Require one equal type and validate all directional bounds. |
 | Lower bounds, without a fixed type | Select their complete bounded join and validate every upper bound. |
 | Upper bounds only | Select their complete bounded meet. |
-| No effective bound or no unique supported result | Report immediate ambiguity; no default or universal top type is chosen. |
+| No effective bound or no unique supported result | Report immediate ambiguity, except for the pending-local initializer boundary below; no default or universal top type is chosen. |
 
 Other expected-result structures supply directional constraints on
 `instantiated result <: expected result`; they do not invert arbitrary subtype
@@ -541,11 +541,52 @@ function returning `Result<Float, String>`. These rules do not give an
 unconstrained generic call a default type, and a written `Int` result context
 still rejects a completed `Float` result.
 
-Unresolved instances must finish within their expression. Standalone
-`empty()`, `unused<T>() -> ()`
-without supplied type arguments, and `let xs = empty()` without immediately
-resolving context report `type.generic_ambiguity` at the call. Later statements
-do not complete a new pending generic instance.
+An unannotated single-name local initializer can retain one pending instance
+of a source-loaded direct generic call without an effect-row binder. For
+`fn empty<T>() -> Vec<T>`, this permits:
+
+```veln
+let xs = empty()
+let alias = xs
+let fixed: Vec<Int> = alias
+```
+
+The later concrete context completes that call as `empty<Int>()`. Both `xs`
+and its transparent monomorphic alias then have `Vec<Int>`; using either as
+`Vec<String>` fails. A separate `empty()` initializer can complete independently.
+This stores no scheme on the binding and introduces no quantifier. Qualified
+calls and calls selected through imports of other source-loaded modules or
+dependency packages use the same rule and retain the selected declaration owner.
+
+Every unresolved ordinary parameter must occur in the result type. The
+initializer's arguments must pass checking without independent errors or
+unresolved nested calls. Standalone `empty()`, `unused<T>() -> ()` without
+supplied type arguments, and nested generic calls that cannot resolve within
+the enclosing expression still report `type.generic_ambiguity` at the call.
+There is no default type. The exception does not defer an arbitrary enclosing
+expression or preserve a generic declaration's scheme through an alias.
+
+A pending initializer retains all argument bounds and argument shapes. A later
+concrete context from the [local inference rules](#inference-rules) must satisfy
+all retained bounds, the complete substituted argument types, and the result
+context before completing the instance. Already known monomorphic portions
+remain fixed. A rejected completion publishes no tentative call or alias type;
+a later valid context can still complete the binding. Rejection of an enclosing
+explicit or inferred generic instance also rolls back a speculative completion.
+Completion never repeats runtime argument evaluation or body execution. Concrete
+declaration and argument-evaluation effects remain required from initialization;
+a returned monomorphic callback keeps its invocation effects.
+
+An unfinished pending binding reports `type.local_inference_incomplete` at the
+binding name, with related locations for the initializing call and each
+unresolved binder. No unresolved call instance is exposed outside the checked
+function. This applies at nested local-scope boundaries as well as function exit.
+
+The checked [`pending-local execution example`](../../examples/specification/run/generic-pending-local-completion/)
+and its [`human`](../../examples/specification/check/generic-pending-local-completion-human/)
+and [`JSON`](../../examples/specification/check/generic-pending-local-completion-json/)
+diagnostic companions corroborate completion, monomorphism, retained-bound
+recovery, and the immediate versus local-incomplete boundary.
 
 Rejected calls preserve enclosing monomorphic locals, including incomplete
 collection types and transparent local aliases. Independent argument errors
@@ -674,6 +715,9 @@ empty collection literals, `Nil`, empty dictionary literals, and nullary
 generic constructors, use the existing ambiguity diagnostics until a concrete
 same-function expected type fixes the binding. The JSON details identify the
 local binding slot and include the current inferred type.
+For a direct generic call initializer, the [pending-instance boundary](#inferred-generic-direct-calls)
+uses this same local completion flow and incompleteness diagnostic, with
+additional initializing-call and unresolved-binder provenance.
 
 An unannotated immutable parameter or local and its unannotated transparent
 aliases share compatible type information inferred for any group member. A
@@ -1537,7 +1581,7 @@ The type checker retains ordinary function binders as declaration-owned rigid
 parameters. Complete explicit type lists instantiate the source-loaded direct
 calls described [above](#explicit-generic-direct-calls), including visible
 cross-module and dependency-owned declarations. Omitted lists use
-[immediate direct-call inference](#inferred-generic-direct-calls).
+[direct-call inference and local completion](#inferred-generic-direct-calls).
 Scheme-preserving aliases, artifact-only cross-package consumption, and
 ordinary-type/effect-row joint inference remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)

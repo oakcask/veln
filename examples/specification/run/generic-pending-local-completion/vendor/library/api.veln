@@ -1,0 +1,12 @@
+pub type Item
+	pub Item(value: Int)
+end
+
+fn callback() -> () effects [stdio]
+	stdio::println("callback")
+end
+
+pub fn pending<T>(marker: Int, owner: Item) -> {owner: Item, items: Vec<T>, callback: fn() -> () effects [stdio]} effects [stdio]
+	stdio::println("body")
+	{owner: owner, items: [], callback: callback}
+end

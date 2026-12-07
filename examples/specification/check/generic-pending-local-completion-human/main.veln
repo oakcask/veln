@@ -1,0 +1,39 @@
+# Compiler contract: rejected completion retains constraints; one successful use fixes the monotype.
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn unused<T>() -> ()
+	()
+end
+
+fn upper<T>(a: fn(T) -> (), b: fn(T) -> ()) -> Vec<T>
+	[]
+end
+
+fn left(value: {left: Int}) -> ()
+	()
+end
+
+fn right(value: {right: String}) -> ()
+	()
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+pub fn main() -> ()
+	let pending = upper(left, right)
+	let alias = pending
+	let failed: Vec<{left: Int}> = alias
+	let good: Vec<{left: Int, right: String}> = pending
+	let fixed = empty()
+	let first: Vec<Int> = fixed
+	let incompatible: Vec<String> = fixed
+	let unfinished = empty()
+	let irrelevant = unused()
+	empty()
+	let nested = identity(empty())
+	()
+end

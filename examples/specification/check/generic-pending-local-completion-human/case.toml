@@ -1,0 +1,11 @@
+# CLI contract: incomplete locals and retained-bound failures show call/binder provenance as human related notes.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+not_contains = ["$param", "type-parameter:"]
+
+[stderr]
+format = "empty"

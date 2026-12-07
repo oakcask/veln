@@ -23,6 +23,7 @@ impl FunctionChecker<'_> {
             feasible_type,
             active_refinements: Vec::new(),
             member_count: 0,
+            pending_generic_call: None,
         });
         record_alias_group_created();
         Some(group)
@@ -177,6 +178,10 @@ impl FunctionChecker<'_> {
                     BindingInferenceChange::AliasGroup { index, .. } => {
                         *index < parent.alias_group_count
                     }
+                    BindingInferenceChange::PendingGenericCall { group, .. } => {
+                        *group < parent.alias_group_count
+                    }
+                    BindingInferenceChange::CompletedGenericCall { .. } => true,
                 }));
         } else {
             self.binding_inference_changes.clear();
@@ -192,6 +197,12 @@ impl FunctionChecker<'_> {
         for change in changes.into_iter().rev() {
             match change {
                 BindingInferenceChange::Binding { index, ty } => self.bindings[index].ty = ty,
+                BindingInferenceChange::PendingGenericCall { group, pending } => {
+                    self.transparent_alias_groups[group].pending_generic_call = Some(pending);
+                }
+                BindingInferenceChange::CompletedGenericCall { callee } => {
+                    self.checked_call_types.generic.remove(&callee);
+                }
                 BindingInferenceChange::AliasGroup {
                     index,
                     feasible_type,

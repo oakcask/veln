@@ -13,9 +13,6 @@ main.veln:27:30: error[type.mismatch]: expected `Int`, but found `String`
   note: main.veln:27:27: Argument 1 contributes to this call's type constraints.
   note: main.veln:27:30: Argument 2 contributes to this call's type constraints.
   note: main.veln:27:51: Argument 3 contributes to this call's type constraints.
-main.veln:28:16: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
-  note: main.veln:6:1: Function `empty` declares 1 ordinary type parameter(s).
-  note: main.veln:6:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
 main.veln:29:2: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
   note: main.veln:10:1: Function `unused` declares 1 ordinary type parameter(s).
   note: main.veln:10:11: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
@@ -24,3 +21,7 @@ main.veln:30:33: error[type.mismatch]: expected `String`, but found `Int`
   note: main.veln:2:13: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
   note: main.veln:30:33: Argument 1 contributes to this call's type constraints.
   note: main.veln:30:2: Expected result `String` constrains this call here.
+main.veln:28:6: error[type.local_inference_incomplete]: omitted local binding `missing` has no concrete inferred type
+  note: main.veln:28:16: This call initializes the pending monomorphic instance.
+  note: main.veln:6:10: Type parameter `T` is unresolved in this initializer; supply an annotation or explicit type arguments.
+  note: main.veln:28:6: Add a type annotation or a later same-function use that fixes the type.

@@ -1,0 +1,33 @@
+# Completion is static: the argument/body trace occurs before the completing contexts, once per initializer.
+use api as channel from "example/library"
+use local
+
+type Item
+	Item(value: String)
+end
+
+fn mark(label: String, value: Int) -> Int effects [stdio]
+	stdio::println(label)
+	value
+end
+
+pub fn main() -> () effects [stdio]
+	let first = channel::pending(mark("first argument", 1), channel::Item(7))
+	let second = channel::pending(mark("second argument", 2), channel::Item(8))
+	let alias = first
+	let number: {owner: channel::Item, items: Vec<Int>, callback: fn() -> () effects [stdio]} = alias
+	let text: {owner: channel::Item, items: Vec<Item>, callback: fn() -> () effects [stdio]} = second
+	let original: {owner: channel::Item, items: Vec<Int>, callback: fn() -> () effects [stdio]} = first
+	let local_items = local::empty()
+	let local_fixed: Vec<Int> = local_items
+	stdio::println("completed")
+	match number.owner
+		channel::Item(value) => stdio::println(int_to_string(value))
+	end
+	match text.owner
+		channel::Item(value) => stdio::println(int_to_string(value))
+	end
+	let callback = original.callback
+	callback()
+	stdio::println(int_to_string(vec_len(local_fixed)))
+end

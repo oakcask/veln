@@ -3,6 +3,7 @@ use super::*;
 mod scoped_body;
 
 struct LetBindingContext {
+    pending_generic_call: Option<std::sync::Arc<name_and_declared_calls::PendingGenericCall>>,
     type_origin: Option<TypeOrigin>,
     omitted_annotation: bool,
     initializer_failed: bool,
@@ -16,7 +17,14 @@ struct LetBindingContext {
     call_bound_effect_row: Option<String>,
 }
 
-type LetInitializer = (Type, Option<TypeOrigin>, bool, bool, Option<usize>);
+type LetInitializer = (
+    Type,
+    Option<TypeOrigin>,
+    bool,
+    bool,
+    Option<usize>,
+    Option<std::sync::Arc<name_and_declared_calls::PendingGenericCall>>,
+);
 
 fn repair(message: &str, span: &SourceSpan) -> JsonValue {
     JsonValue::object([
@@ -93,18 +101,26 @@ impl<'a> FunctionChecker<'a> {
     ) {
         let (transparent_alias_group, stable_record_root, stable_place) =
             self.inherited_let_binding_metadata(pattern, expr);
-        let (binding_type, type_origin, initializer_failed, diagnosed_unknown, deferred_diagnostic) =
-            self.infer_let_initializer(
-                line,
-                annotation,
-                annotation_refinements,
-                annotation_paths,
-                expr,
-            );
+        let (
+            binding_type,
+            type_origin,
+            initializer_failed,
+            diagnosed_unknown,
+            deferred_diagnostic,
+            pending_generic_call,
+        ) = self.infer_let_initializer(
+            line,
+            matches!(pattern.kind, PatternKind::Binding(_)),
+            annotation,
+            annotation_refinements,
+            annotation_paths,
+            expr,
+        );
         let pattern_diagnostic_count = self.diagnostics.len();
         self.check_let_pattern_supported(pattern);
         let pattern_bindings = self.let_pattern_bindings(pattern, &binding_type);
         let binding_context = LetBindingContext {
+            pending_generic_call,
             type_origin,
             omitted_annotation: annotation.is_none(),
             initializer_failed,
@@ -125,6 +141,7 @@ impl<'a> FunctionChecker<'a> {
     fn infer_let_initializer(
         &mut self,
         line: &BodyLine,
+        single_binding: bool,
         annotation: Option<&str>,
         annotation_refinements: &[veln_ast::VariantRefinementType],
         annotation_paths: &[veln_ast::TypePathSegments],
@@ -141,7 +158,12 @@ impl<'a> FunctionChecker<'a> {
             )
         });
         let initializer_diagnostic_count = self.diagnostics.len();
-        let actual = self.infer_expr(expr, expected.as_ref());
+        let (actual, pending_generic_call) = if single_binding && annotation.is_none() {
+            self.infer_local_generic_initializer(expr)
+                .unwrap_or_else(|| (self.infer_expr(expr, expected.as_ref()), None))
+        } else {
+            (self.infer_expr(expr, expected.as_ref()), None)
+        };
         let diagnosed_unknown = type_contains_unknown(&actual)
             && (self.diagnostics[initializer_diagnostic_count..]
                 .iter()
@@ -178,6 +200,7 @@ impl<'a> FunctionChecker<'a> {
             initializer_failed,
             diagnosed_unknown,
             deferred_diagnostic,
+            pending_generic_call,
         )
     }
 
@@ -196,6 +219,12 @@ impl<'a> FunctionChecker<'a> {
             return;
         }
         let admitted = self.admitted_let_binding(&binding, context);
+        if let Some(pending) = &context.pending_generic_call
+            && let Some(group) = admitted.transparent_alias_group
+        {
+            self.transparent_alias_groups[group].pending_generic_call = Some(pending.clone());
+        }
+        let binding_index = self.bindings.len();
         self.push_binding(admitted);
         if context.omitted_annotation
             && (!context.initializer_failed || context.deferred_diagnostic.is_some())
@@ -203,6 +232,7 @@ impl<'a> FunctionChecker<'a> {
             && type_contains_unknown(&binding.ty)
         {
             self.omitted_local_bindings.push(OmittedLocalBinding {
+                binding_index,
                 name: binding.name,
                 node_id: binding.node_id,
                 span: binding.span,
@@ -550,14 +580,7 @@ impl<'a> FunctionChecker<'a> {
 
     fn check_omitted_local_inference_from(&mut self, start: usize) {
         for omitted in &self.omitted_local_bindings[start..] {
-            let inferred = self
-                .bindings
-                .iter()
-                .enumerate()
-                .rev()
-                .find(|(_, binding)| binding.name == omitted.name)
-                .map(|(index, _)| self.binding_type(index))
-                .unwrap_or(Type::Unknown);
+            let inferred = self.binding_type(omitted.binding_index);
             if !type_contains_unknown(&inferred) {
                 if let Some(index) = omitted.deferred_initializer_diagnostic {
                     self.suppressed_diagnostic_indices.insert(index);
@@ -587,6 +610,11 @@ impl<'a> FunctionChecker<'a> {
                     ("inferred_type", JsonValue::string(inferred.render())),
                 ]),
             );
+            if let Some(group) = self.bindings[omitted.binding_index].transparent_alias_group
+                && let Some(pending) = &self.transparent_alias_groups[group].pending_generic_call
+            {
+                pending.annotate_incomplete(&mut diagnostic);
+            }
             diagnostic.related.push(repair(
                 "Add a type annotation or a later same-function use that fixes the type.",
                 &omitted.span,

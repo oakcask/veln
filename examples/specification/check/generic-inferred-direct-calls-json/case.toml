@@ -154,7 +154,7 @@ equals = "ordinary type arguments are not uniquely determined"
 
 [[json_assert]]
 path = "diagnostics.3.span"
-equals = {"file":"main.veln","start":{"line":28,"column":16,"offset":530},"end":{"line":28,"column":23,"offset":537}}
+equals = {"file":"main.veln","start":{"line":29,"column":2,"offset":539},"end":{"line":29,"column":10,"offset":547}}
 
 [[json_assert]]
 path = "diagnostics.3.related.0.kind"
@@ -162,7 +162,7 @@ equals = "generic_declaration"
 
 [[json_assert]]
 path = "diagnostics.3.related.0.span"
-equals = {"file":"main.veln","start":{"line":6,"column":1,"offset":134},"end":{"line":9,"column":1,"offset":166}}
+equals = {"file":"main.veln","start":{"line":10,"column":1,"offset":167},"end":{"line":13,"column":1,"offset":196}}
 
 [[json_assert]]
 path = "diagnostics.3.related.1.kind"
@@ -170,35 +170,43 @@ equals = "type_parameter_declaration"
 
 [[json_assert]]
 path = "diagnostics.3.related.1.span"
-equals = {"file":"main.veln","start":{"line":6,"column":10,"offset":143},"end":{"line":6,"column":11,"offset":144}}
+equals = {"file":"main.veln","start":{"line":10,"column":11,"offset":177},"end":{"line":10,"column":12,"offset":178}}
+
+[[json_assert]]
+path = "diagnostics.3.related.2.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.3.related.2.span"
+equals = {"file":"main.veln","start":{"line":22,"column":1,"offset":322},"end":{"line":35,"column":1,"offset":673}}
 
 [[json_assert]]
 path = "diagnostics.4.id"
-equals = "type.generic_ambiguity"
+equals = "type.mismatch"
 
 [[json_assert]]
 path = "diagnostics.4.message"
-equals = "ordinary type arguments are not uniquely determined"
+equals = "expected `String`, but found `Int`"
 
 [[json_assert]]
 path = "diagnostics.4.span"
-equals = {"file":"main.veln","start":{"line":29,"column":2,"offset":539},"end":{"line":29,"column":10,"offset":547}}
+equals = {"file":"main.veln","start":{"line":30,"column":33,"offset":580},"end":{"line":30,"column":35,"offset":582}}
 
 [[json_assert]]
 path = "diagnostics.4.related.0.kind"
-equals = "generic_declaration"
-
-[[json_assert]]
-path = "diagnostics.4.related.0.span"
-equals = {"file":"main.veln","start":{"line":10,"column":1,"offset":167},"end":{"line":13,"column":1,"offset":196}}
-
-[[json_assert]]
-path = "diagnostics.4.related.1.kind"
 equals = "type_parameter_declaration"
 
 [[json_assert]]
+path = "diagnostics.4.related.0.span"
+equals = {"file":"main.veln","start":{"line":2,"column":13,"offset":104},"end":{"line":2,"column":14,"offset":105}}
+
+[[json_assert]]
+path = "diagnostics.4.related.1.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
 path = "diagnostics.4.related.1.span"
-equals = {"file":"main.veln","start":{"line":10,"column":11,"offset":177},"end":{"line":10,"column":12,"offset":178}}
+equals = {"file":"main.veln","start":{"line":30,"column":33,"offset":580},"end":{"line":30,"column":35,"offset":582}}
 
 [[json_assert]]
 path = "diagnostics.4.related.2.kind"
@@ -206,40 +214,32 @@ equals = "generic_result_context"
 
 [[json_assert]]
 path = "diagnostics.4.related.2.span"
-equals = {"file":"main.veln","start":{"line":22,"column":1,"offset":322},"end":{"line":35,"column":1,"offset":673}}
+equals = {"file":"main.veln","start":{"line":30,"column":2,"offset":549},"end":{"line":31,"column":1,"offset":584}}
 
 [[json_assert]]
 path = "diagnostics.5.id"
-equals = "type.mismatch"
+equals = "type.local_inference_incomplete"
 
 [[json_assert]]
 path = "diagnostics.5.message"
-equals = "expected `String`, but found `Int`"
+equals = "omitted local binding `missing` has no concrete inferred type"
 
 [[json_assert]]
 path = "diagnostics.5.span"
-equals = {"file":"main.veln","start":{"line":30,"column":33,"offset":580},"end":{"line":30,"column":35,"offset":582}}
+equals = {"file":"main.veln","start":{"line":28,"column":6,"offset":520},"end":{"line":28,"column":13,"offset":527}}
 
 [[json_assert]]
 path = "diagnostics.5.related.0.kind"
-equals = "type_parameter_declaration"
+equals = "generic_initializer"
 
 [[json_assert]]
 path = "diagnostics.5.related.0.span"
-equals = {"file":"main.veln","start":{"line":2,"column":13,"offset":104},"end":{"line":2,"column":14,"offset":105}}
+equals = {"file":"main.veln","start":{"line":28,"column":16,"offset":530},"end":{"line":28,"column":23,"offset":537}}
 
 [[json_assert]]
 path = "diagnostics.5.related.1.kind"
-equals = "generic_argument_bound"
+equals = "type_parameter_declaration"
 
 [[json_assert]]
 path = "diagnostics.5.related.1.span"
-equals = {"file":"main.veln","start":{"line":30,"column":33,"offset":580},"end":{"line":30,"column":35,"offset":582}}
-
-[[json_assert]]
-path = "diagnostics.5.related.2.kind"
-equals = "generic_result_context"
-
-[[json_assert]]
-path = "diagnostics.5.related.2.span"
-equals = {"file":"main.veln","start":{"line":30,"column":2,"offset":549},"end":{"line":31,"column":1,"offset":584}}
+equals = {"file":"main.veln","start":{"line":6,"column":10,"offset":143},"end":{"line":6,"column":11,"offset":144}}
