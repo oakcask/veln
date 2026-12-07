@@ -219,6 +219,9 @@ Test declarations are not callable function values.
 
 A same-module fixed-arity function with ordinary binders and complete parameter
 and result annotations accepts a direct `name<Type, ...>(arguments)` call.
+The selected declaration must have the caller's package and module owner.
+A qualified name or self-import alias that resolves to that same owner is also
+a direct call; its spelling does not select a different host operation.
 Supply one ordinary type argument per binder in declaration order:
 
 ```veln
@@ -266,8 +269,10 @@ end
 
 The `"bad"` element produces an `Int`/`String` mismatch. Neither the later call
 nor the `fixed` annotation produces a mismatch. Rejection because of the
-surrounding result type or an incorrect value-argument count also preserves
-incomplete local facts.
+surrounding result type, an incorrect value-argument count, or an unresolved
+explicit type argument also preserves incomplete local facts. An unresolved
+argument rejects the call even when its binder does not occur in a parameter
+or result type.
 
 Value arguments must be assignable to the substituted parameter types, and the
 result must be assignable to its surrounding expected type. Explicit arguments
@@ -277,11 +282,20 @@ monomorphic functions are errors. Generic definitions are still checked once
 with rigid parameters; a concrete call does not specialize an invalid body.
 The substituted result participates in ordinary operator typing even without
 an expected result annotation: `identity<Float>(1.5) + identity<Float>(2.5)`
-selects `Float` arithmetic.
+selects `Float` arithmetic. A concrete explicit result also participates in the
+existing private monomorphic signature inference: `helper(identity<Float>(1.5))`
+can constrain an omitted private parameter, and a private wrapper returning
+`identity<Int>(42)` can infer `Int`. This does not infer omitted generic type
+arguments or allow a caller's rigid parameter to escape into a monomorphic
+helper signature.
 
 Within a recursive declaration group, explicit ordinary arguments must be the
 caller's unchanged rigid parameters in declaration order. The group includes
-dependencies through executable contracts as well as function bodies.
+dependencies through executable contracts as well as function bodies, including
+known function-value arguments and monomorphic aliases of declarations.
+Statically selected handler operations also form execution dependencies,
+including when a helper performs the operation. Unselected operations and
+lexically shadowed function names do not create those dependencies.
 Self-recursion and mutual recursion cannot replace `T` by `Vec<T>` or a
 concrete type. An acyclic generic helper can receive a caller's rigid type,
 including inside a composite type. Concrete effects remain required, and
@@ -290,8 +304,9 @@ behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
 This direct-call facility does not infer omitted type arguments, preserve a
-polymorphic scheme through a local or transparent alias, instantiate imported
-functions, or expose schemes in package artifacts. It does not support
+polymorphic scheme through a local or transparent alias, instantiate functions
+owned by another module or package, or expose schemes in package artifacts.
+It does not support
 functions with an effect-row binder, partial type lists, standalone
 `identity<Int>` values, or higher-rank callbacks. Existing compiler-known typed
 calls and effect-row-only functions retain their separate rules.
@@ -303,6 +318,12 @@ and [`JVM execution`](../../examples/specification/run/generic-explicit-direct-c
 corroborate this boundary. Substitution, failure recovery, declaration identity,
 and recursion are also checked in
 [`generic_explicit_direct_calls.rs`](../../crates/veln-sema/src/tests/generic_explicit_direct_calls.rs).
+The checked [`boundary success`](../../examples/specification/check/generic-explicit-boundaries/),
+[`human failures`](../../examples/specification/check/generic-explicit-boundaries-human/),
+[`JSON failures`](../../examples/specification/check/generic-explicit-boundaries-json/), and
+[`JVM boundary execution`](../../examples/specification/run/generic-explicit-boundaries/)
+cover the connection to existing monomorphic inference, concrete effects,
+recursive dependencies, and same-owner qualified calls.
 
 ## Inference rules
 

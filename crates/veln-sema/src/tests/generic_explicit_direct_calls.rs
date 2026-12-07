@@ -426,3 +426,232 @@ fn generic_explicit_large_recursive_groups_and_neighboring_modules_terminate() {
         assert_eq!(diagnostics[0].id, "type.polymorphic_recursion");
     }
 }
+
+#[test]
+fn generic_explicit_qualified_calls_keep_the_resolved_core_target() {
+    for (owner, import) in [("channel", "use channel"), ("foo", "use foo as channel")] {
+        let module = merged_modules_with_identities(vec![(
+            owner,
+            SourceFile::new(
+                format!("{owner}.veln"),
+                format!(
+                    "{import}\npub fn bounded<T>(value: T) -> T\n value\nend\npub fn main() -> String\n channel::bounded<String>(\"custom\")\nend\n"
+                ),
+            ),
+        )]);
+        assert!(analyze_surface_module(&module).is_empty());
+        let lowered = lower_checked_surface_module(&module);
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+        let core = lowered.core.unwrap();
+        let main = core.functions.iter().find(|f| f.name == "main").unwrap();
+        let CoreStmtKind::Return { expr } = &main.body[0].kind else {
+            panic!("{:?}", main.body);
+        };
+        assert!(
+            matches!(&expr.kind, CoreExprKind::Call { target: CoreCallTarget::Function(name), .. } if name == "bounded"),
+            "{expr:?}"
+        );
+        assert_eq!(expr.ty, CoreType::string());
+    }
+}
+
+#[test]
+fn generic_explicit_effects_reach_private_and_public_boundaries_only_for_valid_calls() {
+    for (argument, clause, missing) in [
+        ("1", "", true),
+        ("1", " effects [stdio]", false),
+        ("\"bad\"", "", false),
+    ] {
+        let (_, diagnostics) = analyze(&format!(
+            "fn emit<T>(value: T) -> T effects [stdio]\n stdio::println(\"body\")\n value\nend\nfn hidden() -> Int\n emit<Int>({argument})\nend\npub fn main() -> Int{clause}\n hidden()\nend\n"
+        ));
+        assert_eq!(
+            diagnostics.iter().any(|d| d.id == "effect.missing_public"),
+            missing,
+            "{diagnostics:#?}"
+        );
+        if argument == "1" && !missing {
+            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        }
+        if argument != "1" {
+            assert!(
+                diagnostics.iter().any(|d| d.id == "type.mismatch"),
+                "{diagnostics:#?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn generic_explicit_unresolved_unused_arguments_do_not_complete_pending_locals() {
+    for (initializer, outer, local) in [
+        ("[]", "Vec", "xs"),
+        ("[]", "Vec", "alias"),
+        ("Some([])", "Option<Vec", "alias"),
+    ] {
+        let (int_type, string_type) = if outer == "Vec" {
+            ("Vec<Int>", "Vec<String>")
+        } else {
+            ("Option<Vec<Int>>", "Option<Vec<String>>")
+        };
+        let alias = if local == "alias" {
+            " let alias = xs\n"
+        } else {
+            ""
+        };
+        let (_, diagnostics) = analyze(&format!(
+            "fn first<A, B>(first: A) -> A\n first\nend\nfn caller() -> ()\n let xs = {initializer}\n{alias} let bad = first<{int_type}, Missing>(xs)\n let good = first<{string_type}, Int>({local})\n let probe: {int_type} = xs\n let fixed: {string_type} = {local}\n ()\nend\n"
+        ));
+        let bad_line = if alias.is_empty() { 6 } else { 7 };
+        assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.id == "name.unresolved"
+                    && d.span.as_ref().unwrap().start.line == bad_line),
+            "{diagnostics:#?}"
+        );
+        let mismatch = diagnostics
+            .iter()
+            .find(|d| d.id == "type.mismatch")
+            .unwrap_or_else(|| panic!("{diagnostics:#?}"));
+        assert_eq!(mismatch.span.as_ref().unwrap().start.line, bad_line + 2);
+        assert!(mismatch.message.contains("String"), "{mismatch:#?}");
+    }
+}
+
+#[test]
+fn generic_explicit_concrete_results_feed_private_parameter_and_return_inference() {
+    let (module, diagnostics) = analyze(&format!(
+        "{IDENTITY}fn helper(value)\n value\nend\nfn wrapper()\n identity<Int>(42)\nend\npub fn main() -> ()\n let n = helper(identity<Float>(1.5))\n let x = wrapper()\n ()\nend\n"
+    ));
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let env = TypeEnvironment::from_module(&module);
+    assert_eq!(env.function("helper").unwrap().params, [Type::float()]);
+    assert_eq!(env.function("helper").unwrap().return_type, Type::float());
+    assert_eq!(env.function("wrapper").unwrap().return_type, Type::int());
+}
+
+#[test]
+fn generic_explicit_effectful_callback_type_keeps_word_boundaries_and_effects() {
+    for clause in ["", " effects [stdio]"] {
+        let (_, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn noisy(value: Int) -> Int effects [stdio]\n stdio::println(\"noisy\")\n value\nend\npub fn main() -> (){clause}\n let cb = identity<fn(Int) -> Int effects [stdio]>(noisy)\n let n = cb(1)\n ()\nend\n"
+        ));
+        if clause.is_empty() {
+            assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+            assert_eq!(diagnostics[0].id, "effect.missing_public");
+        } else {
+            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        }
+    }
+}
+
+#[test]
+fn generic_explicit_recursive_groups_follow_monomorphic_aliases_and_contract_values() {
+    for route in ["bridge()", "contract"] {
+        for (bounce, failures) in [("left<Int>(1)", 2), ("true", 0)] {
+            let right = if route == "contract" {
+                "require invoke(bounce)\n true"
+            } else {
+                route
+            };
+            let (_, diagnostics) = analyze(&format!(
+                "fn left<T>(value: T) -> Bool\n right<Vec<T>>([value])\nend\nfn right<U>(value: U) -> Bool\n {right}\nend\npub fn bridge = bounce\nfn invoke(callback: fn() -> Bool) -> Bool\n callback()\nend\nfn bounce() -> Bool\n {bounce}\nend\npub fn main() -> Bool\n left<String>(\"start\")\nend\n"
+            ));
+            assert_eq!(diagnostics.len(), failures, "{route}: {diagnostics:#?}");
+            assert!(
+                diagnostics
+                    .iter()
+                    .all(|d| d.id == "type.polymorphic_recursion"),
+                "{diagnostics:#?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn generic_explicit_recursive_groups_follow_selected_handler_operations() {
+    for (operation, failures) in [("left<Int>(1)", 2), ("true", 0)] {
+        let (_, diagnostics) = analyze(&format!(
+            "effect Jump\n get() -> Bool\nend\nhandler jump() for Jump\n get() => {operation}\nend\nfn left<T>(value: T) -> Bool\n right<Vec<T>>([value])\nend\nfn right<U>(value: U) -> Bool\n handle perform Jump::get() with jump()\nend\npub fn main() -> Bool\n left<String>(\"start\")\nend\n"
+        ));
+        assert_eq!(diagnostics.len(), failures, "{diagnostics:#?}");
+        assert!(
+            diagnostics
+                .iter()
+                .all(|d| d.id == "type.polymorphic_recursion"),
+            "{diagnostics:#?}"
+        );
+    }
+}
+
+#[test]
+fn generic_explicit_handler_dependencies_select_operations_through_calls_and_nested_scopes() {
+    for body in [
+        "handle perform Jump::get() with jump()",
+        "handle read() with jump()",
+        "handle (handle perform Jump::get() with safe()) with looping()",
+        "handle perform Jump::get() with shadowed(always)",
+        "handle perform Jump::unused() with jump()",
+    ] {
+        let (_, diagnostics) = analyze(&format!(
+            "effect Jump\n get() -> Bool\n unused() -> Bool\nend\n\
+            handler jump() for Jump\n get() => true\n unused() => left<Int>(1)\nend\n\
+            handler looping() for Jump\n get() => left<Int>(1)\n unused() => true\nend\n\
+            handler safe() for Jump\n get() => true\n unused() => true\nend\n\
+            handler shadowed(left: fn(Int) -> Bool) for Jump\n get() => left(1)\n unused() => true\nend\n\
+            fn always(value: Int) -> Bool\n true\nend\n\
+            fn read() -> Bool effects [Jump]\n perform Jump::get()\nend\n\
+            fn left<T>(value: T) -> Bool\n right<Vec<T>>([value])\nend\n\
+            fn right<U>(value: U) -> Bool\n {body}\nend\n"
+        ));
+        if body.contains("perform Jump::unused") {
+            assert_eq!(diagnostics.len(), 2, "{body}: {diagnostics:#?}");
+            assert!(
+                diagnostics
+                    .iter()
+                    .all(|d| d.id == "type.polymorphic_recursion")
+            );
+        } else {
+            assert!(diagnostics.is_empty(), "{body}: {diagnostics:#?}");
+        }
+    }
+}
+
+#[test]
+fn generic_explicit_recursive_alias_and_contract_dependencies_respect_lexical_shadowing() {
+    for right in ["let bridge: fn() -> Bool = always\n bridge()", "true"] {
+        let (_, diagnostics) = analyze(&format!(
+            "fn left<T>(value: T) -> Bool\n right<Vec<T>>([value], always)\nend\n\
+            fn right<U>(value: U, bounce: fn() -> Bool) -> Bool\n require invoke(bounce)\n {right}\nend\n\
+            fn invoke(callback: fn() -> Bool) -> Bool\n callback()\nend\n\
+            fn always() -> Bool\n true\nend\n\
+            pub fn bridge = bounce\nfn bounce() -> Bool\n left<Int>(1)\nend\n"
+        ));
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    }
+}
+
+#[test]
+fn generic_explicit_private_inference_keeps_omitted_and_foreign_rigid_calls_out() {
+    for call in ["identity<T>(value)", "identity(value)"] {
+        let (module, diagnostics) = analyze(&format!(
+            "{IDENTITY}fn helper(value)\n value\nend\nfn caller<T>(value: T) -> ()\n let bad = helper({call})\n ()\nend\n"
+        ));
+        assert!(!diagnostics.is_empty());
+        let environment = TypeEnvironment::from_module(&module);
+        let helper = environment.function("helper").unwrap();
+        assert_eq!(helper.params, [Type::Unknown]);
+        assert_eq!(helper.return_type, Type::Unknown);
+    }
+    let (_, diagnostics) = analyze(
+        "fn incomplete<T>(value) -> T\n value\nend\nfn caller() -> ()\n let bad = incomplete<Int>(1)\n ()\nend\n",
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.id == "type.generic_signature_missing"),
+        "{diagnostics:#?}"
+    );
+}

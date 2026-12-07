@@ -215,6 +215,12 @@ fn effect_value_type_for_expr<'a>(
 }
 
 pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_>) -> Option<Type> {
+    if let ExprKind::Call { callee, .. } = &expr.kind
+        && matches!(callee.kind, ExprKind::TypeApply { .. })
+        && context.explicit_calls.get(callee).is_some()
+    {
+        return effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context);
+    }
     effect_value_type_for_expr(expr, context).map(|value| match value {
         EffectValueType::Binding(binding) => binding.ty.clone(),
         EffectValueType::Function(signature) => signature.ty(),
@@ -625,4 +631,20 @@ pub(super) fn effect_function_signature_path<'a>(
         }
         _ => None,
     }
+}
+
+pub(super) fn instantiate_explicit_call_effects(
+    instance: &crate::call_resolution::generic::ExplicitCallType,
+    signature: &FunctionSignature,
+    args: &[Expr],
+    context: &ExprEffectContext<'_>,
+) -> Option<Vec<String>> {
+    instantiate_callable_effect_rows(
+        &instance.params,
+        None,
+        &instance.result,
+        &signature.effects,
+        args,
+        context,
+    )
 }

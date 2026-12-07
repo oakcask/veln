@@ -64,6 +64,13 @@ impl<'a> CoreLowerer<'a> {
         args: &[Expr],
         expected: Option<&CoreType>,
     ) -> CoreExpr {
+        // A checked ordinary instance names a declaration, even when its source
+        // spelling is also a compiler-known host operation.
+        if crate::call_resolution::generic::core_signature(callee, self.function, self.environment)
+            .is_some()
+        {
+            return self.lower_general_call(expr, callsite_expr, callee, args, expected);
+        }
         if let Some(call) = self.lower_constructor_call(expr, callee, args, expected) {
             return call;
         }

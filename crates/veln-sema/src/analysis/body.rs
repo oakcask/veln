@@ -679,7 +679,7 @@ impl<'a> FunctionChecker<'a> {
     }
 
     pub(super) fn fresh_transparent_alias_group(&mut self, feasible_type: Type) -> Option<usize> {
-        if feasible_type != Type::Unknown
+        if !type_contains_unknown(&feasible_type)
             && self
                 .environment
                 .adts

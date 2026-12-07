@@ -12,6 +12,7 @@ pub(super) struct ExprEffectContext<'a> {
     pub(super) adts: &'a AdtRegistry,
     pub(super) functions: &'a [FunctionSignature],
     pub(super) function_lookup: &'a EffectFunctionIndex,
+    pub(super) explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     pub(super) argument_types: &'a std::cell::OnceCell<CheckedEffectArgumentTypes>,
     pub(super) effects_by_function: &'a EffectsByFunction,
     pub(super) companion_access_targets: &'a BTreeMap<String, String>,
@@ -204,7 +205,25 @@ impl ExprEffectCollector<'_, '_, '_> {
             self.collect_all(args);
             return;
         };
-        self.collect_named_call_effects(segments, args);
+        if matches!(callee.kind, ExprKind::TypeApply { .. })
+            && let Some(signature) = effect_function_signature_path(
+                segments,
+                self.context,
+                self.context.companion_access_targets,
+            )
+            && !matches!(segments, [name] if self.context.bindings.iter().any(|binding| binding.name == *name))
+            && !signature.type_parameters.is_empty()
+        {
+            if let Some(instance) = self.context.explicit_calls.get(callee)
+                && instance.target_name == signature.target_name
+                && let Some(effects) =
+                    instantiate_explicit_call_effects(instance, signature, args, self.context)
+            {
+                self.push_all(&effects);
+            }
+        } else {
+            self.collect_named_call_effects(segments, args);
+        }
         self.collect_all(args);
     }
 

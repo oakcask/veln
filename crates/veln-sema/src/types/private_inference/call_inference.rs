@@ -7,6 +7,9 @@ pub(crate) fn infer_private_signature_call_type(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
+    if matches!(callee.kind, ExprKind::TypeApply { .. }) {
+        return infer_private_explicit_call(callee, args, context).unwrap_or(Type::Unknown);
+    }
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
         return Type::Unknown;
     };
@@ -454,4 +457,38 @@ fn private_declared_call_return<'a>(
         }),
         _ => None,
     }
+}
+
+fn infer_private_explicit_call(
+    callee: &Expr,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Type> {
+    let instance = context
+        .signatures_by_path?
+        .explicit_calls
+        .get(callee)?
+        .clone();
+    if matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().rev().any(|binding| binding.name == *name))
+    {
+        return None;
+    }
+    let failures = *context.failures;
+    context.bindings.begin_inference_transaction();
+    if args.len() != instance.params.len() {
+        *context.failures += 1;
+    }
+    for (index, arg) in args.iter().enumerate() {
+        if let Some(param) = instance.params.get(index) {
+            context.infer_expected_outcome(arg, param);
+        } else {
+            context.infer_outcome(arg, None);
+        }
+    }
+    if *context.failures == failures {
+        context.bindings.commit_inference_transaction();
+    } else {
+        context.bindings.rollback_inference_transaction();
+    }
+    Some(instance.result)
 }

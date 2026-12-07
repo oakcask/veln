@@ -28,6 +28,8 @@ also states it.
   inference, artifacts, tooling, and indirect backend acceptance. Same-module
   explicit direct calls and their shared JVM bodies are current behavior in
   the type and execution specifications, alongside rigid definition checking.
+  Qualified spellings with the same declaration owner, concrete private
+  inference, and private-wrapper effect retention belong to that current boundary.
 - [Filesystem IO Feasibility](filesystem-io-feasibility.md): complete the
   remaining F4 provider and host positional IO conformance, uncertain
   host-seek cursor outcomes, host translation, open-mode, metadata,

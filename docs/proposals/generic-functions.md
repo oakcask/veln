@@ -52,7 +52,11 @@ named-type lookup, and owner-scoped visible-type shadow rejection. The current
 owns the resulting unresolved-name and shadow-classification records.
 Explicit binders also take precedence over the embedded standard package's
 temporary compatibility names. Same-module direct calls with complete explicit
-ordinary arguments instantiate independently; inferred, imported, alias, and
+ordinary arguments instantiate independently, including qualified spellings and
+self-import aliases that resolve to the same declaration owner. Their concrete
+results participate in existing private monomorphic inference, and their
+concrete effects remain required through private wrappers. Inferred instances,
+instances owned by another module or package, scheme-preserving aliases, and
 joint ordinary-type/effect-row instances remain this proposal's scope.
 The
 [effect specification](../specification/effects.md#effect-labels) already

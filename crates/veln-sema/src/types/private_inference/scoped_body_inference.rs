@@ -158,7 +158,7 @@ fn constructor_tail_can_use_expected(
 pub(crate) fn infer_private_function_tail_type(
     function: &veln_ast::Function,
     uses: &[UseDecl],
-    signatures_by_path: &BTreeMap<FunctionKey, FunctionSignature>,
+    signatures_by_path: &FunctionSignatureMap,
     returns_by_path: &BTreeMap<FunctionKey, Type>,
     adts: &AdtRegistry,
 ) -> Type {
@@ -350,7 +350,7 @@ pub(crate) fn canonicalize_private_annotation_type(
 
 pub(crate) fn private_function_body_bindings(
     function: &veln_ast::Function,
-    signatures_by_path: &BTreeMap<FunctionKey, FunctionSignature>,
+    signatures_by_path: &FunctionSignatureMap,
 ) -> PrivateBindings {
     let signature = function.name.as_ref().and_then(|name| {
         signatures_by_path.get(&(

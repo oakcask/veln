@@ -52,7 +52,24 @@ fn valid_value_binding_name(name: &str) -> bool {
 }
 
 type FunctionAstMap<'a> = BTreeMap<FunctionKey, &'a Function>;
-type FunctionSignatureMap = BTreeMap<FunctionKey, FunctionSignature>;
+#[derive(Clone, Default)]
+pub(crate) struct FunctionSignatureMap {
+    signatures: BTreeMap<FunctionKey, FunctionSignature>,
+    explicit_calls: std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+}
+
+impl std::ops::Deref for FunctionSignatureMap {
+    type Target = BTreeMap<FunctionKey, FunctionSignature>;
+    fn deref(&self) -> &Self::Target {
+        &self.signatures
+    }
+}
+
+impl std::ops::DerefMut for FunctionSignatureMap {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.signatures
+    }
+}
 type FunctionReturnMap = BTreeMap<FunctionKey, Type>;
 type PrivateSlotOmissions = (Vec<bool>, bool);
 type PrivateSlotMap = BTreeMap<FunctionKey, PrivateSlotOmissions>;

@@ -1,0 +1,13 @@
+# Compiler/JVM contract: qualified callee identity, early concrete signatures, and effectful callback erasure agree with checked types.
+command = ["run", "main", "channel.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

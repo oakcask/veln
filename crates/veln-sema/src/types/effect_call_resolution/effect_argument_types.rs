@@ -88,9 +88,9 @@ pub(super) fn type_for_effect_call_argument(
                 context.current_package,
                 context.uses,
                 context.bindings,
-                context
-                    .argument_types
-                    .get_or_init(|| CheckedEffectArgumentTypes::new(context.functions)),
+                context.argument_types.get_or_init(|| {
+                    CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+                }),
                 context.adts,
             )
         }),
@@ -180,6 +180,21 @@ fn type_for_effect_call(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
+    if matches!(callee.kind, ExprKind::TypeApply { .. })
+        && let Some(instance) = context.explicit_calls.get(callee)
+        && !matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().any(|binding| binding.name == *name))
+    {
+        if args.len() != instance.params.len() {
+            return None;
+        }
+        let comparisons = effect_call_argument_comparisons(args, &instance.params, None, context)?;
+        return comparisons
+            .iter()
+            .all(|(expected, actual)| {
+                crate::type_relations::is_assignable_with_registry(expected, actual, context.adts)
+            })
+            .then(|| instance.result.clone());
+    }
     if let Some(constructed) = type_for_effect_constructor_call(callee, args, expected, context) {
         return Some(constructed);
     }

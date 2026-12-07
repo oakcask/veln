@@ -1,0 +1,231 @@
+# CLI contract: rejected instances preserve local facts and public effect/recursive diagnostics include related provenance.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 10
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Int` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 69
+column = 24
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `handler_left` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 71
+
+[[diagnostics]]
+id = "effect.missing_public"
+severity = "error"
+kind = "effect"
+message = "public function uses undeclared effect `stdio`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 9
+column = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Call to `hidden` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 10
+
+[[diagnostics]]
+id = "effect.missing_public"
+severity = "error"
+kind = "effect"
+message = "public function uses undeclared effect `stdio`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 24
+column = 1
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `callback` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 25
+
+[[diagnostics]]
+id = "name.unresolved"
+severity = "error"
+kind = "name"
+message = "unresolved type `Missing`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 33
+column = 28
+
+[[diagnostics]]
+id = "type.mismatch"
+severity = "error"
+kind = "type"
+message = "expected `Vec<Int>`, but found `Vec<String>`"
+
+[diagnostics.span]
+file = "main.veln"
+line = 36
+column = 24
+
+[[json_assert]]
+path = "diagnostics.4.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.4.related.1.message"
+equals = "Type annotation declared here."
+
+[[json_assert]]
+path = "diagnostics.4.related.1.span.start.line"
+equals = 36
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Vec<T>` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 41
+column = 14
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.message"
+equals = "Function `alias_right` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.5.related.0.span.start.line"
+equals = 43
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Int` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 48
+column = 13
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.message"
+equals = "Function `alias_left` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.start.line"
+equals = 40
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Vec<T>` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 52
+column = 17
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.message"
+equals = "Function `contract_right` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.7.related.0.span.start.line"
+equals = 54
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Int` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 62
+column = 16
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.message"
+equals = "Function `contract_left` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.8.related.0.span.start.line"
+equals = 51
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+severity = "error"
+kind = "type"
+message = "recursive type argument `Vec<T>` changes the rigid instance"
+
+[diagnostics.span]
+file = "main.veln"
+line = 72
+column = 16
+
+[[json_assert]]
+path = "diagnostics.9.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.9.related.0.message"
+equals = "Function `handler_right` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.9.related.0.span.start.line"
+equals = 74

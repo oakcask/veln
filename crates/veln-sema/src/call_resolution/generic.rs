@@ -150,10 +150,29 @@ pub(crate) fn explicit_arguments(
     caller: &Function,
     environment: &TypeEnvironment,
 ) -> Option<Vec<Type>> {
-    let ExprKind::TypeApply { type_args, .. } = &callee.kind else {
+    let ExprKind::TypeApply {
+        type_args,
+        type_arg_paths,
+        ..
+    } = &callee.kind
+    else {
         return None;
     };
     let context = TypeParameterIdentityContext::for_function(caller);
+    if !type_arg_paths.iter().flatten().all(|path| {
+        let name = path.segments.join("::");
+        (path.segments.len() == 1
+            && path.type_argument_count == 0
+            && context.identity(&name).is_some())
+            || environment.annotation_type_path_is_resolved_in_owner(
+                &name,
+                path.type_argument_count,
+                caller.module_name.as_deref(),
+                caller.package_name.as_deref(),
+            )
+    }) {
+        return None;
+    }
     type_args
         .iter()
         .map(|argument| {
@@ -218,13 +237,150 @@ fn instantiated_signature<'a>(
     environment: &'a TypeEnvironment,
 ) -> Option<(&'a FunctionSignature, TypeArgs, Type)> {
     let function = explicit_function(callee, caller, environment)?;
-    if !in_direct_scope(function, caller, environment) || function.type_parameters.is_empty() {
+    let (params, result) = instance_types(function, callee, caller, environment)?;
+    Some((function, params, result))
+}
+
+fn instance_types(
+    function: &FunctionSignature,
+    callee: &Expr,
+    caller: &Function,
+    environment: &TypeEnvironment,
+) -> Option<(TypeArgs, Type)> {
+    if !in_direct_scope(function, caller, environment)
+        || function.type_parameters.is_empty()
+        || function.return_type.contains_unknown()
+        || function.params.iter().any(Type::contains_unknown)
+    {
         return None;
     }
     let arguments = explicit_arguments(callee, caller, environment)?;
     if arguments.len() != function.type_parameters.len() {
         return None;
     }
-    let (params, result) = instantiate(function, &arguments);
-    Some((function, params, result))
+    Some(instantiate(function, &arguments))
+}
+
+// Immutable declaration/owner facts available before private signature and effect
+// inference. Building this index does not recursively construct a TypeEnvironment.
+#[derive(Clone, Default)]
+pub(crate) struct ExplicitCallTypes {
+    calls: HashMap<(veln_source::SourcePath, usize), ExplicitCallType>,
+}
+
+#[derive(Clone)]
+pub(crate) struct ExplicitCallType {
+    pub(crate) target_name: String,
+    pub(crate) params: TypeArgs,
+    pub(crate) result: Type,
+}
+
+impl ExplicitCallTypes {
+    pub(crate) fn new(
+        module: &veln_ast::SurfaceModule,
+        functions: &[FunctionSignature],
+        environment: &TypeEnvironment,
+    ) -> Self {
+        if functions
+            .iter()
+            .all(|function| function.type_parameters.is_empty())
+        {
+            return Self::default();
+        }
+        let signatures = functions
+            .iter()
+            .map(|function| {
+                (
+                    (
+                        function.package_name.as_deref(),
+                        function.module_name.as_deref(),
+                        function.name.as_str(),
+                    ),
+                    function,
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        let mut index = Self::default();
+        for caller in &module.functions {
+            index.body(&caller.body, caller, environment, &signatures);
+        }
+        for handler in &module.handlers {
+            if let Some(effect) = environment.user_effect_path_in_owner(
+                &handler.effect,
+                handler.module_name.as_deref(),
+                handler.package_name.as_deref(),
+            ) {
+                for clause in &handler.operation_clauses {
+                    if let Some(operation) = effect.operations.iter().find(|operation| {
+                        Some(operation.name.as_str()) == clause.operation.as_deref()
+                    }) {
+                        let caller = crate::lowering::lower_handler_clause_function(
+                            handler, clause, operation,
+                        );
+                        index.body(&caller.body, &caller, environment, &signatures);
+                    }
+                }
+            }
+        }
+        index
+    }
+
+    pub(crate) fn get(&self, callee: &Expr) -> Option<&ExplicitCallType> {
+        self.calls
+            .get(&(callee.span.file.clone(), callee.span.start.offset))
+    }
+
+    fn body(
+        &mut self,
+        body: &[veln_ast::BodyLine],
+        caller: &Function,
+        environment: &TypeEnvironment,
+        signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
+    ) {
+        for line in body {
+            match &line.kind {
+                veln_ast::BodyLineKind::Let { expr, .. }
+                | veln_ast::BodyLineKind::Expr { expr } => {
+                    self.expr(expr, caller, environment, signatures)
+                }
+                veln_ast::BodyLineKind::Defer { body, .. } => {
+                    self.body(body, caller, environment, signatures)
+                }
+            }
+        }
+    }
+
+    fn expr(
+        &mut self,
+        expr: &Expr,
+        caller: &Function,
+        environment: &TypeEnvironment,
+        signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
+    ) {
+        if let Some(declaration) = explicit_function(expr, caller, environment)
+            && let Some(function) = signatures.get(&(
+                declaration.package_name.as_deref(),
+                declaration.module_name.as_deref(),
+                declaration.name.as_str(),
+            ))
+            && let Some((params, result)) = instance_types(function, expr, caller, environment)
+        {
+            self.calls.insert(
+                (expr.span.file.clone(), expr.span.start.offset),
+                ExplicitCallType {
+                    target_name: function.target_name.clone(),
+                    params,
+                    result,
+                },
+            );
+        }
+        match &expr.kind {
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+                self.body(body, caller, environment, signatures)
+            }
+            _ => {
+                expr.for_each_child(&mut |child| self.expr(child, caller, environment, signatures))
+            }
+        }
+    }
 }

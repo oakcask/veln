@@ -563,9 +563,29 @@ fn callable_facts(
         validation_environment,
         &mut handlers,
     );
-    infer_private_function_body_return_types(module, &mut functions, &declarations.adts);
-    infer_private_function_call_site_signature_types(module, &mut functions, &declarations.adts);
-    infer_private_function_body_return_types(module, &mut functions, &declarations.adts);
+    let explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(
+        module,
+        &functions,
+        validation_environment,
+    ));
+    infer_private_function_body_return_types(
+        module,
+        &mut functions,
+        &declarations.adts,
+        &explicit_calls,
+    );
+    infer_private_function_call_site_signature_types(
+        module,
+        &mut functions,
+        &declarations.adts,
+        &explicit_calls,
+    );
+    infer_private_function_body_return_types(
+        module,
+        &mut functions,
+        &declarations.adts,
+        &explicit_calls,
+    );
     infer_private_prelude_callback_return_types(module, &mut functions, &declarations.adts);
     append_schema_helpers(module, &mut functions, &declarations.adts);
     infer_function_and_private_handler_effects(
@@ -574,6 +594,7 @@ fn callable_facts(
         &declarations.effects,
         &mut handlers,
         inference_adts,
+        &explicit_calls,
     );
     CallableFacts {
         functions,

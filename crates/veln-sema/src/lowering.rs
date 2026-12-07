@@ -413,7 +413,7 @@ fn lower_handler_clause_functions(
         .collect()
 }
 
-fn lower_handler_clause_function(
+pub(crate) fn lower_handler_clause_function(
     handler: &HandlerDecl,
     clause: &veln_ast::HandlerOperationClauseDecl,
     operation: &crate::types::signatures::EffectOperationSignature,

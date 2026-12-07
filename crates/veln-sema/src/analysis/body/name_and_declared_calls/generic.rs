@@ -53,11 +53,15 @@ impl FunctionChecker<'_> {
         let origin = generic::call_origin(function);
         let diagnostic_start = self.diagnostics.len();
         let effects = self.check_call_arguments(args, &params, None, &origin);
-        if let Some(effects) = &effects {
+        let resolved_arguments =
+            generic::explicit_arguments(callee, self.function, self.environment).is_some();
+        if resolved_arguments && let Some(effects) = &effects {
             self.record_call_effects(expr, &origin, effects);
         }
         self.annotate_explicit_argument_mismatches(diagnostic_start, callee, function);
-        (result, effects.is_some())
+        // Earlier name-resolution failures also reject this transaction, even
+        // when an unresolved, unused binder causes no argument mismatch here.
+        (result, effects.is_some() && resolved_arguments)
     }
 
     fn validate_explicit_generic_target(

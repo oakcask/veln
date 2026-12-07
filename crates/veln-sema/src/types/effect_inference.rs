@@ -24,6 +24,7 @@ struct FunctionEffectContext<'a> {
     adts: &'a AdtRegistry,
     functions: &'a [FunctionSignature],
     function_lookup: &'a EffectFunctionIndex,
+    explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     argument_types: &'a std::cell::OnceCell<CheckedEffectArgumentTypes>,
     user_effects: &'a [EffectSignature],
     handlers: &'a [HandlerSignature],
@@ -47,6 +48,7 @@ impl FunctionEffectContext<'_> {
             adts: self.adts,
             functions: self.functions,
             function_lookup: self.function_lookup,
+            explicit_calls: self.explicit_calls,
             argument_types: self.argument_types,
             effects_by_function: self.effects_by_function,
             companion_access_targets: self.companion_access_targets,
@@ -64,6 +66,7 @@ struct HandlerEffectContext<'a> {
     user_effects: &'a [EffectSignature],
     functions: &'a [FunctionSignature],
     function_lookup: &'a EffectFunctionIndex,
+    explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     argument_types: &'a std::cell::OnceCell<CheckedEffectArgumentTypes>,
     effects_by_function: &'a EffectsByFunction,
     handlers: &'a [HandlerSignature],
@@ -78,6 +81,7 @@ impl HandlerEffectContext<'_> {
             adts: self.adts,
             functions: self.functions,
             function_lookup: self.function_lookup,
+            explicit_calls: self.explicit_calls,
             argument_types: self.argument_types,
             user_effects: self.user_effects,
             handlers: self.handlers,
@@ -94,8 +98,17 @@ pub(super) fn infer_function_and_private_handler_effects(
     user_effects: &[EffectSignature],
     handlers: &mut [HandlerSignature],
     prepared_adts: Option<Arc<AdtRegistry>>,
+    explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) {
-    EffectInference::new(module, functions, user_effects, handlers, prepared_adts).run();
+    EffectInference::new(
+        module,
+        functions,
+        user_effects,
+        handlers,
+        prepared_adts,
+        explicit_calls,
+    )
+    .run();
 }
 
 pub(super) type EffectsByFunction = BTreeMap<EffectFunctionKey, FunctionEffectFact>;
@@ -111,6 +124,7 @@ struct EffectInference<'a> {
     adts: Arc<AdtRegistry>,
     functions: &'a mut [FunctionSignature],
     function_lookup: EffectFunctionIndex,
+    explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     argument_types: std::cell::OnceCell<CheckedEffectArgumentTypes>,
     user_effects: &'a [EffectSignature],
     handlers: &'a mut [HandlerSignature],
@@ -134,6 +148,7 @@ impl<'a> EffectInference<'a> {
         user_effects: &'a [EffectSignature],
         handlers: &'a mut [HandlerSignature],
         prepared_adts: Option<Arc<AdtRegistry>>,
+        explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     ) -> Self {
         let adts = prepared_adts.unwrap_or_else(|| Arc::new(AdtRegistry::from_module(module)));
         let function_lookup = EffectFunctionIndex::new(functions);
@@ -155,6 +170,7 @@ impl<'a> EffectInference<'a> {
             graph: EffectDependencyGraph::new(),
             functions,
             function_lookup,
+            explicit_calls,
             argument_types: std::cell::OnceCell::new(),
             user_effects,
             handlers,
@@ -222,6 +238,7 @@ impl<'a> EffectInference<'a> {
                 user_effects: self.user_effects,
                 functions: self.functions,
                 function_lookup: &self.function_lookup,
+                explicit_calls: self.explicit_calls,
                 argument_types: &self.argument_types,
                 effects_by_function: &self.effects_by_function,
                 handlers: self.handlers,
@@ -242,6 +259,7 @@ impl<'a> EffectInference<'a> {
             adts: &self.adts,
             functions: self.functions,
             function_lookup: &self.function_lookup,
+            explicit_calls: self.explicit_calls,
             argument_types: &self.argument_types,
             user_effects: self.user_effects,
             handlers: self.handlers,
