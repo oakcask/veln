@@ -126,6 +126,37 @@ fn invoke<T>(callback: fn() -> T) -> T
 	callback()
 end
 
+
+# Compiler contract: partial structural bounds and private list results finish within one expression.
+fn make_deep<U>() -> {whole: {value: State, items: Vec<U>}, marker: Vec<U>}
+	{whole: {value: Ready, items: []}, marker: []}
+end
+
+fn select_deep<T, U>(value: T, other: {whole: T, marker: Vec<U>}, item: U) -> T
+	other.whole
+end
+
+fn select_deep_reordered<T, U>(other: {whole: T, marker: Vec<U>}, item: U, value: T) -> T
+	other.whole
+end
+
+fn values<T>(items: Vec<T>) -> Vec<T>
+	items
+end
+
+fn private_states()
+	values([Ready, Closed])
+end
+
+fn private_states_reversed()
+	values([Closed, Ready])
+end
+
+fn nested_callback() -> Int
+	let callback = unbox_adt(identity(Boxed(noisy)))
+	callback(48)
+end
+
 pub fn main() -> () effects [stdio]
 	let number = identity<Int>(42)
 	let text = identity("hello")
@@ -205,6 +236,47 @@ pub fn main() -> () effects [stdio]
 	let explicit_sum = unbox<Float>({x: 1.5}) + unbox<Float>({x: 2.5})
 	if record_sum == 4.0 and adt_sum == 4.0 and callback_sum == 3.0 and deferred_sum == 4.0 and explicit_sum == 4.0
 		stdio::println("structural float arithmetic")
+	else
+		stdio::println("bad")
+	end
+
+	let deep = select_deep({value: Closed, items: [1]}, make_deep(), 42)
+	let deep_reordered = select_deep_reordered(make_deep(), 42, {value: Closed, items: [1]})
+	match deep.value
+		Ready => stdio::println("deep joined state")
+		Closed => stdio::println("bad")
+	end
+	match deep_reordered.value
+		Ready => stdio::println("deep reordered state")
+		Closed => stdio::println("bad")
+	end
+	let states = private_states()
+	let states_reversed = private_states_reversed()
+	stdio::println(int_to_string(vec_len(states)))
+	stdio::println(int_to_string(vec_len(states_reversed)))
+	stdio::println(int_to_string(nested_callback()))
+	# Compiler/JVM contract: completed negative and block Float results choose Float arithmetic.
+	let negative_sum = identity(-1.5) + identity(-2.5)
+	let negative_explicit = identity<Float>(-1.5) + identity<Float>(-2.5)
+	let block_sum = identity(begin
+		1.5
+	end) + identity(begin
+		2.5
+	end)
+	let block_explicit = identity<Float>(begin
+		1.5
+	end) + identity<Float>(begin
+		2.5
+	end)
+	let local_block_sum = identity(begin
+		let first = -1.5 * 1.0
+		first
+	end) + identity(begin
+		let second = -2.5
+		second
+	end)
+	if negative_sum == -4.0 and negative_sum == negative_explicit and block_sum == 4.0 and block_sum == block_explicit and local_block_sum == -4.0
+		stdio::println("negative and block float arithmetic")
 	else
 		stdio::println("bad")
 	end

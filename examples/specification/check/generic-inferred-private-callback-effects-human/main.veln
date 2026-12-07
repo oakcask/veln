@@ -33,3 +33,49 @@ end
 pub fn pure_entry() -> ()
 	transport_only()
 end
+
+type Boxed<T>
+	Boxed(value: T)
+end
+
+fn unbox<T>(value: Boxed<T>) -> T
+	match value
+		Boxed(x) => x
+	end
+end
+
+fn nested_inferred_wrapper() -> ()
+	let f = unbox(identity(Boxed(noisy)))
+	f()
+end
+
+fn nested_explicit_inner_wrapper() -> ()
+	let f = unbox(identity<Boxed<fn() -> () effects [stdio]>>(Boxed(noisy)))
+	f()
+end
+
+fn nested_explicit_outer_wrapper() -> ()
+	let f = unbox<fn() -> () effects [stdio]>(identity(Boxed(noisy)))
+	f()
+end
+
+fn nested_transport_only() -> ()
+	let f = unbox(identity(Boxed(noisy)))
+	()
+end
+
+pub fn nested_inferred_entry() -> ()
+	nested_inferred_wrapper()
+end
+
+pub fn nested_explicit_inner_entry() -> ()
+	nested_explicit_inner_wrapper()
+end
+
+pub fn nested_explicit_outer_entry() -> ()
+	nested_explicit_outer_wrapper()
+end
+
+pub fn nested_pure_entry() -> ()
+	nested_transport_only()
+end

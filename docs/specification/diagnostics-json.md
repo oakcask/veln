@@ -221,7 +221,8 @@ transporting the callback produces no invocation-effect diagnostic. The
 [`human`](../../examples/specification/check/generic-inferred-private-callback-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-inferred-private-callback-effects-json/)
 companions corroborate the same diagnostic and provenance for explicit and
-inferred instances, alongside a pure transport-only control.
+inferred instances, including nested generic calls carrying an ADT callback
+payload, alongside pure transport-only controls.
 
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note

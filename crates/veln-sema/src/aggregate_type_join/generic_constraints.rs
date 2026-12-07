@@ -52,7 +52,7 @@ impl GenericTypeConstraints {
             &mut contributions,
         );
         for contribution in contributions {
-            if contribution.ty.contains_unknown() {
+            if contribution.ty == Type::Unknown {
                 continue;
             }
             let parameter = &mut self.parameters[contribution.parameter];
@@ -133,12 +133,15 @@ impl GenericParameterBounds {
             return self.unresolved(adts);
         };
         self.validate(&selected, adts)?;
-        Ok(selected)
+        // Retain partial bounds for later joins, but do not feed a hole-bearing
+        // candidate back as a newly fixed argument context. That supplies no
+        // complete instance and repeatedly revisits nested ambiguous calls.
+        Ok(if selected.contains_unknown() { Type::Unknown } else { selected })
     }
 
     fn directional_candidate(&self, adts: &AdtRegistry) -> Option<Type> {
         if !self.lower.is_empty() {
-            bounded_join_refs(adts, &self.lower.iter().map(|bound| &bound.ty).collect::<Vec<_>>())
+            bounded_generic_join_refs(adts, &self.lower.iter().map(|bound| &bound.ty).collect::<Vec<_>>())
         } else if !self.upper.is_empty() {
             bounded_meet_refs(adts, &self.upper.iter().map(|bound| &bound.ty).collect::<Vec<_>>())
         } else {

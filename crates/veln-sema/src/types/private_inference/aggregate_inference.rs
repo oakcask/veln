@@ -12,7 +12,7 @@ pub(super) fn infer_private_list_type(
         .unwrap_or(Type::Unknown);
     // Admitted context completes holes; it must not fix the type of
     // independently inferred members or suppress their aggregate join.
-    let has_context = !context.expected_is_admitted && expected.and_then(Type::vec_part).is_some();
+    let has_context = !context.expected_is_admitted && !type_has_unknown(&item_type);
     let mut joined_items = None;
     for item in items {
         infer_private_aggregate_component(

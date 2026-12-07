@@ -204,6 +204,9 @@ fn private_callback_transport_is_pure_but_invocation_keeps_concrete_effects() {
         "identity<fn() -> () effects [stdio]>(noisy)",
         "unbox({x: noisy})",
         "unbox_adt(Boxed(noisy))",
+        "unbox_adt(identity(Boxed(noisy)))",
+        "unbox_adt(identity<Boxed<fn() -> () effects [stdio]>>(Boxed(noisy)))",
+        "unbox_adt<fn() -> () effects [stdio]>(identity(Boxed(noisy)))",
     ] {
         for invoke in [false, true] {
             let (module, diagnostics) = analyze(&format!(
@@ -233,6 +236,26 @@ fn private_callback_transport_is_pure_but_invocation_keeps_concrete_effects() {
 #[test]
 fn structural_float_results_reach_unannotated_numeric_operands() {
     for (left, right) in [
+        ("identity(-1.5)", "identity(-2.5)"),
+        ("identity(-1.5 * 1.0)", "identity(-2.5 / 1.0)"),
+        (
+            "identity(begin\n let x = -1.5 + 0.0\n x\nend)",
+            "identity(begin\n -2.5 - 0.0\nend)",
+        ),
+        (
+            "identity(begin\n let x = -1.5\n x\nend)",
+            "identity(begin\n let x = -2.5\n x\nend)",
+        ),
+        (
+            "identity(begin\n let x = 1.5\n begin\n let inner = 2\n ()\nend\n x\nend)",
+            "identity(begin\n let first = 2.5\n let alias = first\n alias\nend)",
+        ),
+        ("identity<Float>(-1.5)", "identity<Float>(-2.5)"),
+        ("identity(begin\n 1.5\nend)", "identity(begin\n 2.5\nend)"),
+        (
+            "identity<Float>(begin\n 1.5\nend)",
+            "identity<Float>(begin\n 2.5\nend)",
+        ),
         ("unbox({x: 1.5})", "unbox({x: 2.5})"),
         ("unbox<Float>({x: 1.5})", "unbox<Float>({x: 2.5})"),
         ("unbox_adt(Boxed(1.5))", "unbox_adt(Boxed(2.5))"),
@@ -240,7 +263,7 @@ fn structural_float_results_reach_unannotated_numeric_operands() {
         ("use_values(empty(), 1.5)", "use_values(empty(), 2.5)"),
     ] {
         let (module, diagnostics) = analyze(&format!(
-            "type Boxed<T>\n Boxed(value: T)\nend\n\
+            "{IDENTITY}type Boxed<T>\n Boxed(value: T)\nend\n\
             fn unbox<T>(r: {{x: T}}) -> T\n r.x\nend\n\
             fn unbox_adt<T>(value: Boxed<T>) -> T\n match value\n Boxed(x) => x\nend\nend\n\
             fn empty<T>() -> Vec<T>\n []\nend\n\
@@ -261,6 +284,22 @@ fn structural_float_results_reach_unannotated_numeric_operands() {
             panic!()
         };
         assert_eq!(value.ty, crate::type_lowering::core_type(&Type::float()));
+        let CoreStmtKind::Let { expr, .. } = &core_caller.body[0].kind else {
+            panic!()
+        };
+        let CoreExprKind::Call {
+            args: core_args, ..
+        } = &expr.kind
+        else {
+            panic!()
+        };
+        let veln_ir::IrExprKind::Call { args: ir_args, .. } = &value.kind else {
+            panic!()
+        };
+        assert_eq!(core_args.len(), 2);
+        assert_eq!(ir_args.len(), 2);
+        assert!(core_args.iter().all(|arg| arg.ty == value.ty));
+        assert!(ir_args.iter().all(|arg| arg.ty == value.ty));
         let environment = TypeEnvironment::from_module(&module);
         let caller = module
             .functions
@@ -313,5 +352,145 @@ fn nested_success_and_ambiguity_have_bounded_analysis_work() {
         for pair in measurements.windows(2) {
             assert!(pair[1] <= pair[0] * 3, "{measurements:?}");
         }
+    }
+}
+
+#[test]
+fn partial_structural_lower_bounds_survive_until_sibling_completion() {
+    for (params, args) in [
+        (
+            "value: T, other: {whole: T, marker: Vec<U>}, item: U",
+            "{value: Closed, items: [1]}, make(), 42",
+        ),
+        (
+            "other: {whole: T, marker: Vec<U>}, item: U, value: T",
+            "make(), 42, {value: Closed, items: [1]}",
+        ),
+        (
+            "item: U, value: T, other: {whole: T, marker: Vec<U>}",
+            "42, {value: Closed, items: [1]}, make()",
+        ),
+    ] {
+        for make in ["make()", "make<Int>()"] {
+            let args = args.replace("make()", make);
+            let text = format!(
+                "{STATE}\
+                fn make<U>() -> {{whole: {{value: State, items: Vec<U>}}, marker: Vec<U>}}\n {{whole: {{value: Ready, items: []}}, marker: []}}\nend\n\
+                fn select<T, U>({params}) -> T\n other.whole\nend\n\
+                fn caller() -> ()\n let result = select({args})\n ()\nend\n"
+            );
+            let types = checked_types(&text, 1);
+            assert_eq!(types[0].render(), "{items: Vec<Int>, value: State}");
+            let (module, diagnostics) = analyze(&text);
+            assert!(diagnostics.is_empty());
+            let environment = TypeEnvironment::from_module(&module);
+            let caller = module
+                .functions
+                .iter()
+                .find(|f| f.name.as_deref() == Some("caller"))
+                .unwrap();
+            let facts = crate::analysis::check_function_body_with_facts(
+                caller,
+                &environment,
+                &mut crate::analysis::VariantDiagnosticInterner::default(),
+            );
+            let select = facts
+                .checked_call_types
+                .generic
+                .values()
+                .find(|i| i.target_name == "select")
+                .unwrap();
+            let mut params = select.params.iter().map(Type::render).collect::<Vec<_>>();
+            params.sort();
+            assert_eq!(
+                params,
+                [
+                    "Int",
+                    "{items: Vec<Int>, value: State}",
+                    "{whole: {items: Vec<Int>, value: State}, marker: Vec<Int>}"
+                ]
+            );
+            let (_, nested) = crate::call_resolution::generic::instantiate(
+                environment.function("make").unwrap(),
+                &[Type::int()],
+            );
+            if make == "make()" {
+                let make = facts
+                    .checked_call_types
+                    .generic
+                    .values()
+                    .find(|i| i.target_name == "make")
+                    .unwrap();
+                assert!(crate::type_relations::invariant_args_match(
+                    std::slice::from_ref(&make.result),
+                    std::slice::from_ref(&nested)
+                ));
+            }
+            assert_deferred_lowering(&module, &types[0], &nested);
+            let fixed = text.replace(
+                "let result =",
+                "let result: {value: State::Closed, items: Vec<Int>} =",
+            );
+            let (_, diagnostics) = analyze(&fixed);
+            assert!(
+                diagnostics.iter().any(|d| d.id == "type.mismatch"),
+                "{diagnostics:#?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn private_generic_list_arguments_join_without_a_fixed_element_context() {
+    for items in ["Ready, Closed", "Closed, Ready"] {
+        for (call, annotation) in [
+            ("values", ""),
+            ("values<State>", ""),
+            ("values", " -> Vec<State>"),
+        ] {
+            let text = format!(
+                "{STATE}\
+                fn values<T>(items: Vec<T>) -> Vec<T>\n items\nend\n\
+                fn wrapper(){annotation}\n {call}([{items}])\nend\n\
+                fn caller() -> ()\n let result = wrapper()\n ()\nend\n"
+            );
+            let (module, diagnostics) = analyze(&text);
+            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+            let environment = TypeEnvironment::from_module(&module);
+            let ty = environment.function("wrapper").unwrap().return_type.clone();
+            assert_eq!(ty.render(), "Vec<State>");
+            let lowered = lower_checked_surface_module(&module);
+            assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+            let core = lowered.core.unwrap();
+            let ir = lowered.ir.unwrap();
+            for name in ["wrapper", "caller"] {
+                let core_fn = core.functions.iter().find(|f| f.name == name).unwrap();
+                let ir_fn = ir.functions.iter().find(|f| f.name == name).unwrap();
+                assert_eq!(core_fn.return_type, ir_fn.return_type);
+                if name == "wrapper" {
+                    assert_eq!(core_fn.return_type, crate::type_lowering::core_type(&ty));
+                } else {
+                    assert_lowered_type(&core_fn.body[0], &ty);
+                    let veln_ir::IrStmtKind::Let { value, .. } = &ir_fn.body[0].kind else {
+                        panic!()
+                    };
+                    assert_eq!(value.ty, crate::type_lowering::core_type(&ty));
+                }
+            }
+        }
+    }
+    for (items, annotation) in [
+        ("Ready, Closed", " -> Vec<State::Ready>"),
+        ("1, \"bad\"", ""),
+    ] {
+        let (_, diagnostics) = analyze(&format!(
+            "{STATE}\
+            fn values<T>(items: Vec<T>) -> Vec<T>\n items\nend\n\
+            fn wrapper(){annotation}\n values([{items}])\nend\n"
+        ));
+        assert!(
+            diagnostics.iter().any(|d| d.id == "type.mismatch"),
+            "{diagnostics:#?}"
+        );
     }
 }

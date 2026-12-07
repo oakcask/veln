@@ -68,9 +68,11 @@ declaration effects. Different primitive, record, ADT, and monomorphic callback
 instances do not freeze each other or change runtime representation.
 A result determined from structural arguments retains its
 [numeric operand type](types.md#inferred-generic-direct-calls) through lowering
-and execution, including when the operation's result has no written annotation.
+and execution, including negative values and block results and when the
+operation's result has no written annotation.
 Private wrappers retain a transported callback's invocation effects
-when they call it; merely transporting that callback remains pure.
+when they call it, including callbacks carried through nested generic calls
+and ADT payloads; merely transporting that callback remains pure.
 
 The checked [`direct-call execution`](../../examples/specification/run/generic-inferred-direct-calls/)
 and [`source-dependency execution`](../../examples/specification/run/generic-cross-package-inferred-calls/)

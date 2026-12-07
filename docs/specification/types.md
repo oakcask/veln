@@ -457,13 +457,24 @@ For example, a result `{value: State, items: Vec<U>}` contributes `State` to
 an enclosing call even while `U` still needs another argument's context. This
 permits a lower-bound join to widen an earlier `State::Closed` contribution;
 a fixed, written `State::Closed` result context still rejects `State`.
+The same rule applies when a binder receives an incomplete structure as a
+whole. Lower bounds `{value: State::Closed, items: Vec<Int>}` and
+`{value: State, items: Vec<U>}` retain both known `value` contributions while
+`U` waits for an independent `Int` argument. Completing `U` selects
+`{value: State, items: Vec<Int>}`; the earlier singleton is not a fixed context.
 
 The completed expression also participates in existing private monomorphic
 signature inference. A private wrapper returning a completed call infers that
 call's result type, including when an argument was initially unresolved.
+An incomplete element context does not suppress independently known list
+members: a private wrapper returning `values([Ready, Closed])`, for
+`values<T>(items: Vec<T>) -> Vec<T>`, infers `Vec<State>` in either element order.
 The same completed result supplies numeric operand typing without a written
 result annotation. For `unbox<T>(value: {x: T}) -> T`, the expression
 `unbox({x: 1.5}) + unbox({x: 2.5})` selects `Float` arithmetic.
+Negation and block results preserve this information as well:
+`identity(-1.5) + identity(-2.5)` selects `Float`, as do calls whose arguments
+are blocks ending in independently inferred `Float` expressions.
 
 Unresolved instances must finish within their expression. Standalone
 `empty()`, `unused<T>() -> ()`

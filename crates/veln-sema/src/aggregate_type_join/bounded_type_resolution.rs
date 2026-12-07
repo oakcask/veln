@@ -53,7 +53,17 @@ fn bounded_join(adts: &AdtRegistry, contributions: &[Type]) -> Option<Type> {
 fn bounded_join_refs(adts: &AdtRegistry, contributions: &[&Type]) -> Option<Type> {
     let mut relation_cache = HashMap::new();
     reset_relation_cache_current_key_bytes();
-    let resolved = bounded_join_iterative(adts, contributions, &mut relation_cache);
+    let resolved = bounded_join_iterative(adts, contributions, &mut relation_cache, false);
+    reset_relation_cache_current_key_bytes();
+    resolved
+}
+
+// Generic arguments may expose structural facts before their expression-local
+// holes finish. Ignore only a hole itself, never its containing structure.
+fn bounded_generic_join_refs(adts: &AdtRegistry, contributions: &[&Type]) -> Option<Type> {
+    let mut relation_cache = HashMap::new();
+    reset_relation_cache_current_key_bytes();
+    let resolved = bounded_join_iterative(adts, contributions, &mut relation_cache, true);
     reset_relation_cache_current_key_bytes();
     resolved
 }
@@ -84,13 +94,14 @@ fn bounded_join_iterative(
     adts: &AdtRegistry,
     contributions: &[&Type],
     relation_cache: &mut HashMap<(String, String), bool>,
+    allow_holes: bool,
 ) -> Option<Type> {
     let mut tasks = vec![BoundTask::Evaluate {
         contributions: contributions.to_vec(),
         direction: BoundDirection::Join,
     }];
     let mut results = Vec::new();
-    let mut function_presence_cache = HashMap::new();
+    let mut evaluation = BoundEvaluation { allow_holes, function_presence_cache: HashMap::new() };
     while let Some(task) = tasks.pop() {
         match task {
             BoundTask::Ready(result) => results.push(result),
@@ -104,7 +115,7 @@ fn bounded_join_iterative(
                 contributions,
                 direction,
                 relation_cache,
-                &mut function_presence_cache,
+                &mut evaluation,
             ),
             BoundTask::BuildRecord { names } => build_record_bound(&mut results, names),
             BoundTask::BuildNamed {
@@ -132,7 +143,7 @@ fn bounded_meet_refs(adts: &AdtRegistry, contributions: &[&Type]) -> Option<Type
         direction: BoundDirection::Meet,
     }];
     let mut results = Vec::new();
-    let mut function_presence_cache = HashMap::new();
+    let mut evaluation = BoundEvaluation { allow_holes: false, function_presence_cache: HashMap::new() };
     while let Some(task) = tasks.pop() {
         match task {
             BoundTask::Ready(result) => results.push(result),
@@ -146,7 +157,7 @@ fn bounded_meet_refs(adts: &AdtRegistry, contributions: &[&Type]) -> Option<Type
                 contributions,
                 direction,
                 &mut relation_cache,
-                &mut function_presence_cache,
+                &mut evaluation,
             ),
             BoundTask::BuildRecord { names } => build_record_bound(&mut results, names),
             BoundTask::BuildNamed {
@@ -167,16 +178,28 @@ fn bounded_meet_refs(adts: &AdtRegistry, contributions: &[&Type]) -> Option<Type
     results.pop().flatten()
 }
 
+struct BoundEvaluation {
+    allow_holes: bool,
+    function_presence_cache: HashMap<*const Type, bool>,
+}
+
 fn evaluate_bound_task<'a>(
     adts: &AdtRegistry,
     tasks: &mut Vec<BoundTask<'a>>,
     results: &mut Vec<Option<Type>>,
-    contributions: Vec<&'a Type>,
+    mut contributions: Vec<&'a Type>,
     direction: BoundDirection,
     relation_cache: &mut HashMap<(String, String), bool>,
-    function_presence_cache: &mut HashMap<*const Type, bool>,
+    evaluation: &mut BoundEvaluation,
 ) {
     record_bounded_frame();
+    if evaluation.allow_holes {
+        contributions.retain(|ty| **ty != Type::Unknown);
+        if contributions.is_empty() {
+            results.push(Some(Type::Unknown));
+            return;
+        }
+    }
     if contributions.len() == 1 {
         results.push(contributions.first().map(|ty| (*ty).clone()));
     } else if matches!(direction, BoundDirection::Meet) {
@@ -186,7 +209,9 @@ fn evaluate_bound_task<'a>(
         .any(|contribution| matches!(contribution, Type::Function { .. }))
     {
         schedule_function_bound(tasks, results, contributions);
-    } else if refs_require_composite_bound(adts, &contributions, function_presence_cache) {
+    } else if (evaluation.allow_holes && contributions.iter().any(|ty| ty.contains_unknown()))
+        || refs_require_composite_bound(adts, &contributions, &mut evaluation.function_presence_cache)
+    {
         schedule_composite_bound(adts, tasks, results, contributions, relation_cache);
     } else {
         let mut owned = contributions

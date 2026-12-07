@@ -332,19 +332,34 @@ fn type_for_effect_constructor_call(
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
     let segments = callee.callee_name_path()?;
-    let descriptor = context
+    let constructor = if let Some(descriptor) = context
         .adts
-        .descriptor_for_type_prefer_module(expected, context.current_module)?;
-    let constructor = context.adts.constructor_for_descriptor(
-        segments,
-        descriptor,
-        context.current_module,
-        context.uses,
-    )?;
-    if args.len() != constructor.variant.payload_fields.len() {
+        .descriptor_for_type_prefer_module(expected, context.current_module)
+    {
+        context.adts.constructor_for_descriptor(
+            segments,
+            descriptor,
+            context.current_module,
+            context.uses,
+        )?
+    } else {
+        let crate::adt::registry::ConstructorLookup::Found(constructor) =
+            context
+                .adts
+                .constructor(segments, context.current_module, context.uses)
+        else {
+            return None;
+        };
+        constructor
+    };
+    if matches!(segments, [name] if context.bindings.iter().any(|binding| binding.name == *name))
+        || args.len() != constructor.variant.payload_fields.len()
+    {
         return None;
     }
-    let expected_args = crate::adt::unification::adt_args(expected, descriptor)?;
+    let unknown_args = vec![Type::Unknown; constructor.descriptor.type_parameters.len()];
+    let expected_args = crate::adt::unification::adt_args(expected, constructor.descriptor)
+        .unwrap_or(&unknown_args);
     let EffectConstructorPayloads {
         mut actual_args,
         comparisons: payload_comparisons,

@@ -27,3 +27,10 @@ callback body
 joined state
 reordered state
 structural float arithmetic
+deep joined state
+deep reordered state
+2
+2
+callback body
+49
+negative and block float arithmetic
