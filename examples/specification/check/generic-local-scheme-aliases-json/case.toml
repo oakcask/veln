@@ -1,0 +1,162 @@
+# CLI contract: alias failures retain source spans and declaration/bound context
+# in JSON without publishing tentative instances to later uses.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 6
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.type_argument_count"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "expected 1 type argument(s), but found 2"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.0.span.start.column"
+equals = 20
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "expected `Int`, but found `String`"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 14
+
+[[json_assert]]
+path = "diagnostics.1.span.start.column"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 15
+
+[[json_assert]]
+path = "diagnostics.2.span.start.column"
+equals = 31
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.2.related.1.message"
+equals = "Argument 1 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.2.related.2.message"
+equals = "Argument 2 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.explicit_type_arguments"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "monomorphic value does not accept type arguments"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 17
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Monomorphic function type fixed here."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 16
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.4.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 18
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "core.call_arity_mismatch"
+
+[[json_assert]]
+path = "diagnostics.5.message"
+equals = "call expects 1 argument(s), but got 0"
+
+[[json_assert]]
+path = "diagnostics.5.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.5.details.facts.expected_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.5.details.facts.actual_argument_count"
+equals = 0
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "generic_declaration"

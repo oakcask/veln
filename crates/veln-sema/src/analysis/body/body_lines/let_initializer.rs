@@ -41,8 +41,17 @@ impl FunctionChecker<'_> {
         });
         let initializer_diagnostic_count = self.diagnostics.len();
         let (actual, pending_generic_call) = if single_binding && annotation.is_none() {
-            self.infer_local_generic_initializer(expr)
-                .unwrap_or_else(|| (self.infer_expr(expr, expected.as_ref()), None))
+            if let Some(scheme) = self.transparent_generic_scheme(expr) {
+                if let Some([name]) = expr.callee_name_path()
+                    && let Some(index) = self.visible_binding_index(name)
+                {
+                    self.record_defer_capture(index, name);
+                }
+                (scheme.ty(), None)
+            } else {
+                self.infer_local_generic_initializer(expr)
+                    .unwrap_or_else(|| (self.infer_expr(expr, expected.as_ref()), None))
+            }
         } else {
             (self.infer_expr(expr, expected.as_ref()), None)
         };

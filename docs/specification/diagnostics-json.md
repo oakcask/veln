@@ -206,6 +206,25 @@ argument mismatch, not a fresh generic instantiation. The checked
 and [`JSON`](../../examples/specification/check/generic-monotype-function-values-json/)
 cases fix primary spans, expected-type messages, and related-note locations.
 
+[Local scheme alias](types.md#local-generic-function-scheme-aliases) calls use the
+same explicit-count, argument-mismatch, bound-conflict, and recursive-instance
+diagnostics as their owning declaration. Related notes identify the original
+owner and binders, not a fresh declaration named after the local alias.
+`type.explicit_type_arguments` reports `monomorphic value does not accept type
+arguments` at an applied monomorphic local or parameter. A retained annotation
+origin appears as a `type_origin` note. A scheme alias used without a complete
+expected function type outside a transparent alias initializer reports
+`type.generic_ambiguity` at the reference, with its `generic_declaration` note.
+An incorrect value-argument count reports `core.call_arity_mismatch` at the alias
+call, with `details.facts.expected_argument_count`,
+`details.facts.actual_argument_count`, and the generic declaration note.
+Rejected calls do not publish tentative instance types or complete related
+locals. The checked
+[`human`](../../examples/specification/check/generic-local-scheme-aliases-human/)
+and [`JSON`](../../examples/specification/check/generic-local-scheme-aliases-json/)
+examples pin primary failures, argument positions, declaration and binder notes,
+competing bound locations, and the monotype origin.
+
 For [immediate inferred direct calls](types.md#inferred-generic-direct-calls),
 `type.generic_ambiguity` reports that ordinary type arguments are not uniquely
 determined at the complete call expression. A `generic_declaration` note

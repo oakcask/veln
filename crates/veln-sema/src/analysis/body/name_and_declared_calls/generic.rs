@@ -9,7 +9,43 @@ impl FunctionChecker<'_> {
         args: &[Expr],
         expected: Option<&ExpectedType>,
     ) -> Option<Type> {
-        let function = generic::explicit_function(callee, self.function, self.environment)?;
+        if !matches!(callee.kind, ExprKind::TypeApply { .. }) {
+            return None;
+        }
+        let local_scheme = self.local_generic_scheme(callee);
+        if local_scheme.is_none()
+            && let Some([name]) = callee.callee_name_path()
+            && let Some(index) = self.visible_binding_index(name)
+        {
+            let mut diagnostic = Diagnostic::new(
+                "type.explicit_type_arguments",
+                Severity::Error,
+                DiagnosticKind::Type,
+                "monomorphic value does not accept type arguments",
+                Some(callee.span.clone()),
+                JsonValue::object([("phase", JsonValue::string("type"))]),
+            );
+            if let Some(origin) = &self.bindings[index].type_origin {
+                diagnostic.related.push(JsonValue::object([
+                    ("kind", JsonValue::string("type_origin")),
+                    (
+                        "message",
+                        JsonValue::string("Monomorphic function type fixed here."),
+                    ),
+                    ("span", span_json(&origin.span)),
+                ]));
+            }
+            self.diagnostics.push(diagnostic);
+            let checked_before = std::mem::take(&mut self.checked_call_types);
+            self.begin_binding_inference_transaction();
+            self.infer_unconstrained_arguments(args);
+            self.rollback_binding_inference_transaction();
+            self.finish_ordinary_checked_calls(checked_before, false);
+            return Some(Type::Unknown);
+        }
+        let function = local_scheme
+            .as_deref()
+            .or_else(|| generic::explicit_function(callee, self.function, self.environment))?;
         let diagnostic_start = self.diagnostics.len();
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
@@ -45,6 +81,10 @@ impl FunctionChecker<'_> {
             self.infer_unconstrained_arguments(args);
             return (Type::Unknown, false);
         }
+        if !self.validate_scheme_call_arity(expr, callee, args.len(), function) {
+            self.infer_unconstrained_arguments(args);
+            return (Type::Unknown, false);
+        }
         let Some(arguments) = self.parse_explicit_generic_arguments(callee) else {
             self.infer_unconstrained_arguments(args);
             return (Type::Unknown, false);
@@ -61,11 +101,60 @@ impl FunctionChecker<'_> {
             generic::explicit_arguments(callee, self.function, self.environment).is_some();
         if resolved_arguments && let Some(effects) = &effects {
             self.record_call_effects(expr, &origin, effects);
+            if self.local_generic_scheme(callee).is_some() {
+                self.checked_call_types.generic.insert(
+                    callee.node_id,
+                    crate::semantic_model::GenericCallInstance {
+                        target_name: function.target_name.clone(),
+                        params: params.clone(),
+                        result: result.clone(),
+                        callsite: function.callsite,
+                    },
+                );
+            }
         }
         self.annotate_explicit_argument_mismatches(diagnostic_start, callee, function);
         // Earlier name-resolution failures also reject this transaction, even
         // when an unresolved, unused binder causes no argument mismatch here.
         (result, effects.is_some() && resolved_arguments)
+    }
+
+    pub(super) fn validate_scheme_call_arity(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        actual: usize,
+        function: &FunctionSignature,
+    ) -> bool {
+        if self.local_generic_scheme(callee).is_none() || actual == function.params.len() {
+            return true;
+        }
+        let expected = function.params.len();
+        let mut diagnostic = Diagnostic::new(
+            "core.call_arity_mismatch",
+            Severity::Error,
+            DiagnosticKind::Type,
+            format!("call expects {expected} argument(s), but got {actual}"),
+            Some(expr.span.clone()),
+            JsonValue::object([
+                ("phase", JsonValue::string("type")),
+                ("node_id", JsonValue::string(expr.node_id.display("expr"))),
+                ("reason", JsonValue::string("call_arity_mismatch")),
+                (
+                    "facts",
+                    JsonValue::object([
+                        (
+                            "expected_argument_count",
+                            JsonValue::Number(expected as i64),
+                        ),
+                        ("actual_argument_count", JsonValue::Number(actual as i64)),
+                    ]),
+                ),
+            ]),
+        );
+        diagnostic.related.push(generic::declaration_note(function));
+        self.diagnostics.push(diagnostic);
+        false
     }
 
     fn validate_explicit_generic_target(
@@ -74,17 +163,6 @@ impl FunctionChecker<'_> {
         function: &FunctionSignature,
         argument_count: usize,
     ) -> bool {
-        // Explicit arguments never bypass a lexical value binding.
-        if matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
-        {
-            self.generic_call_failure(
-                &callee.span,
-                function,
-                "type.explicit_type_arguments",
-                "type arguments require a direct generic function".to_string(),
-            );
-            return false;
-        }
         if argument_count != function.type_parameters.len() || function.type_parameters.is_empty() {
             self.generic_call_failure(
                 &callee.span,

@@ -343,3 +343,70 @@ fn generic_monotype_function_values_share_object_methods_and_keep_concrete_ir() 
         ir.functions.len()
     );
 }
+
+#[test]
+fn generic_local_scheme_aliases_link_one_erased_body_per_owner_with_concrete_instances() {
+    let files = [
+        ("main.veln", include_str!("../../../../examples/specification/run/generic-local-scheme-aliases/main.veln")),
+        ("library/api.veln", include_str!("../../../../examples/specification/run/generic-local-scheme-aliases/library/api.veln")),
+    ].into_iter().map(|(path, text)| SourceFile::new(path, text)).collect();
+    let analysis = analyze_project(
+        Project {
+            root: Default::default(),
+            files,
+            manifest: None,
+        },
+        DoctestMode::Exclude,
+    );
+    assert!(
+        analysis.checked_diagnostics().is_empty(),
+        "{:#?}",
+        analysis.checked_diagnostics()
+    );
+    let lowered = analysis
+        .lower_reachable_entry("main", FunctionKind::Function)
+        .lowered;
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let ir = lowered.ir.unwrap();
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["library::api::identity", "noisy", "first", "empty"] {
+        let f = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, f, f.params.len());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+    let main = ir.functions.iter().find(|f| f.name == "main").unwrap();
+    // Two pending call results finish independently; the initializer itself
+    // stays at its original position and is never duplicated for completion.
+    let results = main
+        .body
+        .iter()
+        .filter_map(|s| match &s.kind {
+            veln_ir::IrStmtKind::Let { value, .. } => match &value.kind {
+                veln_ir::IrExprKind::Call {
+                    target: veln_ir::IrCallTarget::Function(name),
+                    ..
+                } if name == "empty" => Some(value.ty.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        results,
+        [
+            veln_ir::CoreType::vec(veln_ir::CoreType::int()),
+            veln_ir::CoreType::vec(veln_ir::CoreType::string())
+        ]
+    );
+    assert!(
+        !ir.functions.iter().any(|f| f.name == "identity"),
+        "consumer namesake must not be reachable"
+    );
+}

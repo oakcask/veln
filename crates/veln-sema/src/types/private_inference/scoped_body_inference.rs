@@ -302,7 +302,23 @@ fn infer_private_let_line(
         }
         None => (infer_private_body_expr(expr, None, context).ty, true),
     };
+    let scheme = (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
+        .then(|| {
+            private_transparent_generic_scheme(
+                expr,
+                context.bindings,
+                context.current_module,
+                context.current_package,
+                context.uses,
+                context.signatures_by_path,
+            )
+        })
+        .flatten();
+    let count = context.bindings.len();
     collect_pattern_bindings(pattern, &ty, context.bindings);
+    if let Some(binding) = context.bindings.get_mut(count) {
+        binding.generic_scheme = scheme;
+    }
     (
         PrivateExprInference::successful(Type::unit()),
         may_contribute,

@@ -24,6 +24,9 @@ pub(crate) fn infer_private_signature_call_type(
             .rev()
             .find(|binding| binding.name == *name)
     {
+        if let Some(scheme) = binding.generic_scheme.clone() {
+            return infer_private_ordinary_call(&scheme, args, expected, context);
+        }
         return infer_private_lexical_call(binding.ty.clone(), args, context);
     }
     if let Some(constructor) = private_payload_constructor(segments, expected, context) {
@@ -484,15 +487,29 @@ fn infer_private_explicit_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Type> {
-    let instance = context
-        .signatures_by_path?
-        .explicit_calls
-        .get(callee, context.current_module, context.current_package)?
-        .clone();
-    if matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().rev().any(|binding| binding.name == *name))
-    {
-        return None;
-    }
+    let explicit = &context.signatures_by_path?.explicit_calls;
+    let local = callee
+        .callee_name_path()
+        .and_then(|segments| match segments {
+            [name] => context
+                .bindings
+                .iter()
+                .rev()
+                .find(|binding| binding.name == *name),
+            _ => None,
+        });
+    let instance = if let Some(binding) = local {
+        explicit.scheme_instance(
+            callee,
+            binding.generic_scheme.as_deref()?,
+            context.current_module,
+            context.current_package,
+        )?
+    } else {
+        explicit
+            .get(callee, context.current_module, context.current_package)?
+            .clone()
+    };
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
     if args.len() != instance.params.len() {

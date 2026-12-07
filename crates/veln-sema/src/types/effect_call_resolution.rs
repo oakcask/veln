@@ -176,7 +176,7 @@ fn pure_row_free_call_wraps_call(
             .any(|arg| matches!(arg.kind, ExprKind::Call { .. }))
 }
 
-enum EffectValueType<'a> {
+pub(super) enum EffectValueType<'a> {
     Binding(&'a Binding),
     Function(&'a FunctionSignature),
 }
@@ -226,7 +226,7 @@ impl<'a> EffectValueType<'a> {
     }
 }
 
-fn effect_value_type_for_expr<'a>(
+pub(super) fn effect_value_type_for_expr<'a>(
     expr: &Expr,
     context: &ExprEffectContext<'a>,
 ) -> Option<EffectValueType<'a>> {
@@ -237,7 +237,13 @@ fn effect_value_type_for_expr<'a>(
             .iter()
             .rev()
             .find(|binding| binding.name == *name)
-            .map(EffectValueType::Binding)
+            .map(|binding| {
+                binding
+                    .generic_scheme
+                    .as_deref()
+                    .map(EffectValueType::Function)
+                    .unwrap_or(EffectValueType::Binding(binding))
+            })
             .or_else(|| {
                 effect_function_signature_path(segments, context, context.companion_access_targets)
                     .map(EffectValueType::Function)
@@ -681,4 +687,29 @@ pub(super) fn instantiate_explicit_call_effects(
         args,
         context,
     )
+}
+
+pub(super) fn explicit_effect_instance(
+    callee: &Expr,
+    context: &ExprEffectContext<'_>,
+) -> Option<crate::call_resolution::generic::ExplicitCallType> {
+    let segments = callee.callee_name_path()?;
+    if let [name] = segments
+        && let Some(binding) = context
+            .bindings
+            .iter()
+            .rev()
+            .find(|binding| binding.name == *name)
+    {
+        return context.explicit_calls.scheme_instance(
+            callee,
+            binding.generic_scheme.as_deref()?,
+            context.current_module,
+            context.current_package,
+        );
+    }
+    context
+        .explicit_calls
+        .get(callee, context.current_module, context.current_package)
+        .cloned()
 }

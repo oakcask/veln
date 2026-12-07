@@ -67,4 +67,5 @@ mod variant_refinement_match_field_paths;
 mod variant_refinement_match_scaling;
 mod variant_refinement_private_aggregate_failures;
 
+mod generic_local_scheme_aliases;
 mod generic_monotype_function_values;

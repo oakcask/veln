@@ -180,21 +180,14 @@ impl ExprEffectCollector<'_, '_, '_> {
             return;
         };
         if matches!(callee.kind, ExprKind::TypeApply { .. })
-            && let Some(signature) = effect_function_signature_path(
-                segments,
-                self.context,
-                self.context.companion_access_targets,
-            )
-            && !matches!(segments, [name] if self.context.bindings.iter().any(|binding| binding.name == *name))
+            && let Some(EffectValueType::Function(signature)) =
+                effect_value_type_for_expr(callee, self.context)
             && !signature.type_parameters.is_empty()
         {
-            if let Some(instance) = self.context.explicit_calls.get(
-                callee,
-                self.context.current_module,
-                self.context.current_package,
-            ) && instance.target_name == signature.target_name
+            if let Some(instance) = explicit_effect_instance(callee, self.context)
+                && instance.target_name == signature.target_name
                 && let Some(effects) =
-                    instantiate_explicit_call_effects(instance, signature, args, self.context)
+                    instantiate_explicit_call_effects(&instance, signature, args, self.context)
             {
                 self.push_all(&effects);
             }
@@ -205,6 +198,20 @@ impl ExprEffectCollector<'_, '_, '_> {
     }
 
     fn collect_named_call_effects(&mut self, segments: &[String], args: EffectCallArguments<'_>) {
+        if let [name] = segments
+            && let Some(scheme) = self
+                .context
+                .bindings
+                .iter()
+                .rev()
+                .find(|binding| binding.name == *name)
+                .and_then(|binding| binding.generic_scheme.as_deref())
+        {
+            if let Some(effects) = instantiate_call_effect_rows(scheme, args, self.context) {
+                self.push_all(&effects);
+            }
+            return;
+        }
         if segments.len() > 1
             && let Some(signature) = effect_function_signature_path(
                 segments,

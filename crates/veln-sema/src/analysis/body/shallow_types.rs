@@ -42,9 +42,13 @@ impl<'a> FunctionChecker<'a> {
     }
 
     fn shallow_generic_function(&self, callee: &Expr) -> Option<&FunctionSignature> {
-        if matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
-        {
+        if !matches!(callee.kind, ExprKind::NamePath { .. }) {
             return None;
+        }
+        if let Some([name]) = callee.callee_name_path()
+            && let Some(index) = self.visible_binding_index(name)
+        {
+            return self.bindings[index].generic_scheme.as_deref();
         }
         let function = crate::call_resolution::generic::direct_function(
             callee,
@@ -462,6 +466,18 @@ impl<'a> FunctionChecker<'a> {
             && let Some((_, ty)) = locals.iter().rev().find(|(local, _)| local == name)
         {
             return ty.function_parts().map(|(_, result)| result.clone());
+        }
+        if matches!(callee.kind, ExprKind::TypeApply { .. })
+            && let Some(scheme) = self.local_generic_scheme(callee)
+        {
+            let arguments = crate::call_resolution::generic::explicit_arguments(
+                callee,
+                self.function,
+                self.environment,
+            )?;
+            return (arguments.len() == scheme.type_parameters.len()
+                && args.len() == scheme.params.len())
+            .then(|| crate::call_resolution::generic::instantiate(&scheme, &arguments).1);
         }
         if let Some(function) = self.shallow_generic_function(callee) {
             if args.len() != function.params.len() {

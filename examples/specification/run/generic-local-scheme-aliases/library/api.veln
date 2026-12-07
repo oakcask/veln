@@ -1,0 +1,7 @@
+pub type Item
+	pub Item(value: Int)
+end
+
+pub fn identity<T>(value: T) -> T
+	value
+end

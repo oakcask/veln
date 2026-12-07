@@ -387,3 +387,35 @@ pub(crate) mod private_inference_counters {
         PRELUDE_CALLBACK_SCANS.set(PRELUDE_CALLBACK_SCANS.get() + 1);
     }
 }
+
+// Scheme eligibility is a declaration fact, not a type-shape heuristic. A
+// monotype local or parameter with the same callable shape never regains binders.
+pub(crate) fn private_transparent_generic_scheme(
+    expr: &Expr,
+    bindings: &[Binding],
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    signatures: Option<&FunctionSignatureMap>,
+) -> Option<std::sync::Arc<FunctionSignature>> {
+    let ExprKind::NamePath { segments, .. } = &expr.kind else {
+        return None;
+    };
+    if let [name] = segments.as_slice()
+        && let Some(binding) = bindings.iter().rev().find(|binding| binding.name == *name)
+    {
+        return binding.generic_scheme.clone();
+    }
+    let signatures = signatures?;
+    let function = private_call_site_declared_signature(
+        segments,
+        current_module,
+        current_package,
+        uses,
+        signatures,
+    )?;
+    signatures
+        .explicit_calls
+        .supports_inference(function)
+        .then(|| std::sync::Arc::new(function.clone()))
+}

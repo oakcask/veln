@@ -197,6 +197,18 @@ pub(crate) fn collect_private_callback_let_bindings(
             )
         })
         .flatten();
+    let scheme = (annotation_type.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
+        .then(|| {
+            private_transparent_generic_scheme(
+                expression,
+                bindings,
+                context.current_module,
+                context.current_package,
+                context.uses,
+                context.signatures_by_path,
+            )
+        })
+        .flatten();
     let ty = annotation_type.unwrap_or_else(|| {
         let mut failures = 0;
         infer_private_signature_expr_type_with_failures(
@@ -213,7 +225,11 @@ pub(crate) fn collect_private_callback_let_bindings(
         )
         .ty
     });
+    let count = bindings.len();
     collect_let_pattern_bindings(pattern, &ty, initializer_private_function, bindings);
+    if let Some(binding) = bindings.get_mut(count) {
+        binding.generic_scheme = scheme;
+    }
 }
 
 pub(crate) fn collect_private_call_site_expr_constraints(

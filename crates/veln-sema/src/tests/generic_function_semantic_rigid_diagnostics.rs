@@ -17,8 +17,10 @@ fn distinct_rigid_local_callable_mismatch_identifies_both_binder_owners() {
         "fn second<T>(value: T) -> T\n",
         "  value\n",
         "end\n",
+        // Public function aliases remain outside local scheme preservation.
+        "pub fn second_alias = second\n",
         "fn passes_to_second<T>(value: T) -> ()\n",
-        "  let monomorphic = second\n  monomorphic(value)\n",
+        "  let monomorphic = second_alias\n  monomorphic(value)\n",
         "  ()\n",
         "end\n",
     ));
@@ -34,7 +36,7 @@ fn distinct_rigid_local_callable_mismatch_identifies_both_binder_owners() {
             .span
             .as_ref()
             .map(|span| (span.start.line, span.start.column)),
-        Some((6, 15))
+        Some((7, 15))
     );
     assert_eq!(mismatch.related.len(), 2, "{mismatch:#?}");
     let expected = mismatch.related[0].to_json();
@@ -53,7 +55,7 @@ fn distinct_rigid_local_callable_mismatch_identifies_both_binder_owners() {
             && actual.contains(
                 "\"message\":\"Actual type parameter `T` is declared by function `passes_to_second` here.\""
             )
-            && actual.contains("\"line\":4")
+            && actual.contains("\"line\":5")
             && actual.contains("\"column\":21"),
         "{mismatch:#?}"
     );
@@ -68,7 +70,7 @@ fn distinct_rigid_provenance_work_is_bounded_by_binders_and_identity_probes() {
                 "fn expected{index}<T>(value: T) -> T\n  value\nend\n"
             ));
             source.push_str(&format!(
-                "fn actual{index}<T>(value: T) -> ()\n  let monomorphic = expected{index}\n  monomorphic(value)\n  ()\nend\n"
+                "pub fn alias{index} = expected{index}\nfn actual{index}<T>(value: T) -> ()\n  let monomorphic = alias{index}\n  monomorphic(value)\n  ()\nend\n"
             ));
         }
         source

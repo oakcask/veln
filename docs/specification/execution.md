@@ -51,7 +51,7 @@ checks the same boundary through dependency manifests, with same-spelled
 consumer and dependency declarations and owner-specific nominal types. The
 backend method-table test also loads those dependency sources and checks one
 Object method per reachable owner. Schemes loaded only from compiled
-package/interface artifacts, indirect scheme instantiation, runtime type witnesses,
+package/interface artifacts, runtime type witnesses,
 and monomorphization are not part of this facility.
 
 ## Inferred generic call execution
@@ -144,8 +144,36 @@ observes primitive and structural indirect calls and distinguishes value
 creation from an effectful invocation. The backend
 [`method-table test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 checks one Object method per declaration and concrete function-value IR types.
-This facility does not execute stored polymorphic schemes, combine ordinary
-and effect-row instantiation, or link artifact-only generic consumers.
+The selected value is monomorphic; a transparent local binding can instead
+retain a [function scheme](#local-scheme-alias-execution). Neither form combines
+ordinary and effect-row instantiation or links artifact-only generic consumers.
+
+## Local scheme alias execution
+
+[Transparent local scheme aliases](types.md#local-generic-function-scheme-aliases)
+retain their source-loaded declaration owner. Creating a direct or transitive
+alias does not run the body or its invocation effects. Each explicit or inferred
+call retains its own substituted parameter and result types through semantic
+facts, checked core, and typed IR. It calls the owner's existing shared erased
+Object-boundary body, not a first-use specialization or a copied body per use.
+Ordinary type arguments add no runtime parameters. Imported owners remain
+distinct from consumer declarations with the same spelling.
+
+Primitive boxing/unboxing, record and ADT representation, and monomorphic
+callback transport use the existing generic boundary. A use selected at a
+complete monotype becomes an ordinary function value targeting that same body.
+Alias calls evaluate arguments once, left to right, and require the concrete
+invocation effects. Completing a pending alias-call result later is static:
+the original initializer still runs once at its original position.
+
+The checked [`JVM example`](../../examples/specification/run/generic-local-scheme-aliases/)
+observes independent primitive, record, ADT, and callback instances, imported
+owner linkage, pure alias creation, and ordered single evaluation. The
+[`backend test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
+checks one Object method per owner and independently completed result types.
+This facility does not execute schemes retained by public function aliases or
+artifact-only imports, introduce generalization of evaluated initializers, or
+combine ordinary and effect-row instantiation.
 
 ## Runtime readiness and host boundaries
 

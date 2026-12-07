@@ -427,6 +427,17 @@ pub(crate) fn infer_private_signature_name_type(
     if let [name] = segments
         && let Some(index) = bindings.iter().rposition(|binding| binding.name == *name)
     {
+        if let Some(function) = &bindings[index].generic_scheme
+            && let Some(expected) = expected.filter(|expected| {
+                crate::call_resolution::generic::complete_function_context(expected)
+            })
+        {
+            return crate::call_resolution::generic::function_value_instance(
+                function, expected, adts,
+            )
+            .map(|(_, instance)| instance.ty)
+            .unwrap_or(Type::Unknown);
+        }
         let current = bindings[index].ty.clone();
         if matches!(current, Type::Record(ref fields) if fields.is_empty())
             && let Some(expected) = expected

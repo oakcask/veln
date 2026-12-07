@@ -192,14 +192,14 @@ fn type_for_effect_call(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    if matches!(callee.kind, ExprKind::TypeApply { .. })
-        && let Some(instance) =
-            context
-                .explicit_calls
-                .get(callee, context.current_module, context.current_package)
-        && !matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().any(|binding| binding.name == *name))
-    {
-        return type_for_explicit_effect_call(instance, args, context);
+    if matches!(callee.kind, ExprKind::TypeApply { .. }) {
+        if let Some(instance) = explicit_effect_instance(callee, context) {
+            return type_for_explicit_effect_call(&instance, args, context);
+        }
+        if matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().any(|binding| binding.name == *name))
+        {
+            return None;
+        }
     }
 
     if let Some(EffectValueType::Function(signature)) = effect_value_type_for_expr(callee, context)
@@ -266,28 +266,38 @@ pub(super) fn inferred_ordinary_call_effects(
         &vec![Type::Unknown; signature.type_parameters.len()],
     );
     let mut constraints = GenericTypeConstraints::new(signature.type_parameters.len());
+    let mut deferred_values = Vec::new();
     for (index, arg) in args.iter().enumerate() {
-        // Erase only this call's ordinary binders. Fixed parameter shapes
-        // remain available for contextual function-value selection, just as in
-        // body checking; reading every argument without context would compare
-        // an unselected rigid declaration against a monomorphic callback.
-        let actual =
-            if let Some(function) = contextual_generic_function(arg, &shapes[index], context) {
-                // A failed selection is an incompatible argument, not a missing
-                // independent fact that result-context completion may fill later.
-                Some(
-                    crate::call_resolution::generic::function_value_instance(
-                        function,
-                        &shapes[index],
-                        context.adts,
-                    )
-                    .ok()?
-                    .1
-                    .ty,
+        // A known scheme is not independent rigid-type evidence. Select it
+        // only once sibling arguments provide a complete monotype context.
+        let function = match effect_value_type_for_expr(arg, context) {
+            Some(EffectValueType::Function(function))
+                if context.explicit_calls.supports_inference(function) =>
+            {
+                Some(function)
+            }
+            _ => None,
+        };
+        if let Some(function) = function
+            && !crate::call_resolution::generic::complete_function_context(&shapes[index])
+        {
+            deferred_values.push((index, function));
+            continue;
+        }
+        let actual = if let Some(function) = function {
+            Some(
+                crate::call_resolution::generic::function_value_instance(
+                    function,
+                    &shapes[index],
+                    context.adts,
                 )
-            } else {
-                type_for_effect_call_argument(arg, &shapes[index], context)
-            };
+                .ok()?
+                .1
+                .ty,
+            )
+        } else {
+            type_for_effect_call_argument(arg, &shapes[index], context)
+        };
         if let Some(actual) = actual {
             if !crate::type_relations::is_assignable_with_registry(
                 &shapes[index],
@@ -299,9 +309,30 @@ pub(super) fn inferred_ordinary_call_effects(
             constraints.contribute(&templates[index], &actual, Some(index), context.adts);
         }
     }
-    // Result context may complete an ordinary binder later. Concrete effects
-    // do not depend on that choice, but known conflicting bounds reject it.
-    constraints.solve(context.adts).ok()?;
+    // Result-only unknowns may remain pending. Concrete invocation effects
+    // need no result substitution, but every callback selection must succeed.
+    let solution = constraints.solve(context.adts).ok()?;
+    if !deferred_values.is_empty() {
+        let (params, _) = crate::call_resolution::generic::instantiate(signature, &solution);
+        for (index, function) in deferred_values {
+            match crate::call_resolution::generic::function_value_instance(
+                function,
+                &params[index],
+                context.adts,
+            ) {
+                Ok(_) => {}
+                // The enclosing result context can still complete this shape.
+                // As with result-only pending binders, it does not change the
+                // callee's concrete effects. This is not a published selection.
+                Err(crate::call_resolution::generic::FunctionValueFailure::Ambiguous)
+                    if !crate::call_resolution::generic::complete_function_context(
+                        &params[index],
+                    ) => {}
+                Err(_) => return None,
+            }
+        }
+    }
+
     Some(signature.effects.clone())
 }
 

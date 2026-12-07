@@ -253,8 +253,9 @@ Both paths select the same declaration and its ordered binders. For a source
 dependency, use `use library::api as selected from "example/library"` with
 the existing dependency manifest and `[lib].exports` boundary. The same
 explicit calls then instantiate that dependency-owned declaration, not a
-consumer-owned namesake. A function-value
-alias such as `let f = selected::identity` does not preserve a generic scheme.
+consumer-owned namesake. An unannotated single-name local alias such as
+`let f = selected::identity` retains that declaration's scheme under the
+[local alias rules](#local-generic-function-scheme-aliases).
 
 Each call independently substitutes those types throughout parameter and result
 structure, including records, nested ADT arguments, variant refinements, and
@@ -338,9 +339,9 @@ argument expressions retain their existing left-to-right, single-evaluation
 behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
-Omitted arguments use the direct-call inference and local completion rules below. Neither form
-preserves a polymorphic scheme through a local or transparent alias or exposes
-schemes in package/interface artifacts. Cross-package support requires the
+Omitted arguments use the inference and local completion rules below.
+[Transparent local scheme aliases](#local-generic-function-scheme-aliases) support
+both call forms. Neither form exposes schemes in package/interface artifacts. Cross-package support requires the
 dependency declaration source to be loaded; consuming only compiled artifacts
 is not supported by this facility.
 It does not support
@@ -391,7 +392,8 @@ callbacks with and without a recursive cycle.
 ## Generic declarations as monomorphic function values
 
 A reference to a source-loaded fixed-arity function declaration with ordinary
-type binders and no effect-row binder can select one instance when a complete
+type binders and no effect-row binder, or to its transparent local scheme alias,
+can select one instance when a complete
 monomorphic function type is expected. This includes an annotated single-name
 local initializer and a callback argument:
 
@@ -441,9 +443,11 @@ the declaration body or perform its invocation effects. Calling it uses the
 selected declaration's concrete effects; an effectful declaration cannot fill
 a pure callback type.
 
-This boundary requires a complete expected function type. It does not add
-scheme preservation for `let f = identity`, public function re-exports,
-higher-rank callback types, standalone `identity<Int>` values, new
+This selection boundary requires a complete expected function type.
+An unannotated transparent local binding instead follows the
+[scheme alias rules](#local-generic-function-scheme-aliases). Selection does not add
+scheme preservation for public function re-exports, higher-rank callback types,
+standalone `identity<Int>` values, new
 quantification through factories or aggregates, or joint ordinary-type and
 effect-row instantiation. Incomplete expected types gain no new pending-local
 completion rule. Artifact-only consumers remain unsupported.
@@ -457,6 +461,76 @@ check independent instances, owner and nominal identity, rigid contexts,
 state preservation, and retained checked core/IR types. The
 [execution contract](execution.md#generic-monotype-function-value-execution)
 defines the indirect shared-body boundary.
+
+## Local generic function scheme aliases
+
+Use an unannotated single-name `let` to retain a source-loaded generic
+function's scheme for reuse at different ordinary types. The initializer must
+be a name path selecting a supported declaration or another transparent local
+scheme alias. Parentheses around the name are transparent:
+
+```veln
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn both() -> {number: Int, text: String}
+	let f = (identity)
+	let g = ((f))
+	let number = f(42)
+	let text = g<String>("hello")
+	{number: number, text: text}
+end
+```
+
+Each call instantiates the original declaration's ordered binders independently.
+Reversing the calls does not change their types. Both a complete explicit type
+argument list and omitted-argument inference use the existing bounded
+constraints. Import paths, module import aliases, and source-loaded dependency
+packages retain the selected owner and nominal identities. Visibility and
+lexical value precedence remain unchanged. An alias does not introduce new
+binders or make same-spelled parameters from different declarations identical.
+Recursive-group calls and monotype selections must preserve the caller's
+unchanged rigid instance.
+
+A complete expected monomorphic function type selects only that use of the
+scheme, including an annotated function local or a callback argument. For
+example, after `let f = identity`, `let ints: fn(Int) -> Int = f` selects an
+`Int` callable while `f("hello")` remains valid. An alias of `ints`, a field
+containing that selected value, or an alias of a monomorphic callback parameter
+remains monomorphic. It cannot accept fresh type arguments.
+
+A pending **call result** is also monomorphic. With `empty<T>() -> Vec<T>`,
+`let make = empty` followed by `let xs = make()` retains a function scheme in `make` and
+one pending monotype in `xs`. A later `Vec<Int>` context can complete `xs`, but
+cannot make that same result usable as `Vec<String>`. A separate `make()` can
+complete independently. The result-occurrence restriction and retained-bound
+validation of [pending locals](#inferred-generic-direct-calls) still apply.
+A failed explicit or inferred alias call publishes no tentative instance or
+local completion; a later valid use can choose a different type.
+
+Creating an alias does not execute the body or require its invocation effects.
+Calling it requires the declaration's concrete effects. Checked core and typed
+IR retain each accepted instance's types and owner through the
+[shared JVM boundary](execution.md#local-scheme-alias-execution).
+
+This rule is limited to fixed-arity source-loaded declarations with ordinary
+binders and no effect-row binder. It does not preserve schemes through public
+function aliases or compiled artifacts, combine ordinary and effect-row
+inference, add higher-rank callables, or accept standalone `identity<Int>`
+values. Destructuring, factory calls, blocks, branches, records, fields, and
+collections do not create new quantified bindings. A scheme alias used as a
+value in those expressions needs a complete monotype context at that use;
+an unannotated aggregate cannot wait for its first call to choose a type.
+Existing complete aggregate contexts can still select monomorphic members.
+
+The checked [`compiler example`](../../examples/specification/check/generic-local-scheme-aliases/),
+[`human diagnostics`](../../examples/specification/check/generic-local-scheme-aliases-human/),
+and [`JSON diagnostics`](../../examples/specification/check/generic-local-scheme-aliases-json/)
+corroborate these boundaries. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
+check independent instances, owner-preserving lowering, pending results,
+monotype selection, visibility, recursion, and rejection-state preservation.
 
 ## Inferred generic direct calls
 
@@ -634,7 +708,8 @@ unresolved nested calls. Standalone `empty()`, `unused<T>() -> ()` without
 supplied type arguments, and nested generic calls that cannot resolve within
 the enclosing expression still report `type.generic_ambiguity` at the call.
 There is no default type. The exception does not defer an arbitrary enclosing
-expression or preserve a generic declaration's scheme through an alias.
+expression. A pending call result is never the function scheme retained by a
+[transparent local function alias](#local-generic-function-scheme-aliases).
 
 A pending initializer retains all argument bounds and argument shapes. A later
 concrete context from the [local inference rules](#inference-rules) must satisfy
@@ -668,8 +743,9 @@ Inferred recursion must use the caller's unchanged rigid parameters in
 admit type-changing recursion. Concrete declaration effects, argument effects,
 and transported callback invocation effects remain required.
 
-This direct-call facility does not preserve schemes through function-value
-aliases, combine ordinary type and effect-row inference, or consume a scheme
+The same inference rules apply through
+[transparent local scheme aliases](#local-generic-function-scheme-aliases).
+They do not combine ordinary type and effect-row inference or consume a scheme
 only from compiled artifacts. A declaration can separately be selected as a
 [monomorphic function value](#generic-declarations-as-monomorphic-function-values).
 It adds no syntax and does not extend the separate textual contract-predicate

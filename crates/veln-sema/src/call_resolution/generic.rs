@@ -269,6 +269,7 @@ fn instance_types(
 #[derive(Clone, Default)]
 pub(crate) struct ExplicitCallTypes {
     calls: HashMap<ExplicitCallSite, ExplicitCallType>,
+    arguments: HashMap<ExplicitCallSite, Vec<Type>>,
     inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
 }
 
@@ -393,6 +394,30 @@ impl ExplicitCallTypes {
         ))
     }
 
+    pub(crate) fn scheme_instance(
+        &self,
+        callee: &Expr,
+        function: &FunctionSignature,
+        module: Option<&str>,
+        package: Option<&str>,
+    ) -> Option<ExplicitCallType> {
+        if !self.supports_inference(function) {
+            return None;
+        }
+        let arguments = self
+            .arguments
+            .get(&ExplicitCallSite::new(callee, module, package))?;
+        if arguments.len() != function.type_parameters.len() {
+            return None;
+        }
+        let (params, result) = instantiate(function, arguments);
+        Some(ExplicitCallType {
+            target_name: function.target_name.clone(),
+            params,
+            result,
+        })
+    }
+
     fn body(
         &mut self,
         body: &[veln_ast::BodyLine],
@@ -420,6 +445,16 @@ impl ExplicitCallTypes {
         environment: &TypeEnvironment,
         signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
     ) {
+        if let Some(arguments) = explicit_arguments(expr, caller, environment) {
+            self.arguments.insert(
+                ExplicitCallSite::new(
+                    expr,
+                    caller.module_name.as_deref(),
+                    caller.package_name.as_deref(),
+                ),
+                arguments,
+            );
+        }
         if let Some(declaration) = explicit_function(expr, caller, environment)
             && let Some(function) = signatures.get(&(
                 declaration.package_name.as_deref(),

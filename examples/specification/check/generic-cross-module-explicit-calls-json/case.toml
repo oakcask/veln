@@ -162,7 +162,7 @@ equals = 19
 id = "type.explicit_type_arguments"
 severity = "error"
 kind = "type"
-message = "type arguments require a direct generic function"
+message = "monomorphic value does not accept type arguments"
 
 [diagnostics.span]
 file = "shadow.veln"
@@ -171,15 +171,15 @@ column = 12
 
 [[json_assert]]
 path = "diagnostics.6.related.0.kind"
-equals = "generic_declaration"
+equals = "type_origin"
 
 [[json_assert]]
 path = "diagnostics.6.related.0.message"
-equals = "Function `identity` declares 1 ordinary type parameter(s)."
+equals = "Monomorphic function type fixed here."
 
 [[json_assert]]
 path = "diagnostics.6.related.0.span.file"
-equals = "api.veln"
+equals = "shadow.veln"
 
 [[json_assert]]
 path = "diagnostics.6.related.0.span.start.line"

@@ -235,11 +235,11 @@ fn monotype_function_values_rollback_nested_checked_facts_and_local_completion()
 }
 
 #[test]
-fn monotype_function_values_do_not_enable_scheme_aliases_or_joint_binders() {
+fn monotype_function_values_select_local_scheme_aliases_but_not_joint_binders() {
     let (_, diagnostics) = analyze(&format!(
         "{IDENTITY}fn joint<T, effect E>(value: T) -> T\n value\nend\nfn caller() -> ()\n let alias = identity\n let fixed: fn(Int) -> Int = alias\n let joint_value: fn(Int) -> Int = joint\n ()\nend\n"
     ));
-    assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
     assert!(diagnostics.iter().all(|d| d.id == "type.mismatch"));
 }
 

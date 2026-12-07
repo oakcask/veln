@@ -32,12 +32,19 @@ impl FunctionChecker<'_> {
         expected: Option<&ExpectedType>,
         allow_pending: bool,
     ) -> Option<(Type, Option<std::sync::Arc<PendingGenericCall>>)> {
+        if !matches!(callee.kind, ExprKind::NamePath { .. }) {
+            return None;
+        }
+        let local_scheme = self.local_generic_scheme(callee);
         if self.bare_call_is_ambiguous(callee)
-            || matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
+            || (local_scheme.is_none()
+                && matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some()))
         {
             return None;
         }
-        let function = generic::direct_function(callee, self.function, self.environment)?;
+        let function = local_scheme
+            .as_deref()
+            .or_else(|| generic::direct_function(callee, self.function, self.environment))?;
         if function.type_parameters.is_empty()
             || !generic::in_direct_scope(function, self.environment)
         {
@@ -74,6 +81,10 @@ impl FunctionChecker<'_> {
         function: &FunctionSignature,
         allow_pending: bool,
     ) -> (Type, Option<std::sync::Arc<PendingGenericCall>>) {
+        if !self.validate_scheme_call_arity(expr, callee, args.len(), function) {
+            self.infer_unconstrained_arguments(args);
+            return (Type::Unknown, None);
+        }
         let call = OrdinaryCall {
             expr,
             callee,

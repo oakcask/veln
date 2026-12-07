@@ -1,0 +1,70 @@
+# Backend contract: independent scheme instances retain boxing and nominal owner
+# linkage through one erased declaration body, including selected callbacks.
+use library::api as selected
+
+type Boxed<T>
+	Boxed(value: T)
+end
+
+fn identity<T>(value: T) -> Bool
+	false
+end
+
+fn noisy<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn mark(label: String, value: Int) -> Int effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn first<T>(left: T, right: T) -> T
+	left
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn invoke(f: fn(Int) -> Int, value: Int) -> Int
+	f(value)
+end
+
+pub fn main() -> () effects [stdio]
+	let f = (selected::identity)
+	let g = ((f))
+	let effectful = noisy
+	let pair = first
+	let make = empty
+	let pending = make()
+	let other = make()
+	let ints: Vec<Int> = pending
+	let texts: Vec<String> = other
+	let callback: fn(Int) -> Int = g
+	stdio::println("created")
+	stdio::println(int_to_string(f<Int>(42)))
+	stdio::println(g("hello"))
+	if f(1.5) + g<Float>(2.5) == 4.0 and f(true)
+		stdio::println("primitives")
+	else
+		stdio::println("bad")
+	end
+	let unit = f(())
+	let record = g({item: 43})
+	stdio::println(int_to_string(record.item))
+	match f(Boxed("adt"))
+		Boxed(value) => stdio::println(value)
+	end
+	let nested = g(selected::Item(44))
+	match nested
+		selected::Item(value) => stdio::println(int_to_string(value))
+	end
+	stdio::println(int_to_string(invoke(g, callback(45))))
+	let transported: fn(Int) -> Int = f(callback)
+	stdio::println(int_to_string(transported(46)))
+	stdio::println(int_to_string(pair(mark("left", 47), mark("right", 48))))
+	stdio::println(int_to_string(effectful(49)))
+	stdio::println(effectful<String>("effects"))
+end

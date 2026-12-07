@@ -283,6 +283,21 @@ impl<'a> FunctionChecker<'a> {
         {
             return Some(self.complete_pending_generic_local(index, group, expr, expected));
         }
+        if let Some(function) = self.bindings[index].generic_scheme.clone() {
+            if !expected.is_some_and(|expected| {
+                crate::call_resolution::generic::complete_function_context(&expected.ty)
+            }) {
+                self.generic_call_failure(
+                    &expr.span,
+                    &function,
+                    "type.generic_ambiguity",
+                    "generic function value requires a complete monomorphic function type"
+                        .to_string(),
+                );
+                return Some(Type::Unknown);
+            }
+            return Some(self.infer_declared_function_value(&function, expr, expected));
+        }
         let current = self.binding_type(index);
         if matches!(current, Type::Record(ref fields) if fields.is_empty())
             && let Some(expected) = expected
@@ -377,6 +392,9 @@ impl<'a> FunctionChecker<'a> {
         let binding_index = self.visible_binding_index(name)?;
         self.record_defer_capture(binding_index, name);
         let binding = &self.bindings[binding_index];
+        if binding.generic_scheme.is_some() {
+            return None;
+        }
         let type_origin = binding.type_origin.clone();
         let call_bound_effect_row = binding.call_bound_effect_row.clone();
         let Type::Function {

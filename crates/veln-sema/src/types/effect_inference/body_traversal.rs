@@ -47,12 +47,22 @@ fn visit_effect_body_expressions(
                 expr,
                 ..
             } => {
-                let (initializer_type, call_bound_effect_row) = {
+                let (initializer_type, call_bound_effect_row, scheme) = {
                     let expr_context =
                         context.expression_context(current_module, current_package, bindings);
                     (
                         function_type_for_expr(expr, &expr_context),
                         call_bound_effect_row_for_expr(expr, &expr_context),
+                        (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
+                            .then(|| match effect_value_type_for_expr(expr, &expr_context) {
+                                Some(EffectValueType::Function(function))
+                                    if context.explicit_calls.supports_inference(function) =>
+                                {
+                                    Some(std::sync::Arc::new(function.clone()))
+                                }
+                                _ => None,
+                            })
+                            .flatten(),
                     )
                 };
                 visit_effect_expr(
@@ -78,6 +88,7 @@ fn visit_effect_body_expressions(
                     && let Some(binding) = bindings.get_mut(binding_count)
                 {
                     binding.call_bound_effect_row = call_bound_effect_row;
+                    binding.generic_scheme = scheme;
                 }
             }
             BodyLineKind::Expr { expr } => {

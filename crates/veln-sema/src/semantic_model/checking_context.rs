@@ -62,6 +62,8 @@ pub(crate) struct Binding {
     pub(crate) type_origin: Option<TypeOrigin>,
     pub(crate) call_bound_effect_row: Option<String>,
     pub(crate) private_function_value: Option<FunctionKey>,
+    // Present only on an unannotated, transparent single-name local alias.
+    pub(crate) generic_scheme: Option<std::sync::Arc<crate::types::FunctionSignature>>,
     pub(crate) schema_encode_callable: bool,
     pub(crate) is_diagnosed_unknown: bool,
 }
@@ -94,6 +96,7 @@ impl Clone for Binding {
             type_origin: self.type_origin.clone(),
             call_bound_effect_row: self.call_bound_effect_row.clone(),
             private_function_value: self.private_function_value.clone(),
+            generic_scheme: self.generic_scheme.clone(),
             schema_encode_callable: self.schema_encode_callable,
             is_diagnosed_unknown: self.is_diagnosed_unknown,
         }
@@ -132,6 +135,7 @@ impl Binding {
             type_origin: None,
             call_bound_effect_row: None,
             private_function_value: None,
+            generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
         }
@@ -147,6 +151,7 @@ impl Binding {
             type_origin: None,
             call_bound_effect_row: None,
             private_function_value: None,
+            generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
         }
@@ -162,6 +167,7 @@ impl Binding {
             type_origin: None,
             call_bound_effect_row: None,
             private_function_value: Some(target),
+            generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
         }
@@ -177,6 +183,7 @@ impl Binding {
             type_origin: None,
             call_bound_effect_row: None,
             private_function_value: None,
+            generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: true,
         }
