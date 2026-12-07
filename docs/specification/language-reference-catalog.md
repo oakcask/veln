@@ -109,8 +109,9 @@ widening concrete conflicts. Partially inferred list elements and `?`
 propagation retain independently known sibling and value types. Completing a
 monomorphic local inside an argument block preserves the enclosing generic
 result type and does not hide unrelated errors. The selected composite check
-example demonstrates invariant and list completion; its run companion observes
-concrete block results and left-to-right, once-only argument effects.
+example demonstrates invariant and list completion and nested calls completed
+by independent `?`-propagated hints; its run companion observes concrete block
+results and left-to-right, once-only argument effects.
 Completed inferred results
 also supply private monomorphic signatures and unannotated numeric operands.
 The topic distinguishes returning a callable from invoking it: branches and

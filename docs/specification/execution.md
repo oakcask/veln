@@ -88,7 +88,12 @@ constraints does not execute argument effects; runtime evaluation remains once
 per argument in source order. The
 [`composite execution example`](../../examples/specification/run/generic-inferred-composite-completion/)
 observes an `Int` block result, an independent `String` instance, and ordered
-list-label effects followed by the generic declaration's effect.
+list-label effects followed by the generic declaration's effect. Nested calls
+whose record arguments complete from independent `?`-propagated hints retain
+the same runtime boundary. The
+[`nested propagated-hint example`](../../examples/specification/run/generic-inferred-fallback/)
+observes separate `Int` and `String` results and the leaf, inner hint, inner
+body, outer hint, and outer body effects in that order, once each.
 
 The checked [`direct-call execution`](../../examples/specification/run/generic-inferred-direct-calls/)
 and [`source-dependency execution`](../../examples/specification/run/generic-cross-package-inferred-calls/)

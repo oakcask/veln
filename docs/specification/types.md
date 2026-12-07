@@ -476,6 +476,21 @@ those labels can determine the binders needed by other arguments' `items`
 fields within the same call. Propagating a `Result` with `?` also retains its
 independently known value type under an incomplete parameter context.
 
+This completion also works across nested calls within one expression. For
+`step<T, U>(value: {items: Vec<T>, marker: Vec<U>}, hint: U) -> Vec<T>` and
+`hint() -> Result<Int, String>`, the following binding has type `Vec<Int>` in
+a function with a compatible `Result` return type:
+
+```veln
+let value = step({items: step({items: empty<Int>(), marker: empty()}, hint()?), marker: empty()}, hint()?)
+```
+
+The concrete leaf determines each `items` type, while each propagated hint
+determines the corresponding `marker` element type. Neither the record field
+order nor the initially incomplete marker prevents the nested instances from
+completing. All instances still finish in this expression, not in a later
+statement.
+
 Existing monomorphic local completion inside an argument block finishes before
 the enclosing call is accepted. For example, a block that completes a local
 `None` as `Option<Int>` and ends in `42` gives `identity` an `Int` result.
@@ -569,7 +584,11 @@ companions corroborate invariant and list completion and preserved block-result
 types. The [`composite semantic tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/composite_completion.rs)
 compare nested instance types through core and typed IR, rejection recovery,
 and analysis work at adjacent depths for resolved, ambiguous, and explicit
-calls with independently progressing fields inside a composite argument.
+calls with independently progressing fields inside a composite argument. This
+includes nested calls whose independent hint uses `?`, even when a read-only
+argument probe cannot determine its type. The
+[`shared instance-query tests`](../../crates/veln-sema/src/call_resolution/generic/inference_tests.rs)
+check that unavailable-probe boundary separately from source-expression support.
 
 ## Inference rules
 
