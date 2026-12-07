@@ -46,6 +46,9 @@ or compatibility context.
 
 ## Contracts And Holes
 
+- [Predicate Work Policy Rationale](predicate-work-policy.md): isolated comparison
+  model and accounting evidence; not production static verification.
+
 - [Contract Expression Language](records/result-contract-expression-language.md)
 - [Contract Predicate Parsing](records/result-contract-predicate-parsing.md)
 - [Contract Static Runtime Boundary](records/result-contract-static-runtime-boundary.md)

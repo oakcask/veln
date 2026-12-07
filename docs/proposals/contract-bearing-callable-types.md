@@ -169,9 +169,9 @@ they do not establish Veln grammar or verification correctness.
 
 ## Readiness and lifecycle
 
-Remain Design In Progress until the predicate prerequisite resolves its
-mandatory proof fragment and work policy, and the callable grammar and canonical
-source choices above are fixed. The binder, assignment/join, and public
+Remain Design In Progress until compatibility with the predicate's
+size-conditioned v1 proof policy is reviewed and the callable grammar and
+canonical source choices above are fixed. The binder, assignment/join, and public
 retention rules have planned acceptance cases; passing those type-model and
 consumer tests is implementation completion, not a Ready prerequisite.
 A complete grammar and resolved prerequisite contract can support Ready
