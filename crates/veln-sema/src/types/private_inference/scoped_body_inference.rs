@@ -279,6 +279,9 @@ fn infer_private_let_line(
     expr: &Expr,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (PrivateExprInference, bool) {
+    let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
+        .then(|| context.bindings.transparent_local_index(expr))
+        .flatten();
     let annotation_type = annotation.map(|annotation| {
         canonicalize_private_annotation_type(
             parse_type_or_unknown(Some(annotation)),
@@ -318,6 +321,9 @@ fn infer_private_let_line(
         .flatten();
     let count = context.bindings.len();
     collect_pattern_bindings(pattern, &ty, context.bindings);
+    if context.bindings.len() > count {
+        context.bindings.link_monotype_alias(count, alias_source);
+    }
     if let Some(binding) = context.bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }

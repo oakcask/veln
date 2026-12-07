@@ -80,29 +80,31 @@ fn type_for_contextual_effect_argument(
             context.adts,
         );
     }
-    function_type_for_expr(expr, context).or_else(|| {
-        infer_checked_effect_argument_type(
-            expr,
-            expected,
-            context.current_module,
-            context.current_package,
-            context.uses,
-            context.bindings,
-            context.argument_types.get_or_init(|| {
-                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
-            }),
-            context.adts,
-            context.retry_generic_arguments,
-        )
-        .map(|argument| {
-            if !argument.accepted
-                && let Some(incomplete) = context.incomplete_argument
-            {
-                incomplete.set(true);
-            }
-            argument.ty
+    function_type_for_expr(expr, context)
+        .filter(|ty| !ty.contains_unknown() || expected.contains_unknown())
+        .or_else(|| {
+            infer_checked_effect_argument_type(
+                expr,
+                expected,
+                context.current_module,
+                context.current_package,
+                context.uses,
+                context.bindings,
+                context.argument_types.get_or_init(|| {
+                    CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+                }),
+                context.adts,
+                context.retry_generic_arguments,
+            )
+            .map(|argument| {
+                if !argument.accepted
+                    && let Some(incomplete) = context.incomplete_argument
+                {
+                    incomplete.set(true);
+                }
+                argument.ty
+            })
         })
-    })
 }
 
 fn type_for_effect_perform(

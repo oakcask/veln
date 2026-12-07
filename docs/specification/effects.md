@@ -130,6 +130,18 @@ and [`JSON`](../../examples/specification/check/generic-local-binding-effects-js
 examples check the public caller's missing-effect diagnostic and wrapper-call
 provenance.
 
+The same rule applies after a later use completes a stored monotype. For
+example, `let xs = []` followed by `let fixed: Vec<Int> = xs` makes a subsequent
+`call(xs)` retain the callee's invocation effects. Completion through a known
+parameter or a transparent monomorphic alias has the same effect. This includes
+nullary constructor values such as `None` and pending ordinary generic call
+results. Completion fixes the binding's one monotype, not the function scheme;
+it neither repeats initializer effects nor executes a transported callback.
+A rejected call does not complete those bindings from tentative argument
+constraints. The completed binding [`human`](../../examples/specification/check/generic-completed-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-completed-binding-effects-json/)
+examples check the missing public effect and private-wrapper call provenance.
+
 A match arm uses the monomorphic payload types of its scrutinee. Thus `Some(n)`
 matched against `Some(42)` supplies `n: Int` to a direct or alias call, including
 inside an arm's `begin` block. The accepted call retains its concrete invocation

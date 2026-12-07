@@ -4,6 +4,7 @@ use std::ops::{Deref, DerefMut};
 pub(crate) struct PrivateBindings {
     values: Vec<Binding>,
     has_builtin_callsite: bool,
+    alias_members: BTreeMap<usize, Vec<usize>>,
     inference_transactions: Vec<(usize, usize)>,
     inference_changes: Vec<(usize, Type)>,
 }
@@ -12,6 +13,7 @@ impl PrivateBindings {
     pub(crate) fn for_function(function: &Function) -> Self {
         Self {
             values: Vec::new(),
+            alias_members: BTreeMap::new(),
             has_builtin_callsite: function.callsite.is_some(),
             inference_transactions: Vec::new(),
             inference_changes: Vec::new(),
@@ -19,11 +21,69 @@ impl PrivateBindings {
     }
 
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
-        Self {
+        let mut bindings = Self {
             values,
             has_builtin_callsite: false,
+            alias_members: BTreeMap::new(),
             inference_transactions: Vec::new(),
             inference_changes: Vec::new(),
+        };
+        // Captured subsets have their own indices. Preserve equivalence, not
+        // group numbers from the source environment.
+        let mut groups = BTreeMap::new();
+        for (index, binding) in bindings.values.iter_mut().enumerate() {
+            if let Some(group) = binding.transparent_alias_group {
+                let local = *groups.entry(group).or_insert(index);
+                binding.transparent_alias_group = Some(local);
+                bindings.alias_members.entry(local).or_default().push(index);
+            }
+        }
+        bindings
+    }
+
+    pub(crate) fn truncate(&mut self, len: usize) {
+        for index in (len..self.values.len()).rev() {
+            if let Some(group) = self.values[index].transparent_alias_group {
+                let members = self
+                    .alias_members
+                    .get_mut(&group)
+                    .expect("private alias group");
+                assert_eq!(members.pop(), Some(index));
+                if members.is_empty() {
+                    self.alias_members.remove(&group);
+                }
+            }
+        }
+        self.values.truncate(len);
+    }
+
+    // Only transparent monotype aliases share completion. A selected scheme
+    // value is a new monotype and must never complete its declaration scheme.
+    pub(crate) fn link_monotype_alias(&mut self, index: usize, source: Option<usize>) {
+        let Some(source) = source else { return };
+        if self.values[source].generic_scheme.is_some()
+            || !self.values[source].ty.contains_unknown()
+        {
+            return;
+        }
+        let group = self.values[source]
+            .transparent_alias_group
+            .unwrap_or_else(|| {
+                self.values[source].transparent_alias_group = Some(source);
+                self.alias_members.insert(source, vec![source]);
+                source
+            });
+        self.values[index].transparent_alias_group = Some(group);
+        self.alias_members.get_mut(&group).unwrap().push(index);
+    }
+
+    pub(crate) fn transparent_local_index(&self, expr: &Expr) -> Option<usize> {
+        match &expr.kind {
+            ExprKind::NamePath { segments, .. } if segments.len() == 1 => self
+                .values
+                .iter()
+                .rposition(|binding| binding.name == segments[0]),
+            _ => None,
         }
     }
 
@@ -32,7 +92,30 @@ impl PrivateBindings {
             .push((self.inference_changes.len(), self.values.len()));
     }
 
+    pub(crate) fn inference_transaction_has_changes(&self) -> bool {
+        self.inference_transactions
+            .last()
+            .is_some_and(|(start, _)| self.inference_changes.len() > *start)
+    }
+
     pub(crate) fn set_inferred_type(&mut self, index: usize, ty: Type) {
+        if let Some(group) = self.values[index].transparent_alias_group {
+            // Visit only this equivalence class, not all visible bindings.
+            for member in 0..self.alias_members[&group].len() {
+                let member = self.alias_members[&group][member];
+                let mut completed = self.values[member].ty.clone();
+                adt::merge_type_holes(&mut completed, &ty);
+                self.set_single_inferred_type(member, completed);
+            }
+        } else {
+            self.set_single_inferred_type(index, ty);
+        }
+    }
+
+    fn set_single_inferred_type(&mut self, index: usize, ty: Type) {
+        if self.values[index].ty == ty {
+            return;
+        }
         if self
             .inference_transactions
             .last()

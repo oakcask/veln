@@ -22,8 +22,23 @@ fn assert_binding_instance(source: &str, expected: Type) {
         .filter(|i| i.0 == "noisy")
         .collect::<Vec<_>>();
     assert_eq!(instances.len(), 1, "{source}");
-    assert_eq!(instances[0].1.as_slice(), std::slice::from_ref(&expected));
-    assert_eq!(instances[0].2, expected);
+    assert_eq!(
+        instances[0].1.as_slice(),
+        std::slice::from_ref(&instances[0].2),
+        "{source}"
+    );
+    // Completion through a parameter may widen None to Option; both retain
+    // the same ADT owner and fully concrete ordinary arguments.
+    let result = match &instances[0].2 {
+        Type::VariantRefinement {
+            name,
+            identity,
+            args,
+            ..
+        } => Type::resolved_named(name.clone(), identity.clone(), args.to_vec()),
+        result => result.clone(),
+    };
+    assert_eq!(result, expected, "{source}");
     // Declaring the same effect at the public boundary is sufficient.
     let (_, diagnostics) = analyze(&source.replace(
         "pub fn entry() -> ()",
@@ -92,6 +107,115 @@ fn generic_local_scheme_aliases_keep_known_local_argument_effects() {
                 Type::int(),
             );
         }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_keep_completed_local_argument_effects() {
+    for (initializer, expected, ty) in [
+        ("let xs = []", Type::vec(Type::int()), "Vec<Int>"),
+        (
+            "let xs = None",
+            Type::resolved_named("Option", "internal:compiler::Option", vec![Type::int()]),
+            "Option<Int>",
+        ),
+        (
+            "let make = empty\n let xs = make()",
+            Type::vec(Type::int()),
+            "Vec<Int>",
+        ),
+    ] {
+        for completion in [
+            format!("let fixed: {ty} = xs"),
+            format!("let ys = xs\n let fixed: {ty} = ys"),
+            "consume(xs)".to_string(),
+            "let ys = xs\n consume(ys)".to_string(),
+            format!("let ys = xs\n let zs = ys\n let fixed: {ty} = zs"),
+            "begin\n let ys = xs\n consume(ys)\n ()\n end".to_string(),
+            "consume(begin\n let ys = xs\n ys\n end)".to_string(),
+        ] {
+            for callee in [
+                "noisy".to_string(),
+                "call".to_string(),
+                format!("call<{ty}>"),
+            ] {
+                assert_binding_instance(
+                    &format!(
+                        "{NOISY}fn empty<T>() -> Vec<T>\n []\nend\nfn consume(value: {ty}) -> ()\n ()\nend\nfn wrapper() -> ()\n let call = noisy\n {initializer}\n {completion}\n let result = {callee}(xs)\n ()\nend\npub fn entry() -> ()\n wrapper()\nend\n"
+                    ),
+                    expected.clone(),
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_complete_arguments_from_current_call_context() {
+    for callee in ["noisy", "call", "noisy<Vec<Int>>", "call<Vec<Int>>"] {
+        for binding in ["let xs = []", "let xs: Vec<Int> = []"] {
+            assert_binding_instance(
+                &format!(
+                    "{NOISY}fn wrapper() -> ()\n let call = noisy\n {binding}\n let result: Vec<Int> = {callee}(xs)\n ()\nend\npub fn entry() -> ()\n wrapper()\nend\n"
+                ),
+                Type::vec(Type::int()),
+            );
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_completion_keeps_failed_constraints_out_of_alias_groups() {
+    for callee in ["rejected", "reject"] {
+        for argument in ["ys", "begin\n let selected: Vec<String> = ys\n ys\n end"] {
+            let source = format!(
+                "fn marked<T>(items: Vec<Int>, value: T) -> T effects [stdio]\n value\nend\nfn rejected<T>(items: Vec<T>, value: T, flag: Bool) -> T effects [time]\n value\nend\nfn wrapper() -> ()\n let call = marked\n let reject = rejected\n let xs = []\n let ys = xs\n let bad = {callee}({argument}, \"wrong\", 42)\n let fixed: Vec<Int> = xs\n let result = call(ys, 42)\n ()\nend\npub fn entry() -> () effects [stdio]\n wrapper()\nend\n"
+            );
+            let (module, diagnostics) = analyze(&source);
+            assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+            assert_eq!(diagnostics[0].id, "type.mismatch");
+            assert_eq!(
+                TypeEnvironment::from_module(&module)
+                    .function("wrapper")
+                    .unwrap()
+                    .effects,
+                ["stdio"]
+            );
+            let checked = facts(&module, "wrapper");
+            assert_eq!(checked.generic.len(), 1);
+            let instance = checked.generic.values().next().unwrap();
+            assert_eq!(instance.target_name, "marked");
+            assert_eq!(instance.params, [Type::vec(Type::int()), Type::int()]);
+            assert_eq!(instance.result, Type::int());
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_completion_restores_lexical_groups() {
+    let source = format!(
+        "{NOISY}fn wrapper() -> ()\n let call = noisy\n begin\n let xs = []\n let ys = xs\n let fixed: Vec<String> = ys\n let result = call(xs)\n ()\n end\n begin\n let xs = []\n let ys = xs\n let fixed: Vec<Int> = ys\n let result = call(xs)\n ()\n end\n ()\nend\npub fn entry() -> () effects [stdio]\n wrapper()\nend\n"
+    );
+    let (module, diagnostics) = analyze(&source);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    assert_eq!(
+        TypeEnvironment::from_module(&module)
+            .function("wrapper")
+            .unwrap()
+            .effects,
+        ["stdio"]
+    );
+    let checked = facts(&module, "wrapper");
+    assert_eq!(checked.generic.len(), 2);
+    for ty in [Type::int(), Type::string()] {
+        assert!(
+            checked
+                .generic
+                .values()
+                .any(|instance| instance.target_name == "noisy"
+                    && instance.params == [Type::vec(ty.clone())]
+                    && instance.result == Type::vec(ty.clone()))
+        );
     }
 }
 
@@ -178,7 +302,15 @@ fn generic_local_scheme_aliases_restore_pattern_scopes_and_shadowing() {
 
 #[test]
 fn generic_local_scheme_aliases_binding_queries_have_bounded_work() {
-    for mode in ["locals", "match", "match_region"] {
+    for mode in [
+        "locals",
+        "match",
+        "match_region",
+        "completion",
+        "completion_alias",
+        "completion_chain",
+        "completion_nested",
+    ] {
         let mut measurements = Vec::new();
         for count in [32, 64, 128] {
             let source = binding_query_workload(mode, count);
@@ -193,12 +325,31 @@ fn generic_local_scheme_aliases_binding_queries_have_bounded_work() {
 
 fn binding_query_workload(mode: &str, count: usize) -> SourceFile {
     let mut body = String::new();
-    for index in 0..count {
-        match mode {
+    if mode == "completion_chain" {
+        body.push_str(" let value = []\n let saved0 = value\n");
+        for index in 1..count {
+            body.push_str(&format!(" let saved{index} = saved{}\n", index - 1));
+        }
+        body.push_str(&format!(
+            " let fixed: Vec<Int> = saved{}\n let _ = call(value)\n",
+            count - 1
+        ));
+    } else if mode == "completion_nested" {
+        body.push_str(" let value = []\n let saved = value\n");
+        body.push_str(&" begin\n".repeat(count));
+        body.push_str(" let fixed: Vec<Int> = saved\n ()\n");
+        body.push_str(&" end\n ()\n".repeat(count));
+        body.push_str(" let _ = call(value)\n");
+    } else {
+        for index in 0..count {
+            match mode {
             "locals" => body.push_str(&format!(" let value{index} = begin\n let item = [42]\n item\n end\n let saved{index} = value{index}\n let _ = call(saved{index})\n")),
+            "completion" => body.push_str(&format!(" let value{index} = []\n let fixed{index}: Vec<Int> = value{index}\n let _ = call(value{index})\n")),
+            "completion_alias" => body.push_str(&format!(" let value{index} = []\n let saved{index} = value{index}\n let fixed{index}: Vec<Int> = saved{index}\n let _ = call(value{index})\n")),
             "match" => body.push_str(&format!(" let value{index} = input\n let _ = match value{index}\n Some(n) => call(n)\n None => 0\n end\n")),
             "match_region" => body.push_str(&format!(" let value{index} = input\n let _ = match value{index}\n Some(n) => begin\n let saved = n\n call(saved)\n end\n None => 0\n end\n")),
             _ => unreachable!(),
+        }
         }
     }
     SourceFile::new(

@@ -81,6 +81,9 @@ fn visit_effect_body_expressions(
                     None,
                 );
                 canonicalize_binding_effects(&mut ty, current_module, current_package, context);
+                let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
+                    .then(|| bindings.transparent_local_index(expr))
+                    .flatten();
                 let (initializer_type, call_bound_effect_row, scheme) = {
                     let expr_context =
                         context.expression_context(current_module, current_package, bindings);
@@ -109,6 +112,9 @@ fn visit_effect_body_expressions(
                 canonicalize_binding_effects(&mut ty, current_module, current_package, context);
                 let binding_count = bindings.len();
                 collect_pattern_bindings(pattern, &ty, bindings);
+                if bindings.len() > binding_count {
+                    bindings.link_monotype_alias(binding_count, alias_source);
+                }
                 if matches!(pattern.kind, PatternKind::Binding(_))
                     && let Some(binding) = bindings.get_mut(binding_count)
                 {
@@ -181,6 +187,9 @@ pub(super) fn visit_effect_expr(
     track_handled_effects: bool,
     visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
 ) {
+    // Child regions can complete outer monotypes. Keep that progress scoped
+    // to this evaluated expression until its enclosing invocation is accepted.
+    bindings.begin_inference_transaction();
     let expr_context = context.expression_context(current_module, current_package, bindings);
     visit(expr, &expr_context, handled_effects, expected);
     // Index only the paths to separately checked lexical regions. Calls on
@@ -199,6 +208,24 @@ pub(super) fn visit_effect_expr(
         track_handled_effects,
         visit,
     );
+    let validate_completed = bindings.inference_transaction_has_changes();
+    if complete_effect_expression_bindings(
+        expr,
+        expected,
+        current_module,
+        current_package,
+        context.uses,
+        bindings,
+        context.argument_types,
+        context.functions,
+        context.explicit_calls,
+        context.adts,
+        validate_completed,
+    ) {
+        bindings.commit_inference_transaction();
+    } else {
+        bindings.rollback_inference_transaction();
+    }
 }
 
 fn index_nested_effect_regions(expr: &Expr, nodes: &mut HashSet<veln_ast::NodeId>) -> bool {
