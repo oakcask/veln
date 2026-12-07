@@ -296,6 +296,73 @@ pub(crate) fn imported_function_is_visible(
         })
 }
 
+// Scheme eligibility is a declaration fact, not a type-shape heuristic. A
+// monotype local or parameter with the same callable shape never regains binders.
+pub(crate) fn private_transparent_generic_scheme(
+    expr: &Expr,
+    bindings: &[Binding],
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    signatures: Option<&FunctionSignatureMap>,
+) -> Option<std::sync::Arc<FunctionSignature>> {
+    let ExprKind::NamePath { segments, .. } = &expr.kind else {
+        return None;
+    };
+    if let [name] = segments.as_slice()
+        && let Some(binding) = bindings.iter().rev().find(|binding| binding.name == *name)
+    {
+        return binding.generic_scheme.clone();
+    }
+    let signatures = signatures?;
+    let function = private_call_site_declared_signature(
+        segments,
+        current_module,
+        current_package,
+        uses,
+        signatures,
+    )?;
+    signatures
+        .explicit_calls
+        .supports_inference(function)
+        .then(|| std::sync::Arc::new(function.clone()))
+}
+
+pub(super) fn infer_private_local_name_type(
+    index: usize,
+    expected: Option<&Type>,
+    bindings: &mut PrivateBindings,
+    adts: &AdtRegistry,
+) -> Type {
+    if let Some(function) = &bindings[index].generic_scheme
+        && let Some(expected) = expected
+            .filter(|expected| crate::call_resolution::generic::complete_function_context(expected))
+    {
+        return crate::call_resolution::generic::function_value_instance(function, expected, adts)
+            .map(|(_, instance)| instance.ty)
+            .unwrap_or(Type::Unknown);
+    }
+    let current = bindings[index].ty.clone();
+    if matches!(current, Type::Record(ref fields) if fields.is_empty())
+        && let Some(expected) = expected
+        && expected.dict_parts().is_some()
+        && !type_has_unknown(expected)
+    {
+        bindings.set_inferred_type(index, expected.clone());
+        return expected.clone();
+    }
+    if type_has_unknown(&current)
+        && let Some(expected) = expected
+        && !type_has_unknown(expected)
+    {
+        let mut constrained = current;
+        adt::merge_type_holes(&mut constrained, expected);
+        bindings.set_inferred_type(index, constrained.clone());
+        return constrained;
+    }
+    current
+}
+
 #[cfg(test)]
 pub(crate) mod private_inference_counters {
     use super::Cell;
@@ -386,36 +453,4 @@ pub(crate) mod private_inference_counters {
     pub(crate) fn record_prelude_callback_scan() {
         PRELUDE_CALLBACK_SCANS.set(PRELUDE_CALLBACK_SCANS.get() + 1);
     }
-}
-
-// Scheme eligibility is a declaration fact, not a type-shape heuristic. A
-// monotype local or parameter with the same callable shape never regains binders.
-pub(crate) fn private_transparent_generic_scheme(
-    expr: &Expr,
-    bindings: &[Binding],
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    uses: &[UseDecl],
-    signatures: Option<&FunctionSignatureMap>,
-) -> Option<std::sync::Arc<FunctionSignature>> {
-    let ExprKind::NamePath { segments, .. } = &expr.kind else {
-        return None;
-    };
-    if let [name] = segments.as_slice()
-        && let Some(binding) = bindings.iter().rev().find(|binding| binding.name == *name)
-    {
-        return binding.generic_scheme.clone();
-    }
-    let signatures = signatures?;
-    let function = private_call_site_declared_signature(
-        segments,
-        current_module,
-        current_package,
-        uses,
-        signatures,
-    )?;
-    signatures
-        .explicit_calls
-        .supports_inference(function)
-        .then(|| std::sync::Arc::new(function.clone()))
 }

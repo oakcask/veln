@@ -27,6 +27,34 @@ fn facts(module: &SurfaceModule, name: &str) -> crate::semantic_model::FunctionC
     .checked_call_types
 }
 
+fn assert_lowered_alias_call_owners(
+    module: &SurfaceModule,
+    owner: &str,
+    is_caller: impl Fn(&str) -> bool,
+) {
+    let lowered = lower_checked_surface_module(module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    let core = core.functions.iter().find(|f| is_caller(&f.name)).unwrap();
+    let ir = ir.functions.iter().find(|f| f.name == core.name).unwrap();
+    for (core, ir) in core.body.iter().zip(&ir.body).skip(2).take(2) {
+        let CoreStmtKind::Let { expr, .. } = &core.kind else {
+            panic!()
+        };
+        let veln_ir::IrStmtKind::Let { value, .. } = &ir.kind else {
+            panic!()
+        };
+        assert_eq!(expr.ty, value.ty);
+        assert!(
+            matches!(&expr.kind, CoreExprKind::Call { target: CoreCallTarget::Function(name), .. } if name == owner)
+        );
+        assert!(
+            matches!(&value.kind, veln_ir::IrExprKind::Call { target: veln_ir::IrCallTarget::Function(name), .. } if name == owner)
+        );
+    }
+}
+
 #[test]
 fn generic_local_scheme_aliases_instantiate_independently_and_keep_core_ir_owners() {
     for calls in [
@@ -51,27 +79,7 @@ fn generic_local_scheme_aliases_instantiate_independently_and_keep_core_ir_owner
         results.sort();
         assert_eq!(results, ["Int", "String"]);
         assert_eq!(checked.generic_values.len(), 2);
-        let lowered = lower_checked_surface_module(&module);
-        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-        let core = lowered.core.unwrap();
-        let ir = lowered.ir.unwrap();
-        let core = core.functions.iter().find(|f| f.name == "caller").unwrap();
-        let ir = ir.functions.iter().find(|f| f.name == "caller").unwrap();
-        for (core, ir) in core.body.iter().zip(&ir.body).skip(2).take(2) {
-            let CoreStmtKind::Let { expr, .. } = &core.kind else {
-                panic!()
-            };
-            let veln_ir::IrStmtKind::Let { value, .. } = &ir.kind else {
-                panic!()
-            };
-            assert_eq!(expr.ty, value.ty);
-            assert!(
-                matches!(&expr.kind, CoreExprKind::Call { target: CoreCallTarget::Function(name), .. } if name == "identity")
-            );
-            assert!(
-                matches!(&value.kind, veln_ir::IrExprKind::Call { target: veln_ir::IrCallTarget::Function(name), .. } if name == "identity")
-            );
-        }
+        assert_lowered_alias_call_owners(&module, "identity", |name| name == "caller");
     }
 }
 
@@ -159,59 +167,85 @@ fn generic_local_scheme_aliases_infer_private_results_and_concrete_invocation_ef
     }
 }
 
+fn package_owned_module(text: &str, package: &str, name: &str) -> SurfaceModule {
+    let source = SourceFile::new(format!("{name}.veln"), text);
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let mut module = veln_ast::lower_surface_ast_with_package_module_identity(
+        &parsed.tree,
+        package.into(),
+        name.into(),
+        source.span(veln_source::TextRange::at(0)),
+    );
+    for import in &mut module.uses {
+        import.name = format!(
+            "{}::{}",
+            import.package.as_deref().unwrap_or(package),
+            import.written_name
+        );
+    }
+    module
+}
+
+fn imported_alias_module(dependency: bool) -> SurfaceModule {
+    let body = "type Item\n Item(value: String)\nend\nfn identity<T>(value: T) -> Bool\n true\nend\nfn caller() -> ()\n let f = (selected::identity)\n let g = ((f))\n let local: Item = f<Item>(Item(\"local\"))\n let foreign: selected::Item = g(selected::Item(1))\n let fixed: fn(selected::Item) -> selected::Item = f\n let full = api::identity\n let s: String = full(\"ok\")\n ()\nend\n";
+    if dependency {
+        let mut module = package_owned_module(
+            &format!("use api as selected from \"dependency/pkg\"\n{body}"),
+            "consumer/pkg",
+            "app",
+        );
+        extend_surface_module(
+            &mut module,
+            package_owned_module(
+                &format!("pub {IDENTITY}pub type Item\n pub Item(value: Int)\nend\n"),
+                "dependency/pkg",
+                "api",
+            ),
+        );
+        module
+    } else {
+        merged_modules_with_identities(vec![
+            (
+                "api",
+                SourceFile::new(
+                    "api.veln",
+                    format!("pub {IDENTITY}pub type Item\n pub Item(value: Int)\nend\n"),
+                ),
+            ),
+            (
+                "app",
+                SourceFile::new("app.veln", format!("use api as selected\n{body}")),
+            ),
+        ])
+    }
+}
+
+fn assert_imported_alias_facts(checked: &crate::semantic_model::FunctionCallTypes, owner: &str) {
+    assert_eq!(checked.generic.len(), 3);
+    assert!(checked.generic.values().all(|i| i.target_name == owner));
+    assert!(
+        checked
+            .generic_values
+            .values()
+            .all(|i| i.target_name == owner)
+    );
+    let identities = checked
+        .generic
+        .values()
+        .filter_map(|i| match &i.result {
+            Type::Named { name, identity, .. } if name.ends_with("Item") => Some(identity),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(identities.len(), 2);
+    assert_ne!(identities[0], identities[1]);
+}
+
 #[test]
 fn generic_local_scheme_aliases_keep_imported_and_dependency_owners() {
-    fn owned(text: &str, package: &str, name: &str) -> SurfaceModule {
-        let source = SourceFile::new(format!("{name}.veln"), text);
-        let parsed = parse(&source);
-        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
-        let mut module = veln_ast::lower_surface_ast_with_package_module_identity(
-            &parsed.tree,
-            package.into(),
-            name.into(),
-            source.span(veln_source::TextRange::at(0)),
-        );
-        for import in &mut module.uses {
-            import.name = format!(
-                "{}::{}",
-                import.package.as_deref().unwrap_or(package),
-                import.written_name
-            );
-        }
-        module
-    }
     for dependency in [false, true] {
-        let body = "type Item\n Item(value: String)\nend\nfn identity<T>(value: T) -> Bool\n true\nend\nfn caller() -> ()\n let f = (selected::identity)\n let g = ((f))\n let local: Item = f<Item>(Item(\"local\"))\n let foreign: selected::Item = g(selected::Item(1))\n let fixed: fn(selected::Item) -> selected::Item = f\n let full = api::identity\n let s: String = full(\"ok\")\n ()\nend\n";
-        let module = if dependency {
-            let mut module = owned(
-                &format!("use api as selected from \"dependency/pkg\"\n{body}"),
-                "consumer/pkg",
-                "app",
-            );
-            extend_surface_module(
-                &mut module,
-                owned(
-                    &format!("pub {IDENTITY}pub type Item\n pub Item(value: Int)\nend\n"),
-                    "dependency/pkg",
-                    "api",
-                ),
-            );
-            module
-        } else {
-            merged_modules_with_identities(vec![
-                (
-                    "api",
-                    SourceFile::new(
-                        "api.veln",
-                        format!("pub {IDENTITY}pub type Item\n pub Item(value: Int)\nend\n"),
-                    ),
-                ),
-                (
-                    "app",
-                    SourceFile::new("app.veln", format!("use api as selected\n{body}")),
-                ),
-            ])
-        };
+        let module = imported_alias_module(dependency);
         let diagnostics = analyze_surface_module(&module);
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         let checked = facts(&module, "caller");
@@ -220,49 +254,8 @@ fn generic_local_scheme_aliases_keep_imported_and_dependency_owners() {
         } else {
             "api::identity"
         };
-        assert_eq!(checked.generic.len(), 3);
-        assert!(checked.generic.values().all(|i| i.target_name == owner));
-        assert!(
-            checked
-                .generic_values
-                .values()
-                .all(|i| i.target_name == owner)
-        );
-        let identities = checked
-            .generic
-            .values()
-            .filter_map(|i| match &i.result {
-                Type::Named { name, identity, .. } if name.ends_with("Item") => Some(identity),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(identities.len(), 2);
-        assert_ne!(identities[0], identities[1]);
-        let lowered = lower_checked_surface_module(&module);
-        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-        let core = lowered.core.unwrap();
-        let ir = lowered.ir.unwrap();
-        let core = core
-            .functions
-            .iter()
-            .find(|f| f.name.ends_with("caller"))
-            .unwrap();
-        let ir = ir.functions.iter().find(|f| f.name == core.name).unwrap();
-        for (core, ir) in core.body.iter().zip(&ir.body).skip(2).take(2) {
-            let CoreStmtKind::Let { expr, .. } = &core.kind else {
-                panic!()
-            };
-            let veln_ir::IrStmtKind::Let { value, .. } = &ir.kind else {
-                panic!()
-            };
-            assert_eq!(expr.ty, value.ty);
-            assert!(
-                matches!(&expr.kind, CoreExprKind::Call { target: CoreCallTarget::Function(name), .. } if name == owner)
-            );
-            assert!(
-                matches!(&value.kind, veln_ir::IrExprKind::Call { target: veln_ir::IrCallTarget::Function(name), .. } if name == owner)
-            );
-        }
+        assert_imported_alias_facts(&checked, owner);
+        assert_lowered_alias_call_owners(&module, owner, |name| name.ends_with("caller"));
     }
 }
 
@@ -365,34 +358,53 @@ fn generic_local_scheme_aliases_do_not_inherit_companion_direct_call_privilege()
     assert_eq!(diagnostics[0].message, "unresolved value `math::identity`");
 }
 
+fn alias_work_source(mode: &str, count: usize) -> SourceFile {
+    let mut body = String::new();
+    for index in 0..count {
+        let (f, g) = if mode == "alias" {
+            body.push_str(&format!(
+                " let f{index} = identity\n let g{index} = f{index}\n"
+            ));
+            (format!("f{index}"), format!("g{index}"))
+        } else {
+            ("identity".into(), "identity".into())
+        };
+        body.push_str(&format!(
+            " let n{index} = {f}(42)\n let s{index} = {g}<String>(\"ok\")\n"
+        ));
+    }
+    SourceFile::new(
+        "main.veln",
+        format!("{IDENTITY}fn caller() -> ()\n{body} ()\nend\n"),
+    )
+}
+
+fn measure_alias_analysis_work(mode: &str, count: usize) -> usize {
+    let source = alias_work_source(mode, count);
+    let started = std::time::Instant::now();
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty());
+    let parse_time = started.elapsed();
+    let started = std::time::Instant::now();
+    let module = lower_surface_ast(&parsed.tree);
+    let lower_time = started.elapsed();
+    crate::aggregate_type_join::reset_work();
+    let started = std::time::Instant::now();
+    let (diagnostics, clones) =
+        crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let work = clones + crate::aggregate_type_join::take_work();
+    eprintln!(
+        "generic {mode} pairs={count}: parse={parse_time:?}, lower={lower_time:?}, analyze={:?}, work={work}",
+        started.elapsed()
+    );
+    work
+}
+
 #[test]
 fn generic_local_scheme_aliases_have_bounded_work_at_adjacent_sizes() {
     for mode in ["direct", "alias"] {
-        let measurements = [32, 64, 128].map(|count| {
-            let mut body = String::new();
-            for index in 0..count {
-                let (f, g) = if mode == "alias" {
-                    body.push_str(&format!(" let f{index} = identity\n let g{index} = f{index}\n"));
-                    (format!("f{index}"), format!("g{index}"))
-                } else { ("identity".into(), "identity".into()) };
-                body.push_str(&format!(" let n{index} = {f}(42)\n let s{index} = {g}<String>(\"ok\")\n"));
-            }
-            let source = SourceFile::new("main.veln", format!("{IDENTITY}fn caller() -> ()\n{body} ()\nend\n"));
-            let started = std::time::Instant::now();
-            let parsed = parse(&source);
-            assert!(parsed.diagnostics.is_empty());
-            let parse_time = started.elapsed();
-            let started = std::time::Instant::now();
-            let module = lower_surface_ast(&parsed.tree);
-            let lower_time = started.elapsed();
-            crate::aggregate_type_join::reset_work();
-            let started = std::time::Instant::now();
-            let (diagnostics, clones) = crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
-            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-            let work = clones + crate::aggregate_type_join::take_work();
-            eprintln!("generic {mode} pairs={count}: parse={parse_time:?}, lower={lower_time:?}, analyze={:?}, work={work}", started.elapsed());
-            work
-        });
+        let measurements = [32, 64, 128].map(|count| measure_alias_analysis_work(mode, count));
         for pair in measurements.windows(2) {
             assert!(pair[1] <= pair[0] * 3, "{mode}: {measurements:?}");
         }

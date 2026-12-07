@@ -427,36 +427,7 @@ pub(crate) fn infer_private_signature_name_type(
     if let [name] = segments
         && let Some(index) = bindings.iter().rposition(|binding| binding.name == *name)
     {
-        if let Some(function) = &bindings[index].generic_scheme
-            && let Some(expected) = expected.filter(|expected| {
-                crate::call_resolution::generic::complete_function_context(expected)
-            })
-        {
-            return crate::call_resolution::generic::function_value_instance(
-                function, expected, adts,
-            )
-            .map(|(_, instance)| instance.ty)
-            .unwrap_or(Type::Unknown);
-        }
-        let current = bindings[index].ty.clone();
-        if matches!(current, Type::Record(ref fields) if fields.is_empty())
-            && let Some(expected) = expected
-            && expected.dict_parts().is_some()
-            && !type_has_unknown(expected)
-        {
-            bindings.set_inferred_type(index, expected.clone());
-            return expected.clone();
-        }
-        if type_has_unknown(&current)
-            && let Some(expected) = expected
-            && !type_has_unknown(expected)
-        {
-            let mut constrained = current;
-            adt::merge_type_holes(&mut constrained, expected);
-            bindings.set_inferred_type(index, constrained.clone());
-            return constrained;
-        }
-        return current;
+        return infer_private_local_name_type(index, expected, bindings, adts);
     }
     if let Some(constructor) = private_nullary_constructor(
         segments,

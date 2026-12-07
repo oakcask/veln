@@ -309,12 +309,22 @@ pub(super) fn inferred_ordinary_call_effects(
             constraints.contribute(&templates[index], &actual, Some(index), context.adts);
         }
     }
+    validate_deferred_effect_call_values(signature, &constraints, &deferred_values, context)?;
+    Some(signature.effects.clone())
+}
+
+fn validate_deferred_effect_call_values(
+    signature: &FunctionSignature,
+    constraints: &crate::aggregate_type_join::GenericTypeConstraints,
+    deferred_values: &[(usize, &FunctionSignature)],
+    context: &ExprEffectContext<'_>,
+) -> Option<()> {
     // Result-only unknowns may remain pending. Concrete invocation effects
     // need no result substitution, but every callback selection must succeed.
     let solution = constraints.solve(context.adts).ok()?;
     if !deferred_values.is_empty() {
         let (params, _) = crate::call_resolution::generic::instantiate(signature, &solution);
-        for (index, function) in deferred_values {
+        for &(index, function) in deferred_values {
             match crate::call_resolution::generic::function_value_instance(
                 function,
                 &params[index],
@@ -333,7 +343,7 @@ pub(super) fn inferred_ordinary_call_effects(
         }
     }
 
-    Some(signature.effects.clone())
+    Some(())
 }
 
 fn type_for_inferred_effect_call(

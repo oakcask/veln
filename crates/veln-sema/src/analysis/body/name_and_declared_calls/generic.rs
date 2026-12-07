@@ -17,30 +17,7 @@ impl FunctionChecker<'_> {
             && let Some([name]) = callee.callee_name_path()
             && let Some(index) = self.visible_binding_index(name)
         {
-            let mut diagnostic = Diagnostic::new(
-                "type.explicit_type_arguments",
-                Severity::Error,
-                DiagnosticKind::Type,
-                "monomorphic value does not accept type arguments",
-                Some(callee.span.clone()),
-                JsonValue::object([("phase", JsonValue::string("type"))]),
-            );
-            if let Some(origin) = &self.bindings[index].type_origin {
-                diagnostic.related.push(JsonValue::object([
-                    ("kind", JsonValue::string("type_origin")),
-                    (
-                        "message",
-                        JsonValue::string("Monomorphic function type fixed here."),
-                    ),
-                    ("span", span_json(&origin.span)),
-                ]));
-            }
-            self.diagnostics.push(diagnostic);
-            let checked_before = std::mem::take(&mut self.checked_call_types);
-            self.begin_binding_inference_transaction();
-            self.infer_unconstrained_arguments(args);
-            self.rollback_binding_inference_transaction();
-            self.finish_ordinary_checked_calls(checked_before, false);
+            self.reject_monomorphic_type_application(index, callee, args);
             return Some(Type::Unknown);
         }
         let function = local_scheme
@@ -65,6 +42,33 @@ impl FunctionChecker<'_> {
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
         Some(result)
+    }
+
+    fn reject_monomorphic_type_application(&mut self, index: usize, callee: &Expr, args: &[Expr]) {
+        let mut diagnostic = Diagnostic::new(
+            "type.explicit_type_arguments",
+            Severity::Error,
+            DiagnosticKind::Type,
+            "monomorphic value does not accept type arguments",
+            Some(callee.span.clone()),
+            JsonValue::object([("phase", JsonValue::string("type"))]),
+        );
+        if let Some(origin) = &self.bindings[index].type_origin {
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("type_origin")),
+                (
+                    "message",
+                    JsonValue::string("Monomorphic function type fixed here."),
+                ),
+                ("span", span_json(&origin.span)),
+            ]));
+        }
+        self.diagnostics.push(diagnostic);
+        let checked_before = std::mem::take(&mut self.checked_call_types);
+        self.begin_binding_inference_transaction();
+        self.infer_unconstrained_arguments(args);
+        self.rollback_binding_inference_transaction();
+        self.finish_ordinary_checked_calls(checked_before, false);
     }
 
     fn infer_explicit_generic_instance(

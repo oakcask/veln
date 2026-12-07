@@ -1,4 +1,7 @@
 mod effect_argument_types;
+mod explicit_calls;
+
+pub(super) use explicit_calls::{explicit_effect_instance, instantiate_explicit_call_effects};
 
 use super::effect_inference::EffectsByFunction;
 use super::*;
@@ -671,45 +674,4 @@ pub(super) fn effect_function_signature_path<'a>(
         }
         _ => None,
     }
-}
-
-pub(super) fn instantiate_explicit_call_effects(
-    instance: &crate::call_resolution::generic::ExplicitCallType,
-    signature: &FunctionSignature,
-    args: EffectCallArguments<'_>,
-    context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
-    instantiate_callable_effect_rows(
-        &instance.params,
-        None,
-        &instance.result,
-        &signature.effects,
-        args,
-        context,
-    )
-}
-
-pub(super) fn explicit_effect_instance(
-    callee: &Expr,
-    context: &ExprEffectContext<'_>,
-) -> Option<crate::call_resolution::generic::ExplicitCallType> {
-    let segments = callee.callee_name_path()?;
-    if let [name] = segments
-        && let Some(binding) = context
-            .bindings
-            .iter()
-            .rev()
-            .find(|binding| binding.name == *name)
-    {
-        return context.explicit_calls.scheme_instance(
-            callee,
-            binding.generic_scheme.as_deref()?,
-            context.current_module,
-            context.current_package,
-        );
-    }
-    context
-        .explicit_calls
-        .get(callee, context.current_module, context.current_package)
-        .cloned()
 }
