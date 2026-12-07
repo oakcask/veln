@@ -35,16 +35,22 @@ as the function body. Binder uses in a contract remain local to the owning
 declaration. A predicate that compares two values of the same rigid type can
 validate without choosing a concrete instance. A concrete-only predicate
 operation, such as integer remainder on `T`, reports a type mismatch at the
-rigid operand. Concrete callers cannot specialize the enclosing declaration
+rigid operand. The [diagnostic contract](diagnostics-json.md#diagnostic-families)
+defines the related note that identifies the compared rigid parameter's owning
+function and binder span without changing that primary failure. Concrete
+callers cannot specialize the enclosing declaration
 to make that contract valid, and a binder does not grant capabilities beyond
 the operations that already accept its rigid operand. The
 [type specification](types.md#usage-and-annotations) defines binder scope and
 the [explicit instantiation boundary](types.md#explicit-generic-direct-calls)
 for ordinary function-body calls. Contract grammar, purity, and runtime timing
-are unchanged. Checked human and JSON evidence is in
+are unchanged. Checked scope and validation evidence is in
 [`generic-function-semantic-binders-human`](../../examples/specification/check/generic-function-semantic-binders-human/)
 and
 [`generic-function-semantic-binders-json`](../../examples/specification/check/generic-function-semantic-binders-json/).
+The [`rigid-body human`](../../examples/specification/check/generic-rigid-body-context-human/)
+and [`rigid-body JSON`](../../examples/specification/check/generic-rigid-body-context-json/)
+cases also check the rejected contract operand and its binder provenance.
 
 Function references in executable contracts also participate in the
 [recursive declaration-group rules](types.md#explicit-generic-direct-calls).

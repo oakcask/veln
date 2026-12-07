@@ -245,7 +245,7 @@ does not authorize application.
 
 - Hole diagnostics: `crates/veln-sema/src/holes.rs`.
 - Candidate fields, ranking, and entry-clause selection:
-  `crates/veln-sema/src/analysis/body/diagnostics_and_repairs.rs` and
+  `crates/veln-sema/src/analysis/body/hole_repair_candidates.rs` and
   `crates/veln-sema/src/analysis/repair_reasoning/`.
 - Predicate normalization and requirement discharge:
   `crates/veln-sema/src/contracts/`.
