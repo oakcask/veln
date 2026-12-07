@@ -29,6 +29,14 @@ pub(crate) fn needs_independent_probe(params: &[Type]) -> bool {
         .any(|param| param != &Type::Unknown && param.contains_unknown())
 }
 
+// Shape evidence can constrain siblings without proving that its expression
+// was accepted (for example, a fixed Int result from an unresolved call).
+// Retain both facts so a concrete shape cannot authorize an invocation.
+pub(crate) struct InstanceArgument {
+    pub(crate) ty: Type,
+    pub(crate) accepted: bool,
+}
+
 // Pending is distinct from invalid: concrete sibling fields can constrain an
 // enclosing call, but only a complete instance may be published to consumers.
 pub(crate) fn infer_instance(
@@ -37,6 +45,18 @@ pub(crate) fn infer_instance(
     adts: &crate::adt::registry::AdtRegistry,
     retry: bool,
     mut infer: impl FnMut(usize, &Type, bool) -> Option<Type>,
+) -> Option<InstanceProgress> {
+    infer_instance_with_evidence(function, expected, adts, retry, |index, param, retry| {
+        infer(index, param, retry).map(|ty| InstanceArgument { ty, accepted: true })
+    })
+}
+
+pub(crate) fn infer_instance_with_evidence(
+    function: &FunctionSignature,
+    expected: Option<&Type>,
+    adts: &crate::adt::registry::AdtRegistry,
+    retry: bool,
+    mut infer: impl FnMut(usize, &Type, bool) -> Option<InstanceArgument>,
 ) -> Option<InstanceProgress> {
     use crate::aggregate_type_join::GenericTypeConstraints;
     #[cfg(test)]
@@ -72,7 +92,8 @@ pub(crate) fn infer_instance(
             // Gather under holes without recursively completing nested calls.
             // Independent siblings may change only one field of this parameter;
             // recursive retries here would multiply whole-subtree queries.
-            &mut |index, param| infer(index, param, retry && !param.contains_unknown()),
+            retry,
+            &mut infer,
         );
         let next = constraints.solve(adts).ok()?;
         if !retry || arguments.pending.is_empty() || next == solution {
@@ -81,21 +102,23 @@ pub(crate) fn infer_instance(
         }
         solution = next;
     }
-    validated_instance_progress(function, expected, adts, &solution, &arguments.actuals)
+    validated_instance_progress(function, expected, adts, &solution, &arguments)
 }
 
-// Each argument is queried again only when its parameter context changes.
+// Each argument is queried again only when its parameter or retry context changes.
 // Keep the retry context and retained independent facts under the same owner.
 struct PendingInstanceArguments {
     actuals: Vec<Type>,
+    accepted: Vec<bool>,
     pending: Vec<usize>,
-    contexts: Vec<Option<Type>>,
+    contexts: Vec<Option<(Type, bool)>>,
 }
 
 impl PendingInstanceArguments {
     fn new(count: usize) -> Self {
         Self {
             actuals: vec![Type::Unknown; count],
+            accepted: vec![false; count],
             pending: (0..count).collect(),
             contexts: vec![None; count],
         }
@@ -111,16 +134,17 @@ impl PendingInstanceArguments {
         templates: &[Type],
         constraints: &mut crate::aggregate_type_join::GenericTypeConstraints,
         adts: &crate::adt::registry::AdtRegistry,
-        infer: &mut impl FnMut(usize, &Type, bool) -> Option<Type>,
+        infer: &mut impl FnMut(usize, &Type, bool) -> Option<InstanceArgument>,
     ) {
         self.pending.retain(|&index| {
             let Some(actual) = infer(index, &params[index], false) else {
                 return true;
             };
-            constraints.contribute(&templates[index], &actual, Some(index), adts);
-            self.contexts[index] = Some(params[index].clone());
-            let incomplete = actual.contains_unknown();
-            self.actuals[index] = actual;
+            constraints.contribute(&templates[index], &actual.ty, Some(index), adts);
+            self.contexts[index] = Some((params[index].clone(), false));
+            let incomplete = actual.ty.contains_unknown() || !actual.accepted;
+            self.accepted[index] = actual.accepted;
+            self.actuals[index] = actual.ty;
             incomplete
         });
     }
@@ -131,21 +155,30 @@ impl PendingInstanceArguments {
         templates: &[Type],
         constraints: &mut crate::aggregate_type_join::GenericTypeConstraints,
         adts: &crate::adt::registry::AdtRegistry,
-        infer: &mut impl FnMut(usize, &Type) -> Option<Type>,
+        retry: bool,
+        infer: &mut impl FnMut(usize, &Type, bool) -> Option<InstanceArgument>,
     ) {
         let mut deferred = Vec::new();
         for index in std::mem::take(&mut self.pending) {
-            if self.contexts[index].as_ref() == Some(&params[index]) {
+            let argument_retry = retry && !params[index].contains_unknown();
+            if self.contexts[index]
+                .as_ref()
+                .is_some_and(|(param, retry)| param == &params[index] && *retry == argument_retry)
+            {
                 deferred.push(index);
                 continue;
             }
-            self.contexts[index] = Some(params[index].clone());
-            let actual = infer(index, &params[index]).unwrap_or(Type::Unknown);
-            if actual.contains_unknown() {
+            self.contexts[index] = Some((params[index].clone(), argument_retry));
+            let actual = infer(index, &params[index], argument_retry).unwrap_or(InstanceArgument {
+                ty: Type::Unknown,
+                accepted: false,
+            });
+            if actual.ty.contains_unknown() || !actual.accepted {
                 deferred.push(index);
             }
-            constraints.contribute(&templates[index], &actual, Some(index), adts);
-            self.actuals[index] = actual;
+            constraints.contribute(&templates[index], &actual.ty, Some(index), adts);
+            self.accepted[index] = actual.accepted;
+            self.actuals[index] = actual.ty;
         }
         self.pending = deferred;
     }
@@ -156,10 +189,13 @@ fn validated_instance_progress(
     expected: Option<&Type>,
     adts: &crate::adt::registry::AdtRegistry,
     solution: &[Type],
-    actuals: &[Type],
+    arguments: &PendingInstanceArguments,
 ) -> Option<InstanceProgress> {
-    let complete =
-        !solution.iter().any(Type::contains_unknown) && !actuals.iter().any(Type::contains_unknown);
+    let actuals = &arguments.actuals;
+    let arguments_accepted = arguments.accepted.iter().all(|accepted| *accepted);
+    let complete = arguments_accepted
+        && !solution.iter().any(Type::contains_unknown)
+        && !actuals.iter().any(Type::contains_unknown);
     let (params, result) = instantiate(function, solution);
     if params.iter().zip(actuals).any(|(param, actual)| {
         !crate::type_relations::is_assignable_with_registry(param, actual, adts)
@@ -177,6 +213,7 @@ fn validated_instance_progress(
         },
         complete,
         result_only_pending: !complete
+            && arguments_accepted
             && !actuals.iter().any(Type::contains_unknown)
             && unresolved_parameters_occur_in_result(function, solution),
     })

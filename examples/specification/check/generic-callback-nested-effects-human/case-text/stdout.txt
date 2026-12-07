@@ -1,0 +1,20 @@
+main.veln:19:29: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:9:15: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:19:29: Argument 1 contributes to this call's type constraints.
+  note: main.veln:19:39: Argument 2 contributes to this call's type constraints.
+  note: main.veln:13:1: Expected result `Int` constrains this call here.
+  note: main.veln:13:12: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:19:18: Argument 1 contributes to this call's type constraints.
+main.veln:27:22: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:9:15: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:27:22: Argument 1 contributes to this call's type constraints.
+  note: main.veln:27:26: Argument 2 contributes to this call's type constraints.
+  note: main.veln:13:1: Expected result `Int` constrains this call here.
+  note: main.veln:13:12: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:27:16: Argument 1 contributes to this call's type constraints.
+main.veln:50:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:51:2: Call to `selected_direct` requires this effect.
+main.veln:54:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:55:2: Call to `selected_alias` requires this effect.

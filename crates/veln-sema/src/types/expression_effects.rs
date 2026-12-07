@@ -7,6 +7,9 @@ use crate::effects::{is_stdio_call, prelude_effects, standard_library_effects};
 #[derive(Clone)]
 pub(super) struct ExprEffectContext<'a> {
     pub(super) retry_generic_arguments: bool,
+    // Scoped to a single argument query. Partial nested-call shapes remain
+    // available to constraints, but cannot prove this argument was accepted.
+    pub(super) incomplete_argument: Option<&'a std::cell::Cell<bool>>,
     pub(super) uses: &'a [UseDecl],
     pub(super) current_module: Option<&'a str>,
     pub(super) current_package: Option<&'a str>,
@@ -145,6 +148,19 @@ pub(super) fn collect_expr_effects(
     ExprEffectCollector { context, inferred }.collect(expr, expected);
 }
 
+pub(super) fn effect_call_parameter_contexts(
+    callee: &Expr,
+    args: EffectCallArguments<'_>,
+    expected: Option<&Type>,
+    context: &ExprEffectContext<'_>,
+) -> Option<crate::semantic_model::TypeArgs> {
+    ExprEffectCollector {
+        context,
+        inferred: &mut Vec::new(),
+    }
+    .collect_call_effects(callee, args, expected)
+}
+
 struct ExprEffectCollector<'context, 'data, 'output> {
     context: &'context ExprEffectContext<'data>,
     inferred: &'output mut Vec<String>,
@@ -196,34 +212,42 @@ impl ExprEffectCollector<'_, '_, '_> {
         args: EffectCallArguments<'_>,
         expected: Option<&Type>,
     ) {
-        let Some(segments) = callee.callee_name_path() else {
+        let params = self.collect_call_effects(callee, args, expected);
+        if callee.callee_name_path().is_none() {
             self.collect(callee, None);
-            self.collect_all(args.iter());
-            return;
-        };
-        let params = if matches!(callee.kind, ExprKind::TypeApply { .. })
-            && let Some(EffectValueType::Function(signature)) =
-                effect_value_type_for_expr(callee, self.context)
-            && !signature.type_parameters.is_empty()
-        {
-            if let Some(instance) = explicit_effect_instance(callee, self.context)
-                && instance.target_name == signature.target_name
-                && let Some(effects) =
-                    instantiate_explicit_call_effects(&instance, signature, args, self.context)
-            {
-                self.push_all(&effects);
-                Some(instance.params)
-            } else {
-                None
-            }
-        } else {
-            self.collect_named_call_effects(segments, args, expected)
-        };
+        }
         for (index, argument) in args.iter().enumerate() {
             self.collect(
                 argument,
                 params.as_ref().and_then(|params| params.get(index)),
             );
+        }
+    }
+
+    // Resolve only this invocation. The lexical-region traversal uses exactly
+    // the same parameter contexts without collecting argument subtrees again.
+    fn collect_call_effects(
+        &mut self,
+        callee: &Expr,
+        args: EffectCallArguments<'_>,
+        expected: Option<&Type>,
+    ) -> Option<crate::semantic_model::TypeArgs> {
+        let segments = callee.callee_name_path()?;
+        if matches!(callee.kind, ExprKind::TypeApply { .. })
+            && let Some(EffectValueType::Function(signature)) =
+                effect_value_type_for_expr(callee, self.context)
+            && !signature.type_parameters.is_empty()
+        {
+            let instance = explicit_effect_instance(callee, self.context)?;
+            if instance.target_name != signature.target_name {
+                return None;
+            }
+            let effects =
+                instantiate_explicit_call_effects(&instance, signature, args, self.context)?;
+            self.push_all(&effects);
+            Some(instance.params)
+        } else {
+            self.collect_named_call_effects(segments, args, expected)
         }
     }
 

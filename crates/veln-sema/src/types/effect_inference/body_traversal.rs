@@ -174,8 +174,13 @@ pub(super) fn visit_effect_expr(
 ) {
     let expr_context = context.expression_context(current_module, current_package, bindings);
     visit(expr, &expr_context, handled_effects, expected);
+    // Index only the paths to separately checked lexical regions. Calls on
+    // other paths need no second instance query just to visit their children.
+    let mut region_nodes = HashSet::new();
+    index_nested_effect_regions(expr, &mut region_nodes);
     visit_nested_effect_regions(
         expr,
+        &region_nodes,
         expected,
         current_module,
         current_package,
@@ -187,9 +192,28 @@ pub(super) fn visit_effect_expr(
     );
 }
 
+fn index_nested_effect_regions(expr: &Expr, nodes: &mut HashSet<veln_ast::NodeId>) -> bool {
+    let mut contains_region = matches!(
+        expr.kind,
+        ExprKind::Begin { .. } | ExprKind::BranchBody { .. }
+    );
+    let lexical_boundary = contains_region;
+    contains_region |= matches!(expr.kind, ExprKind::Handle { .. });
+    if !lexical_boundary {
+        expr.for_each_child(&mut |child| {
+            contains_region |= index_nested_effect_regions(child, nodes);
+        });
+    }
+    if contains_region {
+        nodes.insert(expr.node_id);
+    }
+    contains_region
+}
+
 #[allow(clippy::too_many_arguments)]
 fn visit_nested_effect_regions(
     expr: &Expr,
+    region_nodes: &HashSet<veln_ast::NodeId>,
     expected: Option<&Type>,
     current_module: Option<&str>,
     current_package: Option<&str>,
@@ -199,6 +223,9 @@ fn visit_nested_effect_regions(
     track_handled_effects: bool,
     visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
 ) {
+    if !region_nodes.contains(&expr.node_id) {
+        return;
+    }
     match &expr.kind {
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = bindings.len();
@@ -222,6 +249,7 @@ fn visit_nested_effect_regions(
                 for arg in &entry.args {
                     visit_nested_effect_regions(
                         arg,
+                        region_nodes,
                         None,
                         current_module,
                         current_package,
@@ -244,6 +272,7 @@ fn visit_nested_effect_regions(
             }
             visit_nested_effect_regions(
                 body,
+                region_nodes,
                 expected,
                 current_module,
                 current_package,
@@ -255,10 +284,47 @@ fn visit_nested_effect_regions(
             );
             handled_effects.truncate(handled_effect_count);
         }
+        ExprKind::Call { callee, args } => {
+            let expr_context =
+                context.expression_context(current_module, current_package, bindings);
+            let params = super::super::expression_effects::effect_call_parameter_contexts(
+                callee,
+                EffectCallArguments::positional(args),
+                expected,
+                &expr_context,
+            );
+            visit_nested_effect_regions(
+                callee,
+                region_nodes,
+                None,
+                current_module,
+                current_package,
+                context,
+                bindings,
+                handled_effects,
+                track_handled_effects,
+                visit,
+            );
+            for (index, argument) in args.iter().enumerate() {
+                visit_nested_effect_regions(
+                    argument,
+                    region_nodes,
+                    params.as_ref().and_then(|params| params.get(index)),
+                    current_module,
+                    current_package,
+                    context,
+                    bindings,
+                    handled_effects,
+                    track_handled_effects,
+                    visit,
+                );
+            }
+        }
         _ => {
             let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
                 visit_nested_effect_regions(
                     child,
+                    region_nodes,
                     child_expected,
                     current_module,
                     current_package,
@@ -271,7 +337,7 @@ fn visit_nested_effect_regions(
                 false
             };
             match &expr.kind {
-                ExprKind::Call { .. } | ExprKind::TypeApply { .. } | ExprKind::Binary { .. } => {
+                ExprKind::TypeApply { .. } | ExprKind::Binary { .. } => {
                     expr.for_each_child(&mut |child| {
                         visit_child(child, None);
                     });

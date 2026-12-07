@@ -46,6 +46,7 @@ impl FunctionEffectContext<'_> {
     ) -> ExprEffectContext<'a> {
         ExprEffectContext {
             retry_generic_arguments: true,
+            incomplete_argument: None,
             uses: self.uses,
             current_module,
             current_package,

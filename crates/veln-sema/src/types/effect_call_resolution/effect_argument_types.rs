@@ -293,17 +293,22 @@ fn infer_effect_call_instance(
     // Use the same bounded sibling completion and context-change retries as
     // type inference. In particular an aggregate of scheme references is
     // pending evidence, not an aggregate of rigid declaration types.
-    let progress = crate::call_resolution::generic::infer_instance(
+    let progress = crate::call_resolution::generic::infer_instance_with_evidence(
         signature,
         expected,
         context.adts,
         context.retry_generic_arguments,
         |index, param, retry| {
+            let incomplete = std::cell::Cell::new(false);
             let mut context = context.clone();
             context.retry_generic_arguments = retry;
+            context.incomplete_argument = Some(&incomplete);
             let actual = type_for_effect_call_argument(arguments[index], param, &context);
             rejected[index] = actual.is_none() && !param.contains_unknown();
-            actual
+            actual.map(|ty| crate::call_resolution::generic::InstanceArgument {
+                ty,
+                accepted: !incomplete.get(),
+            })
         },
     )?;
     // Result-only holes can still complete later, without changing concrete
@@ -319,6 +324,12 @@ fn type_for_inferred_effect_call(
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
     infer_effect_call_instance(signature, args, Some(expected), context).map(|progress| {
+        if !progress.complete
+            && !progress.result_only_pending
+            && let Some(incomplete) = context.incomplete_argument
+        {
+            incomplete.set(true);
+        }
         if context.retry_generic_arguments {
             progress.into_result_type()
         } else {

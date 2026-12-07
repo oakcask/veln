@@ -117,7 +117,27 @@ result cannot select that callback or add the rejected callee's effects. In
 contrast, a result-only pending call whose arguments already pass checking
 retains the callee and argument effects at initialization; later type completion
 does not repeat them. These acceptance rules apply to direct declaration calls
-as well as alias calls. The
+as well as alias calls.
+
+A complete callee parameter type also supplies the result context of an
+argument's `begin` block or `if` branches. For example, passing a block ending
+in `call(id, argument())` to a `Vec<Int>` parameter selects the inner callback
+just as passing `call(id, argument())` directly does. The accepted
+inner call retains its invocation effects; the block transports a monomorphic
+result, not a function scheme. Conversely, a nested call whose callback remains
+unselected cannot authorize an outer callee's effects merely because its
+written result is a fixed type such as `Int`. Explicitly completing that inner
+selection restores the accepted inner and outer calls' effects. Independently
+evaluated arguments retain their effects in either case. The argument-region
+[`human`](../../examples/specification/check/generic-callback-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-region-effects-json/)
+examples check contextual selection across those lexical regions; the nested-call
+[`human`](../../examples/specification/check/generic-callback-nested-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-nested-effects-json/)
+examples distinguish rejected calls from explicit selection, including public
+boundary diagnostics and wrapper-call provenance.
+
+The
 [`local-alias semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
 check private factories, invocation wrappers, contextual callback selection,
 and rejected-call effect preservation. The checked
