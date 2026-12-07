@@ -602,9 +602,12 @@ mod collections_and_operators;
 mod contract_validation;
 mod control_flow_results;
 mod diagnostics_and_repairs;
-pub(crate) use diagnostics_and_repairs::VariantDiagnosticInterner;
+mod hole_repair_candidates;
+mod name_resolution_diagnostics;
+mod variant_mismatch_diagnostics;
+pub(crate) use variant_mismatch_diagnostics::VariantDiagnosticInterner;
 #[cfg(test)]
-pub(crate) use diagnostics_and_repairs::{
+pub(crate) use variant_mismatch_diagnostics::{
     reset_retained_variant_diagnostic_key_variants, take_retained_variant_diagnostic_key_variants,
 };
 mod expression_effects;
