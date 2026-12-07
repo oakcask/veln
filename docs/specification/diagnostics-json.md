@@ -142,6 +142,12 @@ The primary message and `expected_type` / `actual_type` details retain the
 required and actual source-visible types. Binder provenance belongs in related
 notes, not the primary message.
 
+Call-argument mismatches also carry provenance when only one compared type is
+rigid. Passing `Int` where a callee requires its rigid `T` adds only
+`expected_rigid_type_parameter` for the callee binder. Passing a rigid `T` to
+an `Int` parameter adds only `actual_rigid_type_parameter` for the argument
+type's binder. The primary span remains the failed argument.
+
 These notes follow the declaration-owned types used in the comparison, not a
 lookup by the spelling `T` or by the function currently being checked. If a
 call result supplies the invalid operand, the note points to the return type's
@@ -174,12 +180,16 @@ call reports `type.polymorphic_recursion` at the changing type argument and
 relates the selected generic declaration.
 
 An argument incompatible with a fixed explicit substitution uses the existing
-`type.mismatch` at the failed value expression. Related notes have kind
-`explicit_instantiation` for the type-applied callee and then
-`type_parameter_declaration` for each binder in declaration order. They do not
-move provenance into the primary mismatch message. Unresolved explicit type
-names retain `name.unresolved`; an incompatible result context retains the
-ordinary `type.mismatch`. The checked
+`type.mismatch` at the failed value expression. Its explicit-call context
+contains an `explicit_instantiation` note for the type-applied callee followed
+by a `type_parameter_declaration` note for each callee binder in declaration
+order. When a fixed substitution is an enclosing function's rigid parameter,
+the applicable rigid-parameter provenance precedes those explicit-call notes.
+For example, a rejected `identity<T>(0)` inside `caller<T>` first identifies
+`caller`'s expected `T`, then the explicit call and `identity`'s declared binder.
+These notes do not move provenance into the primary mismatch message.
+Unresolved explicit type names retain `name.unresolved`; an incompatible result
+context retains the ordinary `type.mismatch`. The checked
 [`human`](../../examples/specification/check/generic-explicit-direct-calls-human/)
 and [`JSON`](../../examples/specification/check/generic-explicit-direct-calls-json/)
 cases corroborate primary spans and related locations. The checked

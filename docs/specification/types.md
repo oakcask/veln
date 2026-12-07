@@ -166,7 +166,13 @@ The checker validates a generic declaration once with those rigid parameters.
 Returning a value of `T` as `T` succeeds. A concrete-only operation such as
 integer addition on `T`, or returning a concrete `Int` as `T`, fails at the
 definition. Concrete callers do not specialize the declaration or make the
-operation valid. A type parameter is an ordinary type: `T::Leaf` is an
+operation valid. Rejected body results and concrete-only operands in bodies
+or executable contracts retain their type mismatch and relate the compared
+rigid parameter to its owning binder. The
+[diagnostic contract](diagnostics-json.md#diagnostic-families) defines the
+primary locations and ordered provenance notes.
+
+A type parameter is an ordinary type: `T::Leaf` is an
 unresolved type path, and `T<Int>` fails because a parameter accepts no type
 arguments. These checks also apply when the parameter occurs as an argument of
 a variant-refinement base such as `Option<T>::Some`. The checked semantic and
