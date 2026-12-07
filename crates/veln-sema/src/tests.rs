@@ -25,6 +25,7 @@ mod generic_function_semantic_binders;
 mod generic_function_semantic_diagnostics;
 mod generic_function_semantic_import_diagnostics;
 mod generic_function_semantic_rigid_diagnostics;
+mod generic_inferred_direct_calls;
 mod identifier_casing;
 mod identifier_casing_selection_boundaries;
 mod import_package_identity;

@@ -75,7 +75,7 @@ catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar.
 The `types-inference-constructors` topic publishes source-loaded cross-module
 and cross-package explicit generic direct calls with complete type arguments,
-fixed substitutions, rigid
+plus expression-local omitted-argument inference, fixed substitutions, rigid
 definition and recursive-group checking, and shared JVM execution without
 runtime type arguments. Its descriptor explains that rejected calls preserve
 incomplete monomorphic locals and their transparent local aliases, while
@@ -101,8 +101,11 @@ spelled host operation or consumer-owned namesake. Imports, package exports,
 visibility, and lexical value shadowing remain required. Dependency instances
 link to the owning declaration's shared body without concrete specialization.
 Retained type-argument text preserves lexical word boundaries.
-The topic identifies omitted-argument inference, artifact-only cross-package
-consumption, indirect schemes, joint ordinary-type/effect-row instantiation,
+The topic explains contextual projection, complete lower joins, upper meets,
+invariant equality, function-input polarity, immediate ambiguity, and unchanged
+monomorphic locals after rejected inferred calls. It identifies cross-statement
+pending generic completion, artifact-only cross-package consumption, indirect
+schemes, joint ordinary-type/effect-row instantiation,
 and runtime type witnesses as outside that facility. Its selected execution examples
 demonstrate independent instances, nested substitution, Float arithmetic without
 result annotations, an acyclic contract helper, recursion, ordered evaluation,

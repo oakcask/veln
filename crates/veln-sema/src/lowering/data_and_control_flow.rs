@@ -493,6 +493,9 @@ impl<'a> CoreLowerer<'a> {
         evidence: crate::call_resolution::CallArgumentEvidence<'_, CoreType>,
     ) -> Option<CoreCallSignature> {
         record_core_call_signature_work();
+        if let Some(instance) = self.checked_call_types.generic.get(&callee.node_id) {
+            return Some(instance.core_signature());
+        }
         if let Some(signature) =
             crate::call_resolution::generic::core_signature(callee, self.function, self.environment)
         {

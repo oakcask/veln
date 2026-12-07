@@ -13,7 +13,19 @@ pub(crate) use type_lifecycle::drop_type_iteratively;
 pub(crate) use type_lifecycle::measure_type_clone_nodes;
 
 pub(crate) type FunctionKey = (Option<String>, Option<String>, String);
-pub(crate) type StateCallTypes = HashMap<FunctionKey, HashMap<NodeId, Type>>;
+pub(crate) type CheckedCallTypes = HashMap<FunctionKey, FunctionCallTypes>;
+
+#[derive(Default)]
+pub(crate) struct FunctionCallTypes {
+    pub(crate) state: HashMap<NodeId, Type>,
+    pub(crate) generic: HashMap<NodeId, crate::call_resolution::generic::GenericCallInstance>,
+}
+
+impl FunctionCallTypes {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.state.is_empty() && self.generic.is_empty()
+    }
+}
 
 pub(crate) struct CallOrigin {
     pub(crate) node_id: NodeId,

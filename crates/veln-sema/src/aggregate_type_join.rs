@@ -22,3 +22,5 @@ include!("aggregate_type_join/bounded_type_resolution.rs");
 include!("aggregate_type_join/bound_candidate_selection.rs");
 include!("aggregate_type_join/structural_admission.rs");
 include!("aggregate_type_join/candidate_canonicalization.rs");
+
+include!("aggregate_type_join/generic_constraints.rs");

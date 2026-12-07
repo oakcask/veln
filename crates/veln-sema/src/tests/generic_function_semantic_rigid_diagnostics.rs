@@ -12,13 +12,13 @@ fn analyze(source_text: &str) -> (SurfaceModule, Vec<Diagnostic>) {
 }
 
 #[test]
-fn distinct_rigid_call_argument_mismatch_identifies_both_binder_owners() {
+fn distinct_rigid_local_callable_mismatch_identifies_both_binder_owners() {
     let (_, diagnostics) = analyze(concat!(
         "fn second<T>(value: T) -> T\n",
         "  value\n",
         "end\n",
         "fn passes_to_second<T>(value: T) -> ()\n",
-        "  second(value)\n",
+        "  let monomorphic = second\n  monomorphic(value)\n",
         "  ()\n",
         "end\n",
     ));
@@ -34,7 +34,7 @@ fn distinct_rigid_call_argument_mismatch_identifies_both_binder_owners() {
             .span
             .as_ref()
             .map(|span| (span.start.line, span.start.column)),
-        Some((5, 10))
+        Some((6, 15))
     );
     assert_eq!(mismatch.related.len(), 2, "{mismatch:#?}");
     let expected = mismatch.related[0].to_json();
@@ -68,7 +68,7 @@ fn distinct_rigid_provenance_work_is_bounded_by_binders_and_identity_probes() {
                 "fn expected{index}<T>(value: T) -> T\n  value\nend\n"
             ));
             source.push_str(&format!(
-                "fn actual{index}<T>(value: T) -> ()\n  expected{index}(value)\n  ()\nend\n"
+                "fn actual{index}<T>(value: T) -> ()\n  let monomorphic = expected{index}\n  monomorphic(value)\n  ()\nend\n"
             ));
         }
         source
@@ -213,15 +213,11 @@ fn rigid_body_result_and_operands_identify_only_the_compared_binder() {
         assert!(details.contains(&format!("\"actual_type\":\"{actual}\"")));
     }
     assert!(
-        diagnostics.iter().any(|diagnostic| {
-            diagnostic.id == "type.mismatch"
-                && diagnostic
-                    .span
-                    .as_ref()
-                    .is_some_and(|span| span.start.line == 15)
-                && diagnostic.message == "expected `T`, but found `Int`"
-        }),
-        "concrete callers must not specialize definitions: {diagnostics:#?}"
+        !diagnostics.iter().any(|diagnostic| diagnostic
+            .span
+            .as_ref()
+            .is_some_and(|span| span.start.line == 15)),
+        "a concrete instance cannot specialize its rigid definition: {diagnostics:#?}"
     );
 }
 
@@ -343,7 +339,7 @@ fn one_sided_rigid_provenance_work_is_bounded_by_binders_and_identity_probes() {
 }
 
 #[test]
-fn body_and_contract_call_operands_keep_the_return_types_original_binder() {
+fn inferred_body_operand_and_textual_contract_keep_their_resolved_binder() {
     let (module, diagnostics) = analyze(concat!(
         "fn source<T>(value: T) -> T\n  value\nend\n",
         "fn body<T>(value: T) -> Int\n  source(value) + 1\nend\n",
@@ -358,14 +354,28 @@ fn body_and_contract_call_operands_keep_the_return_types_original_binder() {
         })
         .collect::<Vec<_>>();
     assert_eq!(operands.len(), 2, "{diagnostics:#?}");
-    for (diagnostic, line, column) in [(operands[0], 5, 3), (operands[1], 8, 8)] {
+    for (diagnostic, line, column, owner) in [(operands[0], 5, 10, 1), (operands[1], 8, 8, 0)] {
         let span = diagnostic.span.as_ref().expect("operand span");
         assert_eq!((span.start.line, span.start.column), (line, column));
-        assert_single_rigid_context(
-            diagnostic,
-            "actual_rigid_type_parameter",
-            "Actual type parameter `T` is declared by function `source` here.",
-            &module.functions[0].type_binders[0].span,
+        let provenance = diagnostic
+            .related
+            .iter()
+            .find(|note| note.to_json().contains("actual_rigid_type_parameter"))
+            .unwrap();
+        let function = &module.functions[owner];
+        assert!(
+            provenance
+                .to_json()
+                .contains(&format!("function `{}`", function.name.as_deref().unwrap()))
+        );
+        assert!(provenance.to_json().contains(&format!(
+            "\"line\":{}",
+            function.type_binders[0].span.start.line
+        )));
+        assert!(
+            !veln_diagnostics::diagnostic_to_json(diagnostic)
+                .to_json()
+                .contains("type-parameter:")
         );
     }
 }

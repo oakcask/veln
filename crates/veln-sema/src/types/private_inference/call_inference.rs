@@ -16,7 +16,9 @@ pub(crate) fn infer_private_signature_call_type(
     if let Some(constructor) = private_payload_constructor(segments, expected, context) {
         return infer_private_constructor_call(constructor, args, expected, context);
     }
-    if let Some(return_type) = infer_private_declared_signature_call(segments, args, context) {
+    if let Some(return_type) =
+        infer_private_declared_signature_call(segments, args, expected, context)
+    {
         return return_type;
     }
     if let Some(return_type) = private_declared_call_return(segments, context) {
@@ -28,9 +30,21 @@ pub(crate) fn infer_private_signature_call_type(
 fn infer_private_declared_signature_call(
     segments: &[String],
     args: &[Expr],
+    expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Type> {
     let signature = private_declared_call_signature(segments, context)?.clone();
+    if !signature.type_parameters.is_empty()
+        && context
+            .signatures_by_path?
+            .explicit_calls
+            .supports_inference(&signature)
+        && !matches!(segments, [name] if context.bindings.iter().any(|binding| binding.name == *name))
+    {
+        return Some(infer_private_ordinary_call(
+            &signature, args, expected, context,
+        ));
+    }
     let arity_matches = args.len() >= signature.params.len()
         && (signature.variadic.is_some() || args.len() == signature.params.len());
     if !arity_matches {
@@ -509,4 +523,46 @@ fn infer_private_explicit_call(
         context.bindings.rollback_inference_transaction();
     }
     Some(instance.result)
+}
+
+fn infer_private_ordinary_call(
+    signature: &FunctionSignature,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    let before = *context.failures;
+    context.bindings.begin_inference_transaction();
+    let adts = context.adts;
+    let instance = (args.len() == signature.params.len())
+        .then(|| {
+            crate::call_resolution::generic::infer_instance(
+                signature,
+                expected,
+                adts,
+                |index, param| {
+                    let before = *context.failures;
+                    context.bindings.begin_inference_transaction();
+                    let outcome = context
+                        .infer_outcome(&args[index], (param != &Type::Unknown).then_some(param));
+                    if outcome.ty.contains_unknown() && *context.failures == before {
+                        context.bindings.rollback_inference_transaction();
+                    } else {
+                        context.bindings.commit_inference_transaction();
+                    }
+                    outcome.may_contribute.then_some(outcome.ty)
+                },
+            )
+        })
+        .flatten();
+    if let Some(instance) = instance
+        && *context.failures == before
+    {
+        context.bindings.commit_inference_transaction();
+        instance.result
+    } else {
+        context.bindings.rollback_inference_transaction();
+        *context.failures += 1;
+        Type::Unknown
+    }
 }

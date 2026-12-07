@@ -54,6 +54,28 @@ Object method per reachable owner. Schemes loaded only from compiled
 package/interface artifacts, indirect generic calls, runtime type witnesses,
 and monomorphization are not part of this facility.
 
+## Inferred generic call execution
+
+[Immediate inferred direct calls](types.md#inferred-generic-direct-calls) retain
+the accepted instance's parameter and result types through checked core and
+typed IR. They use the same erased, shared declaration body and boxed Object
+boundary as [explicit calls](#explicit-generic-call-execution); omitting type
+arguments does not create specialized methods or runtime type arguments.
+Imported source-dependency instances retain their owning target and nominal
+type identities rather than selecting a caller-local namesake or host call.
+Value arguments still evaluate once, left to right, with concrete argument and
+declaration effects. Different primitive, record, ADT, and monomorphic callback
+instances do not freeze each other or change runtime representation.
+
+The checked [`direct-call execution`](../../examples/specification/run/generic-inferred-direct-calls/)
+and [`source-dependency execution`](../../examples/specification/run/generic-cross-package-inferred-calls/)
+observe independent instances, Float operand typing, nested structures,
+callback invocation, and ordered effectful evaluation. The backend
+[`method-table tests`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
+check shared Object descriptors independently of output. This boundary does
+not add indirect scheme execution, joint ordinary-type/effect-row inference,
+or artifact-only generic consumers.
+
 ## Runtime readiness and host boundaries
 
 Building the JVM backend requires `javac` major version 25 or newer. The build

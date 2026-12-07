@@ -312,8 +312,7 @@ an expected result annotation: `identity<Float>(1.5) + identity<Float>(2.5)`
 selects `Float` arithmetic. A concrete explicit result also participates in the
 existing private monomorphic signature inference: `helper(identity<Float>(1.5))`
 can constrain an omitted private parameter, and a private wrapper returning
-`identity<Int>(42)` can infer `Int`. This does not infer omitted generic type
-arguments or allow a caller's rigid parameter to escape into a monomorphic
+`identity<Int>(42)` can infer `Int`. This does not allow a caller's rigid parameter to escape into a monomorphic
 helper signature. Calls in different packages remain independent even when
 package-relative source names and call positions coincide. A dependency's
 instance cannot change the inferred private parameter or result types of an
@@ -339,8 +338,8 @@ argument expressions retain their existing left-to-right, single-evaluation
 behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
-This direct-call facility does not infer omitted type arguments, preserve a
-polymorphic scheme through a local or transparent alias, or expose schemes in
+Omitted arguments use the immediate inference rules below. Neither form preserves a
+polymorphic scheme through a local or transparent alias, or exposes schemes in
 package/interface artifacts. Cross-package support requires the dependency
 declaration source to be loaded; consuming only compiled artifacts is not
 supported by this facility.
@@ -388,6 +387,100 @@ recursive dependencies, and same-owner qualified calls. The checked
 [`JSON failures`](../../examples/specification/check/generic-explicit-recovery-and-contract-groups-json/)
 cover argument-block aliases, nested completion, and grouped qualified contract
 callbacks with and without a recursive cycle.
+
+## Inferred generic direct calls
+
+The same source-loaded declarations and direct-name resolution boundary as
+[explicit calls](#explicit-generic-direct-calls) accept omitted ordinary type
+arguments when value arguments and the expression's available expected result
+uniquely determine every binder. Each call has an independent instance; neither
+successful nor failed calls change the declaration's rigid signature.
+
+```veln
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn both() -> ()
+	let number = identity(42)
+	let text = identity("hello")
+	let items: Vec<Int> = empty()
+	()
+end
+```
+
+Arguments contribute through matching records, ADT arguments, and monomorphic
+callback types. Record fields and function results preserve polarity; function
+inputs reverse it; named arguments compose it with checked ADT variance.
+Positive occurrences supply lower bounds, negative occurrences supply upper
+bounds, invariant positions require equality, and irrelevant positions supply
+no bound. Rigid enclosing parameters compare by declaration identity.
+The complete set of independently available contributions constrains one
+instance, including contributions that arrive after an initially unresolved
+prefix. Reordering independent contributions does not change the selected type.
+
+| Available information for a binder | Selection and validation |
+| --- | --- |
+| Explicit type argument | Fix that type; inferred widening cannot replace it. |
+| Complete expected result projecting one consistent type through a bare result binder, matching record fields, or matching named arguments with checked variance | Fix the projected type and validate all bounds. This permits explicit base-type widening. Conflicting repeated projections reject the call. |
+| Equality bounds, without a projected type | Require one equal type and validate all directional bounds. |
+| Lower bounds, without a fixed type | Select their complete bounded join and validate every upper bound. |
+| Upper bounds only | Select their complete bounded meet. |
+| No effective bound or no unique supported result | Report immediate ambiguity; no default or universal top type is chosen. |
+
+Other expected-result structures supply directional constraints on
+`instantiated result <: expected result`; they do not invert arbitrary subtype
+relations. Complete argument and result shapes must also be compatible. An
+unrelated outer ADT cannot supply a nested bound. Invariant conflicts and
+unrelated `Int`/`String` bounds reject the call even though other contributions
+might resolve another binder.
+
+For an ADT `State` with exactly `Ready` and `Closed`, `identity(Ready)` retains
+`State::Ready` without context, while an explicit expected `State` selects
+`State`. Two input occurrences receiving `Ready` and `Closed` select `State`
+in either order. A `Ready` lower bound with a callback-input upper bound
+`State` retains `State::Ready`; a `State` lower bound with upper bound
+`State::Ready` fails. Upper bounds `State` and `State::Ready` alone select the
+latter. Record contributions `{x: Int}` and `{x: Int, y: String}` select the
+contributed `{x: Int}` shape in either order, not invented fields or a new top
+type. Two function-input reversals produce a positive binder occurrence.
+
+An argument needing context may wait for independent value or result facts
+inside the same call. For example, a `Vec<T>` argument `empty()` can resolve
+from another `T` argument `42` in either argument order. Unresolved instances
+must finish within their expression. Standalone `empty()`, `unused<T>() -> ()`
+without supplied type arguments, and `let xs = empty()` without immediately
+resolving context report `type.generic_ambiguity` at the call. Later statements
+do not complete a new pending generic instance.
+
+Rejected calls preserve enclosing monomorphic locals, including incomplete
+collection types and transparent local aliases. Independent argument errors
+remain observable, and a later valid call can infer a different type. An
+accepted instance retains its parameter and result types through checked core
+and typed IR, with the selected declaration owner and nominal identities.
+Inferred recursion must use the caller's unchanged rigid parameters in
+[recursive declaration order](#explicit-generic-direct-calls); inference cannot
+admit type-changing recursion. Concrete declaration effects, argument effects,
+and transported callback invocation effects remain required.
+
+This facility does not preserve schemes through function-value aliases or
+indirect calls, combine ordinary type and effect-row inference, or consume a
+scheme only from compiled artifacts. It adds no syntax and does not extend the
+separate textual contract-predicate call checker.
+
+The checked [`success case`](../../examples/specification/check/generic-inferred-direct-calls/),
+[`human diagnostics`](../../examples/specification/check/generic-inferred-direct-calls-human/),
+[`JSON diagnostics`](../../examples/specification/check/generic-inferred-direct-calls-json/),
+[`shared-body execution`](../../examples/specification/run/generic-inferred-direct-calls/),
+and [`source-dependency execution`](../../examples/specification/run/generic-cross-package-inferred-calls/)
+corroborate this compiler and backend boundary. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls.rs)
+also assert selected singleton types, polarity, rejection, state preservation,
+import-selected owners, typed IR, and bounded contribution work.
 
 ## Inference rules
 
@@ -1320,8 +1413,8 @@ diagnostic cases, and the
 The type checker retains ordinary function binders as declaration-owned rigid
 parameters. Complete explicit type lists instantiate the source-loaded direct
 calls described [above](#explicit-generic-direct-calls), including visible
-cross-module and dependency-owned declarations; omitted lists do not infer
-ordinary type arguments. Scheme-preserving aliases, artifact-only cross-package
+cross-module and dependency-owned declarations. Omitted lists use
+[immediate direct-call inference](#inferred-generic-direct-calls). Scheme-preserving aliases, artifact-only cross-package
 consumption, and ordinary-type/effect-row joint inference remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.

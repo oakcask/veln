@@ -1,0 +1,61 @@
+# Compiler/JVM contract: source-dependency instances retain the owning target, boxed representations, concrete effects, and ordered single evaluation.
+use api as channel from "example/selected"
+use api as other from "example/other"
+use api as local
+
+type Item
+	Item(value: String)
+end
+
+fn increment(value: Int) -> Int
+	value + 1
+end
+
+fn mark(label: String, value: Int) -> Int effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn helper<T>(value: T) -> Vec<T>
+	channel::bounded([value])
+end
+
+pub fn main() -> () effects [stdio]
+	let number = channel::bounded(42)
+	let text = channel::bounded("hello")
+	stdio::println(int_to_string(number))
+	stdio::println(text)
+	let text_first = channel::bounded("string first")
+	let number_second = channel::bounded(43)
+	stdio::println(text_first)
+	stdio::println(int_to_string(number_second))
+	stdio::println(other::bounded(0))
+	stdio::println(local::bounded(0))
+	let owned = channel::concrete(channel::Item(7), Item("caller nominal"))
+	match owned.owned
+		channel::Item(value) => stdio::println(int_to_string(value))
+	end
+	match owned.item
+		Item(value) => stdio::println(value)
+	end
+	let r = channel::record({item: "record"})
+	stdio::println(r.item)
+	let n: channel::Boxed<Option<Vec<Int>>> = channel::nested(channel::Boxed(Some([44])))
+	match n
+		channel::Boxed(Some(items)) => stdio::println(int_to_string(vec_len(items)))
+		channel::Boxed(None) => stdio::println("bad")
+	end
+	let cb = channel::callback(increment)
+	stdio::println(int_to_string(cb(44)))
+	if channel::bounded(true) and channel::bounded(1.5) + channel::bounded(2.5) == 4.0
+		stdio::println("primitives")
+	else
+		stdio::println("bad")
+	end
+	let unit = channel::bounded(())
+	stdio::println(int_to_string(vec_len(helper(1))))
+	stdio::println(channel::recurse("recursive string", 2))
+	let selected = channel::second(mark("first", 1), channel::emit(mark("second", 2)))
+	stdio::println(int_to_string(selected))
+	stdio::println(channel::second(1, "binder order"))
+end

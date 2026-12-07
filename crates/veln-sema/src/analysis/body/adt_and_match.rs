@@ -778,8 +778,14 @@ impl<'a> FunctionChecker<'a> {
             .and_then(|expected| expected.ty.vec_part())
             .cloned()
             .unwrap_or(Type::Unknown);
-        let contextual_item = expected_item != Type::Unknown;
-        let mut item_type = expected_item.clone();
+        let contextual_item = !type_contains_unknown(&expected_item);
+        // Partial parameter context guides dependent members, but its holes
+        // must not replace the independently inferred element contribution.
+        let mut item_type = if contextual_item {
+            expected_item.clone()
+        } else {
+            Type::Unknown
+        };
         let mut joined_items = None;
         for item in items {
             self.infer_list_item(
@@ -801,6 +807,7 @@ impl<'a> FunctionChecker<'a> {
         let actual = Type::vec(item_type);
         if let Some(expected) = expected
             && expected.ty.vec_part().is_some()
+            && !type_contains_unknown(&expected.ty)
             && (self.diagnostics.len() != diagnostic_count
                 || !type_contains_variant_refinement(&actual))
         {

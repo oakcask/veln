@@ -1,0 +1,137 @@
+# Compiler/JVM contract: all instances use one erased declaration, with boxed values and ordered single evaluation.
+type Boxed<T>
+	Boxed(value: T)
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn second<A, B>(first: A, second: B) -> B
+	second
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn record<T>(value: {item: T}) -> {item: T}
+	value
+end
+
+fn nested<T>(value: Boxed<Option<Vec<T>>>) -> Boxed<Option<Vec<T>>>
+	value
+end
+
+fn callback<T>(value: fn(T) -> T) -> fn(T) -> T
+	value
+end
+
+fn increment(value: Int) -> Int
+	value + 1
+end
+
+fn emit<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn mark(label: String, value: Int) -> Int effects [stdio]
+	stdio::println(label)
+	value
+end
+
+fn recurse<T>(value: T, count: Int) -> T
+	if count == 0
+		value
+	else
+		recurse(value, count - 1)
+	end
+end
+
+fn helper<T>(value: T) -> T
+	identity(value)
+end
+
+fn noisy(value: Int) -> Int effects [stdio]
+	stdio::println("callback body")
+	value + 1
+end
+
+fn ordinary_float() -> Float
+	1.5
+end
+
+fn contract_left<T>(value: T) -> Bool
+	contract_right([value])
+end
+
+fn contract_right<U>(value: U) -> Bool
+	require contract_helper()
+	true
+end
+
+fn contract_helper() -> Bool
+	true
+end
+
+pub fn main() -> () effects [stdio]
+	let number = identity<Int>(42)
+	let text = identity("hello")
+	stdio::println(int_to_string(number))
+	stdio::println(text)
+	let text_first = identity("string first")
+	let number_second = identity(43)
+	stdio::println(text_first)
+	stdio::println(int_to_string(number_second))
+	let r = record({item: "record"})
+	stdio::println(r.item)
+	let n: Boxed<Option<Vec<Int>>> = nested(Boxed(Some([44])))
+	match n
+		Boxed(Some(items)) => stdio::println(int_to_string(vec_len(items)))
+		Boxed(None) => stdio::println("bad")
+	end
+	let cb = callback(increment)
+	stdio::println(int_to_string(cb(44)))
+	let boxed_cb = identity(increment)
+	stdio::println(int_to_string(boxed_cb(45)))
+	let b = identity(true)
+	if b
+		stdio::println("bool")
+	else
+		stdio::println("bad")
+	end
+	let f = identity(1.5)
+	if f == 1.5
+		stdio::println("float")
+	else
+		stdio::println("bad")
+	end
+	# Compiler contract: independently inferred Float results select Float arithmetic.
+	let sum = identity(1.5) + identity(2.5)
+	let left_sum = identity(1.5) + ordinary_float()
+	let right_sum = ordinary_float() + identity(2.5)
+	let control_sum = ordinary_float() + ordinary_float()
+	if sum == 4.0 and left_sum == 3.0 and right_sum == 4.0 and control_sum == 3.0
+		stdio::println("float arithmetic")
+	else
+		stdio::println("bad")
+	end
+	if contract_left("acyclic")
+		stdio::println("contract helper")
+	else
+		stdio::println("bad")
+	end
+	let unit = identity(())
+	let items: Vec<Int> = empty()
+	let count = vec_len(items)
+	stdio::println(int_to_string(count))
+	stdio::println(second(1, "binder order"))
+	stdio::println(helper("rigid helper"))
+	stdio::println(int_to_string(recurse(46, 3)))
+	stdio::println(recurse("recursive string", 2))
+	let transported = identity(noisy)
+	stdio::println(int_to_string(transported(46)))
+	let selected = second(mark("first", 1), emit(mark("second", 2)))
+	stdio::println(int_to_string(selected))
+end

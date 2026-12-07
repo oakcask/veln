@@ -167,6 +167,30 @@ fn type_for_effect_call(
         return type_for_explicit_effect_call(instance, args, context);
     }
 
+    if let Some(EffectValueType::Function(signature)) = effect_value_type_for_expr(callee, context)
+        && context.explicit_calls.supports_inference(signature)
+        && args.len() == signature.params.len()
+    {
+        let arguments = args.iter().collect::<Vec<_>>();
+        return crate::call_resolution::generic::infer_instance(
+            signature,
+            Some(expected),
+            context.adts,
+            |index, param| {
+                type_for_effect_call_argument(
+                    arguments[index],
+                    if param.contains_unknown() {
+                        &Type::Unknown
+                    } else {
+                        param
+                    },
+                    context,
+                )
+            },
+        )
+        .map(|instance| instance.result);
+    }
+
     if let Some(constructed) = type_for_effect_constructor_call(callee, args, expected, context) {
         return Some(constructed);
     }

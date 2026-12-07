@@ -5,6 +5,7 @@ use crate::types::ModuleValueLookup;
 mod call_argument_checks;
 mod diagnostics;
 mod generic;
+mod generic_inference;
 mod io_provider_state;
 mod local_context;
 
@@ -302,6 +303,9 @@ impl<'a> FunctionChecker<'a> {
             return ty;
         }
         if let Some(ty) = self.infer_explicit_generic_call(expr, callee, args, expected) {
+            return ty;
+        }
+        if let Some(ty) = self.infer_implicit_generic_call(expr, callee, args, expected) {
             return ty;
         }
         if let Some(ty) = self.infer_declared_call(expr, callee, args, expected) {
@@ -602,7 +606,8 @@ impl<'a> FunctionChecker<'a> {
             self.record_call_effects(expr, &origin, &row_substitutions);
             let return_type = instantiate_effect_rows_in_type(&return_type, &row_substitutions);
             if operation == "state" {
-                self.state_call_types
+                self.checked_call_types
+                    .state
                     .insert(expr.node_id, return_type.clone());
             }
             return Some(return_type);

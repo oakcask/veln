@@ -185,6 +185,25 @@ rules apply when an import path or module import alias selects a declaration in
 another module or source-loaded dependency package. Related declaration and binder spans
 refer to that declaration's source file, not a caller-local namesake.
 
+For [immediate inferred direct calls](types.md#inferred-generic-direct-calls),
+`type.generic_ambiguity` reports that ordinary type arguments are not uniquely
+determined at the complete call expression. A `generic_declaration` note
+identifies the owner; `type_parameter_declaration` notes identify binders and
+suggest an annotation or explicit type arguments. Argument or contextual bound
+conflicts use `type.mismatch` at the failed argument, or at the call when
+conflicting expected-result projections supply the failure. The primary
+message states the incompatible types, not their provenance or repair.
+`generic_argument_bound` notes identify contributing argument locations, and
+`generic_result_context` identifies the available expected result's origin.
+Applicable rigid-parameter provenance remains attached to the compared owner.
+These notes do not expose internal solver names or change successful sibling
+instances. Rejected calls retain independent argument diagnostics and do not
+complete enclosing monomorphic locals. The checked
+[`human`](../../examples/specification/check/generic-inferred-direct-calls-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-direct-calls-json/)
+cases corroborate primary and related locations, immediate ambiguity, and
+unchanged local inference after failure.
+
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note
 identifies the selected declaration and its ordinary binder count. Its

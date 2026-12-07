@@ -56,14 +56,14 @@ unknown effect label. The checker currently infers `stdio`, `fs`,
 other labels are reserved coarse-grained public boundary labels for source
 compatibility.
 
-An accepted explicit ordinary-type instance retains the declaration's concrete
+An accepted explicit or immediately inferred ordinary-type instance retains the declaration's concrete
 effects after parameter substitution. Private wrappers infer those effects, so
 a public caller must declare them even when it calls only the private wrapper.
 This rule also applies to source-loaded dependency calls and calls in handler
 operation clauses. Each caller retains the effects of its selected instance;
 an unrelated pure instance in another package cannot remove them, even when
 package-relative source names and call positions coincide.
-A monomorphic callback supplied as an explicit type argument retains its own
+A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,
 but invoking it does. A call with value arguments incompatible with the
 substituted parameters does not contribute the callee's effects.

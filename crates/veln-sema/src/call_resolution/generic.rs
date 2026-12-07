@@ -55,6 +55,51 @@ fn substitute_unresolved_alternatives(
         .collect()
 }
 
+#[derive(Clone)]
+pub(crate) struct GenericCallInstance {
+    pub(crate) target_name: String,
+    pub(crate) params: TypeArgs,
+    pub(crate) result: Type,
+    pub(crate) callsite: bool,
+}
+
+impl GenericCallInstance {
+    pub(crate) fn core_signature(&self) -> CoreCallSignature {
+        CoreCallSignature {
+            target: core_target_from_signature_name(&self.target_name),
+            params: self.params.iter().map(core_type).collect(),
+            variadic: None,
+            return_type: core_type(&self.result),
+            callsite: self.callsite,
+        }
+    }
+}
+
+pub(crate) fn direct_function<'a>(
+    callee: &Expr,
+    caller: &'a Function,
+    environment: &'a TypeEnvironment,
+) -> Option<&'a FunctionSignature> {
+    let ExprKind::NamePath { segments, .. } = &callee.kind else {
+        return None;
+    };
+    resolve_function(
+        segments,
+        CallResolutionContext {
+            environment,
+            current_module: caller.module_name.as_deref(),
+            current_package: caller.package_name.as_deref(),
+        },
+    )
+}
+
+pub(crate) fn constraint_templates(function: &FunctionSignature) -> (TypeArgs, Type) {
+    let parameters = (0..function.type_parameters.len())
+        .map(|index| Type::named(format!("$param{index}"), vec![]))
+        .collect::<Vec<_>>();
+    instantiate(function, &parameters)
+}
+
 pub(crate) fn explicit_function<'a>(
     callee: &Expr,
     caller: &'a Function,
@@ -228,6 +273,7 @@ fn instance_types(
 #[derive(Clone, Default)]
 pub(crate) struct ExplicitCallTypes {
     calls: HashMap<ExplicitCallSite, ExplicitCallType>,
+    inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
 }
 
 // Source paths are package-relative, not globally unique. Use caller ownership
@@ -283,7 +329,23 @@ impl ExplicitCallTypes {
                 )
             })
             .collect::<HashMap<_, _>>();
-        let mut index = Self::default();
+        let inferred_declarations = functions
+            .iter()
+            .filter(|function| {
+                !function.type_parameters.is_empty() && in_direct_scope(function, environment)
+            })
+            .map(|function| {
+                (
+                    function.package_name.clone(),
+                    function.module_name.clone(),
+                    function.name.clone(),
+                )
+            })
+            .collect();
+        let mut index = Self {
+            inferred_declarations,
+            ..Self::default()
+        };
         for caller in &module.functions {
             index.body(&caller.body, caller, environment, &signatures);
         }
@@ -306,6 +368,14 @@ impl ExplicitCallTypes {
             }
         }
         index
+    }
+
+    pub(crate) fn supports_inference(&self, function: &FunctionSignature) -> bool {
+        self.inferred_declarations.contains(&(
+            function.package_name.clone(),
+            function.module_name.clone(),
+            function.name.clone(),
+        ))
     }
 
     pub(crate) fn get(
@@ -382,3 +452,58 @@ impl ExplicitCallTypes {
 
 #[cfg(test)]
 mod substitution_tests;
+
+// Silent clients (private signatures and effect-argument queries) use the same
+// constraints as body checking. They publish only a complete checked instance.
+pub(crate) fn infer_instance(
+    function: &FunctionSignature,
+    expected: Option<&Type>,
+    adts: &crate::adt::registry::AdtRegistry,
+    mut infer: impl FnMut(usize, &Type) -> Option<Type>,
+) -> Option<GenericCallInstance> {
+    use crate::aggregate_type_join::GenericTypeConstraints;
+    let (templates, result_template) = constraint_templates(function);
+    let mut constraints = GenericTypeConstraints::new(function.type_parameters.len());
+    if let Some(expected) = expected {
+        constraints.contribute(&result_template, expected, None, adts);
+    }
+    let mut solution = constraints.solve(adts).ok()?;
+    let mut actuals = vec![Type::Unknown; templates.len()];
+    let mut pending = (0..templates.len()).collect::<Vec<_>>();
+    loop {
+        let (params, _) = instantiate(function, &solution);
+        let mut deferred = Vec::new();
+        for index in pending {
+            let actual = infer(index, &params[index]).unwrap_or(Type::Unknown);
+            if actual.contains_unknown() {
+                deferred.push(index);
+            }
+            constraints.contribute(&templates[index], &actual, Some(index), adts);
+            actuals[index] = actual;
+        }
+        let next = constraints.solve(adts).ok()?;
+        if deferred.is_empty() || next == solution {
+            solution = next;
+            break;
+        }
+        solution = next;
+        pending = deferred;
+    }
+    if solution.iter().any(Type::contains_unknown) || actuals.iter().any(Type::contains_unknown) {
+        return None;
+    }
+    let (params, result) = instantiate(function, &solution);
+    if params.iter().zip(actuals).any(|(param, actual)| {
+        !crate::type_relations::is_assignable_with_registry(param, &actual, adts)
+    }) || expected.is_some_and(|expected| {
+        !crate::type_relations::is_assignable_with_registry(expected, &result, adts)
+    }) {
+        return None;
+    }
+    Some(GenericCallInstance {
+        target_name: function.target_name.clone(),
+        params,
+        result,
+        callsite: function.callsite,
+    })
+}

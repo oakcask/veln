@@ -245,7 +245,7 @@ impl<'a> FunctionChecker<'a> {
         self.diagnostics.push(diagnostic);
     }
 
-    fn push_type_mismatch_diagnostic(
+    pub(super) fn push_type_mismatch_diagnostic(
         &mut self,
         expr: &Expr,
         expected: &Type,

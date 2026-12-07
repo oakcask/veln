@@ -34,7 +34,7 @@ mod publication;
 
 use declaration_checks::{
     SurfaceAnalysis, check_function_declaration_and_body, check_module_declarations,
-    retain_function_state_call_types,
+    retain_function_checked_call_types,
 };
 #[cfg(test)]
 pub(crate) use declaration_checks::{
@@ -346,7 +346,7 @@ fn check_project_surface_module_with_environment(
         module,
         semantic_diagnostics.clone(),
         analysis.module_value_publication,
-        analysis.state_call_types,
+        analysis.checked_call_types,
         &environment,
         SurfaceLoweringMode::ProjectCheck,
     );
@@ -365,13 +365,13 @@ fn analyze_surface_module_with_environment(
         return SurfaceAnalysis {
             diagnostics: vec![failure.diagnostic()],
             module_value_publication: ModuleValuePublicationProvenance::default(),
-            state_call_types: HashMap::new(),
+            checked_call_types: HashMap::new(),
         };
     }
     let mut diagnostics = Vec::new();
     let mut variant_diagnostics = VariantDiagnosticInterner::default();
     let mut environment = environment.clone();
-    let (module_diagnostics, module_value_publication, mut state_call_types) =
+    let (module_diagnostics, module_value_publication, mut checked_call_types) =
         check_module_declarations(module, &mut environment, &mut variant_diagnostics);
     diagnostics.extend(module_diagnostics);
     for function in &module.functions {
@@ -380,13 +380,13 @@ fn analyze_surface_module_with_environment(
         {
             continue;
         }
-        let (function_diagnostics, function_state_call_types) =
+        let (function_diagnostics, function_checked_call_types) =
             check_function_declaration_and_body(function, &environment, &mut variant_diagnostics);
         diagnostics.extend(function_diagnostics);
-        retain_function_state_call_types(
-            &mut state_call_types,
+        retain_function_checked_call_types(
+            &mut checked_call_types,
             function,
-            function_state_call_types,
+            function_checked_call_types,
         );
     }
 
@@ -401,7 +401,7 @@ fn analyze_surface_module_with_environment(
     SurfaceAnalysis {
         diagnostics,
         module_value_publication,
-        state_call_types,
+        checked_call_types,
     }
 }
 
@@ -535,7 +535,7 @@ pub fn lower_checked_surface_module(module: &SurfaceModule) -> LoweredSurfaceMod
             module,
             analysis.diagnostics,
             analysis.module_value_publication,
-            analysis.state_call_types,
+            analysis.checked_call_types,
             &environment,
             SurfaceLoweringMode::Module,
         )
@@ -606,7 +606,7 @@ fn lower_project_reachable_surface_module_with_environment(
         module,
         analysis.diagnostics,
         analysis.module_value_publication,
-        analysis.state_call_types,
+        analysis.checked_call_types,
         &environment,
         SurfaceLoweringMode::Execution,
     )
@@ -630,7 +630,7 @@ fn lower_analyzed_surface_module_with_environment(
     module: &SurfaceModule,
     diagnostics: Vec<Diagnostic>,
     module_value_publication: ModuleValuePublicationProvenance,
-    state_call_types: crate::semantic_model::StateCallTypes,
+    checked_call_types: crate::semantic_model::CheckedCallTypes,
     environment: &TypeEnvironment,
     mode: SurfaceLoweringMode,
 ) -> LoweredSurfaceModule {
@@ -651,13 +651,13 @@ fn lower_analyzed_surface_module_with_environment(
 
     let lowered_core = match mode {
         SurfaceLoweringMode::Module => {
-            lower_surface_module_to_core(module, environment, &state_call_types)
+            lower_surface_module_to_core(module, environment, &checked_call_types)
         }
         SurfaceLoweringMode::ProjectCheck => {
-            lower_project_surface_module_to_core(module, environment, &state_call_types)
+            lower_project_surface_module_to_core(module, environment, &checked_call_types)
         }
         SurfaceLoweringMode::Execution => {
-            lower_executable_surface_module_to_core(module, environment, &state_call_types)
+            lower_executable_surface_module_to_core(module, environment, &checked_call_types)
         }
     };
     diagnostics.extend(lowered_core.diagnostics);

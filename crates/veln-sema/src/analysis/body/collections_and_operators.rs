@@ -21,6 +21,7 @@ impl<'a> FunctionChecker<'a> {
         let actual = Type::Record(actual_fields);
         if let Some(expected) = expected
             && matches!(expected.ty, Type::Record(_))
+            && !type_contains_unknown(&expected.ty)
         {
             expected.ty.clone()
         } else {
@@ -702,10 +703,43 @@ impl<'a> FunctionChecker<'a> {
 
     pub(super) fn shallow_expr_type(&self, expr: &Expr) -> Option<Type> {
         match &expr.kind {
+            ExprKind::StringLiteral(_) => Some(Type::string()),
             ExprKind::IntLiteral(_) => Some(Type::int()),
             ExprKind::FloatLiteral { .. } => Some(Type::float()),
             ExprKind::BoolLiteral(_) => Some(Type::bool()),
             ExprKind::NamePath { segments, .. } => self.shallow_name_path_type(segments),
+            ExprKind::Call { callee, args }
+                if !matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
+                    && crate::call_resolution::generic::direct_function(
+                        callee,
+                        self.function,
+                        self.environment,
+                    )
+                    .is_some_and(|function| {
+                        !function.type_parameters.is_empty()
+                            && crate::call_resolution::generic::in_direct_scope(
+                                function,
+                                self.environment,
+                            )
+                    }) =>
+            {
+                let function = crate::call_resolution::generic::direct_function(
+                    callee,
+                    self.function,
+                    self.environment,
+                )?;
+                (args.len() == function.params.len())
+                    .then(|| {
+                        crate::call_resolution::generic::infer_instance(
+                            function,
+                            None,
+                            &self.environment.adts,
+                            |index, _| self.shallow_expr_type(&args[index]),
+                        )
+                    })
+                    .flatten()
+                    .map(|instance| instance.result)
+            }
             ExprKind::Call { callee, .. } => self
                 .call_signature(
                     callee,

@@ -1,0 +1,23 @@
+42
+hello
+string first
+43
+record
+1
+45
+46
+bool
+float
+float arithmetic
+contract helper
+0
+binder order
+rigid helper
+46
+recursive string
+callback body
+47
+first
+second
+body
+2

@@ -1,0 +1,18 @@
+# CLI contract: failed facts are primary; binder, argument bounds, and expected-result origins are related notes.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+contains = [
+  'error[type.mismatch]',
+  'error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined',
+  'Type parameter `T` declared here;',
+  "Argument 2 contributes to this call's type constraints.",
+  'Expected result `String` constrains this call here.',
+]
+not_contains = ['main.veln:26:', 'main.veln:31:', 'main.veln:32:', 'type-parameter:', '$param']
+
+[stderr]
+format = "empty"

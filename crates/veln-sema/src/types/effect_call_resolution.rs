@@ -38,6 +38,15 @@ pub(super) fn instantiate_call_effect_rows(
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<String>> {
+    if !signature.type_parameters.is_empty()
+        && context.explicit_calls.supports_inference(signature)
+        && args.len() == signature.params.len()
+    {
+        // This scope excludes call-bound rows: ordinary substitution cannot
+        // change the declaration's concrete effect set. Argument effects are
+        // collected independently by the caller even when its type is rejected.
+        return inferred_ordinary_call_effects(signature, args, context);
+    }
     instantiate_callable_effect_rows(
         &signature.params,
         signature.variadic.as_ref(),
@@ -46,6 +55,36 @@ pub(super) fn instantiate_call_effect_rows(
         args,
         context,
     )
+}
+
+fn inferred_ordinary_call_effects(
+    signature: &FunctionSignature,
+    args: EffectCallArguments<'_>,
+    context: &ExprEffectContext<'_>,
+) -> Option<Vec<String>> {
+    use crate::aggregate_type_join::GenericTypeConstraints;
+    let (templates, _) = crate::call_resolution::generic::constraint_templates(signature);
+    let (shapes, _) = crate::call_resolution::generic::instantiate(
+        signature,
+        &vec![Type::Unknown; signature.type_parameters.len()],
+    );
+    let mut constraints = GenericTypeConstraints::new(signature.type_parameters.len());
+    for (index, arg) in args.iter().enumerate() {
+        if let Some(actual) = type_for_effect_call_argument(arg, &Type::Unknown, context) {
+            if !crate::type_relations::is_assignable_with_registry(
+                &shapes[index],
+                &actual,
+                context.adts,
+            ) {
+                return None;
+            }
+            constraints.contribute(&templates[index], &actual, Some(index), context.adts);
+        }
+    }
+    // Result context may complete an ordinary binder later. Concrete effects
+    // do not depend on that choice, but known conflicting bounds reject it.
+    constraints.solve(context.adts).ok()?;
+    Some(signature.effects.clone())
 }
 
 pub(super) fn instantiate_local_call_effect_rows(

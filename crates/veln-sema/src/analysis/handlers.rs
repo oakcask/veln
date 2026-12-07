@@ -376,20 +376,20 @@ fn clause_body_analysis(
     diagnostics.extend(clause_effect_diagnostics(
         handler, clause, operation, signature, effect, &checker,
     ));
-    let mut state_call_types = crate::semantic_model::StateCallTypes::new();
-    if !checker.state_call_types.is_empty() {
-        state_call_types.insert(
+    let mut checked_call_types = crate::semantic_model::CheckedCallTypes::new();
+    if !checker.checked_call_types.is_empty() {
+        checked_call_types.insert(
             (
                 synthetic.package_name.clone(),
                 synthetic.module_name.clone(),
                 synthetic.name.clone().unwrap_or_default(),
             ),
-            std::mem::take(&mut checker.state_call_types),
+            std::mem::take(&mut checker.checked_call_types),
         );
     }
     HandlerAnalysis {
         diagnostics,
-        state_call_types,
+        checked_call_types,
     }
 }
 
