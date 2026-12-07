@@ -108,7 +108,9 @@ pub(crate) fn type_call_signature(
                 resolution,
             },
         ),
-        ExprKind::TypeApply { .. } => type_applied_call_signature(callee, expected, evidence.first),
+        ExprKind::TypeApply { .. } => {
+            type_applied_call_signature(callee, expected, evidence.first, resolution)
+        }
         _ => None,
     }
 }
@@ -199,19 +201,29 @@ fn type_applied_call_signature(
     callee: &Expr,
     expected: Option<&Type>,
     handle_type: Option<&Type>,
+    resolution: CallResolutionContext<'_>,
 ) -> Option<TypeCallSignature> {
     let (segments, type_args) = type_applied_name_path(callee)?;
     let origin = concurrency_origin(segments, callee)?;
     if type_args.len() > concurrency_type_arg_limit(segments)? {
         return None;
     }
-    let explicit_item = type_args
-        .first()
-        .and_then(|type_arg| parse_type_annotation(type_arg).ok());
+    let canonical_argument = |argument: &String| {
+        parse_type_annotation(argument).ok().map(|ty| {
+            resolution
+                .environment
+                .canonicalize_type_annotation_in_owner(
+                    ty,
+                    resolution.current_module,
+                    resolution.current_package,
+                )
+        })
+    };
+    let explicit_item = type_args.first().and_then(canonical_argument);
     let explicit_context = type_args
         .get(1)
         .filter(|_| is_task_spawn_with(segments))
-        .and_then(|type_arg| parse_type_annotation(type_arg).ok());
+        .and_then(canonical_argument);
     let (params, return_type) = concurrency_signature(
         segments,
         expected,

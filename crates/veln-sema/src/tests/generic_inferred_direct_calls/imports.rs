@@ -168,3 +168,29 @@ fn inferred_qualified_paths_use_existing_import_visibility_and_shadowing() {
     );
     assert!(diagnostics.iter().any(|d| d.message.contains("`identity`")));
 }
+
+#[test]
+fn shallow_field_evidence_keeps_resolved_nominal_channel_payloads() {
+    let mut module = owned(
+        concat!(
+            "use api\n",
+            "fn caller() -> () effects [concurrency]\n",
+            " let reports = channel::bounded<api::Report>(2)\n",
+            " let first = channel::recv(reports.rx)\n",
+            " let second = channel::recv(reports.rx)\n",
+            " match first\n Some(api::Report) => ()\n None => ()\n end\n",
+            " match second\n Some(api::Report) => ()\n None => ()\n end\n",
+            "end\n",
+        ),
+        "consumer/pkg",
+        "app",
+    );
+    extend_surface_module(
+        &mut module,
+        owned("pub type Report\n pub Report\nend\n", "consumer/pkg", "api"),
+    );
+    let diagnostics = analyze_surface_module(&module);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+}
