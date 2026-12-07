@@ -592,15 +592,21 @@ fn infer_private_ordinary_call(
                 signature,
                 expected,
                 adts,
-                |index, param| {
+                context.retry_generic_arguments,
+                |index, param, retry| {
+                    let previous = std::mem::replace(&mut context.retry_generic_arguments, retry);
                     let before = *context.failures;
                     context.bindings.begin_inference_transaction();
                     let outcome = context
                         .infer_outcome(&args[index], (param != &Type::Unknown).then_some(param));
-                    if outcome.ty.contains_unknown() && *context.failures == before {
+                    context.retry_generic_arguments = previous;
+                    if !retry || (outcome.ty.contains_unknown() && *context.failures == before) {
                         context.bindings.rollback_inference_transaction();
                     } else {
                         context.bindings.commit_inference_transaction();
+                    }
+                    if !retry {
+                        *context.failures = before;
                     }
                     outcome.may_contribute.then_some(outcome.ty)
                 },
@@ -610,12 +616,16 @@ fn infer_private_ordinary_call(
     if let Some(progress) = instance
         && *context.failures == before
     {
-        if progress.complete {
+        if progress.complete && context.retry_generic_arguments {
             context.bindings.commit_inference_transaction();
         } else {
             context.bindings.rollback_inference_transaction();
         }
-        progress.into_result_type()
+        if context.retry_generic_arguments {
+            progress.into_result_type()
+        } else {
+            progress.instance.result
+        }
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;

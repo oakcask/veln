@@ -7,7 +7,8 @@ impl<'a> FunctionChecker<'a> {
         inner: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Type {
-        let (mut inner_expected, value_type, error_type) = self.try_inner_expected(expr, expected);
+        let (mut inner_expected, mut value_type, error_type) =
+            self.try_inner_expected(expr, expected);
         let actual = self.infer_expr(inner, Some(&inner_expected));
         if expected.is_none()
             && let Some((actual_value, _)) = adt::result_parts(&actual)
@@ -21,14 +22,12 @@ impl<'a> FunctionChecker<'a> {
             &inner_expected,
             "return_value",
         );
-        expected.map_or_else(
-            || {
-                adt::result_parts(&actual)
-                    .map(|(value, _)| value.clone())
-                    .unwrap_or(Type::Unknown)
-            },
-            |_| value_type,
-        )
+        if let Some((actual_value, _)) = adt::result_parts(&actual) {
+            // An incomplete parameter is not a fixed result. Preserve the
+            // independent value facts needed by the enclosing call solver.
+            adt::merge_type_holes(&mut value_type, actual_value);
+        }
+        value_type
     }
 
     fn try_inner_expected(

@@ -1,0 +1,10 @@
+# CLI contract: completed local diagnostics disappear, but concrete result, invariant, list, and independent argument mismatches remain at their failed facts.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

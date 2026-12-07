@@ -1,0 +1,57 @@
+# Compiler contract: partial invariant and list constraints complete independently; resolved block locals retain their result type.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn combine<T, U>(a: Vec<{items: Vec<T>, label: U}>, b: Vec<{items: Vec<U>, label: T}>) -> ()
+	()
+end
+
+type Cell<T>
+	Cell(read: fn() -> T, write: fn(T) -> ())
+end
+
+fn make<U>() -> Cell<Vec<U>>
+	make<U>()
+end
+
+fn choose<T>(a: Cell<T>, b: Cell<T>) -> Cell<T>
+	a
+end
+
+fn check_cells(known: Cell<Vec<Int>>) -> ()
+	let first = choose(make(), known)
+	let second = choose(known, make())
+	let explicit = choose(make<Int>(), known)
+	()
+end
+
+pub fn main() -> ()
+	let answer = identity(begin
+		let x = None
+		let fixed: Option<Int> = x
+		42
+	end)
+	let number: Int = answer
+	let text: String = identity("hello")
+	combine([{items: empty(), label: "ok"}], [{items: empty(), label: 42}])
+	combine([{label: "ok", items: empty()}, {items: empty(), label: "yes"}], [{label: 42, items: empty()}])
+	()
+end
+
+fn text_label() -> Result<String, String>
+	Ok("ok")
+end
+
+fn number_label() -> Result<Int, String>
+	Ok(42)
+end
+
+fn propagated_labels() -> Result<(), String>
+	let result = combine([{items: empty(), label: text_label()?}], [{items: empty(), label: number_label()?}])
+	Ok(())
+end

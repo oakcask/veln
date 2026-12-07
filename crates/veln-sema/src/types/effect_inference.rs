@@ -45,6 +45,7 @@ impl FunctionEffectContext<'_> {
         bindings: &'a [Binding],
     ) -> ExprEffectContext<'a> {
         ExprEffectContext {
+            retry_generic_arguments: true,
             uses: self.uses,
             current_module,
             current_package,

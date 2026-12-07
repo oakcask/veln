@@ -469,13 +469,23 @@ impl InstanceProgress {
     }
 }
 
+// Bare-binder arguments already retry independently. Probe only composite
+// unknown-bearing contexts, where a sibling's progress would otherwise cause
+// the whole argument (including context-independent children) to be revisited.
+pub(crate) fn needs_independent_probe(params: &[Type]) -> bool {
+    params
+        .iter()
+        .any(|param| param != &Type::Unknown && param.contains_unknown())
+}
+
 // Pending is distinct from invalid: concrete sibling fields can constrain an
 // enclosing call, but only a complete instance may be published to consumers.
 pub(crate) fn infer_instance(
     function: &FunctionSignature,
     expected: Option<&Type>,
     adts: &crate::adt::registry::AdtRegistry,
-    mut infer: impl FnMut(usize, &Type) -> Option<Type>,
+    retry: bool,
+    mut infer: impl FnMut(usize, &Type, bool) -> Option<Type>,
 ) -> Option<InstanceProgress> {
     use crate::aggregate_type_join::GenericTypeConstraints;
     let (templates, result_template) = constraint_templates(function);
@@ -485,11 +495,30 @@ pub(crate) fn infer_instance(
     }
     let mut solution = constraints.solve(adts).ok()?;
     let mut arguments = PendingInstanceArguments::new(templates.len());
+    let (initial_params, _) = instantiate(function, &solution);
+    if retry && needs_independent_probe(&initial_params) {
+        // Gather independent facts in one traversal before context-sensitive
+        // completion. The callback's probe mode must not recursively retry or
+        // publish binding/effect facts. Otherwise a changed sibling field can
+        // multiply the work at every enclosing aggregate.
+        for (index, param) in initial_params.iter().enumerate() {
+            if let Some(actual) = infer(index, param, false) {
+                constraints.contribute(&templates[index], &actual, Some(index), adts);
+            }
+        }
+        solution = constraints.solve(adts).ok()?;
+    }
     loop {
         let (params, _) = instantiate(function, &solution);
-        arguments.contribute(&params, &templates, &mut constraints, adts, &mut infer);
+        arguments.contribute(
+            &params,
+            &templates,
+            &mut constraints,
+            adts,
+            &mut |index, param| infer(index, param, retry),
+        );
         let next = constraints.solve(adts).ok()?;
-        if arguments.pending.is_empty() || next == solution {
+        if !retry || arguments.pending.is_empty() || next == solution {
             solution = next;
             break;
         }

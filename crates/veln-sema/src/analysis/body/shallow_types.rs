@@ -1,6 +1,23 @@
 use super::control_flow_results::{ControlFlowResultJoin, contribute_control_flow_result};
 use super::*;
 
+struct ShallowTypeQuery {
+    locals: Vec<(String, Type)>,
+    retry: bool,
+}
+
+impl std::ops::Deref for ShallowTypeQuery {
+    type Target = Vec<(String, Type)>;
+    fn deref(&self) -> &Self::Target {
+        &self.locals
+    }
+}
+impl std::ops::DerefMut for ShallowTypeQuery {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.locals
+    }
+}
+
 impl<'a> FunctionChecker<'a> {
     pub(super) fn numeric_operand_type(
         &self,
@@ -40,14 +57,32 @@ impl<'a> FunctionChecker<'a> {
     }
 
     pub(super) fn shallow_expr_type(&self, expr: &Expr) -> Option<Type> {
-        self.shallow_expr_type_with_expected(expr, None, &mut Vec::new())
+        self.shallow_expr_type_with_expected(
+            expr,
+            None,
+            &mut ShallowTypeQuery {
+                locals: Vec::new(),
+                retry: true,
+            },
+        )
+    }
+
+    pub(super) fn probe_generic_argument(&self, expr: &Expr, expected: &Type) -> Option<Type> {
+        self.shallow_expr_type_with_expected(
+            expr,
+            Some(expected),
+            &mut ShallowTypeQuery {
+                locals: Vec::new(),
+                retry: false,
+            },
+        )
     }
 
     fn shallow_expr_type_with_expected(
         &self,
         expr: &Expr,
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         if let Some(ty) = shallow_literal_type(expr) {
             return Some(ty);
@@ -95,7 +130,7 @@ impl<'a> FunctionChecker<'a> {
         else_if_branches: &[veln_ast::IfBranch],
         else_branch: Option<&Expr>,
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         if else_branch.is_none() {
             return Some(Type::unit());
@@ -127,7 +162,7 @@ impl<'a> FunctionChecker<'a> {
         op: veln_ast::PrefixOp,
         expr: &Expr,
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         match op {
             veln_ast::PrefixOp::Negate => {
@@ -144,7 +179,7 @@ impl<'a> FunctionChecker<'a> {
         left: &Expr,
         right: &Expr,
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         match op {
             BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide => {
@@ -185,7 +220,7 @@ impl<'a> FunctionChecker<'a> {
         left: &Expr,
         right: &Expr,
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         // Use the same named-call boundary and first-argument insertion
         // as infer_pipeline, without cloning the expression trees.
@@ -203,22 +238,40 @@ impl<'a> FunctionChecker<'a> {
         &self,
         items: &[Expr],
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         let element = expected.and_then(Type::vec_part);
-        if let Some(first) = items.first() {
-            self.shallow_expr_type_with_expected(first, element, locals)
-                .map(Type::vec)
-        } else {
-            Some(Type::vec(element.cloned().unwrap_or(Type::Unknown)))
+        let mut joined: Option<AggregateTypeJoin> = None;
+        let mut first = None;
+        for item in items {
+            let actual = self.shallow_expr_type_with_expected(item, element, locals)?;
+            if let Some(joined) = &mut joined {
+                if !joined.try_join(&self.environment.adts, &actual) {
+                    return None;
+                }
+            } else if let Some(previous) = first.as_ref() {
+                let mut next = AggregateTypeJoin::new(&self.environment.adts, previous)?;
+                if !next.try_join(&self.environment.adts, &actual) {
+                    return None;
+                }
+                joined = Some(next);
+            } else {
+                first = Some(actual);
+            }
         }
+        let item = if let Some(joined) = joined {
+            joined.resolved_result_type()?
+        } else {
+            first.unwrap_or_else(|| element.cloned().unwrap_or(Type::Unknown))
+        };
+        Some(Type::vec(item))
     }
 
     fn shallow_body_type(
         &self,
         body: &[veln_ast::BodyLine],
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         // The query owns a lightweight lexical stack, not checker bindings.
         // Restore it even when the tail cannot supply a type.
@@ -263,7 +316,7 @@ impl<'a> FunctionChecker<'a> {
         &self,
         pattern: &Pattern,
         ty: &Type,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) {
         match &pattern.kind {
             veln_ast::PatternKind::Binding(name) => locals.push((name.clone(), ty.clone())),
@@ -307,7 +360,7 @@ impl<'a> FunctionChecker<'a> {
         &self,
         branches: impl Iterator<Item = &'e Expr>,
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         let mut joined = ControlFlowResultJoin::new(Type::Unknown);
         for branch in branches {
@@ -324,7 +377,7 @@ impl<'a> FunctionChecker<'a> {
         scrutinee: &Expr,
         arms: &[veln_ast::MatchArm],
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         let scrutinee = self
             .shallow_expr_type_with_expected(scrutinee, None, locals)
@@ -346,7 +399,7 @@ impl<'a> FunctionChecker<'a> {
         &self,
         fields: &[RecordField],
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         fields
             .iter()
@@ -369,7 +422,7 @@ impl<'a> FunctionChecker<'a> {
         callee: &Expr,
         args: &[&Expr],
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         if let Some([name]) = callee.callee_name_path()
             && let Some((_, ty)) = locals.iter().rev().find(|(local, _)| local == name)
@@ -384,11 +437,22 @@ impl<'a> FunctionChecker<'a> {
                 function,
                 expected,
                 &self.environment.adts,
-                |index, param| {
-                    self.shallow_expr_type_with_expected(args[index], Some(param), locals)
+                locals.retry,
+                |index, param, retry| {
+                    let previous = std::mem::replace(&mut locals.retry, retry);
+                    let actual =
+                        self.shallow_expr_type_with_expected(args[index], Some(param), locals);
+                    locals.retry = previous;
+                    actual
                 },
             )
-            .map(crate::call_resolution::generic::InstanceProgress::into_result_type);
+            .map(|progress| {
+                if locals.retry {
+                    progress.into_result_type()
+                } else {
+                    progress.instance.result
+                }
+            });
         }
         self.shallow_constructor_type(callee, args, expected, locals)
             .or_else(|| {
@@ -406,7 +470,7 @@ impl<'a> FunctionChecker<'a> {
         callee: &Expr,
         args: &[&Expr],
         expected: Option<&Type>,
-        locals: &mut Vec<(String, Type)>,
+        locals: &mut ShallowTypeQuery,
     ) -> Option<Type> {
         let segments = callee.callee_name_path()?;
         if matches!(segments, [name] if self.visible_binding_index(name).is_some()) {

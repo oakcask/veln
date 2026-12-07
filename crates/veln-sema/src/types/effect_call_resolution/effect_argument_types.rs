@@ -69,6 +69,7 @@ pub(super) fn type_for_effect_call_argument(
                     CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
                 }),
                 context.adts,
+                context.retry_generic_arguments,
             )
         }),
     }
@@ -262,9 +263,20 @@ fn type_for_inferred_effect_call(
         signature,
         Some(expected),
         context.adts,
-        |index, param| type_for_effect_call_argument(arguments[index], param, context),
+        context.retry_generic_arguments,
+        |index, param, retry| {
+            let mut context = context.clone();
+            context.retry_generic_arguments = retry;
+            type_for_effect_call_argument(arguments[index], param, &context)
+        },
     )
-    .map(crate::call_resolution::generic::InstanceProgress::into_result_type)
+    .map(|progress| {
+        if context.retry_generic_arguments {
+            progress.into_result_type()
+        } else {
+            progress.instance.result
+        }
+    })
 }
 
 fn type_for_explicit_effect_call(

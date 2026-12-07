@@ -211,6 +211,16 @@ and [`JSON`](../../examples/specification/check/generic-inferred-direct-calls-js
 cases corroborate primary and related locations, immediate ambiguity, and
 unchanged local inference after failure.
 
+Completing an existing monomorphic local inside an argument block removes only
+that local's ambiguity. The call retains its concrete result type, so a later
+incompatible annotated use reports `type.mismatch` at that use. Independent
+argument errors remain visible, including when another part of a list or call
+is still ambiguous. The composite
+[`human`](../../examples/specification/check/generic-inferred-composite-completion-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-composite-completion-json/)
+examples corroborate these primary spans and the related invariant and list
+constraint locations.
+
 If a private wrapper invokes a callback transported by an accepted ordinary
 generic instance, its public caller reports `effect.missing_public` for any
 undeclared invocation effect. The primary span is the public declaration;

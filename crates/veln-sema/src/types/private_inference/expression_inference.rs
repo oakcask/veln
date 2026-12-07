@@ -63,10 +63,11 @@ pub(crate) fn infer_checked_effect_argument_type(
     bindings: &[Binding],
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
+    retry_generic_arguments: bool,
 ) -> Option<Type> {
     let mut bindings = PrivateBindings::without_builtin(bindings.to_vec());
     let mut failures = 0;
-    let outcome = infer_private_signature_expr_type_with_failures(
+    let outcome = infer_private_signature_expr_type_with_expected_kind(
         expr,
         Some(expected),
         current_module,
@@ -77,6 +78,8 @@ pub(crate) fn infer_checked_effect_argument_type(
         &argument_types.returns,
         adts,
         &mut failures,
+        false,
+        retry_generic_arguments,
     );
     (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(outcome.ty)
 }
@@ -112,6 +115,7 @@ pub(super) fn infer_private_signature_expr_type_with_failures(
         adts,
         failures,
         false,
+        true,
     )
 }
 
@@ -128,6 +132,7 @@ fn infer_private_signature_expr_type_with_expected_kind(
     adts: &AdtRegistry,
     failures: &mut usize,
     expected_is_admitted: bool,
+    retry_generic_arguments: bool,
 ) -> PrivateExprInference {
     let mut context = PrivateSignatureInferContext {
         current_module,
@@ -140,6 +145,7 @@ fn infer_private_signature_expr_type_with_expected_kind(
         adts,
         failures,
         expected_is_admitted,
+        retry_generic_arguments,
     };
     if let Some(ty) = infer_private_leaf_type(expr) {
         return PrivateExprInference::successful(ty);
@@ -525,6 +531,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(crate) adts: &'a AdtRegistry,
     pub(crate) failures: &'f mut usize,
     pub(crate) expected_is_admitted: bool,
+    pub(crate) retry_generic_arguments: bool,
 }
 
 impl PrivateSignatureInferContext<'_, '_> {
@@ -571,6 +578,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.adts,
             self.failures,
             false,
+            self.retry_generic_arguments,
         );
         outcome.may_contribute &= *self.failures == failure_count;
         outcome
@@ -594,6 +602,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.adts,
             self.failures,
             true,
+            self.retry_generic_arguments,
         );
         outcome.may_contribute &= *self.failures == failure_count;
         outcome

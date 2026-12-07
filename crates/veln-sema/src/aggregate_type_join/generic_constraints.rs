@@ -6,11 +6,12 @@ pub(crate) struct GenericConstraintFailure {
     pub(crate) conflict: unification::TypeParameterContributionConflict,
 }
 
+#[derive(Clone)]
 pub(crate) struct GenericTypeConstraints {
     parameters: Vec<GenericParameterBounds>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct GenericParameterBounds {
     lower: Vec<GenericBound>,
     upper: Vec<GenericBound>,
@@ -18,6 +19,7 @@ struct GenericParameterBounds {
     context: Vec<Type>,
 }
 
+#[derive(Clone)]
 struct GenericBound {
     ty: Type,
     argument: usize,
@@ -186,15 +188,20 @@ fn exact_generic_bounds<'a>(
     let Some((first, _)) = types.next() else {
         return Ok(None);
     };
+    let mut selected = first.clone();
     for (other, argument) in types {
-        if !invariant_args_match(std::slice::from_ref(first), std::slice::from_ref(other)) {
+        if !invariant_args_match(std::slice::from_ref(&selected), std::slice::from_ref(other)) {
             return Err(GenericConstraintFailure {
                 argument,
-                conflict: type_parameter_constraint_conflict(first, other),
+                conflict: type_parameter_constraint_conflict(&selected, other),
             });
         }
+        // Equality checks compatibility; merging separately completes the holes.
+        // Check against the accumulated structure so complementary partial bounds
+        // cannot hide a later concrete conflict.
+        adt::merge_type_holes(&mut selected, other);
     }
-    Ok(Some(first.clone()))
+    Ok(Some(selected))
 }
 
 impl GenericBound {

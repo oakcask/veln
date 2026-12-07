@@ -62,6 +62,7 @@ impl<'a> FunctionChecker<'a> {
     }
 
     fn infer_scoped_body(&mut self, body: &[BodyLine], expected: Option<&ExpectedType>) -> Type {
+        let saved_diagnostics = self.diagnostics.len();
         let saved_bindings = self.bindings.len();
         let saved_invalid_binding_recoveries = self.invalid_binding_recoveries.len();
         let saved_omitted_bindings = self.omitted_local_bindings.len();
@@ -82,6 +83,7 @@ impl<'a> FunctionChecker<'a> {
 
         self.check_omitted_local_inference_from(saved_omitted_bindings);
         self.omitted_local_bindings.truncate(saved_omitted_bindings);
+        self.remove_scoped_suppressed_diagnostics(saved_diagnostics);
         self.truncate_bindings(saved_bindings);
         self.invalid_binding_recoveries
             .truncate(saved_invalid_binding_recoveries);

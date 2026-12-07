@@ -70,6 +70,24 @@ impl FunctionChecker<'_> {
         call: &OrdinaryCall<'_>,
         inference: &mut OrdinaryArguments,
     ) -> bool {
+        let (params, _) = generic::instantiate(call.function, &inference.solution);
+        if generic::needs_independent_probe(&params) {
+            let mut constraints = inference.constraints.clone();
+            for (index, arg) in call.args.iter().enumerate() {
+                if let Some(template) = inference.templates.get(index)
+                    && let Some(actual) = self.probe_generic_argument(arg, &params[index])
+                {
+                    constraints.contribute(template, &actual, Some(index), &self.environment.adts);
+                }
+            }
+            // A probe supplies constraints, never acceptance or checked facts.
+            // Discard a conflicting probe so the checker reports each failed
+            // fact once, while retaining independent argument diagnostics.
+            if let Ok(solution) = constraints.solve(&self.environment.adts) {
+                inference.constraints = constraints;
+                inference.solution = solution;
+            }
+        }
         let mut pending = (0..call.args.len()).collect::<Vec<_>>();
         loop {
             let (params, _) = generic::instantiate(call.function, &inference.solution);

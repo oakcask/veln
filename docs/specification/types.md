@@ -463,6 +463,26 @@ whole. Lower bounds `{value: State::Closed, items: Vec<Int>}` and
 `U` waits for an independent `Int` argument. Completing `U` selects
 `{value: State, items: Vec<Int>}`; the earlier singleton is not a fixed context.
 
+Invariant equality contributions also complete holes in matching structures.
+For invariant `Cell<T>`, an argument of type `Cell<Vec<U>>` can wait for a
+sibling `Cell<Vec<Int>>`; together they determine `T = Vec<Int>` and `U = Int`
+in either order. Complementary holes in equal record structures complete in
+the same way. This is equality completion, not widening: conflicting concrete
+fields or named arguments still reject the call.
+
+A partially inferred list element retains independently known record fields.
+An unresolved `items: Vec<T>` field does not erase a known sibling `label` type;
+those labels can determine the binders needed by other arguments' `items`
+fields within the same call. Propagating a `Result` with `?` also retains its
+independently known value type under an incomplete parameter context.
+
+Existing monomorphic local completion inside an argument block finishes before
+the enclosing call is accepted. For example, a block that completes a local
+`None` as `Option<Int>` and ends in `42` gives `identity` an `Int` result.
+Assigning that result to `String` fails at the later use. Resolving the local's
+ambiguity does not hide independent errors in the block or turn the call's
+result into an unknown type.
+
 The completed expression also participates in existing private monomorphic
 signature inference. A private wrapper returning a completed call infers that
 call's result type, including when an argument was initially unresolved.
@@ -538,6 +558,15 @@ corroborates completed callable results and compares inferred, explicit, and
 annotated numeric operands through branches, destructured block locals, and
 pipelines. It also observes lexical factory results and once-only pipeline
 argument evaluation.
+
+The [`composite completion examples`](../../examples/specification/check/generic-inferred-composite-completion/)
+and their [`human`](../../examples/specification/check/generic-inferred-composite-completion-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-composite-completion-json/)
+companions corroborate invariant and list completion and preserved block-result
+types. The [`composite semantic tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/composite_completion.rs)
+compare nested instance types through core and typed IR, rejection recovery,
+and analysis work at adjacent depths for resolved, ambiguous, and explicit
+calls with independently progressing fields inside a composite argument.
 
 ## Inference rules
 

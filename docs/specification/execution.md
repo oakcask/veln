@@ -81,6 +81,15 @@ block or branch, remains callable when returned through a private wrapper.
 Calling the factory transports the callback; calling the returned callback
 requires its concrete invocation effects.
 
+A call whose argument block completes an existing monomorphic local preserves
+its concrete result type at the erased boundary. Independently completed list
+fields likewise retain their selected instance types. Resolving these static
+constraints does not execute argument effects; runtime evaluation remains once
+per argument in source order. The
+[`composite execution example`](../../examples/specification/run/generic-inferred-composite-completion/)
+observes an `Int` block result, an independent `String` instance, and ordered
+list-label effects followed by the generic declaration's effect.
+
 The checked [`direct-call execution`](../../examples/specification/run/generic-inferred-direct-calls/)
 and [`source-dependency execution`](../../examples/specification/run/generic-cross-package-inferred-calls/)
 observe independent instances, Float operand typing, nested structures,

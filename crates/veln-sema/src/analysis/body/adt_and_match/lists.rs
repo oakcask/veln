@@ -102,10 +102,21 @@ impl<'a> FunctionChecker<'a> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
         let actual = self.infer_expr(item, Some(&item_expected));
-        if self.diagnostics.len() != diagnostic_count {
+        let pending = self.diagnostics.len() != diagnostic_count
+            && actual.contains_unknown()
+            && self.diagnostics[diagnostic_count..]
+                .iter()
+                .all(|diagnostic| {
+                    matches!(
+                        diagnostic.id.as_str(),
+                        "type.generic_ambiguity" | "type.inference_ambiguous"
+                    )
+                });
+        if self.diagnostics.len() != diagnostic_count && !pending {
             self.rollback_binding_inference_transaction();
             return;
         }
+        let inferred_diagnostic_count = self.diagnostics.len();
         let aggregate_actual = if contextual_item {
             inferred_aggregate_member_type_with_expected(
                 actual.clone(),
@@ -128,9 +139,12 @@ impl<'a> FunctionChecker<'a> {
         );
         if self.diagnostics.len() != diagnostic_count {
             self.rollback_binding_inference_transaction();
-            return;
+            if !pending || self.diagnostics.len() != inferred_diagnostic_count {
+                return;
+            }
+        } else {
+            self.commit_binding_inference_transaction();
         }
-        self.commit_binding_inference_transaction();
         if *item_type == Type::Unknown {
             *item_type = aggregate_actual;
             *joined_items = (!contextual_item)
