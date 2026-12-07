@@ -2,8 +2,8 @@ use super::*;
 
 // Different binder names make accidental use of identity's U as invoke's T
 // visible, even though binder identity, rather than spelling, is decisive.
-const CALLBACK_IDENTITY: &str = "fn identity<U>(value: U) -> U\n value\nend\n";
-const CALLBACK_SHAPES: [(&str, &str); 3] = [
+pub(super) const CALLBACK_IDENTITY: &str = "fn identity<U>(value: U) -> U\n value\nend\n";
+pub(super) const CALLBACK_SHAPES: [(&str, &str); 3] = [
     ("fn(T) -> T", "id"),
     ("Vec<fn(T) -> T>", "[id]"),
     ("{callback: fn(T) -> T}", "{callback: id}"),

@@ -40,7 +40,7 @@ pub(crate) use call_site_traversal::*;
 pub(crate) use callback_constraints::*;
 pub(crate) use callback_discovery::*;
 pub(crate) use control_flow_inference::*;
-use expected_children::any_private_constraint_child;
+pub(crate) use expected_children::any_private_constraint_child;
 pub(crate) use expression_inference::*;
 pub(crate) use orchestration::*;
 pub(crate) use pattern_inference::*;

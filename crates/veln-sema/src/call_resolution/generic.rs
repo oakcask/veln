@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 mod function_values;
 pub(crate) use function_values::*;
@@ -497,6 +497,9 @@ mod substitution_tests;
 pub(crate) struct InstanceProgress {
     pub(crate) instance: GenericCallInstance,
     pub(crate) complete: bool,
+    // All arguments are concrete; only binders occurring in the result remain.
+    // This may initialize a pending monotype, unlike an unselected callback.
+    pub(crate) result_only_pending: bool,
 }
 
 impl InstanceProgress {
@@ -667,5 +670,51 @@ fn validated_instance_progress(
             callsite: function.callsite,
         },
         complete,
+        result_only_pending: !complete
+            && !actuals.iter().any(Type::contains_unknown)
+            && unresolved_parameters_occur_in_result(function, solution),
     })
+}
+
+pub(crate) fn unresolved_parameters_occur_in_result(
+    function: &FunctionSignature,
+    solution: &[Type],
+) -> bool {
+    let mut result_identities = BTreeSet::new();
+    collect_result_identities(&function.return_type, &mut result_identities);
+    function
+        .type_parameters
+        .iter()
+        .zip(solution)
+        .all(|(parameter, ty)| {
+            !ty.contains_unknown() || result_identities.contains(parameter.identity.as_str())
+        })
+}
+
+fn collect_result_identities<'a>(ty: &'a Type, identities: &mut BTreeSet<&'a str>) {
+    match ty {
+        Type::Named { identity, args, .. } | Type::VariantRefinement { identity, args, .. } => {
+            identities.insert(identity.as_ref());
+            for arg in args.iter() {
+                collect_result_identities(arg, identities);
+            }
+        }
+        Type::Record(fields) => {
+            for (_, ty) in fields {
+                collect_result_identities(ty, identities);
+            }
+        }
+        Type::Function {
+            params,
+            variadic,
+            return_type,
+            ..
+        } => {
+            for param in params.iter().chain(variadic.as_deref()) {
+                collect_result_identities(param, identities);
+            }
+            collect_result_identities(return_type, identities);
+        }
+        Type::Unknown => {}
+    }
 }

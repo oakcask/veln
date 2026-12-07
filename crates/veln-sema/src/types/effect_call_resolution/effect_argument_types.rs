@@ -272,10 +272,14 @@ fn type_for_callable_effect_call(
 pub(super) fn inferred_ordinary_call_effects(
     signature: &FunctionSignature,
     args: EffectCallArguments<'_>,
+    expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
-    infer_effect_call_instance(signature, args, None, context)?;
-    Some(signature.effects.clone())
+) -> Option<(Vec<String>, crate::semantic_model::TypeArgs)> {
+    let progress = infer_effect_call_instance(signature, args, expected, context)?;
+    // A callable shape is constraint evidence, not a selected callback. Only
+    // accepted arguments can retain effects while a result completes later.
+    (progress.complete || progress.result_only_pending)
+        .then(|| (signature.effects.clone(), progress.instance.params))
 }
 
 fn infer_effect_call_instance(

@@ -39,8 +39,9 @@ impl<'a> EffectCallArguments<'a> {
 pub(super) fn instantiate_call_effect_rows(
     signature: &FunctionSignature,
     args: EffectCallArguments<'_>,
+    expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
+) -> Option<(Vec<String>, crate::semantic_model::TypeArgs)> {
     if !signature.type_parameters.is_empty()
         && context.explicit_calls.supports_inference(signature)
         && args.len() == signature.params.len()
@@ -48,7 +49,7 @@ pub(super) fn instantiate_call_effect_rows(
         // This scope excludes call-bound rows: ordinary substitution cannot
         // change the declaration's concrete effect set. Argument effects are
         // collected independently by the caller even when its type is rejected.
-        return inferred_ordinary_call_effects(signature, args, context);
+        return inferred_ordinary_call_effects(signature, args, expected, context);
     }
     instantiate_callable_effect_rows(
         &signature.params,
@@ -58,6 +59,7 @@ pub(super) fn instantiate_call_effect_rows(
         args,
         context,
     )
+    .map(|effects| (effects, signature.params.clone()))
 }
 
 pub(super) fn instantiate_local_call_effect_rows(

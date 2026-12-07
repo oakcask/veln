@@ -1,0 +1,12 @@
+# Compiler contract: rejected callback selection drops callee effects but keeps
+# independent argument effects through private-wrapper inference. The selected
+# control must still require the callee effect; this does not test stdlib behavior.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -138,10 +138,11 @@ impl ExprEffectDependencyCollector<'_, '_, '_> {
 
 pub(super) fn collect_expr_effects(
     expr: &Expr,
+    expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
     inferred: &mut Vec<String>,
 ) {
-    ExprEffectCollector { context, inferred }.collect(expr);
+    ExprEffectCollector { context, inferred }.collect(expr, expected);
 }
 
 struct ExprEffectCollector<'context, 'data, 'output> {
@@ -150,36 +151,57 @@ struct ExprEffectCollector<'context, 'data, 'output> {
 }
 
 impl ExprEffectCollector<'_, '_, '_> {
-    fn collect(&mut self, expr: &Expr) {
+    fn collect(&mut self, expr: &Expr, expected: Option<&Type>) {
         match &expr.kind {
             ExprKind::Call { callee, args } => {
-                self.collect_call(callee, EffectCallArguments::positional(args))
+                self.collect_call(callee, EffectCallArguments::positional(args), expected)
             }
             ExprKind::Binary {
                 op: veln_ast::BinaryOp::PipeGreater,
                 left,
                 right,
-            } => self.collect_pipeline(left, right),
+            } => self.collect_pipeline(left, right, expected),
             ExprKind::Perform { effect, args, .. } => self.collect_perform(effect, args),
-            ExprKind::Handle { body, entries } => self.collect_handle(body, entries),
+            ExprKind::Handle { body, entries } => self.collect_handle(body, entries, expected),
             ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
-            _ => expr.for_each_child(&mut |child| self.collect(child)),
+            // A comparison's Boolean result is not its operands' context.
+            ExprKind::Binary { left, right, .. } => {
+                self.collect(left, None);
+                self.collect(right, None);
+            }
+            ExprKind::Match { scrutinee, arms } => {
+                self.collect(scrutinee, None);
+                for arm in arms {
+                    self.collect(&arm.expr, expected);
+                }
+            }
+            _ => {
+                any_private_constraint_child(expr, expected, &mut |child, child_expected| {
+                    self.collect(child, child_expected);
+                    false
+                });
+            }
         }
     }
 
     fn collect_all<'a>(&mut self, expressions: impl IntoIterator<Item = &'a Expr>) {
         for expression in expressions {
-            self.collect(expression);
+            self.collect(expression, None);
         }
     }
 
-    fn collect_call(&mut self, callee: &Expr, args: EffectCallArguments<'_>) {
+    fn collect_call(
+        &mut self,
+        callee: &Expr,
+        args: EffectCallArguments<'_>,
+        expected: Option<&Type>,
+    ) {
         let Some(segments) = callee.callee_name_path() else {
-            self.collect(callee);
+            self.collect(callee, None);
             self.collect_all(args.iter());
             return;
         };
-        if matches!(callee.kind, ExprKind::TypeApply { .. })
+        let params = if matches!(callee.kind, ExprKind::TypeApply { .. })
             && let Some(EffectValueType::Function(signature)) =
                 effect_value_type_for_expr(callee, self.context)
             && !signature.type_parameters.is_empty()
@@ -190,14 +212,27 @@ impl ExprEffectCollector<'_, '_, '_> {
                     instantiate_explicit_call_effects(&instance, signature, args, self.context)
             {
                 self.push_all(&effects);
+                Some(instance.params)
+            } else {
+                None
             }
         } else {
-            self.collect_named_call_effects(segments, args);
+            self.collect_named_call_effects(segments, args, expected)
+        };
+        for (index, argument) in args.iter().enumerate() {
+            self.collect(
+                argument,
+                params.as_ref().and_then(|params| params.get(index)),
+            );
         }
-        self.collect_all(args.iter());
     }
 
-    fn collect_named_call_effects(&mut self, segments: &[String], args: EffectCallArguments<'_>) {
+    fn collect_named_call_effects(
+        &mut self,
+        segments: &[String],
+        args: EffectCallArguments<'_>,
+        expected: Option<&Type>,
+    ) -> Option<crate::semantic_model::TypeArgs> {
         if let [name] = segments
             && let Some(scheme) = self
                 .context
@@ -207,10 +242,10 @@ impl ExprEffectCollector<'_, '_, '_> {
                 .find(|binding| binding.name == *name)
                 .and_then(|binding| binding.generic_scheme.as_deref())
         {
-            if let Some(effects) = instantiate_call_effect_rows(scheme, args, self.context) {
-                self.push_all(&effects);
-            }
-            return;
+            let (effects, params) =
+                instantiate_call_effect_rows(scheme, args, expected, self.context)?;
+            self.push_all(&effects);
+            return Some(params);
         }
         if segments.len() > 1
             && let Some(signature) = effect_function_signature_path(
@@ -219,13 +254,13 @@ impl ExprEffectCollector<'_, '_, '_> {
                 self.context.companion_access_targets,
             )
         {
-            if let Some(effects) = instantiate_call_effect_rows(signature, args, self.context) {
-                self.push_all(&effects);
-            }
-            return;
+            let (effects, params) =
+                instantiate_call_effect_rows(signature, args, expected, self.context)?;
+            self.push_all(&effects);
+            return Some(params);
         }
         if self.collect_builtin_call_effects(segments, args) {
-            return;
+            return None;
         }
         if let [name] = segments
             && local_call_has_bound_effect_row(name, self.context)
@@ -251,9 +286,10 @@ impl ExprEffectCollector<'_, '_, '_> {
             self.context,
             self.context.companion_access_targets,
         ) {
-            if let Some(effects) = instantiate_call_effect_rows(signature, args, self.context) {
-                self.push_all(&effects);
-            }
+            let (effects, params) =
+                instantiate_call_effect_rows(signature, args, expected, self.context)?;
+            self.push_all(&effects);
+            return Some(params);
         } else {
             if let Some(effects) = effects_for_callee_path(
                 segments,
@@ -267,6 +303,13 @@ impl ExprEffectCollector<'_, '_, '_> {
                 self.push_all(effects);
             }
         }
+        if let [name] = segments
+            && let Some(binding) = self.context.bindings.iter().rev().find(|b| b.name == *name)
+            && let Type::Function { params, .. } = &binding.ty
+        {
+            return Some(params.clone());
+        }
+        None
     }
 
     fn collect_builtin_call_effects(
@@ -288,15 +331,15 @@ impl ExprEffectCollector<'_, '_, '_> {
         true
     }
 
-    fn collect_pipeline(&mut self, left: &Expr, right: &Expr) {
+    fn collect_pipeline(&mut self, left: &Expr, right: &Expr, expected: Option<&Type>) {
         let ExprKind::Call { callee, args } = &right.kind else {
-            self.collect(left);
-            self.collect(right);
+            self.collect(left, None);
+            self.collect(right, None);
             return;
         };
         if !matches!(callee.kind, ExprKind::NamePath { .. }) {
-            self.collect(left);
-            self.collect(right);
+            self.collect(left, None);
+            self.collect(right, None);
             return;
         }
         self.collect_call(
@@ -305,6 +348,7 @@ impl ExprEffectCollector<'_, '_, '_> {
                 piped: Some(left),
                 positional: args,
             },
+            expected,
         );
     }
 
@@ -322,14 +366,19 @@ impl ExprEffectCollector<'_, '_, '_> {
         self.collect_all(args);
     }
 
-    fn collect_handle(&mut self, body: &Expr, entries: &[veln_ast::HandlerApplication]) {
+    fn collect_handle(
+        &mut self,
+        body: &Expr,
+        entries: &[veln_ast::HandlerApplication],
+        expected: Option<&Type>,
+    ) {
         let before_handle = self.inferred.len();
         let mut argument_effects = Vec::with_capacity(entries.len());
         for entry in entries {
             self.collect_all(&entry.args);
             argument_effects.push(self.inferred.split_off(before_handle));
         }
-        self.collect(body);
+        self.collect(body, expected);
         let body_effects = self.inferred.split_off(before_handle);
         let handlers = entries
             .iter()

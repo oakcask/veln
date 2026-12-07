@@ -4,7 +4,7 @@ pub(super) fn visit_function_body_expressions(
     function: &Function,
     context: &FunctionEffectContext<'_>,
     track_handled_effects: bool,
-    mut visit: impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects),
+    mut visit: impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
 ) {
     let mut bindings = function_parameter_bindings(function);
     for binding in bindings.iter_mut() {
@@ -15,9 +15,24 @@ pub(super) fn visit_function_body_expressions(
             context,
         );
     }
+    let mut return_type = canonicalize_private_annotation_type(
+        parse_type_or_unknown(function.return_type.as_deref()),
+        context.uses,
+        function.module_name.as_deref(),
+        function.package_name.as_deref(),
+        context.adts,
+        Some(&TypeParameterIdentityContext::for_function(function)),
+    );
+    canonicalize_binding_effects(
+        &mut return_type,
+        function.module_name.as_deref(),
+        function.package_name.as_deref(),
+        context,
+    );
     let mut handled_effects = ActiveHandledEffects::default();
     visit_effect_body_expressions(
         &function.body,
+        Some(&return_type),
         function.module_name.as_deref(),
         function.package_name.as_deref(),
         context,
@@ -31,15 +46,16 @@ pub(super) fn visit_function_body_expressions(
 #[allow(clippy::too_many_arguments)]
 fn visit_effect_body_expressions(
     body: &[veln_ast::BodyLine],
+    expected: Option<&Type>,
     current_module: Option<&str>,
     current_package: Option<&str>,
     context: &FunctionEffectContext<'_>,
     bindings: &mut PrivateBindings,
     handled_effects: &mut ActiveHandledEffects,
     track_handled_effects: bool,
-    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects),
+    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
 ) {
-    for line in body {
+    for (index, line) in body.iter().enumerate() {
         match &line.kind {
             BodyLineKind::Let {
                 pattern,
@@ -47,6 +63,15 @@ fn visit_effect_body_expressions(
                 expr,
                 ..
             } => {
+                let mut ty = canonicalize_private_annotation_type(
+                    parse_type_or_unknown(annotation.as_deref()),
+                    context.uses,
+                    current_module,
+                    current_package,
+                    context.adts,
+                    None,
+                );
+                canonicalize_binding_effects(&mut ty, current_module, current_package, context);
                 let (initializer_type, call_bound_effect_row, scheme) = {
                     let expr_context =
                         context.expression_context(current_module, current_package, bindings);
@@ -67,6 +92,7 @@ fn visit_effect_body_expressions(
                 };
                 visit_effect_expr(
                     expr,
+                    annotation.as_ref().map(|_| &ty),
                     current_module,
                     current_package,
                     context,
@@ -75,7 +101,6 @@ fn visit_effect_body_expressions(
                     track_handled_effects,
                     visit,
                 );
-                let mut ty = parse_type_or_unknown(annotation.as_deref());
                 if ty == Type::Unknown
                     && let Some(initializer_type) = initializer_type
                 {
@@ -94,6 +119,7 @@ fn visit_effect_body_expressions(
             BodyLineKind::Expr { expr } => {
                 visit_effect_expr(
                     expr,
+                    (index + 1 == body.len()).then_some(expected).flatten(),
                     current_module,
                     current_package,
                     context,
@@ -108,6 +134,7 @@ fn visit_effect_body_expressions(
                 record_scoped_binding_count(bindings);
                 visit_effect_body_expressions(
                     body,
+                    None,
                     current_module,
                     current_package,
                     context,
@@ -125,18 +152,20 @@ fn visit_effect_body_expressions(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn visit_effect_expr(
     expr: &Expr,
+    expected: Option<&Type>,
     current_module: Option<&str>,
     current_package: Option<&str>,
     context: &FunctionEffectContext<'_>,
     bindings: &mut PrivateBindings,
     handled_effects: &mut ActiveHandledEffects,
     track_handled_effects: bool,
-    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects),
+    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
 ) {
     let expr_context = context.expression_context(current_module, current_package, bindings);
-    visit(expr, &expr_context, handled_effects);
+    visit(expr, &expr_context, handled_effects, expected);
     visit_nested_effect_regions(
         expr,
+        expected,
         current_module,
         current_package,
         context,
@@ -150,13 +179,14 @@ pub(super) fn visit_effect_expr(
 #[allow(clippy::too_many_arguments)]
 fn visit_nested_effect_regions(
     expr: &Expr,
+    expected: Option<&Type>,
     current_module: Option<&str>,
     current_package: Option<&str>,
     context: &FunctionEffectContext<'_>,
     bindings: &mut PrivateBindings,
     handled_effects: &mut ActiveHandledEffects,
     track_handled_effects: bool,
-    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects),
+    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
 ) {
     match &expr.kind {
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
@@ -164,6 +194,7 @@ fn visit_nested_effect_regions(
             record_scoped_binding_count(bindings);
             visit_effect_body_expressions(
                 body,
+                expected,
                 current_module,
                 current_package,
                 context,
@@ -180,6 +211,7 @@ fn visit_nested_effect_regions(
                 for arg in &entry.args {
                     visit_nested_effect_regions(
                         arg,
+                        None,
                         current_module,
                         current_package,
                         context,
@@ -201,6 +233,7 @@ fn visit_nested_effect_regions(
             }
             visit_nested_effect_regions(
                 body,
+                expected,
                 current_module,
                 current_package,
                 context,
@@ -211,18 +244,38 @@ fn visit_nested_effect_regions(
             );
             handled_effects.truncate(handled_effect_count);
         }
-        _ => expr.for_each_child(&mut |child| {
-            visit_nested_effect_regions(
-                child,
-                current_module,
-                current_package,
-                context,
-                bindings,
-                handled_effects,
-                track_handled_effects,
-                visit,
-            );
-        }),
+        _ => {
+            let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
+                visit_nested_effect_regions(
+                    child,
+                    child_expected,
+                    current_module,
+                    current_package,
+                    context,
+                    bindings,
+                    handled_effects,
+                    track_handled_effects,
+                    visit,
+                );
+                false
+            };
+            match &expr.kind {
+                ExprKind::Call { .. } | ExprKind::TypeApply { .. } | ExprKind::Binary { .. } => {
+                    expr.for_each_child(&mut |child| {
+                        visit_child(child, None);
+                    });
+                }
+                ExprKind::Match { scrutinee, arms } => {
+                    visit_child(scrutinee, None);
+                    for arm in arms {
+                        visit_child(&arm.expr, expected);
+                    }
+                }
+                _ => {
+                    any_private_constraint_child(expr, expected, &mut visit_child);
+                }
+            }
+        }
     }
 }
 

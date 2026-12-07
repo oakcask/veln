@@ -89,10 +89,13 @@ pub(crate) fn function_value_inference_type(
         function,
         &vec![Type::Unknown; function.type_parameters.len()],
     );
-    Some(Type::Function {
+    let shape = Type::Function {
         params,
         variadic: None,
         return_type: Box::new(result),
         effects: function.effects.clone(),
-    })
+    };
+    // A concrete shape with ordinary binders means those binders are unused.
+    // No future context can select them; do not let the shape look accepted.
+    (function.type_parameters.is_empty() || shape.contains_unknown()).then_some(shape)
 }

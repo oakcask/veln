@@ -1,0 +1,367 @@
+# Compiler contract: rejected callback selection drops callee effects but keeps
+# independent argument effects through private-wrapper inference. The selected
+# control must still require the callee effect; this does not test stdlib behavior.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 8
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.0.span.start.column"
+equals = 23
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 9
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.0.related.3.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 35
+
+[[json_assert]]
+path = "diagnostics.1.span.start.column"
+equals = 16
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 9
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.1.related.3.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 43
+
+[[json_assert]]
+path = "diagnostics.2.span.start.column"
+equals = 24
+
+[[json_assert]]
+path = "diagnostics.2.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.span.start.line"
+equals = 14
+
+[[json_assert]]
+path = "diagnostics.2.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.2.related.3.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 51
+
+[[json_assert]]
+path = "diagnostics.3.span.start.column"
+equals = 17
+
+[[json_assert]]
+path = "diagnostics.3.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.3.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.1.span.start.line"
+equals = 14
+
+[[json_assert]]
+path = "diagnostics.3.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.3.related.3.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.4.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 59
+
+[[json_assert]]
+path = "diagnostics.4.span.start.column"
+equals = 36
+
+[[json_assert]]
+path = "diagnostics.4.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.4.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.4.related.1.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.4.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.4.related.3.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.5.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.5.span.start.line"
+equals = 67
+
+[[json_assert]]
+path = "diagnostics.5.span.start.column"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.5.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.5.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.5.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.5.related.1.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.5.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.5.related.3.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.6.span.start.line"
+equals = 88
+
+[[json_assert]]
+path = "diagnostics.6.details.effect"
+equals = "time"
+
+[[json_assert]]
+path = "diagnostics.6.details.declared_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.6.details.inferred_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.message"
+equals = "Call to `rejected_bare_alias` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.start.line"
+equals = 89
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.7.span.start.line"
+equals = 92
+
+[[json_assert]]
+path = "diagnostics.7.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.7.details.declared_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.7.details.inferred_effects"
+equals = ["stdio", "time"]
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.message"
+equals = "Call to `selected` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.7.related.0.span.start.line"
+equals = 93

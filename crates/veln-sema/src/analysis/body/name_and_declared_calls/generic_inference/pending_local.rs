@@ -30,7 +30,7 @@ impl FunctionChecker<'_> {
         {
             return None;
         }
-        if !unresolved_parameters_occur_in_result(call.function, &inference.solution) {
+        if !generic::unresolved_parameters_occur_in_result(call.function, &inference.solution) {
             return None;
         }
         Some(std::sync::Arc::new(PendingGenericCall {
@@ -214,45 +214,5 @@ impl PendingGenericCall {
                 ]));
             }
         }
-    }
-}
-
-fn unresolved_parameters_occur_in_result(function: &FunctionSignature, solution: &[Type]) -> bool {
-    let mut result_identities = BTreeSet::new();
-    collect_result_identities(&function.return_type, &mut result_identities);
-    function
-        .type_parameters
-        .iter()
-        .zip(solution)
-        .all(|(parameter, ty)| {
-            !ty.contains_unknown() || result_identities.contains(parameter.identity.as_str())
-        })
-}
-
-fn collect_result_identities<'a>(ty: &'a Type, identities: &mut BTreeSet<&'a str>) {
-    match ty {
-        Type::Named { identity, args, .. } | Type::VariantRefinement { identity, args, .. } => {
-            identities.insert(identity.as_ref());
-            for arg in args.iter() {
-                collect_result_identities(arg, identities);
-            }
-        }
-        Type::Record(fields) => {
-            for (_, ty) in fields {
-                collect_result_identities(ty, identities);
-            }
-        }
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            ..
-        } => {
-            for param in params.iter().chain(variadic.as_deref()) {
-                collect_result_identities(param, identities);
-            }
-            collect_result_identities(return_type, identities);
-        }
-        Type::Unknown => {}
     }
 }
