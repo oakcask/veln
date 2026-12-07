@@ -1,5 +1,6 @@
 # Compiler diagnostic contract: source-visible types, exact expression and binder
 # spans, owning declarations rather than same-spelled T, and no extra context.
+# Implicit Unit keeps function-wide spans and details, including node IDs.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -15,7 +16,7 @@ equals = "error"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 6
+equals = 10
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -183,4 +184,116 @@ equals = "return_value"
 
 [[json_assert]]
 path = "diagnostics.5.related"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.6.severity"
+equals = "error"
+
+[[json_assert]]
+path = "diagnostics.6.kind"
+equals = "type"
+
+[[json_assert]]
+path = "diagnostics.6.message"
+equals = "expected `T`, but found `()`"
+
+[[json_assert]]
+path = "diagnostics.6.span"
+equals = {"file":"main.veln","start":{"line":31,"column":1,"offset":409},"end":{"line":33,"column":1,"offset":448}}
+
+[[json_assert]]
+path = "diagnostics.6.details"
+equals = {"phase":"type","node_id":"fn-38","expected_type":"T","actual_type":"()","expected_type_source":"declared_return","actual_type_source":"implicit_unit","constraint":"return_value","origin_node_ids":["fn-38","fn-38"]}
+
+[[json_assert]]
+path = "diagnostics.6.related"
+equals = [{"kind":"expected_rigid_type_parameter","message":"Expected type parameter `T` is declared by function `invalid_empty` here.","span":{"file":"main.veln","start":{"line":31,"column":18,"offset":426},"end":{"line":31,"column":19,"offset":427}}}]
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.7.severity"
+equals = "error"
+
+[[json_assert]]
+path = "diagnostics.7.kind"
+equals = "type"
+
+[[json_assert]]
+path = "diagnostics.7.message"
+equals = "expected `T`, but found `()`"
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file":"main.veln","start":{"line":34,"column":1,"offset":449},"end":{"line":37,"column":1,"offset":505}}
+
+[[json_assert]]
+path = "diagnostics.7.details"
+equals = {"phase":"type","node_id":"fn-40","expected_type":"T","actual_type":"()","expected_type_source":"declared_return","actual_type_source":"implicit_unit","constraint":"return_value","origin_node_ids":["fn-40","fn-40"]}
+
+[[json_assert]]
+path = "diagnostics.7.related"
+equals = [{"kind":"expected_rigid_type_parameter","message":"Expected type parameter `T` is declared by function `invalid_let` here.","span":{"file":"main.veln","start":{"line":34,"column":16,"offset":464},"end":{"line":34,"column":17,"offset":465}}}]
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.8.severity"
+equals = "error"
+
+[[json_assert]]
+path = "diagnostics.8.kind"
+equals = "type"
+
+[[json_assert]]
+path = "diagnostics.8.message"
+equals = "expected `Int`, but found `()`"
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file":"main.veln","start":{"line":38,"column":1,"offset":506},"end":{"line":40,"column":1,"offset":537}}
+
+[[json_assert]]
+path = "diagnostics.8.details"
+equals = {"phase":"type","node_id":"fn-45","expected_type":"Int","actual_type":"()","expected_type_source":"declared_return","actual_type_source":"implicit_unit","constraint":"return_value","origin_node_ids":["fn-45","fn-45"]}
+
+[[json_assert]]
+path = "diagnostics.8.related"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.9.severity"
+equals = "error"
+
+[[json_assert]]
+path = "diagnostics.9.kind"
+equals = "type"
+
+[[json_assert]]
+path = "diagnostics.9.message"
+equals = "expected `Int`, but found `()`"
+
+[[json_assert]]
+path = "diagnostics.9.span"
+equals = {"file":"main.veln","start":{"line":41,"column":1,"offset":538},"end":{"line":44,"column":1,"offset":597}}
+
+[[json_assert]]
+path = "diagnostics.9.details"
+equals = {"phase":"type","node_id":"fn-46","expected_type":"Int","actual_type":"()","expected_type_source":"declared_return","actual_type_source":"implicit_unit","constraint":"return_value","origin_node_ids":["fn-46","fn-46"]}
+
+[[json_assert]]
+path = "diagnostics.9.related"
 equals = []

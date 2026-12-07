@@ -132,9 +132,12 @@ fix both messages and exact binder spans. The focused semantic coverage also
 checks the alias boundary.
 
 A rejected generic function-body result, such as returning `0` where `T` is
-required, keeps `type.mismatch` at the failed value. Its
-`expected_rigid_type_parameter` related note identifies the function that
-declares the expected `T` and spans that binder. A concrete-only operand check,
+required, keeps `type.mismatch` at the failed value expression. For an empty
+body or one ending in a statement, the implicit `()` mismatch instead spans the
+whole function. Its details retain `actual_type_source: "implicit_unit"` and
+function node IDs. In both cases, the `expected_rigid_type_parameter` related
+note identifies the function that declares the expected `T` and spans that
+binder. A concrete-only operand check,
 such as `value + 1` in a body or `result % 2` in an executable contract, keeps
 its mismatch at the failed operand. When the actual operand is rigid `T`, its
 `actual_rigid_type_parameter` note identifies and spans that type's binder.

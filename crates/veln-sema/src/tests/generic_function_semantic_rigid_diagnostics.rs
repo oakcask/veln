@@ -226,6 +226,70 @@ fn rigid_body_result_and_operands_identify_only_the_compared_binder() {
 }
 
 #[test]
+fn implicit_unit_results_keep_function_diagnostics_and_expected_binder_context() {
+    for body in ["", "  let copy = value\n"] {
+        let (module, diagnostics) = analyze(&format!(
+            "fn invalid<T>(value: T) -> T\n{body}end\n\
+             fn unrelated<T>(value: T) -> T\n  value\nend\n"
+        ));
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+        let diagnostic = &diagnostics[0];
+        let function = &module.functions[0];
+        assert_eq!(diagnostic.id, "type.mismatch");
+        assert_eq!(diagnostic.severity, veln_diagnostics::Severity::Error);
+        assert_eq!(diagnostic.kind, veln_diagnostics::DiagnosticKind::Type);
+        assert_eq!(diagnostic.message, "expected `T`, but found `()`");
+        assert_eq!(diagnostic.span.as_ref(), Some(&function.span));
+        let node_id = function.node_id.display("fn");
+        assert_eq!(
+            diagnostic.details.to_json(),
+            format!(
+                "{{\"phase\":\"type\",\"node_id\":\"{node_id}\",\
+                 \"expected_type\":\"T\",\"actual_type\":\"()\",\
+                 \"expected_type_source\":\"declared_return\",\
+                 \"actual_type_source\":\"implicit_unit\",\"constraint\":\"return_value\",\
+                 \"origin_node_ids\":[\"{node_id}\",\"{node_id}\"]}}"
+            )
+        );
+        assert_single_rigid_context(
+            diagnostic,
+            "expected_rigid_type_parameter",
+            "Expected type parameter `T` is declared by function `invalid` here.",
+            &function.type_binders[0].span,
+        );
+        assert_eq!(
+            source_span_to_json(&function.type_binders[0].span).to_json(),
+            "{\"file\":\"main.veln\",\"start\":{\"line\":1,\"column\":12,\"offset\":11},\
+             \"end\":{\"line\":1,\"column\":13,\"offset\":12}}"
+        );
+    }
+}
+
+#[test]
+fn ordinary_implicit_unit_mismatches_and_valid_unit_results_have_no_binder_context() {
+    let (module, diagnostics) = analyze(concat!(
+        "fn ordinary() -> Int\nend\n",
+        "fn concrete_result<T>(value: T) -> Int\n  let copy = value\nend\n",
+        "fn valid_empty() -> ()\nend\n",
+        "fn valid_let<T>(value: T) -> ()\n  let copy = value\nend\n",
+        "fn identity<T>(value: T) -> T\n  value\nend\n",
+    ));
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+    for (diagnostic, function) in diagnostics.iter().zip(&module.functions) {
+        assert_eq!(diagnostic.id, "type.mismatch");
+        assert_eq!(diagnostic.message, "expected `Int`, but found `()`");
+        assert_eq!(diagnostic.span.as_ref(), Some(&function.span));
+        assert!(diagnostic.related.is_empty(), "{diagnostic:#?}");
+        assert!(
+            diagnostic
+                .details
+                .to_json()
+                .contains("\"actual_type_source\":\"implicit_unit\"")
+        );
+    }
+}
+
+#[test]
 fn ordinary_mismatches_and_valid_rigid_results_do_not_gain_binder_context() {
     let (_, diagnostics) = analyze(concat!(
         "fn identity<T>(value: T) -> T\n  value\nend\n",
@@ -251,12 +315,14 @@ fn one_sided_rigid_provenance_work_is_bounded_by_binders_and_identity_probes() {
                 "fn result{index}<T>(value: T) -> T\n  0\nend\n\
                  fn operand{index}<T>(value: T) -> Int\n  value + 1\nend\n\
                  fn contract{index}<T>(value: T) -> result: T\n\
-                 ensure (result % 2) % 2 == 0\n  value\nend\n"
+                 ensure (result % 2) % 2 == 0\n  value\nend\n\
+                 fn empty{index}<T>(value: T) -> T\nend\n\
+                 fn let{index}<T>(value: T) -> T\n  let copy = value\nend\n"
             ));
         }
         crate::types::reset_function_type_parameter_provenance_work();
         let (_, diagnostics) = analyze(&source);
-        assert_eq!(diagnostics.len(), count * 3, "{diagnostics:#?}");
+        assert_eq!(diagnostics.len(), count * 5, "{diagnostics:#?}");
         assert!(diagnostics.iter().all(|diagnostic| {
             diagnostic.id == "type.mismatch" && diagnostic.related.len() == 1
         }));
