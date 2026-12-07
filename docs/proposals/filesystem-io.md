@@ -18,11 +18,13 @@ complete-transfer helper outcome matrices are implemented, as are scoped-fake
 open-resource seek, zero-gap sequential extension after a beyond-end seek, and
 positional-cursor observations. A bounded JVM rooted-host case also establishes
 seek-beyond-end sequential extension without imposing a gap-byte value and
-prevalidated invalid-seek preservation. The remaining F4 provider and host
-positional IO conformance, host translation, uncertain host-seek behavior,
-open-mode, metadata,
-namespace-mutation, truncate, append, and sync behavior, F5 cleanup behavior,
-and the remaining host integration evidence remain planned.
+prevalidated invalid-seek preservation. Bounded rooted-host `WriteFile`
+positional writes and their documented failure/lifetime limits also belong to
+the current specification. The remaining F4 provider positional conformance and
+host positional IO outside that write slice, broader host translation,
+uncertain host-seek behavior, open-mode, metadata, namespace-mutation,
+truncate, append, and sync behavior, F5 cleanup behavior, and the remaining
+host integration evidence remain planned.
 This is a Ready implementation target with a fixed source API and outcome
 contract. Production delivery reuses the conformance foundation from
 [Filesystem IO Feasibility](filesystem-io-feasibility.md); completing that
@@ -36,9 +38,9 @@ reading, text writing, existence checks, and directory listing. The current
 [filesystem and byte IO prototype](../specification/standard-library-filesystem-io.md)
 owns the implemented source surface and bounded runtime foundation, including
 complete-transfer helpers. It provides
-a bounded rooted-host writable-open, seek, sequential-write, and close path for
-the current feasibility evidence, not production filesystem execution. This
-proposal replaces the minimal production
+a bounded rooted-host writable-open, seek, sequential/positional-write, and
+close path for the current feasibility evidence, not production filesystem
+execution. This proposal replaces the minimal production
 boundary; retaining its source API is not required.
 
 The current [network API](../specification/standard-library-networking.md)
@@ -138,9 +140,13 @@ and network adapters retain domain context when translating failures. The
 fix the current type boundaries, sequential direct-facade outcomes, and
 complete-transfer outcomes. The current specification also owns direct
 provider-reply count validation for sequential and positional byte operations,
-plus the checked scoped-fake cursor and positional-state observations. The rows
-below remain requirements for production and host adapters; the fake evidence
-does not establish those adapters.
+plus the checked scoped-fake cursor and positional-state observations. It also
+owns the bounded rooted-host `WriteFile` positional-write path, including
+reported-prefix replacement and extension, shared sequential-position
+preservation, pre-transfer rejection, and interrupted-transfer unknown progress.
+The rows below define the remaining production and host-adapter obligations
+outside that implemented slice. Fake evidence alone does not establish host
+behavior.
 
 | Operation family | Remaining production contract |
 | --- | --- |
@@ -173,9 +179,13 @@ with a signed displacement, or end with a signed displacement. It returns the
 resulting absolute offset. Offsets count bytes, not characters.
 
 The current specification owns the open-resource cursor, valid and invalid
-seek, and positional results for the scoped fake. The table retains the
-corresponding production contract plus the capability, closed-state, and host
-boundaries that the fake does not establish.
+seek, and positional results for the scoped fake. It also owns bounded
+rooted-host seek-beyond-end sequential extension, prevalidated invalid-seek
+preservation, and positional writes that preserve the shared sequential
+position on success. The table defines the remaining production contract
+outside those implemented observations, including uncertain host-seek outcomes
+and broader capability and closed-state conformance. The scoped fake does not
+establish those host boundaries.
 
 | State and operation | Remaining production result and state |
 | --- | --- |
@@ -266,9 +276,13 @@ per-open lifecycle, synchronized state, and scripted failures.
 The checked feasibility foundation belongs to the
 [current specification](../specification/standard-library-filesystem-io.md).
 The evidence below is planned for the remaining behavior. The implemented
-direct-facade validation, complete-transfer matrices, and scoped-fake cursor
-and positional observations and their checked evidence belong to the
-[current specification](../specification/standard-library-filesystem-io.md#references).
+direct-facade validation, complete-transfer matrices, scoped-fake cursor and
+positional observations, and bounded rooted-host sequential-extension and
+positional-write observations belong to the
+[current specification](../specification/standard-library-filesystem-io.md#provider-bound-dispatch).
+The planned host-transfer and positional evidence below excludes that bounded
+`WriteFile` slice; broader error translation, uncertain host-seek recovery, and
+concurrent per-open admission remain unimplemented.
 Expected byte sequences and state transitions come from the contracts and
 decision tables in this proposal, not from copying the implementation's
 output. Fake tests do not establish real host behavior.

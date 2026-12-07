@@ -461,6 +461,50 @@
         }
     }
 
+    private static Object hostWriteAt(Object[] args) {
+        HostWriteResource resource = hostWriteResource(args[0]);
+        long offset = byteOffsetLong(args[1]);
+        if (offset < 0L) {
+            return adt(
+                "io::WriteOutcome::WriteFailed",
+                new Object[] {
+                    adt("io::Progress::Known", new Object[] { byteCountObject(0L) }),
+                    ioProviderError("write_at", "InvalidInput", "write offset must be nonnegative")
+                }
+            );
+        }
+        if (resource.closed || !resource.channel.isOpen()) {
+            return adt(
+                "io::WriteOutcome::WriteFailed",
+                new Object[] {
+                    adt("io::Progress::Known", new Object[] { byteCountObject(0L) }),
+                    ioProviderError("write_at", "Closed", "host file is closed")
+                }
+            );
+        }
+        java.util.List<Object> values = byteChunkBytes(args[2]);
+        byte[] bytes = new byte[values.size()];
+        for (int index = 0; index < values.size(); index += 1) {
+            bytes[index] = (byte) byteValueLong(values.get(index));
+        }
+        try {
+            int written = resource.channel.write(java.nio.ByteBuffer.wrap(bytes), offset);
+            return adt(
+                "io::WriteOutcome::Written",
+                new Object[] { byteCountObject((long) written) }
+            );
+        } catch (java.io.IOException failure) {
+            // Once attempted, a failed host transfer does not establish a committed count.
+            return adt(
+                "io::WriteOutcome::WriteFailed",
+                new Object[] {
+                    adt("io::Progress::Unknown", new Object[] { byteCountObject(0L) }),
+                    ioProviderError("write_at", "Other", failure.toString())
+                }
+            );
+        }
+    }
+
     private static Object hostSeek(Object[] args) {
         HostWriteResource resource = hostWriteResource(args[0]);
         if (resource.closed || !resource.channel.isOpen()) {
@@ -560,7 +604,7 @@
             HandlerFrame write = hostHandler(IO_WRITE_EFFECT, "write", VelnRuntime::hostWrite);
             HandlerFrame seek = hostHandler(IO_SEEK_EFFECT, "seek", VelnRuntime::hostSeek);
             HandlerFrame close = hostHandler(IO_CLOSE_EFFECT, "close", VelnRuntime::hostClose);
-            HandlerFrame writeAt = hostHandler(IO_WRITE_AT_EFFECT, null, null);
+            HandlerFrame writeAt = hostHandler(IO_WRITE_AT_EFFECT, "write_at", VelnRuntime::hostWriteAt);
             HandlerFrame sync = hostHandler(IO_SYNC_EFFECT, null, null);
             synchronized (filesystem.owner.resources) {
                 if (!filesystem.owner.scope.ioProviderScopeClosed) {

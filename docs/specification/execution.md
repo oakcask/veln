@@ -211,14 +211,20 @@ owns the source-visible outcomes, validation rules, and remaining limits.
 The JVM adapter also gives `fs::system_handler()` a bounded rooted-host path.
 Within an active provider scope it captures an absolute directory, opens only
 an existing non-truncated writable child, and publishes sequential writer,
-seeker, and closer capabilities backed by one host file channel. A
-beyond-end seek followed by a successful write extends that file without
+positional writer, seeker, and closer capabilities backed by one host file
+channel. A beyond-end seek followed by a successful write extends that file without
 normalizing or asserting the intervening gap bytes. Negative and overflowing
 targets fail before the channel position changes, which preserves the known
-cursor and file state. Other open modes, positional operations, sync,
-truncate, namespace mutation, and uncertain host failures remain outside this
-execution path. Rooted namespace publication is serialized with provider-owner
-closure and occupied-slot selection. Host-backed write-resource publication
+cursor and file state. Positional writes use an absolute byte offset and
+preserve the native sequential position on success; they can replace bytes or
+extend the file through the actual reported prefix without imposing a gap-byte
+value. Negative offsets and already-closed channels return known-zero typed
+failures before transfer. An attempted positional transfer that throws an IO
+exception returns unknown progress. Host interruption can close the channel
+and invalidate every view of that open. Other open modes, positional reads,
+sync, truncate, namespace mutation, general host translation, and uncertain-seek
+recovery remain outside this execution path. Rooted namespace publication is
+serialized with provider-owner closure and occupied-slot selection. Host-backed write-resource publication
 also rejects a closed owner and selects an unoccupied slot, so neither path
 replaces a concurrent provider registration. If the owner closes after the
 host channel opens but before publication, the adapter leaves the registry

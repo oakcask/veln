@@ -1,0 +1,86 @@
+use lexical_guards_test
+use fs from "std"
+use io from "std"
+use io_provider from "std"
+use path as portable from "std"
+
+# Real-host integration: the manifest seeds abcdef and checks aXYdZf on disk.
+# Companion tests own API result permutations; lexical guards only reject fallback.
+fn write_remaining(writer: io::WriterAt, offset: ByteOffset, bytes: ByteChunk, attempts: Int) -> Result<(), String> effects [io::WriteAt]
+	if attempts == 0
+		Err("caller stopped after repeated incomplete host writes")
+	else
+		match io::write_at(writer, offset, bytes)
+			io::WriteOutcome::Written(count) => begin
+				let written = byte_count_to_int(count)
+				let remaining = byte_count_to_int(byte_chunk_count(bytes)) - written
+				if remaining == 0
+					Ok(())
+				else
+					# The caller, not write_at, retries only the unreported suffix.
+					let suffix = byte_view_to_chunk(byte_view(bytes, ByteOffset(written), ByteCount(remaining))?)
+					write_remaining(writer, ByteOffset(byte_offset_to_int(offset) + written), suffix, attempts - 1)
+				end
+			end
+			io::WriteOutcome::WriteFailed(_, _) => Err("host positional write failed")
+		end
+	end
+end
+
+fn expect_position(result: Result<ByteOffset, io::Error>, expected: Int) -> Result<(), String>
+	match result
+		Ok(position) => if byte_offset_to_int(position) == expected
+			Ok(())
+		else
+			Err("host sequential position changed unexpectedly")
+		end
+		Err(_) => Err("host seek failed")
+	end
+end
+
+fn edit(filesystem: fs::MutableFilesystem) -> Result<(), String> effects [fs::Mutate, io::Seek, io::WriteAt, io::Write, io::Close]
+	let name = match portable::parse("sample.txt")
+		Ok(name) => Ok(name)
+		Err(_) => Err("host fixture name was not portable")
+	end?
+	match fs::open_write(filesystem, name, fs::WriteMode::WriteMode(fs::CreateMode::Existing, false))
+		Err(_) => Err("host writable open failed")
+		Ok(fs::WriteFile(writer, seeker, writer_at, closer, _, _)) => begin
+			let _ = expect_position(io::seek(seeker, io::SeekOrigin::Start(ByteOffset(4))), 4)?
+			let _ = write_remaining(writer_at, ByteOffset(1), byte_chunk_from_visible_ascii_string("XY")?, 4)?
+			let _ = expect_position(io::seek(seeker, io::SeekOrigin::Current(0)), 4)?
+			let _ = match io::write_all(writer, byte_chunk_from_visible_ascii_string("Z")?)
+				io::WriteOutcome::Written(count) => if byte_count_to_int(count) == 1
+					Ok(())
+				else
+					Err("host sequential write reported an unexpected count")
+				end
+				io::WriteOutcome::WriteFailed(_, _) => Err("host sequential write failed")
+			end?
+			let _ = expect_position(io::seek(seeker, io::SeekOrigin::Current(0)), 5)?
+			match io::close(closer)
+				io::CloseOutcome::Closed => Ok(())
+				io::CloseOutcome::CloseFailed(_, _) => Err("host close failed")
+			end
+		end
+	end
+end
+
+fn edit_root() -> Result<(), String> effects [fs::Host, io_provider::Scope, fs::Mutate, io::Seek, io::WriteAt, io::Write, io::Close]
+	match fs::system(fs::path("."))
+		Ok(filesystem) => edit(filesystem)
+		Err(_) => Err("host filesystem selection failed")
+	end
+end
+
+pub fn main() -> Result<(), String> effects [fs, concurrency]
+	handle edit_root() with
+		lexical_guards_test::mutate(),
+		lexical_guards_test::seek(),
+		lexical_guards_test::write_at(),
+		lexical_guards_test::write(),
+		lexical_guards_test::close(),
+		fs::system_handler(),
+		io_provider::scope()
+	end
+end
