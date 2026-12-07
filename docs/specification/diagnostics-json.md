@@ -434,6 +434,19 @@ companions check `effect.missing_public`, `details.inferred_effects`, and
 `effect_provenance` at the wrapper call. Their public caller declaring `stdio`
 adds no diagnostic.
 
+Completion within the same call has the same public diagnostic boundary.
+When a known parameter completes a local for another argument, the accepted
+instance's effects remain required. If an unannotated local stores the completed
+result, a later accepted generic call using that result also retains its effects.
+Neither call needs an extra annotation or a prior completing statement to report
+an undeclared effect. The same-call completion
+[`human`](../../examples/specification/check/generic-same-call-completion-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-completion-effects-json/)
+companions check `effect.missing_public` at each public declaration,
+`details.inferred_effects` containing `stdio`, and the private wrapper call's
+`effect_provenance` note. Their public caller declaring `stdio` receives no
+diagnostic.
+
 This diagnostic contract also applies when a concrete dictionary context
 completes a local `{}` through a transparent monomorphic alias. The accepted
 generic call still contributes its declaration's effects to the private wrapper.

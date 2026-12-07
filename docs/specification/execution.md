@@ -92,6 +92,18 @@ observes ordered initializer effects, source-dependency nominal values, a
 returned callback, and cross-module completion. The method-table tests below
 also check that these completed instances share their owning Object methods.
 
+A known parameter can also complete a monomorphic local for another argument
+of the same call. For example, after `let xs = []`, a call to
+`choose<T>(fixed: Vec<Int>, value: T) -> T` with `choose(xs, xs)` retains
+`Vec<Int>` as its result type through checked lowering. A transparent alias of
+`xs` can supply the second argument. An unannotated local storing that result
+supplies the completed type to a later generic call. This applies to direct
+calls and local scheme alias calls. Completion neither replays the initializer
+nor removes the accepted callees' concrete invocation effects. The checked
+[`same-call completion example`](../../examples/specification/run/generic-same-call-completion/)
+declares the required public effect and observes the completing call's body and
+the later call's body once each.
+
 A call whose argument block completes an existing monomorphic local preserves
 its concrete result type at the erased boundary. Independently completed list
 fields likewise retain their selected instance types. Resolving these static

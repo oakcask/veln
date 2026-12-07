@@ -221,6 +221,17 @@ incomplete monotype also supply the original binding and its transparent aliases
 with the completed generic argument type. The descriptor includes annotation
 and known-parameter completion of empty lists, nullary constructors, and pending
 call results, without losing accepted invocation effects at public boundaries.
+A known parameter can also complete a shared monotype for another argument of
+the same call. The descriptor explains that an unannotated stored result retains
+that completed type for subsequent generic calls. Both the completing call and
+later accepted calls retain their concrete invocation effects through private
+wrappers without an extra annotation or a prior completing statement. Static
+completion does not repeat initializer evaluation. The
+[`same-call completion execution example`](../../examples/specification/run/generic-same-call-completion/)
+checks the declared-effect success boundary; its
+[`human`](../../examples/specification/check/generic-same-call-completion-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-completion-effects-json/)
+diagnostic companions check missing public effects and wrapper-call provenance.
 Rejected enclosing calls leave no tentative completion in those alias groups;
 completion does not select unresolved callbacks or specialize function schemes.
 The current
