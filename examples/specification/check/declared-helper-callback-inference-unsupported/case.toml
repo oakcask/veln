@@ -1,3 +1,5 @@
+# CLI diagnostic contract: neither unannotated parameter can be completed;
+# a function value is not its String return type and must not cause a mismatch.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -22,7 +24,7 @@ equals = "private_parameter"
 
 [[json_assert]]
 path = "diagnostics.0.details.parameter"
-equals = "value"
+equals = "callback"
 
 [[json_assert]]
 path = "diagnostics.0.details.missing_fact"
@@ -31,6 +33,21 @@ equals = "parameter_type"
 [[json_assert]]
 path = "diagnostics.0.details.inferred_type"
 equals = "unknown"
+
+[[json_assert]]
+path = "diagnostics.1.details.parameter"
+equals = "value"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+severity = "error"
+kind = "type"
+message = "private parameter `callback` has no inferred type"
+
+[diagnostics.span]
+file = "main.veln"
+line = 1
+column = 18
 
 [[diagnostics]]
 id = "type.private_inference_incomplete"
@@ -42,14 +59,3 @@ message = "private parameter `value` has no inferred type"
 file = "main.veln"
 line = 5
 column = 14
-
-[[diagnostics]]
-id = "type.mismatch"
-severity = "error"
-kind = "type"
-message = "expected `String`, but found `fn(unknown) -> String`"
-
-[diagnostics.span]
-file = "main.veln"
-line = 10
-column = 16

@@ -1,9 +1,10 @@
+# CLI human diagnostic contract: both missing parameter types retain repair notes.
 command = ["check", "main.veln"]
 exit = 1
 
 [stdout]
 format = "text"
-contains = ["error[type.private_inference_incomplete]: private parameter `value` has no inferred type", "note: main.veln:5:9: Add a parameter type annotation.", "error[type.mismatch]: expected `String`, but found `fn(unknown) -> String effects [stdio]`"]
+contains = ["error[type.private_inference_incomplete]: private parameter `value` has no inferred type", "note: main.veln:5:9: Add a parameter type annotation.", "error[type.private_inference_incomplete]: private parameter `callback` has no inferred type", "note: main.veln:1:18: Add a parameter type annotation."]
 
 [stderr]
 format = "empty"
