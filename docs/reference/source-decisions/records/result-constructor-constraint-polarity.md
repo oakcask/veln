@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: supporting
-update-when: Function type variance, constructor or ordinary generic-call constraint polarity, bounded join or meet selection, explicit-context ambiguity, or pending-local retained-bound completion behavior changes.
+update-when: Function type variance, constructor, ordinary generic-call, or generic function-value constraint polarity, bounded join or meet selection, explicit-context ambiguity, or pending-local retained-bound completion behavior changes.
 ---
 
 # Constructor Constraint Polarity
@@ -32,6 +32,19 @@ completing that one monomorphic instance. A rejected context leaves those bounds
 unchanged so a later valid context can complete it. This reuses the same bounded
 selection rather than adding defaults or a second polarity model. Joint
 type/effect inference remains outside this boundary.
+
+[Generic monotype function-value selection](../../../specification/types.md#generic-declarations-as-monomorphic-function-values)
+uses the same model for a complete expected callable type. Contravariant inputs
+and covariant results jointly constrain one independent ordinary instance,
+including nested records, ADTs, and function types. Selection must satisfy the
+whole expected type, including concrete effects, and determine every binder.
+This avoids a separate callback inference rule or an arbitrary default for an
+unused binder. A failed selection leaves the reusable declaration and local
+inference facts unchanged. The
+[`semantic tests`](../../../../crates/veln-sema/src/tests/generic_monotype_function_values.rs)
+corroborate nested structures, enclosing rigid types, and rejection-state
+preservation. Incomplete expected types do not gain pending completion, and
+aliases of the selected value retain only its monotype.
 
 ## Source basis and limits
 

@@ -390,9 +390,10 @@ callbacks with and without a recursive cycle.
 
 ## Generic declarations as monomorphic function values
 
-A reference to a source-loaded generic function declaration can select one
-instance when a complete monomorphic function type is expected. This includes
-an annotated single-name local initializer and a callback argument:
+A reference to a source-loaded fixed-arity function declaration with ordinary
+type binders and no effect-row binder can select one instance when a complete
+monomorphic function type is expected. This includes an annotated single-name
+local initializer and a callback argument:
 
 ```veln
 fn identity<T>(value: T) -> T
