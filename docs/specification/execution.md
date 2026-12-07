@@ -119,9 +119,10 @@ compares inferred, explicit, and annotated Float operands and observes a returne
 callable, lexical factory results, private invocation effects, and pipeline
 argument evaluation order. The backend
 [`method-table tests`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
-check shared Object descriptors independently of output. This boundary does
-not add indirect scheme execution, joint ordinary-type/effect-row inference,
-or artifact-only generic consumers.
+check shared Object descriptors independently of output. This boundary
+also applies through [transparent local scheme aliases](#local-scheme-alias-execution).
+It does not add joint ordinary-type/effect-row inference or artifact-only
+generic consumers.
 
 ## Generic monotype function-value execution
 
@@ -165,6 +166,15 @@ complete monotype becomes an ordinary function value targeting that same body.
 Alias calls evaluate arguments once, left to right, and require the concrete
 invocation effects. Completing a pending alias-call result later is static:
 the original initializer still runs once at its original position.
+
+A deferred alias call uses the binding visible at registration under the
+[name-resolution capture rules](name-resolution.md#value-calls-and-shadowing).
+Shadowing that name with an alias of a different declaration affects subsequent
+body calls, not the registered call's owner. The deferred call's arguments and
+body execute only during cleanup. The checked
+[`deferred execution example`](../../examples/specification/run/generic-local-scheme-alias-defer-capture/)
+observes calls to the replacement owner during the body, followed by calls to
+the original owner during cleanup, for direct and transitive aliases.
 
 The checked [`JVM example`](../../examples/specification/run/generic-local-scheme-aliases/)
 observes independent primitive, record, ADT, and callback instances, imported

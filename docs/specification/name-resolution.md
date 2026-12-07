@@ -797,6 +797,21 @@ while references after the later `let` resolve to the new binding. The short
 identity as a deferred block containing only that expression. Its operand span
 is the deferred computation's scope; names declared inside an explicit operand
 block do not escape to subsequent body lines.
+
+In a deferred computation, calls through a [local generic function scheme alias](types.md#local-generic-function-scheme-aliases)
+reference and capture the source local binding, even though the call targets
+its owning declaration. This applies to explicit and inferred calls, including
+calls in local initializers. A transitive alias captures the binding used at
+the call, not every earlier alias in its chain. Later shadowing does not change
+the deferred call's selected owner. A rejected instance still references the
+source binding; rejecting its tentative types does not undo that capture.
+A binding not referenced by the deferred computation remains subject to the
+ordinary duplicate-name rule. The checked
+[`capture example`](../../examples/specification/check/generic-local-scheme-alias-defer-capture/)
+and [`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
+corroborate capture across call forms, owner preservation, rejected instances,
+and duplicate-name rejection.
+
 A `let` binding becomes visible only after its complete initializer. When that
 initializer is a multiline `begin`, references inside the initializer continue
 to resolve to the preceding local, parameter, function, or imported identity;
