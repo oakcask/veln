@@ -146,18 +146,16 @@ impl<'a> FunctionChecker<'a> {
             return Some(instance.ty.clone());
         }
         if !matches!(segments, [name] if locals.iter().any(|(local, _)| local == name))
-            && let Some(expected) = expected.filter(|expected| {
-                crate::call_resolution::generic::complete_function_context(expected)
-            })
             && let Some(function) = self.shallow_generic_function(expr)
         {
-            return crate::call_resolution::generic::function_value_instance(
+            // Unselected schemes contribute their fixed shape, not rigid
+            // declaration binders that could masquerade as independent bounds.
+            // This query never publishes the selected instance or local facts.
+            return crate::call_resolution::generic::function_value_inference_type(
                 function,
                 expected,
                 &self.environment.adts,
-            )
-            .ok()
-            .map(|(_, instance)| instance.ty);
+            );
         }
         self.shallow_scoped_name_type(segments, locals)
     }

@@ -81,12 +81,21 @@ impl FunctionChecker<'_> {
         expr: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Type {
-        let Some(expected) = expected.filter(|expected| {
-            generic::complete_function_context(&expected.ty)
-                && !function.type_parameters.is_empty()
-                && generic::in_direct_scope(function, self.environment)
-        }) else {
+        if function.type_parameters.is_empty()
+            || !generic::in_direct_scope(function, self.environment)
+        {
             return function.ty();
+        }
+        let Some(expected) =
+            expected.filter(|expected| generic::complete_function_context(&expected.ty))
+        else {
+            self.generic_call_failure(
+                &expr.span,
+                function,
+                "type.generic_ambiguity",
+                "generic function value requires a complete monomorphic function type".to_string(),
+            );
+            return Type::Unknown;
         };
         match generic::function_value_instance(function, &expected.ty, &self.environment.adts) {
             Ok((arguments, instance)) => {

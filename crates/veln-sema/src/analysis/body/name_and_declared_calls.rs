@@ -284,7 +284,7 @@ impl<'a> FunctionChecker<'a> {
             return Some(self.complete_pending_generic_local(index, group, expr, expected));
         }
         if let Some(function) = self.bindings[index].generic_scheme.clone() {
-            return Some(self.infer_local_scheme_value(&function, expr, expected));
+            return Some(self.infer_declared_function_value(&function, expr, expected));
         }
         let current = self.binding_type(index);
         if matches!(current, Type::Record(ref fields) if fields.is_empty())
@@ -305,26 +305,6 @@ impl<'a> FunctionChecker<'a> {
             return Some(constrained);
         }
         Some(current)
-    }
-
-    fn infer_local_scheme_value(
-        &mut self,
-        function: &FunctionSignature,
-        expr: &Expr,
-        expected: Option<&ExpectedType>,
-    ) -> Type {
-        if !expected.is_some_and(|expected| {
-            crate::call_resolution::generic::complete_function_context(&expected.ty)
-        }) {
-            self.generic_call_failure(
-                &expr.span,
-                function,
-                "type.generic_ambiguity",
-                "generic function value requires a complete monomorphic function type".to_string(),
-            );
-            return Type::Unknown;
-        }
-        self.infer_declared_function_value(function, expr, expected)
     }
 
     pub(super) fn infer_call(

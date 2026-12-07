@@ -1,0 +1,16 @@
+main.veln:22:18: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:5:11: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:22:18: Argument 1 contributes to this call's type constraints.
+main.veln:24:26: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:9:16: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:24:25: Argument 1 contributes to this call's type constraints.
+main.veln:25:40: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:13:18: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:25:29: Argument 1 contributes to this call's type constraints.
+main.veln:26:22: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:5:11: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:26:22: Argument 1 contributes to this call's type constraints.

@@ -1,0 +1,12 @@
+# Compiler contract: an unselected callback scheme cannot supply its rigid
+# binder as an independent type bound, even through aggregates or a direct name.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+not_contains = ["type.mismatch", "$param", "type-parameter:"]
+
+[stderr]
+format = "empty"

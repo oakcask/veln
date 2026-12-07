@@ -1,0 +1,174 @@
+# Compiler contract: an unselected callback scheme cannot supply its rigid
+# binder as an independent type bound, even through aggregates or a direct name.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 4
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 22
+
+[[json_assert]]
+path = "diagnostics.0.span.start.column"
+equals = 18
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 24
+
+[[json_assert]]
+path = "diagnostics.1.span.start.column"
+equals = 26
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 9
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 25
+
+[[json_assert]]
+path = "diagnostics.2.span.start.column"
+equals = 40
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.span.start.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.2.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 26
+
+[[json_assert]]
+path = "diagnostics.3.span.start.column"
+equals = 22
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.3.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.1.span.start.line"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.3.related.2.kind"
+equals = "generic_argument_bound"
