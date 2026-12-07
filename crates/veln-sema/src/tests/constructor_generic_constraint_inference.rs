@@ -1,6 +1,8 @@
 use super::*;
 use crate::types::TypeEnvironment;
 
+mod consumer_recovery;
+
 fn json_field<'a>(
     value: &'a veln_diagnostics::JsonValue,
     key: &str,

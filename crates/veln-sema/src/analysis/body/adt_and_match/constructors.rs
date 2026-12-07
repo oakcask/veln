@@ -1,4 +1,5 @@
 use super::*;
+use crate::aggregate_type_join::ConstructorTypeArgConstraints;
 
 impl<'a> FunctionChecker<'a> {
     pub(in crate::analysis::body) fn infer_adt_constructor(
@@ -44,7 +45,7 @@ impl<'a> FunctionChecker<'a> {
     ) -> Vec<Type> {
         let diagnostic_count = self.diagnostics.len();
         self.begin_binding_inference_transaction();
-        let mut type_args = ConstructorTypeArgInference::new(constructor);
+        let mut type_args = ConstructorTypeArgConstraints::new(constructor);
         for (index, field) in constructor.variant.payload_fields.iter().enumerate() {
             let Some(arg) = args.get(index) else {
                 continue;
@@ -80,7 +81,7 @@ impl<'a> FunctionChecker<'a> {
         index: usize,
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
-        type_args: &mut ConstructorTypeArgInference,
+        type_args: &mut ConstructorTypeArgConstraints,
     ) {
         let arg_expected = self.constructor_payload_expected(
             call,
@@ -102,9 +103,8 @@ impl<'a> FunctionChecker<'a> {
         if admitted_expected
             && matches!(field.ty, AdtPayloadType::TypeParameter(_))
             && arg_expected.ty == Type::Unknown
-            && let Some(expected_payload) = expected.map(|expected| {
-                type_args.payload_expected(Some(expected), constructor, index, false)
-            })
+            && let Some(expected_payload) = expected
+                .map(|expected| type_args.payload_expected(Some(&expected.ty), constructor, index))
             && expected_payload != Type::Unknown
             && actual != expected_payload
             && !AggregateTypeJoin::new(&self.environment.adts, &expected_payload).is_some_and(
@@ -134,17 +134,9 @@ impl<'a> FunctionChecker<'a> {
         } else {
             actual
         };
-        self.check_constructor_payload(
-            arg,
-            field,
-            &arg_expected,
-            &inferred,
-            has_context,
-            type_args,
-        );
+        self.check_constructor_payload(arg, field, &arg_expected, &inferred, has_context);
         self.commit_constructor_payload(
             arg,
-            field,
             index,
             constructor,
             type_args,
@@ -164,7 +156,7 @@ impl<'a> FunctionChecker<'a> {
         index: usize,
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
-        type_args: &ConstructorTypeArgInference,
+        type_args: &ConstructorTypeArgConstraints,
     ) -> ExpectedType {
         let mut arg_expected = expected.cloned().unwrap_or_else(|| ExpectedType {
             ty: Type::Unknown,
@@ -192,7 +184,7 @@ impl<'a> FunctionChecker<'a> {
             type_args,
             constructor,
             index,
-            expected,
+            expected.map(|expected| &expected.ty),
             immediately_independent,
             admitted_expected,
         );
@@ -240,18 +232,16 @@ impl<'a> FunctionChecker<'a> {
     fn commit_constructor_payload(
         &mut self,
         arg: &Expr,
-        field: &AdtPayloadField,
         index: usize,
         constructor: AdtConstructor,
-        type_args: &mut ConstructorTypeArgInference,
+        type_args: &mut ConstructorTypeArgConstraints,
         expected: Option<&Type>,
         arg_expected: &ExpectedType,
         inferred: &Type,
         diagnostic_count: usize,
     ) {
         if self.diagnostics.len() == diagnostic_count
-            && let Err(conflict) = type_args.commit(
-                field,
+            && let Err(conflict) = type_args.contribute_payload(
                 constructor,
                 index,
                 inferred,
@@ -269,7 +259,6 @@ impl<'a> FunctionChecker<'a> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn check_constructor_payload(
         &mut self,
         arg: &Expr,
@@ -277,7 +266,6 @@ impl<'a> FunctionChecker<'a> {
         expected: &ExpectedType,
         actual: &Type,
         has_context: bool,
-        type_args: &ConstructorTypeArgInference,
     ) {
         if matches!(
             field.ty,
@@ -302,78 +290,13 @@ impl<'a> FunctionChecker<'a> {
         {
             return;
         }
-        let mismatch_context = ExpectedType {
-            ty: type_args.mismatch_expected(field, expected),
-            ..expected.clone()
-        };
         self.check_contextual_assignable_nested(
             arg,
-            &mismatch_context.ty,
+            &expected.ty,
             actual,
-            &mismatch_context,
+            expected,
             "call_argument",
         );
-    }
-}
-
-struct ConstructorTypeArgInference {
-    constraints: crate::aggregate_type_join::ConstructorTypeArgConstraints,
-}
-
-impl ConstructorTypeArgInference {
-    fn new(constructor: AdtConstructor<'_>) -> Self {
-        Self {
-            constraints: crate::aggregate_type_join::ConstructorTypeArgConstraints::new(
-                constructor,
-            ),
-        }
-    }
-
-    fn payload_expected(
-        &self,
-        expected: Option<&ExpectedType>,
-        constructor: AdtConstructor<'_>,
-        index: usize,
-        _direct_payload_joins_independently: bool,
-    ) -> Type {
-        self.constraints
-            .payload_expected(expected.map(|expected| &expected.ty), constructor, index)
-    }
-
-    fn payload_can_infer_without_context(
-        &self,
-        constructor: AdtConstructor<'_>,
-        index: usize,
-        adts: &AdtRegistry,
-    ) -> bool {
-        self.constraints
-            .payload_can_infer_without_context(constructor, index, adts)
-    }
-
-    fn mismatch_expected(&self, field: &AdtPayloadField, fallback: &ExpectedType) -> Type {
-        let AdtPayloadType::TypeParameter(_) = field.ty else {
-            return fallback.ty.clone();
-        };
-        fallback.ty.clone()
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn commit(
-        &mut self,
-        field: &AdtPayloadField,
-        constructor: AdtConstructor<'_>,
-        index: usize,
-        actual: &Type,
-        expected: Option<&Type>,
-        adts: &AdtRegistry,
-    ) -> Result<(), unification::TypeParameterContributionConflict> {
-        let _ = field;
-        self.constraints
-            .contribute_payload(constructor, index, actual, expected, adts)
-    }
-
-    fn finish(self, expected: Option<&Type>, constructor: AdtConstructor<'_>) -> Vec<Type> {
-        self.constraints.finish(expected, constructor)
     }
 }
 
@@ -395,23 +318,23 @@ fn fill_unknown_constructor_type_args(
 }
 
 fn constructor_payload_context(
-    type_args: &ConstructorTypeArgInference,
+    type_args: &ConstructorTypeArgConstraints,
     constructor: AdtConstructor<'_>,
     index: usize,
-    expected: Option<&ExpectedType>,
+    expected: Option<&Type>,
     immediately_independent: bool,
     admitted_expected: bool,
 ) -> Type {
     if immediately_independent {
         Type::Unknown
     } else if admitted_expected {
-        let mut local = type_args.payload_expected(None, constructor, index, false);
+        let mut local = type_args.payload_expected(None, constructor, index);
         if type_contains_unknown(&local) {
-            let admitted = type_args.payload_expected(expected, constructor, index, false);
+            let admitted = type_args.payload_expected(expected, constructor, index);
             adt::merge_type_holes(&mut local, &admitted);
         }
         local
     } else {
-        type_args.payload_expected(expected, constructor, index, false)
+        type_args.payload_expected(expected, constructor, index)
     }
 }

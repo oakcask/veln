@@ -1,5 +1,6 @@
 use super::*;
 use crate::adt::descriptors::AdtPayloadField;
+use crate::aggregate_type_join::ConstructorTypeArgConstraints;
 
 pub(crate) fn infer_private_signature_call_type(
     callee: &Expr,
@@ -209,7 +210,7 @@ fn infer_private_constructor_call(
     if args.len() != constructor.variant.payload_fields.len() {
         *context.failures += 1;
     }
-    let mut type_args = PrivateConstructorTypeArgInference::new(constructor);
+    let mut type_args = ConstructorTypeArgConstraints::new(constructor);
     for (index, arg) in args.iter().enumerate() {
         infer_private_constructor_payload(
             constructor,
@@ -234,7 +235,7 @@ fn infer_private_constructor_payload(
     index: usize,
     arg: &Expr,
     expected: Option<&Type>,
-    type_args: &mut PrivateConstructorTypeArgInference,
+    type_args: &mut ConstructorTypeArgConstraints,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
     let payload_context =
@@ -281,17 +282,10 @@ fn infer_private_constructor_payload(
         *context.failures += 1;
         return;
     }
-    if type_args
-        .commit(
-            field,
-            constructor,
-            index,
-            &inferred_actual,
-            expected,
-            merge_invariant,
-            context.adts,
-        )
-        .is_err()
+    if field.is_some()
+        && type_args
+            .contribute_payload(constructor, index, &inferred_actual, expected, context.adts)
+            .is_err()
     {
         *context.failures += 1;
     }
@@ -308,7 +302,7 @@ fn private_constructor_payload_context<'a>(
     index: usize,
     arg: &Expr,
     expected: Option<&Type>,
-    type_args: &PrivateConstructorTypeArgInference,
+    type_args: &ConstructorTypeArgConstraints,
     context: &PrivateSignatureInferContext<'_, '_>,
 ) -> PrivatePayloadContext<'a> {
     let field = constructor.variant.payload_fields.get(index);
@@ -379,20 +373,20 @@ fn admitted_private_payload_context(
     constructor: AdtConstructor<'_>,
     index: usize,
     expected: Option<&Type>,
-    type_args: &PrivateConstructorTypeArgInference,
+    type_args: &ConstructorTypeArgConstraints,
     context: &PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
     if immediately_independent {
         Type::Unknown
     } else if context.expected_is_admitted {
-        let mut local = type_args.payload_expected(None, constructor, index, false);
+        let mut local = type_args.payload_expected(None, constructor, index);
         if type_has_unknown(&local) {
-            let admitted = type_args.payload_expected(expected, constructor, index, false);
+            let admitted = type_args.payload_expected(expected, constructor, index);
             adt::merge_type_holes(&mut local, &admitted);
         }
         local
     } else {
-        type_args.payload_expected(expected, constructor, index, false)
+        type_args.payload_expected(expected, constructor, index)
     }
 }
 
@@ -455,64 +449,6 @@ impl PrivatePayloadInferencePlan {
                 outcome.ty
             }
         })
-    }
-}
-
-struct PrivateConstructorTypeArgInference {
-    constraints: crate::aggregate_type_join::ConstructorTypeArgConstraints,
-}
-
-impl PrivateConstructorTypeArgInference {
-    fn new(constructor: AdtConstructor<'_>) -> Self {
-        Self {
-            constraints: crate::aggregate_type_join::ConstructorTypeArgConstraints::new(
-                constructor,
-            ),
-        }
-    }
-
-    fn payload_expected(
-        &self,
-        expected: Option<&Type>,
-        constructor: AdtConstructor<'_>,
-        index: usize,
-        _direct_payload_joins_independently: bool,
-    ) -> Type {
-        self.constraints
-            .payload_expected(expected, constructor, index)
-    }
-
-    fn payload_can_infer_without_context(
-        &self,
-        constructor: AdtConstructor<'_>,
-        index: usize,
-        adts: &AdtRegistry,
-    ) -> bool {
-        self.constraints
-            .payload_can_infer_without_context(constructor, index, adts)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn commit(
-        &mut self,
-        field: Option<&AdtPayloadField>,
-        constructor: AdtConstructor<'_>,
-        index: usize,
-        actual: &Type,
-        expected: Option<&Type>,
-        _merge_invariant: bool,
-        adts: &AdtRegistry,
-    ) -> Result<(), unification::TypeParameterContributionConflict> {
-        let Some(field) = field else {
-            return Ok(());
-        };
-        let _ = field;
-        self.constraints
-            .contribute_payload(constructor, index, actual, expected, adts)
-    }
-
-    fn finish(self, expected: Option<&Type>, constructor: AdtConstructor<'_>) -> Vec<Type> {
-        self.constraints.finish(expected, constructor)
     }
 }
 
