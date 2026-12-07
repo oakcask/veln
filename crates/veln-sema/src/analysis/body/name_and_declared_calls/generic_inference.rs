@@ -84,11 +84,12 @@ impl FunctionChecker<'_> {
                 }
                 Ok(next) => {
                     inference.solution = next;
-                    self.finish_deferred_ordinary_arguments(call, inference, deferred);
+                    self.restore_deferred_ordinary_diagnostics(inference, deferred);
                     return true;
                 }
                 Err(failure) => {
-                    self.report_ordinary_constraint_failure(call, deferred, failure);
+                    self.restore_deferred_ordinary_diagnostics(inference, deferred);
+                    self.report_ordinary_constraint_failure(call, failure);
                     return false;
                 }
             }
@@ -106,6 +107,11 @@ impl FunctionChecker<'_> {
     ) -> bool {
         let arg = &call.args[index];
         let parameter = params.get(index).unwrap_or(&Type::Unknown);
+        // A different binder's progress is not a reason to recheck this tree.
+        if inference.contexts[index].as_ref() == Some(parameter) {
+            return true;
+        }
+        inference.contexts[index] = Some(parameter.clone());
         let context = call_argument_expected(parameter, &call.origin, None);
         let diagnostics_before = self.diagnostics.len();
         let effects_before = self.inferred_effects.len();
@@ -116,7 +122,7 @@ impl FunctionChecker<'_> {
         self.check_assignable(arg, parameter, &actual, &context, "call_argument");
         let diagnostics = &self.diagnostics[diagnostics_before..];
         let incomplete = ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
-        if diagnostics.is_empty()
+        if (diagnostics.is_empty() || incomplete)
             && let Some(template) = inference.templates.get(index)
         {
             // An incomplete aggregate can still supply complete sibling fields.
@@ -129,46 +135,34 @@ impl FunctionChecker<'_> {
         }
         if incomplete {
             self.rollback_binding_inference_transaction();
-            self.diagnostics.truncate(diagnostics_before);
+            inference.deferred_diagnostics[index] = self.diagnostics.split_off(diagnostics_before);
             self.inferred_effects.truncate(effects_before);
         } else {
+            inference.deferred_diagnostics[index].clear();
             self.commit_binding_inference_transaction();
             inference.actuals[index] = Some((actual, self.diagnostics.len() == diagnostics_before));
         }
         incomplete
     }
 
-    fn finish_deferred_ordinary_arguments(
+    fn restore_deferred_ordinary_diagnostics(
         &mut self,
-        call: &OrdinaryCall<'_>,
         inference: &mut OrdinaryArguments,
         deferred: Vec<usize>,
     ) {
-        // No new facts can unblock these expressions. Check them once without
-        // speculation so independent diagnostics survive.
-        let (params, _) = generic::instantiate(call.function, &inference.solution);
+        // Keep the original failure evidence. Rechecking an unchanged subtree
+        // here doubles the work at every enclosing unresolved generic call.
         for index in deferred {
-            let context = call_argument_expected(
-                params.get(index).unwrap_or(&Type::Unknown),
-                &call.origin,
-                None,
-            );
-            let before = self.diagnostics.len();
-            let actual = self.infer_expr(&call.args[index], Some(&context));
-            inference.actuals[index] = Some((actual, self.diagnostics.len() == before));
+            self.diagnostics
+                .append(&mut inference.deferred_diagnostics[index]);
         }
     }
 
     fn report_ordinary_constraint_failure(
         &mut self,
         call: &OrdinaryCall<'_>,
-        deferred: Vec<usize>,
         failure: crate::aggregate_type_join::GenericConstraintFailure,
     ) {
-        // A failed instance must not hide errors in dependent expressions.
-        for index in deferred {
-            self.infer_expr(&call.args[index], None);
-        }
         let failed = failure
             .argument
             .and_then(|index| call.args.get(index))
@@ -211,7 +205,15 @@ impl FunctionChecker<'_> {
                     expected,
                 );
             }
-            return Type::Unknown;
+            // Independent, concrete result fields remain useful to an outer
+            // instance even while another binder is waiting for context. This
+            // is not an accepted instance and publishes no checked call facts.
+            let (_, partial) = generic::instantiate(function, &inference.solution);
+            return if partial.contains_unknown() {
+                partial
+            } else {
+                Type::Unknown
+            };
         }
         if !self.validate_recursive_generic_arguments(callee, function, &inference.solution) {
             return Type::Unknown;
@@ -354,6 +356,8 @@ struct OrdinaryArguments {
     constraints: GenericTypeConstraints,
     solution: Vec<Type>,
     actuals: Vec<Option<(Type, bool)>>,
+    contexts: Vec<Option<Type>>,
+    deferred_diagnostics: Vec<Vec<Diagnostic>>,
 }
 
 impl OrdinaryArguments {
@@ -371,6 +375,8 @@ impl OrdinaryArguments {
             constraints,
             solution,
             actuals: vec![None; call.args.len()],
+            contexts: vec![None; call.args.len()],
+            deferred_diagnostics: (0..call.args.len()).map(|_| Vec::new()).collect(),
         }
     }
 }

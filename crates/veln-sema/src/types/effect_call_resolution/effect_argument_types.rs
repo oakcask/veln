@@ -109,8 +109,10 @@ fn type_for_effect_record(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    let Type::Record(expected_fields) = expected else {
-        return None;
+    let expected_fields = match expected {
+        Type::Record(fields) => fields.as_slice(),
+        Type::Unknown => &[],
+        _ => return None,
     };
     fields
         .iter()
@@ -118,7 +120,7 @@ fn type_for_effect_record(
             let expected_field = expected_fields
                 .iter()
                 .find(|(name, _)| name == &field.name)
-                .map(|(_, ty)| ty)?;
+                .map_or(&Type::Unknown, |(_, ty)| ty);
             Some((
                 field.name.clone(),
                 type_for_effect_call_argument(&field.expr, expected_field, context)?,
@@ -260,19 +262,9 @@ fn type_for_inferred_effect_call(
         signature,
         Some(expected),
         context.adts,
-        |index, param| {
-            type_for_effect_call_argument(
-                arguments[index],
-                if param.contains_unknown() {
-                    &Type::Unknown
-                } else {
-                    param
-                },
-                context,
-            )
-        },
+        |index, param| type_for_effect_call_argument(arguments[index], param, context),
     )
-    .map(|instance| instance.result)
+    .map(crate::call_resolution::generic::InstanceProgress::into_result_type)
 }
 
 fn type_for_explicit_effect_call(

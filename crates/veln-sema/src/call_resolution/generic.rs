@@ -452,14 +452,31 @@ impl ExplicitCallTypes {
 #[cfg(test)]
 mod substitution_tests;
 
-// Silent clients (private signatures and effect-argument queries) use the same
-// constraints as body checking. They publish only a complete checked instance.
+pub(crate) struct InstanceProgress {
+    pub(crate) instance: GenericCallInstance,
+    pub(crate) complete: bool,
+}
+
+impl InstanceProgress {
+    pub(crate) fn into_result_type(self) -> Type {
+        // An unused, unresolved binder must not look like a completed concrete
+        // result. Unknown-bearing results expose only independent sibling facts.
+        if self.complete || self.instance.result.contains_unknown() {
+            self.instance.result
+        } else {
+            Type::Unknown
+        }
+    }
+}
+
+// Pending is distinct from invalid: concrete sibling fields can constrain an
+// enclosing call, but only a complete instance may be published to consumers.
 pub(crate) fn infer_instance(
     function: &FunctionSignature,
     expected: Option<&Type>,
     adts: &crate::adt::registry::AdtRegistry,
     mut infer: impl FnMut(usize, &Type) -> Option<Type>,
-) -> Option<GenericCallInstance> {
+) -> Option<InstanceProgress> {
     use crate::aggregate_type_join::GenericTypeConstraints;
     let (templates, result_template) = constraint_templates(function);
     let mut constraints = GenericTypeConstraints::new(function.type_parameters.len());
@@ -469,10 +486,16 @@ pub(crate) fn infer_instance(
     let mut solution = constraints.solve(adts).ok()?;
     let mut actuals = vec![Type::Unknown; templates.len()];
     let mut pending = (0..templates.len()).collect::<Vec<_>>();
+    let mut contexts = vec![None; templates.len()];
     loop {
         let (params, _) = instantiate(function, &solution);
         let mut deferred = Vec::new();
         for index in pending {
+            if contexts[index].as_ref() == Some(&params[index]) {
+                deferred.push(index);
+                continue;
+            }
+            contexts[index] = Some(params[index].clone());
             let actual = infer(index, &params[index]).unwrap_or(Type::Unknown);
             if actual.contains_unknown() {
                 deferred.push(index);
@@ -488,19 +511,18 @@ pub(crate) fn infer_instance(
         solution = next;
         pending = deferred;
     }
-    validated_instance(function, expected, adts, &solution, &actuals)
+    validated_instance_progress(function, expected, adts, &solution, &actuals)
 }
 
-fn validated_instance(
+fn validated_instance_progress(
     function: &FunctionSignature,
     expected: Option<&Type>,
     adts: &crate::adt::registry::AdtRegistry,
     solution: &[Type],
     actuals: &[Type],
-) -> Option<GenericCallInstance> {
-    if solution.iter().any(Type::contains_unknown) || actuals.iter().any(Type::contains_unknown) {
-        return None;
-    }
+) -> Option<InstanceProgress> {
+    let complete =
+        !solution.iter().any(Type::contains_unknown) && !actuals.iter().any(Type::contains_unknown);
     let (params, result) = instantiate(function, solution);
     if params.iter().zip(actuals).any(|(param, actual)| {
         !crate::type_relations::is_assignable_with_registry(param, actual, adts)
@@ -509,10 +531,13 @@ fn validated_instance(
     }) {
         return None;
     }
-    Some(GenericCallInstance {
-        target_name: function.target_name.clone(),
-        params,
-        result,
-        callsite: function.callsite,
+    Some(InstanceProgress {
+        instance: GenericCallInstance {
+            target_name: function.target_name.clone(),
+            params,
+            result,
+            callsite: function.callsite,
+        },
+        complete,
     })
 }

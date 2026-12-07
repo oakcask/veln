@@ -75,6 +75,57 @@ fn contract_helper() -> Bool
 	true
 end
 
+# Compiler contract: late sibling bounds, private return inference, callback effects,
+# and numeric operand selection consume the same completed ordinary instances.
+type State
+	Ready
+	Closed
+end
+
+fn make<U>() -> {value: State, items: Vec<U>}
+	{value: Ready, items: []}
+end
+
+fn select<T, U>(value: T, other: {value: T, items: Vec<U>}, item: U) -> T
+	other.value
+end
+
+fn select_reordered<T, U>(other: {value: T, items: Vec<U>}, item: U, value: T) -> T
+	other.value
+end
+
+fn use_values<T>(items: Vec<T>, value: T) -> T
+	value
+end
+
+fn private_number()
+	use_values(empty(), 42)
+end
+
+fn private_transport() -> ()
+	let callback = identity(noisy)
+	()
+end
+
+fn private_invoke() -> Int
+	let callback = identity(noisy)
+	callback(47)
+end
+
+fn unbox<T>(value: {x: T}) -> T
+	value.x
+end
+
+fn unbox_adt<T>(value: Boxed<T>) -> T
+	match value
+		Boxed(x) => x
+	end
+end
+
+fn invoke<T>(callback: fn() -> T) -> T
+	callback()
+end
+
 pub fn main() -> () effects [stdio]
 	let number = identity<Int>(42)
 	let text = identity("hello")
@@ -134,4 +185,27 @@ pub fn main() -> () effects [stdio]
 	stdio::println(int_to_string(transported(46)))
 	let selected = second(mark("first", 1), emit(mark("second", 2)))
 	stdio::println(int_to_string(selected))
+	private_transport()
+	stdio::println(int_to_string(private_invoke()))
+	stdio::println(int_to_string(private_number()))
+	let joined = select(Closed, make(), 42)
+	let reordered = select_reordered(make(), 42, Closed)
+	match joined
+		Ready => stdio::println("joined state")
+		Closed => stdio::println("bad")
+	end
+	match reordered
+		Ready => stdio::println("reordered state")
+		Closed => stdio::println("bad")
+	end
+	let record_sum = unbox({x: 1.5}) + unbox({x: 2.5})
+	let adt_sum = unbox_adt(Boxed(1.5)) + unbox_adt(Boxed(2.5))
+	let callback_sum = invoke(ordinary_float) + invoke(ordinary_float)
+	let deferred_sum = use_values(empty(), 1.5) + use_values(empty(), 2.5)
+	let explicit_sum = unbox<Float>({x: 1.5}) + unbox<Float>({x: 2.5})
+	if record_sum == 4.0 and adt_sum == 4.0 and callback_sum == 3.0 and deferred_sum == 4.0 and explicit_sum == 4.0
+		stdio::println("structural float arithmetic")
+	else
+		stdio::println("bad")
+	end
 end

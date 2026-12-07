@@ -1,0 +1,69 @@
+# Compiler/CLI contract: inferred and explicit callback transport preserve private invocation effects and public boundary diagnostics.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file":"main.veln","start":{"line":25,"column":1,"offset":412},"end":{"line":28,"column":1,"offset":466}}
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `inferred_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span"
+equals = {"file":"main.veln","start":{"line":26,"column":2,"offset":443},"end":{"line":26,"column":20,"offset":461}}
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file":"main.veln","start":{"line":29,"column":1,"offset":467},"end":{"line":32,"column":1,"offset":521}}
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Call to `explicit_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span"
+equals = {"file":"main.veln","start":{"line":30,"column":2,"offset":498},"end":{"line":30,"column":20,"offset":516}}

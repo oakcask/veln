@@ -451,8 +451,18 @@ type. Two function-input reversals produce a positive binder occurrence.
 
 An argument needing context may wait for independent value or result facts
 inside the same call. For example, a `Vec<T>` argument `empty()` can resolve
-from another `T` argument `42` in either argument order. Unresolved instances
-must finish within their expression. Standalone `empty()`, `unused<T>() -> ()`
+from another `T` argument `42` in either argument order. Independently known
+sibling result fields can contribute before the remaining fields complete.
+For example, a result `{value: State, items: Vec<U>}` contributes `State` to
+an enclosing call even while `U` still needs another argument's context. This
+permits a lower-bound join to widen an earlier `State::Closed` contribution;
+a fixed, written `State::Closed` result context still rejects `State`.
+
+The completed expression also participates in existing private monomorphic
+signature inference. A private wrapper returning a completed call infers that
+call's result type, including when an argument was initially unresolved.
+Unresolved instances must finish within their expression. Standalone
+`empty()`, `unused<T>() -> ()`
 without supplied type arguments, and `let xs = empty()` without immediately
 resolving context report `type.generic_ambiguity` at the call. Later statements
 do not complete a new pending generic instance.

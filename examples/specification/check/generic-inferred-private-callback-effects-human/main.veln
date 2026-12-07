@@ -1,0 +1,35 @@
+# Compiler/CLI contract: private callback invocation retains stdio; transport alone is pure.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn noisy() -> () effects [stdio]
+	stdio::println("noise")
+end
+
+fn inferred_wrapper() -> ()
+	let f = identity(noisy)
+	f()
+end
+
+fn explicit_wrapper() -> ()
+	let f = identity<fn() -> () effects [stdio]>(noisy)
+	f()
+end
+
+fn transport_only() -> ()
+	let f = identity(noisy)
+	()
+end
+
+pub fn inferred_entry() -> ()
+	inferred_wrapper()
+end
+
+pub fn explicit_entry() -> ()
+	explicit_wrapper()
+end
+
+pub fn pure_entry() -> ()
+	transport_only()
+end

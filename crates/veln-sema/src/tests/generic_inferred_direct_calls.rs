@@ -432,3 +432,5 @@ fn partial_context_reaches_collection_members_without_erasing_sibling_constraint
         1,
     );
 }
+
+mod deferred_consumers;

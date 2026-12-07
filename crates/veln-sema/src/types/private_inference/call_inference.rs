@@ -555,11 +555,15 @@ fn infer_private_ordinary_call(
             )
         })
         .flatten();
-    if let Some(instance) = instance
+    if let Some(progress) = instance
         && *context.failures == before
     {
-        context.bindings.commit_inference_transaction();
-        instance.result
+        if progress.complete {
+            context.bindings.commit_inference_transaction();
+        } else {
+            context.bindings.rollback_inference_transaction();
+        }
+        progress.into_result_type()
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
