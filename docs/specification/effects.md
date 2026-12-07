@@ -138,7 +138,13 @@ in neighboring arms or after the match. The pattern-binding
 [`human`](../../examples/specification/check/generic-pattern-binding-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-pattern-binding-effects-json/)
 examples check the same public effect boundary. Declaring `stdio` on the public
-caller satisfies that boundary in both examples.
+caller satisfies that boundary in both examples. Payload types use the resolved
+ADT owner and its instantiated arguments, including for a scrutinee supplied by
+a parameter; an unrelated same-named ADT in another module does not change the
+call's instance or effects. The
+[`binding inference tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/binding_effects.rs)
+corroborate stored initializer types, direct and alias calls, arm-scope
+restoration, and module-owned payload types.
 
 A complete callee parameter type also supplies the result context of an
 argument's `begin` block or `if` branches. For example, passing a block ending

@@ -211,7 +211,14 @@ A rejected nested callback selection remains rejected through branches and
 non-tail block initializers, even when another result has a concrete type.
 Neither rejected call contributes callee effects; independent argument effects
 and later independent scheme uses or pending-local completion remain intact.
-The current [type rules](types.md#generic-declarations-as-monomorphic-function-values)
+The descriptor also states that independently inferred locals, monomorphic
+aliases, record destructuring, and match payload bindings preserve generic
+argument types and accepted invocation effects without requiring annotations.
+Match payloads retain the scrutinee's resolved ADT owner and instantiated
+arguments; pattern bindings remain arm-local. These bindings do not introduce
+schemes or generalize unresolved types. The current
+[type rules](types.md#inferred-generic-direct-calls),
+[monotype selection rules](types.md#generic-declarations-as-monomorphic-function-values),
 and [effect rules](effects.md#effect-labels) own these contextual boundaries.
 The selected
 [`local-alias execution example`](../../examples/specification/run/generic-local-scheme-aliases/)

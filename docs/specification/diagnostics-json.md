@@ -408,6 +408,19 @@ and [`JSON`](../../examples/specification/check/generic-argument-context-effects
 companions check callback-reference spans, declaration and bound notes, and
 public wrapper-call effect provenance for these outcomes.
 
+Storing a known monomorphic argument in an unannotated local or obtaining it
+from a match payload does not suppress an accepted generic call's effect
+diagnostic. An undeclared `stdio` effect still reports `effect.missing_public`
+at the public declaration, retains `stdio` in `details.inferred_effects`, and
+relates the private wrapper call with `effect_provenance`. A public caller
+that declares `stdio` receives no diagnostic. The local-binding
+[`human`](../../examples/specification/check/generic-local-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-local-binding-effects-json/)
+companions and the pattern-binding
+[`human`](../../examples/specification/check/generic-pattern-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-pattern-binding-effects-json/)
+companions check these outcomes without argument or result annotations.
+
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note
 identifies the selected declaration and its ordinary binder count. Its

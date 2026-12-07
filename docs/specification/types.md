@@ -617,6 +617,19 @@ fn both() -> ()
 end
 ```
 
+An independently inferred monomorphic local supplies the same argument type as
+its initializer. For example, `let n = 42` followed by `identity(n)` selects
+`T = Int` without an argument or result annotation. Saving that value through a
+monomorphic alias or extracting it with a record pattern preserves its type.
+A match arm likewise uses the scrutinee's instantiated payload types:
+`Some(n)` matched against `Some(42)` supplies `n: Int`, including inside an
+arm-local `begin` block. Payload types retain their resolved ADT owner, even
+when another module declares an ADT with the same name. Pattern bindings do not
+escape to neighboring arms or following code. These rules transport monotypes;
+they do not create function schemes or generalize unresolved types. Accepted
+calls retain their concrete [invocation effects](effects.md#effect-labels)
+through these bindings, for both direct declarations and local scheme aliases.
+
 Arguments contribute through matching records, ADT arguments, and monomorphic
 callback types. Record fields and function results preserve polarity; function
 inputs reverse it; named arguments compose it with checked ADT variance.
