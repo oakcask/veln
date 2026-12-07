@@ -40,7 +40,7 @@ prototype obligations:
 
 | Design input | Prototype obligation |
 | --- | --- |
-| [Outcomes and error translation](filesystem-io.md#outcomes-and-error-translation) | Complete host-error translation and progress preservation beyond the implemented direct-facade and complete-transfer validation matrices. |
+| [Outcomes and error translation](filesystem-io.md#outcomes-and-error-translation) | Complete host-error translation and progress preservation beyond the implemented direct-facade and complete-transfer validation matrices and bounded rooted-host `WriteFile` positional-write outcomes. |
 | [Namespace, seek, and mutation transitions](filesystem-io.md#namespace-seek-and-mutation-transitions) | Observe the remaining provider positional conformance and host positional IO outside the bounded rooted-host `WriteFile` write slice, uncertain host-seek cursor outcomes, and open-mode, metadata, namespace-mutation, truncate, append, and sync operations through bytes, cursors, bindings, and commit facts. |
 | [Concurrent operations and cleanup](filesystem-io.md#concurrent-operations-and-cleanup) | Preserve per-open admission, release obligations, aliases, and failure precedence. |
 

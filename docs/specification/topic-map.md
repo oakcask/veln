@@ -109,8 +109,9 @@ discovery guidance; the linked subject pages own behavior and evidence.
   the bounded five-family registration and projection prototypes,
   provider-bound facade dispatch, bounded complete-read, complete-write, and
   cross-provider copy outcomes and progress, atomic provider state, concurrent
-  provider transitions, the bounded provider-owner
-  release lifecycle, and the remaining runtime limits:
+  provider transitions, the bounded provider-owner release lifecycle, rooted-host
+  writable opens with sequential and positional writes, and the remaining
+  runtime limits:
   [standard-library-filesystem-io.md](standard-library-filesystem-io.md).
 - Exported pure portable path values, ordered lexical validation, exact
   spelling identity, composition, and host-path separation:

@@ -554,7 +554,12 @@ emulation. It returns the actual host count without retrying or turning a short
 success into a full success. The caller must explicitly handle any remaining
 suffix. The checked example
 [`filesystem-host-positional-write`](../../examples/specification/run/filesystem-host-positional-write/main.veln)
-shows that composition with a seeded file.
+shows that composition with a seeded file: starting with `abcdef` and a
+sequential position of 4, a complete positional write of `XY` at offset 1
+produces `aXYdef` while leaving that position at 4. A subsequent complete
+sequential write of `Z` produces `aXYdZf` and advances the position to 5.
+A short positional success requires another explicit call for the remaining
+suffix before those complete-write results apply.
 
 A negative positional offset returns `WriteFailed(Known(0), error)` with
 operation `write_at` and kind `InvalidInput` before host transfer. This rejection
