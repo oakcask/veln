@@ -154,7 +154,15 @@ names retain `name.unresolved`; an incompatible result context retains the
 ordinary `type.mismatch`. The checked
 [`human`](../../examples/specification/check/generic-explicit-direct-calls-human/)
 and [`JSON`](../../examples/specification/check/generic-explicit-direct-calls-json/)
-cases corroborate primary spans and related locations.
+cases corroborate primary spans and related locations. The checked
+[`boundary human`](../../examples/specification/check/generic-explicit-boundaries-human/)
+and [`boundary JSON`](../../examples/specification/check/generic-explicit-boundaries-json/)
+cases also check recursive-call provenance through monomorphic aliases,
+contract callback arguments, and selected handler operations. Those paths retain
+the changing call as the primary location and the selected generic declaration
+as related context. They also check the existing `effect.missing_public`
+diagnostic when concrete effects reach a public caller through a private wrapper
+or a transported callback.
 
 A cyclic dependency component formed by selected same-module or imported
 module-value references reports one `value.module_initializer_cycle` at the

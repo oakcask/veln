@@ -78,14 +78,23 @@ generic direct calls with complete type arguments, fixed substitutions, rigid
 definition and recursive-group checking, and shared JVM execution without
 runtime type arguments. Its descriptor explains that rejected calls preserve
 incomplete monomorphic locals and their transparent local aliases, while
-retaining independent argument diagnostics. It also states that recursive
-groups include executable-contract dependencies and that explicit substituted
-results participate in ordinary operator typing without an expected result
-annotation. It identifies omitted-argument inference, imported and
-indirect schemes, joint ordinary-type/effect-row instantiation, and runtime type
-witnesses as outside that facility. Its selected execution example demonstrates
-independent instances, nested substitution, Float arithmetic without result
-annotations, an acyclic contract helper, recursion, and ordered evaluation.
+retaining independent argument diagnostics. This preservation includes an
+unresolved type argument whose binder is unused in the signature. Recursive
+groups include executable-contract dependencies, known function-value arguments,
+monomorphic aliases, and statically selected handler operations, but not
+unselected operations or lexically shadowed names. Explicit substituted results
+participate in ordinary operator typing without an expected result annotation
+and in existing private monomorphic signature inference. Concrete effects remain
+required through private wrappers and on invocation of transported callbacks.
+Qualified names and self-import aliases that select the caller's package and
+module owner remain direct calls to that declaration, not to a similarly spelled
+host operation. Retained type-argument text preserves lexical word boundaries.
+The topic identifies omitted-argument inference, schemes owned by another module
+or package, indirect schemes, joint ordinary-type/effect-row instantiation, and
+runtime type witnesses as outside that facility. Its selected execution examples
+demonstrate independent instances, nested substitution, Float arithmetic without
+result annotations, an acyclic contract helper, recursion, ordered evaluation,
+same-owner qualified targeting, private inference, and effectful callbacks.
 The current [type rules](types.md#explicit-generic-direct-calls) and
 [execution rules](execution.md#explicit-generic-call-execution) own those
 contracts.
