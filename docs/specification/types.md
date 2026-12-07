@@ -427,6 +427,22 @@ ordinary calls support this selection. The selected callback and the callee
 retain their own concrete effects under the [effect rules](effects.md#effect-labels);
 selecting a pure callback does not make an effectful callee pure.
 
+An unselected generic callback does not supply its declaration-owned binders
+as type bounds for an enclosing call. Only its fixed, binder-free parts can
+contribute before selection; independent record fields, sibling arguments, or
+the available expected result can determine the missing context. For example,
+with `invoke<T>(f: fn(T) -> T) -> Vec<T>`, `invoke(identity)` has no information
+that determines `T` and is rejected. Writing
+`let xs: Vec<Int> = invoke(identity)` instead supplies the complete callback
+context `fn(Int) -> Int`. In contrast, `let xs = invoke(identity)` followed by
+`let fixed: Vec<Int> = xs` remains invalid: an unresolved callback selection
+cannot become a pending call-result initializer. These rules apply equally to
+direct declaration references and local scheme aliases, including callbacks
+inside lists and records. An already selected monomorphic callback can supply
+its known type without another selection. Rigid parameters from the enclosing
+declaration remain valid monomorphic context; they are not the unselected
+callback's binders.
+
 Selection uses the existing bounded constraints and function-input polarity,
 including nested records, ADTs, and function types. Every ordinary binder must
 be determined, and the entire substituted function type must be assignable to
@@ -461,6 +477,15 @@ check independent instances, owner and nominal identity, rigid contexts,
 state preservation, and retained checked core/IR types. The
 [execution contract](execution.md#generic-monotype-function-value-execution)
 defines the indirect shared-body boundary.
+The checked
+[`callback ambiguity human`](../../examples/specification/check/generic-scheme-callback-ambiguity-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-ambiguity-json/)
+examples corroborate rejection without independent context and acceptance with
+an initializer annotation. The
+[`callback constraint tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_constraints.rs)
+check independent result and sibling contexts, fixed callable structure,
+enclosing rigid types, monomorphic callbacks, and unchanged local inference
+after rejection.
 
 ## Local generic function scheme aliases
 

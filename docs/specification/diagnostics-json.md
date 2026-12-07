@@ -225,6 +225,21 @@ and [`JSON`](../../examples/specification/check/generic-local-scheme-aliases-jso
 examples pin primary failures, argument positions, declaration and binder notes,
 competing bound locations, and the monotype origin.
 
+When an inferred generic call lacks independent information to select a
+callback, `type.generic_ambiguity` reports `generic function value requires a
+complete monomorphic function type` at the callback reference, not at a later
+use of the call result. The same primary failure applies to a direct generic
+declaration reference, a local scheme alias, and a reference nested in a list
+or record argument. The `generic_declaration` note identifies the callback's
+owner; `type_parameter_declaration` notes identify unresolved enclosing-callee
+binders, and `generic_argument_bound` notes identify contributing arguments.
+A later result annotation does not replace this failure with
+`type.local_inference_incomplete` or complete the rejected call. The checked
+[`callback ambiguity human`](../../examples/specification/check/generic-scheme-callback-ambiguity-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-ambiguity-json/)
+examples fix the primary and related locations and distinguish a complete
+initializer annotation from an annotation on a later use.
+
 For [immediate inferred direct calls](types.md#inferred-generic-direct-calls),
 `type.generic_ambiguity` reports that ordinary type arguments are not uniquely
 determined at the complete call expression. A `generic_declaration` note

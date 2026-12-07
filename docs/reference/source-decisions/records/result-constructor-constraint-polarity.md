@@ -61,6 +61,19 @@ unchanged. The
 corroborate bounded record selection, independent instances, and rejection-state
 preservation through this boundary.
 
+An unselected callback's declaration-owned rigid binders are not independent
+bounds on the enclosing call. Treating them as such would confuse a reusable
+scheme with an already selected monotype and could let an unresolved callback
+appear to determine the call's instance. Fixed binder-free callable structure
+can still contribute, as can independent record fields. The current
+[monotype selection rules](../../../specification/types.md#generic-declarations-as-monomorphic-function-values)
+require complete context before selection and exclude later-statement
+completion of an unresolved callback. Enclosing rigid parameters and already
+monomorphic callbacks remain valid inputs. The
+[`callback constraint tests`](../../../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_constraints.rs)
+corroborate that distinction for bare, list, and record callbacks, including
+failure-state preservation and independent later instances.
+
 ## Source basis and limits
 
 The Rust Project's
