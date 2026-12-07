@@ -106,11 +106,17 @@ invariant equality, function-input polarity, immediate ambiguity, and unchanged
 monomorphic locals after rejected inferred calls. Completed inferred results
 also supply private monomorphic signatures and unannotated numeric operands.
 The topic distinguishes returning a callable from invoking it: branches and
-blocks preserve its complete callable type, and transport alone remains pure.
-Its selected reader-boundary example compares inferred, explicit, and annotated
-`Float` operands through record destructuring and branch results, and observes
-a returned callable and private callback invocation. Block and pattern bindings
-remain local; unresolved generic instances do not gain a default type.
+blocks preserve its complete callable type, including when a monomorphic
+lexical factory returns it. Calling that factory requires the factory's own
+effects, not those of the returned callback. The topic also explains numeric
+type retention through pipeline results and `?` propagation. Pipelines supply
+the left value as the target's first argument and evaluate it before the
+remaining arguments, once each. Its selected reader-boundary example compares
+inferred, explicit, and annotated `Float` operands through record destructuring,
+branch results, and pipelines. It also observes propagated `Float` values, a
+returned callable, lexical factory results, and private callback invocation.
+Block and pattern bindings remain local; unresolved generic instances do not
+gain a default type.
 It identifies cross-statement pending generic completion, artifact-only
 cross-package consumption, indirect schemes, joint ordinary-type/effect-row instantiation,
 and runtime type witnesses as outside that facility. Its selected execution examples

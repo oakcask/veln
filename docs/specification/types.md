@@ -491,9 +491,11 @@ remains scoped to its block or match arm.
 Existing pipeline expressions supply the same completed call result as ordinary
 calls: for `forward(x: Float) -> Float`,
 `identity(1.5 |> forward()) + identity(2.5 |> forward())` selects `Float`.
-The piped value supplies the target call's first argument. An unavailable
-auxiliary type query does not fix a generic result to `Int`; numeric operands
-can instead complete independently during checking. This does not give an
+The piped value supplies the target call's first argument. Operands also retain
+their numeric type through `?` propagation: for
+`fallible() -> Result<Float, String>`,
+`identity(fallible()?) + identity(fallible()?)` selects `Float` arithmetic in a
+function returning `Result<Float, String>`. These rules do not give an
 unconstrained generic call a default type, and a written `Int` result context
 still rejects a completed `Float` result.
 

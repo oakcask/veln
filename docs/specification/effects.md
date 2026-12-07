@@ -70,11 +70,15 @@ but invoking it does. Nested ordinary generic calls and ADT constructor
 payloads preserve that callback type and its invocation effects, even without
 a written result context. Selecting a function value in a branch or returning
 it from a block preserves the same concrete callable type; neither operation
-invokes it. This distinction also holds when a private wrapper
-stores the inferred callback in a local before invoking it. A public caller of
-that wrapper must declare the callback's effects; a wrapper that only transports
-the callback adds no invocation effects. A call with value arguments incompatible
-with the substituted parameters does not contribute the callee's effects.
+invokes it. A monomorphic lexical factory called inside a generic argument's
+block or branch retains the full callable type of its result. Calling the
+factory requires its own invocation effects, not those of the returned callback;
+invoking the returned callback requires that callback's effects. This distinction
+also holds when a private wrapper stores the inferred callback in a local
+before invoking it. A public caller of that wrapper must declare the callback's
+effects; a wrapper that only transports the callback adds no invocation effects.
+A call with value arguments incompatible with the substituted parameters does
+not contribute the callee's effects.
 The [explicit](types.md#explicit-generic-direct-calls) and
 [immediately inferred](types.md#inferred-generic-direct-calls) type rules define
 the supported ordinary instantiation boundary. The checked
@@ -85,7 +89,12 @@ The branch-selected callback
 [`human`](../../examples/specification/check/generic-inferred-branch-callback-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-inferred-branch-callback-effects-json/)
 companions check that the same distinction and wrapper-call provenance hold
-when a branch selects a function name rather than an annotated local.
+when a branch selects a function name rather than an annotated local. The
+lexical-factory
+[`human`](../../examples/specification/check/generic-inferred-lexical-call-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-lexical-call-effects-json/)
+companions compare inferred, explicit, typed-local, and ordinary-call forms,
+including a pure transport-only control.
 
 One user-defined function declaration may bind one effect row. An effect-only
 declaration uses `<effect E>`. When ordinary type binders are present, the
