@@ -100,46 +100,6 @@ pub(crate) fn instantiate_effect_rows_in_type(
     row_substitutions: &EffectRowSubstitutions,
 ) -> Type {
     match ty {
-        Type::Unknown => Type::Unknown,
-        Type::Named {
-            name,
-            identity,
-            args,
-        } => Type::Named {
-            name: name.clone(),
-            identity: identity.clone(),
-            args: args
-                .iter()
-                .map(|arg| instantiate_effect_rows_in_type(arg, row_substitutions))
-                .collect(),
-        },
-        Type::VariantRefinement {
-            name,
-            identity,
-            args,
-            variants,
-            unresolved_alternatives,
-        } => Type::VariantRefinement {
-            name: name.clone(),
-            identity: identity.clone(),
-            args: args
-                .iter()
-                .map(|arg| instantiate_effect_rows_in_type(arg, row_substitutions))
-                .collect(),
-            variants: variants.clone(),
-            unresolved_alternatives: unresolved_alternatives.clone(),
-        },
-        Type::Record(fields) => Type::Record(
-            fields
-                .iter()
-                .map(|(name, field)| {
-                    (
-                        name.clone(),
-                        instantiate_effect_rows_in_type(field, row_substitutions),
-                    )
-                })
-                .collect(),
-        ),
         Type::Function {
             params,
             variadic,
@@ -159,6 +119,10 @@ pub(crate) fn instantiate_effect_rows_in_type(
             )),
             effects: instantiate_effect_rows(effects, row_substitutions),
         },
+        _ => ty.map_structure(
+            &mut |child| instantiate_effect_rows_in_type(child, row_substitutions),
+            &mut |alternatives| alternatives.to_vec(),
+        ),
     }
 }
 
@@ -186,65 +150,15 @@ pub(crate) fn effect_row_in_type(ty: &Type) -> Option<String> {
 }
 
 pub(crate) fn mask_call_bound_effect_row(ty: &Type, row: &str) -> Type {
-    match ty {
-        Type::Unknown => Type::Unknown,
-        Type::Named {
-            name,
-            identity,
-            args,
-        } => Type::Named {
-            name: name.clone(),
-            identity: identity.clone(),
-            args: args
-                .iter()
-                .map(|arg| mask_call_bound_effect_row(arg, row))
-                .collect(),
-        },
-        Type::VariantRefinement {
-            name,
-            identity,
-            args,
-            variants,
-            unresolved_alternatives,
-        } => Type::VariantRefinement {
-            name: name.clone(),
-            identity: identity.clone(),
-            args: args
-                .iter()
-                .map(|arg| mask_call_bound_effect_row(arg, row))
-                .collect(),
-            variants: variants.clone(),
-            unresolved_alternatives: unresolved_alternatives.clone(),
-        },
-        Type::Record(fields) => Type::Record(
-            fields
-                .iter()
-                .map(|(name, field)| (name.clone(), mask_call_bound_effect_row(field, row)))
-                .collect(),
-        ),
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            effects,
-        } => {
-            let tail = format!("...{row}");
-            if effects.contains(&tail) {
-                return Type::Unknown;
-            }
-            Type::Function {
-                params: params
-                    .iter()
-                    .map(|param| mask_call_bound_effect_row(param, row))
-                    .collect(),
-                variadic: variadic
-                    .as_deref()
-                    .map(|ty| Box::new(mask_call_bound_effect_row(ty, row))),
-                return_type: Box::new(mask_call_bound_effect_row(return_type, row)),
-                effects: effects.clone(),
-            }
-        }
+    if let Type::Function { effects, .. } = ty
+        && effects.contains(&format!("...{row}"))
+    {
+        return Type::Unknown;
     }
+    ty.map_structure(
+        &mut |child| mask_call_bound_effect_row(child, row),
+        &mut |alternatives| alternatives.to_vec(),
+    )
 }
 
 fn collect_lower_bounds(
@@ -459,3 +373,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod structure_tests;
