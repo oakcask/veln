@@ -418,6 +418,13 @@ ordinary type arguments; reversing selection or invocation order does not
 change another reference or the declaration's reusable signature. The expected
 monotype may contain rigid parameters belonging to an enclosing declaration.
 
+A generic callee can also supply a complete callback parameter type. For
+example, `f: fn(Int) -> Int` in an `invoke<T>` declaration can select `identity`
+while another value argument determines `T`. Both explicit and inferred
+ordinary calls support this selection. The selected callback and the callee
+retain their own concrete effects under the [effect rules](effects.md#effect-labels);
+selecting a pure callback does not make an effectful callee pure.
+
 Selection uses the existing bounded constraints and function-input polarity,
 including nested records, ADTs, and function types. Every ordinary binder must
 be determined, and the entire substituted function type must be assignable to

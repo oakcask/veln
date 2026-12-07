@@ -24,9 +24,12 @@ arguments and no effect-row binder, including visible cross-module and
 dependency-owned functions selected through imports and module import aliases.
 [Immediate omitted-argument inference](../specification/types.md#inferred-generic-direct-calls)
 also works when value arguments and available result context determine every
-ordinary binder within the expression. Neither facility satisfies these
-wrappers' dependency on joint ordinary-type/effect-row
-instantiation and retained schemes in artifacts. The
+ordinary binder within the expression.
+[Complete monotype function-value selection](../specification/types.md#generic-declarations-as-monomorphic-function-values)
+also works for source-loaded ordinary generic declarations without effect-row
+binders, including imported declarations passed to monomorphic callback
+parameters. These facilities do not satisfy the wrappers' dependency on joint
+ordinary-type/effect-row instantiation and retained schemes in artifacts. The
 [generic-functions proposal](generic-functions.md) owns those remaining
 requirements. These are concrete language limitations
 relevant to generalizing the wrappers, not evidence of poor historical design.
