@@ -94,24 +94,7 @@ impl<'a> FunctionChecker<'a> {
         }
         match &expr.kind {
             ExprKind::NamePath { segments, .. } => {
-                if let Some(instance) = self.checked_call_types.generic_values.get(&expr.node_id) {
-                    return Some(instance.ty.clone());
-                }
-                if !matches!(segments.as_slice(), [name] if locals.iter().any(|(local, _)| local == name))
-                    && let Some(expected) = expected.filter(|expected| {
-                        crate::call_resolution::generic::complete_function_context(expected)
-                    })
-                    && let Some(function) = self.shallow_generic_function(expr)
-                {
-                    return crate::call_resolution::generic::function_value_instance(
-                        function,
-                        expected,
-                        &self.environment.adts,
-                    )
-                    .ok()
-                    .map(|(_, instance)| instance.ty);
-                }
-                self.shallow_scoped_name_type(segments, locals)
+                self.shallow_function_value_or_name_type(expr, segments, expected, locals)
             }
             ExprKind::Prefix { op, expr } => self.shallow_prefix_type(*op, expr, expected, locals),
             ExprKind::Binary { op, left, right } => {
@@ -146,6 +129,33 @@ impl<'a> FunctionChecker<'a> {
             ExprKind::List(items) => self.shallow_list_type(items, expected, locals),
             _ => None,
         }
+    }
+
+    fn shallow_function_value_or_name_type(
+        &self,
+        expr: &Expr,
+        segments: &[String],
+        expected: Option<&Type>,
+        locals: &[(String, Type)],
+    ) -> Option<Type> {
+        if let Some(instance) = self.checked_call_types.generic_values.get(&expr.node_id) {
+            return Some(instance.ty.clone());
+        }
+        if !matches!(segments, [name] if locals.iter().any(|(local, _)| local == name))
+            && let Some(expected) = expected.filter(|expected| {
+                crate::call_resolution::generic::complete_function_context(expected)
+            })
+            && let Some(function) = self.shallow_generic_function(expr)
+        {
+            return crate::call_resolution::generic::function_value_instance(
+                function,
+                expected,
+                &self.environment.adts,
+            )
+            .ok()
+            .map(|(_, instance)| instance.ty);
+        }
+        self.shallow_scoped_name_type(segments, locals)
     }
 
     fn shallow_if_type(

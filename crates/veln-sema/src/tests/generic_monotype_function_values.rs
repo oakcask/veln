@@ -38,6 +38,23 @@ fn monotype_function_values_are_independent_and_lower_with_types_and_owner() {
 }
 
 fn assert_instances_and_lowering(module: &SurfaceModule, caller: &str, count: usize, owner: &str) {
+    let instances = checked_function_value_instances(module, caller);
+    assert_eq!(instances.len(), count);
+    for instance in &instances {
+        assert!(
+            instance.target_name.ends_with(owner),
+            "{}",
+            instance.target_name
+        );
+        assert!(!instance.ty.contains_unknown());
+    }
+    assert_function_value_lowering(module, caller, owner);
+}
+
+fn checked_function_value_instances(
+    module: &SurfaceModule,
+    caller: &str,
+) -> Vec<crate::semantic_model::GenericFunctionValueInstance> {
     let env = TypeEnvironment::from_module(module);
     let function = module
         .functions
@@ -50,15 +67,14 @@ fn assert_instances_and_lowering(module: &SurfaceModule, caller: &str, count: us
         &mut crate::analysis::VariantDiagnosticInterner::default(),
     );
     assert!(facts.diagnostics.is_empty(), "{:#?}", facts.diagnostics);
-    assert_eq!(facts.checked_call_types.generic_values.len(), count);
-    for instance in facts.checked_call_types.generic_values.values() {
-        assert!(
-            instance.target_name.ends_with(owner),
-            "{}",
-            instance.target_name
-        );
-        assert!(!instance.ty.contains_unknown());
-    }
+    facts
+        .checked_call_types
+        .generic_values
+        .into_values()
+        .collect()
+}
+
+fn assert_function_value_lowering(module: &SurfaceModule, caller: &str, owner: &str) {
     let lowered = lower_checked_surface_module(module);
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
     let core = lowered.core.unwrap();
@@ -264,21 +280,9 @@ fn monotype_function_values_use_source_dependency_binders_not_consumer_namesakes
     let diagnostics = analyze_surface_module(&module);
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     assert_instances_and_lowering(&module, "caller", 2, "dependency/pkg::api::identity");
-    let env = TypeEnvironment::from_module(&module);
-    let caller = module
-        .functions
+    let instances = checked_function_value_instances(&module, "caller");
+    let identities = instances
         .iter()
-        .find(|f| f.name.as_deref() == Some("caller"))
-        .unwrap();
-    let facts = crate::analysis::check_function_body_with_facts(
-        caller,
-        &env,
-        &mut crate::analysis::VariantDiagnosticInterner::default(),
-    );
-    let identities = facts
-        .checked_call_types
-        .generic_values
-        .values()
         .map(|instance| {
             let Type::Function { params, .. } = &instance.ty else {
                 panic!()
