@@ -1,5 +1,5 @@
 use super::*;
-use workloads::*;
+use crate::{oracle, workloads::*};
 
 fn outcome(q: &Query, policy: Policy) -> Outcome {
     Model::default()
@@ -106,7 +106,10 @@ fn identity_field_sequence_and_boolean_condition_alias() {
     );
     assert_eq!(oracle::decide(&q), Ok(Outcome::Proven));
     assert_eq!(outcome(&q, POLICY), Outcome::Proven);
+}
 
+#[test]
+fn boolean_condition_alias_preserves_both_branches() {
     // b iff x > 0, supplied as resolved logical facts, not function unfolding.
     let condition = Formula::lt(Int::Literal(0), int(0));
     let equivalence = Formula::And(vec![
@@ -223,6 +226,13 @@ fn aggregate_scope_survives_splitting_summary_reuse_and_component_layout() {
         let flattened: Vec<_> = split.into_iter().flatten().collect();
         assert_eq!(Model::default().run(&flattened, POLICY).unwrap(), expected);
     }
+}
+
+#[test]
+fn failed_or_pending_summaries_do_not_authorize_publication() {
+    let expected = Model::default()
+        .run(&(0..32).map(alias_query).collect::<Vec<_>>(), POLICY)
+        .unwrap();
     let mut failed_component: Vec<_> = (0..4).map(alias_query).collect();
     failed_component[3].goal = failed_component[3].goal.clone().negate();
     let report = Model::default().run(&failed_component, POLICY).unwrap();
@@ -294,6 +304,10 @@ fn finite_caps_and_validation_apply_before_vacuity() {
         Model::default().run(&[q], POLICY),
         Err(InputError::ConflictingTypes)
     );
+}
+
+#[test]
+fn invalid_unit_identity_policy_and_count_reject_before_search() {
     let q = query(0, Formula::literal(true), Formula::literal(true));
     assert_eq!(
         Model::default().run(&[q.clone(), q.clone()], POLICY),
@@ -313,6 +327,10 @@ fn finite_caps_and_validation_apply_before_vacuity() {
         Model::default().run(&vec![q; 257], POLICY),
         Err(InputError::InputCap)
     );
+}
+
+#[test]
+fn formula_size_and_depth_caps_apply_before_vacuity() {
     let q = query(
         0,
         Formula::literal(false),
@@ -337,6 +355,10 @@ fn finite_caps_and_validation_apply_before_vacuity() {
         Model::default().run(&[q], POLICY),
         Err(InputError::DepthCap)
     );
+}
+
+#[test]
+fn integer_and_atom_caps_are_independent() {
     let q = query(
         0,
         Formula::literal(false),
@@ -361,6 +383,10 @@ fn finite_caps_and_validation_apply_before_vacuity() {
         Model::default().run(&[q], POLICY),
         Err(InputError::IntegerCap)
     );
+}
+
+#[test]
+fn aggregate_input_units_are_capped_before_vacuity() {
     let template = generated()
         .into_iter()
         .find(|(name, _)| name == "record-128")

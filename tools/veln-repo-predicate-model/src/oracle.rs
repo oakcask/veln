@@ -1,47 +1,76 @@
 //! Independent concrete evaluator. No atoms, graph, candidate evaluation,
 //! accounting, or candidate input preparation is used here.
-use crate::{Bool, Formula, Int, Outcome, Path, Query, Reason};
+use crate::model::{Bool, Formula, Int, Outcome, Path, Query, Reason};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub fn decide(query: &Query) -> Result<Outcome, &'static str> {
-    let mut ints = BTreeSet::new();
-    let mut bools = BTreeSet::new();
-    let mut constants = BTreeSet::from([i64::MIN, i64::MAX]);
-    for f in [&query.facts, &query.goal] {
-        collect(f, &mut ints, &mut bools, &mut constants);
-    }
-    if ints.len() > 3 || bools.len() > 3 || constants.len() > 10 {
-        return Err("oracle domain cap");
-    }
-    let n = ints.len() as i128;
-    let mut representatives = BTreeSet::new();
-    for constant in constants {
-        for offset in -n..=n {
-            if let Ok(value) = i64::try_from(constant as i128 + offset) {
-                representatives.insert(value);
+struct Domain {
+    ints: Vec<Path>,
+    bools: Vec<Path>,
+    representatives: Vec<i64>,
+}
+impl Domain {
+    fn prepare(query: &Query) -> Result<Self, &'static str> {
+        let mut ints = BTreeSet::new();
+        let mut bools = BTreeSet::new();
+        let mut constants = BTreeSet::from([i64::MIN, i64::MAX]);
+        for f in [&query.facts, &query.goal] {
+            collect(f, &mut ints, &mut bools, &mut constants);
+        }
+        if ints.len() > 3 || bools.len() > 3 || constants.len() > 10 {
+            return Err("oracle domain cap");
+        }
+        let n = ints.len() as i128;
+        let mut representatives = BTreeSet::new();
+        for constant in constants {
+            for offset in -n..=n {
+                if let Ok(value) = i64::try_from(constant as i128 + offset) {
+                    representatives.insert(value);
+                }
             }
         }
+        let representatives: Vec<_> = representatives.into_iter().collect();
+        let ints: Vec<_> = ints.into_iter().collect();
+        let bools: Vec<_> = bools.into_iter().collect();
+        let domain = Domain {
+            ints,
+            bools,
+            representatives,
+        };
+        let count = domain.count();
+        if count > 100_000 {
+            return Err("oracle assignment cap");
+        }
+        Ok(domain)
     }
-    let representatives: Vec<_> = representatives.into_iter().collect();
-    let ints: Vec<_> = ints.into_iter().collect();
-    let bools: Vec<_> = bools.into_iter().collect();
-    let count = representatives.len().pow(ints.len() as u32) * (1 << bools.len());
-    if count > 100_000 {
-        return Err("oracle assignment cap");
+
+    fn count(&self) -> usize {
+        self.representatives.len().pow(self.ints.len() as u32) * (1 << self.bools.len())
     }
-    let mut yes = false;
-    let mut no = false;
-    for mut ordinal in 0..count {
+
+    fn assignment(&self, mut ordinal: usize) -> (BTreeMap<&Path, i64>, BTreeMap<&Path, bool>) {
         let mut integer_values = BTreeMap::new();
-        for path in &ints {
-            integer_values.insert(path, representatives[ordinal % representatives.len()]);
-            ordinal /= representatives.len();
+        for path in &self.ints {
+            integer_values.insert(
+                path,
+                self.representatives[ordinal % self.representatives.len()],
+            );
+            ordinal /= self.representatives.len();
         }
         let mut boolean_values = BTreeMap::new();
-        for path in &bools {
+        for path in &self.bools {
             boolean_values.insert(path, ordinal % 2 == 1);
             ordinal /= 2;
         }
+        (integer_values, boolean_values)
+    }
+}
+
+pub fn decide(query: &Query) -> Result<Outcome, &'static str> {
+    let domain = Domain::prepare(query)?;
+    let mut yes = false;
+    let mut no = false;
+    for ordinal in 0..domain.count() {
+        let (integer_values, boolean_values) = domain.assignment(ordinal);
         if truth(&query.facts, &integer_values, &boolean_values) {
             if truth(&query.goal, &integer_values, &boolean_values) {
                 yes = true;

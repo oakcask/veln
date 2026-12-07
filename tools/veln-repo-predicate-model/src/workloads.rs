@@ -1,5 +1,6 @@
 //! Finite, reproducible synthetic inputs; not compiler transfer tests.
-use crate::*;
+use crate::model::*;
+use std::collections::BTreeMap;
 
 pub fn int(id: u32) -> Int {
     Int::Value(Path::scalar(id))
@@ -180,78 +181,84 @@ pub fn mandatory() -> Vec<(&'static str, Query, Outcome)> {
     ]
 }
 
+fn boolean_query(n: u32) -> Query {
+    let goal = Formula::And(
+        (0..n)
+            .map(|id| Formula::Or(vec![boolean(id), boolean(id).negate()]))
+            .collect(),
+    );
+    query(0, Formula::literal(true), goal)
+}
+
+fn copy_chain(n: u32) -> Query {
+    let facts = Formula::And(
+        (0..n - 1)
+            .map(|id| Formula::eq(int(id), int(id + 1)))
+            .collect(),
+    );
+    query(0, facts, Formula::eq(int(0), int(n - 1)))
+}
+
+fn order_chain(n: u32) -> Query {
+    // One primitive atom per edge reaches the 128-value cap.
+    let facts = Formula::And(
+        (0..n - 1)
+            .map(|id| Formula::le(int(id), int(id + 1)))
+            .collect(),
+    );
+    query(0, facts, Formula::le(int(0), int(n - 1)))
+}
+
+fn record_query(n: u32) -> Query {
+    let field = Int::Value(Path {
+        root: 0,
+        fields: vec![7; n as usize],
+    });
+    query(
+        0,
+        Formula::And(vec![
+            Formula::eq(field.clone(), int(1)),
+            Formula::lt(Int::Literal(0), int(1)),
+        ]),
+        Formula::lt(Int::Literal(0), field),
+    )
+}
+
+fn repeated_queries(n: u32) -> Vec<Query> {
+    (0..n)
+        .map(|id| {
+            query(
+                id,
+                Formula::lt(Int::Literal(0), int(0)),
+                Formula::le(Int::Literal(0), int(0)),
+            )
+        })
+        .collect()
+}
+
+fn component_queries(n: u32) -> Vec<Query> {
+    // A failing member precludes the synthetic all-Proven publication rule.
+    let mut component: Vec<_> = (0..n).map(alias_query).collect();
+    component.last_mut().unwrap().goal = Formula::eq(int(0), int(3)).negate();
+    component
+}
+
 pub fn generated() -> Vec<(String, Vec<Query>)> {
     let mut result = vec![(
         "mandatory".to_string(),
         mandatory().into_iter().map(|(_, q, _)| q).collect(),
     )];
     for n in [4, 8, 16, 32, 64, 128] {
-        let bool_goal = Formula::And(
-            (0..n)
-                .map(|id| Formula::Or(vec![boolean(id), boolean(id).negate()]))
-                .collect(),
-        );
-        result.push((
-            format!("boolean-{n}"),
-            vec![query(0, Formula::literal(true), bool_goal)],
-        ));
-        // n identities, n-1 copy relations, and a query spanning the chain.
-        let chain = Formula::And(
-            (0..n - 1)
-                .map(|id| Formula::eq(int(id), int(id + 1)))
-                .collect(),
-        );
-        // Nondecreasing chains separately stress transitivity and reach the
-        // 128-value cap with only one primitive atom per edge.
-        let order = Formula::And(
-            (0..n - 1)
-                .map(|id| Formula::le(int(id), int(id + 1)))
-                .collect(),
-        );
+        result.push((format!("boolean-{n}"), vec![boolean_query(n)]));
         if n <= 64 {
-            result.push((
-                format!("alias-{n}"),
-                vec![query(0, chain, Formula::eq(int(0), int(n - 1)))],
-            ));
+            result.push((format!("alias-{n}"), vec![copy_chain(n)]));
         }
-        result.push((
-            format!("order-{n}"),
-            vec![query(0, order, Formula::le(int(0), int(n - 1)))],
-        ));
-        let field = Int::Value(Path {
-            root: 0,
-            fields: vec![7; n as usize],
-        });
-        result.push((
-            format!("record-{n}"),
-            vec![query(
-                0,
-                Formula::And(vec![
-                    Formula::eq(field.clone(), int(1)),
-                    Formula::lt(Int::Literal(0), int(1)),
-                ]),
-                Formula::lt(Int::Literal(0), field),
-            )],
-        ));
-        let queries: Vec<_> = (0..n)
-            .map(|id| {
-                query(
-                    id,
-                    Formula::lt(Int::Literal(0), int(0)),
-                    Formula::le(Int::Literal(0), int(0)),
-                )
-            })
-            .collect();
-        result.push((format!("repeat-{n}"), queries));
-        // Producer proof obligations and caller obligations are all checked.
-        // There is no imported summary fact, even when the text is repeated.
-        let summary: Vec<_> = (0..n).map(alias_query).collect();
-        result.push((format!("summary-{n}"), summary.clone()));
-        // Synthetic component layout changes no authority or scope. A failing
-        // member precludes publication by the synthetic all-Proven consumer.
-        let mut component = summary;
-        component.last_mut().unwrap().goal = Formula::eq(int(0), int(3)).negate();
-        result.push((format!("component-{n}"), component));
+        result.push((format!("order-{n}"), vec![order_chain(n)]));
+        result.push((format!("record-{n}"), vec![record_query(n)]));
+        result.push((format!("repeat-{n}"), repeated_queries(n)));
+        // Every producer and caller occurrence is checked; no summary import.
+        result.push((format!("summary-{n}"), (0..n).map(alias_query).collect()));
+        result.push((format!("component-{n}"), component_queries(n)));
     }
     result
 }
@@ -293,53 +300,57 @@ pub fn boundary(extra: i32) -> Vec<Query> {
     queries
 }
 
-pub fn measurements(deterministic: bool) -> String {
-    use std::{fmt::Write, time::Instant};
-    let mut csv = String::from(
-        "workload,mode,policy,version,step_limit,retention_limit,input,steps,retained,peak,proven,refuted,vacuous,mixed,step_cutoff,retention_cutoff",
-    );
-    if !deterministic {
-        csv.push_str(",input_ns,total_ns");
-    }
-    csv.push('\n');
+struct Measurement {
+    name: String,
+    queries: Vec<Query>,
+    label: &'static str,
+    policy: Policy,
+}
+
+fn measurement_runs() -> Vec<Measurement> {
     let mut runs = vec![];
     for (name, queries) in generated() {
         for (label, policy) in [("exploratory", EXPLORATORY), ("default", POLICY)] {
-            runs.push((name.clone(), queries.clone(), label, policy));
+            runs.push(Measurement {
+                name: name.clone(),
+                queries: queries.clone(),
+                label,
+                policy,
+            });
         }
     }
     for extra in [-1, 0, 1] {
-        runs.push((
-            format!("boundary-{extra}"),
-            boundary(extra),
-            "default",
-            POLICY,
-        ));
+        runs.push(Measurement {
+            name: format!("boundary-{extra}"),
+            queries: boundary(extra),
+            label: "default",
+            policy: POLICY,
+        });
     }
-    let record = generated()
-        .into_iter()
-        .find(|(name, _)| name == "record-4")
-        .unwrap()
-        .1;
     for retention in [21, 22] {
-        runs.push((
-            format!("retention-{retention}"),
-            record.clone(),
-            "boundary",
-            Policy {
+        runs.push(Measurement {
+            name: format!("retention-{retention}"),
+            queries: vec![record_query(4)],
+            label: "boundary",
+            policy: Policy {
                 retention,
                 ..POLICY
             },
-        ));
+        });
     }
-    for (name, queries, label, policy) in runs {
+    runs
+}
+
+impl Measurement {
+    fn write(&self, csv: &mut String, deterministic: bool) {
+        use std::time::Instant;
         let start = Instant::now();
-        let control = Model::control(&queries, policy).unwrap();
+        let control = Model::control(&self.queries, self.policy).unwrap();
         let input_ns = start.elapsed().as_nanos();
         let mut model = Model::default();
         let mut reference = None;
         for mode in ["control", "cold", "warm", "reverse"] {
-            let mut input = queries.clone();
+            let mut input = self.queries.clone();
             if mode == "reverse" {
                 input.reverse();
             }
@@ -350,7 +361,7 @@ pub fn measurements(deterministic: bool) -> String {
                     metrics: control.clone(),
                 }
             } else {
-                model.run(&input, policy).unwrap()
+                model.run(&input, self.policy).unwrap()
             };
             let total_ns = if mode == "control" {
                 0
@@ -364,15 +375,37 @@ pub fn measurements(deterministic: bool) -> String {
                     reference = Some(report.clone());
                 }
             }
-            let m = &report.metrics;
-            let [proven, refuted, vacuous, mixed, steps, retention] = outcome_counts(&report);
-            write!(csv, "{name},{mode},{label},{},{},{},{},{},{},{},{proven},{refuted},{vacuous},{mixed},{steps},{retention}",
-                policy.version, policy.steps, policy.retention, m.input_units, m.steps, m.retained, m.peak).unwrap();
+            self.write_report(csv, mode, &report);
             if !deterministic {
+                use std::fmt::Write;
                 write!(csv, ",{input_ns},{total_ns}").unwrap();
             }
             csv.push('\n');
         }
+    }
+
+    fn write_report(&self, csv: &mut String, mode: &str, report: &Report) {
+        use std::fmt::Write;
+        let name = &self.name;
+        let label = self.label;
+        let policy = self.policy;
+        let m = &report.metrics;
+        let [proven, refuted, vacuous, mixed, steps, retention] = outcome_counts(report);
+        write!(csv, "{name},{mode},{label},{},{},{},{},{},{},{},{proven},{refuted},{vacuous},{mixed},{steps},{retention}",
+            policy.version, policy.steps, policy.retention, m.input_units, m.steps, m.retained, m.peak).unwrap();
+    }
+}
+
+pub fn measurements(deterministic: bool) -> String {
+    let mut csv = String::from(
+        "workload,mode,policy,version,step_limit,retention_limit,input,steps,retained,peak,proven,refuted,vacuous,mixed,step_cutoff,retention_cutoff",
+    );
+    if !deterministic {
+        csv.push_str(",input_ns,total_ns");
+    }
+    csv.push('\n');
+    for run in measurement_runs() {
+        run.write(&mut csv, deterministic);
     }
     csv
 }

@@ -3,7 +3,7 @@
 This maintenance package has no production dependencies or compiler integration.
 It consumes resolved immutable scalar paths, not Veln source or unchecked call
 summaries. `src/oracle.rs` enumerates concrete truth/order representatives;
-`src/lib.rs` enumerates atomic truth assignments and checks difference constraints.
+`src/model.rs` enumerates atomic truth assignments and checks difference constraints.
 Neither procedure calls the other.
 
 ## Inputs and outcomes
@@ -113,13 +113,13 @@ samples and paths.
 
 | Required observation | Model-adjacent evidence |
 | --- | --- |
-| Mandatory fragment; signed endpoints; universal proof/refutation, vacuity and mixed inputs | `hand_prepared_truth_order_and_outcomes`, `signed_endpoints_and_discrete_order_not_mathematical_reals`, `identity_field_sequence_and_boolean_condition_alias`; independent oracle plus 576 assumption/goal corpus pairs. |
+| Mandatory fragment; signed endpoints; universal proof/refutation, vacuity and mixed inputs | `hand_prepared_truth_order_and_outcomes`, `signed_endpoints_and_discrete_order_not_mathematical_reals`, `identity_field_sequence_and_boolean_condition_alias`, `boolean_condition_alias_preserves_both_branches`; independent oracle plus 576 assumption/goal corpus pairs. |
 | Exact mandatory domain and work bound | `mandatory_domain_has_a_reviewable_conservative_bound`; the arithmetic bound covers any formula inside the domain, not just listed examples. |
 | Doubling formulas, aliases and paths; no-search control | `measured_doublings_cut_off_and_controls_do_not_search`; all `boolean`, `alias`, `order` and `record` CSV families. |
-| Repeated/split queries, summary reuse, recursive-component-shaped group | `aggregate_scope_survives_splitting_summary_reuse_and_component_layout`; `repeat`, `summary`, `component` CSV families. Every occurrence recomputes its proof; there is no unchecked-summary input API. |
+| Repeated/split queries, summary reuse, recursive-component-shaped group | `aggregate_scope_survives_splitting_summary_reuse_and_component_layout`, `failed_or_pending_summaries_do_not_authorize_publication`; `repeat`, `summary`, `component` CSV families. Every occurrence recomputes its proof; there is no unchecked-summary input API. |
 | Exhaustion reason and unchanged state | `hand_prepared_exhaustion_and_state_preservation`, `exact_default_boundary_and_no_partial_authority`; step and retention boundary CSV families. |
 | Cold/warm and reversed declaration order | `deterministic_measurement_projection_is_current`; measurement generation compares complete reports for all three modes at every shape and policy. |
-| Oracle limits; finite input caps before vacuity | `oracle_refuses_to_claim_results_outside_its_complete_domain`, `finite_caps_and_validation_apply_before_vacuity`. |
+| Oracle limits; finite input caps before vacuity | `oracle_refuses_to_claim_results_outside_its_complete_domain`, `finite_caps_and_validation_apply_before_vacuity`, `invalid_unit_identity_policy_and_count_reject_before_search`, `formula_size_and_depth_caps_apply_before_vacuity`, `integer_and_atom_caps_are_independent`, `aggregate_input_units_are_capped_before_vacuity`. |
 
 `src/tests.rs` owns these isolated-model tests; no toolchain harness or stdlib
 API test substitutes for them. The maintained measurement projection is checked
