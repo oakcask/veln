@@ -52,10 +52,6 @@ also states it.
   production filesystem, shared IO, and adapter rollout under the fixed
   capability, outcome, and ownership contract. Complete and reuse F4–F5
   conformance before production delivery; it is not a Ready-promotion gate.
-- [Predicate Work-budget Feasibility](predicate-work-budget-feasibility.md):
-  investigate the mandatory comparison fragment and deterministic accounting
-  policy using an isolated model and bounded workloads, independently of the
-  production verifier and static-contract implementation.
 
 ## Design In Progress
 
@@ -67,13 +63,13 @@ also states it.
   publication of channel error and policy types alongside compiler-known calls.
   Deterministic waits, rendezvous preservation, and migration audits are
   implementation acceptance.
-- [Typed Predicate Logic and Flow Facts](typed-predicate-facts.md): resolve the
-  mandatory-case boundary and deterministic work policy using the separately
-  Ready budget investigation; full sema/consumer acceptance is delivery work.
+- [Typed Predicate Logic and Flow Facts](typed-predicate-facts.md): review the
+  size-conditioned v1 mandatory guarantee against transfer and consumer
+  contracts before promotion; full sema/consumer acceptance is delivery work.
 - [Contract-bearing Callable Types](contract-bearing-callable-types.md):
   settle clause ordering, nesting, effect-row placement, canonical source,
-  and the predicate prerequisite's unresolved work policy. Grammar prototypes
-  and passing type/consumer tests are not Ready prerequisites.
+  and compatibility with the predicate prerequisite's bounded v1 policy.
+  Grammar prototypes and passing type/consumer tests are not Ready prerequisites.
 - [Static Contracts for Composable Calls](static-contracts.md): resolve the
   predicate and callable contracts, source-dependency/recursive-summary
   invalidation transitions, and concrete diagnostic/documentation schemas.
