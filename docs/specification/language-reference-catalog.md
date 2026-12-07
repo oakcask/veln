@@ -106,12 +106,20 @@ invariant equality, function-input polarity, immediate ambiguity, and unchanged
 monomorphic locals after rejected inferred calls. Matching invariant structural
 holes complete from independent equal contributions in either order without
 widening concrete conflicts. Partially inferred list elements and `?`
-propagation retain independently known sibling and value types. Completing a
-monomorphic local inside an argument block preserves the enclosing generic
-result type and does not hide unrelated errors. The selected composite check
-example demonstrates invariant and list completion and nested calls completed
-by independent `?`-propagated hints; its run companion observes concrete block
-results and left-to-right, once-only argument effects.
+propagation retain independently known sibling and value types. Typed parameters,
+locals, and constructors supply the same lower bounds. A provisional singleton
+or record-width candidate does not fix the context for a later independent
+contribution; all lower bounds still participate in the join. Explicit type
+arguments and complete expected-result projections remain fixed and reject
+incompatible bounds. Completing a monomorphic local inside an argument block
+preserves the enclosing generic result type and does not hide unrelated errors.
+The selected composite check example demonstrates invariant and list completion,
+nested calls completed
+by independent `?`-propagated hints, and singleton and record-width joins between
+typed parameters and propagated bounds in either argument order. It compares
+those joins with explicit instances and complete result annotations. Its run
+companion observes concrete block results and left-to-right, once-only argument
+effects.
 Completed inferred results
 also supply private monomorphic signatures and unannotated numeric operands.
 The topic distinguishes returning a callable from invoking it: branches and

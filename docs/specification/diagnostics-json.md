@@ -211,6 +211,22 @@ and [`JSON`](../../examples/specification/check/generic-inferred-direct-calls-js
 cases corroborate primary and related locations, immediate ambiguity, and
 unchanged local inference after failure.
 
+An input lower bound is not a fixed expected-result context. A typed singleton
+argument and an independently propagated base-ADT argument can select the base
+type without a mismatch. In contrast, an explicit singleton type argument or a
+complete singleton result annotation rejects that base contribution. If the
+fixed type reaches a nested `Result` call through `?`, `type.mismatch` points
+at the nested expression whose result fails that expected type. Related notes
+identify the expected-type origin and the applicable explicit instantiation or
+inferred-call binder, argument bounds, and result context. A separate argument
+error, such as an `Int` supplied for `Bool`, remains observable. Rejecting the
+call also discards nested completion of an enclosing monomorphic local and its
+aliases, so a later compatible use can still select another type. The checked
+[`fixed-context human`](../../examples/specification/check/generic-inferred-provisional-bounds-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-provisional-bounds-json/)
+examples corroborate the nested primary spans, related origins, independent
+argument error, and absence of new errors on later local and alias uses.
+
 Completing an existing monomorphic local inside an argument block removes only
 that local's ambiguity. The call retains its concrete result type, so a later
 incompatible annotated use reports `type.mismatch` at that use. Independent
