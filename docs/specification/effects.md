@@ -66,7 +66,9 @@ an unrelated pure instance in another package cannot remove them, even when
 package-relative source names and call positions coincide.
 A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,
-but invoking it does. This distinction also holds when a private wrapper
+but invoking it does. Nested ordinary generic calls and ADT constructor
+payloads preserve that callback type and its invocation effects, even without
+a written result context. This distinction also holds when a private wrapper
 stores the inferred callback in a local before invoking it. A public caller of
 that wrapper must declare the callback's effects; a wrapper that only transports
 the callback adds no invocation effects. A call with value arguments incompatible
@@ -767,6 +769,14 @@ only channel helper in this set that also infers `time`, because observing its
 inferred from the expected record type, such as
 `{tx: Sender<String>, rx: Receiver<String>}`. `channel::bounded<T>(capacity)`
 uses the explicit item type when no expected record type is present.
+Explicit concurrency type arguments resolve in the caller's owning package and
+module, including imported type paths and aliases. For example, with an imported
+`api::Report` ADT, `channel::bounded<api::Report>(2)` retains that nominal
+identity in both endpoints and in each `channel::recv(pair.rx)` result.
+Reading the endpoint through a record field does not create a different
+payload identity. These compiler-known calls retain their separate typing
+rules; their type arguments do not enable joint ordinary-type/effect-row
+inference for user-defined generic functions.
 `channel::clone` returns another sender endpoint for the same channel and
 preserves the sender item type. `channel::send` waits while a positive-capacity
 channel is full, returns `Ok(())` when the value is queued or transferred
@@ -925,6 +935,9 @@ sections.
   cases verify public effect requirements through real dependency loading with
   equal package-relative source names and call positions.
 - Compiler-known signatures: `crates/veln-sema/src/standard_symbols/`.
+- Imported nominal payload identity through channel endpoint fields:
+  [`inferred-call import tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/imports.rs)
+  check semantic analysis and checked lowering of repeated receives.
 - Wall-clock record type boundaries:
   `examples/specification/check/transport-wall-clock-record-type/` and
   `examples/specification/check/transport-wall-clock-name-shadowing/`.

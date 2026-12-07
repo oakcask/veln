@@ -474,7 +474,10 @@ result annotation. For `unbox<T>(value: {x: T}) -> T`, the expression
 `unbox({x: 1.5}) + unbox({x: 2.5})` selects `Float` arithmetic.
 Negation and block results preserve this information as well:
 `identity(-1.5) + identity(-2.5)` selects `Float`, as do calls whose arguments
-are blocks ending in independently inferred `Float` expressions.
+are blocks ending in independently inferred `Float` expressions. Such a block
+may bind a local or a monomorphic local alias and return it as its final
+expression. The local's type reaches the enclosing generic instance and numeric
+operation, while the binding remains scoped to the block.
 
 Unresolved instances must finish within their expression. Standalone
 `empty()`, `unused<T>() -> ()`
