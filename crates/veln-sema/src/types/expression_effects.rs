@@ -73,13 +73,9 @@ struct ExprEffectDependencyCollector<'context, 'data, 'output> {
 
 impl ExprEffectDependencyCollector<'_, '_, '_> {
     fn collect(&mut self, expr: &Expr) {
+        // Dependencies are a set of referenced owners. Unlike effect-row
+        // instantiation, they need no call or pipeline argument normalization.
         match &expr.kind {
-            ExprKind::Call { callee, args } => self.collect_call(callee, args),
-            ExprKind::Binary {
-                op: veln_ast::BinaryOp::PipeGreater,
-                left,
-                right,
-            } => self.collect_pipeline(left, right),
             ExprKind::Handle { body, entries } => self.collect_handle(body, entries),
             ExprKind::NamePath { segments, .. } => self.collect_name_path(segments),
             ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
@@ -91,32 +87,6 @@ impl ExprEffectDependencyCollector<'_, '_, '_> {
         for expression in expressions {
             self.collect(expression);
         }
-    }
-
-    fn collect_call(&mut self, callee: &Expr, args: &[Expr]) {
-        if let Some(segments) = callee.callee_name_path() {
-            self.collect_name_path(segments);
-        } else {
-            self.collect(callee);
-        }
-        self.collect_all(args);
-    }
-
-    fn collect_pipeline(&mut self, left: &Expr, right: &Expr) {
-        let ExprKind::Call { callee, args } = &right.kind else {
-            self.collect(left);
-            self.collect(right);
-            return;
-        };
-        if !matches!(callee.kind, ExprKind::NamePath { .. }) {
-            self.collect(left);
-            self.collect(right);
-            return;
-        }
-        let mut piped_args = Vec::with_capacity(args.len() + 1);
-        piped_args.push(left.clone());
-        piped_args.extend(args.iter().cloned());
-        self.collect_call(callee, &piped_args);
     }
 
     fn collect_handle(&mut self, body: &Expr, entries: &[veln_ast::HandlerApplication]) {

@@ -39,6 +39,65 @@ fn nested_expression_effects_preserve_private_dependencies_and_order() {
 }
 
 #[test]
+fn pipeline_dependencies_revisit_callers_without_changing_effect_order() {
+    for (body, rejected_target) in [
+        ("first() |> merge(second())", false),
+        ("let alias = merge\nfirst() |> alias(second())", false),
+        ("first() |> choose()(second())", true),
+        ("identity<Int>(first()) |> merge(second())", false),
+    ] {
+        let caller = format!("pub fn main() -> Int\n{body}\nend\n");
+        let helpers = concat!(
+            "fn first() -> Int\nstdio::println(\"first\")\n1\nend\n",
+            "fn second() -> Int\ntime::monotonic_ms()\nend\n",
+            "fn merge(left: Int, right: Int) -> Int\nleft + right\nend\n",
+            "fn choose() -> fn(Int, Int) -> Int\nmerge\nend\n",
+            "fn identity<T>(value: T) -> T\nvalue\nend\n",
+        );
+        for text in [format!("{caller}{helpers}"), format!("{helpers}{caller}")] {
+            let source = SourceFile::new("main.veln", text);
+            let parsed = parse(&source);
+            assert!(
+                parsed.diagnostics.is_empty(),
+                "{body}: {:?}",
+                parsed.diagnostics
+            );
+            let module = lower_surface_ast(&parsed.tree);
+            let diagnostics = analyze_surface_module(&module);
+            assert_eq!(
+                diagnostics.len(),
+                2 + usize::from(rejected_target),
+                "{body}: {diagnostics:#?}"
+            );
+            assert_eq!(
+                diagnostics
+                    .iter()
+                    .filter(|diagnostic| diagnostic.id == "type.pipeline_target")
+                    .count(),
+                usize::from(rejected_target),
+                "{body}: {diagnostics:#?}",
+            );
+            for diagnostic in diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.id != "type.pipeline_target")
+            {
+                assert_eq!(
+                    diagnostic.id, "effect.missing_public",
+                    "{body}: {diagnostic:#?}"
+                );
+                assert!(
+                    diagnostic
+                        .details
+                        .to_json()
+                        .contains("\"inferred_effects\":[\"stdio\",\"time\"]"),
+                    "{body}: {diagnostic:#?}",
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn nested_handler_effects_keep_argument_effects_outside_the_handler() {
     let source = SourceFile::new(
         "main.veln",

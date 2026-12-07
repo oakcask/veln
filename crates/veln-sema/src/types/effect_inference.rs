@@ -1,5 +1,7 @@
 mod body_traversal;
 mod dependency_graph;
+#[cfg(test)]
+mod dependency_tests;
 mod handler_bodies;
 
 use body_traversal::{ActiveHandledEffects, visit_effect_expr, visit_function_body_expressions};
