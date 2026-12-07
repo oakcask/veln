@@ -1,0 +1,29 @@
+# Compiler/CLI contract: fixed singleton contexts reject base bounds; failed
+# calls preserve aliases, later instances, and independent argument diagnostics.
+type State
+	Ready
+	Closed
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn hint() -> Result<State, String>
+	Ok(Ready)
+end
+
+fn choose<T>(a: T, b: {value: T, items: Vec<Int>}, fixed: Bool) -> T
+	b.value
+end
+
+fn rejected(closed: State::Closed) -> Result<(), String>
+	let xs = []
+	let alias = xs
+	let bad: State::Closed = choose(closed, {value: identity(hint()?), items: alias}, 7)
+	let explicit = choose<State::Closed>(closed, {value: hint()?, items: []}, true)
+	let good: Vec<String> = alias
+	let original: Vec<String> = xs
+	let other = identity("ok")
+	Ok(())
+end

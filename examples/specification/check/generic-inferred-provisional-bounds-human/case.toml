@@ -1,0 +1,11 @@
+# CLI contract: primary failures and related binder, parameter, argument, and
+# fixed-result provenance remain visible after rejected contextual completion.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

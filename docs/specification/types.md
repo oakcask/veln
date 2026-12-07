@@ -475,6 +475,13 @@ An unresolved `items: Vec<T>` field does not erase a known sibling `label` type;
 those labels can determine the binders needed by other arguments' `items`
 fields within the same call. Propagating a `Result` with `?` also retains its
 independently known value type under an incomplete parameter context.
+A typed parameter or local contributes the same lower bound as a constructor
+expression. For `choose<T>(a: T, b: {value: T}) -> T`, a parameter
+`closed: State::Closed` and a propagated `{value: State}` select `T = State`
+in either argument order. An earlier readable singleton does not turn into a
+fixed context for the propagated argument. Likewise, a `{x: Int, y: String}`
+parameter and a propagated `Vec<{x: Int}>` argument to
+`records<T>(a: T, b: Vec<T>) -> T` select `{x: Int}`, not the wider record shape.
 
 This completion also works across nested calls within one expression. For
 `step<T, U>(value: {items: Vec<T>, marker: Vec<U>}, hint: U) -> Vec<T>` and
@@ -589,6 +596,13 @@ includes nested calls whose independent hint uses `?`, even when a read-only
 argument probe cannot determine its type. The
 [`shared instance-query tests`](../../crates/veln-sema/src/call_resolution/generic/inference_tests.rs)
 check that unavailable-probe boundary separately from source-expression support.
+The [`provisional-bound tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/composite_completion/provisional_bounds.rs)
+corroborate singleton and record-width joins with unprobed contributions, fixed
+context rejection, rollback, private results, and bounded nested analysis work.
+The checked [`human`](../../examples/specification/check/generic-inferred-provisional-bounds-human/)
+and [`JSON`](../../examples/specification/check/generic-inferred-provisional-bounds-json/)
+examples retain fixed-context failure spans and related provenance, without
+new failures on later aliases or independent instances.
 
 ## Inference rules
 

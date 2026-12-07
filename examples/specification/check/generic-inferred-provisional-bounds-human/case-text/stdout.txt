@@ -1,0 +1,22 @@
+main.veln:23:59: error[type.mismatch]: expected `Result<State::Closed, String>`, but found `Result<State, String>`
+  note: Nested type comparison failed at named argument 0 (expected type accepts actual type).
+  note: main.veln:8:1: Callee parameter type declared here.
+  note: main.veln:8:13: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:23:59: Argument 1 contributes to this call's type constraints.
+  note: main.veln:16:1: Expected result `State::Closed` constrains this call here.
+  note: main.veln:16:11: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:23:34: Argument 1 contributes to this call's type constraints.
+  note: main.veln:23:42: Argument 2 contributes to this call's type constraints.
+  note: main.veln:23:84: Argument 3 contributes to this call's type constraints.
+  note: main.veln:23:2: Expected result `State::Closed` constrains this call here.
+main.veln:23:84: error[type.mismatch]: expected `Bool`, but found `Int`
+  note: main.veln:16:11: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:23:34: Argument 1 contributes to this call's type constraints.
+  note: main.veln:23:42: Argument 2 contributes to this call's type constraints.
+  note: main.veln:23:84: Argument 3 contributes to this call's type constraints.
+  note: main.veln:23:2: Expected result `State::Closed` constrains this call here.
+main.veln:24:55: error[type.mismatch]: expected `Result<State::Closed, String>`, but found `Result<State, String>`
+  note: Nested type comparison failed at named argument 0 (expected type accepts actual type).
+  note: main.veln:16:1: Callee parameter type declared here.
+  note: main.veln:24:17: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:16:11: Type parameter `T` declared here.

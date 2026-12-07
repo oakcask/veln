@@ -480,3 +480,5 @@ fn rejected_fallback_discards_nested_checked_facts_and_restores_outer_aliases() 
         Type::vec(Type::string())
     );
 }
+
+mod provisional_bounds;

@@ -503,14 +503,17 @@ pub(crate) fn infer_instance(
     let mut arguments = PendingInstanceArguments::new(templates.len());
     let (initial_params, _) = instantiate(function, &solution);
     if retry && needs_independent_probe(&initial_params) {
-        probe_instance_arguments(
+        arguments.probe(
             &initial_params,
             &templates,
             &mut constraints,
             adts,
             &mut infer,
         );
-        solution = constraints.solve(adts).ok()?;
+        constraints.solve(adts).ok()?;
+        // A probe's partial answer is not a fixed parameter context. Query all
+        // arguments with the written result context before completing holes
+        // with a candidate selected from the full set of independent bounds.
     }
     loop {
         let (params, _) = instantiate(function, &solution);
@@ -534,23 +537,6 @@ pub(crate) fn infer_instance(
     validated_instance_progress(function, expected, adts, &solution, &arguments.actuals)
 }
 
-// Gather independent facts in one traversal before context-sensitive
-// completion. Probe callbacks must not recursively retry or publish binding/
-// effect facts: changing one sibling field must not multiply subtree work.
-fn probe_instance_arguments(
-    params: &[Type],
-    templates: &[Type],
-    constraints: &mut crate::aggregate_type_join::GenericTypeConstraints,
-    adts: &crate::adt::registry::AdtRegistry,
-    infer: &mut impl FnMut(usize, &Type, bool) -> Option<Type>,
-) {
-    for (index, param) in params.iter().enumerate() {
-        if let Some(actual) = infer(index, param, false) {
-            constraints.contribute(&templates[index], &actual, Some(index), adts);
-        }
-    }
-}
-
 // Each argument is queried again only when its parameter context changes.
 // Keep the retry context and retained independent facts under the same owner.
 struct PendingInstanceArguments {
@@ -566,6 +552,30 @@ impl PendingInstanceArguments {
             pending: (0..count).collect(),
             contexts: vec![None; count],
         }
+    }
+
+    // The query callback's no-retry answer is already an independent
+    // collection pass. Retain that answer instead of querying the same tree
+    // again under holes. A declined probe still gets the normal fallback;
+    // an incomplete answer waits for the full set of sibling bounds.
+    fn probe(
+        &mut self,
+        params: &[Type],
+        templates: &[Type],
+        constraints: &mut crate::aggregate_type_join::GenericTypeConstraints,
+        adts: &crate::adt::registry::AdtRegistry,
+        infer: &mut impl FnMut(usize, &Type, bool) -> Option<Type>,
+    ) {
+        self.pending.retain(|&index| {
+            let Some(actual) = infer(index, &params[index], false) else {
+                return true;
+            };
+            constraints.contribute(&templates[index], &actual, Some(index), adts);
+            self.contexts[index] = Some(params[index].clone());
+            let incomplete = actual.contains_unknown();
+            self.actuals[index] = actual;
+            incomplete
+        });
     }
 
     fn contribute(

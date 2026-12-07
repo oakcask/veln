@@ -103,3 +103,76 @@ fn query_tree(
     )
     .expect("compatible independent bounds")
 }
+
+#[test]
+fn unavailable_probe_collects_a_wider_bound_before_contextual_completion() {
+    let narrow = Type::Record(vec![
+        ("x".into(), Type::int()),
+        ("y".into(), Type::string()),
+    ]);
+    let broad = Type::Record(vec![("x".into(), Type::int())]);
+    for reverse in [false, true] {
+        let params = if reverse {
+            "b: {value: T}, a: T"
+        } else {
+            "a: T, b: {value: T}"
+        };
+        let parsed = veln_syntax::parse(&veln_source::SourceFile::new(
+            "main.veln",
+            format!("fn choose<T>({params}) -> T\n a\nend\n"),
+        ));
+        assert!(parsed.diagnostics.is_empty());
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let environment = TypeEnvironment::from_module(&module);
+        let signature = environment.function("choose").unwrap();
+        for expected in [None, Some(&broad), Some(&narrow)] {
+            let mut visits = [0; 2];
+            let progress = infer_instance(
+                signature,
+                expected,
+                &environment.adts,
+                true,
+                |index, param, _| {
+                    visits[index] += 1;
+                    if (index == 0) == reverse {
+                        if visits[index] == 1 && param.contains_unknown() {
+                            return None;
+                        }
+                        let actual = Type::Record(vec![("value".into(), broad.clone())]);
+                        // Model a reader that cannot answer under an incompatible
+                        // context; the syntax or availability of a probe must not
+                        // decide whether this independent lower bound is collected.
+                        crate::type_relations::is_assignable_with_registry(
+                            param,
+                            &actual,
+                            &environment.adts,
+                        )
+                        .then_some(actual)
+                    } else {
+                        Some(narrow.clone())
+                    }
+                },
+            );
+            if expected == Some(&narrow) {
+                assert!(progress.is_none_or(|p| !p.complete));
+            } else {
+                let progress = progress.expect("compatible independent bounds");
+                assert!(progress.complete);
+                assert_eq!(progress.instance.result, broad);
+                let expected_params = if reverse {
+                    vec![
+                        Type::Record(vec![("value".into(), broad.clone())]),
+                        broad.clone(),
+                    ]
+                } else {
+                    vec![
+                        broad.clone(),
+                        Type::Record(vec![("value".into(), broad.clone())]),
+                    ]
+                };
+                assert_eq!(progress.instance.params, expected_params);
+            }
+            assert!(visits.iter().all(|&count| count <= 2), "{visits:?}");
+        }
+    }
+}

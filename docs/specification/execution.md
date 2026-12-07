@@ -94,6 +94,10 @@ the same runtime boundary. The
 [`nested propagated-hint example`](../../examples/specification/run/generic-inferred-fallback/)
 observes separate `Int` and `String` results and the leaf, inner hint, inner
 body, outer hint, and outer body effects in that order, once each.
+The [`provisional-bound execution`](../../examples/specification/run/generic-inferred-provisional-bounds/)
+compares inferred, explicit, and annotated instances after singleton and
+record-width joins. It observes the propagated base variant and the first and
+second argument effects once each, in that order.
 
 The checked [`direct-call execution`](../../examples/specification/run/generic-inferred-direct-calls/)
 and [`source-dependency execution`](../../examples/specification/run/generic-cross-package-inferred-calls/)

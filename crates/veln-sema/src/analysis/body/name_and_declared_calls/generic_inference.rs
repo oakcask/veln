@@ -85,10 +85,13 @@ impl FunctionChecker<'_> {
             // A probe supplies constraints, never acceptance or checked facts.
             // Discard a conflicting probe so the checker reports each failed
             // fact once, while retaining independent argument diagnostics.
-            if let Ok(solution) = constraints.solve(&self.environment.adts) {
+            if constraints.solve(&self.environment.adts).is_ok() {
                 inference.constraints = constraints;
-                inference.solution = solution;
             }
+            // Keep the written result context for the first checking pass.
+            // Probe bounds are provisional: an unprobed argument may supply a
+            // wider lower bound. Gather it under holes before using the joined
+            // candidate to complete arguments that actually need context.
         }
         let mut pending = (0..call.args.len()).collect::<Vec<_>>();
         loop {
@@ -145,7 +148,11 @@ impl FunctionChecker<'_> {
         let actual = self.check_ordinary_argument_type(arg, parameter, &context);
         let diagnostics = &self.diagnostics[diagnostics_before..];
         let incomplete = ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
-        if (diagnostics.is_empty() || incomplete)
+        // Only a clean or ambiguity-only result supplies independent bounds.
+        // A real mismatch may still need a retry to complete unrelated holes,
+        // but its actual type must not become constraint evidence.
+        if (diagnostics.is_empty()
+            || (incomplete && diagnostics.iter().all(ordinary_diagnostic_is_ambiguity)))
             && let Some(template) = inference.templates.get(index)
         {
             // An incomplete aggregate can still supply complete sibling fields.
@@ -452,12 +459,14 @@ fn ordinary_argument_is_incomplete(
 ) -> bool {
     parameter.contains_unknown()
         && (actual.contains_unknown() || !diagnostics.is_empty())
-        && diagnostics.iter().all(|diagnostic| {
-            matches!(
-                diagnostic.id.as_str(),
-                "type.generic_ambiguity" | "type.inference_ambiguous"
-            )
-        })
+        && (diagnostics.is_empty() || diagnostics.iter().any(ordinary_diagnostic_is_ambiguity))
+}
+
+fn ordinary_diagnostic_is_ambiguity(diagnostic: &Diagnostic) -> bool {
+    matches!(
+        diagnostic.id.as_str(),
+        "type.generic_ambiguity" | "type.inference_ambiguous"
+    )
 }
 
 #[cfg(test)]
