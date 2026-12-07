@@ -61,6 +61,40 @@ pub(crate) fn infer_checked_effect_argument_type(
     )
 }
 
+// Effect queries are read-only outside this call. Within it, reuse the private
+// checker's argument acceptance and journal rather than cloning each argument's
+// captures and losing completion between siblings.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_checked_effect_call_instance(
+    signature: &FunctionSignature,
+    args: &[&Expr],
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &mut PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+) -> Option<crate::call_resolution::generic::InstanceProgress> {
+    let mut failures = 0;
+    let mut context = PrivateSignatureInferContext {
+        current_module,
+        current_package,
+        uses,
+        type_parameters: None,
+        bindings,
+        signatures_by_path: Some(&argument_types.signatures),
+        returns_by_path: &argument_types.returns,
+        adts,
+        failures: &mut failures,
+        expected_is_admitted: false,
+        retry_generic_arguments,
+        accepted: true,
+    };
+    call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context)
+}
+
 // Advance the lexical monotypes after one evaluated expression. Reuse the
 // private checker's scoped inference and journal, without copying the binding
 // environment. Recovery shapes and failed callback selections cannot commit

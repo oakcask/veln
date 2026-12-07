@@ -315,6 +315,9 @@ fn generic_local_scheme_aliases_binding_queries_have_bounded_work() {
         "completion_alias",
         "completion_chain",
         "completion_nested",
+        "same_call",
+        "same_call_alias",
+        "same_call_result",
         "dictionary_completion_alias",
         "dictionary_completion_chain",
         "dictionary_completion_nested",
@@ -360,15 +363,34 @@ fn binding_query_workload(mode: &str, count: usize) -> SourceFile {
             .replace("[]", "{}")
             .replace("Vec<Int>", "Dict<String, Int>");
     }
+    let (declarations, aliases) = if mode.starts_with("same_call") {
+        (
+            "fn choose<T>(fixed: Vec<Int>, value: T) -> T effects [stdio]\n value\nend\nfn choose_pure<T>(fixed: Vec<Int>, value: T) -> T\n value\nend\n",
+            " let pick = choose\n let pure_pick = choose_pure\n",
+        )
+    } else {
+        ("", "")
+    };
     SourceFile::new(
         "main.veln",
-        format!("{NOISY}fn wrapper(input: Option<Int>) -> ()\n let call = noisy\n{body} ()\nend\n"),
+        format!(
+            "{NOISY}{declarations}fn wrapper(input: Option<Int>) -> ()\n let call = noisy\n{aliases}{body} ()\nend\n"
+        ),
     )
 }
 
 // Repeated local and match probes are independent of chain/nested-scope layout.
 fn binding_query_statement(mode: &str, index: usize) -> String {
     match mode {
+        "same_call" => {
+            format!(" let value{index} = []\n let _ = pick(value{index}, value{index})\n")
+        }
+        "same_call_alias" => format!(
+            " let value{index} = []\n let saved{index} = value{index}\n let _ = pick(value{index}, saved{index})\n"
+        ),
+        "same_call_result" => format!(
+            " let value{index} = []\n let saved{index} = value{index}\n let result{index} = pure_pick(value{index}, saved{index})\n let _ = call(result{index})\n"
+        ),
         "locals" => format!(
             " let value{index} = begin\n let item = [42]\n item\n end\n let saved{index} = value{index}\n let _ = call(saved{index})\n"
         ),

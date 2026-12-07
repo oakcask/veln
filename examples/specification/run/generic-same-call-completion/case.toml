@@ -1,0 +1,14 @@
+# Compiler/backend contract: declaring the required effect accepts the same
+# completed instances, and each initializer invokes its shared body only once.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

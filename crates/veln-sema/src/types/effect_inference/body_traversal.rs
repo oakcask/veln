@@ -151,17 +151,21 @@ fn visit_effect_initializer(
     let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
         .then(|| bindings.transparent_local_index(expr))
         .flatten();
-    let (initializer_type, call_bound_effect_row, scheme) = {
+    let (call_bound_effect_row, scheme) = {
         let expr_context = context.expression_context(current_module, current_package, bindings);
         (
-            value_type_for_effect_expr(expr, &expr_context),
             call_bound_effect_row_for_expr(expr, &expr_context),
             initializer_scheme(pattern, annotation.as_deref(), expr, &expr_context),
         )
     };
     visit(expr, annotation.as_ref().map(|_| &ty), bindings);
+    // The evaluated initializer may have completed an outer monotype. Save
+    // its result under that committed state, not the pre-visit recovery shape.
     if ty == Type::Unknown
-        && let Some(initializer_type) = initializer_type
+        && let Some(initializer_type) = value_type_for_effect_expr(
+            expr,
+            &context.expression_context(current_module, current_package, bindings),
+        )
     {
         ty = initializer_type;
     }

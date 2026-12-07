@@ -324,6 +324,22 @@ fn infer_effect_call_instance(
     context: &ExprEffectContext<'_>,
 ) -> Option<crate::call_resolution::generic::InstanceProgress> {
     let arguments = args.iter().collect::<Vec<_>>();
+    if let Some(mut bindings) = incomplete_effect_call_bindings(&arguments, context.bindings) {
+        return infer_checked_effect_call_instance(
+            signature,
+            &arguments,
+            expected,
+            context.current_module,
+            context.current_package,
+            context.uses,
+            &mut bindings,
+            context.argument_types.get_or_init(|| {
+                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+            }),
+            context.adts,
+            context.retry_generic_arguments,
+        );
+    }
     let mut rejected = vec![false; arguments.len()];
     // Use the same bounded sibling completion and context-change retries as
     // type inference. In particular an aggregate of scheme references is

@@ -142,6 +142,21 @@ constraints. The completed binding [`human`](../../examples/specification/check/
 and [`JSON`](../../examples/specification/check/generic-completed-binding-effects-json/)
 examples check the missing public effect and private-wrapper call provenance.
 
+Completion in the current call has the same effect requirements. If
+`choose<T>(fixed: Vec<Int>, value: T) -> T` is called with `choose(xs, xs)`
+after `let xs = []`, the known first parameter completes `xs` for the second
+argument. The accepted instance retains `choose`'s concrete invocation effects.
+Using a transparent alias of `xs` as the second argument has the same result.
+An unannotated local initialized by this call retains its completed `Vec<Int>`
+type; passing that local to a later generic call retains the later callee's
+effects too. No extra annotation or prior completing statement is required.
+The same-call completion
+[`human`](../../examples/specification/check/generic-same-call-completion-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-completion-effects-json/)
+examples check both public boundaries and wrapper-call provenance. The
+[`execution example`](../../examples/specification/run/generic-same-call-completion/)
+declares the required effect and observes each initializer's body exactly once.
+
 [Empty dictionary completion](types.md#inference-rules) follows the same effect
 rule. With `let xs = {}` and `let ys = xs`, a concrete `Dict<String, Int>`
 annotation or known parameter context on either binding lets subsequent direct

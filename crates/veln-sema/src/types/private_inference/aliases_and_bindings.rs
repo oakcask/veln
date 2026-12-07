@@ -303,6 +303,31 @@ pub(crate) fn function_signature_path<'a>(
 // Capture the nearest binding once per name, not the entire visible environment.
 // Nested declarations still shadow these captures in the normal scoped checker.
 pub(crate) fn referenced_private_bindings(expr: &Expr, bindings: &[Binding]) -> PrivateBindings {
+    PrivateBindings::without_builtin(
+        referenced_bindings([expr], bindings)
+            .into_iter()
+            .cloned()
+            .collect(),
+    )
+}
+
+// Capture once for the whole call, but only if lexical completion is needed.
+// Rebuild group indices together so two argument names retain their identity.
+pub(crate) fn incomplete_effect_call_bindings(
+    args: &[&Expr],
+    bindings: &[Binding],
+) -> Option<PrivateBindings> {
+    let referenced = referenced_bindings(args.iter().copied(), bindings);
+    referenced
+        .iter()
+        .any(|binding| binding.generic_scheme.is_none() && monotype_needs_context(&binding.ty))
+        .then(|| PrivateBindings::without_builtin(referenced.into_iter().cloned().collect()))
+}
+
+fn referenced_bindings<'a, 'e>(
+    exprs: impl IntoIterator<Item = &'e Expr>,
+    bindings: &'a [Binding],
+) -> Vec<&'a Binding> {
     fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
         if let ExprKind::NamePath { segments, .. } = &expr.kind
             && let [name] = segments.as_slice()
@@ -312,19 +337,13 @@ pub(crate) fn referenced_private_bindings(expr: &Expr, bindings: &[Binding]) -> 
         expr.for_each_child(&mut |child| names(child, result));
     }
     let mut referenced = BTreeSet::new();
-    names(expr, &mut referenced);
-    PrivateBindings::without_builtin(
-        referenced
-            .into_iter()
-            .filter_map(|name| {
-                bindings
-                    .iter()
-                    .rev()
-                    .find(|binding| binding.name == name)
-                    .cloned()
-            })
-            .collect(),
-    )
+    for expr in exprs {
+        names(expr, &mut referenced);
+    }
+    referenced
+        .into_iter()
+        .filter_map(|name| bindings.iter().rev().find(|binding| binding.name == name))
+        .collect()
 }
 
 pub(crate) fn collect_pattern_bindings(

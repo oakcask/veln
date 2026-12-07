@@ -985,8 +985,11 @@ Later direct and local-scheme-alias calls use the completed monotype of the
 original binding and its transparent aliases, not the incomplete initializer
 type. For example, after `let xs = []`, `let ys = xs`, and
 `let fixed: Vec<Int> = ys`, `identity(xs)` selects `T = Vec<Int>`. A known
-parameter context can supply the same completion. This also applies to `None`
-and pending ordinary generic call results. Completion of these monomorphic
+parameter context can supply the same completion within a call. For example,
+with `choose<T>(fixed: Vec<Int>, value: T) -> T`, `choose(xs, ys)` completes
+both aliases and selects `T = Vec<Int>`. Its unannotated stored result retains
+that completed type for subsequent calls. This also applies to `None` and
+pending ordinary generic call results. Completion of these monomorphic
 values does not select an unresolved generic callback or specialize a retained
 function scheme. A rejected enclosing call leaves no tentative completion in
 the alias group, even when an argument block contains a successful nested use.

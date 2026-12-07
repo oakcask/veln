@@ -536,6 +536,30 @@ fn infer_private_ordinary_call(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
+    let arguments = args.iter().collect::<Vec<_>>();
+    if let Some(progress) =
+        infer_private_ordinary_instance(signature, &arguments, expected, context)
+    {
+        context.accepted &= progress.complete || progress.result_only_pending;
+        if context.retry_generic_arguments {
+            progress.into_result_type()
+        } else {
+            progress.instance.result
+        }
+    } else {
+        Type::Unknown
+    }
+}
+
+// One call owns one binding journal across argument queries and retries. Both
+// private result inference and effect acceptance must see the same completed
+// monotypes, including transparent alias groups.
+pub(super) fn infer_private_ordinary_instance(
+    signature: &FunctionSignature,
+    args: &[&Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<crate::call_resolution::generic::InstanceProgress> {
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
     let adts = context.adts;
@@ -576,20 +600,15 @@ fn infer_private_ordinary_call(
     if let Some(progress) = instance
         && *context.failures == before
     {
-        context.accepted &= progress.complete || progress.result_only_pending;
         if progress.complete && context.retry_generic_arguments {
             context.bindings.commit_inference_transaction();
         } else {
             context.bindings.rollback_inference_transaction();
         }
-        if context.retry_generic_arguments {
-            progress.into_result_type()
-        } else {
-            progress.instance.result
-        }
+        Some(progress)
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
-        Type::Unknown
+        None
     }
 }
