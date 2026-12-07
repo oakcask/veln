@@ -109,46 +109,56 @@ impl FunctionChecker<'_> {
                 ty
             }
             Err(failure) => {
-                let (id, message) = match failure {
-                    generic::FunctionValueFailure::Ambiguous => (
-                        "type.generic_ambiguity",
-                        "ordinary type arguments are not uniquely determined".to_string(),
-                    ),
-                    generic::FunctionValueFailure::Incompatible => (
-                        "type.mismatch",
-                        format!("generic function cannot satisfy `{}`", expected.ty.render()),
-                    ),
-                };
-                self.generic_call_failure(&expr.span, function, id, message);
-                let diagnostic = self.diagnostics.last_mut().expect("selection diagnostic");
-                for parameter in &function.type_parameters {
-                    diagnostic.related.push(JsonValue::object([
-                        ("kind", JsonValue::string("type_parameter_declaration")),
-                        (
-                            "message",
-                            JsonValue::string(format!(
-                                "Type parameter `{}` declared here.",
-                                parameter.name
-                            )),
-                        ),
-                        ("span", span_json(&parameter.span)),
-                    ]));
-                }
-                if let Some(span) = &expected.origin_span {
-                    diagnostic.related.push(JsonValue::object([
-                        ("kind", JsonValue::string("generic_function_context")),
-                        (
-                            "message",
-                            JsonValue::string(format!(
-                                "Expected function type `{}` fixed here.",
-                                expected.ty.render()
-                            )),
-                        ),
-                        ("span", span_json(span)),
-                    ]));
-                }
+                self.report_function_value_failure(function, expr, expected, failure);
                 Type::Unknown
             }
+        }
+    }
+
+    fn report_function_value_failure(
+        &mut self,
+        function: &FunctionSignature,
+        expr: &Expr,
+        expected: &ExpectedType,
+        failure: generic::FunctionValueFailure,
+    ) {
+        let (id, message) = match failure {
+            generic::FunctionValueFailure::Ambiguous => (
+                "type.generic_ambiguity",
+                "ordinary type arguments are not uniquely determined".to_string(),
+            ),
+            generic::FunctionValueFailure::Incompatible => (
+                "type.mismatch",
+                format!("generic function cannot satisfy `{}`", expected.ty.render()),
+            ),
+        };
+        self.generic_call_failure(&expr.span, function, id, message);
+        let diagnostic = self.diagnostics.last_mut().expect("selection diagnostic");
+        for parameter in &function.type_parameters {
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("type_parameter_declaration")),
+                (
+                    "message",
+                    JsonValue::string(format!(
+                        "Type parameter `{}` declared here.",
+                        parameter.name
+                    )),
+                ),
+                ("span", span_json(&parameter.span)),
+            ]));
+        }
+        if let Some(span) = &expected.origin_span {
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("generic_function_context")),
+                (
+                    "message",
+                    JsonValue::string(format!(
+                        "Expected function type `{}` fixed here.",
+                        expected.ty.render()
+                    )),
+                ),
+                ("span", span_json(span)),
+            ]));
         }
     }
 }
