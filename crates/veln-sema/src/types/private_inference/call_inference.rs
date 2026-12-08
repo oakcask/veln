@@ -67,6 +67,7 @@ fn infer_private_binding_call(
             .signatures_by_path
             .is_some_and(|signatures| signatures.explicit_calls.supports_inference(&scheme))
         {
+            context.accepted = false;
             return Type::Unknown;
         }
         return infer_private_ordinary_call(&scheme, args, expected, context);
@@ -141,13 +142,18 @@ fn infer_private_declared_signature_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Type> {
     let signature = private_declared_call_signature(segments, context)?.clone();
-    if !signature.type_parameters.is_empty()
-        && context
+    if !signature.type_parameters.is_empty() {
+        // Match omitted-call admission in the body checker and effect
+        // collector. A recovery unknown is not an accepted invocation and
+        // must not commit completion performed in a nested argument region.
+        if !context
             .signatures_by_path?
             .explicit_calls
             .supports_inference(&signature)
-        && !matches!(segments, [name] if context.bindings.iter().any(|binding| binding.name == *name))
-    {
+        {
+            context.accepted = false;
+            return Some(Type::Unknown);
+        }
         return Some(infer_private_ordinary_call(
             &signature, args, expected, context,
         ));

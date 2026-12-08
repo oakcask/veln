@@ -242,7 +242,8 @@ and [`JSON`](../../examples/specification/check/generic-local-scheme-aliases-jso
 examples pin primary failures, argument positions, declaration and binder notes,
 competing bound locations, and the monotype origin.
 
-A joint local or public scheme alias called without its ordinary type list reports
+A joint declaration, transparent local alias, or public scheme alias called
+without its ordinary type list reports
 `type.explicit_type_arguments` at the callee with the primary message
 `this function requires explicit ordinary type arguments`. A joint alias
 reference used as a function value outside a transparent initializer reports
@@ -267,8 +268,9 @@ evaluated argument effects can still cause that diagnostic, with the wrapper
 call as related provenance. The omitted-call
 [`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
-examples corroborate the rejection span, terminal declaration note, and public
-effect provenance, with an accepted explicit call as a control.
+examples corroborate the rejection span, owning declaration note, and public
+effect provenance for direct declarations and dependency re-exports, with
+accepted explicit calls as controls.
 
 [Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
 the owning declaration's count and substitution diagnostic rules. Ordinary-only

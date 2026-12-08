@@ -407,40 +407,103 @@ const FIXED_NOISY: &str =
     "fn noisy<T, effect E>(x: Int) -> Int effects [stdio]\n x\nend\npub fn exported = noisy\n";
 
 #[test]
-fn joint_public_aliases_rejected_omitted_calls_do_not_pollute_wrapper_effects() {
-    for local in [false, true] {
-        for argument in ["42", "argument()", "begin\n absent\n argument()\n end"] {
-            let setup = if local { " let call = exported\n" } else { "" };
-            let callee = if local { "call" } else { "exported" };
-            let (module, diagnostics) = analyze(&format!(
-                "{FIXED_NOISY}fn argument() -> Int effects [fs]\n 42\nend\n\
-                 fn rejected() -> ()\n{setup} let bad = {callee}({argument})\n ()\nend\n\
-                 fn recovered() -> ()\n{setup} let bad = {callee}({argument})\n let good = {callee}<String>(42)\n ()\nend\n\
-                 pub fn boundary() -> ()\n rejected()\nend\n"
-            ));
-            assert_omitted_call_diagnostics(&diagnostics, argument);
-            let expected = if argument == "42" { vec![] } else { vec!["fs"] };
-            let env = TypeEnvironment::from_module(&module);
-            assert_eq!(env.function("rejected").unwrap().effects, expected);
-            let mut recovered = env.function("recovered").unwrap().effects.clone();
-            recovered.sort();
-            assert_eq!(
-                recovered,
-                if argument == "42" {
-                    vec!["stdio"]
+fn joint_schemes_rejected_omitted_calls_do_not_pollute_wrapper_effects() {
+    for callee in ["noisy", "exported", "call"] {
+        for initializer in [false, true] {
+            for argument in ["42", "argument()", "begin\n absent\n argument()\n end"] {
+                let setup = if callee == "call" {
+                    " let call = exported\n"
                 } else {
-                    vec!["fs", "stdio"]
+                    ""
+                };
+                let binding = if initializer { "let bad = " } else { "" };
+                let source = format!(
+                    "{FIXED_NOISY}fn argument() -> Int effects [fs]\n 42\nend\n\
+                     fn rejected() -> ()\n{setup} {binding}{callee}({argument})\n ()\nend\n\
+                     fn recovered() -> ()\n{setup} {binding}{callee}({argument})\n let good = {callee}<String>(42)\n ()\nend\n\
+                     pub fn boundary() -> ()\n rejected()\nend\n"
+                );
+                let (module, diagnostics) = analyze(&source);
+                assert_omitted_call_diagnostics(&diagnostics, argument);
+                assert_eq!(
+                    diagnostics.len(),
+                    2 + usize::from(argument != "42")
+                        + if argument.contains("absent") { 2 } else { 0 },
+                    "{callee}/{initializer}: {diagnostics:#?}"
+                );
+                for diagnostic in diagnostics
+                    .iter()
+                    .filter(|d| d.id == "type.explicit_type_arguments")
+                {
+                    let span = diagnostic.span.as_ref().unwrap();
+                    let line = source.lines().nth(span.start.line - 1).unwrap();
+                    assert_eq!(&line[span.start.column - 1..span.end.column - 1], callee);
                 }
+                let expected = if argument == "42" { vec![] } else { vec!["fs"] };
+                let env = TypeEnvironment::from_module(&module);
+                assert_eq!(env.function("rejected").unwrap().effects, expected);
+                let mut recovered = env.function("recovered").unwrap().effects.clone();
+                recovered.sort();
+                assert_eq!(
+                    recovered,
+                    if argument == "42" {
+                        vec!["stdio"]
+                    } else {
+                        vec!["fs", "stdio"]
+                    }
+                );
+                let rejected = facts(&module, "rejected");
+                assert!(rejected.generic.is_empty());
+                assert!(rejected.row_calls.is_empty());
+                assert!(rejected.generic_values.is_empty());
+                let recovered = facts(&module, "recovered");
+                assert_eq!(recovered.generic.len(), 1);
+                let instance = recovered.generic.values().next().unwrap();
+                assert_eq!(instance.target_name, "noisy");
+                assert_eq!(instance.params, [Type::int()]);
+                assert_eq!(instance.result, Type::int());
+            }
+        }
+    }
+}
+
+#[test]
+fn joint_schemes_omitted_rejection_rolls_back_nested_local_completion() {
+    for callee in ["noisy", "exported", "call"] {
+        for binding in ["let bad = ", "let bad: Int = "] {
+            let setup = if callee == "call" {
+                " let call = exported\n"
+            } else {
+                ""
+            };
+            let (module, diagnostics) = analyze(&format!(
+                "fn noisy<T, effect E>(xs: Vec<T>) -> Int effects [stdio]\n 42\nend\n\
+                 pub fn exported = noisy\n\
+                 fn identity<T>(x: T) -> T\n x\nend\n\
+                 fn wrapper() -> ()\n{setup} let xs = []\n\
+                  {binding}{callee}(begin\n let alias = xs\n identity<Vec<Int>>(alias)\n end)\n\
+                  let good = {callee}<String>(xs)\n let fixed: Vec<String> = xs\n ()\nend\n\
+                 pub fn boundary() -> ()\n wrapper()\nend\n"
+            ));
+            assert_eq!(diagnostics.len(), 2, "{callee}/{binding}: {diagnostics:#?}");
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.id == "type.explicit_type_arguments")
             );
-            let rejected = facts(&module, "rejected");
-            assert!(rejected.generic.is_empty());
-            assert!(rejected.row_calls.is_empty());
-            let recovered = facts(&module, "recovered");
-            assert_eq!(recovered.generic.len(), 1);
-            let instance = recovered.generic.values().next().unwrap();
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.id == "effect.missing_public" && d.message.contains("`stdio`"))
+            );
+            let checked = facts(&module, "wrapper");
+            assert_eq!(checked.generic.len(), 1);
+            let instance = checked.generic.values().next().unwrap();
             assert_eq!(instance.target_name, "noisy");
-            assert_eq!(instance.params, [Type::int()]);
+            assert_eq!(instance.params, [Type::vec(Type::string())]);
             assert_eq!(instance.result, Type::int());
+            assert!(checked.row_calls.is_empty());
+            assert!(checked.generic_values.is_empty());
         }
     }
 }
@@ -556,28 +619,61 @@ fn joint_public_aliases_reject_omitted_effects_through_all_source_resolution_rou
 }
 
 #[test]
-fn joint_public_aliases_omitted_call_guard_keeps_supported_invocation_effects() {
-    for local in [false, true] {
-        for (binders, arguments, instances) in [
-            ("<T, effect E>", "<Int>", 1),
-            ("<T>", "", 1),
-            ("<effect E>", "", 0),
-            ("", "", 0),
-        ] {
-            let setup = if local { " let call = exported\n" } else { "" };
-            let callee = if local { "call" } else { "exported" };
-            // Ordinary-only inference uses T in the parameter; the other
-            // controls keep the fixed Int signature of the regression.
-            let ty = if binders == "<T>" { "T" } else { "Int" };
-            let (module, diagnostics) = analyze(&format!(
-                "fn noisy{binders}(x: {ty}) -> {ty} effects [stdio]\n x\nend\npub fn exported = noisy\nfn wrapper() -> ()\n{setup} let value = {callee}{arguments}(42)\n ()\nend\npub fn boundary() -> ()\n wrapper()\nend\n"
-            ));
-            assert_eq!(diagnostics.len(), 1, "{binders}/{local}: {diagnostics:#?}");
-            assert_eq!(diagnostics[0].id, "effect.missing_public");
-            assert!(diagnostics[0].message.contains("`stdio`"));
-            let env = TypeEnvironment::from_module(&module);
-            assert_eq!(env.function("wrapper").unwrap().effects, ["stdio"]);
-            assert_eq!(facts(&module, "wrapper").generic.len(), instances);
+fn joint_schemes_omitted_call_guard_keeps_supported_invocation_effects() {
+    for callee in ["noisy", "exported", "call"] {
+        for initializer in [false, true] {
+            for argument in ["42", "argument()"] {
+                for (binders, arguments, instances) in [
+                    ("<T, effect E>", "<Int>", 1),
+                    ("<T>", "", 1),
+                    ("<effect E>", "", 0),
+                    ("", "", 0),
+                ] {
+                    let setup = if callee == "call" {
+                        " let call = exported\n"
+                    } else {
+                        ""
+                    };
+                    // An annotated initializer takes the ordinary expression path,
+                    // rather than the pending-local initializer fast path.
+                    let binding = if initializer {
+                        "let value = "
+                    } else {
+                        "let value: Int = "
+                    };
+                    // Ordinary-only inference uses T in the parameter; the other
+                    // controls keep the fixed Int signature of the regression.
+                    let ty = if binders == "<T>" { "T" } else { "Int" };
+                    let (module, diagnostics) = analyze(&format!(
+                        "fn noisy{binders}(x: {ty}) -> {ty} effects [stdio]\n x\nend\npub fn exported = noisy\n\
+                         fn argument() -> Int effects [fs]\n 42\nend\n\
+                         fn wrapper() -> ()\n{setup} {binding}{callee}{arguments}({argument})\n ()\nend\n\
+                         pub fn boundary() -> ()\n wrapper()\nend\n"
+                    ));
+                    let expected = if argument == "42" {
+                        vec!["stdio"]
+                    } else {
+                        vec!["fs", "stdio"]
+                    };
+                    assert_eq!(
+                        diagnostics.len(),
+                        expected.len(),
+                        "{binders}/{callee}/{initializer}: {diagnostics:#?}"
+                    );
+                    for effect in &expected {
+                        assert!(
+                            diagnostics.iter().any(|d| d.id == "effect.missing_public"
+                                && d.message.contains(&format!("`{effect}`"))),
+                            "{diagnostics:#?}"
+                        );
+                    }
+                    let env = TypeEnvironment::from_module(&module);
+                    let mut effects = env.function("wrapper").unwrap().effects.clone();
+                    effects.sort();
+                    assert_eq!(effects, expected);
+                    assert_eq!(facts(&module, "wrapper").generic.len(), instances);
+                }
+            }
         }
     }
 }

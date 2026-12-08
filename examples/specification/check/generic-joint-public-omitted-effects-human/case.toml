@@ -1,4 +1,4 @@
-# CLI/source-loader contract: an unsupported omitted joint public call reports
+# CLI/source-loader contract: unsupported omitted joint declarations and aliases report
 # explicit arguments required, without saving its callee effects in a wrapper.
 # Argument evaluation effects and accepted explicit invocation effects remain.
 command = ["check", "."]

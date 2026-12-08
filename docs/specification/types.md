@@ -399,7 +399,13 @@ call, a [public scheme alias or re-export](#public-generic-function-scheme-alias
 or a [transparent local scheme alias](#local-generic-function-scheme-aliases).
 It does not add omitted-argument joint inference, joint pending locals, joint
 monotype function-value selection, or artifact-only consumption. Those limits also apply
-when the declared effect binder is unused.
+when the declared effect binder is unused. An omitted ordinary list reports
+`type.explicit_type_arguments` at the callee, rather than treating an unused
+binder as permission for a monomorphic call. The checked omitted-call
+[`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
+examples corroborate this boundary and the separation of rejected invocation
+effects from argument-evaluation effects.
 
 The checked [`joint-call source`](../../examples/specification/check/generic-explicit-joint-calls/),
 [`human diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-human/),

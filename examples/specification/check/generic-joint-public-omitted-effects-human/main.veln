@@ -30,3 +30,35 @@ end
 pub fn accepted_boundary() -> ()
 	accepted()
 end
+
+fn noisy<T, effect E>(x: Int) -> Int effects [stdio]
+	stdio::println("body")
+	x
+end
+
+fn rejected_direct_pure() -> ()
+	let bad = noisy(42)
+	()
+end
+
+fn rejected_direct_effectful() -> ()
+	let bad: Int = noisy(argument())
+	()
+end
+
+fn accepted_direct() -> ()
+	let good: Int = noisy<Int>(argument())
+	()
+end
+
+pub fn direct_pure_boundary() -> ()
+	rejected_direct_pure()
+end
+
+pub fn direct_argument_boundary() -> ()
+	rejected_direct_effectful()
+end
+
+pub fn direct_accepted_boundary() -> ()
+	accepted_direct()
+end
