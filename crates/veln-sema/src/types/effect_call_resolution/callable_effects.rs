@@ -122,7 +122,7 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
         // the body check at every enclosing call.
         return Some((
             Vec::new(),
-            EffectCallContext::parameters(argument_params(params, variadic, args.len())),
+            independent_argument_context(params, variadic, row, args.len()),
         ));
     }
     let admitted = checked_callable_effect_context(
@@ -135,26 +135,37 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
         result_context,
     );
     let Some((row_substitutions, call_context)) = admitted else {
-        // Admission controls invocation effects and tentative completions, not
-        // independently known parameter context. Both effect collectors must
-        // retain that context even for an effectful consumer or a block argument;
-        // otherwise a nested call rejected by its result type is re-admitted.
-        // Do not export the rejected row solution (or the unsolved declaration
-        // row as if it were rigid evidence). Keep only its independent structure.
-        let params = argument_params(params, variadic, args.len());
-        let params = match row {
-            Some(row) => params
-                .iter()
-                .map(|param| mask_call_bound_effect_row(param, row))
-                .collect(),
-            None => params,
-        };
-        return Some((Vec::new(), EffectCallContext::parameters(params)));
+        return Some((
+            Vec::new(),
+            independent_argument_context(params, variadic, row, args.len()),
+        ));
     };
     Some((
         instantiate_effect_rows(effects, &row_substitutions),
         call_context,
     ))
+}
+
+// Admission controls invocation effects and tentative completions, not
+// independently known parameter context. Both effect collectors must retain
+// that context even for an effectful consumer or a block argument; otherwise a
+// nested call rejected by its result type is re-admitted. This context excludes
+// call-bound rows, whether unsolved or from a rejected solution, and bindings.
+fn independent_argument_context(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    count: usize,
+) -> EffectCallContext {
+    let params = argument_params(params, variadic, count);
+    let params = match row {
+        Some(row) => params
+            .iter()
+            .map(|param| mask_call_bound_effect_row(param, row))
+            .collect(),
+        None => params,
+    };
+    EffectCallContext::parameters(params)
 }
 
 // Admit arguments, row bounds, and the result as one transaction. Only an
