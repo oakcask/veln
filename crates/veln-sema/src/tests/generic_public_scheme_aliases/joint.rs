@@ -681,3 +681,5 @@ fn joint_schemes_omitted_call_guard_keeps_supported_invocation_effects() {
         }
     }
 }
+
+mod result_contexts;

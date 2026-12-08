@@ -110,10 +110,9 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
     }
     let arguments = args.iter().collect::<Vec<_>>();
     let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
-    if result_context.is_none()
-        && bindings.is_none()
-        && pure_row_free_call_wraps_call(row, effects, args)
-    {
+    let pure_wrapper =
+        result_context.is_none() && pure_row_free_call_wraps_call(row, effects, args);
+    if pure_wrapper && bindings.is_none() {
         // The expression-effect collector visits argument calls separately.
         // A pure, row-free callee contributes no additional effects, so
         // recursively reconstructing a nested call's type here only repeats
@@ -123,15 +122,30 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
             EffectCallContext::parameters(argument_params(params, variadic, args.len())),
         ));
     }
-    let comparisons = callable_argument_comparisons(
+    let checked_arguments = callable_argument_comparisons(
         params,
         variadic,
         row,
         &arguments,
         bindings.as_mut(),
         context,
-    )?;
-    let row_substitutions = checked_callable_row_substitutions(row, &comparisons, context.adts)?;
+    )
+    .and_then(|comparisons| {
+        let rows = checked_callable_row_substitutions(row, &comparisons, context.adts)?;
+        Some((comparisons, rows))
+    });
+    let Some((comparisons, row_substitutions)) = checked_arguments else {
+        // A pure row-free wrapper contributes no invocation effects, even on
+        // rejection. Keep its parameter contexts for independent argument
+        // checking, but never publish its tentative local completions. Losing
+        // the context would re-admit a nested joint call with an invalid result.
+        return pure_wrapper.then(|| {
+            (
+                Vec::new(),
+                EffectCallContext::parameters(argument_params(params, variadic, args.len())),
+            )
+        });
+    };
     if let Some((result, expected)) = result_context
         && !crate::type_relations::is_assignable_with_registry(
             expected,

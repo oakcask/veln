@@ -307,10 +307,15 @@ impl<'a> FunctionChecker<'a> {
     }
 
     pub(super) fn check_expr_line(&mut self, index: usize, line: &BodyLine, expr: &Expr) {
-        let expected = self.return_expected(line.node_id);
+        let is_tail = index + 1 == self.function.body.len();
+        let expected = if is_tail {
+            self.return_expected(line.node_id)
+        } else {
+            None
+        };
         let diagnostic_count = self.diagnostics.len();
         let actual = self.infer_expr(expr, expected.as_ref());
-        if index + 1 != self.function.body.len() {
+        if !is_tail {
             return;
         }
         self.inferred_return_type = Some(actual.clone());

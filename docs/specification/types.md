@@ -1360,6 +1360,14 @@ call does not invent a callable type. In both cases, each call argument is
 checked independently. The [name-resolution rules](name-resolution.md#namespaces-and-use-roles)
 define declaration selection and shadowing for these calls.
 
+A non-tail expression statement discards its result and does not receive the
+enclosing function's return type as an expected type. Its calls still select
+independent instances and contribute their invocation and argument-evaluation
+effects. Tail expressions, local annotations, and call parameters retain their
+expected-type constraints. The compiler and JVM examples under
+[public scheme aliases](#public-generic-function-scheme-aliases) corroborate
+discarded joint-call results.
+
 A `begin` expression checks its body in a nested lexical type environment. Its
 final expression supplies the `begin` type and receives the enclosing expected
 type. A body with no final expression has type `()`. Bindings declared inside

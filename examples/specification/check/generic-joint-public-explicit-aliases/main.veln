@@ -75,6 +75,26 @@ fn keep_local(x: Item) -> Item
 	x
 end
 
+# Compiler/JVM contract: discarded non-tail results do not receive the enclosing unit return context.
+# Unused rows select empty; callback rows still require and execute stdio through a private wrapper.
+fn identity<T, effect E>(x: T) -> T
+	x
+end
+
+pub fn retained_identity = identity
+
+fn discarded() -> () effects [stdio]
+	let local = ((exported))
+	identity<Int>(42)
+	retained_identity<Int>(42)
+	retained_identity<String>("discarded")
+	local<Int, String>(describe, 42)
+	selected::exported<Int, String>(describe, 43)
+	channel::exported<Int, String>(describe, 44)
+	local<String, Int>(count, "discarded invocation")
+	()
+end
+
 pub fn main() -> () effects [stdio]
 	let silent = emit
 	let local = ((exported))
@@ -84,6 +104,7 @@ pub fn main() -> () effects [stdio]
 	let full = facade::exported
 	let retained = retained_public
 	stdio::println("aliases ready")
+	discarded()
 	stdio::println(exported<Int, String>(describe, 42))
 	stdio::println(int_to_string(again<String, Int>(count, "text")))
 	stdio::println(int_to_string(local<String, Int>(count, "reverse")))
