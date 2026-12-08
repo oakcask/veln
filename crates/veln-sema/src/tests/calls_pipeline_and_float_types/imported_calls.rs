@@ -507,3 +507,31 @@ fn matching_companion_private_function_access_is_not_transitive() {
             && diagnostic.message == "unresolved call_target `support::private_helper`"
     }));
 }
+
+#[test]
+fn exact_companion_private_calls_keep_inferred_results_and_effects() {
+    let module = merged_import_module(
+        SourceFile::new(
+            "math.test.veln",
+            concat!(
+                "mod math__test_companion\nuse math\n",
+                "fn observed()\n  math::answer()\nend\n",
+                "test check() -> () effects [stdio]\n",
+                "  let value: Int = observed()\n  ()\nend\n",
+            ),
+        ),
+        vec![SourceFile::new(
+            "math.veln",
+            concat!(
+                "mod math\nfn answer() -> Int effects [stdio]\n",
+                "  stdio::println(\"answer\")\n  42\nend\n",
+            ),
+        )],
+    );
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.expect("complete checked program");
+    let observed = core_function(&core, "observed");
+    assert_eq!(observed.return_type, CoreType::named("Int", vec![]));
+    assert_eq!(observed.effects, vec!["stdio".to_string()]);
+}

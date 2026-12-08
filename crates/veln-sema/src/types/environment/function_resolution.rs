@@ -426,11 +426,12 @@ impl TypeEnvironment {
                 let module_name = use_decl.name.as_str();
                 self.functions_named(name).find(|function| {
                     function.module_name.as_deref() == Some(module_name)
-                        && self.imported_function_is_visible(
+                        && imported_function_is_visible(
                             function,
                             use_decl,
                             current_module,
-                            allow_companion_private_access,
+                            allow_companion_private_access
+                                .then_some(&self.companion_function_access_targets),
                         )
                 })
             }
@@ -459,11 +460,12 @@ impl TypeEnvironment {
                 let module_name = use_decl.name.as_str();
                 self.functions_named(name).find(|function| {
                     function.module_name.as_deref() == Some(module_name)
-                        && self.imported_function_is_visible(
+                        && imported_function_is_visible(
                             function,
                             use_decl,
                             current_module,
-                            allow_companion_private_access,
+                            allow_companion_private_access
+                                .then_some(&self.companion_function_access_targets),
                         )
                 })
             }

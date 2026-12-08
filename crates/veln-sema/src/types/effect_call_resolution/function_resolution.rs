@@ -170,8 +170,7 @@ impl<'a> EffectFunctionResolver<'a> {
                             function,
                             use_decl,
                             self.current_module,
-                            self.current_package,
-                            companion_access_targets,
+                            Some(companion_access_targets),
                         )
                     })
             }
