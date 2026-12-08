@@ -411,7 +411,10 @@ impl<'a> FunctionChecker<'a> {
         );
         if let Some(instantiated_effects) = instantiated_effects {
             self.record_call_effects(expr, &origin, &instantiated_effects);
-            return Some(instantiate_effect_rows_in_type(
+            return Some(self.instantiate_checked_row_call(
+                callee,
+                &params,
+                variadic.as_deref(),
                 &return_type,
                 &instantiated_effects,
             ));
@@ -571,7 +574,10 @@ impl<'a> FunctionChecker<'a> {
             call_bound_row.as_deref(),
         ) {
             self.record_call_effects(expr, &origin, &instantiated_effects);
-            return Some(instantiate_effect_rows_in_type(
+            return Some(self.instantiate_checked_row_call(
+                callee,
+                &params,
+                variadic.as_ref(),
                 &return_type,
                 &instantiated_effects,
             ));

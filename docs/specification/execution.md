@@ -197,6 +197,12 @@ complete monotype becomes an ordinary function value targeting that same body.
 Alias calls evaluate arguments once, left to right, and require the concrete
 invocation effects. Completing a pending alias-call result later is static:
 the original initializer still runs once at its original position.
+A callback transported through an ordinary instance into a separate row-only
+call keeps its concrete function type through checked core and typed IR,
+including when the row-only call returns that callback. This does not combine
+ordinary and effect-row binders in one declaration. The
+[effect rules](effects.md#effect-labels) distinguish transporting that callback
+from invoking it.
 
 A deferred alias call uses the binding visible at registration under the
 [name-resolution capture rules](name-resolution.md#value-calls-and-shadowing).

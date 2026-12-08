@@ -486,3 +486,27 @@ fn assert_same_call_region_wrapper(wrapper: &veln_ir::IrFunction) {
     assert_eq!(value.ty, vector);
     assert!(args.iter().all(|arg| arg.ty == vector));
 }
+
+#[test]
+fn generic_local_scheme_aliases_row_callbacks_share_erased_bodies() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/check/generic-row-argument-effects-declared/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["identity", "noisy"] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, function.params.len());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+    let wrapper = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    let mut effects = wrapper.effects.clone();
+    effects.sort();
+    assert_eq!(effects, ["random", "stdio"]);
+}

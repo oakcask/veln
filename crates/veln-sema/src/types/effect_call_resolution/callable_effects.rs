@@ -1,4 +1,6 @@
-use super::effect_argument_types::{inferred_ordinary_call_effects, type_for_effect_call_argument};
+use super::effect_argument_types::{
+    effect_call_argument_comparisons, inferred_ordinary_call_effects,
+};
 use super::*;
 use crate::effect_rows::{
     instantiate_effect_rows, instantiate_effect_rows_in_type, solve_call_bound_effect_row,
@@ -133,7 +135,12 @@ fn instantiate_callable_effect_rows_with_row(
     Some((
         instantiate_effect_rows(effects, &row_substitutions),
         EffectCallContext {
-            params: params.clone(),
+            // Argument-effect traversal must use the admitted row instance,
+            // not send the unresolved declaration row back into nested calls.
+            params: params
+                .iter()
+                .map(|param| instantiate_effect_rows_in_type(param, &row_substitutions))
+                .collect(),
             bindings,
         },
     ))
@@ -178,13 +185,15 @@ fn callable_argument_comparisons<'a>(
             comparisons.push((params.get(index).or(variadic)?, actual));
         }
     } else {
-        for (index, arg) in arguments.iter().enumerate() {
-            let param = params.get(index).or(variadic)?;
-            // Missing argument evidence is rejection, not permission to omit
-            // that parameter from the acceptance check (even without a row).
-            let actual = type_for_effect_call_argument(arg, param, context)?;
-            comparisons.push((param, actual));
-        }
+        // Type and invocation-effect queries must gather the same row-masked
+        // evidence. Missing evidence rejects the call, never skips a parameter.
+        return effect_call_argument_comparisons(
+            arguments.iter().copied(),
+            params,
+            variadic,
+            row,
+            context,
+        );
     }
     Some(comparisons)
 }

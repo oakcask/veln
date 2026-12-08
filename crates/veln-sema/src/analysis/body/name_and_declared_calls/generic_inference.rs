@@ -245,6 +245,9 @@ impl FunctionChecker<'_> {
                 .state
                 .extend(std::mem::take(&mut self.checked_call_types.state));
             previous
+                .row_calls
+                .extend(std::mem::take(&mut self.checked_call_types.row_calls));
+            previous
                 .generic_values
                 .extend(std::mem::take(&mut self.checked_call_types.generic_values));
             previous

@@ -1,5 +1,6 @@
-# Compiler/CLI contract: row-only argument calls retain outer invocation effects
-# across sibling monotype completion; human output names wrapper-call provenance.
+# Compiler/CLI contract: row-only calls invoke the callback transported through
+# an independent ordinary scheme instance during sibling completion.
+# human output names wrapper-call provenance.
 command = ["check", "main.veln"]
 exit = 1
 

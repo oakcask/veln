@@ -1,6 +1,7 @@
 use super::*;
 use crate::effect_rows::{
-    effect_row_in_type, instantiate_effect_rows_in_type, solve_call_bound_effect_row,
+    effect_row_in_type, instantiate_effect_rows_in_type, mask_call_bound_effect_row,
+    solve_call_bound_effect_row,
 };
 use crate::types::effect_inference::user_effect_signature_for_path;
 
@@ -292,7 +293,13 @@ fn type_for_callable_effect_call(
     if !arity_matches {
         return None;
     }
-    let comparisons = effect_call_argument_comparisons(args, params, variadic, context)?;
+    let comparisons = effect_call_argument_comparisons(
+        args.iter(),
+        params,
+        variadic,
+        call_bound_effect_row.as_deref(),
+        context,
+    )?;
     let substitutions = solve_call_bound_effect_row(
         call_bound_effect_row.as_deref(),
         comparisons
@@ -422,7 +429,8 @@ fn type_for_explicit_effect_call(
     if args.len() != instance.params.len() {
         return None;
     }
-    let comparisons = effect_call_argument_comparisons(args, &instance.params, None, context)?;
+    let comparisons =
+        effect_call_argument_comparisons(args.iter(), &instance.params, None, None, context)?;
     comparisons
         .iter()
         .all(|(expected, actual)| {
@@ -431,20 +439,24 @@ fn type_for_explicit_effect_call(
         .then(|| instance.result.clone())
 }
 
-fn effect_call_argument_comparisons<'a>(
-    args: EffectCallArguments<'_>,
+pub(super) fn effect_call_argument_comparisons<'a, 'e>(
+    args: impl Iterator<Item = &'e Expr>,
     params: &'a [Type],
     variadic: Option<&'a Type>,
+    row: Option<&str>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<(&'a Type, Type)>> {
-    args.iter()
-        .enumerate()
+    args.enumerate()
         .map(|(index, arg)| {
             let expected = params.get(index).or(variadic)?;
-            Some((
-                expected,
-                type_for_effect_call_argument(arg, expected, context)?,
-            ))
+            // The call-bound row is not evidence for an independent ordinary
+            // instance inside this argument. Gather its actual type without
+            // that row, then let the caller solve and check the original
+            // parameter. Rigid enclosing rows remain in the expected type.
+            let masked = row.map(|row| mask_call_bound_effect_row(expected, row));
+            let actual =
+                type_for_effect_call_argument(arg, masked.as_ref().unwrap_or(expected), context)?;
+            Some((expected, actual))
         })
         .collect()
 }

@@ -1,0 +1,55 @@
+# Compiler/CLI contract: a nominal operation's effect cannot disappear when its
+# callback is transported through an ordinary scheme into a row-only invocation.
+# The declared public boundary is the accepted control; no host execution occurs.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `main::Ask`"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 23
+
+[[json_assert]]
+path = "diagnostics.0.details.effect"
+equals = "main::Ask"
+
+[[json_assert]]
+path = "diagnostics.0.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["main::Ask"]
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 24

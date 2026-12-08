@@ -1,5 +1,5 @@
-# Compiler contract: declaring both the row-only argument call's effect and the
-# accepted ordinary instance's invocation effect satisfies the public boundary.
+# Compiler contract: declaring both the row-only callback invocation effect and
+# the outer ordinary instance's invocation effect satisfies the public boundary.
 command = ["check", "--json", "main.veln"]
 exit = 0
 

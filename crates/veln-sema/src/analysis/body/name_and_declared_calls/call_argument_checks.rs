@@ -7,6 +7,35 @@ impl FunctionChecker<'_> {
         }
     }
 
+    // Preserve accepted row instances for lowering. Reconstructing a declared
+    // signature there would reintroduce its bound row into concrete callbacks.
+    // The enclosing call transaction owns publication and rollback of this fact.
+    pub(super) fn instantiate_checked_row_call(
+        &mut self,
+        callee: &Expr,
+        params: &[Type],
+        variadic: Option<&Type>,
+        return_type: &Type,
+        substitutions: &EffectRowSubstitutions,
+    ) -> Type {
+        let result = instantiate_effect_rows_in_type(return_type, substitutions);
+        if !substitutions.is_empty() {
+            self.checked_call_types.row_calls.insert(
+                callee.node_id,
+                crate::semantic_model::RowCallInstance {
+                    params: params
+                        .iter()
+                        .map(|param| instantiate_effect_rows_in_type(param, substitutions))
+                        .collect(),
+                    variadic: variadic
+                        .map(|param| instantiate_effect_rows_in_type(param, substitutions)),
+                    result: result.clone(),
+                },
+            );
+        }
+        result
+    }
+
     pub(super) fn record_call_effects(
         &mut self,
         expr: &Expr,

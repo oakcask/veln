@@ -160,17 +160,28 @@ declares the required effect and observes each initializer's body exactly once.
 A row-only call used as an argument supplies its solved result type during
 that same completion. For example, `noisy(xs, invoke(callback))` after
 `let xs = []` retains both `noisy`'s concrete invocation effects and the effects
-of evaluating `invoke(callback)`. Annotating `xs` does not change this boundary.
-A row in the argument call's returned callback is also substituted before that
-value reaches the outer call. A rejected argument call supplies neither a
-partial row/result nor tentative local completion or callee effects; independent
+of evaluating `invoke(callback)`. If `let id = identity` retains an ordinary
+scheme, `invoke(id(callback))` has the same requirement: `id` transports the
+callback without invoking it, and `invoke` calls it with its concrete effects.
+This composition also works without an outer call or pending local. Annotating
+`xs` or supplying complete explicit type arguments to `id` does not change the
+effect requirement. A row-only function that returns the callback without
+calling it preserves that callback's type but does not require its invocation
+effects. A row in the argument call's returned callback is also substituted
+before that value reaches the outer call. Calling an effectful transport function
+also requires that function's own invocation effects, even when the row-only
+callee only returns the transported callback. A rejected argument call supplies
+neither a partial row/result nor tentative local completion or callee effects; independent
 argument-evaluation effects remain. These are separate declaration instances,
 not joint ordinary-type/effect-row inference. The row-argument
 [`human`](../../examples/specification/check/generic-row-argument-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-row-argument-effects-json/)
 examples check the missing public effect and wrapper-call provenance; the
 [`declared control`](../../examples/specification/check/generic-row-argument-effects-declared/)
-accepts the same call with both effects declared.
+accepts the same call with both effects declared. The
+[`nominal-effect example`](../../examples/specification/check/generic-row-callback-nominal-json/)
+checks the same invocation boundary for a callback that performs a user-defined
+operation: the public caller must declare that nominal effect too.
 
 A performed operation supplies its declared result type during the same
 completion. For example, if `Supply::supply() -> Int`, then

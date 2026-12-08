@@ -2,6 +2,10 @@ fn callback() -> Int effects [random]
 	1
 end
 
+fn identity<T>(value: T) -> T
+	value
+end
+
 fn invoke<effect E>(callback: fn() -> Int effects [...E]) -> Int effects [...E]
 	callback()
 end
@@ -13,11 +17,12 @@ end
 
 fn wrapper() -> ()
 	let f = noisy
+	let id = identity
 	let xs = []
-	let n = f(xs, invoke(callback))
+	let n = f(xs, invoke(id(callback)))
 	()
 end
 
-pub fn entry() -> () effects [random]
+pub fn main() -> () effects [stdio]
 	wrapper()
 end
