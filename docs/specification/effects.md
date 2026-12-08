@@ -244,6 +244,24 @@ examples check missing public `stdio` and wrapper-call provenance. The
 and [`execution example`](../../examples/specification/run/generic-perform-context/)
 accept the required boundary, with each argument call executing once.
 
+Handler construction parameters provide the same complete monotype contexts.
+For example, `answer(values: Vec<Int>)` selects `T = Int` in
+`handle body() with answer(call(id, []))`. The handled body's result type is
+not the context for the construction arguments. A block argument and a direct
+declaration call select the same instance as complete explicit type arguments
+or a pre-annotated local. An accepted construction can complete a shared
+monomorphic local for sibling arguments, subsequent handler entries, and the
+handled body. A rejected construction exports no tentative completion or
+contextual instance; independently evaluated argument effects remain required.
+Handler owner, import, visibility, and companion access rules still apply.
+The handler is not yet active while evaluating its own construction arguments,
+so it does not discharge their effects. The handler-context
+[`human`](../../examples/specification/check/generic-handler-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-context-effects-json/)
+examples check missing public effects and private-wrapper provenance; the
+[`declared control`](../../examples/specification/check/generic-handler-context-effects-declared/)
+accepts the same calls with `stdio` declared.
+
 Schema expressions supply their declared result types during the same
 completion. For a binary `Packet` schema with `length: UInt8`,
 `noisy(xs, encode Packet from {length: 1})` selects
@@ -573,6 +591,13 @@ follows the same name-resolution quarantine boundary: one visible public
 handler export can suppress the derivative `handler.unknown` diagnostic, but
 private targets, wrong-kind targets, missing targets, and missing modules remain
 independently reported.
+
+A handler application must supply exactly the declared number of construction
+arguments. A wrong count reports `core.call_arity_mismatch` at the handler path,
+with the handler declaration in a related note. The argument-error
+[`human`](../../examples/specification/check/generic-handler-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
+examples check this rejection without exporting a contextual instance.
 
 For a list, let entry `i` handle `E_i`, let `A_i` be its context-argument
 effects, let `D_i` be its handler declaration effects, and let `R_(n+1)` be

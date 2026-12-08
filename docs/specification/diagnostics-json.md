@@ -578,6 +578,16 @@ receives no diagnostic when `stdio` is declared. Rejected inputs and enclosing
 calls follow the [effect rejection rules](effects.md#effect-labels): they add no
 rejected callee effects, but retain independent argument effects.
 
+A wrong handler construction argument count reports `core.call_arity_mismatch`
+at the handler path. `details.facts.expected_argument_count` and
+`actual_argument_count` record the declared and supplied counts. A related
+`declaration` note with message `Handler declared here.` points to the handler
+declaration. Rejected construction does not export tentative monotype
+completion or contextual generic instances. The handler argument-error
+[`human`](../../examples/specification/check/generic-handler-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
+examples check the primary count and related declaration context.
+
 A wrong operation argument count reports `core.call_arity_mismatch` at the
 whole `perform` expression. `details.facts.expected_argument_count` and
 `actual_argument_count` record the declared and supplied counts. A related entry

@@ -1,0 +1,14 @@
+# Compiler/JVM contract: accepted handler-argument instances keep owner linkage,
+# argument order and once-only evaluation; alias creation does not run the body.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

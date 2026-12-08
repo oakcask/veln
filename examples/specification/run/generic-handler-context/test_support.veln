@@ -1,0 +1,7 @@
+pub effect Ask
+	ask() -> Int
+end
+
+pub handler answer(values: Vec<Int>, result: Int) for Ask
+	ask() => result
+end

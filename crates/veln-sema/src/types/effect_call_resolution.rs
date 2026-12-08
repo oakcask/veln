@@ -138,6 +138,16 @@ pub(super) fn effect_operation_for_path<'a>(
     .find(|candidate| candidate.name == operation)
 }
 
+// Handler construction uses declared parameters, not the handled body's type.
+// Export context only after all arguments pass the shared admission boundary.
+pub(super) fn effect_handler_context(
+    entry: &veln_ast::HandlerApplication,
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    let handler = expression_effects::handler_for_path(&entry.handler, context)?;
+    effect_argument_types::checked_declared_arguments(&handler.params, &entry.args, context)
+}
+
 pub(super) fn effect_perform_context(
     effect: &[String],
     operation: &str,
@@ -145,7 +155,7 @@ pub(super) fn effect_perform_context(
     context: &ExprEffectContext<'_>,
 ) -> Option<EffectCallContext> {
     let operation = effect_operation_for_path(effect, operation, context)?;
-    effect_argument_types::checked_operation_arguments(&operation.params, args, context)
+    effect_argument_types::checked_declared_arguments(&operation.params, args, context)
 }
 
 // Independent monomorphic evidence, including stored aggregates and lexical

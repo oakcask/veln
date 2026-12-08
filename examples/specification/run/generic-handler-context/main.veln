@@ -1,0 +1,63 @@
+use test_support
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn noisy<T>(callback: fn(T) -> T, value: Vec<T>) -> Vec<T> effects [stdio]
+	stdio::println("noisy body")
+	value
+end
+
+fn next_argument() -> Int effects [stdio]
+	stdio::println("next argument")
+	42
+end
+
+fn request() -> Int effects [test_support::Ask, stdio]
+	stdio::println("handled body")
+	perform test_support::Ask::ask()
+end
+
+fn wrapper() -> Int
+	let id = identity
+	let call = noisy
+	stdio::println("aliases ready")
+	handle request() with test_support::answer(call(id, []), next_argument())
+end
+
+fn block_wrapper() -> Int
+	let id = identity
+	let call = noisy
+	stdio::println("aliases ready")
+	handle request() with test_support::answer(begin
+		call(id, [])
+	end, next_argument())
+end
+
+fn direct_wrapper() -> Int
+	let id = identity
+	let call = noisy
+	stdio::println("aliases ready")
+	handle request() with test_support::answer(noisy(identity, []), next_argument())
+end
+
+fn explicit_wrapper() -> Int
+	let id = identity
+	let call = noisy
+	stdio::println("aliases ready")
+	handle request() with test_support::answer(call<Int>(id, []), next_argument())
+end
+
+# Compiler/JVM contract: handler-context-selected instances execute through the
+# shared erased owner once, with construction arguments evaluated left to right.
+pub fn main() -> () effects [stdio]
+	stdio::println("alias")
+	stdio::println(int_to_string(wrapper()))
+	stdio::println("block")
+	stdio::println(int_to_string(block_wrapper()))
+	stdio::println("direct")
+	stdio::println(int_to_string(direct_wrapper()))
+	stdio::println("explicit")
+	stdio::println(int_to_string(explicit_wrapper()))
+end

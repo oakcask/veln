@@ -110,6 +110,7 @@ pub(crate) struct EffectOperationSignature {
 
 #[derive(Clone)]
 pub(crate) struct HandlerSignature {
+    pub(crate) declaration_span: SourceSpan,
     pub(crate) name: String,
     pub(crate) qualified_name: String,
     pub(crate) module_name: Option<String>,

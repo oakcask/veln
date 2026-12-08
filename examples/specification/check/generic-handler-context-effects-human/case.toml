@@ -1,0 +1,11 @@
+# Compiler/CLI contract: handler construction parameters select ordinary instances
+# and preserve concrete effects and private-wrapper provenance at public boundaries.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -104,6 +104,7 @@ fn type_for_contextual_effect_argument(
                         context,
                     ),
                     effects: context.user_effects,
+                    handlers: context.handlers,
                     companion_access_targets: context.companion_effect_access_targets,
                 },
             )
@@ -125,7 +126,7 @@ fn type_for_effect_perform(
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
     let signature = effect_operation_for_path(effect, operation, context)?;
-    checked_operation_arguments(&signature.params, args, context)?;
+    checked_declared_arguments(&signature.params, args, context)?;
     Some(signature.return_type.clone())
 }
 
@@ -348,6 +349,7 @@ fn infer_effect_call_instance(
                     context,
                 ),
                 effects: context.user_effects,
+                handlers: context.handlers,
                 companion_access_targets: context.companion_effect_access_targets,
             },
         )?;
@@ -420,10 +422,10 @@ fn type_for_explicit_effect_call(
         .then(|| instance.result.clone())
 }
 
-// Operations have declared, monomorphic parameters. Admit every argument
-// before exporting contextual selection or completed lexical monotypes. Unlike
-// a pure function wrapper, a perform also supplies type evidence to its caller.
-pub(super) fn checked_operation_arguments(
+// Operations and handler construction have declared monomorphic parameters.
+// Admit every argument before exporting contextual selection or completed locals.
+// A perform additionally supplies its declared result type to its caller.
+pub(super) fn checked_declared_arguments(
     params: &[Type],
     args: &[Expr],
     context: &ExprEffectContext<'_>,
@@ -499,6 +501,7 @@ pub(super) fn callable_argument_comparisons<'a>(
                     context,
                 ),
                 effects: context.user_effects,
+                handlers: context.handlers,
                 companion_access_targets: context.companion_effect_access_targets,
             },
         )?;

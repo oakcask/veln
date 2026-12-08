@@ -30,28 +30,46 @@ pub(super) fn handler_for_path<'a>(
     segments: &[String],
     context: &ExprEffectContext<'a>,
 ) -> Option<&'a HandlerSignature> {
+    handler_for_path_in_owner(
+        segments,
+        context.uses,
+        context.current_module,
+        context.current_package,
+        context.handlers,
+        context.companion_effect_access_targets,
+    )
+}
+
+pub(in crate::types) fn handler_for_path_in_owner<'a>(
+    segments: &[String],
+    uses: &[UseDecl],
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    handlers: &'a [HandlerSignature],
+    companion_access_targets: &BTreeMap<String, CompanionAccessTarget>,
+) -> Option<&'a HandlerSignature> {
     match segments {
-        [name] => context.handlers.iter().find(|handler| {
+        [name] => handlers.iter().find(|handler| {
             handler.name == *name
-                && handler.module_name.as_deref() == context.current_module
-                && handler.package_name.as_deref() == context.current_package
+                && handler.module_name.as_deref() == current_module
+                && handler.package_name.as_deref() == current_package
         }),
         [_, .., name] => {
             let use_decl = imported_use_for_path_in_owner(
-                context.uses,
+                uses,
                 &segments[..segments.len() - 1],
-                context.current_module,
-                context.current_package,
+                current_module,
+                current_package,
             )?;
-            context.handlers.iter().find(|handler| {
+            handlers.iter().find(|handler| {
                 handler.name == *name
                     && handler.module_name.as_deref() == Some(use_decl.name.as_str())
                     && handler.package_name == use_decl.resolved_target().package
                     && imported_handler_is_visible(
                         handler,
                         use_decl,
-                        context.current_module,
-                        context.companion_effect_access_targets,
+                        current_module,
+                        companion_access_targets,
                     )
             })
         }
@@ -183,7 +201,9 @@ impl ExprEffectCollector<'_, '_, '_> {
                 args,
                 ..
             } => self.collect_perform(effect, operation, args),
-            ExprKind::Handle { body, entries } => self.collect_handle(body, entries, expected),
+            ExprKind::Handle { body, entries } => {
+                self.collect_handle(expr, body, entries, expected)
+            }
             ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
             // A comparison's Boolean result is not its operands' context.
             ExprKind::Binary { left, right, .. } => {
@@ -222,12 +242,6 @@ impl ExprEffectCollector<'_, '_, '_> {
                     false
                 });
             }
-        }
-    }
-
-    fn collect_all<'a>(&mut self, expressions: impl IntoIterator<Item = &'a Expr>) {
-        for expression in expressions {
-            self.collect(expression, None);
         }
     }
 
@@ -445,17 +459,57 @@ impl ExprEffectCollector<'_, '_, '_> {
 
     fn collect_handle(
         &mut self,
+        expr: &Expr,
         body: &Expr,
         entries: &[veln_ast::HandlerApplication],
         expected: Option<&Type>,
     ) {
         let before_handle = self.inferred.len();
         let mut argument_effects = Vec::with_capacity(entries.len());
+        // Capture the handle's referenced locals lazily, only when an accepted
+        // construction completes a monotype needed by later entries or the body.
+        let mut bindings: Option<PrivateBindings> = None;
         for entry in entries {
-            self.collect_all(&entry.args);
+            let context = ExprEffectContext {
+                bindings: bindings
+                    .as_deref()
+                    .map_or(self.context.bindings, |b| b.as_slice()),
+                ..self.context.clone()
+            };
+            let call = effect_handler_context(entry, &context);
+            if let Some(call) = &call
+                && call.bindings.is_some()
+            {
+                call.complete_bindings(bindings.get_or_insert_with(|| {
+                    referenced_private_bindings(expr, self.context.bindings)
+                }));
+            }
+            let context = ExprEffectContext {
+                bindings: bindings
+                    .as_deref()
+                    .map_or(self.context.bindings, |b| b.as_slice()),
+                ..self.context.clone()
+            };
+            let mut collector = ExprEffectCollector {
+                context: &context,
+                inferred: self.inferred,
+            };
+            for (index, arg) in entry.args.iter().enumerate() {
+                collector.collect(arg, call.as_ref().and_then(|call| call.params.get(index)));
+            }
             argument_effects.push(self.inferred.split_off(before_handle));
         }
-        self.collect(body, expected);
+        let context = ExprEffectContext {
+            bindings: bindings
+                .as_deref()
+                .map_or(self.context.bindings, |b| b.as_slice()),
+            ..self.context.clone()
+        };
+        ExprEffectCollector {
+            context: &context,
+            inferred: self.inferred,
+        }
+        .collect(body, expected);
         let body_effects = self.inferred.split_off(before_handle);
         let handlers = entries
             .iter()

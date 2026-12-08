@@ -534,3 +534,69 @@ fn generic_row_lists_keep_one_shared_transport_body_and_effects() {
         ir.functions.len()
     );
 }
+
+#[test]
+fn generic_handler_context_instances_keep_shared_bodies_and_concrete_arguments() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/check/generic-handler-context-effects-declared/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["identity", "noisy"] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, function.params.len());
+    }
+    for name in [
+        "wrapper",
+        "block_wrapper",
+        "direct_wrapper",
+        "explicit_wrapper",
+        "annotated_wrapper",
+    ] {
+        let wrapper = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_eq!(wrapper.effects, ["stdio"], "{name}");
+        let veln_ir::IrStmtKind::Return { value } = &wrapper.body.last().unwrap().kind else {
+            panic!("{name}")
+        };
+        let veln_ir::IrExprKind::Handle { entries, .. } = &value.kind else {
+            panic!("{name}")
+        };
+        assert_eq!(value.ty, veln_ir::CoreType::int());
+        let mut argument = &entries[0].context_args[0];
+        assert_eq!(
+            argument.ty,
+            veln_ir::CoreType::vec(veln_ir::CoreType::int())
+        );
+        if let veln_ir::IrExprKind::CleanupRegion { region } = &argument.kind {
+            let veln_ir::IrStmtKind::Return { value } = &region.last().unwrap().kind else {
+                panic!()
+            };
+            argument = value;
+        }
+        if name != "annotated_wrapper" {
+            let veln_ir::IrExprKind::Call { target, args } = &argument.kind else {
+                panic!("{name}")
+            };
+            assert!(
+                matches!(target, veln_ir::IrCallTarget::Function(name) | veln_ir::IrCallTarget::CallbackBoundary { target: veln_ir::IrCallbackTarget::Function(name), .. } if name == "noisy")
+            );
+            assert_eq!(args[1].ty, argument.ty);
+            assert_eq!(
+                args[0].ty,
+                veln_ir::CoreType::Function {
+                    params: vec![veln_ir::CoreType::int()],
+                    variadic: None,
+                    return_type: Box::new(veln_ir::CoreType::int()),
+                    effects: vec![],
+                }
+            );
+        }
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}

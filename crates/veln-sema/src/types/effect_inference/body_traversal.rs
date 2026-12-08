@@ -254,6 +254,7 @@ pub(super) fn visit_effect_expr(
                 &context.expression_context(current_module, current_package, &[]),
             ),
             effects: context.user_effects,
+            handlers: context.handlers,
             companion_access_targets: context.companion_effect_access_targets,
         },
     ) {
@@ -317,11 +318,17 @@ fn visit_nested_effect_regions(
         ExprKind::Handle { body, entries } => {
             let handled_effect_count = handled_effects.len();
             for entry in entries {
-                for arg in &entry.args {
+                let expr_context =
+                    context.expression_context(current_module, current_package, bindings);
+                let call = effect_handler_context(entry, &expr_context);
+                if let Some(call) = &call {
+                    call.complete_bindings(bindings);
+                }
+                for (index, arg) in entry.args.iter().enumerate() {
                     visit_nested_effect_regions(
                         arg,
                         region_nodes,
-                        None,
+                        call.as_ref().and_then(|call| call.params.get(index)),
                         current_module,
                         current_package,
                         context,

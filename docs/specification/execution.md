@@ -135,6 +135,17 @@ handles `Consume`, declares the remaining `stdio` effect, and observes each
 argument call's body once, in source order, for inferred alias, block, direct,
 and explicit alias calls.
 
+A handler's construction parameters can likewise select an ordinary generic
+instance, independently of the handled body's result type. Selection preserves
+the same concrete types and owner through checked core and typed IR and uses
+the declaration's shared erased body. Construction arguments run once, left to
+right, before entering that handler; the handled body runs afterward. An alias
+initializer does not run the generic body. The
+[`handler-context execution example`](../../examples/specification/run/generic-handler-context/)
+observes alias creation, the selected call, the next construction argument, and
+the handled body in that order. Its public entry declares `stdio`; handling
+`Ask` does not discharge the construction call's unrelated invocation effects.
+
 A call whose argument block completes an existing monomorphic local preserves
 its concrete result type at the erased boundary. Independently completed list
 fields likewise retain their selected instance types. Resolving these static

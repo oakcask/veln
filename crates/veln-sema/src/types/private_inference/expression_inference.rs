@@ -221,8 +221,24 @@ fn infer_private_value_type(
         )),
         ExprKind::Handle { body, entries } => {
             for entry in entries {
-                for arg in &entry.args {
-                    context.infer(arg, None);
+                if let Some(declarations) = context.effect_declarations {
+                    let handler = crate::types::expression_effects::handler_for_path_in_owner(
+                        &entry.handler,
+                        context.uses,
+                        context.current_module,
+                        context.current_package,
+                        declarations.handlers,
+                        declarations.companion_access_targets,
+                    );
+                    infer_private_declared_arguments(
+                        handler.map(|h| h.params.as_slice()),
+                        &entry.args,
+                        context,
+                    );
+                } else {
+                    for arg in &entry.args {
+                        context.infer(arg, None);
+                    }
                 }
             }
             Some(PrivateExprInference::successful(
@@ -262,10 +278,30 @@ fn infer_private_effect_operation(
             .iter()
             .find(|candidate| candidate.name == operation)
     });
+    let accepted =
+        infer_private_declared_arguments(signature.map(|s| s.params.as_slice()), args, context);
+    PrivateExprInference {
+        ty: if accepted {
+            signature.unwrap().return_type.clone()
+        } else {
+            Type::Unknown
+        },
+        may_contribute: accepted,
+        accepted,
+    }
+}
+
+// Known operation and handler parameters share argument admission and the same
+// journal. Rejected construction must not complete a neighboring monotype.
+fn infer_private_declared_arguments(
+    params: Option<&[Type]>,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> bool {
     context.bindings.begin_inference_transaction();
-    let mut accepted = signature.is_some_and(|signature| signature.params.len() == args.len());
+    let mut accepted = params.is_some_and(|params| params.len() == args.len());
     for (index, arg) in args.iter().enumerate() {
-        let param = signature.and_then(|signature| signature.params.get(index));
+        let param = params.and_then(|params| params.get(index));
         let outcome = if let Some(param) = param {
             context.infer_expected_outcome(arg, param)
         } else {
@@ -275,16 +311,12 @@ fn infer_private_effect_operation(
     }
     if accepted {
         context.bindings.commit_inference_transaction();
-        PrivateExprInference::successful(signature.unwrap().return_type.clone())
+        true
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
         context.accepted = false;
-        PrivateExprInference {
-            ty: Type::Unknown,
-            may_contribute: false,
-            accepted: false,
-        }
+        false
     }
 }
 

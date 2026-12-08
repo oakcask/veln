@@ -548,8 +548,11 @@ Recursive-group calls and monotype selections must preserve the caller's
 unchanged rigid instance.
 
 A complete expected monomorphic function type selects only that use of the
-scheme, including an annotated function local or a callback argument. For
-example, after `let f = identity`, `let ints: fn(Int) -> Int = f` selects an
+scheme, including an annotated function local, a callback argument, or a
+handler construction parameter. A handler's declared parameters also supply
+result contexts to calls nested in its construction arguments, including block
+results; the handled body's result type does not replace those parameter types.
+For example, after `let f = identity`, `let ints: fn(Int) -> Int = f` selects an
 `Int` callable while `f("hello")` remains valid. An alias of `ints`, a field
 containing that selected value, or an alias of a monomorphic callback parameter
 remains monomorphic. It cannot accept fresh type arguments.

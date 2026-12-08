@@ -1,0 +1,26 @@
+effect Ask
+	ask() -> Int
+end
+
+handler answer(values: Vec<Int>) for Ask
+	ask() => 42
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn noisy<T>(callback: fn(T) -> T, value: Vec<T>) -> Vec<T> effects [stdio]
+	stdio::println("noisy body")
+	value
+end
+
+fn wrapper() -> Int
+	let id = identity
+	let call = noisy
+	handle perform Ask::ask() with answer(call(id, []), true)
+end
+
+pub fn main() -> Int
+	wrapper()
+end

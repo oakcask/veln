@@ -6,6 +6,7 @@ use super::*;
 pub(crate) struct EffectArgumentDeclarations<'a> {
     pub(crate) functions: crate::types::effect_call_resolution::EffectFunctionResolver<'a>,
     pub(crate) effects: &'a [crate::types::signatures::EffectSignature],
+    pub(crate) handlers: &'a [crate::types::signatures::HandlerSignature],
     pub(crate) companion_access_targets:
         &'a BTreeMap<String, crate::types::signatures::CompanionAccessTarget>,
 }
