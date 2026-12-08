@@ -16,7 +16,6 @@ main.veln:27:30: error[type.mismatch]: expected `Int`, but found `String`
 main.veln:29:2: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
   note: main.veln:10:1: Function `unused` declares 1 ordinary type parameter(s).
   note: main.veln:10:11: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
-  note: main.veln:22:1: Expected result `()` constrains this call here.
 main.veln:30:33: error[type.mismatch]: expected `String`, but found `Int`
   note: main.veln:2:13: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
   note: main.veln:30:33: Argument 1 contributes to this call's type constraints.
