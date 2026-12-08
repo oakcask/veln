@@ -149,10 +149,10 @@ provenance; standalone and unresolved nested calls retain immediate ambiguity.
 Its selected pending-local execution example demonstrates independent instances,
 source-dependency ownership, cross-module completion, and initializer effects
 occurring once before completing contexts, with callback effects on invocation.
-It identifies artifact-only cross-package consumption, scheme-preserving public
-function aliases, joint ordinary-type/effect-row instantiation, and runtime type
-witnesses as outside that facility. Its selected execution examples demonstrate independent instances, nested substitution, Float arithmetic without
-result annotations, an acyclic contract helper, recursion, ordered evaluation,
+It identifies artifact-only cross-package consumption, joint
+ordinary-type/effect-row instantiation, and runtime type witnesses as outside
+that facility. Its selected execution examples demonstrate independent instances,
+nested substitution, Float arithmetic without result annotations, an acyclic contract helper, recursion, ordered evaluation,
 same-owner qualified targeting, cross-module and source-dependency declaration
 linkage and namesake separation, owner-specific nominal types, private
 inference, and effectful callbacks.
@@ -177,6 +177,31 @@ outside this boundary. The current
 [type rules](types.md#generic-declarations-as-monomorphic-function-values) and
 [execution contract](execution.md#generic-monotype-function-value-execution)
 own selection and invocation behavior.
+
+The topic also publishes source-loaded ordinary-type public scheme aliases and
+re-exports. Its descriptor explains independent explicit and inferred calls,
+complete per-use monotype selection, and local scheme preservation through
+bare imports, qualified paths, module import aliases, and dependency exports.
+Alias names do not replace the terminal declaration's ordered binders, nominal
+identity, concrete effects, or shared JVM body. The descriptor distinguishes
+same-module private-function access from signature publication eligibility:
+an invalid public boundary withholds aliases and re-exports without quarantining
+the private function's local signature or a legal neighboring export. Nested
+private refinements and quarantined-ADT dependencies retain the existing checks.
+It also explains alias-primary refinement diagnostics, related signature and
+private-declaration context, and inherited failures without repeated causal
+diagnostics. Same-spelled declarations in another package remain independent.
+The selected
+[`public-alias execution example`](../../examples/specification/run/generic-public-scheme-aliases/)
+illustrates dependency-owned direct and selected-value linkage, structural
+representations, and ordered effects. The selected
+[`publication example`](../../examples/specification/check/generic-public-alias-publication-human/)
+illustrates rejected parameter and result exposure with a legal neighboring scheme.
+The current [type rules](types.md#public-generic-function-scheme-aliases),
+[name-resolution rules](name-resolution.md#value-calls-and-shadowing),
+[diagnostic contract](diagnostics-json.md#diagnostic-families),
+and [execution contract](execution.md#public-scheme-alias-execution) own those
+boundaries. Joint type/row schemes and artifact-only consumers remain unsupported.
 
 The topic also publishes transparent ordinary-type local scheme aliases.
 Its descriptor distinguishes `let f = identity`, which retains the owning

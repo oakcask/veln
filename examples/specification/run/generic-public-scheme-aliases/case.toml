@@ -1,0 +1,14 @@
+# JVM contract: source-loaded public alias instances and selected values share
+# their original generic body across primitive, record, ADT, and callback boundaries.
+command = ["run", "main", "."]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

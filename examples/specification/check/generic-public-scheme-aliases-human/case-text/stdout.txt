@@ -1,0 +1,11 @@
+main.veln:4:20: error[type.type_argument_count]: expected 1 type argument(s), but found 2
+  note: api.veln:4:1: Function `identity` declares 1 ordinary type parameter(s).
+main.veln:5:44: error[type.mismatch]: expected `Int`, but found `String`
+  note: main.veln:5:20: Explicit type arguments fix this call's parameter types here.
+  note: api.veln:4:13: Type parameter `T` declared here.
+main.veln:6:26: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: api.veln:4:1: Function `identity` declares 1 ordinary type parameter(s).
+main.veln:7:42: error[type.mismatch]: generic function cannot satisfy `fn(Int) -> String`
+  note: api.veln:4:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: api.veln:4:13: Type parameter `T` declared here.
+  note: main.veln:7:2: Expected function type `fn(Int) -> String` fixed here.

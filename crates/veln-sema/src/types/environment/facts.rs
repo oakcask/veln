@@ -1,3 +1,4 @@
+mod functions;
 mod initialization;
 
 use super::super::signature_collection::{
@@ -5,6 +6,7 @@ use super::super::signature_collection::{
     handler_signatures, ordinary_function_signatures,
 };
 use super::*;
+use functions::finish_function_facts;
 use initialization::initial_environment;
 
 use crate::type_syntax::parse_type_or_unknown;
@@ -214,29 +216,6 @@ fn finish_environment(
     environment
 }
 
-fn finish_function_facts(module: &SurfaceModule, environment: &mut TypeEnvironment) {
-    let unpublished = module
-        .functions
-        .iter()
-        .filter(|function| {
-            crate::analysis::function_has_private_variant_refinement_exposure(function, environment)
-                || crate::analysis::function_depends_on_quarantined_adt(function, environment)
-        })
-        .map(source_function_publication_key)
-        .collect::<Vec<_>>();
-    environment.unpublished_functions.extend(unpublished);
-    let aliases =
-        function_alias_signatures_with_target_filter(module, &environment.functions, |target| {
-            !environment
-                .unpublished_functions
-                .contains(&function_publication_key(target))
-        });
-    environment.functions.extend(aliases);
-    environment.functions_by_name = function_name_index(&environment.functions);
-    environment.function_type_parameters_by_identity =
-        function_type_parameter_provenance_index(&environment.functions);
-}
-
 fn install_recovery_facts(module: &SurfaceModule, environment: &mut TypeEnvironment) {
     let recovery = recovery_facts(module, environment);
     environment.function_recovery_signatures = recovery.function_signatures;
@@ -321,6 +300,7 @@ fn invalid_function_recovery_signature(
     }
     let (params, variadic) = function_signature_params(function);
     let mut signature = FunctionSignature {
+        alias_declaration: None,
         name: name.clone(),
         target_name: name.clone(),
         module_name: function.module_name.clone(),
@@ -364,6 +344,7 @@ fn invalid_alias_recovery_signature(
         access_targets,
     )?;
     Some(FunctionSignature {
+        alias_declaration: None,
         name: name.clone(),
         target_name: target.target_name.clone(),
         module_name: alias.module_name.clone(),
@@ -588,6 +569,8 @@ fn callable_facts(
     );
     infer_private_prelude_callback_return_types(module, &mut functions, &declarations.adts);
     append_schema_helpers(module, &mut functions, &declarations.adts);
+    let declaration_count = functions.len();
+    functions.extend(function_alias_signatures(module, &functions));
     infer_function_and_private_handler_effects(
         module,
         &mut functions,
@@ -596,6 +579,8 @@ fn callable_facts(
         inference_adts,
         &explicit_calls,
     );
+    // Final publication rebuilds aliases from the inferred declarations.
+    functions.truncate(declaration_count);
     CallableFacts {
         functions,
         handlers,

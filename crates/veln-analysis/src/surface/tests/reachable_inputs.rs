@@ -1,3 +1,5 @@
+mod public_aliases;
+
 use super::*;
 
 #[test]
@@ -624,18 +626,7 @@ fn separated_reachable_inputs_match_combined_resolution_results() {
         "  handled + standard_value()\n",
         "end\n",
     ));
-    let mut combined = standard.clone();
-    combined.uses.extend(application.uses.clone());
-    combined.aliases.extend(application.aliases.clone());
-    combined.effects.extend(application.effects.clone());
-    combined.handlers.extend(application.handlers.clone());
-    combined.types.extend(application.types.clone());
-    combined.schemas.extend(application.schemas.clone());
-    combined.functions.extend(application.functions.clone());
-    combined
-        .invalid_names
-        .extend(application.invalid_names.clone());
-    combined.module = application.module.clone();
+    let combined = combine_modules(&standard, &application);
 
     let combined_reachable = reachable_entry_module(&combined, "main", FunctionKind::Function);
     let separated_reachable = reachable_entry_module_with_standard_cache(
@@ -688,4 +679,21 @@ fn separated_reachable_inputs_match_combined_resolution_results() {
         separated_reachable.schemas.len(),
         combined_reachable.schemas.len()
     );
+}
+
+fn combine_modules(standard: &SurfaceModule, application: &SurfaceModule) -> SurfaceModule {
+    let mut combined = standard.clone();
+    combined.uses.extend(application.uses.clone());
+    combined.aliases.extend(application.aliases.clone());
+    combined.effects.extend(application.effects.clone());
+    combined.handlers.extend(application.handlers.clone());
+    combined.types.extend(application.types.clone());
+    combined.schemas.extend(application.schemas.clone());
+    combined.functions.extend(application.functions.clone());
+    combined
+        .invalid_names
+        .extend(application.invalid_names.clone());
+    combined.module = application.module.clone();
+
+    combined
 }

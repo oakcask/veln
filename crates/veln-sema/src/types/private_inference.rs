@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use veln_ast::{
     BodyLine, BodyLineKind, DictEntry, Expr, ExprKind, Function, FunctionKind, IfBranch, MatchArm,
-    Pattern, PatternKind, PublicAliasKind, RecordField, SurfaceModule, UseDecl, Visibility,
+    Pattern, PatternKind, RecordField, SurfaceModule, UseDecl, Visibility,
 };
 
 use crate::adt::descriptors::{AdtConstructor, AdtPayloadType};
 use crate::adt::registry::{AdtRegistry, ConstructorLookup};
 use crate::adt::{type_operations as adt, unification};
-use crate::name_recovery::{normal_use_decls, public_alias_has_invalid_target_leaf};
+use crate::name_recovery::normal_use_decls;
 use crate::semantic_model::{Binding, FunctionKey, Type};
 use crate::type_syntax::parse_type_or_unknown;
 use crate::types::record_scoped_binding_count;
@@ -36,6 +36,7 @@ mod reference_discovery;
 mod schema_inference;
 mod scoped_body_inference;
 
+use super::public_aliases::function_alias_signatures;
 pub(crate) use aggregate_inference::*;
 pub(crate) use aliases_and_bindings::*;
 pub(crate) use call_inference::*;

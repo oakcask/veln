@@ -30,8 +30,10 @@ also works for source-loaded ordinary generic declarations without effect-row
 binders, including imported declarations passed to monomorphic callback
 parameters.
 [Transparent local scheme aliases](../specification/types.md#local-generic-function-scheme-aliases)
-retain those ordinary-type schemes for independent calls and per-use monotype
-selection. They still exclude effect-row binders and public function re-exports.
+and [public aliases and re-exports](../specification/types.md#public-generic-function-scheme-aliases)
+retain those source-loaded ordinary-type schemes for independent calls and
+per-use monotype selection, including through dependency package exports.
+They still exclude effect-row binders and artifact-only consumers.
 These facilities do not satisfy the wrappers' dependency on joint
 ordinary-type/effect-row instantiation and retained schemes in artifacts. The
 [generic-functions proposal](generic-functions.md) owns those remaining

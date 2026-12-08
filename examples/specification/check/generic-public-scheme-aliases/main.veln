@@ -1,0 +1,34 @@
+# Compiler contract: exported schemes survive bare imports, qualified aliases,
+# expected monotypes, bounded inference, and separate pending result completion.
+use facade from "example/library"
+
+fn first<T>(left: T, right: T) -> T
+	left
+end
+pub fn choose = first
+
+fn wrapper()
+	renamed<Int>(42)
+end
+
+fn invoke(f: fn(String) -> String) -> String
+	f("callback")
+end
+
+pub fn main() -> ()
+	let f = renamed
+	let g = (f)
+	let text = facade::chained<String>("first")
+	let number = renamed(42)
+	let selected: fn(Int) -> Int = g
+	let callback = invoke(g)
+	let later = f("still generic")
+	let narrowed: {x: Int} = choose({x: 1, y: 2}, {x: 3})
+	let xs = make()
+	let ys = make()
+	let saved = xs
+	let ints: Vec<Int> = saved
+	let texts: Vec<String> = ys
+	let result: Int = wrapper()
+	()
+end

@@ -2,7 +2,7 @@ use crate::adt::registry::AdtRegistry;
 use crate::name_recovery::{
     public_alias_has_invalid_target_leaf, schema_composition_imported_use_for_path_in_owner,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use veln_ast::{FunctionKind, PublicAliasKind, SurfaceModule, Visibility};
 use veln_diagnostics::Diagnostic;
 use veln_source::SourceSpan;
@@ -14,6 +14,9 @@ use super::module_boundaries::{
     private_alias_diagnostic, quarantined_function_target, quarantined_schema_target,
     quarantined_type_target, type_target, unresolved_alias_diagnostic,
 };
+
+mod function_publication;
+use function_publication::FunctionAliasPublication;
 
 type SeenNames = BTreeMap<(Option<String>, Option<String>, String), (String, SourceSpan)>;
 
@@ -328,65 +331,68 @@ pub(crate) fn check_public_aliases(
     environment: &TypeEnvironment,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
+    let mut function_publication = FunctionAliasPublication::new(module, environment);
     let mut schema_alias_cache = BTreeMap::new();
     for alias in &module.aliases {
         if alias.name.is_none() {
             continue;
         }
         match alias.kind {
-            PublicAliasKind::Function => diagnostics.extend(check_function_alias_target(
-                module,
-                alias,
-                alias.module_name.as_deref(),
-                environment,
-            )),
+            PublicAliasKind::Function => {
+                if !function_publication.check_source_target(alias, environment, &mut diagnostics) {
+                    diagnostics.extend(check_function_alias_target(
+                        module,
+                        alias,
+                        alias.module_name.as_deref(),
+                        environment,
+                    ));
+                }
+            }
             PublicAliasKind::Type => diagnostics.extend(check_type_alias_target(
                 module,
                 alias,
                 alias.module_name.as_deref(),
                 &environment.adts,
             )),
-            PublicAliasKind::Schema => {
-                match resolve_schema_alias_check_reference(
-                    module,
-                    &alias.target,
-                    alias.module_name.as_deref(),
-                    alias.package_name.as_deref(),
-                    false,
-                    &mut Vec::new(),
-                    &mut schema_alias_cache,
-                ) {
-                    SchemaAliasCheckResolution::Resolved => {}
-                    SchemaAliasCheckResolution::Private => {
-                        diagnostics.push(private_alias_diagnostic(alias));
-                    }
-                    SchemaAliasCheckResolution::WrongKind(actual_kind) => {
-                        diagnostics.push(alias_kind_mismatch_diagnostic(
-                            alias,
-                            "schema",
-                            actual_kind,
-                        ));
-                    }
-                    SchemaAliasCheckResolution::Cyclic => {
-                        diagnostics.push(unresolved_alias_diagnostic(alias, "schema"));
-                    }
-                    SchemaAliasCheckResolution::Unresolved => {
-                        if quarantined_schema_target(
-                            module,
-                            &alias.target,
-                            alias.module_name.as_deref(),
-                            alias.package_name.as_deref(),
-                        )
-                        .is_none()
-                        {
-                            diagnostics.push(unresolved_alias_diagnostic(alias, "schema"));
-                        }
-                    }
-                }
-            }
+            PublicAliasKind::Schema => diagnostics.extend(check_schema_alias_target(
+                module,
+                alias,
+                &mut schema_alias_cache,
+            )),
         }
     }
     diagnostics
+}
+
+fn check_schema_alias_target(
+    module: &SurfaceModule,
+    alias: &veln_ast::PublicAlias,
+    cache: &mut BTreeMap<(Option<String>, Option<String>, String), SchemaAliasCheckResolution>,
+) -> Option<Diagnostic> {
+    match resolve_schema_alias_check_reference(
+        module,
+        &alias.target,
+        alias.module_name.as_deref(),
+        alias.package_name.as_deref(),
+        false,
+        &mut Vec::new(),
+        cache,
+    ) {
+        SchemaAliasCheckResolution::Resolved => None,
+        SchemaAliasCheckResolution::Private => Some(private_alias_diagnostic(alias)),
+        SchemaAliasCheckResolution::WrongKind(actual_kind) => {
+            Some(alias_kind_mismatch_diagnostic(alias, "schema", actual_kind))
+        }
+        SchemaAliasCheckResolution::Cyclic => Some(unresolved_alias_diagnostic(alias, "schema")),
+        SchemaAliasCheckResolution::Unresolved => quarantined_schema_target(
+            module,
+            &alias.target,
+            alias.module_name.as_deref(),
+            alias.package_name.as_deref(),
+        )
+        .is_none()
+        .then(|| unresolved_alias_diagnostic(alias, "schema")),
+    }
 }
 
 pub(super) fn check_function_alias_target(
@@ -405,20 +411,30 @@ pub(super) fn check_function_alias_target(
             "function",
             "module_value",
         ))
-    } else if function_target(
+    } else if alias.name.as_ref().is_some_and(|name| {
+        environment
+            .unqualified_function_in_owner(name, module_name, alias.package_name.as_deref())
+            .found()
+            .is_some_and(|function| function.span == alias.span)
+    }) || function_target(
+        module,
+        &alias.target,
+        module_name,
+        alias.package_name.as_deref(),
+    )
+    .is_some_and(|function| {
+        !environment.function_is_published(function)
+            || alias
+                .name
+                .as_deref()
+                .is_some_and(|name| !super::module_boundaries::valid_function_name(name))
+    }) || quarantined_function_target(
         module,
         &alias.target,
         module_name,
         alias.package_name.as_deref(),
     )
     .is_some()
-        || quarantined_function_target(
-            module,
-            &alias.target,
-            module_name,
-            alias.package_name.as_deref(),
-        )
-        .is_some()
     {
         None
     } else if type_target(

@@ -14,10 +14,10 @@ fn analyze(source_text: &str) -> (SurfaceModule, Vec<Diagnostic>) {
 #[test]
 fn distinct_rigid_local_callable_mismatch_identifies_both_binder_owners() {
     let (_, diagnostics) = analyze(concat!(
-        "fn second<T>(value: T) -> T\n",
+        "fn second<T, effect E>(value: T) -> T\n",
         "  value\n",
         "end\n",
-        // Public function aliases remain outside local scheme preservation.
+        // Joint type/row declarations remain outside ordinary scheme selection.
         "pub fn second_alias = second\n",
         "fn passes_to_second<T>(value: T) -> ()\n",
         "  let monomorphic = second_alias\n  monomorphic(value)\n",
@@ -67,7 +67,7 @@ fn distinct_rigid_provenance_work_is_bounded_by_binders_and_identity_probes() {
         let mut source = String::new();
         for index in 0..pair_count {
             source.push_str(&format!(
-                "fn expected{index}<T>(value: T) -> T\n  value\nend\n"
+                "fn expected{index}<T, effect E>(value: T) -> T\n  value\nend\n"
             ));
             source.push_str(&format!(
                 "pub fn alias{index} = expected{index}\nfn actual{index}<T>(value: T) -> ()\n  let monomorphic = alias{index}\n  monomorphic(value)\n  ()\nend\n"
@@ -115,7 +115,7 @@ fn distinct_rigid_provenance_work_is_bounded_by_binders_and_identity_probes() {
 #[test]
 fn distinct_rigid_mismatch_through_alias_uses_original_binder_owner() {
     let (_, diagnostics) = analyze(concat!(
-        "pub fn second<T>(value: T) -> T\n",
+        "pub fn second<T, effect E>(value: T) -> T\n",
         "  value\n",
         "end\n",
         "pub fn second_alias = second\n",

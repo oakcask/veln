@@ -1,0 +1,14 @@
+# Compiler/source-loader contract: a package's exported function alias retains
+# its ordinary scheme, private wrapper inference, and complete monotype selection.
+command = ["check", "--json", "."]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

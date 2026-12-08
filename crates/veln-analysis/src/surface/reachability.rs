@@ -118,13 +118,14 @@ fn reachable_module_for_inputs(
         &companion_access_targets,
         cache,
     );
-    module_with_reachable_functions(&inputs, &reachable)
+    module_with_reachable_functions(&inputs, &reachable, reachability_index)
 }
 
 fn reachable_function_targets(inputs: &ReachabilityInputs<'_>) -> ReachabilityIndex {
     let mut function_targets = function_targets(inputs);
-    function_targets.extend(function_alias_targets(inputs, &function_targets));
-    ReachabilityIndex::new(inputs, function_targets)
+    let aliases = function_alias_targets(inputs, &function_targets);
+    function_targets.extend(aliases.targets);
+    ReachabilityIndex::new(inputs, function_targets, aliases.dependencies)
 }
 
 fn function_targets(inputs: &ReachabilityInputs<'_>) -> Vec<FunctionTarget> {
@@ -239,9 +240,10 @@ fn reachable_functions(
 fn module_with_reachable_functions(
     inputs: &ReachabilityInputs<'_>,
     reachable: &HashSet<ReachableFunction>,
+    index: &ReachabilityIndex,
 ) -> SurfaceModule {
     let mut functions = materialize_reachable_functions(inputs, reachable);
-    let reachable_aliases = reachable_function_aliases(reachable);
+    let reachable_aliases = reachable_alias_closure(reachable, index);
     let reachable_invalid_name_spans = reachable_invalid_name_spans(inputs, &functions);
     functions.extend(materialize_quarantined_import_proof_functions(
         inputs,
@@ -249,32 +251,14 @@ fn module_with_reachable_functions(
         &reachable_invalid_name_spans,
     ));
     let uses = inputs.cloned_uses();
-    let invalid_names_by_declaration = inputs.cloned_declarations(|module| &module.invalid_names);
-    let invalid_names = inputs
-        .cloned_declarations(|module| &module.invalid_names)
-        .into_iter()
-        .filter(|invalid| {
-            invalid_name_is_reachable(invalid, &reachable_invalid_name_spans)
-                || inputs.corrected_duplicate_import_contains(&invalid.span)
-        })
-        .collect();
     SurfaceModule {
         module: inputs.module_header(),
         uses,
-        aliases: inputs
-            .cloned_declarations(|module| &module.aliases)
-            .into_iter()
-            .filter(|alias| {
-                alias_is_needed_for_reachable_module(alias, &reachable_aliases)
-                    && !declaration_contains_invalid_name(
-                        &alias.span,
-                        &invalid_names_by_declaration,
-                    )
-                    || reachable_invalid_name_spans
-                        .iter()
-                        .any(|span| span.is_declaration(&alias.span))
-            })
-            .collect(),
+        aliases: materialize_reachable_aliases(
+            inputs,
+            &reachable_aliases,
+            &reachable_invalid_name_spans,
+        ),
         effects: inputs.cloned_declarations(|module| &module.effects),
         handlers: inputs
             .cloned_declarations(|module| &module.handlers)
@@ -289,7 +273,7 @@ fn module_with_reachable_functions(
         schemas: inputs.cloned_declarations(|module| &module.schemas),
         module_values: inputs.cloned_declarations(|module| &module.module_values),
         functions,
-        invalid_names,
+        invalid_names: materialize_reachable_invalid_names(inputs, &reachable_invalid_name_spans),
     }
 }
 
@@ -389,34 +373,14 @@ fn materialize_reachable_functions(
         .functions()
         .filter(|function| {
             function.name.as_ref().is_some_and(|name| {
-                reachable.contains(&ReachableFunction {
-                    kind: function.kind,
-                    name: name.clone(),
-                    module_name: None,
-                    package_name: None,
-                    node_id: None,
-                    alias: None,
-                }) || reachable.contains(&ReachableFunction {
-                    kind: function.kind,
-                    name: name.clone(),
-                    module_name: function.module_name.clone(),
-                    package_name: function.package_name.clone(),
-                    node_id: None,
-                    alias: None,
-                }) || reachable.contains(&ReachableFunction {
-                    kind: function.kind,
-                    name: name.clone(),
-                    module_name: function.module_name.clone(),
-                    package_name: function.package_name.clone(),
-                    node_id: Some(function.node_id),
-                    alias: None,
-                }) || aliased_targets.contains(&(
-                    function.kind,
-                    function.package_name.as_deref(),
-                    function.module_name.as_deref(),
-                    name.as_str(),
-                    Some(function.node_id),
-                ))
+                directly_reachable_function(function, name, reachable)
+                    || aliased_targets.contains(&(
+                        function.kind,
+                        function.package_name.as_deref(),
+                        function.module_name.as_deref(),
+                        name.as_str(),
+                        Some(function.node_id),
+                    ))
             })
         })
         .inspect(|_function| {
@@ -487,6 +451,80 @@ fn quarantined_import_proof_function(function: &Function) -> Function {
     }]
     .into();
     proof
+}
+
+fn reachable_alias_closure(
+    reachable: &HashSet<ReachableFunction>,
+    index: &ReachabilityIndex,
+) -> HashSet<ReachableFunctionAlias> {
+    let mut reachable_aliases = reachable_function_aliases(reachable);
+    let mut pending = reachable_aliases.iter().cloned().collect::<Vec<_>>();
+    while let Some(alias) = pending.pop() {
+        if let Some(dependency) = index.alias_dependencies.get(&alias)
+            && reachable_aliases.insert(dependency.clone())
+        {
+            pending.push(dependency.clone());
+        }
+    }
+    reachable_aliases
+}
+
+fn materialize_reachable_invalid_names(
+    inputs: &ReachabilityInputs<'_>,
+    reachable_invalid_name_spans: &[ReachableInvalidNameSpan],
+) -> Vec<veln_ast::InvalidName> {
+    inputs
+        .cloned_declarations(|module| &module.invalid_names)
+        .into_iter()
+        .filter(|invalid| {
+            invalid_name_is_reachable(invalid, reachable_invalid_name_spans)
+                || inputs.corrected_duplicate_import_contains(&invalid.span)
+        })
+        .collect()
+}
+
+fn materialize_reachable_aliases(
+    inputs: &ReachabilityInputs<'_>,
+    reachable_aliases: &HashSet<ReachableFunctionAlias>,
+    reachable_invalid_name_spans: &[ReachableInvalidNameSpan],
+) -> Vec<veln_ast::PublicAlias> {
+    let invalid_names_by_declaration = inputs.cloned_declarations(|module| &module.invalid_names);
+    inputs
+        .cloned_declarations(|module| &module.aliases)
+        .into_iter()
+        .filter(|alias| {
+            alias_is_needed_for_reachable_module(alias, reachable_aliases)
+                && !declaration_contains_invalid_name(&alias.span, &invalid_names_by_declaration)
+                || reachable_invalid_name_spans
+                    .iter()
+                    .any(|span| span.is_declaration(&alias.span))
+        })
+        .collect()
+}
+
+fn directly_reachable_function(
+    function: &Function,
+    name: &str,
+    reachable: &HashSet<ReachableFunction>,
+) -> bool {
+    let mut key = ReachableFunction {
+        kind: function.kind,
+        name: name.to_string(),
+        package_name: None,
+        module_name: None,
+        node_id: None,
+        alias: None,
+    };
+    if reachable.contains(&key) {
+        return true;
+    }
+    key.package_name.clone_from(&function.package_name);
+    key.module_name.clone_from(&function.module_name);
+    if reachable.contains(&key) {
+        return true;
+    }
+    key.node_id = Some(function.node_id);
+    reachable.contains(&key)
 }
 
 #[cfg(test)]

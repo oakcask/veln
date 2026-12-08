@@ -119,7 +119,7 @@ impl TypeEnvironment {
             .filter_map(|function| {
                 Some((
                     function.target_name.clone(),
-                    *positions.get(&function_publication_key(function))?,
+                    *positions.get(&function_publication_key(function.declaration()))?,
                 ))
             })
             .collect::<HashMap<_, _>>();
@@ -138,7 +138,7 @@ impl TypeEnvironment {
 
     pub(crate) fn supports_explicit_generic_call(&self, function: &FunctionSignature) -> bool {
         self.explicit_generic_declarations
-            .contains(&function_publication_key(function))
+            .contains(&function_publication_key(function.declaration()))
     }
 
     pub(crate) fn same_recursive_group(
@@ -148,7 +148,10 @@ impl TypeEnvironment {
     ) -> bool {
         self.recursive_groups
             .get(&source_function_publication_key(caller))
-            .zip(self.recursive_groups.get(&function_publication_key(callee)))
+            .zip(
+                self.recursive_groups
+                    .get(&function_publication_key(callee.declaration())),
+            )
             .is_some_and(|(caller, callee)| caller == callee)
     }
 }

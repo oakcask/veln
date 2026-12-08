@@ -1,0 +1,11 @@
+# CLI JSON diagnostic contract: the failed alias boundary is primary; the
+# terminal signature, private variant, and publication context remain related.
+command = ["check", "--json", "main.veln", "api.veln", "facade.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+equals_file = "case-text/stdout.json"
+
+[stderr]
+format = "empty"

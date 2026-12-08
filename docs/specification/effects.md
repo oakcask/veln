@@ -119,6 +119,23 @@ retains the callee and argument effects at initialization; later type completion
 does not repeat them. These acceptance rules apply to direct declaration calls
 as well as alias calls.
 
+A [public scheme alias](types.md#public-generic-function-scheme-aliases) or
+re-export chain also retains the terminal declaration's concrete invocation
+effects, including when a private terminal function omits its own `effects`
+clause and those effects are inferred from its body. Creating the alias or
+selecting its monomorphic function value does not invoke that body. Accepted
+explicit and inferred calls through bare imports or qualified paths require
+those effects. The same requirement reaches a public caller through an inferred
+private wrapper, including when the wrapper first creates a transparent local
+alias or selects a monomorphic function value. Re-exporting an effectful
+function does not make it compatible with a pure expected function type. This
+boundary requires source-loaded ordinary schemes without effect-row binders;
+it adds no joint type/row inference. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases.rs)
+check private-wrapper inference and effect compatibility. The checked
+[`execution example`](../../examples/specification/run/generic-public-scheme-aliases/)
+observes alias creation before argument evaluation and body effects on invocation.
+
 An instance selected by constructor patterns on a `match` scrutinee has the
 same effect requirement as an explicitly instantiated or annotated call.
 Likewise, a schema `encode` input uses the schema's declared input record to

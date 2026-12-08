@@ -225,6 +225,20 @@ and [`JSON`](../../examples/specification/check/generic-local-scheme-aliases-jso
 examples pin primary failures, argument positions, declaration and binder notes,
 competing bound locations, and the monotype origin.
 
+[Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
+the owning declaration's count, substitution, and monotype-selection diagnostic
+rules. An incorrect explicit count reports `type.type_argument_count` at the
+applied alias callee. Its `generic_declaration` note identifies the terminal
+function and binder count, not an intermediate re-export. An incompatible
+argument reports the expected and actual types at that argument; related
+`explicit_instantiation` and `type_parameter_declaration` notes retain the
+applied callee and original binder locations. A failed function-value selection
+retains the original declaration and binder notes before the expected-monotype
+context. Human output renders these related notes in the same order as JSON.
+The checked [`human`](../../examples/specification/check/generic-public-scheme-aliases-human/)
+and [`JSON`](../../examples/specification/check/generic-public-scheme-aliases-json/)
+examples corroborate these spans and provenance through a public alias chain.
+
 When an inferred generic call lacks independent information to select a
 callback, `type.generic_ambiguity` reports `generic function value requires a
 complete monomorphic function type` at the callback reference, not at a later
@@ -1324,6 +1338,23 @@ present when the ADT comes from a reusable or base environment. A public alias
 from an imported or reusable environment does not replace the terminal
 declaration's visibility, identity, or span; its alias entry precedes the
 private terminal entry under the same ordering rule.
+
+A public function alias that directly exposes a private terminal function's
+signature uses the same `type.variant_refinement_private` details and structural
+traversal. Its primary span is the public alias declaration, and its message
+states that the public function alias exposes the private type or variant.
+`boundary` and `exposure_path` still identify the target parameter or result.
+The first related entry is `function_alias_signature`, at the original signature
+occurrence. Any `type_alias_declaration` entries follow, then the private type or
+variant declaration, and finally `public_function_alias_boundary`. The signature
+note names the target function and its parameter or result without calling the
+private declaration public. Alias chains and re-exports inherit that failure;
+they do not repeat the causal privacy diagnostic at every edge. The checked
+[`human`](../../examples/specification/check/generic-public-alias-publication-human/)
+and [`JSON`](../../examples/specification/check/generic-public-alias-publication-json/)
+examples corroborate both result and parameter publication failures with a legal
+neighboring scheme remaining usable.
+
 If initial-only casing recovery uniquely selects the base ADT and the written
 uppercase final segment resolves exactly, `name.invalid_case` precedes the
 independent privacy diagnostic. The diagnostic's `written_type` retains the

@@ -640,3 +640,43 @@ fn generic_input_context_instances_share_erased_owners_and_retain_wrapper_effect
         ir.functions.len()
     );
 }
+
+#[test]
+fn generic_public_scheme_aliases_link_one_shared_body_per_original_declaration() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/specification/run/generic-public-scheme-aliases");
+    let analysis = analyze_project(
+        Project::discover(root, &[".".into()]).unwrap(),
+        DoctestMode::Exclude,
+    );
+    assert!(
+        analysis.checked_diagnostics().is_empty(),
+        "{:#?}",
+        analysis.checked_diagnostics()
+    );
+    let reachable = analysis.lower_reachable_entry("main", FunctionKind::Function);
+    let lowered = reachable.lowered;
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let ir = veln_ir::lower_checked_core(lowered.core.as_ref().unwrap()).unwrap();
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["identity", "empty", "emit"] {
+        let owners = ir
+            .functions
+            .iter()
+            .filter(|f| f.name.ends_with(&format!("::api::{name}")))
+            .collect::<Vec<_>>();
+        assert_eq!(owners.len(), 1, "{name}");
+        assert_shared_object_method(&methods, owners[0], owners[0].params.len());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+    assert!(!ir.functions.iter().any(|f| f.name == "identity"
+        || f.name.ends_with("::renamed")
+        || f.name.ends_with("::chained")));
+}

@@ -126,7 +126,7 @@ pub struct PublicationDiagnosticCause {
     pub span: veln_source::SourceSpan,
 }
 
-type FunctionPublicationIdentity = (Option<String>, String);
+type FunctionPublicationIdentity = crate::semantic_model::FunctionKey;
 
 impl Hash for PublicationDiagnosticCause {
     fn hash<Hasher>(&self, state: &mut Hasher)

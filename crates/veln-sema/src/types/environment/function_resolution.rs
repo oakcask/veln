@@ -121,6 +121,13 @@ impl TypeEnvironment {
         facts::from_module_with_base(module, base)
     }
 
+    pub(crate) fn resolved_function_alias_targets<'a>(
+        &'a self,
+        module: &'a SurfaceModule,
+    ) -> impl Iterator<Item = (&'a PublicAlias, &'a FunctionSignature)> {
+        super::super::public_aliases::function_alias_targets(module, &self.functions)
+    }
+
     pub(crate) fn function(&self, name: &str) -> Option<&FunctionSignature> {
         self.functions_named(name).next()
     }

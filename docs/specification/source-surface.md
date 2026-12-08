@@ -76,10 +76,12 @@ packages selected through imports and module import aliases. The
 [execution rules](execution.md#explicit-generic-call-execution) define its shared
 JVM body. The same unchanged call grammar supports
 [immediate omitted-argument inference](types.md#inferred-generic-direct-calls)
-and calls through [transparent local scheme aliases](types.md#local-generic-function-scheme-aliases).
-These aliases use ordinary single-name `let` bindings and the existing call
-syntax; they add no new type-application form. Scheme preservation through
-public function aliases, joint ordinary-type/effect-row instantiation, and
+and calls through [transparent local scheme aliases](types.md#local-generic-function-scheme-aliases)
+and [public scheme aliases](types.md#public-generic-function-scheme-aliases).
+Local aliases use ordinary single-name `let` bindings. Public aliases and
+re-export chains use the existing `pub fn renamed = identity` form. Both retain
+the source-loaded ordinary scheme without adding a binder list to the alias or
+a new type-application form. Joint ordinary-type/effect-row instantiation and
 consumption of schemes only from compiled package/interface artifacts remain
 outside that facility.
 

@@ -148,6 +148,7 @@ impl ExprEffectDependencyCollector<'_, '_, '_> {
             self.context,
             self.context.companion_access_targets,
         ) {
+            let signature = signature.declaration();
             self.dependencies.insert(EffectDependencyNode::Function((
                 signature.package_name.clone(),
                 signature.module_name.clone(),

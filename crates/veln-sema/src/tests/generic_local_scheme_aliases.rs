@@ -31,7 +31,10 @@ fn analyze(text: &str) -> (SurfaceModule, Vec<Diagnostic>) {
     (module, diagnostics)
 }
 
-fn facts(module: &SurfaceModule, name: &str) -> crate::semantic_model::FunctionCallTypes {
+pub(super) fn facts(
+    module: &SurfaceModule,
+    name: &str,
+) -> crate::semantic_model::FunctionCallTypes {
     let env = TypeEnvironment::from_module(module);
     let function = module
         .functions
@@ -177,7 +180,7 @@ fn generic_local_scheme_aliases_do_not_generalize_monotypes_aggregates_or_recurs
     );
 }
 
-fn package_owned_module(text: &str, package: &str, name: &str) -> SurfaceModule {
+pub(super) fn package_owned_module(text: &str, package: &str, name: &str) -> SurfaceModule {
     let source = SourceFile::new(format!("{name}.veln"), text);
     let parsed = parse(&source);
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
@@ -279,8 +282,7 @@ fn generic_local_scheme_aliases_keep_numeric_context_and_reject_monotype_type_ap
 }
 
 #[test]
-fn generic_local_scheme_aliases_preserve_shadowing_and_do_not_bypass_visibility_or_public_alias_limits()
- {
+fn generic_local_scheme_aliases_preserve_shadowing_and_do_not_bypass_visibility() {
     let module = merged_modules_with_identities(vec![
         (
             "api",
@@ -300,14 +302,9 @@ fn generic_local_scheme_aliases_preserve_shadowing_and_do_not_bypass_visibility_
         ),
     ]);
     let diagnostics = analyze_surface_module(&module);
-    assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
     assert!(diagnostics.iter().any(|d| d.id == "name.unresolved"));
-    assert!(
-        diagnostics
-            .iter()
-            .any(|d| d.id == "type.explicit_type_arguments")
-    );
-    assert_eq!(facts(&module, "caller").generic.len(), 2);
+    assert_eq!(facts(&module, "caller").generic.len(), 3);
 }
 
 #[test]

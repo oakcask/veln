@@ -199,20 +199,13 @@ pub(crate) fn collect_private_function_value_constraints(
             );
         }
     }
-    if let Some(variadic) = variadic.as_deref().filter(|ty| !ty.contains_unknown())
-        && let Some(index) = target_function
-            .params
-            .iter()
-            .position(|param| param.is_variadic && parameter_annotation_is_omitted(param))
-        && omitted_params.get(index).copied().unwrap_or(false)
-    {
-        update_private_signature_variadic(
-            context.constraints.functions,
-            &target_key,
-            variadic.clone(),
-            context.constraints.changed,
-        );
-    }
+    constrain_private_function_value_variadic(
+        variadic.as_deref(),
+        target_function,
+        omitted_params,
+        &target_key,
+        context,
+    );
     if *omitted_return && !return_type.contains_unknown() {
         update_private_signature_return_from_function_value(
             context.constraints.functions,
@@ -254,11 +247,36 @@ pub(crate) fn private_call_site_declared_signature<'a>(
     signatures_by_path: &'a FunctionSignatureMap,
 ) -> Option<&'a FunctionSignature> {
     match segments {
-        [name] => signatures_by_path.get(&(
-            current_package.map(str::to_string),
-            current_module.map(str::to_string),
-            name.clone(),
-        )),
+        [name] => signatures_by_path
+            .get(&(
+                current_package.map(str::to_string),
+                current_module.map(str::to_string),
+                name.clone(),
+            ))
+            .or_else(|| {
+                let mut selected: Option<&FunctionSignature> = None;
+                for import in uses.iter().filter(|import| {
+                    crate::name_recovery::use_decl_contributes_bare_exports(import)
+                        && import.module_name.as_deref() == current_module
+                        && import.importing_package.as_deref() == current_package
+                }) {
+                    let Some(signature) = signatures_by_path
+                        .get(&(
+                            import.resolved_target().package,
+                            Some(import.name.clone()),
+                            name.clone(),
+                        ))
+                        .filter(|signature| signature.visibility == Visibility::Public)
+                    else {
+                        continue;
+                    };
+                    if selected.is_some_and(|previous| !std::ptr::eq(previous, signature)) {
+                        return None;
+                    }
+                    selected = Some(signature);
+                }
+                selected
+            }),
         [_, .., name] => imported_use_for_path_in_owner(
             uses,
             &segments[..segments.len() - 1],
@@ -455,5 +473,28 @@ pub(crate) fn private_signature_contribution_has_foreign_type_parameter(
                 })
                 || private_signature_contribution_has_foreign_type_parameter(return_type, allowed)
         }
+    }
+}
+
+fn constrain_private_function_value_variadic(
+    variadic: Option<&Type>,
+    target_function: &Function,
+    omitted_params: &[bool],
+    target_key: &FunctionKey,
+    context: &mut PrivateCallSiteExprContext<'_, '_>,
+) {
+    if let Some(variadic) = variadic.filter(|ty| !ty.contains_unknown())
+        && let Some(index) = target_function
+            .params
+            .iter()
+            .position(|param| param.is_variadic && parameter_annotation_is_omitted(param))
+        && omitted_params.get(index).copied().unwrap_or(false)
+    {
+        update_private_signature_variadic(
+            context.constraints.functions,
+            target_key,
+            variadic.clone(),
+            context.constraints.changed,
+        );
     }
 }

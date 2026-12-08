@@ -656,6 +656,33 @@ check failed, the alias is also unpublished; resolution does not fall back to
 the imported namesake. The imported function remains available through its
 qualified module path.
 
+A finite public function alias chain resolves each target in the package and
+module that owns that alias declaration. A bare target selects a same-module
+function or function alias; a qualified target selects an eligible import in
+that owner. An imported target must be public. An alias can therefore export a
+private function from its own module only when its signature is publishable
+under the [public-type visibility rules](types.md#public-generic-function-scheme-aliases).
+The private declaration remains locally callable when that publication fails,
+but the rejected alias and its re-exports supply no callable signature or
+function-value selection. A valid same-spelled export from another package
+remains independent; it neither repairs the failed alias nor inherits its
+publication failure. An alias cannot use an import to republish a private
+function from another module. Cyclic or missing targets do not publish a
+callable signature. Equal module or function spellings in another package
+are not fallback candidates.
+
+For a source-loaded ordinary generic function, the alias's public lookup name
+and the terminal declaration's owner remain distinct. Bare imports, qualified
+paths, and module import aliases select the exported name, while instantiation
+uses the terminal declaration under the
+[public scheme rules](types.md#public-generic-function-scheme-aliases).
+Executable reachability follows the selected chain to that declaration and
+retains the intervening aliases; it does not retain unrelated alias chains
+merely because they share a terminal declaration. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases.rs)
+and [`reachability tests`](../../crates/veln-analysis/src/surface/tests/reachable_inputs.rs)
+corroborate owner selection, forward chains, cycles, and retained declarations.
+
 After `use net from "std"`, `net::connect` selects the exported `std::net`
 function declaration. Its source signature, nominal `net::IO` effect, and
 package definition location are authoritative. There is no compiler-known

@@ -1,0 +1,7 @@
+use api
+
+pub fn renamed = chained
+pub fn chained = api::identity
+pub fn make = api::empty
+pub fn noisy = api::emit
+pub type Item = api::Item

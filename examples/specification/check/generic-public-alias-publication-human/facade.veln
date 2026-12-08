@@ -1,0 +1,4 @@
+use api
+
+pub fn rejected = api::chained
+pub fn okay = api::okay

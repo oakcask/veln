@@ -3,6 +3,8 @@ mod effect_inference;
 pub(crate) mod environment;
 mod expression_effects;
 pub(crate) mod private_inference;
+pub(crate) mod public_aliases;
+use public_aliases::{function_alias_signatures, function_alias_signatures_with_target_filter};
 pub(crate) mod schema_types;
 mod signature_collection;
 mod type_case_recovery;

@@ -1,0 +1,11 @@
+use facade as selected
+
+fn rejected() -> ()
+	let wrong_count = selected::exported<Int, String>(1)
+	let wrong_value = selected::exported<Int>("bad")
+	let no_context = {call: selected::exported}
+	let wrong_function: fn(Int) -> String = selected::exported
+	let good: fn(String) -> String = selected::exported
+	let later = selected::exported(42)
+	()
+end
