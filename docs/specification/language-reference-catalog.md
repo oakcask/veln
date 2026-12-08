@@ -75,9 +75,10 @@ catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar.
 The `types-inference-constructors` topic publishes source-loaded cross-module
 and cross-package explicit generic direct calls with complete type arguments,
-plus expression-local omitted-argument inference, pending monomorphic local
-completion, fixed substitutions, rigid definition and recursive-group checking,
-and shared JVM execution without
+including declarations with an inferred effect row. Declarations without an
+effect-row binder also support expression-local omitted-argument inference and
+pending monomorphic local completion. The topic publishes fixed substitutions,
+rigid definition and recursive-group checking, and shared JVM execution without
 runtime type arguments. Its descriptor explains that rejected calls preserve
 incomplete monomorphic locals and their transparent local aliases, while
 retaining independent argument diagnostics. Rejection restores shared outer-local
@@ -149,8 +150,8 @@ provenance; standalone and unresolved nested calls retain immediate ambiguity.
 Its selected pending-local execution example demonstrates independent instances,
 source-dependency ownership, cross-module completion, and initializer effects
 occurring once before completing contexts, with callback effects on invocation.
-It identifies artifact-only cross-package consumption, joint
-ordinary-type/effect-row instantiation, and runtime type witnesses as outside
+It identifies artifact-only cross-package consumption, omitted-argument joint
+type/row inference, joint pending locals, and runtime type witnesses as outside
 that facility. Its selected execution examples demonstrate independent instances,
 nested substitution, Float arithmetic without result annotations, an acyclic contract helper, recursion, ordered evaluation,
 same-owner qualified targeting, cross-module and source-dependency declaration
@@ -161,6 +162,27 @@ The current [explicit](types.md#explicit-generic-direct-calls) and
 [explicit](execution.md#explicit-generic-call-execution) and
 [inferred execution rules](execution.md#inferred-generic-call-execution), own
 those contracts.
+
+The topic explains explicit ordinary arguments on joint type/row declarations:
+`apply<Int, String>(callback, 42)` fixes the ordinary types and infers only the
+row. Its descriptor states empty-row defaults, concrete callback effects,
+rigid enclosing tails, row upper-bound checking, and substituted callback result
+rows. It distinguishes a declaration's call-bound row from rigid rows inside
+written ordinary type arguments. Rejected calls retain independent argument
+diagnostics and evaluation effects but publish no tentative result, row,
+checked-call instance, local completion, or callee effects. Accepted instances
+retain their owner and substitutions through checked lowering and one shared
+erased JVM body, with no runtime type or row arguments. The selected
+[`joint-call execution example`](../../examples/specification/run/generic-explicit-joint-calls/)
+illustrates independent ordinary types, callback invocation and transport,
+source-dependency linkage, and once-only left-to-right argument evaluation.
+Omitted-argument joint inference, joint pending locals, joint scheme aliases and
+re-exports, joint monotype selection, and artifact-only consumers remain outside
+this boundary, even for an unused effect binder. The
+[joint-call type rules](types.md#explicit-types-with-an-inferred-effect-row),
+[effect rules](effects.md#effect-labels),
+[diagnostic contract](diagnostics-json.md#diagnostic-families), and
+[execution contract](execution.md#explicit-generic-call-execution) own these rules.
 
 The topic also publishes independent monotype function-value selection from
 source-loaded fixed-arity ordinary generic declarations without effect-row

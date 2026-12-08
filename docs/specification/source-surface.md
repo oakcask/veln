@@ -70,20 +70,25 @@ modifier under the corresponding existing function rules. The
 [type specification](types.md#usage-and-annotations) defines how semantic
 analysis binds the retained ordinary names and checks a declaration rigidly.
 The [explicit direct-call rules](types.md#explicit-generic-direct-calls) define
-source-loaded instantiation with a complete ordinary type-argument list and no
-effect-row binder, including visible functions in other modules and dependency
-packages selected through imports and module import aliases. The
+source-loaded instantiation with a complete ordinary type-argument list,
+including visible functions in other modules and dependency packages selected
+through imports and module import aliases. A declaration with both ordinary
+and effect-row binders uses that same call syntax: `apply<Int, String>(f, 42)`
+fixes the ordinary types and infers the row under the
+[joint-call rules](types.md#explicit-types-with-an-inferred-effect-row). No
+explicit row argument is written. The
 [execution rules](execution.md#explicit-generic-call-execution) define its shared
-JVM body. The same unchanged call grammar supports
+JVM body. For declarations without an effect-row binder, the same unchanged
+call grammar supports
 [immediate omitted-argument inference](types.md#inferred-generic-direct-calls)
 and calls through [transparent local scheme aliases](types.md#local-generic-function-scheme-aliases)
 and [public scheme aliases](types.md#public-generic-function-scheme-aliases).
 Local aliases use ordinary single-name `let` bindings. Public aliases and
 re-export chains use the existing `pub fn renamed = identity` form. Both retain
 the source-loaded ordinary scheme without adding a binder list to the alias or
-a new type-application form. Joint ordinary-type/effect-row instantiation and
-consumption of schemes only from compiled package/interface artifacts remain
-outside that facility.
+a new type-application form. Omitted-argument joint inference, joint scheme
+aliases, and consumption of schemes only from compiled package/interface
+artifacts remain outside that facility.
 
 Malformed-list recovery retains each binder recognized before the failed
 entry. If the failure reaches the parameter-list boundary, parsing resumes at
