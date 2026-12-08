@@ -680,3 +680,38 @@ fn generic_public_scheme_aliases_link_one_shared_body_per_original_declaration()
         || f.name.ends_with("::renamed")
         || f.name.ends_with("::chained")));
 }
+
+#[test]
+fn generic_explicit_joint_calls_share_erased_bodies_and_keep_callback_rows() {
+    // Use the checked runtime source, excluding only the import-dependent calls.
+    let source = include_str!(
+        "../../../../examples/specification/run/generic-explicit-joint-calls/main.veln"
+    )
+    .lines()
+    .filter(|line| {
+        !line.starts_with("use ")
+            && !line.contains("selected::apply")
+            && !line.contains("channel::bounded")
+            && !line.contains("api::bounded")
+    })
+    .collect::<Vec<_>>()
+    .join("\n");
+    let ir = lower_to_ir(&source);
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["apply", "keep", "forward"] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, function.params.len());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+    let main = ir.functions.iter().find(|f| f.name == "main").unwrap();
+    assert_eq!(main.effects, ["stdio"]);
+    let forward = ir.functions.iter().find(|f| f.name == "forward").unwrap();
+    assert_eq!(forward.effects, ["...R"]);
+}

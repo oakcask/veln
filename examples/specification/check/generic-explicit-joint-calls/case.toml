@@ -1,0 +1,10 @@
+# Compiler contract: explicit ordinary arguments and inferred effect rows retain imported owners and callback types.
+command = ["check", "."]
+exit = 0
+
+[stdout]
+format = "text"
+contains = ["ok"]
+
+[stderr]
+format = "empty"

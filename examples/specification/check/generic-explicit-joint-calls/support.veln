@@ -1,0 +1,3 @@
+pub fn apply<T, U, effect E>(f: fn(T) -> U effects [...E], x: T) -> U effects [...E]
+	f(x)
+end

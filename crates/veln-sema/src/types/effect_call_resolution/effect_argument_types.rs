@@ -412,14 +412,22 @@ fn type_for_explicit_effect_call(
     if args.len() != instance.params.len() {
         return None;
     }
-    let comparisons =
-        effect_call_argument_comparisons(args.iter(), &instance.params, None, None, context)?;
-    comparisons
-        .iter()
-        .all(|(expected, actual)| {
-            crate::type_relations::is_assignable_with_registry(expected, actual, context.adts)
-        })
-        .then(|| instance.result.clone())
+    let comparisons = effect_call_argument_comparisons(
+        args.iter(),
+        &instance.params,
+        None,
+        instance.call_bound_row.as_deref(),
+        context,
+    )?;
+    let substitutions = checked_callable_row_substitutions(
+        instance.call_bound_row.as_deref(),
+        &comparisons,
+        context.adts,
+    )?;
+    Some(instantiate_effect_rows_in_type(
+        &instance.result,
+        &substitutions,
+    ))
 }
 
 // Operations and handler construction have declared monomorphic parameters.

@@ -508,7 +508,7 @@ pub(crate) struct TypeEnvironment {
     exact_module_value_imports: HashSet<QualifiedModuleValueKey>,
     blocked_exact_module_value_imports: HashSet<QualifiedModuleValueKey>,
     public_module_value_identities: HashSet<ModuleValueIdentity>,
-    explicit_generic_declarations: HashSet<FunctionPublicationKey>,
+    explicit_generic_declarations: HashMap<FunctionPublicationKey, Option<veln_ast::EffectBinder>>,
     recursive_groups: HashMap<FunctionPublicationKey, usize>,
     functions: Vec<FunctionSignature>,
     functions_by_name: HashMap<String, Vec<usize>>,

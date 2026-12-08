@@ -118,6 +118,23 @@ and
 [`generic semantic gap JSON`](../../examples/specification/check/generic-function-semantic-gap-json/)
 cases fix these rendered and structured outcomes.
 
+A joint declaration call with a complete explicit ordinary list reports a
+wrong type-argument count with `type.type_argument_count` at the type-applied
+callee and relates the owning declaration. A wrong value-argument count reports
+`core.call_arity_mismatch` at the call. An incompatible value, callback, or row
+upper bound reports `type.mismatch` at the failed argument; an incompatible
+result context reports it at the call. The primary message names the compared
+types, not binder history or repair advice. Related entries retain explicit
+instantiation and ordinary binder provenance. An `effect_parameter_declaration`
+entry names the row and spans its declaration binder list. For an argument
+mismatch after row solving, `effect_row_bound` entries identify arguments that
+supplied non-empty row lower bounds. Internal call-row names are not rendered.
+Rejected calls do not create a missing-effect diagnostic from their tentative
+callee effects. Independent argument errors and effects remain observable.
+The checked [`joint human`](../../examples/specification/check/generic-explicit-joint-calls-human/)
+and [`joint JSON`](../../examples/specification/check/generic-explicit-joint-calls-json/)
+examples cover these facts and related locations.
+
 A monomorphic indirect call does not instantiate ordinary type binders. If its
 parameter retains one declaration's rigid `T`, an argument with a different
 declaration's same-spelled rigid `T` cannot satisfy it. The resulting

@@ -26,14 +26,24 @@ impl FunctionChecker<'_> {
         let diagnostic_start = self.diagnostics.len();
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
-        let (result, valid_arguments) =
+        let (result, substitutions) =
             self.infer_explicit_generic_instance(expr, callee, args, function);
         let valid_result = expected.is_none_or(|expected| {
             is_assignable_with_registry(&expected.ty, &result, &self.environment.adts)
         });
+        if !valid_result
+            && !generic::in_direct_scope(function, self.environment)
+            && substitutions.is_some()
+            && let Some(expected) = expected
+        {
+            self.check_assignable(expr, &expected.ty, &result, expected, "call_result");
+        }
+        self.annotate_explicit_argument_mismatches(diagnostic_start, callee, function);
         let accepted =
-            valid_arguments && self.diagnostics.len() == diagnostic_start && valid_result;
+            substitutions.is_some() && self.diagnostics.len() == diagnostic_start && valid_result;
         if accepted {
+            let origin = generic::explicit_call_origin(function, self.environment);
+            self.record_call_effects(expr, &origin, substitutions.as_ref().unwrap());
             self.commit_binding_inference_transaction();
         } else {
             // Keep independent argument diagnostics, but publish no tentative
@@ -41,7 +51,13 @@ impl FunctionChecker<'_> {
             self.rollback_binding_inference_transaction();
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
-        Some(result)
+        Some(
+            if !accepted && !generic::in_direct_scope(function, self.environment) {
+                Type::Unknown
+            } else {
+                result
+            },
+        )
     }
 
     fn reject_monomorphic_type_application(&mut self, index: usize, callee: &Expr, args: &[Expr]) {
@@ -77,50 +93,66 @@ impl FunctionChecker<'_> {
         callee: &Expr,
         args: &[Expr],
         function: &FunctionSignature,
-    ) -> (Type, bool) {
+    ) -> (Type, Option<EffectRowSubstitutions>) {
         let ExprKind::TypeApply { type_args, .. } = &callee.kind else {
             unreachable!("explicit generic callee");
         };
         if !self.validate_explicit_generic_target(callee, function, type_args.len()) {
             self.infer_unconstrained_arguments(args);
-            return (Type::Unknown, false);
+            return (Type::Unknown, None);
         }
         if !self.validate_scheme_call_arity(expr, callee, args.len(), function) {
             self.infer_unconstrained_arguments(args);
-            return (Type::Unknown, false);
+            return (Type::Unknown, None);
         }
         let Some(arguments) = self.parse_explicit_generic_arguments(callee) else {
             self.infer_unconstrained_arguments(args);
-            return (Type::Unknown, false);
+            return (Type::Unknown, None);
         };
         if !self.validate_recursive_generic_arguments(callee, function, &arguments) {
             self.infer_unconstrained_arguments(args);
-            return (Type::Unknown, false);
+            return (Type::Unknown, None);
         }
-        let (params, result) = generic::instantiate(function, &arguments);
-        let origin = generic::call_origin(function);
-        let diagnostic_start = self.diagnostics.len();
-        let effects = self.check_call_arguments(args, &params, None, &origin);
+        let instance = generic::explicit_instance(function, &arguments, self.environment);
+        let (params, result) = (instance.params, instance.result);
+        let origin = generic::explicit_call_origin(function, self.environment);
+        let row = instance.call_bound_row;
+        let substitutions = self.check_call_arguments_with_origin(
+            args,
+            &params,
+            None,
+            &origin,
+            None,
+            row.as_deref(),
+        );
         let resolved_arguments =
             generic::explicit_arguments(callee, self.function, self.environment).is_some();
-        if resolved_arguments && let Some(effects) = &effects {
-            self.record_call_effects(expr, &origin, effects);
-            if self.local_generic_scheme(callee).is_some() {
+        let result = if resolved_arguments && let Some(substitutions) = &substitutions {
+            let params = params
+                .iter()
+                .map(|param| instantiate_effect_rows_in_type(param, substitutions))
+                .collect();
+            let result = instantiate_effect_rows_in_type(&result, substitutions);
+            if self.local_generic_scheme(callee).is_some()
+                || !generic::in_direct_scope(function, self.environment)
+            {
                 self.checked_call_types.generic.insert(
                     callee.node_id,
                     crate::semantic_model::GenericCallInstance {
                         target_name: function.target_name.clone(),
-                        params: params.clone(),
+                        params,
                         result: result.clone(),
                         callsite: function.callsite,
                     },
                 );
             }
-        }
-        self.annotate_explicit_argument_mismatches(diagnostic_start, callee, function);
+            result
+        } else {
+            result
+        };
         // Earlier name-resolution failures also reject this transaction, even
         // when an unresolved, unused binder causes no argument mismatch here.
-        (result, effects.is_some() && resolved_arguments)
+        (result, substitutions.filter(|_| resolved_arguments))
     }
 
     pub(super) fn validate_scheme_call_arity(
@@ -130,7 +162,10 @@ impl FunctionChecker<'_> {
         actual: usize,
         function: &FunctionSignature,
     ) -> bool {
-        if self.local_generic_scheme(callee).is_none() || actual == function.params.len() {
+        if (self.local_generic_scheme(callee).is_none()
+            && generic::in_direct_scope(function, self.environment))
+            || actual == function.params.len()
+        {
             return true;
         }
         let expected = function.params.len();
@@ -180,7 +215,7 @@ impl FunctionChecker<'_> {
             );
             return false;
         }
-        if !generic::in_direct_scope(function, self.environment) {
+        if !generic::in_explicit_direct_scope(function, self.environment) {
             self.generic_call_failure(
                 &callee.span,
                 function,
@@ -284,6 +319,19 @@ impl FunctionChecker<'_> {
                     ),
                     ("span", span_json(&callee.span)),
                 ]));
+                if let Some(binder) = self.environment.explicit_generic_effect_binder(function) {
+                    diagnostic.related.push(JsonValue::object([
+                        ("kind", JsonValue::string("effect_parameter_declaration")),
+                        (
+                            "message",
+                            JsonValue::string(format!(
+                                "Effect row `{}` declared here.",
+                                binder.name
+                            )),
+                        ),
+                        ("span", span_json(&binder.span)),
+                    ]));
+                }
                 for parameter in &function.type_parameters {
                     diagnostic.related.push(JsonValue::object([
                         ("kind", JsonValue::string("type_parameter_declaration")),
@@ -326,3 +374,6 @@ impl FunctionChecker<'_> {
         self.diagnostics.push(diagnostic);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -343,8 +343,13 @@ impl ExprEffectCollector<'_, '_, '_> {
             if instance.target_name != signature.target_name {
                 return None;
             }
-            let (effects, call) =
-                instantiate_explicit_call_effects(&instance, signature, args, self.context)?;
+            let (effects, call) = instantiate_explicit_call_effects(
+                &instance,
+                signature,
+                args,
+                self.context,
+                expected,
+            )?;
             self.push_all(&effects);
             Some(call)
         } else {

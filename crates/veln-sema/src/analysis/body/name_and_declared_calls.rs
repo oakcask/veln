@@ -640,7 +640,7 @@ impl<'a> FunctionChecker<'a> {
                 .map(|(_, expected, actual, _)| (&expected.ty, actual)),
         );
         let valid_arguments =
-            self.check_inferred_call_arguments(inferred, &origin, &row_substitutions);
+            self.check_inferred_call_arguments(&inferred, &origin, &row_substitutions);
         if valid_arity && valid_arguments {
             self.record_call_effects(expr, &origin, &row_substitutions);
             let return_type = instantiate_effect_rows_in_type(&return_type, &row_substitutions);

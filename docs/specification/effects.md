@@ -64,6 +64,25 @@ This rule also applies to source-loaded dependency calls and calls in handler
 operation clauses. Each caller retains the effects of its selected instance;
 an unrelated pure instance in another package cannot remove them, even when
 package-relative source names and call positions coincide.
+A [joint declaration call with explicit ordinary types](types.md#explicit-types-with-an-inferred-effect-row)
+also substitutes its call-bound effect row. With
+`apply<T, U, effect E>(f: fn(T) -> U effects [...E], x: T) -> U effects [...E]`,
+`apply<Int, String>(callback, 42)` fixes both ordinary types and infers only `E`.
+Pure callbacks select an empty row; effectful callbacks supply their required
+labels and rigid enclosing tails. A row with no lower bound selects empty.
+The substituted row reaches callback parameters and results as well as the
+callee's invocation effects. Transporting a callback does not invoke it.
+A public caller must declare the accepted invocation effects, including through
+a private wrapper. A fixed ordinary argument's own rigid rows are not inferred
+anew. The checker rejects incompatible callbacks and row upper-bound conflicts
+after both substitutions. Rejection retains argument-evaluation effects, but
+publishes no tentative callee effects, rows, or local completion. These rules
+also cover rejection by the call's result context. This facility does not add
+joint inference with omitted ordinary arguments or joint function scheme aliases.
+The checked [`joint source`](../../examples/specification/check/generic-explicit-joint-calls/)
+and [`boundary diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-json/)
+support this boundary.
+
 A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,
 but invoking it does. Nested ordinary generic calls and ADT constructor
@@ -489,10 +508,11 @@ One user-defined function declaration may bind one effect row. An effect-only
 declaration uses `<effect E>`. When ordinary type binders are present, the
 effect binder is the final entry, as in `<T, effect E>`. The
 [source-surface specification](source-surface.md#function-declaration-binders)
-owns the accepted declaration-list forms. Ordinary-type call instantiation for
-a declaration with both binder kinds is not implemented; the
-[explicit generic direct-call facility](types.md#explicit-generic-direct-calls)
-excludes effect-row binders. The bound row may appear as the final
+owns the accepted declaration-list forms. A declaration with both binder kinds
+supports a complete explicit ordinary type list and an inferred row under the
+[explicit joint-call rules](types.md#explicit-types-with-an-inferred-effect-row).
+Omitting the ordinary list and retaining a joint function scheme through an
+alias remain unsupported. The bound row may appear as the final
 `...E` entry in that function's declared effect set and in nested function type
 effect sets inside the function signature. An unbound row tail, more than one
 row tail in one effect set, or a row tail before a later effect entry is
