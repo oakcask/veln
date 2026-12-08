@@ -687,9 +687,20 @@ scope. After `let xs = []`, a call to
 unannotated non-tail initializers. A later argument matching `Some(xs)` likewise
 binds `Some(n)` with `n: Vec<Int>`. A transparent monomorphic alias of `xs`
 uses the same completion; pattern and block locals remain scoped. This works
-for direct declaration calls and transparent local scheme alias calls. It
-transports the existing monotype, not a new quantifier. Rejected calls discard
-tentative completion, leaving independent later instances available. The
+for direct declaration calls and transparent local scheme alias calls.
+Explicit ordinary-type calls such as `choose<Vec<Int>>(xs, begin ... end)`
+and monomorphic functions with known `Vec<Int>` parameters supply the same
+completion, through both direct calls and local function aliases. An inner
+call in a non-tail initializer uses the completed lexical monotype even when
+the outer callee is pure.
+
+Completion transports the existing monotype, not a new quantifier. If argument
+checking rejects the enclosing call, including an incompatible callback
+selection, it publishes neither tentative local completion nor checked call
+instances from those arguments. The prior incomplete monotype and its
+transparent aliases remain available for a later independent context, which
+can complete them at another type. This rejection rule applies to inferred,
+explicit ordinary-type, and monomorphic calls. The
 [`region semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/same_call_regions.rs)
 check accepted instance owners and types together with their
 [invocation effects](effects.md#effect-labels) and rejection-state preservation.

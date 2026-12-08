@@ -461,6 +461,17 @@ and [`JSON`](../../examples/specification/check/generic-same-call-region-effects
 companions check this projection for block initializers, match payloads, and
 match-arm blocks. Declaring the effect permits the corresponding
 [`execution example`](../../examples/specification/run/generic-same-call-regions/).
+
+Explicit ordinary-type calls and monomorphic calls with known parameter types
+have the same diagnostic boundary, through both direct declarations and local
+function aliases. A pure outer callee does not suppress the accepted inner
+call's effect diagnostic at the public wrapper caller. The known-parameter
+[`human`](../../examples/specification/check/generic-known-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-known-call-region-effects-json/)
+companions check the public-declaration primary span, `details.inferred_effects`
+containing `stdio`, and the wrapper-call `effect_provenance` note for these
+forms. Declaring `stdio` permits their
+[`execution counterpart`](../../examples/specification/run/generic-known-call-regions/).
 Rejected calls do not export tentative completion or rejected callee effects;
 independently evaluated argument effects remain subject to the
 [ordinary effect rules](effects.md#effect-labels).

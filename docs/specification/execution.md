@@ -112,6 +112,17 @@ checked [`region-completion example`](../../examples/specification/run/generic-s
 declares the public effect and observes the inner body once for each block,
 match, and match-arm block invocation, in source order.
 
+The same execution boundary applies when explicit ordinary type arguments or
+monomorphic parameters supply the completing context. Direct calls and local
+function aliases preserve the inner instance's types and invocation effects,
+even when the outer callee is pure and the inner call occurs in a non-tail
+initializer. The checked
+[`known-parameter execution example`](../../examples/specification/run/generic-known-call-regions/)
+observes each wrapper's label followed by one inner body execution for explicit
+direct and alias calls and monomorphic direct and alias calls. Ordinary generic
+instances still share their owning declaration's erased body; monomorphic
+function aliases retain their ordinary indirect-call boundary.
+
 A call whose argument block completes an existing monomorphic local preserves
 its concrete result type at the erased boundary. Independently completed list
 fields likewise retain their selected instance types. Resolving these static

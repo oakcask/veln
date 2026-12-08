@@ -244,6 +244,16 @@ and [`JSON`](../../examples/specification/check/generic-same-call-region-effects
 companions check missing public effects and wrapper-call provenance.
 Rejected enclosing calls leave no tentative completion in those alias groups;
 completion does not select unresolved callbacks or specialize function schemes.
+The descriptor includes the same later-argument completion for explicit
+ordinary-type calls and monomorphic calls with known parameter types, through
+direct declarations and local function aliases. A pure outer callee does not
+remove accepted inner invocation effects, and rejection still discards tentative
+completion. The
+[`known-parameter execution example`](../../examples/specification/run/generic-known-call-regions/)
+checks ordered single execution; its
+[`human`](../../examples/specification/check/generic-known-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-known-call-region-effects-json/)
+companions check missing public effects and wrapper-call provenance.
 The current
 [type rules](types.md#inferred-generic-direct-calls),
 [monotype selection rules](types.md#generic-declarations-as-monomorphic-function-values),
