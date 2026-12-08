@@ -1,0 +1,12 @@
+# CLI contract: the primary names the failed fact; related notes render the
+# underlying declaration, explicit binder, competing bound, and monotype origin.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+not_contains = ["main.veln:20:", "$param", "type-parameter:"]
+
+[stderr]
+format = "empty"

@@ -1,0 +1,47 @@
+use test_support
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn noisy<T>(callback: fn(T) -> T, value: Vec<T>) -> Vec<T> effects [stdio]
+	stdio::println("noisy body")
+	value
+end
+
+fn wrapper() -> ()
+	let id = identity
+	let call = noisy
+	perform test_support::Consume::take(call(id, []))
+end
+
+fn block_wrapper() -> ()
+	let id = identity
+	let call = noisy
+	perform test_support::Consume::take(begin
+		call(id, [])
+	end)
+end
+
+fn direct_wrapper() -> ()
+	perform test_support::Consume::take(noisy(identity, []))
+end
+
+fn explicit_wrapper() -> ()
+	let id = identity
+	let call = noisy
+	perform test_support::Consume::take(call<Int>(id, []))
+end
+
+# Compiler/backend contract: each accepted instance executes once, in order,
+# with stdio declared even though the scoped handler discharges Consume.
+pub fn main() -> () effects [stdio]
+	stdio::println("alias")
+	handle wrapper() with test_support::discard()
+	stdio::println("block")
+	handle block_wrapper() with test_support::discard()
+	stdio::println("direct")
+	handle direct_wrapper() with test_support::discard()
+	stdio::println("explicit")
+	handle explicit_wrapper() with test_support::discard()
+end

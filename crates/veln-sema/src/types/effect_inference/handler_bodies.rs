@@ -53,15 +53,16 @@ fn collect_handler_clause_effects(
     let mut handled_effects = ActiveHandledEffects::default();
     visit_effect_expr(
         &clause.body,
+        Some(&operation.return_type),
         handler.module_name.as_deref(),
         handler.package_name.as_deref(),
         context,
         &mut bindings,
         &mut handled_effects,
         true,
-        &mut |expr, expr_context, handled_effects| {
+        &mut |expr, expr_context, handled_effects, expected| {
             let before = inferred.len();
-            collect_expr_effects(expr, expr_context, &mut inferred);
+            collect_expr_effects(expr, expected, expr_context, &mut inferred);
             if !handled_effects.is_empty() {
                 let retained = inferred
                     .drain(before..)

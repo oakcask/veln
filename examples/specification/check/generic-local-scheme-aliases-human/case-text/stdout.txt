@@ -1,0 +1,15 @@
+main.veln:13:20: error[type.type_argument_count]: expected 1 type argument(s), but found 2
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+main.veln:14:27: error[type.mismatch]: expected `Int`, but found `String`
+  note: main.veln:14:20: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:13: Type parameter `T` declared here.
+main.veln:15:31: error[type.mismatch]: expected `Int`, but found `String`
+  note: main.veln:5:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:15:28: Argument 1 contributes to this call's type constraints.
+  note: main.veln:15:31: Argument 2 contributes to this call's type constraints.
+main.veln:17:19: error[type.explicit_type_arguments]: monomorphic value does not accept type arguments
+  note: main.veln:16:2: Monomorphic function type fixed here.
+main.veln:18:30: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+main.veln:19:20: error[core.call_arity_mismatch]: call expects 1 argument(s), but got 0
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).

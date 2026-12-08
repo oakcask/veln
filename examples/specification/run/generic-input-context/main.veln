@@ -1,0 +1,234 @@
+type Maybe<T>
+	Present(value: T)
+	Absent
+end
+
+schema Packet
+	format binary
+	count: UInt8
+	items: Repeat(count, UInt8)
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn noisy_match<T>(callback: fn(T) -> T, values: Vec<T>) -> Maybe<T> effects [stdio]
+	stdio::println("match body")
+	Absent
+end
+
+fn noisy_schema<T>(callback: fn(T) -> T) -> List<T> effects [stdio]
+	stdio::println("schema body")
+	Nil
+end
+
+fn match_alias() -> Int
+	let id = identity
+	let call = noisy_match
+	stdio::println("aliases ready")
+	match call(id, [])
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn match_block() -> Int
+	let id = identity
+	let call = noisy_match
+	stdio::println("aliases ready")
+	match begin
+		call(id, [])
+	end
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn match_direct() -> Int
+	let id = identity
+	let call = noisy_match
+	stdio::println("aliases ready")
+	match noisy_match(identity, [])
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn match_explicit() -> Int
+	let id = identity
+	let call = noisy_match
+	stdio::println("aliases ready")
+	match call<Int>(id, [])
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn match_annotated() -> Int
+	let id = identity
+	let call = noisy_match
+	stdio::println("aliases ready")
+	let selected: Maybe<Int> = call(id, [])
+	match selected
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn schema_alias() -> ()
+	let id = identity
+	let call = noisy_schema
+	stdio::println("aliases ready")
+	let encoded = encode Packet from {count: 0, items: call(id)}
+	()
+end
+
+fn schema_block() -> ()
+	let id = identity
+	let call = noisy_schema
+	stdio::println("aliases ready")
+	let encoded = encode Packet from {count: 0, items: begin
+		call(id)
+	end}
+	()
+end
+
+fn schema_direct() -> ()
+	let id = identity
+	let call = noisy_schema
+	stdio::println("aliases ready")
+	let encoded = encode Packet from {count: 0, items: noisy_schema(identity)}
+	()
+end
+
+fn schema_explicit() -> ()
+	let id = identity
+	let call = noisy_schema
+	stdio::println("aliases ready")
+	let encoded = encode Packet from {count: 0, items: call<Int>(id)}
+	()
+end
+
+fn schema_annotated() -> ()
+	let id = identity
+	let call = noisy_schema
+	stdio::println("aliases ready")
+	let selected: List<Int> = call(id)
+	let encoded = encode Packet from {count: 0, items: selected}
+	()
+end
+
+
+type Outer<T>
+	With(value: Maybe<T>)
+	Nothing
+end
+
+fn noisy_vec<T>(callback: fn(T) -> T) -> Vec<T> effects [stdio]
+	stdio::println("variadic body")
+	[]
+end
+
+fn consume(values: ...Vec<Int>) -> ()
+	()
+end
+
+fn match_constructor() -> ()
+	let id = identity
+	let call = noisy_match
+	stdio::println("aliases ready")
+	match With(call(id, []))
+		With(Present(42)) => ()
+		With(Present(_)) => ()
+		With(Absent) => ()
+		Nothing => ()
+	end
+end
+
+fn match_constructor_block() -> ()
+	let id = identity
+	let call = noisy_match
+	stdio::println("aliases ready")
+	match With(begin
+		call(id, [])
+	end)
+		With(Present(42)) => ()
+		With(Present(_)) => ()
+		With(Absent) => ()
+		Nothing => ()
+	end
+end
+
+fn schema_constructor() -> ()
+	let id = identity
+	let call = noisy_schema
+	stdio::println("aliases ready")
+	let encoded = encode Packet from {count: 1, items: Cons(1, call(id))}
+	()
+end
+
+fn schema_constructor_block() -> ()
+	let id = identity
+	let call = noisy_schema
+	stdio::println("aliases ready")
+	let encoded = encode Packet from {count: 1, items: Cons(1, begin
+		call(id)
+	end)}
+	()
+end
+
+fn variadic_direct() -> ()
+	consume(noisy_vec(identity))
+end
+
+fn variadic_alias_block() -> ()
+	let id = identity
+	let call = noisy_vec
+	let take = consume
+	stdio::println("aliases ready")
+	take(begin
+		call(id)
+	end)
+end
+
+# JVM contract: input-context-selected calls use shared erased owners once.
+pub fn main() -> () effects [stdio]
+	stdio::println("match_alias")
+	let _ = match_alias()
+	stdio::println("match_block")
+	let _ = match_block()
+	stdio::println("match_direct")
+	let _ = match_direct()
+	stdio::println("match_explicit")
+	let _ = match_explicit()
+	stdio::println("match_annotated")
+	let _ = match_annotated()
+	stdio::println("schema_alias")
+	schema_alias()
+	stdio::println("schema_block")
+	schema_block()
+	stdio::println("schema_direct")
+	schema_direct()
+	stdio::println("schema_explicit")
+	schema_explicit()
+	stdio::println("schema_annotated")
+	schema_annotated()
+	stdio::println("match_constructor")
+	match_constructor()
+	stdio::println("match_constructor_block")
+	match_constructor_block()
+	stdio::println("schema_constructor")
+	schema_constructor()
+	stdio::println("schema_constructor_block")
+	schema_constructor_block()
+	stdio::println("variadic_direct")
+	variadic_direct()
+	stdio::println("variadic_alias_block")
+	variadic_alias_block()
+end

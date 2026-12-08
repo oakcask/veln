@@ -7,6 +7,35 @@ impl FunctionChecker<'_> {
         }
     }
 
+    // Preserve accepted row instances for lowering. Reconstructing a declared
+    // signature there would reintroduce its bound row into concrete callbacks.
+    // The enclosing call transaction owns publication and rollback of this fact.
+    pub(super) fn instantiate_checked_row_call(
+        &mut self,
+        callee: &Expr,
+        params: &[Type],
+        variadic: Option<&Type>,
+        return_type: &Type,
+        substitutions: &EffectRowSubstitutions,
+    ) -> Type {
+        let result = instantiate_effect_rows_in_type(return_type, substitutions);
+        if !substitutions.is_empty() {
+            self.checked_call_types.row_calls.insert(
+                callee.node_id,
+                crate::semantic_model::RowCallInstance {
+                    params: params
+                        .iter()
+                        .map(|param| instantiate_effect_rows_in_type(param, substitutions))
+                        .collect(),
+                    variadic: variadic
+                        .map(|param| instantiate_effect_rows_in_type(param, substitutions)),
+                    result: result.clone(),
+                },
+            );
+        }
+        result
+    }
+
     pub(super) fn record_call_effects(
         &mut self,
         expr: &Expr,
@@ -44,6 +73,8 @@ impl FunctionChecker<'_> {
         type_origin: Option<&TypeOrigin>,
         call_bound_row: Option<&str>,
     ) -> Option<EffectRowSubstitutions> {
+        let checked_before = std::mem::take(&mut self.checked_call_types);
+        self.begin_binding_inference_transaction();
         let valid_arity = variadic.is_some_and(|_| args.len() >= params.len())
             || (variadic.is_none() && args.len() == params.len());
         let inferred =
@@ -56,7 +87,14 @@ impl FunctionChecker<'_> {
         );
         let valid_arguments =
             self.check_inferred_call_arguments(inferred, origin, &row_substitutions);
-        (valid_arity && valid_arguments).then_some(row_substitutions)
+        let accepted = valid_arity && valid_arguments;
+        if accepted {
+            self.commit_binding_inference_transaction();
+        } else {
+            self.rollback_binding_inference_transaction();
+        }
+        self.finish_ordinary_checked_calls(checked_before, accepted);
+        accepted.then_some(row_substitutions)
     }
 
     fn infer_call_arguments<'b>(

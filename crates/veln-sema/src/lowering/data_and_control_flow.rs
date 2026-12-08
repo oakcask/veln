@@ -509,7 +509,7 @@ impl<'a> CoreLowerer<'a> {
                 ty: &binding.ty,
             })
             .collect::<Vec<_>>();
-        crate::call_resolution::core_call_signature(
+        let mut signature = crate::call_resolution::core_call_signature(
             callee,
             expected,
             evidence,
@@ -519,7 +519,13 @@ impl<'a> CoreLowerer<'a> {
                 current_module: self.function.module_name.as_deref(),
                 current_package: self.function.package_name.as_deref(),
             },
-        )
+        )?;
+        if let Some(instance) = self.checked_call_types.row_calls.get(&callee.node_id) {
+            signature.params = instance.params.iter().map(core_type).collect();
+            signature.variadic = instance.variadic.as_ref().map(core_type);
+            signature.return_type = core_type(&instance.result);
+        }
+        Some(signature)
     }
 
     pub(super) fn core_expr(&self, expr: &Expr, ty: CoreType, kind: CoreExprKind) -> CoreExpr {

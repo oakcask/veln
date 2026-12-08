@@ -41,7 +41,7 @@ impl FunctionChecker<'_> {
         });
         let initializer_diagnostic_count = self.diagnostics.len();
         let (actual, pending_generic_call) = if single_binding && annotation.is_none() {
-            self.infer_local_generic_initializer(expr)
+            self.infer_unannotated_local_initializer(expr)
                 .unwrap_or_else(|| (self.infer_expr(expr, expected.as_ref()), None))
         } else {
             (self.infer_expr(expr, expected.as_ref()), None)
@@ -76,5 +76,24 @@ impl FunctionChecker<'_> {
             deferred_diagnostic,
             pending_generic_call,
         )
+    }
+
+    fn infer_unannotated_local_initializer(
+        &mut self,
+        expr: &Expr,
+    ) -> Option<(
+        Type,
+        Option<std::sync::Arc<name_and_declared_calls::PendingGenericCall>>,
+    )> {
+        if let Some(scheme) = self.transparent_generic_scheme(expr) {
+            if let Some([name]) = expr.callee_name_path()
+                && let Some(index) = self.visible_binding_index(name)
+            {
+                self.record_defer_capture(index, name);
+            }
+            Some((scheme.ty(), None))
+        } else {
+            self.infer_local_generic_initializer(expr)
+        }
     }
 }

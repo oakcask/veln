@@ -1,0 +1,12 @@
+# Compiler/CLI contract: completion by an earlier argument reaches a later
+# argument's lexical region and pattern payload; public diagnostics retain the
+# accepted inner invocation effect and wrapper-call provenance, not an API result.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

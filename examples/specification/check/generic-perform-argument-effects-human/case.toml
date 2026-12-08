@@ -1,0 +1,10 @@
+# Compiler/CLI contract: Incomplete lexical arguments do not erase callee or perform effects; missing public effects retain wrapper-call provenance. This is not println API coverage.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

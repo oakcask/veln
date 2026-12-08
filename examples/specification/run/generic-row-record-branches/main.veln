@@ -1,0 +1,43 @@
+# Compiler contract: an ordinary instance transports a monotype record;
+# row-only invocation must retain callback and transport effects through branches.
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn timed<T>(value: T) -> T effects [time]
+	value
+end
+
+fn callback(n: Int) -> Int effects [stdio]
+	stdio::println("callback ran")
+	n
+end
+
+fn invoke<effect E>(value: {call: fn(Int) -> Int effects [...E]}) -> Int effects [...E]
+	let call = value.call
+	call(1)
+end
+
+fn if_wrapper() -> ()
+	let id = identity
+	let n = invoke(if true
+		id({call: callback})
+	else
+		id({call: callback})
+	end)
+	()
+end
+
+fn match_wrapper() -> ()
+	let id = timed
+	let n = invoke(match true
+		true => id<{call: fn(Int) -> Int effects [stdio]}>({call: callback})
+		false => id<{call: fn(Int) -> Int effects [stdio]}>({call: callback})
+	end)
+	()
+end
+
+pub fn main() -> () effects [stdio, time]
+	if_wrapper()
+	match_wrapper()
+end

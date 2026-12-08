@@ -1,0 +1,22 @@
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn first<T>(left: T, right: T) -> T
+	left
+end
+
+fn rejected() -> ()
+	let f = (identity)
+	let g = f
+	let choose = first
+	let wrong_count = g<Int, String>(1)
+	let wrong_value = f<Int>("bad")
+	let wrong_bounds = choose(1, "bad")
+	let fixed: fn(Int) -> Int = g
+	let no_binders = fixed<Int>(1)
+	let no_context = {callback: f}
+	let wrong_arity = f<Int>()
+	let good = f("independent")
+	()
+end

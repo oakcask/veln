@@ -1,0 +1,15 @@
+# Compiler/backend contract: accepted known-parameter calls preserve inner
+# invocation effects across lexical regions and link shared erased bodies.
+# Labels and body output detect order and repeated evaluation, not println API behavior.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -1,0 +1,285 @@
+# Compiler/CLI contract: Fixed result shapes do not authorize effects for rejected nested calls; explicit selection retains effects and wrapper provenance.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 4
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.message"
+equals = "Type parameter `T` declared here; supply an annotation or explicit type arguments if needed."
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 9
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.message"
+equals = "Argument 1 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.0.related.2.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.0.related.3.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.0.related.3.message"
+equals = "Argument 2 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.0.related.3.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.0.related.4.message"
+equals = "Expected result `Int` constrains this call here."
+
+[[json_assert]]
+path = "diagnostics.0.related.4.span.start.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.0.related.5.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.5.message"
+equals = "Type parameter `T` declared here; supply an annotation or explicit type arguments if needed."
+
+[[json_assert]]
+path = "diagnostics.0.related.5.span.start.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.0.related.6.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.0.related.6.message"
+equals = "Argument 1 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.0.related.6.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.message"
+equals = "Type parameter `T` declared here; supply an annotation or explicit type arguments if needed."
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 9
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.1.related.2.message"
+equals = "Argument 1 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.1.related.2.span.start.line"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.1.related.3.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.1.related.3.message"
+equals = "Argument 2 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.1.related.3.span.start.line"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.1.related.4.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.1.related.4.message"
+equals = "Expected result `Int` constrains this call here."
+
+[[json_assert]]
+path = "diagnostics.1.related.4.span.start.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.1.related.5.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.5.message"
+equals = "Type parameter `T` declared here; supply an annotation or explicit type arguments if needed."
+
+[[json_assert]]
+path = "diagnostics.1.related.5.span.start.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.1.related.6.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.1.related.6.message"
+equals = "Argument 1 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.1.related.6.span.start.line"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 50
+
+[[json_assert]]
+path = "diagnostics.2.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.2.details.declared_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["stdio", "time"]
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `selected_direct` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 51
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 54
+
+[[json_assert]]
+path = "diagnostics.3.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.3.details.declared_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["stdio", "time"]
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `selected_alias` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 55

@@ -1,0 +1,14 @@
+# Compiler contract: every scheme-call dispatch path captures the source local
+# in defer, permitting later shadowing without changing the captured owner.
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

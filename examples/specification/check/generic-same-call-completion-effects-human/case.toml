@@ -1,0 +1,12 @@
+# Compiler/CLI contract: same-call lexical completion and the saved result
+# retain accepted invocation effects; public diagnostics name wrapper provenance.
+# This checks effect propagation and rendering, not the println API.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

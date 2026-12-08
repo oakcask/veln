@@ -46,6 +46,34 @@ corroborate nested structures, enclosing rigid types, and rejection-state
 preservation. Incomplete expected types do not gain pending completion, and
 aliases of the selected value retain only its monotype.
 
+[Transparent local scheme aliases](../../../specification/types.md#local-generic-function-scheme-aliases)
+reuse the owning declaration's constraints for each call or complete monotype
+selection. Keeping the scheme does not specialize it at the first use or add
+a new polarity model. A pending call result still completes one monomorphic
+instance under the retained-bound rules above; it is not the retained function
+scheme. Within a generic call, independent sibling bounds or the available
+result context can complete a list or record member's expected callable type
+before monotype selection. This remains a per-use selection under the same
+bounded constraints, not a new quantifier or a pending polymorphic aggregate.
+Rejecting that selection leaves the reusable scheme and other local facts
+unchanged. The
+[`local-alias semantic tests`](../../../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
+corroborate bounded record selection, independent instances, and rejection-state
+preservation through this boundary.
+
+An unselected callback's declaration-owned rigid binders are not independent
+bounds on the enclosing call. Treating them as such would confuse a reusable
+scheme with an already selected monotype and could let an unresolved callback
+appear to determine the call's instance. Fixed binder-free callable structure
+can still contribute, as can independent record fields. The current
+[monotype selection rules](../../../specification/types.md#generic-declarations-as-monomorphic-function-values)
+require complete context before selection and exclude later-statement
+completion of an unresolved callback. Enclosing rigid parameters and already
+monomorphic callbacks remain valid inputs. The
+[`callback constraint tests`](../../../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_constraints.rs)
+corroborate that distinction for bare, list, and record callbacks, including
+failure-state preservation and independent later instances.
+
 ## Source basis and limits
 
 The Rust Project's

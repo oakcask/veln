@@ -1,0 +1,38 @@
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn replacement<T>(value: T) -> Bool
+	false
+end
+
+pub fn main() -> ()
+	let inferred = identity
+	let original = identity
+	let explicit = original
+	let annotated = identity
+	let annotated_explicit = identity
+	let statement = identity
+	let statement_explicit = identity
+	defer
+		let a = inferred(1)
+		let b = explicit<Int>(1)
+		let c: Int = annotated(1)
+		let d: Int = annotated_explicit<Int>(1)
+		statement(())
+		statement_explicit<()>(())
+	end
+	let inferred = replacement
+	let explicit = replacement
+	let annotated = replacement
+	let annotated_explicit = replacement
+	let statement = replacement
+	let statement_explicit = replacement
+	let a: Bool = inferred("new")
+	let b: Bool = explicit<String>("new")
+	let c: Bool = annotated("new")
+	let d: Bool = annotated_explicit<String>("new")
+	let e: Bool = statement("new")
+	let f: Bool = statement_explicit<String>("new")
+	()
+end

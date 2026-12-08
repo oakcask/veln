@@ -1,0 +1,11 @@
+# Compiler/CLI contract: preserve transport and callback-row effects through
+# a partially expected list in a block and during sibling completion.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

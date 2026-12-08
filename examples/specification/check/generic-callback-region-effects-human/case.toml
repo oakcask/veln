@@ -1,0 +1,10 @@
+# Compiler/CLI contract: Complete callee parameter contexts select callbacks through argument blocks and branches; public effects and wrapper provenance must agree.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

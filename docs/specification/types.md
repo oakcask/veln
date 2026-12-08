@@ -253,8 +253,9 @@ Both paths select the same declaration and its ordered binders. For a source
 dependency, use `use library::api as selected from "example/library"` with
 the existing dependency manifest and `[lib].exports` boundary. The same
 explicit calls then instantiate that dependency-owned declaration, not a
-consumer-owned namesake. A function-value
-alias such as `let f = selected::identity` does not preserve a generic scheme.
+consumer-owned namesake. An unannotated single-name local alias such as
+`let f = selected::identity` retains that declaration's scheme under the
+[local alias rules](#local-generic-function-scheme-aliases).
 
 Each call independently substitutes those types throughout parameter and result
 structure, including records, nested ADT arguments, variant refinements, and
@@ -338,9 +339,9 @@ argument expressions retain their existing left-to-right, single-evaluation
 behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
-Omitted arguments use the direct-call inference and local completion rules below. Neither form
-preserves a polymorphic scheme through a local or transparent alias or exposes
-schemes in package/interface artifacts. Cross-package support requires the
+Omitted arguments use the inference and local completion rules below.
+[Transparent local scheme aliases](#local-generic-function-scheme-aliases) support
+both call forms. Neither form exposes schemes in package/interface artifacts. Cross-package support requires the
 dependency declaration source to be loaded; consuming only compiled artifacts
 is not supported by this facility.
 It does not support
@@ -391,7 +392,8 @@ callbacks with and without a recursive cycle.
 ## Generic declarations as monomorphic function values
 
 A reference to a source-loaded fixed-arity function declaration with ordinary
-type binders and no effect-row binder can select one instance when a complete
+type binders and no effect-row binder, or to its transparent local scheme alias,
+can select one instance when a complete
 monomorphic function type is expected. This includes an annotated single-name
 local initializer and a callback argument:
 
@@ -425,6 +427,35 @@ ordinary calls support this selection. The selected callback and the callee
 retain their own concrete effects under the [effect rules](effects.md#effect-labels);
 selecting a pure callback does not make an effectful callee pure.
 
+An unselected generic callback does not supply its declaration-owned binders
+as type bounds for an enclosing call. Only its fixed, binder-free parts can
+contribute before selection; independent record fields, sibling arguments, or
+the available expected result can determine the missing context. For example,
+with `invoke<T>(f: fn(T) -> T) -> Vec<T>`, `invoke(identity)` has no information
+that determines `T` and is rejected. Writing
+`let xs: Vec<Int> = invoke(identity)` instead supplies the complete callback
+context `fn(Int) -> Int`. In contrast, `let xs = invoke(identity)` followed by
+`let fixed: Vec<Int> = xs` remains invalid: an unresolved callback selection
+cannot become a pending call-result initializer. These rules apply equally to
+direct declaration references and local scheme aliases, including callbacks
+inside lists and records. An already selected monomorphic callback can supply
+its known type without another selection. Rigid parameters from the enclosing
+declaration remain valid monomorphic context; they are not the unselected
+callback's binders.
+
+A complete call parameter type also supplies the expected result of an
+argument's `begin` block or `if` branches. For `consume(value: Vec<Int>)`,
+passing a block ending in `invoke(identity)` supplies the same `Vec<Int>` context
+as `consume(invoke(identity))` and selects the callback at `fn(Int) -> Int`.
+The block or branch carries a monomorphic result, not a scheme. Bindings
+introduced inside it remain local; contextual selection does not change lexical
+shadowing or let a binding escape its scope. Pipelines supply these contexts in
+call-argument order: the piped expression receives the first parameter's type,
+and written arguments receive the remaining parameter types. Thus a block
+ending in `invoke(identity)` can select the callback both in
+`begin ... end |> consume()` and as a written argument after a piped value.
+This does not execute the selected callback or generalize the block result.
+
 Selection uses the existing bounded constraints and function-input polarity,
 including nested records, ADTs, and function types. Every ordinary binder must
 be determined, and the entire substituted function type must be assignable to
@@ -441,9 +472,11 @@ the declaration body or perform its invocation effects. Calling it uses the
 selected declaration's concrete effects; an effectful declaration cannot fill
 a pure callback type.
 
-This boundary requires a complete expected function type. It does not add
-scheme preservation for `let f = identity`, public function re-exports,
-higher-rank callback types, standalone `identity<Int>` values, new
+This selection boundary requires a complete expected function type.
+An unannotated transparent local binding instead follows the
+[scheme alias rules](#local-generic-function-scheme-aliases). Selection does not add
+scheme preservation for public function re-exports, higher-rank callback types,
+standalone `identity<Int>` values, new
 quantification through factories or aggregates, or joint ordinary-type and
 effect-row instantiation. Incomplete expected types gain no new pending-local
 completion rule. Artifact-only consumers remain unsupported.
@@ -457,6 +490,127 @@ check independent instances, owner and nominal identity, rigid contexts,
 state preservation, and retained checked core/IR types. The
 [execution contract](execution.md#generic-monotype-function-value-execution)
 defines the indirect shared-body boundary.
+The checked
+[`callback ambiguity human`](../../examples/specification/check/generic-scheme-callback-ambiguity-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-ambiguity-json/)
+examples corroborate rejection without independent context and acceptance with
+an initializer annotation. The
+[`callback constraint tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_constraints.rs)
+check independent result and sibling contexts, fixed callable structure,
+enclosing rigid types, monomorphic callbacks, and unchanged local inference
+after rejection. The argument-region
+[`human`](../../examples/specification/check/generic-callback-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-region-effects-json/)
+examples corroborate complete parameter contexts through blocks and branches.
+The nested-call
+[`human`](../../examples/specification/check/generic-callback-nested-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-nested-effects-json/)
+examples corroborate rejection despite a fixed result shape and acceptance
+with explicit type arguments.
+
+The argument-context [`human`](../../examples/specification/check/generic-argument-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-argument-context-effects-json/)
+examples corroborate pipeline parameter contexts, independently inferred lists,
+and nested branch rejection. The
+[`scoped inference tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/fallback_acceptance.rs)
+also check rejection through non-tail initializers, later independent scheme
+uses, and block-local monotype completion.
+
+## Local generic function scheme aliases
+
+Use an unannotated single-name `let` to retain a source-loaded generic
+function's scheme for reuse at different ordinary types. The initializer must
+be a name path selecting a supported declaration or another transparent local
+scheme alias. Parentheses around the name are transparent:
+
+```veln
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn both() -> {number: Int, text: String}
+	let f = (identity)
+	let g = ((f))
+	let number = f(42)
+	let text = g<String>("hello")
+	{number: number, text: text}
+end
+```
+
+Each call instantiates the original declaration's ordered binders independently.
+Reversing the calls does not change their types. Both a complete explicit type
+argument list and omitted-argument inference use the existing bounded
+constraints. Import paths, module import aliases, and source-loaded dependency
+packages retain the selected owner and nominal identities. Visibility and
+lexical value precedence remain unchanged. An alias does not introduce new
+binders or make same-spelled parameters from different declarations identical.
+Recursive-group calls and monotype selections must preserve the caller's
+unchanged rigid instance.
+
+A complete expected monomorphic function type selects only that use of the
+scheme, including an annotated function local, a callback argument, or a
+handler construction parameter. A handler's declared parameters also supply
+result contexts to calls nested in its construction arguments, including block
+results; the handled body's result type does not replace those parameter types.
+Constructor patterns can also supply the scrutinee's monotype context. For
+example, a `Present(42)` arm can select `Maybe<Int>` for a generic scrutinee
+call, including a call returned by `begin`. A schema `encode` operation uses
+the resolved schema's declared input record to select calls in its input
+members. The schema operation's result type is not that input context. These
+contexts also reach calls nested in constructor payloads: a pattern
+`With(Present(42))` can constrain a call inside `With(...)`, and a schema field
+of type `List<Int>` can constrain the tail call in `Cons(1, call(id))`.
+The resolved constructor owner and instantiated payload types determine the
+nested context. Returning a payload from `begin` preserves that context.
+A monomorphic variadic consumer supplies its element type to every supplied
+variadic argument, just as a fixed parameter supplies its type to one argument.
+For example, `consume(values: ...Vec<Int>)` can select `T = Int` for
+`noisy<T>(callback: fn(T) -> T) -> Vec<T>` in `consume(noisy(identity))`.
+Calling through a monomorphic alias of the consumer has the same behavior.
+This does not permit ordinary type binders on variadic declarations. These
+contexts select ordinary instances; they do not generalize the input values.
+For example, after `let f = identity`, `let ints: fn(Int) -> Int = f` selects an
+`Int` callable while `f("hello")` remains valid. An alias of `ints`, a field
+containing that selected value, or an alias of a monomorphic callback parameter
+remains monomorphic. It cannot accept fresh type arguments.
+
+A pending **call result** is also monomorphic. With `empty<T>() -> Vec<T>`,
+`let make = empty` followed by `let xs = make()` retains a function scheme in `make` and
+one pending monotype in `xs`. A later `Vec<Int>` context can complete `xs`, but
+cannot make that same result usable as `Vec<String>`. A separate `make()` can
+complete independently. The result-occurrence restriction and retained-bound
+validation of [pending locals](#inferred-generic-direct-calls) still apply.
+A failed explicit or inferred alias call publishes no tentative instance or
+local completion; a later valid use can choose a different type.
+
+Creating an alias does not execute the body or require its invocation effects.
+Calling it requires the declaration's concrete effects. Checked core and typed
+IR retain each accepted instance's types and owner through the
+[shared JVM boundary](execution.md#local-scheme-alias-execution).
+
+This rule is limited to fixed-arity source-loaded declarations with ordinary
+binders and no effect-row binder. It does not preserve schemes through public
+function aliases or compiled artifacts, combine ordinary and effect-row
+inference, add higher-rank callables, or accept standalone `identity<Int>`
+values. Destructuring, factory calls, blocks, branches, records, fields, and
+collections do not create new quantified bindings. A scheme alias used as a
+value in those expressions needs a complete monotype context at that use;
+an unannotated aggregate cannot wait for its first call to choose a type.
+Existing complete aggregate contexts can still select monomorphic members.
+Within a generic call, independent sibling arguments or the available expected
+result can complete such a context before selecting a member. For example,
+passing `[id]` to `Vec<fn(T) -> T>` beside a `T` argument `42` selects `id` at
+`fn(Int) -> Int`, in either argument order. This is selection for that call,
+not generalization of the list or its members. The accepted call retains the
+callee's concrete [invocation effects](effects.md#effect-labels).
+
+The checked [`compiler example`](../../examples/specification/check/generic-local-scheme-aliases/),
+[`human diagnostics`](../../examples/specification/check/generic-local-scheme-aliases-human/),
+and [`JSON diagnostics`](../../examples/specification/check/generic-local-scheme-aliases-json/)
+corroborate these boundaries. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
+check independent instances, owner-preserving lowering, pending results,
+monotype selection, visibility, recursion, and rejection-state preservation.
 
 ## Inferred generic direct calls
 
@@ -482,6 +636,19 @@ fn both() -> ()
 	()
 end
 ```
+
+An independently inferred monomorphic local supplies the same argument type as
+its initializer. For example, `let n = 42` followed by `identity(n)` selects
+`T = Int` without an argument or result annotation. Saving that value through a
+monomorphic alias or extracting it with a record pattern preserves its type.
+A match arm likewise uses the scrutinee's instantiated payload types:
+`Some(n)` matched against `Some(42)` supplies `n: Int`, including inside an
+arm-local `begin` block. Payload types retain their resolved ADT owner, even
+when another module declares an ADT with the same name. Pattern bindings do not
+escape to neighboring arms or following code. These rules transport monotypes;
+they do not create function schemes or generalize unresolved types. Accepted
+calls retain their concrete [invocation effects](effects.md#effect-labels)
+through these bindings, for both direct declarations and local scheme aliases.
 
 Arguments contribute through matching records, ADT arguments, and monomorphic
 callback types. Record fields and function results preserve polarity; function
@@ -533,12 +700,131 @@ whole. Lower bounds `{value: State::Closed, items: Vec<Int>}` and
 `U` waits for an independent `Int` argument. Completing `U` selects
 `{value: State, items: Vec<Int>}`; the earlier singleton is not a fixed context.
 
+A known parameter can complete a lexical monotype for a later argument's inner
+scope. After `let xs = []`, a call to
+`choose<T>(fixed: Vec<Int>, value: T) -> T` with a first argument `xs` makes
+`xs: Vec<Int>` available inside a later `begin` argument, including its
+unannotated non-tail initializers. A later argument matching `Some(xs)` likewise
+binds `Some(n)` with `n: Vec<Int>`. A transparent monomorphic alias of `xs`
+uses the same completion; pattern and block locals remain scoped. This works
+for direct declaration calls and transparent local scheme alias calls.
+Explicit ordinary-type calls such as `choose<Vec<Int>>(xs, begin ... end)`
+and monomorphic functions with known `Vec<Int>` parameters supply the same
+completion, through both direct calls and local function aliases. An inner
+call in a non-tail initializer uses the completed lexical monotype even when
+the outer callee is pure.
+
+A call with only an effect-row binder also supplies its solved result type
+while sibling arguments complete monomorphic locals. For example, let
+`invoke<effect E>(cb: fn() -> Int effects [...E]) -> Int effects [...E]`
+receive a callback with effects `[random]`. After `let xs = []`,
+`noisy(xs, invoke(callback))` selects `T = Int` for
+`noisy<T>(xs: Vec<Int>, value: T) -> T`, just as it does with an explicit
+`Vec<Int>` annotation on `xs`. With `let id = identity`, the separate ordinary
+instance `id(callback)` supplies the same complete `fn() -> Int effects [random]`
+argument to `invoke`. Supplying that complete type explicitly to `id` has the
+same result. This composition also works without an outer call or incomplete
+sibling local. If the inner call returns a callback containing `...E`, that
+returned type contains the solved `[random]` effects before it constrains the
+outer instance or is stored in a local. An enclosing declaration's rigid row
+remains rigid through the ordinary instance; transporting its callback does not
+turn that row into an empty effect set or relax an incompatible upper bound.
+Direct declarations and local callable aliases
+follow the same rule, for inferred, explicit ordinary-type, and monomorphic
+outer calls. An incompatible row constraint or non-row argument rejects the
+call without publishing a partial result or tentative local completion. A later
+independent context can still complete the local and its monomorphic aliases.
+These are separate call instances, not joint ordinary-type/effect-row
+instantiation of one declaration. The
+[`row-argument semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/row_arguments.rs)
+check result substitution, owner and type preservation, and rejection recovery.
+The [effect rules](effects.md#effect-labels) own the corresponding invocation
+requirements.
+
+A valid `perform` argument contributes the operation's declared result type,
+not a type inferred from the enclosing parameter. For example, after
+`let xs = []`, `noisy(xs, perform Supply::supply())` selects `T = Int` for
+`noisy<T>(xs: Vec<Int>, n: T) -> T` when `Supply::supply() -> Int`.
+Annotating `xs` as `Vec<Int>` does not change the instance. A performed value
+inside an argument block or list supplies the same result-type evidence.
+Operation lookup retains the selected effect's owner, imports, and visibility;
+a same-named effect in the caller does not replace an imported declaration.
+The operation's arguments must match its declared count and parameter types.
+An invalid operation call cannot supply an accepted enclosing call instance or
+commit tentative local completion. The
+[`perform-argument semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/perform_arguments.rs)
+check these rules for inferred, explicit, and monomorphic calls, including
+local aliases and rejection recovery. The [effect rules](effects.md#effect-labels)
+own the corresponding invocation and argument-evaluation requirements.
+
+Operation parameters also supply their declared types as argument contexts.
+For example, suppose `Consume::take(value: Vec<Int>) -> ()` and
+`noisy<T>(callback: fn(T) -> T, value: Vec<T>) -> Vec<T>` are declared.
+With `let id = identity` and `let call = noisy`, the expression
+`perform Consume::take(call(id, []))` selects `T = Int` and selects `id` at
+`fn(Int) -> Int`. A `begin` block returning the call receives the same result
+context. Direct declarations, explicit ordinary-type calls, and already
+monomorphic callbacks use the same parameter context. A known operation
+parameter can also complete a shared local monotype for a later argument's
+block, including a non-tail initializer. This is monotype completion and
+per-use scheme selection, not generalization or joint type/effect inference.
+
+These contexts come from the resolved operation, so imported owners and
+visibility still control selection. Rejected argument counts, incompatible
+arguments, or unresolved callback selections publish no tentative local
+completion or accepted generic instances from those arguments. A later
+independent context can complete the local and its transparent aliases at
+another type. The
+[`operation-context semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/perform_contexts.rs)
+check selection, shared completion, imported operation identity, rejection
+recovery, and retained instance types through checked core and typed IR.
+The [effect rules](effects.md#effect-labels) own argument invocation effects
+and the distinction between those effects and the performed nominal effect.
+
+Schema expressions also contribute their declared result types while sibling
+arguments complete monomorphic locals. For a binary `Packet` schema with
+`length: UInt8`, `noisy(xs, encode Packet from {length: 1})` selects
+`T = Result<ByteChunk, EncodeError>` for
+`noisy<T>(xs: Vec<Int>, value: T) -> T` after `let xs = []`.
+`decode` and format-neutral `validate` likewise supply their declared results,
+including inside argument blocks, lists, and records. The enclosing parameter
+context does not invent a schema result or bypass checking of the schema's
+input and offset types. Schema resolution preserves owner, import, visibility,
+and companion access. An invalid input or a rejected enclosing call publishes
+no accepted enclosing instance or tentative local completion. These rules
+apply to inferred, explicit ordinary-type, and monomorphic calls, through both
+direct declarations and local aliases. The
+[`schema-argument semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/schema_arguments.rs)
+check instance types, declaration ownership, access boundaries, and rejection
+recovery. The [effect rules](effects.md#effect-labels) own the corresponding
+invocation requirements, which do not depend on a sibling local's annotation.
+
+Completion transports the existing monotype, not a new quantifier. If argument
+checking rejects the enclosing call, including an incompatible callback
+selection, it publishes neither tentative local completion nor checked call
+instances from those arguments. The prior incomplete monotype and its
+transparent aliases remain available for a later independent context, which
+can complete them at another type. This rejection rule applies to inferred,
+explicit ordinary-type, and monomorphic calls. The
+[`region semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/same_call_regions.rs)
+check accepted instance owners and types together with their
+[invocation effects](effects.md#effect-labels) and rejection-state preservation.
+
 Invariant equality contributions also complete holes in matching structures.
 For invariant `Cell<T>`, an argument of type `Cell<Vec<U>>` can wait for a
 sibling `Cell<Vec<Int>>`; together they determine `T = Vec<Int>` and `U = Int`
 in either order. Complementary holes in equal record structures complete in
 the same way. This is equality completion, not widening: conflicting concrete
 fields or named arguments still reject the call.
+
+A partial expected list element supplies its known parts for checking and
+monotype function-value selection. It does not replace the actual element
+results: accepted elements determine the concrete joined type, including
+callback fields absent from that expectation. This applies to lists returned
+from blocks and nested in branch-valued records, and while another argument
+completes an incomplete local. A complete expected monotype still selects
+function values, and an empty list still uses its element context. Dictionary
+keys and values follow the same separation of context and actual evidence.
 
 A partially inferred list element retains independently known record fields.
 An unresolved `items: Vec<T>` field does not erase a known sibling `label` type;
@@ -568,12 +854,70 @@ order nor the initially incomplete marker prevents the nested instances from
 completing. All instances still finish in this expression, not in a later
 statement.
 
+A nested call's independently known result shape can constrain the enclosing
+instance without proving that the nested call is valid. For example, with
+`unresolved<T>(f: fn(T) -> T, n: Int) -> Int`, the written `Int` result does not
+select `identity` in `unresolved(identity, 42)`. Passing that expression to
+another generic call still fails at the callback reference. Neither call
+publishes an accepted instance or contributes its callee effects; independent
+argument effects remain. Writing `unresolved<Int>(identity, 42)` completes the
+selection and lets the enclosing call proceed. This boundary applies equally
+to direct declarations and local scheme aliases and preserves later independent
+uses after rejection. Wrapping the rejected call in a `begin` block or an `if`
+branch does not change this outcome. A block with a rejected initializer also
+cannot authorize the enclosing call merely by ending in an independently typed
+value such as `42`. Annotating that initializer's fixed `Int` result does not
+supply the missing callback type. Unrelated scheme uses and pending monomorphic
+locals remain independently completable after rejection. The
+[effect rules](effects.md#effect-labels) define the corresponding invocation
+requirements.
+
 Existing monomorphic local completion inside an argument block finishes before
 the enclosing call is accepted. For example, a block that completes a local
 `None` as `Option<Int>` and ends in `42` gives `identity` an `Int` result.
 Assigning that result to `String` fails at the later use. Resolving the local's
 ambiguity does not hide independent errors in the block or turn the call's
 result into an unknown type.
+
+A non-tail initializer in that block can itself use an earlier incomplete
+monomorphic local. For `first<T>(left: T, right: T) -> T`, this completes `xs`
+and gives `result` the type `Vec<Int>`:
+
+```veln
+let xs = []
+let result = first(identity([42]), begin
+	let fixed: Vec<Int> = xs
+	[42]
+end)
+```
+
+Direct references to `identity` and transparent local scheme aliases have the
+same outcome. The left argument can also be a block that reads `xs` through
+`let _ = xs` before returning `identity([42])`. The sibling annotation still
+completes `xs`, and `result` remains `Vec<Int>`. Reading the incomplete local
+and inferring the independent call within one argument does not generalize
+that local or specialize the function scheme.
+
+These completion rules also apply when nested argument blocks capture the
+incomplete local or one of its transparent monomorphic aliases. A fixed sibling
+parameter can complete the alias group before a nested call selects its generic
+callback. The accepted callback then uses that completed monotype.
+
+Completing the captured local does not make an independently unresolved call
+valid, even when that call shares an argument block with a read of the local.
+For example, a call with a fixed `Vec<Int>` result and an unselected generic
+callback remains ambiguous. Its known result shape remains separate from
+acceptance. Rejection of the enclosing call discards tentative `Vec<Int>`
+completion, so a later valid `Vec<String>` context can still complete `xs`.
+This restores the whole transparent alias group, including completion performed
+inside a nested argument block. Completing a captured collection does not select
+a callback whose ordinary binder is unrelated to that collection's element type.
+Later uses of the function scheme also remain independent. The
+[effect rules](effects.md#effect-labels) distinguish rejected callee effects
+from effects of independently evaluated arguments. The
+[`same-call semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/same_call_completion.rs)
+check accepted instance types, rejection, effect retention, and later independent
+uses through direct declarations and local scheme aliases.
 
 The completed expression also participates in existing private monomorphic
 signature inference. A private wrapper returning a completed call infers that
@@ -588,6 +932,14 @@ lexical value bindings still shadow unqualified declarations.
 An incomplete element context does not suppress independently known list
 members: a private wrapper returning `values([Ready, Closed])`, for
 `values<T>(items: Vec<T>) -> Vec<T>`, infers `Vec<State>` in either element order.
+A list can also determine a bare binder: for `preserve<T>(value: T) -> T`,
+`preserve([42])` and a call through its local scheme alias infer `Vec<Int>`
+without a written result context. Compatible record or ADT elements use the
+existing structural list joins. An empty list supplies no element type:
+`preserve([])` needs an independent context such as a `Vec<Int>` result
+annotation or explicit type arguments. Accepted inferred and explicit calls
+retain the same concrete callee effects; list inference does not make a call
+pure.
 The same completed result supplies numeric operand typing without a written
 result annotation. For `unbox<T>(value: {x: T}) -> T`, the expression
 `unbox({x: 1.5}) + unbox({x: 2.5})` selects `Float` arithmetic.
@@ -629,12 +981,16 @@ calls and calls selected through imports of other source-loaded modules or
 dependency packages use the same rule and retain the selected declaration owner.
 
 Every unresolved ordinary parameter must occur in the result type. The
-initializer's arguments must pass checking without independent errors or
-unresolved nested calls. Standalone `empty()`, `unused<T>() -> ()` without
+initializer's arguments must pass checking without independent errors,
+unresolved nested calls, or unselected generic callbacks, including callbacks
+inside lists and records. A missing callback monotype is an immediate selection
+failure, not a result-only hole that later uses of the local can complete.
+Standalone `empty()`, `unused<T>() -> ()` without
 supplied type arguments, and nested generic calls that cannot resolve within
 the enclosing expression still report `type.generic_ambiguity` at the call.
 There is no default type. The exception does not defer an arbitrary enclosing
-expression or preserve a generic declaration's scheme through an alias.
+expression. A pending call result is never the function scheme retained by a
+[transparent local function alias](#local-generic-function-scheme-aliases).
 
 A pending initializer retains all argument bounds and argument shapes. A later
 concrete context from the [local inference rules](#inference-rules) must satisfy
@@ -668,8 +1024,9 @@ Inferred recursion must use the caller's unchanged rigid parameters in
 admit type-changing recursion. Concrete declaration effects, argument effects,
 and transported callback invocation effects remain required.
 
-This direct-call facility does not preserve schemes through function-value
-aliases, combine ordinary type and effect-row inference, or consume a scheme
+The same inference rules apply through
+[transparent local scheme aliases](#local-generic-function-scheme-aliases).
+They do not combine ordinary type and effect-row inference or consume a scheme
 only from compiled artifacts. A declaration can separately be selected as a
 [monomorphic function value](#generic-declarations-as-monomorphic-function-values).
 It adds no syntax and does not extend the separate textual contract-predicate
@@ -716,6 +1073,53 @@ The checked [`human`](../../examples/specification/check/generic-inferred-provis
 and [`JSON`](../../examples/specification/check/generic-inferred-provisional-bounds-json/)
 examples retain fixed-context failure spans and related provenance, without
 new failures on later aliases or independent instances.
+
+### Nested inference work
+
+Nested ordinary-call inference has deterministic work guards for direct
+references and transparent local scheme aliases. The workload nests the
+`step` record-and-hint composition above, with an independent `?`-propagated
+hint at every level. The recursive `items` expression appears either as a
+block's tail or in a non-tail initializer whose local is then returned.
+A third form makes that initializer use an earlier incomplete collection local;
+a sibling argument supplies a `Vec<Int>` annotation that completes the local.
+A fourth form adds a read of the incomplete local to the same argument as
+that independent recursive subtree. The read either discards the value through
+`let _` or completes an annotated named binding. The sibling annotation remains
+present in both variants. A local reference in an argument must not multiply
+queries of that argument's independent recursive subtree. Pre-annotated
+collection locals provide controls for the third and fourth forms.
+
+A fifth form extends the wildcard-read variant: the deepest recursive block
+also reads every enclosing collection local through `let _` before returning
+`[42]`. The recursive subtree therefore captures the incomplete locals rather
+than remaining independent of them. Its pre-annotated control uses the same
+reads with each collection local declared as `Vec<Int>`. Capturing incomplete
+locals must not multiply inference work merely because enclosing calls revisit
+the same expression before those locals complete.
+
+| Recursive expression | Measured depths | Maximum adjacent query ratio | Query limit at largest depth |
+| --- | --- | --- | --- |
+| Block tail | 6, 8, 10, 12 | 2.5 | Fewer than 10,000 |
+| Non-tail initializer | 4, 6, 8, 10 | 3 | Fewer than 12,000 |
+| Initializer with sibling local completion, or its pre-annotated control | 4, 5, 6, 7, 8 | 2.5 | Fewer than 14,000 |
+| Same-argument local read and independent recursive expression, or its pre-annotated control | 4, 5, 6, 7, 8 | 2.5 | Fewer than 14,000 |
+| Recursive leaf reading every enclosing collection local, or its pre-annotated control | 4, 5, 6, 7, 8 | 2.5 | Fewer than 6,000 |
+
+Each input must finish analysis without diagnostics. The metric counts entries
+to the shared ordinary-instance inference query, including collection and
+contextual retry passes, across semantic analysis. It does not count source
+statements or use elapsed time as a pass condition. The adjacent ratios and
+largest-depth limits jointly detect repeated expansion of nested arguments
+when another argument completes a local, including subtrees that
+capture those locals. For the recursive-leaf form, the pending-local query count
+at each measured depth must also be at most twice its pre-annotated control
+count, comparing direct references and local scheme aliases separately.
+These bounds apply to the named workloads, not to arbitrary programs or
+wall-clock latency. The
+[`nested completion tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/nested_inference.rs)
+check all forms for both declaration references and local scheme aliases and
+report parsing, lowering, and analysis times for investigation.
 
 ## Inference rules
 
@@ -803,6 +1207,21 @@ the inferred concrete type, including for private-parameter completeness
 checking. An explicitly annotated member keeps its own declared presentation
 while the group retains one feasible match domain.
 
+Later direct and local-scheme-alias calls use the completed monotype of the
+original binding and its transparent aliases, not the incomplete initializer
+type. For example, after `let xs = []`, `let ys = xs`, and
+`let fixed: Vec<Int> = ys`, `identity(xs)` selects `T = Vec<Int>`. A known
+parameter context can supply the same completion within a call. For example,
+with `choose<T>(fixed: Vec<Int>, value: T) -> T`, `choose(xs, ys)` completes
+both aliases and selects `T = Vec<Int>`. Its unannotated stored result retains
+that completed type for subsequent calls. This also applies to `None` and
+pending ordinary generic call results. Completion of these monomorphic
+values does not select an unresolved generic callback or specialize a retained
+function scheme. A rejected enclosing call leaves no tentative completion in
+the alias group, even when an argument block contains a successful nested use.
+Accepted calls retain their concrete
+[invocation effects](effects.md#effect-labels) through private wrappers.
+
 Non-empty `Vec<T>` and `Dict<K, V>` literals infer their element, key, and
 value positions from every successfully typed contribution. Same-constructor
 compiler-owned immutable types recursively join every argument. For source
@@ -886,8 +1305,30 @@ values. `Nil` in an omitted local binding may also be fixed by a later
 same-function use. Empty dictionary literals use `{}` when the expected type
 is `Dict<K, V>`; a later same-function use may fix an omitted local `{}`
 binding to that dictionary type. Without a dictionary expectation, `{}`
-remains an empty record literal. An expected collection type that still
-contains `unknown` is not concrete enough for an empty collection literal.
+remains an empty record literal. Transparent monomorphic aliases share this
+later dictionary completion. For example:
+
+```veln
+fn completed() -> Dict<String, Int>
+	let xs = {}
+	let ys = xs
+	let fixed: Dict<String, Int> = ys
+	xs
+end
+```
+
+The annotation fixes both `xs` and `ys` to `Dict<String, Int>`. A known call
+parameter or an explicit ordinary type argument can supply the same concrete
+dictionary context, including directly to a `{}` argument. This chooses one
+monotype; it does not generalize the bindings. A rejected enclosing generic
+call leaves no tentative dictionary completion in either alias, so a later
+valid context can still choose another dictionary type. The
+[`dictionary semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/dictionary_effects.rs)
+check direct and aliased arguments, context-free empty records, and rejection
+recovery.
+
+An expected collection type that still contains `unknown` is not concrete enough
+for an empty collection literal.
 When an empty collection literal still lacks concrete context, its
 `type.inference_ambiguous` JSON details identify the empty collection slot,
 current inferred type, and empty collection type-context constraint.
@@ -1326,9 +1767,17 @@ With an explicit final `else`, branch body tails share the expected
 result type when one is available. Without one, branch results use the same
 recursive aggregate join as `match`,
 including compiler-owned immutable constructors and checked covariant
-source-ADT parameters. Typed holes in conditions therefore receive `Bool`. A
-hole in a branch's final expression receives `()` when the final `else` is
-omitted. With an explicit final `else`, it receives the enclosing expected
+source-ADT parameters. An incomplete expected type still supplies its known
+parts for branch checking and monotype function-value selection, but does not
+establish the complete result type. Both `if` and `match` join accepted branch
+results to retain concrete fields absent from that context. For example, a
+record containing a monomorphic callback retains the callback's function type
+and effects when the record is passed through a branch to a row-polymorphic
+call. This also applies when a separate ordinary generic instance transports
+the record; it does not store or generalize a scheme in the record.
+
+Typed holes in conditions receive `Bool`. A hole in a branch's final expression
+receives `()` when the final `else` is omitted. With an explicit final `else`, it receives the enclosing expected
 result type when one exists. Earlier holes do not inherit that branch-result
 expectation; their own expression or annotation context determines it, as
 specified by [hole diagnostics](holes.md#hole-diagnostics-and-expected-types).
@@ -1654,8 +2103,11 @@ parameters. Complete explicit type lists instantiate the source-loaded direct
 calls described [above](#explicit-generic-direct-calls), including visible
 cross-module and dependency-owned declarations. Omitted lists use
 [direct-call inference and local completion](#inferred-generic-direct-calls).
-Scheme-preserving aliases, artifact-only cross-package consumption, and
-ordinary-type/effect-row joint inference remain unsupported. The
+Transparent local aliases of fixed-arity source-loaded declarations with
+ordinary type binders and no effect-row binder retain the scheme under the
+[local alias rules](#local-generic-function-scheme-aliases). Scheme preservation
+through public function aliases or re-exports, artifact-only cross-package
+consumption, and ordinary-type/effect-row joint inference remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 

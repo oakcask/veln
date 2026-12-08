@@ -1,0 +1,42 @@
+# Compiler/CLI contract: rejected handler arity exports no provisional instance;
+# report the application count and the handler declaration as related context.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "core.call_arity_mismatch"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "call expects 1 argument(s), but got 2"
+
+[[json_assert]]
+path = "diagnostics.0.details.facts.expected_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.details.facts.actual_argument_count"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Handler declared here."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 5
+
+[stderr]
+format = "empty"

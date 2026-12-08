@@ -210,6 +210,9 @@ pub(super) fn infer_private_body_type(
         failures,
         expected_is_admitted: false,
         retry_generic_arguments: true,
+        independent_shapes: None,
+        effect_declarations: None,
+        accepted: true,
     };
     infer_private_body_lines(body, expected, &mut context)
 }
@@ -238,6 +241,14 @@ pub(super) fn infer_private_body_lines(
                 &|name| context.projection_local_context(name),
             );
             (context.infer_admitted_outcome(expr, &projected), true)
+        } else if index + 1 == body.len()
+            && let BodyLineKind::Expr { expr } = &line.kind
+        {
+            // A block tail belongs to the enclosing argument query. Honor its
+            // shape-probe retry budget; reopening it here multiplies nested
+            // subtree checks. Initializers use the same budget;
+            // complete queries still infer and complete block-local monotypes.
+            (context.infer_outcome(expr, line_expected), true)
         } else {
             infer_private_body_line(line, line_expected, context)
         };
@@ -245,6 +256,7 @@ pub(super) fn infer_private_body_lines(
         body_may_contribute &= line_may_contribute;
     }
     tail.may_contribute &= body_may_contribute;
+    tail.accepted &= context.accepted;
     tail
 }
 
@@ -260,7 +272,7 @@ fn infer_private_body_line(
             expr,
             ..
         } => infer_private_let_line(pattern, annotation.as_deref(), expr, context),
-        BodyLineKind::Expr { expr } => (infer_private_body_expr(expr, expected, context), true),
+        BodyLineKind::Expr { expr } => (context.infer_outcome(expr, expected), true),
         BodyLineKind::Defer { body, .. } => {
             let expected_is_admitted = context.expected_is_admitted;
             context.expected_is_admitted = false;
@@ -277,6 +289,9 @@ fn infer_private_let_line(
     expr: &Expr,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (PrivateExprInference, bool) {
+    let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
+        .then(|| context.bindings.transparent_local_index(expr))
+        .flatten();
     let annotation_type = annotation.map(|annotation| {
         canonicalize_private_annotation_type(
             parse_type_or_unknown(Some(annotation)),
@@ -289,7 +304,7 @@ fn infer_private_let_line(
     });
     let (ty, may_contribute) = match annotation_type {
         Some(annotation_type) => {
-            let actual = infer_private_body_expr(expr, Some(&annotation_type), context);
+            let actual = context.infer_outcome(expr, Some(&annotation_type));
             let may_contribute = crate::type_relations::is_assignable_nested_with_registry(
                 &annotation_type,
                 &actual.ty,
@@ -300,31 +315,31 @@ fn infer_private_let_line(
             }
             (annotation_type, may_contribute)
         }
-        None => (infer_private_body_expr(expr, None, context).ty, true),
+        None => (context.infer_outcome(expr, None).ty, true),
     };
+    let scheme = (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
+        .then(|| {
+            private_transparent_generic_scheme(
+                expr,
+                context.bindings,
+                context.current_module,
+                context.current_package,
+                context.uses,
+                context.signatures_by_path,
+            )
+        })
+        .flatten();
+    let count = context.bindings.len();
     collect_pattern_bindings(pattern, &ty, context.bindings);
+    if context.bindings.len() > count {
+        context.bindings.link_monotype_alias(count, alias_source);
+    }
+    if let Some(binding) = context.bindings.get_mut(count) {
+        binding.generic_scheme = scheme;
+    }
     (
         PrivateExprInference::successful(Type::unit()),
         may_contribute,
-    )
-}
-
-fn infer_private_body_expr(
-    expr: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> PrivateExprInference {
-    infer_private_signature_expr_type_with_failures(
-        expr,
-        expected,
-        context.current_module,
-        context.current_package,
-        context.uses,
-        context.bindings,
-        context.signatures_by_path,
-        context.returns_by_path,
-        context.adts,
-        context.failures,
     )
 }
 

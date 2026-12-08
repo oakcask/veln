@@ -4,6 +4,7 @@ mod let_initializer;
 mod scoped_body;
 
 struct LetBindingContext {
+    generic_scheme: Option<std::sync::Arc<FunctionSignature>>,
     pending_generic_call: Option<std::sync::Arc<name_and_declared_calls::PendingGenericCall>>,
     type_origin: Option<TypeOrigin>,
     omitted_annotation: bool,
@@ -111,7 +112,12 @@ impl<'a> FunctionChecker<'a> {
         let pattern_diagnostic_count = self.diagnostics.len();
         self.check_let_pattern_supported(pattern);
         let pattern_bindings = self.let_pattern_bindings(pattern, &binding_type);
+        let generic_scheme = (annotation.is_none()
+            && matches!(pattern.kind, PatternKind::Binding(_)))
+        .then(|| self.transparent_generic_scheme(expr))
+        .flatten();
         let binding_context = LetBindingContext {
+            generic_scheme,
             pending_generic_call,
             type_origin,
             omitted_annotation: annotation.is_none(),
@@ -178,6 +184,10 @@ impl<'a> FunctionChecker<'a> {
         } else {
             Binding::new(binding.name.clone(), binding.ty.clone())
         };
+        admitted.generic_scheme = context
+            .generic_scheme
+            .clone()
+            .filter(|_| initializer_is_reliable);
         admitted.stable_record_root = context.record_root.filter(|_| initializer_is_reliable);
         admitted.stable_place = context.stable_place.filter(|_| initializer_is_reliable);
         admitted.transparent_alias_group = if admitted.stable_place.is_some() {

@@ -1,0 +1,15 @@
+# Backend contract: ordinary scheme instances transport callback-bearing records
+# through if/match into row-only calls, retaining owners and erased boundaries.
+# Each selected arm evaluates its transport and invokes its callback exactly once.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

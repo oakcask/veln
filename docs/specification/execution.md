@@ -51,7 +51,7 @@ checks the same boundary through dependency manifests, with same-spelled
 consumer and dependency declarations and owner-specific nominal types. The
 backend method-table test also loads those dependency sources and checks one
 Object method per reachable owner. Schemes loaded only from compiled
-package/interface artifacts, indirect scheme instantiation, runtime type witnesses,
+package/interface artifacts, runtime type witnesses,
 and monomorphization are not part of this facility.
 
 ## Inferred generic call execution
@@ -92,6 +92,60 @@ observes ordered initializer effects, source-dependency nominal values, a
 returned callback, and cross-module completion. The method-table tests below
 also check that these completed instances share their owning Object methods.
 
+A known parameter can also complete a monomorphic local for another argument
+of the same call. For example, after `let xs = []`, a call to
+`choose<T>(fixed: Vec<Int>, value: T) -> T` with `choose(xs, xs)` retains
+`Vec<Int>` as its result type through checked lowering. A transparent alias of
+`xs` can supply the second argument. An unannotated local storing that result
+supplies the completed type to a later generic call. This applies to direct
+calls and local scheme alias calls. Completion neither replays the initializer
+nor removes the accepted callees' concrete invocation effects. The checked
+[`same-call completion example`](../../examples/specification/run/generic-same-call-completion/)
+declares the required public effect and observes the completing call's body and
+the later call's body once each.
+
+A later argument can also use that completed local inside a block initializer
+or a match payload. These inner calls retain their accepted instance types and
+concrete effects at the same shared Object boundary. Static completion does
+not run the inner body during checking or add another runtime invocation. The
+checked [`region-completion example`](../../examples/specification/run/generic-same-call-regions/)
+declares the public effect and observes the inner body once for each block,
+match, and match-arm block invocation, in source order.
+
+The same execution boundary applies when explicit ordinary type arguments or
+monomorphic parameters supply the completing context. Direct calls and local
+function aliases preserve the inner instance's types and invocation effects,
+even when the outer callee is pure and the inner call occurs in a non-tail
+initializer. The checked
+[`known-parameter execution example`](../../examples/specification/run/generic-known-call-regions/)
+observes each wrapper's label followed by one inner body execution for explicit
+direct and alias calls and monomorphic direct and alias calls. Ordinary generic
+instances still share their owning declaration's erased body; monomorphic
+function aliases retain their ordinary indirect-call boundary.
+
+An operation's declared parameter context can select an ordinary generic
+instance in a `perform` argument, including a call returned by a `begin` block.
+The selected owner, callback type, and concrete parameter and result types
+survive checked core and typed IR and use the same shared erased body.
+Resolving the context does not execute the call during checking or repeat it
+at runtime. Handling the operation's nominal effect does not discharge an
+argument call's unrelated invocation effects. The checked
+[`operation-context execution example`](../../examples/specification/run/generic-perform-context/)
+handles `Consume`, declares the remaining `stdio` effect, and observes each
+argument call's body once, in source order, for inferred alias, block, direct,
+and explicit alias calls.
+
+A handler's construction parameters can likewise select an ordinary generic
+instance, independently of the handled body's result type. Selection preserves
+the same concrete types and owner through checked core and typed IR and uses
+the declaration's shared erased body. Construction arguments run once, left to
+right, before entering that handler; the handled body runs afterward. An alias
+initializer does not run the generic body. The
+[`handler-context execution example`](../../examples/specification/run/generic-handler-context/)
+observes alias creation, the selected call, the next construction argument, and
+the handled body in that order. Its public entry declares `stdio`; handling
+`Ask` does not discharge the construction call's unrelated invocation effects.
+
 A call whose argument block completes an existing monomorphic local preserves
 its concrete result type at the erased boundary. Independently completed list
 fields likewise retain their selected instance types. Resolving these static
@@ -119,9 +173,10 @@ compares inferred, explicit, and annotated Float operands and observes a returne
 callable, lexical factory results, private invocation effects, and pipeline
 argument evaluation order. The backend
 [`method-table tests`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
-check shared Object descriptors independently of output. This boundary does
-not add indirect scheme execution, joint ordinary-type/effect-row inference,
-or artifact-only generic consumers.
+check shared Object descriptors independently of output. This boundary
+also applies through [transparent local scheme aliases](#local-scheme-alias-execution).
+It does not add joint ordinary-type/effect-row inference or artifact-only
+generic consumers.
 
 ## Generic monotype function-value execution
 
@@ -144,8 +199,82 @@ observes primitive and structural indirect calls and distinguishes value
 creation from an effectful invocation. The backend
 [`method-table test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 checks one Object method per declaration and concrete function-value IR types.
-This facility does not execute stored polymorphic schemes, combine ordinary
-and effect-row instantiation, or link artifact-only generic consumers.
+The selected value is monomorphic; a transparent local binding can instead
+retain a [function scheme](#local-scheme-alias-execution). Neither form combines
+ordinary and effect-row instantiation or links artifact-only generic consumers.
+
+## Local scheme alias execution
+
+[Transparent local scheme aliases](types.md#local-generic-function-scheme-aliases)
+retain their source-loaded declaration owner. Creating a direct or transitive
+alias does not run the body or its invocation effects. Each explicit or inferred
+call retains its own substituted parameter and result types through semantic
+facts, checked core, and typed IR. It calls the owner's existing shared erased
+Object-boundary body, not a first-use specialization or a copied body per use.
+Ordinary type arguments add no runtime parameters. Imported owners remain
+distinct from consumer declarations with the same spelling.
+
+Primitive boxing/unboxing, record and ADT representation, and monomorphic
+callback transport use the existing generic boundary. A use selected at a
+complete monotype becomes an ordinary function value targeting that same body.
+Alias calls evaluate arguments once, left to right, and require the concrete
+invocation effects. Completing a pending alias-call result later is static:
+the original initializer still runs once at its original position.
+A callback transported through an ordinary instance into a separate row-only
+call keeps its concrete function type through checked core and typed IR,
+including when the row-only call returns that callback. This does not combine
+ordinary and effect-row binders in one declaration. The
+[effect rules](effects.md#effect-labels) distinguish transporting that callback
+from invoking it. The same preservation applies to callback-bearing records
+returned by `if` or `match` arguments: both the branch result and the ordinary
+transport instances retain their concrete record types through lowering. The
+[`branch execution example`](../../examples/specification/run/generic-row-record-branches/)
+invokes each selected record's callback once, with the required callback and
+transport effects declared.
+
+Lists containing callback-bearing records preserve their concrete element and
+ordinary transport-instance types through semantic facts, checked core, and
+typed IR, including lists returned by blocks, nested in branch-valued records,
+or passed beside an incomplete local completed by another parameter. Partial
+expected element types guide checking without replacing that concrete evidence.
+The ordinary transport still uses its declaration's one shared erased body.
+Static list and sibling completion neither runs that body during checking nor
+replays it at runtime. The
+[`list execution example`](../../examples/specification/run/generic-row-lists/)
+observes one transport execution after each wrapper label, first for a block
+argument and then for sibling completion, with both transport and row effects
+declared. The row-only callee in that example does not invoke the callback;
+requiring its declared row does not itself execute the callback.
+
+An ordinary instance selected from a constructor-pattern scrutinee context or
+a schema's declared encode-input context uses the same shared erased owner.
+Returning the input from a block does not change its concrete types or effects.
+This also holds when a constructor payload carries that input, or when a
+monomorphic variadic consumer supplies the nested call's result context.
+Evaluating the payload or variadic argument calls the selected owner once;
+constructing an outer ADT or packing the variadic tail into a list does not
+replay it. A monomorphic alias of the consumer retains this boundary.
+The [`input-context execution example`](../../examples/specification/run/generic-input-context/)
+observes inert alias construction followed by exactly one body execution per
+selected call, with the required public effect declared.
+
+A deferred alias call uses the binding visible at registration under the
+[name-resolution capture rules](name-resolution.md#value-calls-and-shadowing).
+Shadowing that name with an alias of a different declaration affects subsequent
+body calls, not the registered call's owner. The deferred call's arguments and
+body execute only during cleanup. The checked
+[`deferred execution example`](../../examples/specification/run/generic-local-scheme-alias-defer-capture/)
+observes calls to the replacement owner during the body, followed by calls to
+the original owner during cleanup, for direct and transitive aliases.
+
+The checked [`JVM example`](../../examples/specification/run/generic-local-scheme-aliases/)
+observes independent primitive, record, ADT, and callback instances, imported
+owner linkage, pure alias creation, and ordered single evaluation. The
+[`backend test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
+checks one Object method per owner and independently completed result types.
+This facility does not execute schemes retained by public function aliases or
+artifact-only imports, introduce generalization of evaluated initializers, or
+combine ordinary and effect-row instantiation.
 
 ## Runtime readiness and host boundaries
 

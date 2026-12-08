@@ -99,6 +99,343 @@ arguments still contribute their own effects.
 Selection does not instantiate effect-row binders or infer a joint type/row
 substitution.
 
+A [transparent local scheme alias](types.md#local-generic-function-scheme-aliases)
+retains the same concrete invocation effects. Creating a direct or transitive
+alias is pure; calling it or invoking a monotype selected from it requires the
+owning declaration's effects. Explicit and inferred alias calls contribute
+these effects to private-wrapper inference only after successful argument
+checking. This includes a scheme alias selected inside a record or list
+argument: independent sibling arguments or the available result context can
+complete the member's monomorphic function type. Sibling argument order does
+not change the accepted call's effects. The aggregate transports selected
+callbacks without invoking them; the call still requires the callee's own
+concrete effects. A rejected callback selection or conflicting sibling bounds
+add no callee effects, while independently evaluated arguments retain their own
+effects. An unresolved callback is also a rejected selection, even when every
+unresolved callee binder occurs in the result. A later annotation on the call
+result cannot select that callback or add the rejected callee's effects. In
+contrast, a result-only pending call whose arguments already pass checking
+retains the callee and argument effects at initialization; later type completion
+does not repeat them. These acceptance rules apply to direct declaration calls
+as well as alias calls.
+
+An instance selected by constructor patterns on a `match` scrutinee has the
+same effect requirement as an explicitly instantiated or annotated call.
+Likewise, a schema `encode` input uses the schema's declared input record to
+select instances in its members. A block returning either input preserves
+those invocation effects. The same input context reaches calls nested in
+constructor payloads, including a block returning a payload. Constructing the
+outer ADT is pure, but evaluating an effectful payload call still requires that
+call's concrete effects. For example, a `With(Present(42))` pattern can select
+an instance inside `With(call(id, []))`; a schema field of type `List<Int>`
+can select an instance in the tail of `Cons(1, call(id))`.
+The input context does not come from the match
+arms' result type or the schema operation's result type. A public caller of a
+private wrapper must declare the selected callee's concrete effects in all
+these forms. An ambiguous or unresolved pattern does not supply a concrete
+instance. A rejected input does not publish tentative local completion;
+independently accepted evaluated expressions still contribute their effects.
+The input-context [`human`](../../examples/specification/check/generic-input-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-input-context-effects-json/)
+examples check the missing effect and wrapper-call provenance. The
+[`declared control`](../../examples/specification/check/generic-input-context-effects-declared/)
+checks that declaring the effect admits the same calls.
+
+A monomorphic variadic consumer supplies its element context to every supplied
+variadic argument, including after a fixed parameter prefix. An accepted
+ordinary instance nested in any of those arguments retains its concrete effects,
+even when the consumer is pure. Calling through a monomorphic alias of the
+consumer or returning the argument from `begin` does not remove those effects.
+For a row-polymorphic consumer, each argument uses the admitted row substitution;
+concrete effects of the nested call remain required alongside the consumer's
+solved row. This does not add ordinary-type generic variadic declarations or
+joint ordinary-type/effect-row instantiation. The input-context examples above
+also check missing effects and acceptance for variadic consumers.
+
+Storing an independently known monomorphic argument does not remove these
+invocation effects. For example, `let n = 42` followed by `call(n)` selects
+`T = Int` just as `call(42)` does; neither an argument nor a result annotation
+is required to retain the callee's effects. Transparent aliases and record
+pattern destructuring preserve the stored value's type. These bindings do not
+introduce function schemes or generalize unresolved types. The local-binding
+[`human`](../../examples/specification/check/generic-local-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-local-binding-effects-json/)
+examples check the public caller's missing-effect diagnostic and wrapper-call
+provenance.
+
+The same rule applies after a later use completes a stored monotype. For
+example, `let xs = []` followed by `let fixed: Vec<Int> = xs` makes a subsequent
+`call(xs)` retain the callee's invocation effects. Completion through a known
+parameter or a transparent monomorphic alias has the same effect. This includes
+nullary constructor values such as `None` and pending ordinary generic call
+results. Completion fixes the binding's one monotype, not the function scheme;
+it neither repeats initializer effects nor executes a transported callback.
+A rejected call does not complete those bindings from tentative argument
+constraints. The completed binding [`human`](../../examples/specification/check/generic-completed-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-completed-binding-effects-json/)
+examples check the missing public effect and private-wrapper call provenance.
+
+Completion in the current call has the same effect requirements. If
+`choose<T>(fixed: Vec<Int>, value: T) -> T` is called with `choose(xs, xs)`
+after `let xs = []`, the known first parameter completes `xs` for the second
+argument. The accepted instance retains `choose`'s concrete invocation effects.
+Using a transparent alias of `xs` as the second argument has the same result.
+An unannotated local initialized by this call retains its completed `Vec<Int>`
+type; passing that local to a later generic call retains the later callee's
+effects too. No extra annotation or prior completing statement is required.
+The same-call completion
+[`human`](../../examples/specification/check/generic-same-call-completion-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-completion-effects-json/)
+examples check both public boundaries and wrapper-call provenance. The
+[`execution example`](../../examples/specification/run/generic-same-call-completion/)
+declares the required effect and observes each initializer's body exactly once.
+
+A row-only call used as an argument supplies its solved result type during
+that same completion. For example, `noisy(xs, invoke(callback))` after
+`let xs = []` retains both `noisy`'s concrete invocation effects and the effects
+of evaluating `invoke(callback)`. If `let id = identity` retains an ordinary
+scheme, `invoke(id(callback))` has the same requirement: `id` transports the
+callback without invoking it, and `invoke` calls it with its concrete effects.
+This composition also works without an outer call or pending local. Annotating
+`xs` or supplying complete explicit type arguments to `id` does not change the
+effect requirement. A row-only function that returns the callback without
+calling it preserves that callback's type but does not require its invocation
+effects. A row in the argument call's returned callback is also substituted
+before that value reaches the outer call. Calling an effectful transport function
+also requires that function's own invocation effects, even when the row-only
+callee only returns the transported callback. A rejected argument call supplies
+neither a partial row/result nor tentative local completion or callee effects; independent
+argument-evaluation effects remain. These are separate declaration instances,
+not joint ordinary-type/effect-row inference. The row-argument
+[`human`](../../examples/specification/check/generic-row-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-argument-effects-json/)
+examples check the missing public effect and wrapper-call provenance; the
+[`declared control`](../../examples/specification/check/generic-row-argument-effects-declared/)
+accepts the same call with both effects declared. The
+[`nominal-effect example`](../../examples/specification/check/generic-row-callback-nominal-json/)
+checks the same invocation boundary for a callback that performs a user-defined
+operation: the public caller must declare that nominal effect too.
+
+Selecting a callback-bearing record through `if` or `match` preserves the same
+boundary. For a row-only callee accepting
+`{call: fn(Int) -> Int effects [...E]}`, a branch returning `{call: callback}`
+contributes the callback's concrete effects to the row constraints. An ordinary
+instance such as `id({call: callback})` in the branch preserves that contribution
+and requires any effects of `id` itself. An incomplete expected field type is
+not evidence that the callback is pure. The
+[type rules](types.md#inference-rules) define the branch-result join; returning
+the record without invoking its callback still does not perform the callback's
+effects.
+
+A list of such records retains the same concrete callback evidence under a
+partial expected element type. For example,
+`invoke(begin [id({call: callback})] end)` requires `id`'s own effects and the
+solved row of `invoke`. Supplying a sibling `xs` after `let xs = []` does not
+change that requirement when the sibling parameter completes `xs`. Nesting the
+list in a record returned by `if` or `match` also preserves both effects.
+Declaring the row requires it even when the callee's body does not call the
+callback. A row-free relay that only returns the list still requires the
+transport's effects, but not the callback's invocation effects. The list
+[`human`](../../examples/specification/check/generic-row-list-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-list-effects-json/)
+examples check both effects and wrapper-call provenance. The
+[`declared control`](../../examples/specification/check/generic-row-list-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-row-lists/)
+accept those boundaries and observe each transport once, in source order.
+
+A performed operation supplies its declared result type during the same
+completion. For example, if `Supply::supply() -> Int`, then
+`noisy(xs, perform Supply::supply())` selects `T = Int` for
+`noisy<T>(xs: Vec<Int>, n: T) -> T` after `let xs = []`. The call requires
+both `Supply` and any concrete invocation effects of `noisy`; annotating `xs`
+does not change that requirement. Direct, explicit, and monomorphic calls
+follow the same rule. A block or aggregate containing the performed value
+retains its type evidence and argument-evaluation effects. The perform-argument
+[`human`](../../examples/specification/check/generic-perform-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-effects-json/)
+examples check both effects and wrapper-call provenance; the
+[`declared control`](../../examples/specification/check/generic-perform-argument-effects-declared/)
+accepts the same calls with both effects declared.
+
+In the other direction, operation parameters supply their declared argument
+contexts. If `Consume::take(value: Vec<Int>) -> ()`, then
+`perform Consume::take(call(id, []))` can select `T = Int` for an ordinary
+scheme alias `call` with parameters `fn(T) -> T` and `Vec<T>` and result
+`Vec<T>`, when `id` retains `identity`'s scheme. The accepted call still requires its concrete invocation
+effects through a private wrapper. Returning the argument from a block has the
+same requirement. Supplying explicit type arguments or an already selected
+monomorphic callback does not change it. A handler for `Consume` discharges
+only that nominal effect, not an argument call's unrelated `stdio` effect.
+Operation resolution retains owner, import, and visibility boundaries. A
+rejected operation argument or callback selection exports no tentative local
+completion or rejected callee effects; independent argument-evaluation effects
+remain. The operation-context
+[`human`](../../examples/specification/check/generic-perform-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-context-effects-json/)
+examples check missing public `stdio` and wrapper-call provenance. The
+[`declared control`](../../examples/specification/check/generic-perform-context-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-perform-context/)
+accept the required boundary, with each argument call executing once.
+
+Handler construction parameters provide the same complete monotype contexts.
+For example, `answer(values: Vec<Int>)` selects `T = Int` in
+`handle body() with answer(call(id, []))`. The handled body's result type is
+not the context for the construction arguments. A block argument and a direct
+declaration call select the same instance as complete explicit type arguments
+or a pre-annotated local. An accepted construction can complete a shared
+monomorphic local for sibling arguments, subsequent handler entries, and the
+handled body. A rejected construction exports no tentative completion or
+contextual instance; independently evaluated argument effects remain required.
+Handler owner, import, visibility, and companion access rules still apply.
+The handler is not yet active while evaluating its own construction arguments,
+so it does not discharge their effects. The handler-context
+[`human`](../../examples/specification/check/generic-handler-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-context-effects-json/)
+examples check missing public effects and private-wrapper provenance; the
+[`declared control`](../../examples/specification/check/generic-handler-context-effects-declared/)
+accepts the same calls with `stdio` declared.
+
+Schema expressions supply their declared result types during the same
+completion. For a binary `Packet` schema with `length: UInt8`,
+`noisy(xs, encode Packet from {length: 1})` selects
+`T = Result<ByteChunk, EncodeError>` after `let xs = []`. The accepted call
+requires `noisy`'s invocation effects whether or not `xs` has an annotation.
+`decode` and format-neutral `validate` supply their own declared result types
+under the same rule, including inside a block or aggregate argument. Direct,
+explicit, and monomorphic calls follow the same rule as local alias calls.
+Schema references retain their normal owner, import, and visibility boundaries.
+An invalid schema input or an incompatible later argument adds no rejected
+callee effects and commits no tentative local completion; independently
+evaluated arguments retain their effects. The schema-argument
+[`human`](../../examples/specification/check/generic-schema-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-schema-argument-effects-json/)
+examples check the missing public effect and wrapper-call provenance. The
+[`declared control`](../../examples/specification/check/generic-schema-argument-effects-declared/)
+accepts the same calls with the invocation effect declared.
+
+Completion also reaches lexical regions in later arguments of the accepted call.
+For example, in `choose(xs, begin ... end)`, the first parameter's `Vec<Int>`
+context completes `xs` before an unannotated initializer `let n = call(xs)`
+inside the block is checked for effects. The block need not return that call
+directly. Matching `Some(xs)` in the later argument supplies the same completed
+payload type to `Some(n)`, including inside an arm-local block. The inner
+accepted `call` requires its concrete invocation effects through a private
+wrapper; no prior completing statement or explicit type argument is required.
+A rejected enclosing call or callback selection exports no tentative completion
+or rejected callee effects. Independently evaluated arguments retain their effects,
+and arm-local bindings do not escape their region. The region-completion
+[`human`](../../examples/specification/check/generic-same-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-region-effects-json/)
+examples check missing public effects and wrapper-call provenance. The
+[`execution example`](../../examples/specification/run/generic-same-call-regions/)
+checks the declared-effect counterpart with each inner body running once.
+
+Known parameter types supply the same completion for an explicit ordinary-type
+call, such as `choose<Vec<Int>>(xs, begin ... end)`, and for a monomorphic
+function with `Vec<Int>` parameters. Direct declarations and their local aliases
+have the same effect requirements. In particular, a non-tail `let n = call(xs)`
+in a later argument's block still requires `call`'s concrete effects, even when
+the outer callee is pure. Rejection discards tentative completion for these call
+forms too; a later independent context can still complete `xs` at another type.
+The known-parameter
+[`human`](../../examples/specification/check/generic-known-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-known-call-region-effects-json/)
+examples check the public effect diagnostic and wrapper-call provenance. The
+[`execution example`](../../examples/specification/run/generic-known-call-regions/)
+checks the declared-effect counterpart for explicit and monomorphic calls.
+
+[Empty dictionary completion](types.md#inference-rules) follows the same effect
+rule. With `let xs = {}` and `let ys = xs`, a concrete `Dict<String, Int>`
+annotation or known parameter context on either binding lets subsequent direct
+or local-scheme-alias calls use that dictionary type. Such accepted calls retain
+the callee's concrete invocation effects through private wrappers. A concrete
+dictionary parameter or explicit type argument also supplies context directly
+to a `{}` argument. Without dictionary context, `{}` remains an empty record;
+an accepted generic call with that record still requires its callee's effects.
+A rejected enclosing call discards tentative dictionary completion and adds no
+rejected callee effects, while independently evaluated arguments retain their
+own effects. The dictionary argument
+[`human`](../../examples/specification/check/generic-dictionary-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-dictionary-argument-effects-json/)
+examples check the public diagnostic after completion through an alias. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/dictionary_effects.rs)
+also cover direct literals, explicit type arguments, context-free records, and
+rejection recovery.
+
+A match arm uses the monomorphic payload types of its scrutinee. Thus `Some(n)`
+matched against `Some(42)` supplies `n: Int` to a direct or alias call, including
+inside an arm's `begin` block. The accepted call retains its concrete invocation
+effects. Pattern bindings remain local to their arm; they do not replace bindings
+in neighboring arms or after the match. The pattern-binding
+[`human`](../../examples/specification/check/generic-pattern-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-pattern-binding-effects-json/)
+examples check the same public effect boundary. Declaring `stdio` on the public
+caller satisfies that boundary in both examples. Payload types use the resolved
+ADT owner and its instantiated arguments, including for a scrutinee supplied by
+a parameter; an unrelated same-named ADT in another module does not change the
+call's instance or effects. The
+[`binding inference tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/binding_effects.rs)
+corroborate stored initializer types, direct and alias calls, arm-scope
+restoration, and module-owned payload types.
+
+A complete callee parameter type also supplies the result context of an
+argument's `begin` block or `if` branches. For example, passing a block ending
+in `call(id, argument())` to a `Vec<Int>` parameter selects the inner callback
+just as passing `call(id, argument())` directly does. The accepted
+inner call retains its invocation effects; the block transports a monomorphic
+result, not a function scheme. Conversely, a nested call whose callback remains
+unselected cannot authorize an outer callee's effects merely because its
+written result is a fixed type such as `Int`. Explicitly completing that inner
+selection restores the accepted inner and outer calls' effects. Independently
+evaluated arguments retain their effects in either case. The argument-region
+[`human`](../../examples/specification/check/generic-callback-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-region-effects-json/)
+examples check contextual selection across those lexical regions; the nested-call
+[`human`](../../examples/specification/check/generic-callback-nested-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-nested-effects-json/)
+examples distinguish rejected calls from explicit selection, including public
+boundary diagnostics and wrapper-call provenance.
+
+Pipelines use the same contextual selection as ordinary calls. The piped
+expression receives the first parameter's context, and written arguments
+receive the remaining contexts, including through `begin` and `if`. An accepted
+inner call retains its concrete effects in either position. A list whose
+elements independently determine its type also permits accepted callee effects
+without a written annotation; explicit type arguments and inferred list types
+have the same effect requirements. An empty list still needs an element context.
+
+A rejected call remains rejected inside a branch or a block initializer even
+when another branch or the block's tail has a concrete type. Neither the inner
+nor the enclosing generic call contributes callee effects. Independently
+evaluated argument effects remain required, and later independent scheme uses
+and pending-local completion remain available. Explicitly selecting the inner
+callback restores the accepted calls' effects. The argument-context
+[`human`](../../examples/specification/check/generic-argument-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-argument-context-effects-json/)
+examples check these distinctions and public wrapper-call provenance. The
+[`scoped inference tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/fallback_acceptance.rs)
+corroborate non-tail rejection and state preservation as well as list inference.
+
+The
+[`local-alias semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
+check private factories, invocation wrappers, contextual callback selection,
+and rejected-call effect preservation. The checked
+[`execution example`](../../examples/specification/run/generic-local-scheme-aliases/)
+observes alias creation before body effects and left-to-right argument effects.
+The aggregate-selection
+[`human`](../../examples/specification/check/generic-local-scheme-aggregate-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-local-scheme-aggregate-effects-json/)
+companions check the public effect requirement and private-wrapper provenance
+when a sibling completes a callback member's type. The callback-rejection
+[`human`](../../examples/specification/check/generic-scheme-callback-effect-rejection-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-effect-rejection-json/)
+companions distinguish an ambiguous callback from a selected callback through
+private wrappers: the former retains only independent argument effects, while
+the latter also requires the callee's effects. The
+[`callback effect tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_effect_acceptance.rs)
+also check that valid result-only pending initializers retain both sets of
+effects and that rejected selections publish no tentative instances.
+
 The [explicit](types.md#explicit-generic-direct-calls),
 [inferred](types.md#inferred-generic-direct-calls), and
 [monotype selection](types.md#generic-declarations-as-monomorphic-function-values)
@@ -222,7 +559,14 @@ missing modules remain independently reported.
 
 `perform E::operation(arguments)` resolves `E` as a nominal effect and resolves
 `operation` in that effect declaration. The checker validates the argument
-types against the declared operation parameter types. The expression type is
+count and types against the declared operation parameters. A wrong count
+reports `core.call_arity_mismatch` at the perform expression, with expected and
+actual counts in `details.facts` and the operation declaration in `related`.
+The argument-error
+[`human`](../../examples/specification/check/generic-perform-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-errors-json/)
+examples check these failures without admitting the enclosing callee's effects
+or committing tentative local completion. The expression type is
 the declared operation result type. The expression contributes the nominal
 effect to the containing function's inferred effect set. A public function must
 declare each non-empty inferred effect; a pure public declaration omits its
@@ -280,6 +624,13 @@ follows the same name-resolution quarantine boundary: one visible public
 handler export can suppress the derivative `handler.unknown` diagnostic, but
 private targets, wrong-kind targets, missing targets, and missing modules remain
 independently reported.
+
+A handler application must supply exactly the declared number of construction
+arguments. A wrong count reports `core.call_arity_mismatch` at the handler path,
+with the handler declaration in a related note. The argument-error
+[`human`](../../examples/specification/check/generic-handler-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
+examples check this rejection without exporting a contextual instance.
 
 For a list, let entry `i` handle `E_i`, let `A_i` be its context-argument
 effects, let `D_i` be its handler declaration effects, and let `R_(n+1)` be

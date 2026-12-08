@@ -3,7 +3,7 @@ use super::*;
 // Share expected-type routing, not call resolution or lexical scope handling.
 // Discovery can stop at its first relevant child; collectors return false from
 // the visitor so every child contributes constraints in the same source order.
-pub(super) fn any_private_constraint_child<'a>(
+pub(crate) fn any_private_constraint_child<'a>(
     expr: &'a Expr,
     expected: Option<&Type>,
     visitor: &mut impl FnMut(&'a Expr, Option<&Type>) -> bool,

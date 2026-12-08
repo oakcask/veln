@@ -43,6 +43,8 @@ end
 fn wrong_builtin() -> Option<Int>::Some
 	let value = None
 	needs_some(value)
+	let fixed: Option<String> = value
+	Some(0)
 end
 
 fn wrong_generic_argument(value: Option<String>) -> ()

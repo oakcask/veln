@@ -283,14 +283,16 @@ impl<'a> FunctionChecker<'a> {
         {
             return Some(self.complete_pending_generic_local(index, group, expr, expected));
         }
+        if let Some(function) = self.bindings[index].generic_scheme.clone() {
+            return Some(self.infer_declared_function_value(&function, expr, expected));
+        }
         let current = self.binding_type(index);
-        if matches!(current, Type::Record(ref fields) if fields.is_empty())
-            && let Some(expected) = expected
-            && expected.ty.dict_parts().is_some()
-            && !type_contains_unknown(&expected.ty)
-        {
-            self.set_binding_type(index, expected.ty.clone());
-            return Some(expected.ty.clone());
+        if let Some(dictionary) = crate::types::empty_record_dictionary_context(
+            &current,
+            expected.map(|expected| &expected.ty),
+        ) {
+            self.set_binding_type(index, dictionary.clone());
+            return Some(dictionary.clone());
         }
         if type_contains_unknown(&current)
             && let Some(expected) = expected
@@ -377,6 +379,9 @@ impl<'a> FunctionChecker<'a> {
         let binding_index = self.visible_binding_index(name)?;
         self.record_defer_capture(binding_index, name);
         let binding = &self.bindings[binding_index];
+        if binding.generic_scheme.is_some() {
+            return None;
+        }
         let type_origin = binding.type_origin.clone();
         let call_bound_effect_row = binding.call_bound_effect_row.clone();
         let Type::Function {
@@ -406,7 +411,10 @@ impl<'a> FunctionChecker<'a> {
         );
         if let Some(instantiated_effects) = instantiated_effects {
             self.record_call_effects(expr, &origin, &instantiated_effects);
-            return Some(instantiate_effect_rows_in_type(
+            return Some(self.instantiate_checked_row_call(
+                callee,
+                &params,
+                variadic.as_deref(),
                 &return_type,
                 &instantiated_effects,
             ));
@@ -543,6 +551,16 @@ impl<'a> FunctionChecker<'a> {
             return self.infer_io_provider_state_call(expr, callee, args, expected);
         }
 
+        self.infer_ordinary_declared_call(expr, callee, args, expected)
+    }
+
+    fn infer_ordinary_declared_call(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        args: &[Expr],
+        expected: Option<&ExpectedType>,
+    ) -> Option<Type> {
         let first_type = args.first().and_then(|arg| self.shallow_expr_type(arg));
         let second_type = args.get(1).and_then(|arg| self.shallow_expr_type(arg));
         let (params, variadic, return_type, origin) = self.call_signature(
@@ -566,7 +584,10 @@ impl<'a> FunctionChecker<'a> {
             call_bound_row.as_deref(),
         ) {
             self.record_call_effects(expr, &origin, &instantiated_effects);
-            return Some(instantiate_effect_rows_in_type(
+            return Some(self.instantiate_checked_row_call(
+                callee,
+                &params,
+                variadic.as_ref(),
                 &return_type,
                 &instantiated_effects,
             ));

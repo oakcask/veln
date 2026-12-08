@@ -1,0 +1,10 @@
+# Compiler/CLI contract: Fixed result shapes do not authorize effects for rejected nested calls; explicit selection retains effects and wrapper provenance.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

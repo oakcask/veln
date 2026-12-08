@@ -4,7 +4,11 @@ mod dependency_graph;
 mod dependency_tests;
 mod handler_bodies;
 #[cfg(test)]
+mod input_context_tests;
+#[cfg(test)]
 mod pipeline_tests;
+#[cfg(test)]
+mod row_argument_tests;
 
 use body_traversal::{ActiveHandledEffects, visit_effect_expr, visit_function_body_expressions};
 use dependency_graph::effect_dependency_graph;
@@ -46,6 +50,7 @@ impl FunctionEffectContext<'_> {
     ) -> ExprEffectContext<'a> {
         ExprEffectContext {
             retry_generic_arguments: true,
+            incomplete_argument: None,
             uses: self.uses,
             current_module,
             current_package,
@@ -433,9 +438,9 @@ fn collect_function_body_effects(
         function,
         context,
         true,
-        |expr, expr_context, handled_effects| {
+        |expr, expr_context, handled_effects, expected| {
             let before = inferred.len();
-            collect_expr_effects(expr, expr_context, &mut inferred);
+            collect_expr_effects(expr, expected, expr_context, &mut inferred);
             if !handled_effects.is_empty() {
                 let retained = inferred
                     .drain(before..)
@@ -453,7 +458,7 @@ fn function_effect_dependencies(
     context: &FunctionEffectContext<'_>,
 ) -> BTreeSet<EffectDependencyNode> {
     let mut dependencies = BTreeSet::new();
-    visit_function_body_expressions(function, context, false, |expr, expr_context, _| {
+    visit_function_body_expressions(function, context, false, |expr, expr_context, _, _| {
         collect_expr_effect_dependencies(expr, expr_context, &mut dependencies);
     });
     dependencies

@@ -1,0 +1,19 @@
+fn noisy<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn wrapper() -> ()
+	let call = noisy
+	let n = 42
+	let result = call(n)
+	()
+end
+
+pub fn main() -> ()
+	wrapper()
+end
+
+pub fn declared() -> () effects [stdio]
+	wrapper()
+end

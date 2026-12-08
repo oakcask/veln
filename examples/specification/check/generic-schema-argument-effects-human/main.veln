@@ -1,0 +1,53 @@
+schema Packet
+	format binary
+	length: UInt8
+end
+
+type State
+	Connected
+	Closed
+end
+
+schema Narrow
+	state: State::Connected
+end
+
+fn noisy<T>(xs: Vec<Int>, value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn monomorphic(xs: Vec<Int>, value: Result<{state: State::Connected}, DecodeError>) -> () effects [stdio]
+	stdio::println("body")
+end
+
+fn encode_wrapper() -> ()
+	let f = noisy
+	let xs = []
+	let result = f(xs, encode Packet from {length: 1})
+	()
+end
+
+fn decode_wrapper(view: ByteView, base: ByteOffset) -> ()
+	let f = noisy
+	let xs = []
+	let result = f<DecodeStep<{length: Int}>>(xs, decode Packet from view at base)
+	()
+end
+
+fn validate_wrapper(state: State, base: ByteOffset) -> ()
+	let xs = []
+	monomorphic(xs, validate Narrow from {state: state} at base)
+end
+
+pub fn main() -> ()
+	encode_wrapper()
+end
+
+pub fn read(view: ByteView, base: ByteOffset) -> ()
+	decode_wrapper(view, base)
+end
+
+pub fn validate_value(state: State, base: ByteOffset) -> ()
+	validate_wrapper(state, base)
+end

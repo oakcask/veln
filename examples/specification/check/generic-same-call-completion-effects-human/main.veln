@@ -1,0 +1,43 @@
+fn choose<T>(fixed: Vec<Int>, value: T) -> T effects [stdio]
+	stdio::println("pick body")
+	value
+end
+
+fn choose_pure<T>(fixed: Vec<Int>, value: T) -> T
+	value
+end
+
+fn noisy<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn completed_siblings() -> ()
+	let pick = choose
+	let xs = []
+	let result = pick(xs, xs)
+	()
+end
+
+fn saved_result() -> ()
+	let pick = choose_pure
+	let call = noisy
+	let xs = []
+	let ys = xs
+	let result = pick(xs, ys)
+	let output = call(result)
+	()
+end
+
+pub fn siblings_entry() -> ()
+	completed_siblings()
+end
+
+pub fn result_entry() -> ()
+	saved_result()
+end
+
+pub fn declared() -> () effects [stdio]
+	completed_siblings()
+	saved_result()
+end

@@ -42,9 +42,13 @@ impl<'a> FunctionChecker<'a> {
     }
 
     fn shallow_generic_function(&self, callee: &Expr) -> Option<&FunctionSignature> {
-        if matches!(callee.callee_name_path(), Some([name]) if self.visible_binding_index(name).is_some())
-        {
+        if !matches!(callee.kind, ExprKind::NamePath { .. }) {
             return None;
+        }
+        if let Some([name]) = callee.callee_name_path()
+            && let Some(index) = self.visible_binding_index(name)
+        {
+            return self.bindings[index].generic_scheme.as_deref();
         }
         let function = crate::call_resolution::generic::direct_function(
             callee,
@@ -142,18 +146,16 @@ impl<'a> FunctionChecker<'a> {
             return Some(instance.ty.clone());
         }
         if !matches!(segments, [name] if locals.iter().any(|(local, _)| local == name))
-            && let Some(expected) = expected.filter(|expected| {
-                crate::call_resolution::generic::complete_function_context(expected)
-            })
             && let Some(function) = self.shallow_generic_function(expr)
         {
-            return crate::call_resolution::generic::function_value_instance(
+            // Unselected schemes contribute their fixed shape, not rigid
+            // declaration binders that could masquerade as independent bounds.
+            // This query never publishes the selected instance or local facts.
+            return crate::call_resolution::generic::function_value_inference_type(
                 function,
                 expected,
                 &self.environment.adts,
-            )
-            .ok()
-            .map(|(_, instance)| instance.ty);
+            );
         }
         self.shallow_scoped_name_type(segments, locals)
     }
@@ -463,30 +465,20 @@ impl<'a> FunctionChecker<'a> {
         {
             return ty.function_parts().map(|(_, result)| result.clone());
         }
+        if matches!(callee.kind, ExprKind::TypeApply { .. })
+            && let Some(scheme) = self.local_generic_scheme(callee)
+        {
+            let arguments = crate::call_resolution::generic::explicit_arguments(
+                callee,
+                self.function,
+                self.environment,
+            )?;
+            return (arguments.len() == scheme.type_parameters.len()
+                && args.len() == scheme.params.len())
+            .then(|| crate::call_resolution::generic::instantiate(&scheme, &arguments).1);
+        }
         if let Some(function) = self.shallow_generic_function(callee) {
-            if args.len() != function.params.len() {
-                return None;
-            }
-            return crate::call_resolution::generic::infer_instance(
-                function,
-                expected,
-                &self.environment.adts,
-                locals.retry,
-                |index, param, retry| {
-                    let previous = std::mem::replace(&mut locals.retry, retry);
-                    let actual =
-                        self.shallow_expr_type_with_expected(args[index], Some(param), locals);
-                    locals.retry = previous;
-                    actual
-                },
-            )
-            .map(|progress| {
-                if locals.retry {
-                    progress.into_result_type()
-                } else {
-                    progress.instance.result
-                }
-            });
+            return self.shallow_inferred_generic_result(function, args, expected, locals);
         }
         self.shallow_constructor_type(callee, args, expected, locals)
             .or_else(|| {
@@ -497,6 +489,37 @@ impl<'a> FunctionChecker<'a> {
                 )
                 .map(|(_, _, return_type, _)| return_type)
             })
+    }
+
+    fn shallow_inferred_generic_result(
+        &self,
+        function: &FunctionSignature,
+        args: &[&Expr],
+        expected: Option<&Type>,
+        locals: &mut ShallowTypeQuery,
+    ) -> Option<Type> {
+        if args.len() != function.params.len() {
+            return None;
+        }
+        crate::call_resolution::generic::infer_instance(
+            function,
+            expected,
+            &self.environment.adts,
+            locals.retry,
+            |index, param, retry| {
+                let previous = std::mem::replace(&mut locals.retry, retry);
+                let actual = self.shallow_expr_type_with_expected(args[index], Some(param), locals);
+                locals.retry = previous;
+                actual
+            },
+        )
+        .map(|progress| {
+            if locals.retry {
+                progress.into_result_type()
+            } else {
+                progress.instance.result
+            }
+        })
     }
 
     fn shallow_constructor_type(

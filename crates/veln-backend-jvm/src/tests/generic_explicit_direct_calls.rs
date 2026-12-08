@@ -343,3 +343,300 @@ fn generic_monotype_function_values_share_object_methods_and_keep_concrete_ir() 
         ir.functions.len()
     );
 }
+
+fn local_scheme_aliases_ir() -> TypedProgram {
+    let files = [
+        ("main.veln", include_str!("../../../../examples/specification/run/generic-local-scheme-aliases/main.veln")),
+        ("library/api.veln", include_str!("../../../../examples/specification/run/generic-local-scheme-aliases/library/api.veln")),
+    ].into_iter().map(|(path, text)| SourceFile::new(path, text)).collect();
+    let analysis = analyze_project(
+        Project {
+            root: Default::default(),
+            files,
+            manifest: None,
+        },
+        DoctestMode::Exclude,
+    );
+    assert!(
+        analysis.checked_diagnostics().is_empty(),
+        "{:#?}",
+        analysis.checked_diagnostics()
+    );
+    let lowered = analysis
+        .lower_reachable_entry("main", FunctionKind::Function)
+        .lowered;
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    lowered.ir.unwrap()
+}
+
+#[test]
+fn generic_local_scheme_aliases_link_one_erased_body_per_owner_with_concrete_instances() {
+    let ir = local_scheme_aliases_ir();
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["library::api::identity", "noisy", "first", "empty"] {
+        let f = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, f, f.params.len());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+    assert_independent_empty_call_results(&ir);
+    assert!(
+        !ir.functions.iter().any(|f| f.name == "identity"),
+        "consumer namesake must not be reachable"
+    );
+}
+
+fn assert_independent_empty_call_results(ir: &TypedProgram) {
+    let main = ir.functions.iter().find(|f| f.name == "main").unwrap();
+    // Two pending call results finish independently; the initializer itself
+    // stays at its original position and is never duplicated for completion.
+    let results = main
+        .body
+        .iter()
+        .filter_map(|s| match &s.kind {
+            veln_ir::IrStmtKind::Let { value, .. } => match &value.kind {
+                veln_ir::IrExprKind::Call {
+                    target: veln_ir::IrCallTarget::Function(name),
+                    ..
+                } if name == "empty" => Some(value.ty.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        results,
+        [
+            veln_ir::CoreType::vec(veln_ir::CoreType::int()),
+            veln_ir::CoreType::vec(veln_ir::CoreType::string())
+        ]
+    );
+}
+
+#[test]
+fn generic_same_call_regions_keep_one_shared_body_per_owner() {
+    for source in [
+        include_str!("../../../../examples/specification/run/generic-same-call-regions/main.veln"),
+        include_str!("../../../../examples/specification/run/generic-known-call-regions/main.veln"),
+    ] {
+        let ir = lower_to_ir(source);
+        let program = generate_classfiles_with_entry(&ir, "main");
+        let methods = class_methods(program.class("VelnProgram.class").unwrap());
+        for name in ["choose", "noisy"] {
+            let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+            assert_shared_object_method(&methods, function, function.params.len());
+        }
+        for wrapper in ir.functions.iter().filter(|f| f.name.ends_with("_wrapper")) {
+            assert_same_call_region_wrapper(wrapper);
+        }
+        assert_eq!(
+            methods
+                .iter()
+                .filter(|(name, _)| name.starts_with("fn_"))
+                .count(),
+            ir.functions.len()
+        );
+    }
+}
+
+// The wrapper assertions protect concrete call representation and local alias
+// linkage; erased declaration-body counting belongs to the enclosing test.
+fn assert_same_call_region_wrapper(wrapper: &veln_ir::IrFunction) {
+    let vector = veln_ir::CoreType::vec(veln_ir::CoreType::int());
+    assert_eq!(wrapper.effects, ["stdio"], "{}", wrapper.name);
+    let calls = wrapper
+        .body
+        .iter()
+        .filter_map(|statement| match &statement.kind {
+            veln_ir::IrStmtKind::Let { value, .. } => match &value.kind {
+                veln_ir::IrExprKind::Call { target, args } => Some((value, target, args)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(calls.len(), 1, "{}", wrapper.name);
+    let (value, owner, args) = calls[0];
+    if wrapper.name == "mono_alias_wrapper" {
+        assert!(
+            matches!(owner, veln_ir::IrCallTarget::CallsiteValue { name, .. } if name == "local")
+        );
+        assert!(
+            wrapper
+                .body
+                .iter()
+                .any(|statement| matches!(&statement.kind,
+            veln_ir::IrStmtKind::Let { name, value, .. } if name == "local" && matches!(&value.kind,
+                veln_ir::IrExprKind::FunctionValue { name, .. } if name == "mono")))
+        );
+    } else {
+        let expected = if wrapper.name.starts_with("mono_") {
+            "mono"
+        } else {
+            "choose"
+        };
+        assert!(matches!(owner, veln_ir::IrCallTarget::Function(name) if name == expected));
+    }
+    assert_eq!(value.ty, vector);
+    assert!(args.iter().all(|arg| arg.ty == vector));
+}
+
+#[test]
+fn generic_local_scheme_aliases_row_callbacks_share_erased_bodies() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/check/generic-row-argument-effects-declared/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["identity", "noisy"] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, function.params.len());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+    let wrapper = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    let mut effects = wrapper.effects.clone();
+    effects.sort();
+    assert_eq!(effects, ["random", "stdio"]);
+}
+
+#[test]
+fn generic_row_lists_keep_one_shared_transport_body_and_effects() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/run/generic-row-lists/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    let identity = ir.functions.iter().find(|f| f.name == "identity").unwrap();
+    assert_shared_object_method(&methods, identity, 1);
+    for name in ["begin_wrapper", "pending_wrapper"] {
+        let wrapper = ir.functions.iter().find(|f| f.name == name).unwrap();
+        let mut effects = wrapper.effects.clone();
+        effects.sort();
+        assert_eq!(effects, ["stdio", "time"]);
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}
+
+#[test]
+fn generic_handler_context_instances_keep_shared_bodies_and_concrete_arguments() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/check/generic-handler-context-effects-declared/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["identity", "noisy"] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, function.params.len());
+    }
+    for name in [
+        "wrapper",
+        "block_wrapper",
+        "direct_wrapper",
+        "explicit_wrapper",
+        "annotated_wrapper",
+    ] {
+        let wrapper = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_handler_wrapper_arguments(wrapper);
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}
+
+fn assert_handler_wrapper_arguments(wrapper: &veln_ir::IrFunction) {
+    let name = wrapper.name.as_str();
+    assert_eq!(wrapper.effects, ["stdio"], "{name}");
+    let veln_ir::IrStmtKind::Return { value } = &wrapper.body.last().unwrap().kind else {
+        panic!("{name}")
+    };
+    let veln_ir::IrExprKind::Handle { entries, .. } = &value.kind else {
+        panic!("{name}")
+    };
+    assert_eq!(value.ty, veln_ir::CoreType::int());
+    let mut argument = &entries[0].context_args[0];
+    assert_eq!(
+        argument.ty,
+        veln_ir::CoreType::vec(veln_ir::CoreType::int())
+    );
+    if let veln_ir::IrExprKind::CleanupRegion { region } = &argument.kind {
+        let veln_ir::IrStmtKind::Return { value } = &region.last().unwrap().kind else {
+            panic!()
+        };
+        argument = value;
+    }
+    if name != "annotated_wrapper" {
+        let veln_ir::IrExprKind::Call { target, args } = &argument.kind else {
+            panic!("{name}")
+        };
+        assert!(
+            matches!(target, veln_ir::IrCallTarget::Function(name) | veln_ir::IrCallTarget::CallbackBoundary { target: veln_ir::IrCallbackTarget::Function(name), .. } if name == "noisy")
+        );
+        assert_eq!(args[1].ty, argument.ty);
+        assert_eq!(
+            args[0].ty,
+            veln_ir::CoreType::Function {
+                params: vec![veln_ir::CoreType::int()],
+                variadic: None,
+                return_type: Box::new(veln_ir::CoreType::int()),
+                effects: vec![],
+            }
+        );
+    }
+}
+
+#[test]
+fn generic_input_context_instances_share_erased_owners_and_retain_wrapper_effects() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/run/generic-input-context/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["identity", "noisy_match", "noisy_schema", "noisy_vec"] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, function.params.len());
+    }
+    // Contextual transports retain the same shared owners, including nested
+    // constructor payloads and variadic consumers, with and without blocks.
+    let wrappers = ir
+        .functions
+        .iter()
+        .filter(|f| {
+            f.name.starts_with("match_")
+                || f.name.starts_with("schema_")
+                || f.name.starts_with("variadic_")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(wrappers.len(), 16);
+    for wrapper in wrappers {
+        assert_eq!(wrapper.effects, ["stdio"], "{}", wrapper.name);
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}

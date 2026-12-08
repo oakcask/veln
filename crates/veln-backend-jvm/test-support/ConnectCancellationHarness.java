@@ -23,10 +23,17 @@ public final class ConnectCancellationHarness {
     private static void cancelInSelector(Object task, String boundary) throws Exception {
         Thread thread = taskThread(task);
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5L);
-        while (!isWaitingInSelector(thread) && System.nanoTime() < deadline) {
+        boolean observedSelectorWait = false;
+        while (System.nanoTime() < deadline) {
+            if (isWaitingInSelector(thread)) {
+                observedSelectorWait = true;
+                break;
+            }
             Thread.yield();
         }
-        if (!isWaitingInSelector(thread)) {
+        // A fresh stack sample can fall between selector polls. Preserve the
+        // successful observation instead of requiring two consecutive samples.
+        if (!observedSelectorWait) {
             throw new AssertionError("task did not enter its " + boundary + " selector wait");
         }
         VelnRuntime.taskCancel(task);

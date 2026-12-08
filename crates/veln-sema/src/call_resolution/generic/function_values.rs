@@ -70,3 +70,32 @@ pub(crate) fn complete_function_context(expected: &Type) -> bool {
         )
         .is_none()
 }
+
+// In a read-only inference query an unselected scheme supplies only its
+// binder-free shape, never its rigid declaration parameters. Holes keep an
+// enclosing aggregate pending until siblings supply a complete monotype.
+// This is evidence for inference, not a publishable function-value instance.
+pub(crate) fn function_value_inference_type(
+    function: &FunctionSignature,
+    expected: Option<&Type>,
+    adts: &AdtRegistry,
+) -> Option<Type> {
+    if let Some(expected) = expected.filter(|expected| complete_function_context(expected)) {
+        return function_value_instance(function, expected, adts)
+            .ok()
+            .map(|(_, instance)| instance.ty);
+    }
+    let (params, result) = instantiate(
+        function,
+        &vec![Type::Unknown; function.type_parameters.len()],
+    );
+    let shape = Type::Function {
+        params,
+        variadic: None,
+        return_type: Box::new(result),
+        effects: function.effects.clone(),
+    };
+    // A concrete shape with ordinary binders means those binders are unused.
+    // No future context can select them; do not let the shape look accepted.
+    (function.type_parameters.is_empty() || shape.contains_unknown()).then_some(shape)
+}

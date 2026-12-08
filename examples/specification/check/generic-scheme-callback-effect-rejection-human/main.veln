@@ -1,0 +1,94 @@
+fn identity<U>(value: U) -> U
+	value
+end
+
+fn argument() -> Int effects [time]
+	42
+end
+
+fn invoke_bare<T>(callback: fn(T) -> T, n: Int) -> Vec<T> effects [stdio]
+	stdio::println("body")
+	[]
+end
+
+fn invoke_list<T>(callback: Vec<fn(T) -> T>, n: Int) -> Vec<T> effects [stdio]
+	stdio::println("body")
+	[]
+end
+
+fn invoke_record<T>(callback: {callback: fn(T) -> T}, n: Int) -> Vec<T> effects [stdio]
+	stdio::println("body")
+	[]
+end
+
+fn rejected_bare_direct() -> ()
+	let id = identity
+	let call = invoke_bare
+	let xs = invoke_bare(id, argument())
+	let too_late: Vec<Int> = xs
+	()
+end
+
+fn rejected_bare_alias() -> ()
+	let id = identity
+	let call = invoke_bare
+	let xs = call(id, argument())
+	let too_late: Vec<Int> = xs
+	()
+end
+
+fn rejected_list_direct() -> ()
+	let id = identity
+	let call = invoke_list
+	let xs = invoke_list([id], argument())
+	let too_late: Vec<Int> = xs
+	()
+end
+
+fn rejected_list_alias() -> ()
+	let id = identity
+	let call = invoke_list
+	let xs = call([id], argument())
+	let too_late: Vec<Int> = xs
+	()
+end
+
+fn rejected_record_direct() -> ()
+	let id = identity
+	let call = invoke_record
+	let xs = invoke_record({callback: id}, argument())
+	let too_late: Vec<Int> = xs
+	()
+end
+
+fn rejected_record_alias() -> ()
+	let id = identity
+	let call = invoke_record
+	let xs = call({callback: id}, argument())
+	let too_late: Vec<Int> = xs
+	()
+end
+
+fn selected() -> ()
+	let id = identity
+	let call = invoke_record
+	let xs: Vec<Int> = call({callback: id}, argument())
+	()
+end
+
+pub fn rejected_only() -> () effects [time]
+	rejected_bare_direct()
+	rejected_bare_alias()
+	rejected_list_direct()
+	rejected_list_alias()
+	rejected_record_direct()
+	rejected_record_alias()
+end
+
+pub fn independent_argument() -> () effects [stdio]
+	rejected_bare_alias()
+end
+
+pub fn selected_callee() -> () effects [time]
+	selected()
+end

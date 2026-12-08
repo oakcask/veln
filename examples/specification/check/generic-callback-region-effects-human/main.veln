@@ -1,0 +1,50 @@
+fn identity<U>(value: U) -> U
+	value
+end
+
+fn argument() -> Int effects [time]
+	42
+end
+
+fn invoke<T>(callback: fn(T) -> T, n: Int) -> Vec<T> effects [stdio]
+	stdio::println("body")
+	[]
+end
+
+fn consume(value: Vec<Int>) -> ()
+	()
+end
+
+fn ordinary() -> ()
+	consume(invoke(identity, argument()))
+end
+
+fn block() -> ()
+	let id = identity
+	let call = invoke
+	consume(begin
+		call(id, argument())
+	end)
+end
+
+fn branch() -> ()
+	let id = identity
+	let call = invoke
+	consume(if true
+		call(id, argument())
+	else
+		[]
+	end)
+end
+
+pub fn ordinary_entry() -> () effects [time]
+	ordinary()
+end
+
+pub fn block_entry() -> () effects [time]
+	block()
+end
+
+pub fn branch_entry() -> () effects [time]
+	branch()
+end

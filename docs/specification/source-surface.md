@@ -75,10 +75,13 @@ effect-row binder, including visible functions in other modules and dependency
 packages selected through imports and module import aliases. The
 [execution rules](execution.md#explicit-generic-call-execution) define its shared
 JVM body. The same unchanged call grammar supports
-[immediate omitted-argument inference](types.md#inferred-generic-direct-calls).
-Indirect scheme calls, joint
-ordinary-type/effect-row instantiation, and consumption of schemes only from
-compiled package/interface artifacts remain outside that facility.
+[immediate omitted-argument inference](types.md#inferred-generic-direct-calls)
+and calls through [transparent local scheme aliases](types.md#local-generic-function-scheme-aliases).
+These aliases use ordinary single-name `let` bindings and the existing call
+syntax; they add no new type-application form. Scheme preservation through
+public function aliases, joint ordinary-type/effect-row instantiation, and
+consumption of schemes only from compiled package/interface artifacts remain
+outside that facility.
 
 Malformed-list recovery retains each binder recognized before the failed
 entry. If the failure reaches the parameter-list boundary, parsing resumes at

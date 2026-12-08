@@ -1,0 +1,14 @@
+# Compiler/backend contract: operation-context-selected callback instances keep
+# their shared body linkage; aliases do not execute it, and each call runs once.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

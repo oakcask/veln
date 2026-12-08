@@ -11,5 +11,5 @@ fn body() -> Int effects [Ask]
 end
 
 pub fn main() -> Int
-  handle body() with ask()
+  handle body() with ask(0)
 end

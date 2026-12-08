@@ -25,11 +25,15 @@ mod call_site_traversal;
 mod callback_constraints;
 mod callback_discovery;
 mod control_flow_inference;
+mod effect_argument_inference;
 mod expected_children;
 mod expression_inference;
+mod independent_shapes;
+use independent_shapes::IndependentArgumentShapes;
 mod orchestration;
 mod pattern_inference;
 mod reference_discovery;
+mod schema_inference;
 mod scoped_body_inference;
 
 pub(crate) use aggregate_inference::*;
@@ -40,11 +44,13 @@ pub(crate) use call_site_traversal::*;
 pub(crate) use callback_constraints::*;
 pub(crate) use callback_discovery::*;
 pub(crate) use control_flow_inference::*;
-use expected_children::any_private_constraint_child;
+pub(crate) use effect_argument_inference::*;
+pub(crate) use expected_children::any_private_constraint_child;
 pub(crate) use expression_inference::*;
 pub(crate) use orchestration::*;
 pub(crate) use pattern_inference::*;
 pub(crate) use reference_discovery::*;
+use schema_inference::infer_private_schema_type;
 pub(crate) use scoped_body_inference::*;
 
 fn valid_value_binding_name(name: &str) -> bool {

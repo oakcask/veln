@@ -40,6 +40,7 @@ impl<'a> FunctionChecker<'a> {
 
         let mut result = ControlFlowResultJoin::new(
             expected
+                .filter(|expected| !type_contains_unknown(&expected.ty))
                 .map(|expected| expected.ty.clone())
                 .unwrap_or(Type::Unknown),
         );
@@ -524,6 +525,7 @@ impl<'a> FunctionChecker<'a> {
 
         let mut result = ControlFlowResultJoin::new(
             expected
+                .filter(|expected| !type_contains_unknown(&expected.ty))
                 .map(|expected| expected.ty.clone())
                 .unwrap_or(Type::Unknown),
         );

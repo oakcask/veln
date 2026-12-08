@@ -112,13 +112,14 @@ fn handler_clause_effect_dependencies(
     let mut handled_effects = ActiveHandledEffects::default();
     visit_effect_expr(
         &clause.body,
+        None,
         handler.module_name.as_deref(),
         handler.package_name.as_deref(),
         context,
         bindings,
         &mut handled_effects,
         false,
-        &mut |expr, expr_context, _| {
+        &mut |expr, expr_context, _, _| {
             collect_expr_effect_dependencies(expr, expr_context, &mut dependencies);
         },
     );

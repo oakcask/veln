@@ -1,0 +1,10 @@
+# Compiler/CLI contract: Accepted generic instances retain stdio through pattern bindings; the public boundary reports wrapper-call provenance. This does not test the println API.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

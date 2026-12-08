@@ -26,6 +26,93 @@ fn find_performed_operation(
         .ok_or(effect_name)
 }
 
+fn performed_operation_arity_diagnostic(
+    expr: &Expr,
+    operation: &EffectOperationSignature,
+    argument_count: usize,
+) -> Diagnostic {
+    let mut diagnostic = Diagnostic::new(
+        "core.call_arity_mismatch",
+        Severity::Error,
+        DiagnosticKind::Type,
+        format!(
+            "call expects {} argument(s), but got {}",
+            operation.params.len(),
+            argument_count
+        ),
+        Some(expr.span.clone()),
+        JsonValue::object([
+            ("phase", JsonValue::string("type")),
+            ("node_id", JsonValue::string(expr.node_id.display("expr"))),
+            ("reason", JsonValue::string("call_arity_mismatch")),
+            (
+                "facts",
+                JsonValue::object([
+                    (
+                        "expected_argument_count",
+                        JsonValue::Number(operation.params.len() as i64),
+                    ),
+                    (
+                        "actual_argument_count",
+                        JsonValue::Number(argument_count as i64),
+                    ),
+                ]),
+            ),
+        ]),
+    );
+    diagnostic.related.push(JsonValue::object([
+        ("kind", JsonValue::string("declaration")),
+        (
+            "message",
+            JsonValue::string("Effect operation declared here."),
+        ),
+        ("span", span_json(&operation.name_span)),
+    ]));
+    diagnostic
+}
+
+fn handler_argument_arity_diagnostic(
+    expr: &Expr,
+    entry: &veln_ast::HandlerApplication,
+    handler: &HandlerSignature,
+) -> Diagnostic {
+    let mut diagnostic = Diagnostic::new(
+        "core.call_arity_mismatch",
+        Severity::Error,
+        DiagnosticKind::Type,
+        format!(
+            "call expects {} argument(s), but got {}",
+            handler.params.len(),
+            entry.args.len()
+        ),
+        Some(entry.handler_span.clone()),
+        JsonValue::object([
+            ("phase", JsonValue::string("type")),
+            ("node_id", JsonValue::string(expr.node_id.display("expr"))),
+            ("reason", JsonValue::string("call_arity_mismatch")),
+            (
+                "facts",
+                JsonValue::object([
+                    (
+                        "expected_argument_count",
+                        JsonValue::Number(handler.params.len() as i64),
+                    ),
+                    (
+                        "actual_argument_count",
+                        JsonValue::Number(entry.args.len() as i64),
+                    ),
+                ]),
+            ),
+        ]),
+    );
+    diagnostic.related.push(JsonValue::object([
+        ("kind", JsonValue::string("declaration")),
+        ("message", JsonValue::string("Handler declared here.")),
+        ("span", span_json(&handler.declaration_span)),
+    ]));
+    diagnostic
+}
+
 impl<'a> FunctionChecker<'a> {
     pub(in crate::analysis) fn infer_expr(
         &mut self,
@@ -247,6 +334,13 @@ impl<'a> FunctionChecker<'a> {
             effects: vec![effect_name.clone()],
             schema_encode: false,
         };
+        if args.len() != operation.params.len() {
+            self.diagnostics.push(performed_operation_arity_diagnostic(
+                expr,
+                &operation,
+                args.len(),
+            ));
+        }
         self.check_call_arguments(args, &operation.params, None, &origin);
         self.inferred_effects.push(EffectUse {
             effect: effect_name,
@@ -307,6 +401,10 @@ impl<'a> FunctionChecker<'a> {
         match resolution {
             HandlerPathResolution::Found(handler) => {
                 let handler = handler.clone();
+                if entry.args.len() != handler.params.len() {
+                    self.diagnostics
+                        .push(handler_argument_arity_diagnostic(expr, entry, &handler));
+                }
                 self.check_call_arguments(
                     &entry.args,
                     &handler.params,

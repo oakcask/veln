@@ -1,0 +1,34 @@
+main.veln:27:23: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:9:16: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:27:23: Argument 1 contributes to this call's type constraints.
+  note: main.veln:27:27: Argument 2 contributes to this call's type constraints.
+main.veln:35:16: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:9:16: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:35:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:35:20: Argument 2 contributes to this call's type constraints.
+main.veln:43:24: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:14:16: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:43:23: Argument 1 contributes to this call's type constraints.
+  note: main.veln:43:29: Argument 2 contributes to this call's type constraints.
+main.veln:51:17: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:14:16: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:51:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:51:22: Argument 2 contributes to this call's type constraints.
+main.veln:59:36: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:19:18: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:59:25: Argument 1 contributes to this call's type constraints.
+  note: main.veln:59:41: Argument 2 contributes to this call's type constraints.
+main.veln:67:27: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:1:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:19:18: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:67:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:67:32: Argument 2 contributes to this call's type constraints.
+main.veln:88:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:89:2: Call to `rejected_bare_alias` requires this effect.
+main.veln:92:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:93:2: Call to `selected` requires this effect.

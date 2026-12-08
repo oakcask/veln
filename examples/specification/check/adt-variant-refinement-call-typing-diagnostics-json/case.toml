@@ -118,7 +118,7 @@ message = "expected `Option<Int>::Some`, but found `Option<String>`"
 
 [diagnostics.span]
 file = "main.veln"
-line = 49
+line = 51
 column = 13
 
 [[diagnostics]]
@@ -129,7 +129,7 @@ message = "unresolved value `missing`"
 
 [diagnostics.span]
 file = "main.veln"
-line = 54
+line = 56
 column = 2
 
 [[diagnostics]]
@@ -140,7 +140,7 @@ message = "value of type `State::Closed | State::Failed` is not assignable to va
 
 [diagnostics.span]
 file = "main.veln"
-line = 58
+line = 60
 column = 14
 
 [[diagnostics]]
@@ -151,7 +151,7 @@ message = "variant-refinement base `Other` does not match expected base `State`"
 
 [diagnostics.span]
 file = "main.veln"
-line = 66
+line = 68
 column = 38
 
 [[json_assert]]
@@ -392,7 +392,7 @@ equals = "Prelude helper parameter type inferred here."
 
 [[json_assert]]
 path = "diagnostics.18.related.1.span.start.line"
-equals = 127
+equals = 129
 
 [[json_assert]]
 path = "diagnostics.19.id"
@@ -412,7 +412,7 @@ equals = "Type annotation declared here."
 
 [[json_assert]]
 path = "diagnostics.19.related.1.span.start.line"
-equals = 131
+equals = 133
 
 [[json_assert]]
 path = "diagnostics.20.id"
@@ -432,4 +432,4 @@ equals = "Parameter type declared here."
 
 [[json_assert]]
 path = "diagnostics.20.related.1.span.start.line"
-equals = 136
+equals = 138

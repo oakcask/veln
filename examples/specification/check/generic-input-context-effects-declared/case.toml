@@ -1,0 +1,11 @@
+# Compiler/CLI contract: pattern, constructor-payload, schema-input and variadic
+# contexts retain selected instance effects and private-wrapper provenance.
+command = ["check", "main.veln"]
+exit = 0
+
+[stdout]
+format = "text"
+contains = ["ok"]
+
+[stderr]
+format = "empty"

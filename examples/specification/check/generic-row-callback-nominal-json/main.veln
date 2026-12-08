@@ -1,0 +1,29 @@
+effect Ask
+	get() -> Int
+end
+
+fn callback() -> Int effects [Ask]
+	perform Ask::get()
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn invoke<effect E>(callback: fn() -> Int effects [...E]) -> Int effects [...E]
+	callback()
+end
+
+fn wrapper() -> ()
+	let id = identity
+	let n = invoke(id(callback))
+	()
+end
+
+pub fn missing() -> ()
+	wrapper()
+end
+
+pub fn declared() -> () effects [Ask]
+	wrapper()
+end

@@ -1,0 +1,6 @@
+main.veln:40:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:41:2: Call to `if_wrapper` requires this effect.
+main.veln:44:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:45:2: Call to `match_wrapper` requires this effect.
+main.veln:44:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:45:2: Call to `match_wrapper` requires this effect.

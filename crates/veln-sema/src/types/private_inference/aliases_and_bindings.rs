@@ -4,6 +4,7 @@ use std::ops::{Deref, DerefMut};
 pub(crate) struct PrivateBindings {
     values: Vec<Binding>,
     has_builtin_callsite: bool,
+    alias_members: BTreeMap<usize, Vec<usize>>,
     inference_transactions: Vec<(usize, usize)>,
     inference_changes: Vec<(usize, Type)>,
 }
@@ -12,6 +13,7 @@ impl PrivateBindings {
     pub(crate) fn for_function(function: &Function) -> Self {
         Self {
             values: Vec::new(),
+            alias_members: BTreeMap::new(),
             has_builtin_callsite: function.callsite.is_some(),
             inference_transactions: Vec::new(),
             inference_changes: Vec::new(),
@@ -19,11 +21,73 @@ impl PrivateBindings {
     }
 
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
-        Self {
+        let mut bindings = Self {
             values,
             has_builtin_callsite: false,
+            alias_members: BTreeMap::new(),
             inference_transactions: Vec::new(),
             inference_changes: Vec::new(),
+        };
+        // Captured subsets have their own indices. Preserve equivalence, not
+        // group numbers from the source environment.
+        let mut groups = BTreeMap::new();
+        for (index, binding) in bindings.values.iter_mut().enumerate() {
+            if let Some(group) = binding.transparent_alias_group {
+                let local = *groups.entry(group).or_insert(index);
+                binding.transparent_alias_group = Some(local);
+                bindings.alias_members.entry(local).or_default().push(index);
+            }
+        }
+        bindings
+    }
+
+    pub(crate) fn truncate(&mut self, len: usize) {
+        for index in (len..self.values.len()).rev() {
+            if let Some(group) = self.values[index].transparent_alias_group {
+                let members = self
+                    .alias_members
+                    .get_mut(&group)
+                    .expect("private alias group");
+                assert_eq!(members.pop(), Some(index));
+                if members.is_empty() {
+                    self.alias_members.remove(&group);
+                }
+            }
+        }
+        self.values.truncate(len);
+    }
+
+    // Only transparent monotype aliases share completion. A selected scheme
+    // value is a new monotype and must never complete its declaration scheme.
+    pub(crate) fn link_monotype_alias(&mut self, index: usize, source: Option<usize>) {
+        let Some(source) = source else { return };
+        if self.values[source].generic_scheme.is_some()
+            || !monotype_needs_context(&self.values[source].ty)
+        {
+            return;
+        }
+        let group = self.values[source]
+            .transparent_alias_group
+            .unwrap_or_else(|| {
+                self.values[source].transparent_alias_group = Some(source);
+                self.alias_members.insert(source, vec![source]);
+                source
+            });
+        self.values[index].transparent_alias_group = Some(group);
+        self.alias_members.get_mut(&group).unwrap().push(index);
+    }
+
+    pub(super) fn alias_group_members(&self, group: usize) -> &[usize] {
+        &self.alias_members[&group]
+    }
+
+    pub(crate) fn transparent_local_index(&self, expr: &Expr) -> Option<usize> {
+        match &expr.kind {
+            ExprKind::NamePath { segments, .. } if segments.len() == 1 => self
+                .values
+                .iter()
+                .rposition(|binding| binding.name == segments[0]),
+            _ => None,
         }
     }
 
@@ -32,7 +96,34 @@ impl PrivateBindings {
             .push((self.inference_changes.len(), self.values.len()));
     }
 
+    pub(crate) fn inference_transaction_has_changes(&self) -> bool {
+        self.inference_transactions
+            .last()
+            .is_some_and(|(start, _)| self.inference_changes.len() > *start)
+    }
+
     pub(crate) fn set_inferred_type(&mut self, index: usize, ty: Type) {
+        if let Some(group) = self.values[index].transparent_alias_group {
+            // Visit only this equivalence class, not all visible bindings.
+            for member in 0..self.alias_members[&group].len() {
+                let member = self.alias_members[&group][member];
+                let mut completed = self.values[member].ty.clone();
+                if empty_record_dictionary_context(&completed, Some(&ty)).is_some() {
+                    completed = ty.clone();
+                } else {
+                    adt::merge_type_holes(&mut completed, &ty);
+                }
+                self.set_single_inferred_type(member, completed);
+            }
+        } else {
+            self.set_single_inferred_type(index, ty);
+        }
+    }
+
+    fn set_single_inferred_type(&mut self, index: usize, ty: Type) {
+        if self.values[index].ty == ty {
+            return;
+        }
         if self
             .inference_transactions
             .last()
@@ -212,6 +303,64 @@ pub(crate) fn function_signature_path<'a>(
     }
 }
 
+// A read-only expression probe needs only the lexical values it can reference.
+// Capture the nearest binding once per name, not the entire visible environment.
+// Nested declarations still shadow these captures in the normal scoped checker.
+pub(crate) fn referenced_private_bindings(expr: &Expr, bindings: &[Binding]) -> PrivateBindings {
+    PrivateBindings::without_builtin(
+        referenced_bindings([expr], bindings)
+            .into_iter()
+            .cloned()
+            .collect(),
+    )
+}
+
+// Capture once for the whole call, but only if lexical completion is needed.
+// Rebuild group indices together so two argument names retain their identity.
+pub(crate) fn incomplete_effect_call_bindings(
+    args: &[&Expr],
+    bindings: &[Binding],
+) -> Option<PrivateBindings> {
+    if bindings.is_empty() {
+        return None;
+    }
+    let referenced = referenced_bindings(args.iter().copied(), bindings);
+    referenced
+        .iter()
+        .any(|binding| binding.generic_scheme.is_none() && monotype_needs_context(&binding.ty))
+        .then(|| PrivateBindings::without_builtin(referenced.into_iter().cloned().collect()))
+}
+
+pub(super) fn referenced_bindings<'a, 'e>(
+    exprs: impl IntoIterator<Item = &'e Expr>,
+    bindings: &'a [Binding],
+) -> Vec<&'a Binding> {
+    referenced_binding_indices(exprs, bindings)
+        .map(|index| &bindings[index])
+        .collect()
+}
+
+pub(super) fn referenced_binding_indices<'e>(
+    exprs: impl IntoIterator<Item = &'e Expr>,
+    bindings: &[Binding],
+) -> impl Iterator<Item = usize> {
+    fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
+        if let ExprKind::NamePath { segments, .. } = &expr.kind
+            && let [name] = segments.as_slice()
+        {
+            result.insert(name);
+        }
+        expr.for_each_child(&mut |child| names(child, result));
+    }
+    let mut referenced = BTreeSet::new();
+    for expr in exprs {
+        names(expr, &mut referenced);
+    }
+    referenced
+        .into_iter()
+        .filter_map(|name| bindings.iter().rposition(|binding| binding.name == name))
+}
+
 pub(crate) fn collect_pattern_bindings(
     pattern: &Pattern,
     ty: &Type,
@@ -294,6 +443,84 @@ pub(crate) fn imported_function_is_visible(
                     .is_some_and(|allowed| allowed == target_module)
             })
         })
+}
+
+// Scheme eligibility is a declaration fact, not a type-shape heuristic. A
+// monotype local or parameter with the same callable shape never regains binders.
+pub(crate) fn private_transparent_generic_scheme(
+    expr: &Expr,
+    bindings: &[Binding],
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    signatures: Option<&FunctionSignatureMap>,
+) -> Option<std::sync::Arc<FunctionSignature>> {
+    let ExprKind::NamePath { segments, .. } = &expr.kind else {
+        return None;
+    };
+    if let [name] = segments.as_slice()
+        && let Some(binding) = bindings.iter().rev().find(|binding| binding.name == *name)
+    {
+        return binding.generic_scheme.clone();
+    }
+    let signatures = signatures?;
+    let function = private_call_site_declared_signature(
+        segments,
+        current_module,
+        current_package,
+        uses,
+        signatures,
+    )?;
+    signatures
+        .explicit_calls
+        .supports_inference(function)
+        .then(|| std::sync::Arc::new(function.clone()))
+}
+
+// An empty record has no unknown holes, but a concrete dictionary context can
+// still choose its collection shape. Do not equate hole-free with completed.
+pub(crate) fn monotype_needs_context(ty: &Type) -> bool {
+    ty.contains_unknown() || matches!(ty, Type::Record(fields) if fields.is_empty())
+}
+
+pub(crate) fn empty_record_dictionary_context<'a>(
+    current: &Type,
+    expected: Option<&'a Type>,
+) -> Option<&'a Type> {
+    expected.filter(|expected| {
+        matches!(current, Type::Record(fields) if fields.is_empty())
+            && expected.dict_parts().is_some()
+            && !expected.contains_unknown()
+    })
+}
+
+pub(super) fn infer_private_local_name_type(
+    index: usize,
+    expected: Option<&Type>,
+    bindings: &mut PrivateBindings,
+    adts: &AdtRegistry,
+) -> Type {
+    if let Some(function) = &bindings[index].generic_scheme {
+        return crate::call_resolution::generic::function_value_inference_type(
+            function, expected, adts,
+        )
+        .unwrap_or(Type::Unknown);
+    }
+    let current = bindings[index].ty.clone();
+    if let Some(expected) = empty_record_dictionary_context(&current, expected) {
+        bindings.set_inferred_type(index, expected.clone());
+        return expected.clone();
+    }
+    if type_has_unknown(&current)
+        && let Some(expected) = expected
+        && !type_has_unknown(expected)
+    {
+        let mut constrained = current;
+        adt::merge_type_holes(&mut constrained, expected);
+        bindings.set_inferred_type(index, constrained.clone());
+        return constrained;
+    }
+    current
 }
 
 #[cfg(test)]

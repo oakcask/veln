@@ -1,0 +1,69 @@
+effect Ask
+	ask() -> Int
+end
+
+handler answer(values: Vec<Int>) for Ask
+	ask() => 42
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn noisy<T>(callback: fn(T) -> T, value: Vec<T>) -> Vec<T> effects [stdio]
+	stdio::println("noisy body")
+	value
+end
+
+fn wrapper() -> Int
+	let id = identity
+	let call = noisy
+	handle perform Ask::ask() with answer(call(id, []))
+end
+
+fn block_wrapper() -> Int
+	let id = identity
+	let call = noisy
+	handle perform Ask::ask() with answer(begin
+		call(id, [])
+	end)
+end
+
+fn direct_wrapper() -> Int
+	let id = identity
+	let call = noisy
+	handle perform Ask::ask() with answer(noisy(identity, []))
+end
+
+fn explicit_wrapper() -> Int
+	let id = identity
+	let call = noisy
+	handle perform Ask::ask() with answer(call<Int>(id, []))
+end
+
+fn annotated_wrapper() -> Int
+	let id = identity
+	let call = noisy
+	let selected: Vec<Int> = call(id, [])
+	handle perform Ask::ask() with answer(selected)
+end
+
+pub fn main() -> Int
+	wrapper()
+end
+
+pub fn block() -> Int
+	block_wrapper()
+end
+
+pub fn direct() -> Int
+	direct_wrapper()
+end
+
+pub fn explicit() -> Int
+	explicit_wrapper()
+end
+
+pub fn annotated() -> Int
+	annotated_wrapper()
+end

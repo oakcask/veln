@@ -1,0 +1,2 @@
+main.veln:26:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:27:2: Call to `wrapper` requires this effect.

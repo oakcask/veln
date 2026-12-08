@@ -1,0 +1,14 @@
+# Compiler contract: transparent aliases instantiate independently with imported
+# owner identity, pending call-result completion, and monomorphic callbacks.
+command = ["check", "--json", "main.veln", "library/api.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

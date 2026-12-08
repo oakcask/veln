@@ -1,13 +1,20 @@
+mod call_context;
+mod callable_effects;
+mod constructor_context;
 mod effect_argument_types;
+mod explicit_calls;
+
+pub(super) use call_context::EffectCallContext;
+pub(super) use callable_effects::{
+    instantiate_call_effect_rows, instantiate_local_call_effect_rows,
+};
+pub(super) use constructor_context::effect_constructor_call;
+pub(super) use explicit_calls::{explicit_effect_instance, instantiate_explicit_call_effects};
 
 use super::effect_inference::EffectsByFunction;
 use super::*;
-use effect_argument_types::{inferred_ordinary_call_effects, type_for_effect_call_argument};
 
-use crate::effect_rows::{
-    call_bound_effect_row, instantiate_effect_rows, instantiate_effect_rows_in_type,
-    solve_call_bound_effect_row,
-};
+use crate::effect_rows::call_bound_effect_row;
 use crate::effects::concurrency_effects;
 
 #[derive(Clone, Copy)]
@@ -33,150 +40,7 @@ impl<'a> EffectCallArguments<'a> {
     }
 }
 
-pub(super) fn instantiate_call_effect_rows(
-    signature: &FunctionSignature,
-    args: EffectCallArguments<'_>,
-    context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
-    if !signature.type_parameters.is_empty()
-        && context.explicit_calls.supports_inference(signature)
-        && args.len() == signature.params.len()
-    {
-        // This scope excludes call-bound rows: ordinary substitution cannot
-        // change the declaration's concrete effect set. Argument effects are
-        // collected independently by the caller even when its type is rejected.
-        return inferred_ordinary_call_effects(signature, args, context);
-    }
-    instantiate_callable_effect_rows(
-        &signature.params,
-        signature.variadic.as_ref(),
-        &signature.return_type,
-        &signature.effects,
-        args,
-        context,
-    )
-}
-
-pub(super) fn instantiate_local_call_effect_rows(
-    name: &str,
-    args: EffectCallArguments<'_>,
-    context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
-    let binding = context
-        .bindings
-        .iter()
-        .rev()
-        .find(|binding| binding.name == name)?;
-    let row = binding.call_bound_effect_row.as_deref()?;
-    let Type::Function {
-        params,
-        variadic,
-        effects,
-        ..
-    } = &binding.ty
-    else {
-        return None;
-    };
-    instantiate_callable_effect_rows_with_row(
-        params,
-        variadic.as_deref(),
-        effects,
-        Some(row),
-        args,
-        context,
-    )
-}
-
-pub(super) fn local_call_has_bound_effect_row(name: &str, context: &ExprEffectContext<'_>) -> bool {
-    context
-        .bindings
-        .iter()
-        .rev()
-        .find(|binding| binding.name == name)
-        .is_some_and(|binding| binding.call_bound_effect_row.is_some())
-}
-
-fn instantiate_callable_effect_rows(
-    params: &[Type],
-    variadic: Option<&Type>,
-    return_type: &Type,
-    effects: &[String],
-    args: EffectCallArguments<'_>,
-    context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
-    let row = call_bound_effect_row(params, variadic, return_type, effects);
-    instantiate_callable_effect_rows_with_row(
-        params,
-        variadic,
-        effects,
-        row.as_deref(),
-        args,
-        context,
-    )
-}
-
-fn instantiate_callable_effect_rows_with_row(
-    params: &[Type],
-    variadic: Option<&Type>,
-    effects: &[String],
-    row: Option<&str>,
-    args: EffectCallArguments<'_>,
-    context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
-    let arity_matches =
-        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
-    if !arity_matches {
-        return None;
-    }
-    if pure_row_free_call_wraps_call(row, effects, args) {
-        // The expression-effect collector visits argument calls separately.
-        // A pure, row-free callee contributes no additional effects, so
-        // recursively reconstructing a nested call's type here only repeats
-        // the body check at every enclosing call.
-        return Some(Vec::new());
-    }
-    let mut comparisons = Vec::new();
-    for (index, arg) in args.iter().enumerate() {
-        let param = params.get(index).or(variadic)?;
-        let Some(actual) = type_for_effect_call_argument(arg, param, context) else {
-            if row.is_some() {
-                return None;
-            }
-            continue;
-        };
-        comparisons.push((param, actual));
-    }
-    let row_substitutions = solve_call_bound_effect_row(
-        row,
-        comparisons
-            .iter()
-            .map(|(expected, actual)| (*expected, actual)),
-    );
-    if comparisons.iter().any(|(expected, actual)| {
-        !crate::type_relations::is_assignable_with_registry(
-            &instantiate_effect_rows_in_type(expected, &row_substitutions),
-            actual,
-            context.adts,
-        )
-    }) {
-        return None;
-    }
-    Some(instantiate_effect_rows(effects, &row_substitutions))
-}
-
-fn pure_row_free_call_wraps_call(
-    row: Option<&str>,
-    effects: &[String],
-    args: EffectCallArguments<'_>,
-) -> bool {
-    row.is_none()
-        && effects.is_empty()
-        && args
-            .iter()
-            .any(|arg| matches!(arg.kind, ExprKind::Call { .. }))
-}
-
-enum EffectValueType<'a> {
+pub(super) enum EffectValueType<'a> {
     Binding(&'a Binding),
     Function(&'a FunctionSignature),
 }
@@ -226,7 +90,7 @@ impl<'a> EffectValueType<'a> {
     }
 }
 
-fn effect_value_type_for_expr<'a>(
+pub(super) fn effect_value_type_for_expr<'a>(
     expr: &Expr,
     context: &ExprEffectContext<'a>,
 ) -> Option<EffectValueType<'a>> {
@@ -237,7 +101,13 @@ fn effect_value_type_for_expr<'a>(
             .iter()
             .rev()
             .find(|binding| binding.name == *name)
-            .map(EffectValueType::Binding)
+            .map(|binding| {
+                binding
+                    .generic_scheme
+                    .as_deref()
+                    .map(EffectValueType::Function)
+                    .unwrap_or(EffectValueType::Binding(binding))
+            })
             .or_else(|| {
                 effect_function_signature_path(segments, context, context.companion_access_targets)
                     .map(EffectValueType::Function)
@@ -248,6 +118,108 @@ fn effect_value_type_for_expr<'a>(
                 .map(EffectValueType::Function)
         }
     }
+}
+
+// Resolve operation parameters with the same owner and visibility rules as
+// performed result types, never from the expected type of the perform itself.
+pub(super) fn effect_operation_for_path<'a>(
+    effect: &[String],
+    operation: &str,
+    context: &ExprEffectContext<'a>,
+) -> Option<&'a EffectOperationSignature> {
+    effect_inference::user_effect_signature_for_path(
+        effect,
+        context.uses,
+        context.current_module,
+        context.current_package,
+        context.user_effects,
+        context.companion_effect_access_targets,
+    )?
+    .operations
+    .iter()
+    .find(|candidate| candidate.name == operation)
+}
+
+// Handler construction uses declared parameters, not the handled body's type.
+// Export context only after all arguments pass the shared admission boundary.
+pub(super) fn effect_handler_context(
+    entry: &veln_ast::HandlerApplication,
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    let handler = expression_effects::handler_for_path(&entry.handler, context)?;
+    effect_argument_types::checked_declared_arguments(&handler.params, &entry.args, context)
+}
+
+pub(super) fn effect_perform_context(
+    effect: &[String],
+    operation: &str,
+    args: &[Expr],
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    let operation = effect_operation_for_path(effect, operation, context)?;
+    effect_argument_types::checked_declared_arguments(&operation.params, args, context)
+}
+
+// Patterns and schema declarations supply input context, independently of the
+// enclosing expression's result. Publish completion only after input admission,
+// just as for declared call parameters.
+pub(super) fn effect_match_scrutinee_context(
+    scrutinee: &Expr,
+    arms: &[veln_ast::MatchArm],
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    let MatchScrutineePatternInference::Inferred(expected) =
+        infer_match_scrutinee_type_from_constructor_patterns(
+            arms,
+            context.current_module,
+            context.uses,
+            context.adts,
+        )
+    else {
+        return None;
+    };
+    let arguments = [scrutinee];
+    let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
+    let params = [expected];
+    let comparisons = effect_argument_types::callable_argument_comparisons(
+        &params,
+        None,
+        None,
+        &arguments,
+        bindings.as_mut(),
+        context,
+    )?;
+    effect_argument_types::checked_callable_row_substitutions(None, &comparisons, context.adts)?;
+    // Patterns may leave holes (Some(n)); retain the scrutinee's actual
+    // payload, not the partial pattern context, for arm-local bindings.
+    let actual = comparisons.into_iter().next()?.1;
+    Some(EffectCallContext {
+        params: vec![actual].into(),
+        bindings,
+    })
+}
+
+pub(super) fn effect_schema_encode_context(
+    schema: &[String],
+    value: &Expr,
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    let signature =
+        EffectFunctionResolver::new(context).schema_helper(schema, schema_encode_function_name)?;
+    effect_argument_types::checked_declared_arguments(
+        &signature.params,
+        std::slice::from_ref(value),
+        context,
+    )
+}
+
+// Independent monomorphic evidence, including stored aggregates and lexical
+// regions. Scheme retention is handled separately by initializer_scheme.
+pub(super) fn value_type_for_effect_expr(
+    expr: &Expr,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context)
 }
 
 pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_>) -> Option<Type> {
@@ -628,57 +600,85 @@ pub(super) fn effect_function_signature_path<'a>(
     context: &ExprEffectContext<'a>,
     companion_access_targets: &BTreeMap<String, String>,
 ) -> Option<&'a FunctionSignature> {
-    match segments {
-        [name] => context
-            .function_lookup
-            .candidates(
-                context.functions,
-                context.current_package,
-                context.current_module,
-                name,
-            )
-            .next(),
-        [_, .., name] => {
-            let use_decl = imported_use_for_path_in_owner(
-                context.uses,
-                &segments[..segments.len() - 1],
-                context.current_module,
-                context.current_package,
-            )?;
-            context
-                .function_lookup
-                .candidates(
-                    context.functions,
-                    use_decl.resolved_target().package.as_deref(),
-                    Some(use_decl.name.as_str()),
-                    name,
-                )
-                .find(|function| {
-                    imported_function_is_visible(
-                        function,
-                        use_decl,
-                        context.current_module,
-                        context.current_package,
-                        companion_access_targets,
-                    )
-                })
-        }
-        _ => None,
-    }
+    EffectFunctionResolver::new(context).resolve(segments, companion_access_targets)
 }
 
-pub(super) fn instantiate_explicit_call_effects(
-    instance: &crate::call_resolution::generic::ExplicitCallType,
-    signature: &FunctionSignature,
-    args: EffectCallArguments<'_>,
-    context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
-    instantiate_callable_effect_rows(
-        &instance.params,
-        None,
-        &instance.result,
-        &signature.effects,
-        args,
-        context,
-    )
+// Both read-only effect arguments and shared lexical completion must use this
+// resolver, including package ownership and companion visibility. The private
+// signature map alone does not carry these access rules.
+#[derive(Clone, Copy)]
+pub(crate) struct EffectFunctionResolver<'a> {
+    functions: &'a [FunctionSignature],
+    index: &'a EffectFunctionIndex,
+    uses: &'a [UseDecl],
+    current_module: Option<&'a str>,
+    current_package: Option<&'a str>,
+    companion_access_targets: &'a BTreeMap<String, String>,
+}
+
+impl<'a> EffectFunctionResolver<'a> {
+    pub(super) fn new(context: &ExprEffectContext<'a>) -> Self {
+        Self {
+            functions: context.functions,
+            index: context.function_lookup,
+            uses: context.uses,
+            current_module: context.current_module,
+            current_package: context.current_package,
+            companion_access_targets: context.companion_access_targets,
+        }
+    }
+
+    pub(super) fn schema_helper(
+        self,
+        schema: &[String],
+        helper_name_for: fn(&str) -> String,
+    ) -> Option<&'a FunctionSignature> {
+        let (name, qualifier) = schema.split_last()?;
+        let mut path = qualifier.to_vec();
+        path.push(helper_name_for(name));
+        self.resolve(&path, self.companion_access_targets)
+    }
+
+    fn resolve(
+        self,
+        segments: &[String],
+        companion_access_targets: &BTreeMap<String, String>,
+    ) -> Option<&'a FunctionSignature> {
+        match segments {
+            [name] => self
+                .index
+                .candidates(
+                    self.functions,
+                    self.current_package,
+                    self.current_module,
+                    name,
+                )
+                .next(),
+            [_, .., name] => {
+                let use_decl = imported_use_for_path_in_owner(
+                    self.uses,
+                    &segments[..segments.len() - 1],
+                    self.current_module,
+                    self.current_package,
+                )?;
+                self.index
+                    .candidates(
+                        self.functions,
+                        use_decl.resolved_target().package.as_deref(),
+                        Some(use_decl.name.as_str()),
+                        name,
+                    )
+                    .find(|function| {
+                        imported_function_is_visible(
+                            function,
+                            use_decl,
+                            self.current_module,
+                            self.current_package,
+                            companion_access_targets,
+                        )
+                    })
+            }
+            _ => None,
+        }
+    }
 }

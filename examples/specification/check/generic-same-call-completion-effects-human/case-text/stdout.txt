@@ -1,0 +1,4 @@
+main.veln:32:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:33:2: Call to `completed_siblings` requires this effect.
+main.veln:36:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:37:2: Call to `saved_result` requires this effect.

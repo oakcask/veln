@@ -1,0 +1,14 @@
+# Backend contract: a defer's inferred and explicit scheme alias calls retain
+# their registration-point owner after both source bindings are replaced.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -206,6 +206,40 @@ argument mismatch, not a fresh generic instantiation. The checked
 and [`JSON`](../../examples/specification/check/generic-monotype-function-values-json/)
 cases fix primary spans, expected-type messages, and related-note locations.
 
+[Local scheme alias](types.md#local-generic-function-scheme-aliases) calls use the
+same explicit-count, argument-mismatch, bound-conflict, and recursive-instance
+diagnostics as their owning declaration. Related notes identify the original
+owner and binders, not a fresh declaration named after the local alias.
+`type.explicit_type_arguments` reports `monomorphic value does not accept type
+arguments` at an applied monomorphic local or parameter. A retained annotation
+origin appears as a `type_origin` note. A scheme alias used without a complete
+expected function type outside a transparent alias initializer reports
+`type.generic_ambiguity` at the reference, with its `generic_declaration` note.
+An incorrect value-argument count reports `core.call_arity_mismatch` at the alias
+call, with `details.facts.expected_argument_count`,
+`details.facts.actual_argument_count`, and the generic declaration note.
+Rejected calls do not publish tentative instance types or complete related
+locals. The checked
+[`human`](../../examples/specification/check/generic-local-scheme-aliases-human/)
+and [`JSON`](../../examples/specification/check/generic-local-scheme-aliases-json/)
+examples pin primary failures, argument positions, declaration and binder notes,
+competing bound locations, and the monotype origin.
+
+When an inferred generic call lacks independent information to select a
+callback, `type.generic_ambiguity` reports `generic function value requires a
+complete monomorphic function type` at the callback reference, not at a later
+use of the call result. The same primary failure applies to a direct generic
+declaration reference, a local scheme alias, and a reference nested in a list
+or record argument. The `generic_declaration` note identifies the callback's
+owner; `type_parameter_declaration` notes identify unresolved enclosing-callee
+binders, and `generic_argument_bound` notes identify contributing arguments.
+A later result annotation does not replace this failure with
+`type.local_inference_incomplete` or complete the rejected call. The checked
+[`callback ambiguity human`](../../examples/specification/check/generic-scheme-callback-ambiguity-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-ambiguity-json/)
+examples fix the primary and related locations and distinguish a complete
+initializer annotation from an annotation on a later use.
+
 For [immediate inferred direct calls](types.md#inferred-generic-direct-calls),
 `type.generic_ambiguity` reports that ordinary type arguments are not uniquely
 determined at the complete call expression. A `generic_declaration` note
@@ -307,6 +341,317 @@ with the concrete effect in `details.inferred_effects` and an
 and [`JSON`](../../examples/specification/check/generic-monotype-callback-effects-json/)
 companions corroborate this diagnostic for inferred and explicit calls,
 parenthesized declaration references, and an already selected local value.
+
+The same callee-effect diagnostic applies when a generic declaration or its
+local scheme alias is selected inside a list or record argument. Independent
+sibling arguments or the available expected result can complete the member's
+monomorphic function context under the
+[local scheme alias rules](types.md#local-generic-function-scheme-aliases).
+Transporting that member does not invoke it, but an accepted enclosing call
+still requires the callee's own effects, regardless of sibling argument order.
+A rejected selection or conflicting sibling bounds add no callee effects;
+independent argument effects remain subject to the ordinary effect checks.
+The aggregate-selection
+[`human`](../../examples/specification/check/generic-local-scheme-aggregate-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-local-scheme-aggregate-effects-json/)
+companions corroborate the public-declaration primary span, concrete
+`inferred_effects`, and wrapper-call `effect_provenance` note for inferred,
+explicit, direct-declaration, and already selected local-value calls.
+
+An unresolved callback selection obeys that same rejection rule even when the
+callee's unresolved binders all occur in its result. For example, if
+`invoke<T>(f: fn(T) -> T, n: Int) -> Vec<T> effects [stdio]` receives an
+unselected `identity` and an independent argument requiring `time`, the callback
+reports `type.generic_ambiguity`. A private wrapper retains `time`, not `stdio`.
+A public caller declaring `time` adds no effect diagnostic; one declaring only
+`stdio` reports undeclared `time`. Supplying `Vec<Int>` at the initializing call
+selects the callback and makes `stdio` required as well. Annotating a later use
+of the rejected result does not do so. These outcomes apply to direct and alias
+calls and to bare, list, and record callbacks. The callback-rejection
+[`human`](../../examples/specification/check/generic-scheme-callback-effect-rejection-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-effect-rejection-json/)
+companions check the ambiguity spans and related notes together with the
+independent-argument and selected-callee effect diagnostics.
+
+A complete callee parameter context also selects callbacks in the result of an
+argument's `begin` block or `if` branches. If that inner call requires `stdio`,
+a private wrapper retains it just as for an ordinary expression argument. A
+public caller declaring only `time` reports `effect.missing_public` for
+undeclared `stdio` at its declaration, with an `effect_provenance` note at the
+wrapper call. The argument-region
+[`human`](../../examples/specification/check/generic-callback-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-region-effects-json/)
+companions check this diagnostic and provenance across ordinary, block, and
+branch arguments.
+
+Conversely, a nested call with an unselected callback reports
+`type.generic_ambiguity` at that callback even if its written result is a fixed
+`Int`. The fixed result does not authorize the enclosing call's callee effects.
+A public caller that declares all independent argument effects receives no
+additional effect error from either rejected call. Completing the inner call
+with explicit type arguments selects the callback and restores the accepted
+calls' effect requirements. The nested-call
+[`human`](../../examples/specification/check/generic-callback-nested-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-callback-nested-effects-json/)
+companions check both outcomes for direct and alias calls, including callback
+owner and bound notes on rejection and wrapper-call provenance on success.
+
+These diagnostic boundaries also hold when a pipeline supplies the parameter
+context for a block or branch argument. An independently inferred nonempty list
+can likewise select an accepted generic instance without an annotation; its
+callee effects still require public declarations. Conversely, a concrete branch
+result does not remove ambiguity at an unselected nested callback or add either
+rejected callee's effects. Independent argument effects still produce their own
+public boundary diagnostic when undeclared. The argument-context
+[`human`](../../examples/specification/check/generic-argument-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-argument-context-effects-json/)
+companions check callback-reference spans, declaration and bound notes, and
+public wrapper-call effect provenance for these outcomes.
+
+Storing a known monomorphic argument in an unannotated local or obtaining it
+from a match payload does not suppress an accepted generic call's effect
+diagnostic. An undeclared `stdio` effect still reports `effect.missing_public`
+at the public declaration, retains `stdio` in `details.inferred_effects`, and
+relates the private wrapper call with `effect_provenance`. A public caller
+that declares `stdio` receives no diagnostic. The local-binding
+[`human`](../../examples/specification/check/generic-local-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-local-binding-effects-json/)
+companions and the pattern-binding
+[`human`](../../examples/specification/check/generic-pattern-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-pattern-binding-effects-json/)
+companions check these outcomes without argument or result annotations.
+
+The same diagnostic and wrapper-call provenance remain required when a later
+use completes an initially incomplete monomorphic argument. For example,
+`let xs = []` followed by `let fixed: Vec<Int> = xs` allows a subsequent
+inferred generic call to use `xs` at `Vec<Int>`; it does not remove the accepted
+callee's effects from the private wrapper. Completion through a transparent
+monomorphic alias or a known parameter has the same diagnostic behavior,
+including for `None` and pending generic call results. The completed-binding
+[`human`](../../examples/specification/check/generic-completed-binding-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-completed-binding-effects-json/)
+companions check `effect.missing_public`, `details.inferred_effects`, and
+`effect_provenance` at the wrapper call. Their public caller declaring `stdio`
+adds no diagnostic.
+
+Completion within the same call has the same public diagnostic boundary.
+When a known parameter completes a local for another argument, the accepted
+instance's effects remain required. If an unannotated local stores the completed
+result, a later accepted generic call using that result also retains its effects.
+Neither call needs an extra annotation or a prior completing statement to report
+an undeclared effect. The same-call completion
+[`human`](../../examples/specification/check/generic-same-call-completion-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-completion-effects-json/)
+companions check `effect.missing_public` at each public declaration,
+`details.inferred_effects` containing `stdio`, and the private wrapper call's
+`effect_provenance` note. Their public caller declaring `stdio` receives no
+diagnostic.
+
+The same diagnostic remains required when completion reaches a later
+argument's lexical region. For example, after `let xs = []`, passing `xs` to
+`choose<T>(fixed: Vec<Int>, value: T) -> T` completes it for an inner generic
+call in a later block initializer or a match on `Some(xs)`. An accepted inner
+call requiring `stdio` makes the private wrapper require that effect, even
+when the block does not return the call directly. The public caller omitting
+`stdio` reports `effect.missing_public` at its declaration with
+`details.inferred_effects` containing `stdio`; the `effect_provenance` related
+note identifies the wrapper call. The region-completion
+[`human`](../../examples/specification/check/generic-same-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-region-effects-json/)
+companions check this projection for block initializers, match payloads, and
+match-arm blocks. Declaring the effect permits the corresponding
+[`execution example`](../../examples/specification/run/generic-same-call-regions/).
+
+Explicit ordinary-type calls and monomorphic calls with known parameter types
+have the same diagnostic boundary, through both direct declarations and local
+function aliases. A pure outer callee does not suppress the accepted inner
+call's effect diagnostic at the public wrapper caller. The known-parameter
+[`human`](../../examples/specification/check/generic-known-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-known-call-region-effects-json/)
+companions check the public-declaration primary span, `details.inferred_effects`
+containing `stdio`, and the wrapper-call `effect_provenance` note for these
+forms. Declaring `stdio` permits their
+[`execution counterpart`](../../examples/specification/run/generic-known-call-regions/).
+Rejected calls do not export tentative completion or rejected callee effects;
+independently evaluated argument effects remain subject to the
+[ordinary effect rules](effects.md#effect-labels).
+
+A row-only argument call has the same public diagnostic boundary during
+sibling monotype completion. For `noisy(xs, invoke(id(callback)))`, where
+`let id = identity` retains an ordinary scheme, the accepted call requires both
+the outer callee's `stdio` effect and the invoked callback's `random` effect.
+A public caller declaring only `stdio` reports `effect.missing_public` with
+`details.effect = "random"` and a primary message identifying the undeclared
+`random` effect. Annotating `xs` or supplying complete explicit type arguments
+to `id` does not suppress or introduce that diagnostic. The row-argument
+[`human`](../../examples/specification/check/generic-row-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-argument-effects-json/)
+companions check the public-declaration primary span, `details.inferred_effects`
+containing both effects, and the private wrapper call in a related
+`effect_provenance` note and structured provenance. Their
+[`declared control`](../../examples/specification/check/generic-row-argument-effects-declared/)
+receives no diagnostic when both effects are declared. The same boundary
+applies without an outer call or incomplete local: transporting a callback into
+`invoke` does not hide its invocation effects. A row-only callee that only
+returns the callback does not require those callback effects, but calling an
+effectful transport function still requires that function's own effects. The
+[`nominal callback example`](../../examples/specification/check/generic-row-callback-nominal-json/)
+checks `details.effect = "main::Ask"` when the transported callback performs
+`Ask::get`, with the public-declaration primary span and wrapper-call related
+note. Declaring `Ask` accepts that call. Rejected row constraints
+or non-row arguments follow the [effect rejection rules](effects.md#effect-labels);
+they do not publish tentative completion or rejected callee effects.
+
+Passing a callback-bearing record through `if` or `match` does not suppress
+these diagnostics. If the row-only callee invokes a record's `stdio` callback,
+a pure public caller reports undeclared `stdio`; calling an ordinary transport
+with `time` in the branch also requires `time`. The record-branch
+[`human`](../../examples/specification/check/generic-row-record-branch-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-record-branch-effects-json/)
+companions check the public-declaration primary span and private-wrapper call
+provenance for both effects. The
+[`declared control`](../../examples/specification/check/generic-row-record-branch-effects-declared/)
+accepts the same calls when the required effects are declared.
+
+Lists of callback-bearing records have the same diagnostic boundary under a
+partial expected element type. For `invoke(begin [id({call: callback})] end)`,
+where `id` transports the record with `stdio` and `invoke` declares the
+callback's `time` through its row, a pure public caller reports a separate
+`effect.missing_public` for each effect. This remains true when a known sibling
+parameter completes an earlier `let xs = []`. The row effect is required even
+if `invoke` does not call the callback in its body; it follows the accepted
+instance's declared effects. A row-free relay that only returns the list does
+not require the callback's invocation effects. The
+[effect rules](effects.md#effect-labels) own that distinction. The list
+[`human`](../../examples/specification/check/generic-row-list-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-list-effects-json/)
+companions check both undeclared-effect messages, public-declaration primary
+spans, and private-wrapper calls in related `effect_provenance` notes for the
+block and sibling-completion forms. The
+[`declared control`](../../examples/specification/check/generic-row-list-effects-declared/)
+accepts both forms when `stdio` and `time` are declared.
+
+A `perform` argument does not weaken this public boundary when another
+argument needs monotype completion. An accepted call requiring `stdio` and
+evaluating `perform Supply::supply()` requires both effects, whether the earlier
+empty-list local has an annotation or completes from a known parameter. The
+perform-argument
+[`human`](../../examples/specification/check/generic-perform-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-effects-json/)
+companions check `effect.missing_public` at the public declaration, concrete
+`details.inferred_effects`, and both the related `effect_provenance` note and
+structured `details.provenance` identifying the private wrapper call. The
+[`declared control`](../../examples/specification/check/generic-perform-argument-effects-declared/)
+receives no diagnostic when both effects are declared. These examples cover an
+inferred scheme-alias call and a monomorphic direct call.
+
+An operation's declared parameter context can select an ordinary generic
+instance inside its argument. That context does not suppress the selected
+callee's missing-effect diagnostic. For example,
+`perform Consume::take(call(id, []))` requires `stdio` when the selected
+`call` instance declares it, including when a block returns the argument call.
+Handling `Consume` alone still leaves `stdio` required at the public boundary.
+The operation-context
+[`human`](../../examples/specification/check/generic-perform-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-context-effects-json/)
+companions check `effect.missing_public` at the public declaration, the remaining
+`details.inferred_effects`, and the private wrapper call in both related
+`effect_provenance` notes and structured provenance. Direct declarations and
+explicit ordinary-type alias calls have the same diagnostic boundary. The
+[`declared control`](../../examples/specification/check/generic-perform-context-effects-declared/)
+receives no diagnostic when the caller declares the remaining effects. The
+[effect rules](effects.md#effect-labels) own which effects remain after handling.
+
+A handler construction parameter's expected type has the same public diagnostic
+boundary. Selecting an ordinary generic instance in `answer(call(id, []))`
+retains the call's concrete invocation effects, including through a block
+argument or a direct declaration call. Handling the nominal effect does not
+remove effects from evaluating that handler's own construction arguments. An
+undeclared remaining effect reports `effect.missing_public` at the public
+declaration, with the private wrapper call in both a related `effect_provenance`
+note and structured `details.provenance`. The handler-context
+[`human`](../../examples/specification/check/generic-handler-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-context-effects-json/)
+companions compare inferred alias, block, direct, explicit, and pre-annotated
+calls. The
+[`declared control`](../../examples/specification/check/generic-handler-context-effects-declared/)
+receives no diagnostic when `stdio` is declared. The
+[effect rules](effects.md#effect-labels) own contextual selection and rejection
+without tentative completion.
+
+Constructor-pattern scrutinee contexts and schema `encode` input contexts
+also retain a selected ordinary instance's missing-effect diagnostic. A
+`Present(42)` pattern can select `Maybe<Int>` for a generic scrutinee call;
+a schema's declared input record can select a call in an input member. These
+contexts come from the patterns or schema input, not from the match arms' or
+schema operation's result type. Returning the input from a `begin` block does
+not suppress the diagnostic. A constructor payload carrying the selected call
+preserves the same diagnostic, including when the payload is returned by a
+block. A monomorphic variadic consumer also retains the diagnostic for a call
+selected by its element type, whether invoked directly or through a monomorphic
+alias. A pure consumer does not discharge its argument-evaluation effects.
+The input-context
+[`human`](../../examples/specification/check/generic-input-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-input-context-effects-json/)
+companions compare inferred alias, block, direct, explicit, and pre-annotated
+calls. Each undeclared `stdio` effect reports `effect.missing_public` at the
+public declaration, with `details.inferred_effects` containing `stdio` and the
+private wrapper call in both a related `effect_provenance` note and structured
+`details.provenance`. The
+[`declared control`](../../examples/specification/check/generic-input-context-effects-declared/)
+receives no diagnostic when `stdio` is declared. The
+[effect rules](effects.md#effect-labels) own input admission and rejection
+without tentative local completion, including retention of independent
+expression effects.
+
+A schema argument has the same public diagnostic boundary when a sibling local
+needs monotype completion. Accepted calls using `encode`, `decode`, or
+format-neutral `validate` retain their callee's concrete invocation effects;
+leaving an empty-list local unannotated does not suppress
+`effect.missing_public`. Its primary span identifies the public declaration.
+The private wrapper call appears in both a related `effect_provenance` note
+and structured `details.provenance`. The schema-argument
+[`human`](../../examples/specification/check/generic-schema-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-schema-argument-effects-json/)
+companions check these projections for inferred and explicit local-alias calls
+and a monomorphic direct call. Their
+[`declared control`](../../examples/specification/check/generic-schema-argument-effects-declared/)
+receives no diagnostic when `stdio` is declared. Rejected inputs and enclosing
+calls follow the [effect rejection rules](effects.md#effect-labels): they add no
+rejected callee effects, but retain independent argument effects.
+
+A wrong handler construction argument count reports `core.call_arity_mismatch`
+at the handler path. `details.facts.expected_argument_count` and
+`actual_argument_count` record the declared and supplied counts. A related
+`declaration` note with message `Handler declared here.` points to the handler
+declaration. Rejected construction does not export tentative monotype
+completion or contextual generic instances. The handler argument-error
+[`human`](../../examples/specification/check/generic-handler-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
+examples check the primary count and related declaration context.
+
+A wrong operation argument count reports `core.call_arity_mismatch` at the
+whole `perform` expression. `details.facts.expected_argument_count` and
+`actual_argument_count` record the declared and supplied counts. A related entry
+with `kind: "declaration"` and message `Effect operation declared here.` points
+to the operation's name. A wrong argument type reports `type.mismatch` at that
+argument. Neither failure admits the enclosing generic callee's effects or
+commits tentative completion of its other arguments. Independently evaluated
+argument effects remain required. The operation-error
+[`human`](../../examples/specification/check/generic-perform-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-errors-json/)
+companions check arity facts, declaration notes, the type mismatch, and later
+compatible completion without a rejected callee-effect diagnostic.
+
+This diagnostic contract also applies when a concrete dictionary context
+completes a local `{}` through a transparent monomorphic alias. The accepted
+generic call still contributes its declaration's effects to the private wrapper.
+The dictionary argument
+[`human`](../../examples/specification/check/generic-dictionary-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-dictionary-argument-effects-json/)
+companions check `effect.missing_public` with `details.inferred_effects` containing
+`stdio` and an `effect_provenance` note at the wrapper call. Their public caller
+that declares `stdio` receives no diagnostic.
 
 A wrong value-argument count reports `core.call_arity_mismatch` at the call.
 For an explicit generic direct call, a `generic_declaration` related note

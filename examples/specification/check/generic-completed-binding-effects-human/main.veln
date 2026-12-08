@@ -1,0 +1,57 @@
+fn noisy<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn empty<T>() -> Vec<T>
+	[]
+end
+
+fn consume(value: Vec<Int>) -> ()
+	()
+end
+
+fn completed_list() -> ()
+	let call = noisy
+	let xs = []
+	let fixed: Vec<Int> = xs
+	let result = call(xs)
+	()
+end
+
+fn completed_option() -> ()
+	let call = noisy
+	let xs = None
+	let ys = xs
+	let fixed: Option<Int> = ys
+	let result = call(xs)
+	()
+end
+
+fn completed_pending() -> ()
+	let make = empty
+	let call = noisy
+	let xs = make()
+	let ys = xs
+	consume(ys)
+	let result = call(xs)
+	()
+end
+
+pub fn list_entry() -> ()
+	completed_list()
+end
+
+pub fn option_entry() -> ()
+	completed_option()
+end
+
+pub fn pending_entry() -> ()
+	completed_pending()
+end
+
+pub fn declared() -> () effects [stdio]
+	completed_list()
+	completed_option()
+	completed_pending()
+end

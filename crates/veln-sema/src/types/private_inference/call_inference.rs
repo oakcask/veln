@@ -1,6 +1,14 @@
 use super::*;
 use crate::adt::descriptors::AdtPayloadField;
 use crate::aggregate_type_join::ConstructorTypeArgConstraints;
+use crate::effect_rows::call_bound_effect_row;
+
+mod ordinary_calls;
+use ordinary_calls::infer_private_ordinary_call;
+pub(super) use ordinary_calls::infer_private_ordinary_instance;
+
+mod row_calls;
+use row_calls::infer_private_row_call;
 
 pub(crate) fn infer_private_signature_call_type(
     callee: &Expr,
@@ -18,13 +26,12 @@ pub(crate) fn infer_private_signature_call_type(
     // callable. Read the callable's result (which may itself be a function),
     // not the result of invoking a transported callback.
     if let [name] = segments.as_slice()
-        && let Some(binding) = context
+        && let Some(index) = context
             .bindings
             .iter()
-            .rev()
-            .find(|binding| binding.name == *name)
+            .rposition(|binding| binding.name == *name)
     {
-        return infer_private_lexical_call(binding.ty.clone(), args, context);
+        return infer_private_binding_call(index, args, expected, context);
     }
     if let Some(constructor) = private_payload_constructor(segments, expected, context) {
         return infer_private_constructor_call(constructor, args, expected, context);
@@ -40,20 +47,53 @@ pub(crate) fn infer_private_signature_call_type(
     infer_private_prelude_call(segments, args, expected, context).unwrap_or(Type::Unknown)
 }
 
+// Keep lexical callable cloning out of the recursive declared-call frame.
+fn infer_private_binding_call(
+    index: usize,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    let binding = &context.bindings[index];
+    if let Some(scheme) = binding.generic_scheme.clone() {
+        return infer_private_ordinary_call(&scheme, args, expected, context);
+    }
+    infer_private_lexical_call(
+        binding.ty.clone(),
+        binding.call_bound_effect_row.clone(),
+        args,
+        context,
+    )
+}
+
 fn infer_private_lexical_call(
     callable: Type,
+    declared_row: Option<String>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
     let before = *context.failures;
-    context.bindings.begin_inference_transaction();
     let result = if let Type::Function {
         params,
         variadic,
         return_type,
-        ..
+        effects,
     } = callable
     {
+        let row = declared_row.or_else(|| {
+            call_bound_effect_row(&params, variadic.as_deref(), &return_type, &effects)
+        });
+        if let Some(row) = row {
+            return infer_private_row_call(
+                &params,
+                variadic.as_deref(),
+                &return_type,
+                &row,
+                args,
+                context,
+            );
+        }
+        context.bindings.begin_inference_transaction();
         if args.len() < params.len() || (variadic.is_none() && args.len() != params.len()) {
             *context.failures += 1;
         }
@@ -66,6 +106,7 @@ fn infer_private_lexical_call(
         }
         *return_type
     } else {
+        context.bindings.begin_inference_transaction();
         *context.failures += 1;
         for arg in args {
             context.infer_outcome(arg, None);
@@ -98,6 +139,32 @@ fn infer_private_declared_signature_call(
             &signature, args, expected, context,
         ));
     }
+    Some(infer_private_known_signature_call(signature, args, context))
+}
+
+fn infer_private_known_signature_call(
+    signature: FunctionSignature,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    // Ordinary type inference deliberately excludes joint type/row binders.
+    if signature.type_parameters.is_empty()
+        && let Some(row) = call_bound_effect_row(
+            &signature.params,
+            signature.variadic.as_ref(),
+            &signature.return_type,
+            &signature.effects,
+        )
+    {
+        return infer_private_row_call(
+            &signature.params,
+            signature.variadic.as_ref(),
+            &signature.return_type,
+            &row,
+            args,
+            context,
+        );
+    }
     let arity_matches = args.len() >= signature.params.len()
         && (signature.variadic.is_some() || args.len() == signature.params.len());
     if !arity_matches {
@@ -115,7 +182,7 @@ fn infer_private_declared_signature_call(
             context.infer_outcome(arg, None);
         }
     }
-    Some(signature.return_type)
+    signature.return_type
 }
 
 fn infer_private_prelude_call(
@@ -484,15 +551,29 @@ fn infer_private_explicit_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Type> {
-    let instance = context
-        .signatures_by_path?
-        .explicit_calls
-        .get(callee, context.current_module, context.current_package)?
-        .clone();
-    if matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().rev().any(|binding| binding.name == *name))
-    {
-        return None;
-    }
+    let explicit = &context.signatures_by_path?.explicit_calls;
+    let local = callee
+        .callee_name_path()
+        .and_then(|segments| match segments {
+            [name] => context
+                .bindings
+                .iter()
+                .rev()
+                .find(|binding| binding.name == *name),
+            _ => None,
+        });
+    let instance = if let Some(binding) = local {
+        explicit.scheme_instance(
+            callee,
+            binding.generic_scheme.as_deref()?,
+            context.current_module,
+            context.current_package,
+        )?
+    } else {
+        explicit
+            .get(callee, context.current_module, context.current_package)?
+            .clone()
+    };
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
     if args.len() != instance.params.len() {
@@ -511,60 +592,4 @@ fn infer_private_explicit_call(
         context.bindings.rollback_inference_transaction();
     }
     Some(instance.result)
-}
-
-fn infer_private_ordinary_call(
-    signature: &FunctionSignature,
-    args: &[Expr],
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    let before = *context.failures;
-    context.bindings.begin_inference_transaction();
-    let adts = context.adts;
-    let instance = (args.len() == signature.params.len())
-        .then(|| {
-            crate::call_resolution::generic::infer_instance(
-                signature,
-                expected,
-                adts,
-                context.retry_generic_arguments,
-                |index, param, retry| {
-                    let previous = std::mem::replace(&mut context.retry_generic_arguments, retry);
-                    let before = *context.failures;
-                    context.bindings.begin_inference_transaction();
-                    let outcome = context
-                        .infer_outcome(&args[index], (param != &Type::Unknown).then_some(param));
-                    context.retry_generic_arguments = previous;
-                    if !retry || (outcome.ty.contains_unknown() && *context.failures == before) {
-                        context.bindings.rollback_inference_transaction();
-                    } else {
-                        context.bindings.commit_inference_transaction();
-                    }
-                    if !retry {
-                        *context.failures = before;
-                    }
-                    outcome.may_contribute.then_some(outcome.ty)
-                },
-            )
-        })
-        .flatten();
-    if let Some(progress) = instance
-        && *context.failures == before
-    {
-        if progress.complete && context.retry_generic_arguments {
-            context.bindings.commit_inference_transaction();
-        } else {
-            context.bindings.rollback_inference_transaction();
-        }
-        if context.retry_generic_arguments {
-            progress.into_result_type()
-        } else {
-            progress.instance.result
-        }
-    } else {
-        context.bindings.rollback_inference_transaction();
-        *context.failures += 1;
-        Type::Unknown
-    }
 }

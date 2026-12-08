@@ -1,0 +1,218 @@
+# Compiler/CLI contract: handler construction parameters select ordinary instances
+# and preserve concrete effects and private-wrapper provenance at public boundaries.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 51
+
+[[json_assert]]
+path = "diagnostics.0.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance.0.symbol"
+equals = "wrapper"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 52
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 55
+
+[[json_assert]]
+path = "diagnostics.1.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.1.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.1.details.provenance.0.symbol"
+equals = "block_wrapper"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Call to `block_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 56
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 59
+
+[[json_assert]]
+path = "diagnostics.2.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.2.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.2.details.provenance.0.symbol"
+equals = "direct_wrapper"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `direct_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 60
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 63
+
+[[json_assert]]
+path = "diagnostics.3.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance.0.symbol"
+equals = "explicit_wrapper"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `explicit_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 64
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.4.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 67
+
+[[json_assert]]
+path = "diagnostics.4.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.0.symbol"
+equals = "annotated_wrapper"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.message"
+equals = "Call to `annotated_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span.start.line"
+equals = 68

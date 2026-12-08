@@ -1,0 +1,245 @@
+use super::*;
+
+// Borrow declaration and access data only at the effect-query boundary. Ordinary
+// private-signature inference keeps its existing recovery behavior.
+#[derive(Clone, Copy)]
+pub(crate) struct EffectArgumentDeclarations<'a> {
+    pub(crate) functions: crate::types::effect_call_resolution::EffectFunctionResolver<'a>,
+    pub(crate) effects: &'a [crate::types::signatures::EffectSignature],
+    pub(crate) handlers: &'a [crate::types::signatures::HandlerSignature],
+    pub(crate) companion_access_targets:
+        &'a BTreeMap<String, crate::types::signatures::CompanionAccessTarget>,
+}
+
+pub(crate) struct CheckedEffectArgumentTypes {
+    signatures: FunctionSignatureMap,
+    returns: FunctionReturnMap,
+}
+
+impl CheckedEffectArgumentTypes {
+    pub(crate) fn new(
+        functions: &[FunctionSignature],
+        explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    ) -> Self {
+        #[cfg(test)]
+        crate::types::effect_inference_counters::record_argument_signature_copies(functions.len());
+        Self {
+            signatures: signatures_by_path(functions, explicit_calls),
+            returns: returns_by_path(functions),
+        }
+    }
+
+    pub(crate) fn update_effects(&mut self, key: &FunctionKey, effects: &[String]) {
+        if let Some(signature) = self.signatures.get_mut(key) {
+            signature.effects = effects.to_vec();
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_checked_effect_argument_type(
+    expr: &Expr,
+    expected: &Type,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &[Binding],
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+) -> Option<crate::call_resolution::generic::InstanceArgument> {
+    let mut bindings = referenced_private_bindings(expr, bindings);
+    let mut failures = 0;
+    let outcome = infer_private_signature_expr_type_with_expected_kind(
+        expr,
+        Some(expected),
+        current_module,
+        current_package,
+        uses,
+        &mut bindings,
+        Some(&argument_types.signatures),
+        &argument_types.returns,
+        adts,
+        &mut failures,
+        Some(&effect_declarations),
+        false,
+        retry_generic_arguments,
+    );
+    (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(
+        crate::call_resolution::generic::InstanceArgument {
+            ty: outcome.ty,
+            accepted: outcome.accepted,
+        },
+    )
+}
+
+// Reuse the private checker's argument acceptance and journal rather than
+// cloning each argument's captures and losing completion between siblings.
+// The caller keeps accepted captures for effect collection and lexical regions;
+// failed or incomplete instances roll their tentative changes back here.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_checked_effect_call_instance(
+    signature: &FunctionSignature,
+    args: &[&Expr],
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &mut PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+) -> Option<crate::call_resolution::generic::InstanceProgress> {
+    let mut failures = 0;
+    let mut context = PrivateSignatureInferContext {
+        current_module,
+        current_package,
+        uses,
+        type_parameters: None,
+        bindings,
+        signatures_by_path: Some(&argument_types.signatures),
+        returns_by_path: &argument_types.returns,
+        adts,
+        failures: &mut failures,
+        expected_is_admitted: false,
+        retry_generic_arguments,
+        independent_shapes: None,
+        effect_declarations: Some(&effect_declarations),
+        accepted: true,
+    };
+    call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context)
+}
+
+// Known ordinary parameters share the same lexical monotypes across siblings
+// as inferred parameters. Return only accepted argument evidence; the caller
+// validates assignability (including call-bound rows) before publishing captures.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_checked_effect_call_arguments(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    args: &[&Expr],
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &mut PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+) -> Option<Vec<Type>> {
+    let mut failures = 0;
+    let mut context = PrivateSignatureInferContext {
+        current_module,
+        current_package,
+        uses,
+        type_parameters: None,
+        bindings,
+        signatures_by_path: Some(&argument_types.signatures),
+        returns_by_path: &argument_types.returns,
+        adts,
+        failures: &mut failures,
+        expected_is_admitted: false,
+        retry_generic_arguments,
+        independent_shapes: None,
+        effect_declarations: Some(&effect_declarations),
+        accepted: true,
+    };
+    args.iter()
+        .enumerate()
+        .map(|(index, arg)| {
+            let param = params.get(index).or(variadic)?;
+            let masked = row.map(|row| crate::effect_rows::mask_call_bound_effect_row(param, row));
+            let outcome = context.infer_outcome(arg, Some(masked.as_ref().unwrap_or(param)));
+            (outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown)
+                .then_some(outcome.ty)
+        })
+        .collect()
+}
+
+// Advance the lexical monotypes after one evaluated expression. Reuse the
+// private checker's scoped inference and journal, without copying the binding
+// environment. Recovery shapes and failed callback selections cannot commit
+// completion for a subsequent effect query.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn complete_effect_expression_bindings(
+    expr: &Expr,
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &mut PrivateBindings,
+    argument_types: &std::cell::OnceCell<CheckedEffectArgumentTypes>,
+    functions: &[FunctionSignature],
+    explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    adts: &AdtRegistry,
+    validate_completed: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+) -> bool {
+    // The region visitor already checked these statements in source order.
+    // An enclosing call validates their escaping constraints transactionally;
+    // replaying each enclosing block here would repeatedly scan nested bodies.
+    if matches!(
+        expr.kind,
+        ExprKind::Begin { .. } | ExprKind::BranchBody { .. }
+    ) {
+        return true;
+    }
+    fn needs_completion(expr: &Expr, bindings: &PrivateBindings) -> bool {
+        if matches!(
+            expr.kind,
+            ExprKind::Begin { .. } | ExprKind::BranchBody { .. }
+        ) {
+            return false;
+        }
+        if let Some(index) = bindings.transparent_local_index(expr) {
+            let binding = &bindings[index];
+            return binding.generic_scheme.is_none() && monotype_needs_context(&binding.ty);
+        }
+        let mut found = false;
+        expr.for_each_child(&mut |child| {
+            if !found {
+                found = needs_completion(child, bindings);
+            }
+        });
+        found
+    }
+    // The usual complete-local path needs neither captures nor signature maps.
+    if !validate_completed && !needs_completion(expr, bindings) {
+        return true;
+    }
+    bindings.begin_inference_transaction();
+    let argument_types =
+        argument_types.get_or_init(|| CheckedEffectArgumentTypes::new(functions, explicit_calls));
+    let mut failures = 0;
+    let outcome = infer_private_signature_expr_type_with_expected_kind(
+        expr,
+        expected,
+        current_module,
+        current_package,
+        uses,
+        bindings,
+        Some(&argument_types.signatures),
+        &argument_types.returns,
+        adts,
+        &mut failures,
+        Some(&effect_declarations),
+        false,
+        true,
+    );
+    if failures == 0
+        && outcome.accepted
+        && outcome.may_contribute
+        && expected.is_none_or(|expected| {
+            crate::type_relations::is_assignable_nested_with_registry(expected, &outcome.ty, adts)
+        })
+    {
+        bindings.commit_inference_transaction();
+        true
+    } else {
+        bindings.rollback_inference_transaction();
+        false
+    }
+}

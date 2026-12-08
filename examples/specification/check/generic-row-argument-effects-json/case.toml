@@ -1,0 +1,87 @@
+# Compiler/CLI contract: row-only calls invoke the callback transported through
+# an independent ordinary scheme instance during sibling completion.
+# JSON exposes the missing effect and provenance.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `random`"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 26
+
+[[json_assert]]
+path = "diagnostics.0.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.details.boundary"
+equals = "public_function"
+
+[[json_assert]]
+path = "diagnostics.0.details.effect"
+equals = "random"
+
+[[json_assert]]
+path = "diagnostics.0.details.declared_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio", "random"]
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance.0.symbol"
+equals = "wrapper"
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance_paths.0.effect"
+equals = "random"
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance_paths.0.entries.1.symbol"
+equals = "wrapper"
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance_paths.0.entries.1.span.start.line"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.column"
+equals = 2

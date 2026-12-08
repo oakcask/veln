@@ -1,0 +1,46 @@
+fn identity<T>(value: T) -> T effects [stdio]
+	stdio::println("transport ran")
+	value
+end
+
+fn callback(n: Int) -> Int effects [time]
+	n
+end
+
+fn invoke<effect E>(value: Vec<{call: fn(Int) -> Int effects [...E]}>) -> Int effects [...E]
+	1
+end
+
+fn sibling<effect E>(xs: Vec<Int>, value: Vec<{call: fn(Int) -> Int effects [...E]}>) -> Int effects [...E]
+	1
+end
+
+fn begin_wrapper() -> ()
+	let id = identity
+	let n = invoke(begin
+		[id({call: callback})]
+	end)
+	()
+end
+
+fn pending_wrapper() -> ()
+	let id = identity
+	let xs = []
+	let n = sibling(xs, [id({call: callback})])
+	()
+end
+
+pub fn check_begin() -> () effects [stdio, time]
+	begin_wrapper()
+end
+
+pub fn check_pending() -> () effects [stdio, time]
+	pending_wrapper()
+end
+
+pub fn main() -> () effects [stdio, time]
+	stdio::println("begin")
+	check_begin()
+	stdio::println("sibling")
+	check_pending()
+end

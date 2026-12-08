@@ -5,7 +5,7 @@ impl FunctionChecker<'_> {
         &mut self,
         feasible_type: Type,
     ) -> Option<usize> {
-        if !type_contains_unknown(&feasible_type)
+        if !crate::types::monotype_needs_context(&feasible_type)
             && self
                 .environment
                 .adts
@@ -104,7 +104,12 @@ impl FunctionChecker<'_> {
                 record_alias_group_lookup();
                 let alias_group = &self.transparent_alias_groups[group];
                 let mut persistent = binding.ty.clone();
-                if is_assignable_with_registry(
+                if let Some(dictionary) = crate::types::empty_record_dictionary_context(
+                    &persistent,
+                    Some(&alias_group.feasible_type),
+                ) {
+                    persistent = dictionary.clone();
+                } else if is_assignable_with_registry(
                     &persistent,
                     &alias_group.feasible_type,
                     &self.environment.adts,
@@ -150,7 +155,9 @@ impl FunctionChecker<'_> {
         self.bindings[index].ty = ty.clone();
         if let Some(group) = self.bindings[index].transparent_alias_group {
             let feasible_type = &mut self.transparent_alias_groups[group].feasible_type;
-            if is_assignable_with_registry(&ty, feasible_type, &self.environment.adts) {
+            if crate::types::empty_record_dictionary_context(feasible_type, Some(&ty)).is_some() {
+                *feasible_type = ty;
+            } else if is_assignable_with_registry(&ty, feasible_type, &self.environment.adts) {
                 adt::merge_type_holes(feasible_type, &ty);
             }
         }

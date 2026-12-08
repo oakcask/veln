@@ -149,9 +149,9 @@ provenance; standalone and unresolved nested calls retain immediate ambiguity.
 Its selected pending-local execution example demonstrates independent instances,
 source-dependency ownership, cross-module completion, and initializer effects
 occurring once before completing contexts, with callback effects on invocation.
-It identifies artifact-only cross-package consumption, indirect schemes, joint
-ordinary-type/effect-row instantiation, and runtime type witnesses as outside that
-facility. Its selected execution examples demonstrate independent instances, nested substitution, Float arithmetic without
+It identifies artifact-only cross-package consumption, scheme-preserving public
+function aliases, joint ordinary-type/effect-row instantiation, and runtime type
+witnesses as outside that facility. Its selected execution examples demonstrate independent instances, nested substitution, Float arithmetic without
 result annotations, an acyclic contract helper, recursion, ordered evaluation,
 same-owner qualified targeting, cross-module and source-dependency declaration
 linkage and namesake separation, owner-specific nominal types, private
@@ -171,12 +171,256 @@ concrete invocation effects, and rejection-state preservation. The selected
 [`function-value execution example`](../../examples/specification/run/generic-monotype-function-values/)
 illustrates independent primitive and structural instances, a callback argument,
 and value creation without body execution. Indirect calls use the owning
-shared erased body. Stored schemes, incomplete-context pending completion,
-joint type/row instantiation, and artifact-only consumers remain outside this
-boundary. The current
+shared erased body. Incomplete expected function types do not gain pending
+selection; joint type/row instantiation and artifact-only consumers remain
+outside this boundary. The current
 [type rules](types.md#generic-declarations-as-monomorphic-function-values) and
 [execution contract](execution.md#generic-monotype-function-value-execution)
 own selection and invocation behavior.
+
+The topic also publishes transparent ordinary-type local scheme aliases.
+Its descriptor distinguishes `let f = identity`, which retains the owning
+scheme, from `let xs = make()`, which retains one pending monomorphic call
+result. Direct, transitive, and parenthesized aliases support independent
+explicit and inferred calls and complete per-use monotype selection without
+first-use freezing. Imported owners, concrete invocation effects, rigid
+recursive-group restrictions, and rejection-state preservation remain intact.
+The descriptor also explains that independent sibling arguments or the available
+expected result can complete a list or record member's monomorphic callable
+context within a generic call. This is per-use selection, not aggregate
+generalization. Accepted calls retain the callee's concrete effects in either
+argument order; rejected selections add no callee effects and retain independent
+argument effects. The descriptor distinguishes an unresolved callback selection
+from a valid result-only pending initializer. An unselected callback contributes
+only fixed binder-free structure, not its declaration-owned binders. Without
+independent context it reports immediate ambiguity; a later use of the result
+cannot rescue the call or introduce its callee effects. A valid pending call
+whose arguments pass checking retains both callee and argument effects at
+initialization. The
+[`callback-rejection human`](../../examples/specification/check/generic-scheme-callback-effect-rejection-human/)
+and [`JSON`](../../examples/specification/check/generic-scheme-callback-effect-rejection-json/)
+companions check that distinction at the public effect boundary, while the
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/callback_effect_acceptance.rs)
+also cover valid pending calls and rejection-state preservation.
+The descriptor also explains callback selection from complete parameter contexts
+through `begin` and `if`, including the piped first argument and the remaining
+written arguments of a pipeline. Independently inferred nonempty lists can
+supply generic argument types without an annotation; empty lists still need
+an element context. Accepted calls retain their concrete effects in both forms.
+A rejected nested callback selection remains rejected through branches and
+non-tail block initializers, even when another result has a concrete type.
+Neither rejected call contributes callee effects; independent argument effects
+and later independent scheme uses or pending-local completion remain intact.
+The descriptor also states that independently inferred locals, monomorphic
+aliases, record destructuring, and match payload bindings preserve generic
+argument types and accepted invocation effects without requiring annotations.
+Match payloads retain the scrutinee's resolved ADT owner and instantiated
+arguments; pattern bindings remain arm-local. These bindings do not introduce
+schemes or generalize unresolved types. Later uses that complete an initially
+incomplete monotype also supply the original binding and its transparent aliases
+with the completed generic argument type. The descriptor includes annotation
+and known-parameter completion of empty lists, nullary constructors, and pending
+call results, without losing accepted invocation effects at public boundaries.
+A known parameter can also complete a shared monotype for another argument of
+the same call. The descriptor explains that an unannotated stored result retains
+that completed type for subsequent generic calls. Both the completing call and
+later accepted calls retain their concrete invocation effects through private
+wrappers without an extra annotation or a prior completing statement. Static
+completion does not repeat initializer evaluation. The
+[`same-call completion execution example`](../../examples/specification/run/generic-same-call-completion/)
+checks the declared-effect success boundary; its
+[`human`](../../examples/specification/check/generic-same-call-completion-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-completion-effects-json/)
+diagnostic companions check missing public effects and wrapper-call provenance.
+The descriptor also explains completion inside a later argument's block
+initializer or match payload, including a block within a match arm. The inner
+accepted call uses the completed monotype and retains its concrete invocation
+effects through private wrappers. Pattern and block locals remain scoped; the
+completion neither creates quantifiers nor repeats runtime evaluation. The
+[`region-completion execution example`](../../examples/specification/run/generic-same-call-regions/)
+checks the declared-effect counterpart; its
+[`human`](../../examples/specification/check/generic-same-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-region-effects-json/)
+companions check missing public effects and wrapper-call provenance.
+Rejected enclosing calls leave no tentative completion in those alias groups;
+completion does not select unresolved callbacks or specialize function schemes.
+The descriptor includes the same later-argument completion for explicit
+ordinary-type calls and monomorphic calls with known parameter types, through
+direct declarations and local function aliases. A pure outer callee does not
+remove accepted inner invocation effects, and rejection still discards tentative
+completion. The
+[`known-parameter execution example`](../../examples/specification/run/generic-known-call-regions/)
+checks ordered single execution; its
+[`human`](../../examples/specification/check/generic-known-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-known-call-region-effects-json/)
+companions check missing public effects and wrapper-call provenance.
+The descriptor also covers row-only argument calls during shared completion:
+the solved result, including effects in a returned callback, constrains the
+outer instance without requiring an annotation on an incomplete sibling local.
+Accepted outer invocation effects and inner argument-evaluation effects remain
+required. A callback transported through an ordinary instance, such as
+`invoke(id(callback))` with `let id = identity`, supplies its concrete function
+type and invocation effects to the separate row-only call. This also works
+without an outer call or incomplete sibling local. Returning the callback
+preserves its function type without invoking it; an effectful transport still
+requires its own effects. Callback-bearing records returned by `if` or
+`match` retain their concrete field types and effects under incomplete expected
+context, including records transported by a separate ordinary instance in each
+branch. Known expected fields still guide branch checking and monotype
+selection; they do not replace accepted branch-result evidence. The descriptor
+also covers lists of callback-bearing records under partial expected element
+types: known context guides checking and monotype selection, while actual
+elements determine the concrete joined type. This holds through blocks,
+branch-valued records, and sibling monotype completion. Dictionary keys and
+values keep the same separation of context and actual evidence; empty
+collections still need their component context. Transport effects and the
+accepted row instance's declared effects both remain required, even when the
+row-only callee does not invoke the callback. A row-free relay returning the
+list requires only the transport's effects. The transport retains its concrete
+instance through checked lowering and one shared erased body without replaying
+evaluation. The list
+[`human`](../../examples/specification/check/generic-row-list-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-list-effects-json/)
+companions check public diagnostic spans and related wrapper-call provenance;
+the [`declared control`](../../examples/specification/check/generic-row-list-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-row-lists/)
+check acceptance and ordered single transport evaluation. Complete
+explicit ordinary type arguments preserve the same boundary. Enclosing rigid
+rows remain rigid rather than becoming empty substitutions. Rejected row
+constraints or non-row arguments publish no partial result, tentative local
+completion, or rejected callee effects. Separate
+ordinary-type and row-only call instances do not enable joint type/row
+instantiation of one declaration. The row-argument
+[`human`](../../examples/specification/check/generic-row-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-argument-effects-json/)
+companions check the public effect diagnostic and wrapper-call provenance; the
+[`declared control`](../../examples/specification/check/generic-row-argument-effects-declared/)
+checks acceptance with both effects declared. The
+[`nominal callback example`](../../examples/specification/check/generic-row-callback-nominal-json/)
+checks that a user-defined operation's effect also survives callback transport
+into a row-only invocation.
+The descriptor also states that a valid `perform` argument supplies its declared
+operation result type during shared completion, including inside an argument
+block or list. Annotating an otherwise incomplete sibling local does not change
+the accepted instance or remove either the operation effect or the callee's
+concrete invocation effects. Operation owner, import, and visibility rules
+remain in force. Invalid operation arity or argument types reject the enclosing
+call without committing tentative local completion or rejected callee effects;
+independent argument effects remain required. The perform-argument
+[`human`](../../examples/specification/check/generic-perform-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-effects-json/)
+companions check the public effect boundary and wrapper provenance, and the
+[`declared control`](../../examples/specification/check/generic-perform-argument-effects-declared/)
+checks acceptance with both effects declared. The operation-error
+[`human`](../../examples/specification/check/generic-perform-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-errors-json/)
+companions check the arity diagnostic's count facts and declaration note,
+argument type mismatch, and preserved local completion.
+The descriptor also publishes operation parameter contexts in the other
+direction: `perform Consume::take(call(id, []))` selects an ordinary instance
+and callback monotype from `Consume::take(value: Vec<Int>) -> ()`. A block
+returning the argument call retains that context. Known operation parameters
+also complete shared locals for later argument regions. Rejection publishes
+no tentative completion or accepted generic argument instances. The selected
+instance retains its owner and concrete types through checked lowering and
+uses the shared erased body without repeated evaluation. Handling `Consume`
+does not remove an argument call's unrelated invocation effects. The
+[type rules](types.md#inferred-generic-direct-calls),
+[effect rules](effects.md#effect-labels), and
+[diagnostic contract](diagnostics-json.md#diagnostic-families) own these
+boundaries. The operation-context
+[`human`](../../examples/specification/check/generic-perform-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-context-effects-json/)
+companions check missing public effects and wrapper provenance; the
+[`declared control`](../../examples/specification/check/generic-perform-context-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-perform-context/)
+check the accepted boundary and once-only argument calls.
+The descriptor publishes the same contextual selection for handler construction
+parameters: `answer(values: Vec<Int>)` selects the ordinary instance and callback
+at `Int` in `handle body() with answer(call(id, []))`, including a block argument.
+The handled body's result type does not replace those parameter contexts.
+Accepted construction can complete shared monomorphic locals for sibling
+arguments, later entries, and the handled body without exposing block locals.
+Rejected construction exports no tentative completion or contextual instance;
+independent argument effects remain required. Wrong construction arity reports
+`core.call_arity_mismatch` at the handler path with count facts and a declaration
+note. Handler owner, import, visibility, and companion access still apply.
+Selected instances retain their concrete types and owner through checked
+lowering and use the shared erased body. Construction arguments run once,
+left to right, before entering that handler, which does not discharge their
+effects. The handler-context
+[`human`](../../examples/specification/check/generic-handler-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-context-effects-json/)
+companions check missing public effects and private-wrapper provenance; the
+[`declared control`](../../examples/specification/check/generic-handler-context-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-handler-context/)
+check acceptance and ordered, once-only evaluation. The handler argument-error
+[`human`](../../examples/specification/check/generic-handler-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
+companions check the arity diagnostic and related declaration context. The
+[effect rules](effects.md#effect-labels) and
+[execution contract](execution.md#local-scheme-alias-execution) own these boundaries.
+The descriptor also publishes constructor-pattern scrutinee and schema encode
+input contexts. A `Present(42)` arm can select `Maybe<Int>` for a generic
+scrutinee call, while a schema's declared input record can select an ordinary
+instance in an input member. A block returning the input retains the same
+concrete invocation effects. Neither the match arms' result type nor the
+schema operation's result supplies that input context. These contexts reach
+calls inside constructor payloads using the resolved owner and instantiated
+payload types, including a payload returned by a block. Outer construction is
+pure, but evaluating the nested call still requires its concrete effects.
+A monomorphic variadic consumer supplies its element context to every supplied
+variadic argument, including after fixed parameters and through a monomorphic
+consumer alias. A row-polymorphic consumer uses its admitted row substitution
+for those argument contexts. Nested ordinary instances retain their own concrete
+effects even when the consumer is pure; neither variadic packing nor outer
+construction repeats evaluation. This does not enable ordinary-type generic
+variadic declarations or joint type/effect inference. Accepted completion
+remains available to later uses of shared monomorphic locals without exposing
+block locals. Pattern payloads retain the scrutinee's actual instantiated
+types even when the pattern context is partial. Ambiguous or unresolved
+patterns do not supply a concrete instance; rejected inputs export no tentative
+completion, while independent expression effects remain required. Schema owner,
+imports, and visibility remain authoritative. These are ordinary per-use
+instances, not generalized inputs or joint type/effect inference. The
+[type rules](types.md#local-generic-function-scheme-aliases) and
+[effect rules](effects.md#effect-labels) own contextual selection. The
+input-context
+[`human`](../../examples/specification/check/generic-input-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-input-context-effects-json/)
+companions check missing public effects and wrapper-call provenance; the
+[`declared control`](../../examples/specification/check/generic-input-context-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-input-context/)
+check acceptance and inert alias creation followed by once-only execution of
+the shared erased owner.
+The descriptor also states that `encode`, `decode`, and format-neutral
+`validate` contribute their declared result types during shared monotype
+completion, including inside argument blocks, lists, and records. An enclosing
+parameter context does not invent those results or bypass input and offset
+checking. Schema owner, import, visibility, and companion access remain in
+force. Accepted inferred, explicit, and monomorphic direct or local-alias calls
+retain their concrete invocation effects regardless of a sibling local's
+annotation. Invalid inputs or a rejected enclosing call publish no accepted
+enclosing instance, tentative local completion, or rejected callee effects;
+independent argument effects and later independent completion remain intact.
+The schema-argument
+[`human`](../../examples/specification/check/generic-schema-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-schema-argument-effects-json/)
+companions check the public primary span and wrapper-call provenance, while the
+[`declared control`](../../examples/specification/check/generic-schema-argument-effects-declared/)
+checks acceptance with the invocation effect declared.
+The current
+[type rules](types.md#inferred-generic-direct-calls),
+[monotype selection rules](types.md#generic-declarations-as-monomorphic-function-values),
+and [effect rules](effects.md#effect-labels) own these contextual boundaries.
+The selected
+[`local-alias execution example`](../../examples/specification/run/generic-local-scheme-aliases/)
+illustrates independent primitive, record, ADT, and callback instances,
+owner linkage, pure alias creation, and ordered single evaluation. Public
+function re-exports, effect-row binders, artifact-only consumers, and new
+quantification through evaluated initializers or aggregates remain excluded.
+The current [type rules](types.md#local-generic-function-scheme-aliases) and
+[execution contract](execution.md#local-scheme-alias-execution) own this boundary.
 
 The same topic includes the executable productions
 for variant-refinement type text. Every alternative requires an uppercase

@@ -9,5 +9,5 @@ main.veln:13:16: error[name.unresolved]: unresolved call_target `selected::hidde
 main.veln:14:23: error[name.unresolved]: unresolved call_target `unimported::identity`
 main.veln:18:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
   note: main.veln:19:2: Call to `emit` requires this effect.
-shadow.veln:4:12: error[type.explicit_type_arguments]: type arguments require a direct generic function
-  note: api.veln:3:1: Function `identity` declares 1 ordinary type parameter(s).
+shadow.veln:4:12: error[type.explicit_type_arguments]: monomorphic value does not accept type arguments
+  note: shadow.veln:3:11: Monomorphic function type fixed here.

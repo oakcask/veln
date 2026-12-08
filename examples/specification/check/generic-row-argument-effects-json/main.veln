@@ -1,0 +1,28 @@
+fn callback() -> Int effects [random]
+	1
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn invoke<effect E>(callback: fn() -> Int effects [...E]) -> Int effects [...E]
+	callback()
+end
+
+fn noisy<T>(xs: Vec<Int>, n: T) -> T effects [stdio]
+	stdio::println("body")
+	n
+end
+
+fn wrapper() -> ()
+	let f = noisy
+	let id = identity
+	let xs = []
+	let n = f(xs, invoke(id(callback)))
+	()
+end
+
+pub fn main() -> () effects [stdio]
+	wrapper()
+end

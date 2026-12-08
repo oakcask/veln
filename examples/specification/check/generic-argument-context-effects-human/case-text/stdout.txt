@@ -1,0 +1,38 @@
+main.veln:91:14: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:2:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:28:15: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:91:14: Argument 1 contributes to this call's type constraints.
+  note: main.veln:91:24: Argument 2 contributes to this call's type constraints.
+  note: main.veln:23:1: Expected result `Int` constrains this call here.
+  note: main.veln:23:13: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:90:24: Argument 1 contributes to this call's type constraints.
+main.veln:103:9: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: main.veln:2:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:28:15: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:103:9: Argument 1 contributes to this call's type constraints.
+  note: main.veln:103:13: Argument 2 contributes to this call's type constraints.
+  note: main.veln:23:1: Expected result `Int` constrains this call here.
+  note: main.veln:23:13: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:102:21: Argument 1 contributes to this call's type constraints.
+main.veln:133:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:134:2: Call to `pipeline_lhs_block` requires this effect.
+main.veln:137:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:138:2: Call to `pipeline_lhs_branch` requires this effect.
+main.veln:141:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:142:2: Call to `pipeline_rhs_block` requires this effect.
+main.veln:145:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:146:2: Call to `pipeline_rhs_branch` requires this effect.
+main.veln:149:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:150:2: Call to `list_direct` requires this effect.
+main.veln:153:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:154:2: Call to `list_alias` requires this effect.
+main.veln:157:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:158:2: Call to `list_explicit_direct` requires this effect.
+main.veln:161:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:162:2: Call to `list_explicit_alias` requires this effect.
+main.veln:171:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:172:2: Call to `rejected_alias` requires this effect.
+main.veln:175:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:176:2: Call to `selected_direct` requires this effect.
+main.veln:179:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:180:2: Call to `selected_alias` requires this effect.

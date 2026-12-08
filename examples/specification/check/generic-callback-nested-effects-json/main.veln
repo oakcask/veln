@@ -1,0 +1,56 @@
+fn identity<U>(value: U) -> U
+	value
+end
+
+fn argument() -> Int effects [time]
+	42
+end
+
+fn unresolved<T>(callback: fn(T) -> T, n: Int) -> Int
+	n
+end
+
+fn consume<T>(n: T) -> T effects [stdio]
+	stdio::println("body")
+	n
+end
+
+fn rejected_direct() -> ()
+	let x = consume(unresolved(identity, argument()))
+	()
+end
+
+fn rejected_alias() -> ()
+	let id = identity
+	let inner = unresolved
+	let outer = consume
+	let x = outer(inner(id, argument()))
+	let after = id("ok")
+	()
+end
+
+fn selected_direct() -> ()
+	let x = consume(unresolved<Int>(identity, argument()))
+	()
+end
+
+fn selected_alias() -> ()
+	let id = identity
+	let inner = unresolved
+	let outer = consume
+	let x = outer(inner<Int>(id, argument()))
+	()
+end
+
+pub fn rejected_entry() -> () effects [time]
+	rejected_direct()
+	rejected_alias()
+end
+
+pub fn selected_direct_entry() -> () effects [time]
+	selected_direct()
+end
+
+pub fn selected_alias_entry() -> () effects [time]
+	selected_alias()
+end

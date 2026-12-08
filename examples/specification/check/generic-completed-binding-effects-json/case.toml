@@ -1,0 +1,149 @@
+# Compiler/CLI contract: Completed monomorphic locals retain the accepted generic instance's invocation effects through a private wrapper; public diagnostics retain call provenance. This does not test the println API.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 3
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 41
+
+[[json_assert]]
+path = "diagnostics.0.details.boundary"
+equals = "public_function"
+
+[[json_assert]]
+path = "diagnostics.0.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.0.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `completed_list` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 42
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 45
+
+[[json_assert]]
+path = "diagnostics.1.details.boundary"
+equals = "public_function"
+
+[[json_assert]]
+path = "diagnostics.1.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.1.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Call to `completed_option` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 46
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 49
+
+[[json_assert]]
+path = "diagnostics.2.details.boundary"
+equals = "public_function"
+
+[[json_assert]]
+path = "diagnostics.2.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.2.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `completed_pending` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 50
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.column"
+equals = 2

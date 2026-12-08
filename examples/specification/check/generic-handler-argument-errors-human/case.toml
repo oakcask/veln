@@ -1,0 +1,11 @@
+# Compiler/CLI contract: rejected handler arity exports no provisional instance;
+# report the application count and the handler declaration as related context.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

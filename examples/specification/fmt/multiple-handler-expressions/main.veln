@@ -43,8 +43,8 @@ fn block_body() -> Int
     value
   # retain before with
   with
-    outer(),
-    inner(),
+    outer(1),
+    inner(2),
   # retain before end
   end
 end
@@ -97,7 +97,7 @@ end
 fn format_required_inner_grouping_comment() -> Vec<Int>
   [handle 1 * (2 + 3) # grouped operand
     with
-      outer()
+      outer(1)
     end]
 end
 

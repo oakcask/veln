@@ -1,0 +1,246 @@
+type Maybe<T>
+	Present(value: T)
+	Absent
+end
+
+schema Packet
+	format binary
+	count: UInt8
+	items: Repeat(count, UInt8)
+end
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+fn noisy_match<T>(callback: fn(T) -> T, values: Vec<T>) -> Maybe<T> effects [stdio]
+	stdio::println("match body")
+	Absent
+end
+
+fn noisy_schema<T>(callback: fn(T) -> T) -> List<T> effects [stdio]
+	stdio::println("schema body")
+	Nil
+end
+
+fn match_alias() -> Int
+	let id = identity
+	let call = noisy_match
+	match call(id, [])
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn match_block() -> Int
+	let id = identity
+	let call = noisy_match
+	match begin
+		call(id, [])
+	end
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn match_direct() -> Int
+	let id = identity
+	let call = noisy_match
+	match noisy_match(identity, [])
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn match_explicit() -> Int
+	let id = identity
+	let call = noisy_match
+	match call<Int>(id, [])
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn match_annotated() -> Int
+	let id = identity
+	let call = noisy_match
+	let selected: Maybe<Int> = call(id, [])
+	match selected
+		Present(42) => 0
+		Present(_) => 1
+		Absent => 2
+	end
+end
+
+fn schema_alias() -> ()
+	let id = identity
+	let call = noisy_schema
+	let encoded = encode Packet from {count: 0, items: call(id)}
+	()
+end
+
+fn schema_block() -> ()
+	let id = identity
+	let call = noisy_schema
+	let encoded = encode Packet from {count: 0, items: begin
+		call(id)
+	end}
+	()
+end
+
+fn schema_direct() -> ()
+	let id = identity
+	let call = noisy_schema
+	let encoded = encode Packet from {count: 0, items: noisy_schema(identity)}
+	()
+end
+
+fn schema_explicit() -> ()
+	let id = identity
+	let call = noisy_schema
+	let encoded = encode Packet from {count: 0, items: call<Int>(id)}
+	()
+end
+
+fn schema_annotated() -> ()
+	let id = identity
+	let call = noisy_schema
+	let selected: List<Int> = call(id)
+	let encoded = encode Packet from {count: 0, items: selected}
+	()
+end
+
+pub fn entry_match_alias() -> Int effects [stdio]
+	match_alias()
+end
+
+pub fn entry_match_block() -> Int effects [stdio]
+	match_block()
+end
+
+pub fn entry_match_direct() -> Int effects [stdio]
+	match_direct()
+end
+
+pub fn entry_match_explicit() -> Int effects [stdio]
+	match_explicit()
+end
+
+pub fn entry_match_annotated() -> Int effects [stdio]
+	match_annotated()
+end
+
+pub fn entry_schema_alias() -> () effects [stdio]
+	schema_alias()
+end
+
+pub fn entry_schema_block() -> () effects [stdio]
+	schema_block()
+end
+
+pub fn entry_schema_direct() -> () effects [stdio]
+	schema_direct()
+end
+
+pub fn entry_schema_explicit() -> () effects [stdio]
+	schema_explicit()
+end
+
+pub fn entry_schema_annotated() -> () effects [stdio]
+	schema_annotated()
+end
+
+type Outer<T>
+	With(value: Maybe<T>)
+	Nothing
+end
+
+fn noisy_vec<T>(callback: fn(T) -> T) -> Vec<T> effects [stdio]
+	stdio::println("variadic body")
+	[]
+end
+
+fn consume(values: ...Vec<Int>) -> ()
+	()
+end
+
+fn match_constructor() -> ()
+	let id = identity
+	let call = noisy_match
+	match With(call(id, []))
+		With(Present(42)) => ()
+		With(Present(_)) => ()
+		With(Absent) => ()
+		Nothing => ()
+	end
+end
+
+fn match_constructor_block() -> ()
+	let id = identity
+	let call = noisy_match
+	match With(begin
+		call(id, [])
+	end)
+		With(Present(42)) => ()
+		With(Present(_)) => ()
+		With(Absent) => ()
+		Nothing => ()
+	end
+end
+
+fn schema_constructor() -> ()
+	let id = identity
+	let call = noisy_schema
+	let encoded = encode Packet from {count: 1, items: Cons(1, call(id))}
+	()
+end
+
+fn schema_constructor_block() -> ()
+	let id = identity
+	let call = noisy_schema
+	let encoded = encode Packet from {count: 1, items: Cons(1, begin
+		call(id)
+	end)}
+	()
+end
+
+fn variadic_direct() -> ()
+	consume(noisy_vec(identity))
+end
+
+fn variadic_alias_block() -> ()
+	let id = identity
+	let call = noisy_vec
+	let take = consume
+	take(begin
+		call(id)
+	end)
+end
+
+pub fn entry_match_constructor() -> () effects [stdio]
+	match_constructor()
+end
+
+pub fn entry_match_constructor_block() -> () effects [stdio]
+	match_constructor_block()
+end
+
+pub fn entry_schema_constructor() -> () effects [stdio]
+	schema_constructor()
+end
+
+pub fn entry_schema_constructor_block() -> () effects [stdio]
+	schema_constructor_block()
+end
+
+pub fn entry_variadic_direct() -> () effects [stdio]
+	variadic_direct()
+end
+
+pub fn entry_variadic_alias_block() -> () effects [stdio]
+	variadic_alias_block()
+end

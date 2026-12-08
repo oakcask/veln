@@ -1,0 +1,14 @@
+# Backend contract: alias instances keep the imported owner and independent
+# erased representations; creating aliases is pure and arguments run once in order.
+command = ["run", "main", "main.veln", "library/api.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -1,0 +1,30 @@
+fn identity<U>(value: U) -> U
+	value
+end
+
+fn invoke<T>(f: fn(T) -> T) -> Vec<T>
+	[]
+end
+
+fn invoke_list<T>(f: Vec<fn(T) -> T>) -> Vec<T>
+	[]
+end
+
+fn invoke_record<T>(f: {callback: fn(T) -> T}) -> Vec<T>
+	[]
+end
+
+fn caller() -> ()
+	let id = identity
+	let call = invoke
+	let list = invoke_list
+	let record = invoke_record
+	let bare = call(id)
+	let too_late: Vec<Int> = bare
+	let nested_list = list([id])
+	let nested_record = record({callback: id})
+	let direct = invoke(identity)
+	let ints: Vec<Int> = call(id)
+	let texts: Vec<String> = list([id])
+	()
+end

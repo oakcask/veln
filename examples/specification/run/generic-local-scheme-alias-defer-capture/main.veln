@@ -1,0 +1,22 @@
+fn original<T>(value: T) -> String
+	"original"
+end
+
+fn replacement<T>(value: T) -> String
+	"replacement"
+end
+
+pub fn main() -> () effects [stdio]
+	let f = original
+	let g = f
+	defer
+		let direct = f(1)
+		let transitive = g<String>("deferred")
+		stdio::println(direct)
+		stdio::println(transitive)
+	end
+	let f = replacement
+	let g = replacement
+	stdio::println(f("now"))
+	stdio::println(g<Int>(2))
+end

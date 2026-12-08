@@ -1,0 +1,84 @@
+fn choose<T>(fixed: Vec<Int>, value: T) -> T
+	value
+end
+
+fn mono(fixed: Vec<Int>, value: Vec<Int>) -> Vec<Int>
+	value
+end
+
+fn noisy<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn explicit_alias_wrapper() -> ()
+	let pick = choose
+	let local = mono
+	let call = noisy
+	let xs = []
+	let result = pick<Vec<Int>>(xs, begin
+		let n = call(xs)
+		n
+	end)
+	()
+end
+
+fn explicit_direct_wrapper() -> ()
+	let pick = choose
+	let local = mono
+	let call = noisy
+	let xs = []
+	let result = choose<Vec<Int>>(xs, match Some(xs)
+		Some(n) => begin
+			let saved = n
+			let output = call(saved)
+			output
+		end
+		None => []
+	end)
+	()
+end
+
+fn mono_direct_wrapper() -> ()
+	let pick = choose
+	let local = mono
+	let call = noisy
+	let xs = []
+	let result = mono(xs, begin
+		let n = call(xs)
+		n
+	end)
+	()
+end
+
+fn mono_alias_wrapper() -> ()
+	let pick = choose
+	let local = mono
+	let call = noisy
+	let xs = []
+	let result = local(xs, match Some(xs)
+		Some(n) => begin
+			let saved = n
+			let output = call(saved)
+			output
+		end
+		None => []
+	end)
+	()
+end
+
+pub fn explicit_alias_entry() -> ()
+	explicit_alias_wrapper()
+end
+
+pub fn explicit_direct_entry() -> ()
+	explicit_direct_wrapper()
+end
+
+pub fn mono_direct_entry() -> ()
+	mono_direct_wrapper()
+end
+
+pub fn mono_alias_entry() -> ()
+	mono_alias_wrapper()
+end

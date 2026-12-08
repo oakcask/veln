@@ -1,0 +1,597 @@
+# Compiler/CLI contract: pipeline argument contexts select callbacks through begin/if;
+# independently inferred list types preserve accepted callee effects just like explicit types.
+# A rejected nested if call publishes no callee effects, but retains argument time effects.
+# stdio is only an effect marker here; assertions cover diagnostics and wrapper provenance,
+# not standard-library output behavior. The rejected effects entry observes time separately.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 91
+
+[[json_assert]]
+path = "diagnostics.0.span.start.column"
+equals = 14
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.message"
+equals = "Type parameter `T` declared here; supply an annotation or explicit type arguments if needed."
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 28
+
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.0.related.4.message"
+equals = "Expected result `Int` constrains this call here."
+
+[[json_assert]]
+path = "diagnostics.0.related.4.span.start.line"
+equals = 23
+
+[[json_assert]]
+path = "diagnostics.0.related.6.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.0.related.6.message"
+equals = "Argument 1 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.0.related.6.span.start.line"
+equals = 90
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "type.generic_ambiguity"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "generic function value requires a complete monomorphic function type"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 103
+
+[[json_assert]]
+path = "diagnostics.1.span.start.column"
+equals = 9
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.message"
+equals = "Type parameter `T` declared here; supply an annotation or explicit type arguments if needed."
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 28
+
+[[json_assert]]
+path = "diagnostics.1.related.4.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.1.related.4.message"
+equals = "Expected result `Int` constrains this call here."
+
+[[json_assert]]
+path = "diagnostics.1.related.4.span.start.line"
+equals = 23
+
+[[json_assert]]
+path = "diagnostics.1.related.6.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.1.related.6.message"
+equals = "Argument 1 contributes to this call's type constraints."
+
+[[json_assert]]
+path = "diagnostics.1.related.6.span.start.line"
+equals = 102
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 133
+
+[[json_assert]]
+path = "diagnostics.2.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.2.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.2.details.declared_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["stdio", "time"]
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `pipeline_lhs_block` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 134
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 137
+
+[[json_assert]]
+path = "diagnostics.3.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.3.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.3.details.declared_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["stdio", "time"]
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `pipeline_lhs_branch` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 138
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.4.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 141
+
+[[json_assert]]
+path = "diagnostics.4.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.4.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.4.details.declared_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["stdio", "time"]
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.message"
+equals = "Call to `pipeline_rhs_block` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span.start.line"
+equals = 142
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.5.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.5.span.start.line"
+equals = 145
+
+[[json_assert]]
+path = "diagnostics.5.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.5.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.5.details.declared_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.5.details.inferred_effects"
+equals = ["stdio", "time"]
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.message"
+equals = "Call to `pipeline_rhs_branch` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.5.related.0.span.start.line"
+equals = 146
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.6.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.6.span.start.line"
+equals = 149
+
+[[json_assert]]
+path = "diagnostics.6.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.6.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.6.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.6.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.message"
+equals = "Call to `list_direct` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.start.line"
+equals = 150
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.7.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.7.span.start.line"
+equals = 153
+
+[[json_assert]]
+path = "diagnostics.7.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.7.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.7.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.7.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.message"
+equals = "Call to `list_alias` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.7.related.0.span.start.line"
+equals = 154
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.8.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.8.span.start.line"
+equals = 157
+
+[[json_assert]]
+path = "diagnostics.8.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.8.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.8.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.8.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.message"
+equals = "Call to `list_explicit_direct` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.8.related.0.span.start.line"
+equals = 158
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.9.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.9.span.start.line"
+equals = 161
+
+[[json_assert]]
+path = "diagnostics.9.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.9.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.9.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.9.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.9.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.9.related.0.message"
+equals = "Call to `list_explicit_alias` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.9.related.0.span.start.line"
+equals = 162
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.10.message"
+equals = "public function uses undeclared effect `time`"
+
+[[json_assert]]
+path = "diagnostics.10.span.start.line"
+equals = 171
+
+[[json_assert]]
+path = "diagnostics.10.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.10.details.effect"
+equals = "time"
+
+[[json_assert]]
+path = "diagnostics.10.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.10.details.inferred_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.10.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.10.related.0.message"
+equals = "Call to `rejected_alias` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.10.related.0.span.start.line"
+equals = 172
+
+[[json_assert]]
+path = "diagnostics.11.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.11.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.11.span.start.line"
+equals = 175
+
+[[json_assert]]
+path = "diagnostics.11.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.11.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.11.details.declared_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.11.details.inferred_effects"
+equals = ["stdio", "time"]
+
+[[json_assert]]
+path = "diagnostics.11.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.11.related.0.message"
+equals = "Call to `selected_direct` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.11.related.0.span.start.line"
+equals = 176
+
+[[json_assert]]
+path = "diagnostics.12.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.12.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.12.span.start.line"
+equals = 179
+
+[[json_assert]]
+path = "diagnostics.12.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.12.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.12.details.declared_effects"
+equals = ["time"]
+
+[[json_assert]]
+path = "diagnostics.12.details.inferred_effects"
+equals = ["stdio", "time"]
+
+[[json_assert]]
+path = "diagnostics.12.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.12.related.0.message"
+equals = "Call to `selected_alias` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.12.related.0.span.start.line"
+equals = 180

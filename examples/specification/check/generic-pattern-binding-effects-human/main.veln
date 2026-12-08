@@ -1,0 +1,22 @@
+fn noisy<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn wrapper() -> Int
+	let call = noisy
+	match Some(42)
+		Some(n) => call(n)
+		None => 0
+	end
+end
+
+pub fn main() -> ()
+	let result = wrapper()
+	()
+end
+
+pub fn declared() -> () effects [stdio]
+	let result = wrapper()
+	()
+end

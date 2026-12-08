@@ -1,0 +1,14 @@
+# Compiler/CLI contract: pipeline argument contexts select callbacks through begin/if;
+# independently inferred list types preserve accepted callee effects just like explicit types.
+# A rejected nested if call publishes no callee effects, but retains argument time effects.
+# stdio is only an effect marker here; assertions cover diagnostics and wrapper provenance,
+# not standard-library output behavior. The rejected effects entry observes time separately.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"
