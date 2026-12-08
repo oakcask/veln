@@ -39,11 +39,12 @@ provides host-owned `Path` values and four compiler-known operations for text
 reading, text writing, existence checks, and directory listing. The current
 [filesystem and byte IO prototype](../specification/standard-library-filesystem-io.md)
 owns the implemented source surface and bounded runtime foundation, including
-complete-transfer helpers. It provides
-a bounded rooted-host writable-open, seek, sequential/positional-write, and
-close path for the current feasibility evidence, not production filesystem
-execution. This proposal replaces the minimal production
-boundary; retaining its source API is not required.
+complete-transfer helpers. It provides bounded rooted-host read-only and
+writable opens, sequential and positional reads and writes, seek, and normal
+release for the current feasibility evidence, not production filesystem
+execution. The current specification owns those implemented paths and their
+limits. This proposal replaces the minimal production boundary; retaining its
+source API is not required.
 
 The current [network API](../specification/standard-library-networking.md)
 provides a source-defined `net::IO` effect, a system handler, byte read outcomes,
