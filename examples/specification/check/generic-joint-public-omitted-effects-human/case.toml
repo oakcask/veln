@@ -1,0 +1,12 @@
+# CLI/source-loader contract: an unsupported omitted joint public call reports
+# explicit arguments required, without saving its callee effects in a wrapper.
+# Argument evaluation effects and accepted explicit invocation effects remain.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

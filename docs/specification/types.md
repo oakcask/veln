@@ -788,7 +788,11 @@ unsupported, even when the row binder is unused.
 The checked [`joint public compiler example`](../../examples/specification/check/generic-joint-public-explicit-aliases/),
 [`human diagnostics`](../../examples/specification/check/generic-joint-public-explicit-aliases-human/),
 and [`JSON diagnostics`](../../examples/specification/check/generic-joint-public-explicit-aliases-json/)
-support these rules. The [`joint package publication example`](../../examples/specification/check/generic-joint-public-alias-package-publication/)
+support these rules. The omitted-call [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
+examples check that private wrappers retain argument evaluation effects but not
+rejected callee effects, including through source-loaded package exports.
+The [`joint package publication example`](../../examples/specification/check/generic-joint-public-alias-package-publication/)
 checks that loading only an exported facade does not revive a rejected joint
 scheme from an unpublishable private terminal.
 

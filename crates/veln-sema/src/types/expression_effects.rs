@@ -372,9 +372,6 @@ impl ExprEffectCollector<'_, '_, '_> {
                 .find(|binding| binding.name == *name)
                 .and_then(|binding| binding.generic_scheme.as_deref())
         {
-            if !self.context.explicit_calls.supports_inference(scheme) {
-                return None;
-            }
             let (effects, params) =
                 instantiate_call_effect_rows(scheme, args, expected, self.context)?;
             self.push_all(&effects);

@@ -1,0 +1,32 @@
+use facade as selected from "example/library"
+
+fn argument() -> Int effects [fs]
+	42
+end
+
+fn rejected_pure() -> ()
+	let bad = selected::exported(42)
+	()
+end
+
+fn rejected_effectful() -> ()
+	let bad = selected::exported(argument())
+	()
+end
+
+fn accepted() -> ()
+	let good = selected::exported<Int>(42)
+	()
+end
+
+pub fn pure_boundary() -> ()
+	rejected_pure()
+end
+
+pub fn argument_boundary() -> ()
+	rejected_effectful()
+end
+
+pub fn accepted_boundary() -> ()
+	accepted()
+end

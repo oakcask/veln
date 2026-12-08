@@ -1,0 +1,8 @@
+main.veln:8:12: error[type.explicit_type_arguments]: this function requires explicit ordinary type arguments
+  note: api.veln:1:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:13:12: error[type.explicit_type_arguments]: this function requires explicit ordinary type arguments
+  note: api.veln:1:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:26:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:27:2: Call to `rejected_effectful` requires this effect.
+main.veln:30:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:31:2: Call to `accepted` requires this effect.

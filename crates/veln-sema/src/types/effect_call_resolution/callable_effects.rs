@@ -11,10 +11,16 @@ pub(in crate::types) fn instantiate_call_effect_rows(
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
 ) -> Option<(Vec<String>, EffectCallContext)> {
+    // Every named scheme (declaration, public alias, or local alias) must
+    // pass the same omitted-call boundary before publishing invocation
+    // effects or argument context. In particular, an unused row binder
+    // does not turn a joint scheme into a monomorphic callable.
     if !signature.type_parameters.is_empty()
-        && context.explicit_calls.supports_inference(signature)
-        && args.len() == signature.params.len()
+        && !context.explicit_calls.supports_inference(signature)
     {
+        return None;
+    }
+    if !signature.type_parameters.is_empty() && args.len() == signature.params.len() {
         // This scope excludes call-bound rows: ordinary substitution cannot
         // change the declaration's concrete effect set. Argument effects are
         // collected independently by the caller even when its type is rejected.
