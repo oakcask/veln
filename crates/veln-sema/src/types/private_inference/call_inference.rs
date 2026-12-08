@@ -1,10 +1,10 @@
 use super::*;
 use crate::adt::descriptors::AdtPayloadField;
 use crate::aggregate_type_join::ConstructorTypeArgConstraints;
-use crate::effect_rows::{
-    call_bound_effect_row, instantiate_effect_rows_in_type, mask_call_bound_effect_row,
-    solve_call_bound_effect_row,
-};
+use crate::effect_rows::call_bound_effect_row;
+
+mod row_calls;
+use row_calls::infer_private_row_call;
 
 pub(crate) fn infer_private_signature_call_type(
     callee: &Expr,
@@ -179,56 +179,6 @@ fn infer_private_known_signature_call(
         }
     }
     signature.return_type
-}
-
-// A row-bearing callable uses the same admission order as body checking and
-// the read-only effect query. Mask only the call-bound row while gathering real
-// argument evidence, solve across all arguments, then check substituted types.
-// Completion belongs to the whole call, never to a tentative argument probe.
-fn infer_private_row_call(
-    params: &[Type],
-    variadic: Option<&Type>,
-    return_type: &Type,
-    row: &str,
-    args: &[Expr],
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    let before = *context.failures;
-    context.bindings.begin_inference_transaction();
-    let mut accepted =
-        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
-    let mut comparisons = Vec::with_capacity(args.len());
-    for (index, arg) in args.iter().enumerate() {
-        let Some(param) = params.get(index).or(variadic) else {
-            context.infer_outcome(arg, None);
-            continue;
-        };
-        let masked = mask_call_bound_effect_row(param, row);
-        let outcome = context.infer_expected_outcome(arg, &masked);
-        accepted &= outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown;
-        comparisons.push((param, outcome.ty));
-    }
-    let substitutions = solve_call_bound_effect_row(
-        Some(row),
-        comparisons.iter().map(|(param, actual)| (*param, actual)),
-    );
-    accepted &= *context.failures == before
-        && comparisons.iter().all(|(param, actual)| {
-            crate::type_relations::is_assignable_with_registry(
-                &instantiate_effect_rows_in_type(param, &substitutions),
-                actual,
-                context.adts,
-            )
-        });
-    if accepted {
-        context.bindings.commit_inference_transaction();
-        instantiate_effect_rows_in_type(return_type, &substitutions)
-    } else {
-        context.bindings.rollback_inference_transaction();
-        *context.failures += 1;
-        context.accepted = false;
-        Type::Unknown
-    }
 }
 
 fn infer_private_prelude_call(

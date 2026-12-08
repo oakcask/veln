@@ -79,19 +79,7 @@ fn assert_outer_instance(
                 owner.return_type.clone(),
             )
         } else {
-            let caller = module
-                .functions
-                .iter()
-                .find(|f| f.name.as_deref() == Some("wrapper"))
-                .unwrap();
-            let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[3].kind else {
-                panic!()
-            };
-            let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
-                panic!()
-            };
-            let signature =
-                crate::call_resolution::generic::type_signature(callee, caller, &env).unwrap();
+            let signature = explicit_outer_signature(module, &env);
             (
                 signature.origin.node_id,
                 signature.params,
@@ -102,6 +90,26 @@ fn assert_outer_instance(
         assert_eq!(params, [Type::vec(Type::int()), result.clone()], "{source}");
         assert_eq!(return_type, result, "{source}");
     }
+}
+
+// Explicit direct calls publish their signature through the declaration query,
+// rather than the inferred-instance facts used by scheme aliases.
+fn explicit_outer_signature(
+    module: &SurfaceModule,
+    env: &TypeEnvironment,
+) -> crate::call_resolution::TypeCallSignature {
+    let caller = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("wrapper"))
+        .unwrap();
+    let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[3].kind else {
+        panic!("expected the outer call initializer")
+    };
+    let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
+        panic!("expected an outer call")
+    };
+    crate::call_resolution::generic::type_signature(callee, caller, env).unwrap()
 }
 
 #[test]
