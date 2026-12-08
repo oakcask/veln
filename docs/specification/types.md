@@ -2297,15 +2297,16 @@ diagnostic cases, and the
 The type checker retains ordinary function binders as declaration-owned rigid
 parameters. Complete explicit type lists instantiate the source-loaded direct
 calls described [above](#explicit-generic-direct-calls), including visible
-cross-module and dependency-owned declarations. Omitted lists use
-[direct-call inference and local completion](#inferred-generic-direct-calls).
+cross-module and dependency-owned declarations. For ordinary-only schemes,
+omitted lists use [direct-call inference and local completion](#inferred-generic-direct-calls).
 Transparent local aliases of fixed-arity source-loaded declarations with
 ordinary type binders retain the scheme under the
 [local alias rules](#local-generic-function-scheme-aliases), including an optional
 effect-row binder for complete explicit ordinary calls.
 [Public aliases and re-exports](#public-generic-function-scheme-aliases) preserve
-those source-loaded ordinary schemes as well. Artifact-only cross-package
-consumption and joint inference with omitted ordinary arguments remain unsupported.
+the same source-loaded ordinary and optional effect-row binders. Artifact-only
+cross-package consumption and joint inference with omitted ordinary arguments
+remain unsupported.
 Complete explicit ordinary lists can infer only the effect row on source-loaded
 declaration, transparent local alias, and public alias calls; joint monotype
 selection remains unsupported. The

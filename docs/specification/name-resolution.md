@@ -671,17 +671,26 @@ function from another module. Cyclic or missing targets do not publish a
 callable signature. Equal module or function spellings in another package
 are not fallback candidates.
 
-For a source-loaded ordinary generic function, the alias's public lookup name
-and the terminal declaration's owner remain distinct. Bare imports, qualified
-paths, and module import aliases select the exported name, while instantiation
-uses the terminal declaration under the
+For a source-loaded generic function with ordinary binders and an optional
+effect-row binder, the alias's public lookup name and the terminal declaration's
+owner remain distinct. Bare imports, qualified paths, and module import aliases
+select the exported name, while instantiation uses the terminal declaration
+under the
 [public scheme rules](types.md#public-generic-function-scheme-aliases).
+Joint schemes retain both binder lists through public chains and source-loaded
+dependency exports. They require a complete ordinary type-argument list and
+infer only the effect row; lookup does not enable omitted-argument joint
+inference or joint monotype selection.
 Executable reachability follows the selected chain to that declaration and
 retains the intervening aliases; it does not retain unrelated alias chains
 merely because they share a terminal declaration. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases.rs)
 and [`reachability tests`](../../crates/veln-analysis/src/surface/tests/reachable_inputs.rs)
 corroborate owner selection, forward chains, cycles, and retained declarations.
+The checked [`joint public example`](../../examples/specification/check/generic-joint-public-explicit-aliases/)
+and [`joint semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint.rs)
+cover joint owner selection through bare imports, qualified paths, module import
+aliases, and source-loaded dependency exports.
 
 After `use net from "std"`, `net::connect` selects the exported `std::net`
 function declaration. Its source signature, nominal `net::IO` effect, and

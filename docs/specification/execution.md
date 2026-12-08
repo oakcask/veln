@@ -314,16 +314,17 @@ monotype function value from a joint scheme.
 and re-export chains use the terminal declaration's existing shared JVM body.
 Each checked instance retains its concrete parameter and result types in checked
 core and typed IR. An alias adds neither a specialized method nor runtime type
-parameters. A selected monomorphic function value calls the same owning body
-through the existing indirect-call boundary. Source-loaded dependency exports
-and module import aliases change lookup, not linkage or representation.
+parameters. For an ordinary-only scheme, a selected monomorphic function value
+calls the same owning body through the existing indirect-call boundary.
+Source-loaded dependency exports and module import aliases change lookup, not
+linkage or representation.
 
-Creating an alias or selecting its function value does not execute the body.
-Calls evaluate arguments once in source order and retain the original
+Creating an alias or selecting an ordinary-only function value does not execute
+the body. Calls evaluate arguments once in source order and retain the original
 invocation effects, including through inferred private wrappers. Completing a
-pending call result does not replay the call. Primitive boxing, records, ADTs,
-and monomorphic callbacks cross the same representation boundary as direct
-instances. Reversing concrete type uses does not specialize the alias.
+pending ordinary-only call result does not replay the call. Primitive boxing,
+records, ADTs, and monomorphic callbacks cross the same representation boundary
+as direct instances. Reversing concrete type uses does not specialize the alias.
 
 The checked [`JVM example`](../../examples/specification/run/generic-public-scheme-aliases/)
 observes direct and selected-value linkage through a dependency package's public

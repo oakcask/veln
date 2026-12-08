@@ -33,16 +33,15 @@ parameters.
 [Transparent local scheme aliases](../specification/types.md#local-generic-function-scheme-aliases)
 and [public aliases and re-exports](../specification/types.md#public-generic-function-scheme-aliases)
 retain source-loaded ordinary-type schemes for independent calls and per-use
-monotype selection, including through dependency package exports. Local aliases
-also retain joint type/row schemes for calls with complete explicit ordinary
-arguments and an inferred row. Public aliases still exclude effect-row binders;
-joint local schemes do not support omitted ordinary arguments or monotype
-selection. Artifact-only consumers remain unsupported.
+monotype selection, including through dependency package exports. Both local
+and public aliases also retain joint type/row schemes for calls with complete
+explicit ordinary arguments and an inferred row, including through source-loaded
+dependency exports. Joint schemes do not support omitted ordinary arguments or
+monotype selection. Artifact-only consumers remain unsupported.
 These facilities do not yet satisfy the wrappers' dependency on omitted-argument
-joint type/row inference, joint public scheme aliases, joint monotype selection,
-and retained schemes in artifacts. The
-[generic-functions proposal](generic-functions.md) owns those remaining
-requirements. These are concrete language limitations
+joint type/row inference, joint monotype selection, and retained schemes in
+artifacts. The [generic-functions proposal](generic-functions.md) owns those
+remaining requirements. These are concrete language limitations
 relevant to generalizing the wrappers, not evidence of poor historical design.
 The inspected source does not establish the original author's intent. Implement
 this proposal once the remaining generic boundaries work through cross-package
