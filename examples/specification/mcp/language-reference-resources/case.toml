@@ -78,7 +78,12 @@ contains = "### Accepted source-surface case"
 [[mcp_assert]]
 id = 4
 path = "/result/contents/0/text"
-contains = "Module        ::= ModuleHeader? UseDecl* Item*"
+contains = "source_file ::= nls module_header use_decls items nls"
+
+[[mcp_assert]]
+id = 4
+path = "/result/contents/0/text"
+contains = "predicate_classify_structural_tokens_3 ::="
 
 [[mcp_assert]]
 id = 4
