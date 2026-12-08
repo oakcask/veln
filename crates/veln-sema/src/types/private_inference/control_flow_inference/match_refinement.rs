@@ -73,46 +73,13 @@ impl MatchRefinement {
         };
         let variants = match &pattern.kind {
             PatternKind::Constructor { name, .. } => {
-                let descriptor = context
-                    .adts
-                    .descriptor_for_type_prefer_module(ty, context.current_module)?;
-                let constructor = context.adts.constructor_for_descriptor(
-                    name,
-                    descriptor,
-                    context.current_module,
-                    context.uses,
-                )?;
-                let rank = self.order.rank(&constructor.variant.name)?;
-                if !self.in_domain(rank) {
+                let Some(variants) = self.constructor_variants(name, ty, context)? else {
                     return Some(ty.clone());
-                }
-                if self.covered.insert(rank) && self.remaining != 0 {
-                    self.remaining -= 1;
-                }
-                vec![constructor.variant.name.clone()]
+                };
+                variants
             }
             PatternKind::Wildcard | PatternKind::Binding(_) => {
-                let variants = if self.remaining == 0 || self.remaining == self.domain_len {
-                    None
-                } else {
-                    Some(match ty {
-                        Type::VariantRefinement { variants, .. } => variants
-                            .iter()
-                            .filter(|variant| {
-                                self.order
-                                    .rank(variant)
-                                    .is_some_and(|rank| !self.covered.contains(&rank))
-                            })
-                            .cloned()
-                            .collect(),
-                        _ => (0..self.order.len())
-                            .filter(|rank| !self.covered.contains(rank))
-                            .map(|rank| {
-                                self.order.name(rank).expect("ADT variant rank").to_string()
-                            })
-                            .collect(),
-                    })
-                };
+                let variants = self.catch_all_variants(ty);
                 self.remaining = 0;
                 let Some(variants) = variants else {
                     return Some(ty.clone());
@@ -127,6 +94,54 @@ impl MatchRefinement {
             args.to_vec(),
             variants,
         ))
+    }
+
+    // Constructor feasibility uses the original domain, even after coverage.
+    fn constructor_variants(
+        &mut self,
+        name: &[String],
+        ty: &Type,
+        context: &PrivateSignatureInferContext<'_, '_>,
+    ) -> Option<Option<Vec<String>>> {
+        let descriptor = context
+            .adts
+            .descriptor_for_type_prefer_module(ty, context.current_module)?;
+        let constructor = context.adts.constructor_for_descriptor(
+            name,
+            descriptor,
+            context.current_module,
+            context.uses,
+        )?;
+        let rank = self.order.rank(&constructor.variant.name)?;
+        if !self.in_domain(rank) {
+            return Some(None);
+        }
+        if self.covered.insert(rank) && self.remaining != 0 {
+            self.remaining -= 1;
+        }
+        Some(Some(vec![constructor.variant.name.clone()]))
+    }
+
+    // Catch-alls use the uncovered domain, unlike constructor arms.
+    fn catch_all_variants(&self, ty: &Type) -> Option<Vec<String>> {
+        if self.remaining == 0 || self.remaining == self.domain_len {
+            return None;
+        }
+        Some(match ty {
+            Type::VariantRefinement { variants, .. } => variants
+                .iter()
+                .filter(|variant| {
+                    self.order
+                        .rank(variant)
+                        .is_some_and(|rank| !self.covered.contains(&rank))
+                })
+                .cloned()
+                .collect(),
+            _ => (0..self.order.len())
+                .filter(|rank| !self.covered.contains(rank))
+                .map(|rank| self.order.name(rank).expect("ADT variant rank").to_string())
+                .collect(),
+        })
     }
 
     fn in_domain(&self, rank: usize) -> bool {
@@ -146,28 +161,7 @@ fn valid_pattern(
 ) -> bool {
     match &pattern.kind {
         PatternKind::Constructor { name, args, .. } => {
-            if invalid_qualified_constructor_pattern(name) {
-                return false;
-            }
-            let Some(descriptor) = context
-                .adts
-                .descriptor_for_type_prefer_module(ty, context.current_module)
-            else {
-                return false;
-            };
-            let Some(constructor) = context.adts.constructor_for_descriptor(
-                name,
-                descriptor,
-                context.current_module,
-                context.uses,
-            ) else {
-                return false;
-            };
-            args.len() == constructor.variant.payload_fields.len()
-                && args.iter().enumerate().all(|(index, pattern)| {
-                    adt::payload_type(ty, constructor, index)
-                        .is_some_and(|payload| valid_pattern(pattern, &payload, context, names))
-                })
+            valid_constructor_pattern(name, args, ty, context, names)
         }
         PatternKind::Record(fields) => {
             let Type::Record(expected) = ty else {
@@ -203,4 +197,35 @@ fn valid_pattern(
                 && crate::type_relations::is_assignable_with_registry(ty, &actual, context.adts)
         }),
     }
+}
+
+fn valid_constructor_pattern(
+    name: &[String],
+    args: &[Pattern],
+    ty: &Type,
+    context: &PrivateSignatureInferContext<'_, '_>,
+    names: &mut BTreeSet<String>,
+) -> bool {
+    if invalid_qualified_constructor_pattern(name) {
+        return false;
+    }
+    let Some(descriptor) = context
+        .adts
+        .descriptor_for_type_prefer_module(ty, context.current_module)
+    else {
+        return false;
+    };
+    let Some(constructor) = context.adts.constructor_for_descriptor(
+        name,
+        descriptor,
+        context.current_module,
+        context.uses,
+    ) else {
+        return false;
+    };
+    args.len() == constructor.variant.payload_fields.len()
+        && args.iter().enumerate().all(|(index, pattern)| {
+            adt::payload_type(ty, constructor, index)
+                .is_some_and(|payload| valid_pattern(pattern, &payload, context, names))
+        })
 }

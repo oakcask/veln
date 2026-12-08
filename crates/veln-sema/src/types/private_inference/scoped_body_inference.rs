@@ -306,24 +306,8 @@ fn infer_private_let_line(
             context.type_parameters,
         )
     });
-    let (ty, may_contribute, initializer_accepted) = match annotation_type {
-        Some(annotation_type) => {
-            let actual = context.infer_outcome(expr, Some(&annotation_type));
-            let may_contribute = crate::type_relations::is_assignable_nested_with_registry(
-                &annotation_type,
-                &actual.ty,
-                context.adts,
-            );
-            if !may_contribute {
-                *context.failures += 1;
-            }
-            (annotation_type, may_contribute, actual.accepted)
-        }
-        None => {
-            let actual = context.infer_outcome(expr, None);
-            (actual.ty, true, actual.accepted)
-        }
-    };
+    let (ty, may_contribute, initializer_accepted) =
+        infer_private_let_initializer(expr, annotation_type, context);
     let scheme = (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
         .then(|| {
             private_transparent_generic_scheme(
@@ -356,6 +340,31 @@ fn infer_private_let_line(
         PrivateExprInference::successful(Type::unit()),
         may_contribute,
     )
+}
+
+fn infer_private_let_initializer(
+    expr: &Expr,
+    annotation_type: Option<Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (Type, bool, bool) {
+    match annotation_type {
+        Some(annotation_type) => {
+            let actual = context.infer_outcome(expr, Some(&annotation_type));
+            let may_contribute = crate::type_relations::is_assignable_nested_with_registry(
+                &annotation_type,
+                &actual.ty,
+                context.adts,
+            );
+            if !may_contribute {
+                *context.failures += 1;
+            }
+            (annotation_type, may_contribute, actual.accepted)
+        }
+        None => {
+            let actual = context.infer_outcome(expr, None);
+            (actual.ty, true, actual.accepted)
+        }
+    }
 }
 
 pub(crate) fn canonicalize_private_annotation_type(

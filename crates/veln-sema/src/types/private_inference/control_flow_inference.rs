@@ -99,36 +99,7 @@ fn infer_private_control_flow_results<'a>(
         context.bindings.begin_inference_transaction();
         let refinement_frames = context.bindings.match_refinements.frame_count();
         if let Some(pattern) = pattern {
-            let arm_type = refinement.as_mut().and_then(|refinement| {
-                refinement.arm_type(pattern, scrutinee_type.unwrap_or(&Type::Unknown), context)
-            });
-            record_scoped_binding_count(context.bindings);
-            collect_typed_pattern_bindings(
-                pattern,
-                arm_type
-                    .as_ref()
-                    .or(scrutinee_type)
-                    .unwrap_or(&Type::Unknown),
-                context.current_module,
-                context.uses,
-                context.adts,
-                context.bindings,
-            );
-            if let (Some(refinement), Some(arm_type)) = (&refinement, arm_type) {
-                // A complete catch-all binding denotes the same place, so a
-                // nested match on it also refines the original scrutinee.
-                if matches!(pattern.kind, PatternKind::Binding(_))
-                    && context.bindings.len() > binding_count
-                {
-                    context
-                        .bindings
-                        .link_match_refinement_alias(binding_count, refinement.place);
-                }
-                context
-                    .bindings
-                    .match_refinements
-                    .push_refinement(refinement.place, arm_type);
-            }
+            bind_private_control_flow_pattern(pattern, scrutinee_type, &mut refinement, context);
         }
         let admitted_context = expected.is_none()
             && joined_result.as_ref().is_some_and(
@@ -168,6 +139,45 @@ fn infer_private_control_flow_results<'a>(
         context.bindings.truncate(binding_count);
     }
     materialize_private_control_flow_result(result, joined_result, join_failed)
+}
+
+// Pattern scope construction is independent of branch result admission and joining.
+fn bind_private_control_flow_pattern(
+    pattern: &Pattern,
+    scrutinee_type: Option<&Type>,
+    refinement: &mut Option<MatchRefinement>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    let binding_count = context.bindings.len();
+    let arm_type = refinement.as_mut().and_then(|refinement| {
+        refinement.arm_type(pattern, scrutinee_type.unwrap_or(&Type::Unknown), context)
+    });
+    record_scoped_binding_count(context.bindings);
+    collect_typed_pattern_bindings(
+        pattern,
+        arm_type
+            .as_ref()
+            .or(scrutinee_type)
+            .unwrap_or(&Type::Unknown),
+        context.current_module,
+        context.uses,
+        context.adts,
+        context.bindings,
+    );
+    if let (Some(refinement), Some(arm_type)) = (refinement.as_ref(), arm_type) {
+        // A complete catch-all binding denotes the same place, so a
+        // nested match on it also refines the original scrutinee.
+        if matches!(pattern.kind, PatternKind::Binding(_)) && context.bindings.len() > binding_count
+        {
+            context
+                .bindings
+                .link_match_refinement_alias(binding_count, refinement.place);
+        }
+        context
+            .bindings
+            .match_refinements
+            .push_refinement(refinement.place, arm_type);
+    }
 }
 
 // Context admission and expected-type checking are distinct policies. Keep
