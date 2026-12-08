@@ -220,8 +220,10 @@ creation from an effectful invocation. The backend
 [`method-table test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 checks one Object method per declaration and concrete function-value IR types.
 The selected value is monomorphic; a transparent local binding can instead
-retain a [function scheme](#local-scheme-alias-execution). Neither form combines
-ordinary and effect-row instantiation or links artifact-only generic consumers.
+retain a [function scheme](#local-scheme-alias-execution). Monotype selection
+requires an ordinary-only scheme. A retained joint local scheme supports calls
+with complete explicit ordinary arguments and an inferred effect row, not
+monotype selection. Neither facility links artifact-only generic consumers.
 
 ## Local scheme alias execution
 

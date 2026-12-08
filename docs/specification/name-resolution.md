@@ -827,9 +827,11 @@ block do not escape to subsequent body lines.
 
 In a deferred computation, calls through a [local generic function scheme alias](types.md#local-generic-function-scheme-aliases)
 reference and capture the source local binding, even though the call targets
-its owning declaration. This applies to explicit and inferred calls, including
-calls in local initializers. A transitive alias captures the binding used at
-the call, not every earlier alias in its chain. Later shadowing does not change
+its owning declaration. This applies to explicit calls and, for ordinary-only
+schemes, inferred calls, including calls in local initializers. Joint local
+schemes require complete explicit ordinary arguments under the linked type
+rules. A transitive alias captures the binding used at the call, not every
+earlier alias in its chain. Later shadowing does not change
 the deferred call's selected owner. A rejected instance still references the
 source binding; rejecting its tentative types does not undo that capture.
 A binding not referenced by the deferred computation remains subject to the
