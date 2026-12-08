@@ -898,12 +898,20 @@ completes `xs`, and `result` remains `Vec<Int>`. Reading the incomplete local
 and inferring the independent call within one argument does not generalize
 that local or specialize the function scheme.
 
+These completion rules also apply when nested argument blocks capture the
+incomplete local or one of its transparent monomorphic aliases. A fixed sibling
+parameter can complete the alias group before a nested call selects its generic
+callback. The accepted callback then uses that completed monotype.
+
 Completing the captured local does not make an independently unresolved call
 valid, even when that call shares an argument block with a read of the local.
 For example, a call with a fixed `Vec<Int>` result and an unselected generic
 callback remains ambiguous. Its known result shape remains separate from
 acceptance. Rejection of the enclosing call discards tentative `Vec<Int>`
 completion, so a later valid `Vec<String>` context can still complete `xs`.
+This restores the whole transparent alias group, including completion performed
+inside a nested argument block. Completing a captured collection does not select
+a callback whose ordinary binder is unrelated to that collection's element type.
 Later uses of the function scheme also remain independent. The
 [effect rules](effects.md#effect-labels) distinguish rejected callee effects
 from effects of independently evaluated arguments. The
@@ -1082,20 +1090,33 @@ present in both variants. A local reference in an argument must not multiply
 queries of that argument's independent recursive subtree. Pre-annotated
 collection locals provide controls for the third and fourth forms.
 
+A fifth form extends the wildcard-read variant: the deepest recursive block
+also reads every enclosing collection local through `let _` before returning
+`[42]`. The recursive subtree therefore captures the incomplete locals rather
+than remaining independent of them. Its pre-annotated control uses the same
+reads with each collection local declared as `Vec<Int>`. Capturing incomplete
+locals must not multiply inference work merely because enclosing calls revisit
+the same expression before those locals complete.
+
 | Recursive expression | Measured depths | Maximum adjacent query ratio | Query limit at largest depth |
 | --- | --- | --- | --- |
 | Block tail | 6, 8, 10, 12 | 2.5 | Fewer than 10,000 |
 | Non-tail initializer | 4, 6, 8, 10 | 3 | Fewer than 12,000 |
 | Initializer with sibling local completion, or its pre-annotated control | 4, 5, 6, 7, 8 | 2.5 | Fewer than 14,000 |
 | Same-argument local read and independent recursive expression, or its pre-annotated control | 4, 5, 6, 7, 8 | 2.5 | Fewer than 14,000 |
+| Recursive leaf reading every enclosing collection local, or its pre-annotated control | 4, 5, 6, 7, 8 | 2.5 | Fewer than 6,000 |
 
 Each input must finish analysis without diagnostics. The metric counts entries
 to the shared ordinary-instance inference query, including collection and
 contextual retry passes, across semantic analysis. It does not count source
 statements or use elapsed time as a pass condition. The adjacent ratios and
-largest-depth limits jointly detect repeated expansion of independent nested
-arguments when another argument completes a local. These bounds apply to the
-named workloads, not to arbitrary programs or wall-clock latency. The
+largest-depth limits jointly detect repeated expansion of nested arguments
+when another argument completes a local, including subtrees that
+capture those locals. For the recursive-leaf form, the pending-local query count
+at each measured depth must also be at most twice its pre-annotated control
+count, comparing direct references and local scheme aliases separately.
+These bounds apply to the named workloads, not to arbitrary programs or
+wall-clock latency. The
 [`nested completion tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/nested_inference.rs)
 check all forms for both declaration references and local scheme aliases and
 report parsing, lowering, and analysis times for investigation.
