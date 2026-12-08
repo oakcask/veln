@@ -329,3 +329,113 @@ fn generic_public_scheme_aliases_publication_keeps_same_named_package_owners_sep
         );
     }
 }
+
+fn renamed_import_publication_project() -> SurfaceModule {
+    let mut module = package_owned_module(
+        &format!(
+            "use api as rejected from \"dependency/pkg\"\nuse api as accepted from \"other/pkg\"\n{local_state}fn original<T>(value: T) -> LocalState::Hidden\n Hidden\nend\npub fn direct = original\npub fn local = direct\npub fn imported = rejected::direct\npub fn forwarded = imported\npub fn good = accepted::direct\nfn caller() -> ()\n let number: Int = good(1)\n let text: String = good(\"s\")\n ()\nend\n",
+            local_state = STATE.replace("State", "LocalState")
+        ),
+        "consumer/pkg",
+        "app",
+    );
+    for (package, source) in [
+        (
+            "dependency/pkg",
+            format!(
+                "{STATE}fn original<T>(value: T) -> State::Hidden\n Hidden\nend\npub fn direct = original\n"
+            ),
+        ),
+        (
+            "other/pkg",
+            "fn original<T>(value: T) -> T\n value\nend\npub fn direct = original\n".into(),
+        ),
+        (
+            "consumer/pkg",
+            "pub fn direct<T>(value: T) -> Bool\n false\nend\n".into(),
+        ),
+    ] {
+        extend_surface_module(&mut module, package_owned_module(&source, package, "api"));
+    }
+
+    module
+}
+
+#[test]
+fn generic_public_scheme_aliases_renamed_imports_share_callable_and_failure_owners() {
+    let module = renamed_import_publication_project();
+    let lowered = lower_checked_surface_module(&module);
+    assert_eq!(
+        lowered
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.id == "type.variant_refinement_private")
+            .count(),
+        2,
+        "{:#?}",
+        lowered.diagnostics
+    );
+    assert!(lowered.core.is_none());
+    assert!(lowered.ir.is_none());
+    let env = TypeEnvironment::from_module(&module);
+    assert!(env.function("original").is_some());
+    let calls = facts(&module, "caller");
+    assert_eq!(calls.generic.len(), 2);
+    assert!(calls.generic.values().all(|instance| {
+        instance.target_name == "other/pkg::api::original"
+            && instance.params == [instance.result.clone()]
+    }));
+
+    for (name, owner, cause_owner) in [
+        ("direct", "consumer/pkg::app", "consumer/pkg::app"),
+        ("local", "consumer/pkg::app", "consumer/pkg::app"),
+        ("direct", "dependency/pkg::api", "dependency/pkg::api"),
+        ("imported", "consumer/pkg::app", "dependency/pkg::api"),
+        ("forwarded", "consumer/pkg::app", "dependency/pkg::api"),
+    ] {
+        assert!(
+            env.unqualified_function_in_owner(
+                name,
+                Some(owner),
+                Some(owner.split("::").next().unwrap())
+            )
+            .found()
+            .is_none(),
+            "{owner}::{name}"
+        );
+        let unpublished = lowered
+            .unpublished_declarations
+            .iter()
+            .find(|declaration| {
+                declaration.name == name && declaration.module_name.as_deref() == Some(owner)
+            })
+            .unwrap();
+        let variant = if cause_owner == "consumer/pkg::app" {
+            "LocalState"
+        } else {
+            "State"
+        };
+        let exposure = lowered
+            .diagnostics
+            .iter()
+            .find(|diagnostic| {
+                diagnostic
+                    .message
+                    .contains(&format!("{cause_owner}::{variant}::Hidden"))
+            })
+            .unwrap();
+        assert_eq!(exposure.id, "type.variant_refinement_private");
+        assert_eq!(unpublished.causal_diagnostics.len(), 1, "{unpublished:#?}");
+        assert_eq!(
+            unpublished.causal_diagnostics[0].span,
+            exposure.span.clone().unwrap(),
+            "{owner}::{name}"
+        );
+    }
+    assert!(
+        lowered
+            .unpublished_declarations
+            .iter()
+            .all(|declaration| declaration.name != "good")
+    );
+}
