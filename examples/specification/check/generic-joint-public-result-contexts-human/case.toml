@@ -1,5 +1,5 @@
 # CLI contract: rejected joint calls retain parameter result diagnostics and argument effects,
-# not rejected inner/outer invocation effects. Accepted calls retain both invocation effects.
+# including ordinary inference and invalid arity, not rejected inner/outer invocation effects. Accepted calls retain both invocation effects.
 command = ["check", "main.veln"]
 exit = 1
 

@@ -26,3 +26,51 @@ main.veln:95:1: error[effect.missing_public]: public function uses undeclared ef
   note: main.veln:96:2: Call to `accepted_row` requires this effect.
 main.veln:95:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
   note: main.veln:96:2: Call to `accepted_row` requires this effect.
+main.veln:113:19: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:113:19: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:12: Effect row `E` declared here.
+  note: main.veln:1:13: Type parameter `T` declared here.
+  note: main.veln:99:21: Type parameter `U` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:113:19: Argument 1 contributes to this call's type constraints.
+  note: main.veln:113:37: Argument 2 contributes to this call's type constraints.
+main.veln:120:16: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:120:16: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:12: Effect row `E` declared here.
+  note: main.veln:1:13: Type parameter `T` declared here.
+main.veln:127:18: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:127:18: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:12: Effect row `E` declared here.
+  note: main.veln:1:13: Type parameter `T` declared here.
+main.veln:137:3: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:137:3: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:10: Effect row `E` declared here.
+  note: main.veln:7:11: Type parameter `T` declared here.
+  note: main.veln:99:21: Type parameter `U` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:136:19: Argument 1 contributes to this call's type constraints.
+  note: main.veln:141:7: Argument 2 contributes to this call's type constraints.
+main.veln:146:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:147:2: Call to `inferred_row_rejected` requires this effect.
+main.veln:151:16: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:151:16: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:10: Effect row `E` declared here.
+  note: main.veln:7:11: Type parameter `T` declared here.
+main.veln:159:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:160:2: Call to `extra_row_rejected` requires this effect.
+main.veln:166:3: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:166:3: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:10: Effect row `E` declared here.
+  note: main.veln:7:11: Type parameter `T` declared here.
+main.veln:175:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:176:2: Call to `missing_row_rejected` requires this effect.
+main.veln:179:24: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:179:24: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:12: Effect row `E` declared here.
+  note: main.veln:1:13: Type parameter `T` declared here.
+  note: main.veln:179:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:99:21: Type parameter `U` declared here.
+main.veln:192:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:193:2: Call to `inferred_accepted` requires this effect.
+main.veln:192:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:193:2: Call to `inferred_accepted` requires this effect.
+main.veln:192:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:193:2: Call to `inferred_accepted` requires this effect.

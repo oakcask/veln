@@ -95,3 +95,100 @@ end
 pub fn accepted_row_boundary() -> ()
 	accepted_row()
 end
+
+fn ordinary_consume<U>(x: String, y: U) -> () effects [net]
+	()
+end
+fn extra_consume(x: String) -> () effects [net]
+	()
+end
+fn missing_consume(x: String, y: Int) -> () effects [net]
+	()
+end
+fn ordinary_accept<U>(x: Int, y: U) -> () effects [net]
+	()
+end
+
+fn inferred_rejected() -> ()
+	ordinary_consume(chained<Int>(42), 1)
+	()
+end
+pub fn inferred_boundary() -> ()
+	inferred_rejected()
+end
+fn extra_rejected() -> ()
+	extra_consume(chained<Int>(42), 1)
+	()
+end
+pub fn extra_boundary() -> ()
+	extra_rejected()
+end
+fn missing_rejected() -> ()
+	missing_consume(chained<Int>(42))
+	()
+end
+pub fn missing_boundary() -> ()
+	missing_rejected()
+end
+fn inferred_row_rejected() -> ()
+	let local = row_chain
+	let xs = []
+	ordinary_consume(begin
+		local<Int>(noisy, begin
+			argument()
+			xs
+		end)
+	end, 1)
+	local<String>(quiet, xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn inferred_row_boundary() -> ()
+	inferred_row_rejected()
+end
+fn extra_row_rejected() -> ()
+	let xs = []
+	extra_consume(row_chain<Int>(noisy, begin
+		argument()
+		xs
+	end), 1)
+	row_chain<String>(quiet, xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn extra_row_boundary() -> ()
+	extra_row_rejected()
+end
+fn missing_row_rejected() -> ()
+	let local = row_chain
+	let xs = []
+	missing_consume(begin
+		local<Int>(noisy, begin
+			argument()
+			xs
+		end)
+	end)
+	local<String>(quiet, xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn missing_row_boundary() -> ()
+	missing_row_rejected()
+end
+fn explicit_rejected() -> ()
+	ordinary_consume<Int>(chained<Int>(42), 1)
+	()
+end
+pub fn explicit_boundary() -> ()
+	explicit_rejected()
+end
+fn inferred_accepted() -> ()
+	let local = row_chain
+	ordinary_accept(begin
+		local<Int>(noisy, [argument()])
+	end, 1)
+	()
+end
+pub fn inferred_accepted_boundary() -> ()
+	inferred_accepted()
+end

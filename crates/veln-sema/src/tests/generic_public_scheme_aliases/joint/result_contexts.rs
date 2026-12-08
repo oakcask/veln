@@ -359,33 +359,35 @@ fn joint_accepted_consumers_keep_inferred_rows_and_invocation_effects() {
 
 #[test]
 fn rejected_row_consumers_keep_only_independent_parameter_structure() {
-    for shape in ["bare", "parenthesized", "block"] {
-        let call = "chained<Int>(42)";
-        let wrapped = wrap_argument(call, shape);
-        let (module, diagnostics) = analyze(&format!(
-            "fn identity<T, effect E>(x: T) -> T effects [time]\n x\nend\n\
+    for (parameters, arguments) in [("", ""), ("", ", 1"), (", y: Int", "")] {
+        for shape in ["bare", "parenthesized", "block"] {
+            let call = "chained<Int>(42)";
+            let wrapped = wrap_argument(call, shape);
+            let (module, diagnostics) = analyze(&format!(
+                "fn identity<T, effect E>(x: T) -> T effects [time]\n x\nend\n\
              pub fn chained = identity\n\
              fn callback() -> Int effects [net]\n 42\nend\n\
              fn transport<T, effect E>(f: fn() -> T effects [...E]) -> fn() -> T effects [...E] effects [stdio]\n f\nend\n\
              pub fn carried = transport\n\
-             fn consume<effect F>(f: fn() -> Int effects [...F], x: String) -> () effects [fs, ...F]\n ()\nend\n\
-             fn wrapper() -> ()\n consume(carried<Int>(callback), {wrapped})\n ()\nend\n\
+             fn consume<effect F>(f: fn() -> Int effects [...F], x: String{parameters}) -> () effects [fs, ...F]\n ()\nend\n\
+             fn wrapper() -> ()\n consume(carried<Int>(callback), {wrapped}{arguments})\n ()\nend\n\
              pub fn caller() -> ()\n wrapper()\nend\n"
-        ));
-        assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
-        assert!(diagnostics.iter().any(|d| d.id == "type.mismatch"));
-        assert_eq!(
-            TypeEnvironment::from_module(&module)
-                .function("wrapper")
-                .unwrap()
-                .effects,
-            ["stdio"]
-        );
-        let checked = facts(&module, "wrapper");
-        // The rejected consumer commits no nested instance facts, but the
-        // independent transport evaluation still requires stdio, not net.
-        assert!(checked.generic.is_empty());
-        assert!(checked.row_calls.is_empty());
+            ));
+            assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+            assert!(diagnostics.iter().any(|d| d.id == "type.mismatch"));
+            assert_eq!(
+                TypeEnvironment::from_module(&module)
+                    .function("wrapper")
+                    .unwrap()
+                    .effects,
+                ["stdio"]
+            );
+            let checked = facts(&module, "wrapper");
+            // The rejected consumer commits no nested instance facts, but the
+            // independent transport evaluation still requires stdio, not net.
+            assert!(checked.generic.is_empty());
+            assert!(checked.row_calls.is_empty());
+        }
     }
 }
 
@@ -424,3 +426,5 @@ fn json_string_field_is(value: &JsonValue, field: &str, expected: &str) -> bool 
         name == field && value.as_text() == Some(expected)
     }))
 }
+
+mod consumer_dispatch;

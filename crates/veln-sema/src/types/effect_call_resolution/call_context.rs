@@ -6,7 +6,8 @@ use super::*;
 // or row solutions. Parameters alone cannot describe a non-tail initializer
 // or a match scrutinee inside an argument.
 pub(in crate::types) struct EffectCallContext {
-    // One context per supplied argument; variadic tails are already expanded.
+    // Supplied argument contexts, with variadic tails expanded. Invalid arity
+    // may leave only a known prefix; extra arguments have no parameter.
     pub(in crate::types) params: crate::semantic_model::TypeArgs,
     pub(in crate::types) bindings: Option<PrivateBindings>,
 }

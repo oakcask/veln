@@ -1366,7 +1366,11 @@ independent instances and contribute their invocation and argument-evaluation
 effects. Tail expressions, local annotations, and call parameters retain their
 expected-type constraints. A known parameter type still constrains a nested
 argument call when the outer consumer is rejected, whether that consumer is
-pure or effectful. Parentheses and a `begin` argument preserve that context.
+pure or effectful. This also applies when ordinary type inference fails:
+fixed parameter structure remains known, but unresolved ordinary binders and
+rejected ordinary solutions do not. A value-argument count mismatch preserves
+context for the supplied fixed prefix; an extra argument has no parameter
+context. Parentheses and a `begin` argument preserve that context.
 An unresolved call-bound row or a rejected row solution does not provide
 independently known context. The [effect rules](effects.md#effect-labels)
 define which invocation and argument-evaluation effects survive rejection.

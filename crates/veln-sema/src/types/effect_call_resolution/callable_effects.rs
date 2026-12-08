@@ -14,20 +14,28 @@ pub(in crate::types) fn instantiate_call_effect_rows(
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
 ) -> Option<(Vec<String>, EffectCallContext)> {
-    // Every named scheme (declaration, public alias, or local alias) must
-    // pass the same omitted-call boundary before publishing invocation
-    // effects or argument context. In particular, an unused row binder
-    // does not turn a joint scheme into a monomorphic callable.
-    if !signature.type_parameters.is_empty()
-        && !context.explicit_calls.supports_inference(signature)
-    {
-        return None;
-    }
-    if !signature.type_parameters.is_empty() && args.len() == signature.params.len() {
-        // This scope excludes call-bound rows: ordinary substitution cannot
-        // change the declaration's concrete effect set. Argument effects are
-        // collected independently by the caller even when its type is rejected.
-        return inferred_ordinary_call_effects(signature, args, expected, context);
+    if !signature.type_parameters.is_empty() {
+        // Keeping a scheme does not admit omitted joint calls. Do not let
+        // recovery of an ordinary inference failure bypass this scope gate.
+        if !context.explicit_calls.supports_inference(signature) {
+            return None;
+        }
+        if args.len() == signature.params.len()
+            && let Some(admitted) =
+                inferred_ordinary_call_effects(signature, args, expected, context)
+        {
+            return Some(admitted);
+        }
+        // Failed inference (including arity rejection) contributes neither
+        // invocation effects nor tentative bindings. Only the original fixed
+        // structure is independent evidence; a rejected ordinary solution is
+        // not. Erase declaration-owned binders before traversing arguments.
+        let unknowns = vec![Type::Unknown; signature.type_parameters.len()];
+        let (params, _) = crate::call_resolution::generic::instantiate(signature, &unknowns);
+        return Some((
+            Vec::new(),
+            independent_argument_context(&params, None, None, args.len()),
+        ));
     }
     instantiate_callable_effect_rows(
         &signature.params,
@@ -109,7 +117,10 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
     let arity_matches =
         args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
     if !arity_matches {
-        return None;
+        return Some((
+            Vec::new(),
+            independent_argument_context(params, variadic, row, args.len()),
+        ));
     }
     let arguments = args.iter().collect::<Vec<_>>();
     let bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
@@ -221,20 +232,15 @@ fn pure_row_free_call_wraps_call(
             .any(|arg| matches!(arg.kind, ExprKind::Call { .. }))
 }
 
-// The context describes arguments, not just the declaration's fixed prefix.
-// Both collectors consume this same expanded list, including the pure fast path.
+// Match only supplied arguments: truncate missing fixed parameters, expand a
+// variadic tail, and leave extra arguments without a fabricated parameter.
+// Both collectors use get(index), so a known prefix also represents bad arity.
 fn argument_params(
     params: &[Type],
     variadic: Option<&Type>,
     count: usize,
 ) -> crate::semantic_model::TypeArgs {
     (0..count)
-        .map(|index| {
-            params
-                .get(index)
-                .or(variadic)
-                .expect("admitted call arity")
-                .clone()
-        })
+        .map_while(|index| params.get(index).or(variadic).cloned())
         .collect()
 }
