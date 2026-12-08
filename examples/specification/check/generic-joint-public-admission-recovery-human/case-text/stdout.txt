@@ -1,0 +1,52 @@
+invalid_values.veln:1:23: error[type.mismatch]: expected `Int`, but found `String`
+main.veln:37:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:38:2: Call to `module_data` requires this effect.
+main.veln:47:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:48:2: Call to `literal_pattern` requires this effect.
+main.veln:54:30: error[type.mismatch]: generic function cannot satisfy `fn(Int) -> String`
+  note: main.veln:13:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: main.veln:13:13: Type parameter `T` declared here.
+  note: main.veln:54:3: Expected function type `fn(Int) -> String` fixed here.
+  note: main.veln:52:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:9:11: Effect row `F` declared here.
+  note: main.veln:9:12: Type parameter `U` declared here.
+main.veln:63:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:64:2: Call to `ordinary_bad` requires this effect.
+main.veln:63:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:64:2: Call to `ordinary_bad` requires this effect.
+main.veln:70:24: error[type.field_missing]: type `{present: Int}` has no field `missing`
+  note: main.veln:70:11: Field access base has type `{present: Int}`.
+main.veln:79:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:80:2: Call to `field_bad` requires this effect.
+main.veln:79:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:80:2: Call to `field_bad` requires this effect.
+main.veln:86:11: error[type.mismatch]: expected `Result<unknown, unknown>`, but found `Int`
+  note: main.veln:84:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:9:11: Effect row `F` declared here.
+  note: main.veln:9:12: Type parameter `U` declared here.
+main.veln:95:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:96:2: Call to `try_bad` requires this effect.
+main.veln:95:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:96:2: Call to `try_bad` requires this effect.
+main.veln:102:8: error[type.field_missing]: type `{present: Int}` has no field `missing`
+main.veln:111:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:112:2: Call to `pattern_bad` requires this effect.
+main.veln:111:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:112:2: Call to `pattern_bad` requires this effect.
+main.veln:127:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:128:2: Call to `pattern_good` requires this effect.
+main.veln:127:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:128:2: Call to `pattern_good` requires this effect.
+main.veln:127:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:128:2: Call to `pattern_good` requires this effect.
+main.veln:133:21: error[type.match_impossible_variant]: variant `Closed` is excluded by the refined match domain
+  note: main.veln:132:48: The feasible match domain is `State::Ready`.
+  note: values.veln:1:5: The selected ADT is `State`.
+main.veln:147:4: error[type.match_redundant_arm]: match arm has no remaining variant to cover
+  note: main.veln:146:4: This preceding arm first covered `Ready`.
+main.veln:157:15: error[type.match_non_exhaustive]: match is missing case Closed
+  note: main.veln:157:21: Scrutinee has type `State`.
+  note: main.veln:160:3: This arm covers Ready.
+main.veln:167:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:168:2: Call to `incomplete` requires this effect.
+main.veln:171:15: error[name.unresolved]: unresolved value `rejected::number`

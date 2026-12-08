@@ -1,6 +1,12 @@
 use super::*;
 
-type ScopeKey = (Option<usize>, (usize, Vec<String>), Type);
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(in crate::types) enum PlaceRootKey {
+    Binding(usize),
+    ModuleValue(crate::types::ModuleValueIdentity),
+}
+pub(in crate::types) type PlaceKey = (PlaceRootKey, Vec<String>);
+type ScopeKey = (Option<usize>, PlaceKey, Type);
 
 // Refinement is a scoped read fact, not monotype completion. Intern paths and
 // share one fact per place; never rewrite every binding in an alias class.
@@ -9,6 +15,8 @@ pub(in crate::types) struct MatchRefinements {
     names: BTreeMap<String, Vec<usize>>,
     places: Vec<usize>,
     fields: BTreeMap<(usize, String), usize>,
+    module_places: BTreeMap<crate::types::ModuleValueIdentity, usize>,
+    module_paths: BTreeMap<Vec<String>, usize>,
     next_place: usize,
     origins: Vec<PlaceOrigin>,
     // Capturing a field alias without its ancestor still retains its kind.
@@ -21,6 +29,7 @@ pub(in crate::types) struct MatchRefinements {
 
 enum PlaceOrigin {
     Binding(usize),
+    ModuleValue(crate::types::ModuleValueIdentity, Type),
     Field(usize, String),
 }
 
@@ -57,11 +66,14 @@ impl MatchRefinements {
     // Preserve field aliases as place identities, not just binding-to-binding
     // equivalence. A catch-all can name a field while a nested arm refines it.
     pub(in crate::types) fn capture_into(&self, indices: &[usize], target: &mut Self) {
-        let mut places = indices
-            .iter()
-            .enumerate()
-            .map(|(local, &source)| (self.binding_place(source), target.binding_place(local)))
-            .collect::<BTreeMap<_, _>>();
+        let mut places = BTreeMap::new();
+        for (local, &source) in indices.iter().enumerate() {
+            let place = self.binding_place(source);
+            let captured = *places
+                .entry(place)
+                .or_insert_with(|| target.binding_place(local));
+            target.link(local, captured);
+        }
         for (local, &source) in indices.iter().enumerate() {
             let place = self.binding_place(source);
             if let Some(captured) = self.capture_field_place(place, &places, target) {
@@ -100,6 +112,9 @@ impl MatchRefinements {
         places: &BTreeMap<usize, usize>,
         target: &mut Self,
     ) -> Option<usize> {
+        if let PlaceOrigin::ModuleValue(identity, ty) = &self.origins[place] {
+            return Some(target.intern_module_value(identity.clone(), ty));
+        }
         let PlaceOrigin::Field(parent, field) = &self.origins[place] else {
             return None;
         };
@@ -109,6 +124,12 @@ impl MatchRefinements {
         loop {
             if let Some(&root) = places.get(&parent) {
                 ancestor = Some((root, fields.len()));
+            }
+            if let PlaceOrigin::ModuleValue(identity, ty) = &self.origins[parent] {
+                ancestor = Some((
+                    target.intern_module_value(identity.clone(), ty),
+                    fields.len(),
+                ));
             }
             let PlaceOrigin::Field(next, field) = &self.origins[parent] else {
                 break;
@@ -158,17 +179,21 @@ impl MatchRefinements {
 
     // Physical intern IDs change when a retry recreates scoped locals. Cache
     // identity follows the lexical root and path instead of allocation order.
-    pub(in crate::types) fn binding_key(&self, index: usize) -> (usize, Vec<String>) {
+    pub(in crate::types) fn binding_key(&self, index: usize) -> PlaceKey {
         self.place_key(self.binding_place(index))
     }
 
-    fn place_key(&self, mut place: usize) -> (usize, Vec<String>) {
+    fn place_key(&self, mut place: usize) -> PlaceKey {
         let mut fields = Vec::new();
         loop {
             match &self.origins[place] {
                 PlaceOrigin::Binding(index) => {
                     fields.reverse();
-                    return (*index, fields);
+                    return (PlaceRootKey::Binding(*index), fields);
+                }
+                PlaceOrigin::ModuleValue(identity, _) => {
+                    fields.reverse();
+                    return (PlaceRootKey::ModuleValue(identity.clone()), fields);
                 }
                 PlaceOrigin::Field(parent, field) => {
                     fields.push(field.clone());
@@ -182,6 +207,78 @@ impl MatchRefinements {
         self.places[index] = place;
     }
 
+    fn name_place(&self, segments: &[String]) -> Option<usize> {
+        match segments {
+            [name] => self
+                .visible_index(name)
+                .map(|index| self.binding_place(index)),
+            _ => self.module_paths.get(segments).copied(),
+        }
+    }
+
+    fn intern_module_value(
+        &mut self,
+        identity: crate::types::ModuleValueIdentity,
+        ty: &Type,
+    ) -> usize {
+        if let Some(&place) = self.module_places.get(&identity) {
+            return place;
+        }
+        let place = self.next_place;
+        self.next_place += 1;
+        self.origins
+            .push(PlaceOrigin::ModuleValue(identity.clone(), ty.clone()));
+        self.module_places.insert(identity, place);
+        place
+    }
+
+    // Qualified immutable module data uses the body's owner-aware lookup.
+    // Bare names remain lexical places, just as in the body checker.
+    pub(in crate::types) fn prepare_module_root(
+        &mut self,
+        expr: &Expr,
+        environment: Option<&crate::types::effect_call_resolution::EffectModuleValues<'_>>,
+        current_module: Option<&str>,
+        current_package: Option<&str>,
+    ) {
+        let Some(environment) = environment else {
+            return;
+        };
+        let mut root = expr;
+        while let ExprKind::FieldAccess { base, .. } = &root.kind {
+            root = base;
+        }
+        let ExprKind::NamePath { segments, .. } = &root.kind else {
+            return;
+        };
+        if segments.len() < 2 {
+            return;
+        }
+        if let crate::types::ModuleValueLookup::Available(value) =
+            environment.module_value_path_in_owner(segments, current_module, current_package)
+        {
+            self.register_module_value(segments, value);
+        }
+    }
+
+    pub(in crate::types) fn register_module_value(
+        &mut self,
+        segments: &[String],
+        value: &crate::types::ModuleValueSignature,
+    ) {
+        if segments.len() > 1 {
+            let place = self.intern_module_value(value.identity(), &value.ty);
+            self.module_paths.insert(segments.to_vec(), place);
+        }
+    }
+
+    pub(in crate::types) fn for_module_value(
+        &self,
+        identity: &crate::types::ModuleValueIdentity,
+    ) -> Option<&Type> {
+        self.for_place(*self.module_places.get(identity)?)
+    }
+
     pub(in crate::types) fn stable_place(&mut self, expr: &Expr) -> Option<usize> {
         let mut current = expr;
         let mut fields = Vec::new();
@@ -192,10 +289,7 @@ impl MatchRefinements {
         let ExprKind::NamePath { segments, .. } = &current.kind else {
             return None;
         };
-        let [name] = segments.as_slice() else {
-            return None;
-        };
-        let mut place = self.binding_place(self.visible_index(name)?);
+        let mut place = self.name_place(segments)?;
         for field in fields.into_iter().rev() {
             place = self.field_place(place, field);
         }
@@ -234,10 +328,7 @@ impl MatchRefinements {
                 let ExprKind::NamePath { segments, .. } = &base.kind else {
                     return None;
                 };
-                let [name] = segments.as_slice() else {
-                    return None;
-                };
-                Some(self.binding_place(self.visible_index(name)?))
+                self.name_place(segments)
             })?;
         let place = self.field_place(parent, field);
         self.last_field_place = Some((expr.node_id, place));
@@ -245,12 +336,13 @@ impl MatchRefinements {
     }
 
     pub(in crate::types) fn feasible_type<'a>(
-        &self,
+        &'a self,
         place: usize,
         bindings: &'a [Binding],
     ) -> Option<&'a Type> {
         match &self.origins[place] {
             PlaceOrigin::Binding(index) => Some(&bindings[*index].ty),
+            PlaceOrigin::ModuleValue(_, ty) => Some(ty),
             PlaceOrigin::Field(parent, field) => {
                 self.feasible_type(*parent, bindings)?.record_field(field)
             }

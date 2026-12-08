@@ -1,0 +1,176 @@
+# Compiler contract: effects follow accepted arguments, not recovered result shapes.
+use values as selected
+use invalid_values as rejected
+let number: Int = 42
+fn take<T, effect E>(value: T) -> T effects [stdio]
+ value
+end
+pub fn renamed = take
+fn consume<U, effect F>(x: Int, y: U) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn identity<T>(value: T) -> T
+ value
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+ xs
+end
+pub fn kept = keep
+fn argument() -> () effects [fs]
+ ()
+end
+fn module_data() -> ()
+ renamed<Int>(number)
+ renamed<Int>(selected::number)
+ match selected::current
+  selected::State::Ready => renamed<selected::State::Ready>(selected::current)
+  selected::State::Closed => selected::State::Ready
+ end
+ let root = selected::holder
+ match root.state
+  selected::State::Ready => renamed<selected::State::Ready>(selected::holder.state)
+  selected::State::Closed => selected::State::Ready
+ end
+ ()
+end
+pub fn module_caller() -> ()
+ module_data()
+end
+fn literal_pattern() -> ()
+ renamed<String>(match true
+  42 => "yes"
+  _ => "ok"
+ end)
+ ()
+end
+pub fn literal_caller() -> ()
+ literal_pattern()
+end
+fn ordinary_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let f: fn(Int) -> String = identity
+  let alias = xs
+  identity<Vec<Int>>(alias)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn ordinary_bad_caller() -> ()
+ ordinary_bad()
+end
+fn field_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let x = {present: 0}.missing
+  let alias = xs
+  identity<Vec<Int>>(alias)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn field_bad_caller() -> ()
+ field_bad()
+end
+fn try_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let x = 1?
+  let alias = xs
+  identity<Vec<Int>>(alias)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn try_bad_caller() -> ()
+ try_bad()
+end
+fn pattern_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let {missing: value} = {present: 0}
+  let alias = xs
+  identity<Vec<Int>>(alias)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn pattern_bad_caller() -> ()
+ pattern_bad()
+end
+fn pattern_good() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let {present: value} = {present: 0}
+  let alias = xs
+  identity<Vec<String>>(alias)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn pattern_good_caller() -> ()
+ pattern_good()
+end
+fn impossible(state: selected::State) -> ()
+ match state
+  selected::State::Ready => renamed<Int>(match state
+   selected::State::Closed => 1
+   selected::State::Ready => 1
+  end)
+  selected::State::Closed => 1
+ end
+ ()
+end
+pub fn impossible_caller(state: selected::State) -> ()
+ impossible(state)
+end
+fn redundant(state: selected::State) -> ()
+ match state
+  selected::State::Ready => renamed<Int>(match state
+   selected::State::Ready => 1
+   selected::State::Ready => 1
+  end)
+  selected::State::Closed => 1
+ end
+ ()
+end
+pub fn redundant_caller(state: selected::State) -> ()
+ redundant(state)
+end
+fn incomplete(state: selected::State) -> ()
+ renamed<Int>(match begin
+  state
+ end
+  selected::State::Ready => begin
+   argument()
+   1
+  end
+ end)
+ ()
+end
+pub fn incomplete_caller(state: selected::State) -> ()
+ incomplete(state)
+end
+fn unavailable_data() -> ()
+ renamed<Int>(rejected::number)
+ ()
+end
+pub fn unavailable_caller() -> ()
+ unavailable_data()
+end

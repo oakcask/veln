@@ -141,6 +141,18 @@ and [`human`](../../examples/specification/check/generic-joint-public-scoped-adm
 examples check these effect distinctions, accepted controls, and diagnostic
 provenance through private wrappers.
 
+The same [argument-admission rules](types.md#explicit-types-with-an-inferred-effect-row)
+apply to ordinary-only function-value selection, field access, `?`, `let`
+patterns, and match-domain or coverage errors inside a joint call's arguments.
+A normal block tail cannot erase these failures. Conversely, accepted module-data
+reads and top-level literal-pattern recovery retain the invocation effects.
+The admission-recovery
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-recovery-human/)
+examples observe both directions through private wrappers, including `fs` from
+argument evaluation and a later valid `db` instance after rejection. The repaired
+`let` pattern control additionally requires the accepted consumer's `net`.
+
 A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,
 but invoking it does. Nested ordinary generic calls and ADT constructor

@@ -137,6 +137,14 @@ fn infer_private_expr_with_context(
 }
 
 impl PrivateExprInference {
+    pub(super) fn rejected(ty: Type) -> Self {
+        Self {
+            ty,
+            may_contribute: false,
+            accepted: false,
+        }
+    }
+
     pub(super) fn successful(ty: Type) -> Self {
         Self {
             ty,
@@ -204,6 +212,9 @@ fn infer_private_value_type(
             context.bindings,
             context.signatures_by_path,
             context.adts,
+            context
+                .effect_declarations
+                .map(|declarations| declarations.value_environment),
         )),
         ExprKind::List(items) => Some(infer_private_list_type(items, expected, context)),
         ExprKind::Dict(entries) => Some(infer_private_dict_type(entries, expected, context)),

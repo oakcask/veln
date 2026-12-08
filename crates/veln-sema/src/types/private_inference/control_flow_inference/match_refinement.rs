@@ -9,6 +9,7 @@ pub(crate) struct PrivateMatchScope {
     ty: Type,
     place: Option<usize>,
     refinement: Option<MatchRefinement>,
+    bool_coverage: Option<u8>,
 }
 
 struct MatchPatternContext<'a> {
@@ -18,6 +19,7 @@ struct MatchPatternContext<'a> {
     adts: &'a AdtRegistry,
     strict_arity: bool,
     require_known_literals: bool,
+    check_literal_type: bool,
 }
 
 impl PrivateMatchScope {
@@ -42,13 +44,24 @@ impl PrivateMatchScope {
             adts,
             strict_arity: true,
             require_known_literals: true,
+            check_literal_type: true,
         };
-        let refinement = place.and_then(|_| MatchRefinement::new(&ty, &context));
+        let refinement = MatchRefinement::new(&ty, &context, place.is_some());
+        let bool_coverage = (ty == Type::bool()).then_some(0);
         Self {
             ty,
             place,
             refinement,
+            bool_coverage,
         }
+    }
+
+    pub(crate) fn is_exhaustive(&self) -> bool {
+        self.bool_coverage.is_none_or(|covered| covered == 3)
+            && self
+                .refinement
+                .as_ref()
+                .is_none_or(|coverage| coverage.remaining == 0)
     }
 
     pub(crate) fn bind_arm(
@@ -60,7 +73,7 @@ impl PrivateMatchScope {
         adts: &AdtRegistry,
     ) -> bool {
         let strict_arity =
-            self.refinement.is_some() && matches!(self.ty, Type::VariantRefinement { .. });
+            self.place.is_some() && matches!(self.ty, Type::VariantRefinement { .. });
         let mut context = MatchPatternContext {
             bindings,
             current_module,
@@ -68,17 +81,38 @@ impl PrivateMatchScope {
             adts,
             strict_arity,
             require_known_literals: false,
+            check_literal_type: false,
         };
-        let accepted = valid_pattern(pattern, &self.ty, &context, &mut BTreeSet::new());
+        let mut accepted = valid_pattern(pattern, &self.ty, &context, &mut BTreeSet::new());
         // Base-domain pattern checking does not diagnose omitted payloads.
         // Such a pattern can admit its result, but cannot supply refinement.
         context.strict_arity = true;
         context.require_known_literals = true;
+        context.check_literal_type = true;
+        let refinable =
+            accepted && valid_pattern(pattern, &self.ty, &context, &mut BTreeSet::new());
         let arm_type = self.refinement.as_mut().and_then(|refinement| {
-            (accepted && valid_pattern(pattern, &self.ty, &context, &mut BTreeSet::new()))
-                .then(|| refinement.arm_type(pattern, &self.ty, &context))
-                .flatten()
+            refinement.arm_rejected = false;
+            let arm_type = if refinable {
+                refinement.arm_type(pattern, &self.ty, &context)
+            } else {
+                // Base-domain coverage counts a constructor even when its
+                // recovery payload cannot establish a scoped read fact.
+                if !refinement.reports_refined_diagnostics {
+                    refinement.cover_base_pattern(pattern, &self.ty, &context);
+                }
+                None
+            };
+            accepted &= !refinement.arm_rejected;
+            self.place.and(arm_type)
         });
+        if let Some(covered) = &mut self.bool_coverage {
+            match pattern.kind {
+                PatternKind::Wildcard | PatternKind::Binding(_) => *covered = 3,
+                PatternKind::BoolLiteral(value) => *covered |= if value { 2 } else { 1 },
+                _ => {}
+            }
+        }
         let binding_count = bindings.len();
         record_scoped_binding_count(bindings);
         collect_typed_pattern_bindings(
@@ -116,10 +150,12 @@ struct MatchRefinement {
     covered: HashSet<usize>,
     domain_len: usize,
     remaining: usize,
+    reports_refined_diagnostics: bool,
+    arm_rejected: bool,
 }
 
 impl MatchRefinement {
-    fn new(ty: &Type, context: &MatchPatternContext<'_>) -> Option<Self> {
+    fn new(ty: &Type, context: &MatchPatternContext<'_>, stable: bool) -> Option<Self> {
         let descriptor = context
             .adts
             .descriptor_for_type_prefer_module(ty, context.current_module)?;
@@ -128,14 +164,16 @@ impl MatchRefinement {
             .variant_declaration_order_for_descriptor(descriptor)?;
         let domain = match ty {
             Type::Named { .. } => None,
-            Type::VariantRefinement { variants, .. } => Some(
+            Type::VariantRefinement { variants, .. } if stable => Some(
                 variants
                     .iter()
                     .map(|name| order.rank(name))
                     .collect::<Option<HashSet<_>>>()?,
             ),
+            Type::VariantRefinement { .. } => None,
             _ => return None,
         };
+        let reports_refined_diagnostics = domain.is_some();
         let domain_len = domain.as_ref().map_or(order.len(), HashSet::len);
         Some(Self {
             order,
@@ -143,6 +181,8 @@ impl MatchRefinement {
             covered: HashSet::new(),
             domain_len,
             remaining: domain_len,
+            reports_refined_diagnostics,
+            arm_rejected: false,
         })
     }
 
@@ -174,6 +214,7 @@ impl MatchRefinement {
                 variants
             }
             PatternKind::Wildcard | PatternKind::Binding(_) => {
+                self.arm_rejected = self.reports_refined_diagnostics && self.remaining == 0;
                 let variants = self.catch_all_variants(ty);
                 self.remaining = 0;
                 let Some(variants) = variants else {
@@ -189,6 +230,23 @@ impl MatchRefinement {
             args.to_vec(),
             variants,
         ))
+    }
+
+    fn cover_base_pattern(
+        &mut self,
+        pattern: &Pattern,
+        ty: &Type,
+        context: &MatchPatternContext<'_>,
+    ) {
+        match &pattern.kind {
+            PatternKind::Constructor { name, .. }
+                if !invalid_qualified_constructor_pattern(name) =>
+            {
+                self.constructor_variants(name, ty, context);
+            }
+            PatternKind::Wildcard | PatternKind::Binding(_) => self.remaining = 0,
+            _ => {}
+        }
     }
 
     // Constructor feasibility uses the original domain, even after coverage.
@@ -209,9 +267,13 @@ impl MatchRefinement {
         )?;
         let rank = self.order.rank(&constructor.variant.name)?;
         if !self.in_domain(rank) {
+            self.arm_rejected = self.reports_refined_diagnostics;
             return Some(None);
         }
-        if self.covered.insert(rank) && self.remaining != 0 {
+        let newly_covered = self.covered.insert(rank);
+        self.arm_rejected =
+            self.reports_refined_diagnostics && (!newly_covered || self.remaining == 0);
+        if newly_covered && self.remaining != 0 {
             self.remaining -= 1;
         }
         Some(Some(vec![constructor.variant.name.clone()]))
@@ -281,6 +343,7 @@ fn valid_pattern(
                 && names.insert(name.clone())
         }
         PatternKind::Wildcard => true,
+        _ if !context.check_literal_type => true,
         _ => infer_pattern_type_from_constructor_patterns(
             pattern,
             context.current_module,
@@ -324,6 +387,40 @@ fn valid_constructor_pattern(
     (!context.strict_arity || args.len() == constructor.variant.payload_fields.len())
         && args.iter().enumerate().all(|(index, pattern)| {
             let payload = adt::payload_type(ty, constructor, index).unwrap_or(Type::Unknown);
-            valid_pattern(pattern, &payload, context, names)
+            valid_pattern(
+                pattern,
+                &payload,
+                &MatchPatternContext {
+                    check_literal_type: true,
+                    ..*context
+                },
+                names,
+            )
         })
+}
+
+// Let patterns use the same recovery rules as match payloads, but do not
+// impose direct refined-match arity or top-level literal checking.
+pub(in crate::types::private_inference) fn private_let_pattern_accepted(
+    pattern: &Pattern,
+    ty: &Type,
+    bindings: &PrivateBindings,
+    current_module: Option<&str>,
+    uses: &[UseDecl],
+    adts: &AdtRegistry,
+) -> bool {
+    valid_pattern(
+        pattern,
+        ty,
+        &MatchPatternContext {
+            bindings,
+            current_module,
+            uses,
+            adts,
+            strict_arity: false,
+            require_known_literals: false,
+            check_literal_type: false,
+        },
+        &mut BTreeSet::new(),
+    )
 }

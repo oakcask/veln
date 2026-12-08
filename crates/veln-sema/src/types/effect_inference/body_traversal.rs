@@ -170,10 +170,30 @@ fn visit_effect_initializer(
         ty = initializer_type;
     }
     canonicalize_binding_effects(&mut ty, current_module, current_package, context);
+    bindings.match_refinements.prepare_module_root(
+        expr,
+        Some(context.value_environment),
+        current_module,
+        current_package,
+    );
+    let module_alias = (matches!(pattern.kind, PatternKind::Binding(_))
+        && matches!(&expr.kind, ExprKind::NamePath { segments, .. } if segments.len() > 1))
+    .then(|| bindings.match_refinements.stable_place(expr))
+    .flatten();
     let binding_count = bindings.len();
     collect_pattern_bindings(pattern, &ty, bindings);
     if bindings.len() > binding_count {
         bindings.link_monotype_alias(binding_count, alias_source);
+        if let Some(place) = module_alias
+            && bindings
+                .match_refinements
+                .feasible_type(place, bindings)
+                .is_some_and(|source| {
+                    crate::type_relations::is_assignable_with_registry(&ty, source, context.adts)
+                })
+        {
+            bindings.link_match_refinement_alias(binding_count, place);
+        }
     }
     if matches!(pattern.kind, PatternKind::Binding(_))
         && let Some(binding) = bindings.get_mut(binding_count)
@@ -250,6 +270,7 @@ pub(super) fn visit_effect_expr(
         context.adts,
         validate_completed,
         EffectArgumentDeclarations {
+            value_environment: context.value_environment,
             functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
                 &context.expression_context(
                     current_module,
@@ -482,6 +503,12 @@ fn visit_pattern_effect_regions(
         scrutinee,
         input.as_ref().and_then(|input| input.params.first()),
         bindings,
+    );
+    bindings.match_refinements.prepare_module_root(
+        scrutinee,
+        Some(context.value_environment),
+        current_module,
+        current_package,
     );
     let mut scope = PrivateMatchScope::new(
         scrutinee,

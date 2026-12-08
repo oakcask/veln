@@ -26,7 +26,7 @@ pub(super) struct Inputs {
 #[derive(PartialEq)]
 struct Capture {
     index: usize,
-    refinement_place: (usize, Vec<String>),
+    refinement_place: PlaceKey,
     name: String,
     ty: Type,
     alias_group: Option<usize>,

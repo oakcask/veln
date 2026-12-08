@@ -35,12 +35,14 @@ fn with_pipeline_context(
         &BTreeMap::new(),
     );
     let explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::default());
+    let environment = TypeEnvironment::for_path_classification(&module);
     let inference = EffectInference::new(
         &module,
         &mut functions,
         &[],
         &mut [],
         Some(adts),
+        &environment,
         &explicit_calls,
     );
     test(&module.functions[0], &inference.function_context());

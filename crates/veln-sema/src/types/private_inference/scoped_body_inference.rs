@@ -292,9 +292,22 @@ fn infer_private_let_line(
     let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
         .then(|| context.bindings.transparent_local_index(expr))
         .flatten();
+    context.bindings.match_refinements.prepare_module_root(
+        expr,
+        context
+            .effect_declarations
+            .map(|declarations| declarations.value_environment),
+        context.current_module,
+        context.current_package,
+    );
+    let module_alias = (matches!(pattern.kind, PatternKind::Binding(_))
+        && matches!(&expr.kind, ExprKind::NamePath { segments, .. } if segments.len() > 1))
+    .then(|| context.bindings.match_refinements.stable_place(expr))
+    .flatten();
     let refinement_source = alias_source
         .filter(|&source| context.bindings[source].generic_scheme.is_none())
-        .map(|source| context.bindings.match_refinements.binding_place(source));
+        .map(|source| context.bindings.match_refinements.binding_place(source))
+        .or(module_alias);
     let failures_before = *context.failures;
     let annotation_type = annotation.map(|annotation| {
         canonicalize_private_annotation_type(
@@ -325,7 +338,15 @@ fn infer_private_let_line(
     } else {
         infer_private_let_initializer(expr, annotation_type, context)
     };
-    context.accepted &= initializer_accepted;
+    context.accepted &= initializer_accepted
+        && private_let_pattern_accepted(
+            pattern,
+            &ty,
+            context.bindings,
+            context.current_module,
+            context.uses,
+            context.adts,
+        );
     let count = context.bindings.len();
     collect_pattern_bindings(pattern, &ty, context.bindings);
     if context.bindings.len() > count {

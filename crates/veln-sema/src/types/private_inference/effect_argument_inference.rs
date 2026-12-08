@@ -1,9 +1,11 @@
 use super::*;
+use crate::types::effect_call_resolution::EffectModuleValues;
 
 // Borrow declaration and access data only at the effect-query boundary. Ordinary
 // private-signature inference keeps its existing recovery behavior.
 #[derive(Clone, Copy)]
 pub(crate) struct EffectArgumentDeclarations<'a> {
+    pub(crate) value_environment: &'a EffectModuleValues<'a>,
     pub(crate) functions: crate::types::effect_call_resolution::EffectFunctionResolver<'a>,
     pub(crate) effects: &'a [crate::types::signatures::EffectSignature],
     pub(crate) handlers: &'a [crate::types::signatures::HandlerSignature],

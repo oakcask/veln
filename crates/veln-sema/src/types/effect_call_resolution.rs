@@ -4,6 +4,8 @@ mod constructor_context;
 mod effect_argument_types;
 mod explicit_calls;
 mod function_resolution;
+mod module_values;
+pub(crate) use module_values::EffectModuleValues;
 
 pub(super) use function_resolution::{
     EffectFunctionIndex, EffectFunctionResolver, effect_function_signature_path,
@@ -230,6 +232,30 @@ pub(super) fn value_type_for_effect_expr(
 pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_>) -> Option<Type> {
     if matches!(expr.kind, ExprKind::Call { .. }) {
         return effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context);
+    }
+    if let ExprKind::NamePath { segments, .. } = &expr.kind
+        && !matches!(segments.as_slice(), [name] if context.bindings.visible_index(name).is_some())
+    {
+        match context.value_environment.module_value_path_in_owner(
+            segments,
+            context.current_module,
+            context.current_package,
+        ) {
+            ModuleValueLookup::Available(value) => {
+                return Some(
+                    context
+                        .bindings
+                        .match_refinements
+                        .for_module_value(&value.identity())
+                        .map_or_else(
+                            || value.ty.clone(),
+                            |fact| private_refinement_presentation(&value.ty, fact),
+                        ),
+                );
+            }
+            ModuleValueLookup::Unavailable | ModuleValueLookup::Ambiguous => return None,
+            ModuleValueLookup::Missing => {}
+        }
     }
     effect_value_type_for_expr(expr, context).map(|value| match value {
         EffectValueType::Binding(binding) => context

@@ -1,0 +1,7 @@
+pub type State
+ pub Ready
+ pub Closed
+end
+pub let number: Int = 42
+pub let current: State = Ready
+pub let holder: {state: State} = {state: Ready}

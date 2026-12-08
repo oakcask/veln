@@ -4,6 +4,7 @@ use std::ops::{Deref, DerefMut};
 
 mod match_refinements;
 use match_refinements::MatchRefinements;
+pub(in crate::types) use match_refinements::PlaceKey;
 
 pub(crate) struct PrivateBindings {
     pub(in crate::types) match_refinements: MatchRefinements,
@@ -111,7 +112,7 @@ impl PrivateBindings {
         self.alias_members.get_mut(&group).unwrap().push(index);
     }
 
-    pub(super) fn link_match_refinement_alias(&mut self, index: usize, place: usize) {
+    pub(in crate::types) fn link_match_refinement_alias(&mut self, index: usize, place: usize) {
         self.match_refinements.link(index, place);
         self.values[index].stable_place = Some(place);
     }

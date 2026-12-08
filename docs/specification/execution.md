@@ -344,7 +344,13 @@ ADT and callback transport, inert creation, and ordered single argument
 evaluation. It also observes an effectful discarded call through a transparent
 local alias and accepts discarded results through direct declarations and
 dependency re-exports. The method-table test also checks that joint aliases add
-no body or runtime type/row arguments. This boundary requires declaration sources;
+no body or runtime type/row arguments. The
+[`admission-recovery JVM example`](../../examples/specification/run/generic-joint-public-admission-recovery/)
+also executes the owning body for module-data and literal-pattern match
+arguments, with results discarded through private wrappers. The corresponding
+[`check example`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
+requires their inferred invocation effects at the public boundary.
+This boundary requires declaration sources;
 artifact-only linkage, omitted-argument joint inference, and joint monotype
 function-value selection remain unsupported.
 

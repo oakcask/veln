@@ -410,8 +410,16 @@ the required type. In particular, an annotated initializer cannot select a
 monomorphic value from a joint scheme, even if neither binder appears in its
 callable shape. An unannotated transparent scheme alias remains valid and
 inert. These argument failures prevent acceptance of an enclosing monomorphic,
-explicit generic, or ordinary-inferred generic call. They do not
-prevent a later independent valid instance or local completion. The
+explicit generic, or ordinary-inferred generic call. Rejection includes failed
+ordinary-only monotype selection, an unavailable record field, invalid `?`
+propagation, and a rejected `let` decomposition pattern. Existing impossible,
+redundant, and non-exhaustive match errors also reject the argument. Coverage
+checking does not require a stable scrutinee. Pattern admission follows the
+body checker's existing recovery rules: a top-level literal pattern that does
+not establish a refinement does not by itself remove invocation effects.
+Constructor payload patterns must still match their payload types. These
+argument failures do not prevent a later independent valid instance or local
+completion. The
 [effect rules](effects.md#effect-labels) distinguish these rejected invocations
 from independently evaluated arguments.
 
@@ -434,6 +442,19 @@ effects from argument-evaluation effects. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint.rs)
 also check omitted-call recovery through declarations, public aliases, and
 transparent local aliases, including nested argument completion.
+
+Module-data arguments use the existing owner-aware value lookup. A qualified
+immutable module value, its stable fields, and its direct transparent local
+aliases retain arm-local read refinements. These facts do not escape the arm
+or make an unavailable module value usable. The admission-recovery
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-recovery-human/)
+examples observe accepted module-data and literal-pattern calls, rejected
+argument blocks and match coverage, and independent effects and later local
+completion. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/admission_regressions.rs)
+also distinguish each rejection from its accepted control and check scoped
+identity, package ownership, and unavailable module data.
 
 The checked [`joint-call source`](../../examples/specification/check/generic-explicit-joint-calls/),
 [`human diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-human/),

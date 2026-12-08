@@ -41,7 +41,9 @@ pub(super) fn infer_private_schema_type(
         )),
         ExprKind::FieldAccess { base, field, .. } => {
             let base_type = context.infer(base, None);
-            let projected = base_type.record_field(field).unwrap_or(&Type::Unknown);
+            let projected = base_type.record_field(field);
+            let missing = projected.is_none() && base_type != Type::Unknown;
+            let projected = projected.unwrap_or(&Type::Unknown);
             let ty = context
                 .bindings
                 .match_refinements
@@ -50,12 +52,22 @@ pub(super) fn infer_private_schema_type(
                     || projected.clone(),
                     |fact| private_refinement_presentation(projected, fact),
                 );
-            Some(PrivateExprInference::successful(ty))
+            Some(if missing {
+                PrivateExprInference::rejected(ty)
+            } else {
+                PrivateExprInference::successful(ty)
+            })
         }
-        ExprKind::Try { expr: inner, .. } => Some(PrivateExprInference::successful({
+        ExprKind::Try { expr: inner, .. } => {
             let inner_type = context.infer(inner, None);
-            adt::result_parts(&inner_type).map_or(Type::Unknown, |(value, _)| value.clone())
-        })),
+            Some(match adt::result_parts(&inner_type) {
+                Some((value, _)) => PrivateExprInference::successful(value.clone()),
+                None if inner_type == Type::Unknown => {
+                    PrivateExprInference::successful(Type::Unknown)
+                }
+                None => PrivateExprInference::rejected(Type::Unknown),
+            })
+        }
         _ => None,
     }
 }

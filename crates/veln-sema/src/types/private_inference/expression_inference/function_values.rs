@@ -10,6 +10,7 @@ pub(super) fn infer_private_signature_name_type(
     bindings: &mut PrivateBindings,
     signatures: Option<&FunctionSignatureMap>,
     adts: &AdtRegistry,
+    value_environment: Option<&crate::types::effect_call_resolution::EffectModuleValues<'_>>,
 ) -> PrivateExprInference {
     if let [name] = segments
         && let Some(index) = bindings.visible_index(name)
@@ -24,6 +25,28 @@ pub(super) fn infer_private_signature_name_type(
             adts,
             signatures.map(|signatures| signatures.explicit_calls.as_ref()),
         ));
+    }
+    if let Some(environment) = value_environment {
+        match environment.module_value_path_in_owner(segments, current_module, current_package) {
+            crate::types::ModuleValueLookup::Available(value) => {
+                bindings
+                    .match_refinements
+                    .register_module_value(segments, value);
+                let ty = bindings
+                    .match_refinements
+                    .for_module_value(&value.identity())
+                    .map_or_else(
+                        || value.ty.clone(),
+                        |fact| private_refinement_presentation(&value.ty, fact),
+                    );
+                return PrivateExprInference::successful(ty);
+            }
+            crate::types::ModuleValueLookup::Unavailable
+            | crate::types::ModuleValueLookup::Ambiguous => {
+                return PrivateExprInference::rejected(Type::Unknown);
+            }
+            crate::types::ModuleValueLookup::Missing => {}
+        }
     }
     if let Some(constructor) = private_nullary_constructor(
         segments,
@@ -122,12 +145,11 @@ fn private_function_value_type(
         return PrivateExprInference::successful(Type::Unknown);
     };
     if signatures.explicit_calls.supports_inference(function) {
-        return PrivateExprInference::successful(
-            crate::call_resolution::generic::function_value_inference_type(
-                function, expected, adts,
-            )
-            .unwrap_or(Type::Unknown),
-        );
+        return crate::call_resolution::generic::function_value_inference_type(
+            function, expected, adts,
+        )
+        .map(PrivateExprInference::successful)
+        .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
     }
     let ty = function.ty();
     if !signatures.explicit_calls.supports_scheme(function) {

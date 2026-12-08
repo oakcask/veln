@@ -1,0 +1,40 @@
+# Backend contract: accepted joint instances execute their shared body for module
+# data and a match argument, even when the result is discarded through a wrapper.
+use values as selected
+let number: Int = 42
+fn take<T, effect E>(value: T) -> T effects [stdio]
+ stdio::println("invoked")
+ value
+end
+pub fn renamed = take
+fn module_data() -> ()
+ renamed<Int>(number)
+ renamed<Int>(selected::number)
+ match selected::current
+  selected::State::Ready => renamed<selected::State::Ready>(selected::current)
+  selected::State::Closed => selected::State::Ready
+ end
+ let root = selected::holder
+ match root.state
+  selected::State::Ready => renamed<selected::State::Ready>(selected::holder.state)
+  selected::State::Closed => selected::State::Ready
+ end
+ ()
+end
+fn module_caller() -> ()
+ module_data()
+end
+fn literal_pattern() -> ()
+ renamed<String>(match true
+  42 => "yes"
+  _ => "ok"
+ end)
+ ()
+end
+fn literal_caller() -> ()
+ literal_pattern()
+end
+pub fn main() -> () effects [stdio]
+ module_caller()
+ literal_caller()
+end

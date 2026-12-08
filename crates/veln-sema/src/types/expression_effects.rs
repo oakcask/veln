@@ -15,6 +15,7 @@ pub(super) struct ExprEffectContext<'a> {
     pub(super) current_package: Option<&'a str>,
     pub(super) bindings: &'a PrivateBindings,
     pub(super) adts: &'a AdtRegistry,
+    pub(super) value_environment: &'a EffectModuleValues<'a>,
     pub(super) functions: &'a [FunctionSignature],
     pub(super) function_lookup: &'a EffectFunctionIndex,
     pub(super) explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
@@ -250,6 +251,12 @@ impl ExprEffectCollector<'_, '_, '_> {
             .or_else(|| value_type_for_effect_expr(scrutinee, &context))
             .unwrap_or(Type::Unknown);
         let mut bindings = referenced_private_bindings(expr, context.bindings);
+        bindings.match_refinements.prepare_module_root(
+            scrutinee,
+            Some(context.value_environment),
+            context.current_module,
+            context.current_package,
+        );
         let mut scope = PrivateMatchScope::new(
             scrutinee,
             scrutinee_type,

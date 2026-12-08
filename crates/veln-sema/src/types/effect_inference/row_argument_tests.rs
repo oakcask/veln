@@ -95,6 +95,7 @@ fn assert_row_queries_and_regions(
         &[],
         &mut [],
         Some(adts),
+        &environment,
         &explicit_calls,
     );
     let context = inference.function_context();

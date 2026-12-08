@@ -577,6 +577,7 @@ fn callable_facts(
         &declarations.effects,
         &mut handlers,
         inference_adts,
+        validation_environment,
         &explicit_calls,
     );
     // Final publication rebuilds aliases from the inferred declarations.

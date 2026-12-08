@@ -688,3 +688,5 @@ mod argument_admission;
 mod scoped_admission;
 
 mod value_admission;
+
+mod admission_regressions;

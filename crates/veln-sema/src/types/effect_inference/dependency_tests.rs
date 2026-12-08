@@ -58,12 +58,14 @@ fn pipeline_dependencies_include_callee_and_both_argument_sources() {
         );
         let explicit_calls =
             Arc::new(crate::call_resolution::generic::ExplicitCallTypes::default());
+        let environment = TypeEnvironment::for_path_classification(&module);
         let inference = EffectInference::new(
             &module,
             &mut functions,
             &[],
             &mut [],
             Some(adts),
+            &environment,
             &explicit_calls,
         );
         let actual =

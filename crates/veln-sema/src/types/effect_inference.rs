@@ -30,6 +30,7 @@ pub(super) enum EffectDependencyNode {
 struct FunctionEffectContext<'a> {
     uses: &'a [UseDecl],
     adts: &'a AdtRegistry,
+    value_environment: &'a EffectModuleValues<'a>,
     functions: &'a [FunctionSignature],
     function_lookup: &'a EffectFunctionIndex,
     explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
@@ -56,6 +57,7 @@ impl FunctionEffectContext<'_> {
             current_package,
             bindings,
             adts: self.adts,
+            value_environment: self.value_environment,
             functions: self.functions,
             function_lookup: self.function_lookup,
             explicit_calls: self.explicit_calls,
@@ -72,6 +74,7 @@ impl FunctionEffectContext<'_> {
 struct HandlerEffectContext<'a> {
     module: &'a SurfaceModule,
     adts: &'a AdtRegistry,
+    value_environment: &'a EffectModuleValues<'a>,
     uses: &'a [UseDecl],
     user_effects: &'a [EffectSignature],
     functions: &'a [FunctionSignature],
@@ -89,6 +92,7 @@ impl HandlerEffectContext<'_> {
         FunctionEffectContext {
             uses: self.uses,
             adts: self.adts,
+            value_environment: self.value_environment,
             functions: self.functions,
             function_lookup: self.function_lookup,
             explicit_calls: self.explicit_calls,
@@ -108,6 +112,7 @@ pub(super) fn infer_function_and_private_handler_effects(
     user_effects: &[EffectSignature],
     handlers: &mut [HandlerSignature],
     prepared_adts: Option<Arc<AdtRegistry>>,
+    value_environment: &TypeEnvironment,
     explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) {
     EffectInference::new(
@@ -116,6 +121,7 @@ pub(super) fn infer_function_and_private_handler_effects(
         user_effects,
         handlers,
         prepared_adts,
+        value_environment,
         explicit_calls,
     )
     .run();
@@ -132,6 +138,7 @@ struct EffectInference<'a> {
     module: &'a SurfaceModule,
     uses: Arc<[UseDecl]>,
     adts: Arc<AdtRegistry>,
+    value_environment: EffectModuleValues<'a>,
     functions: &'a mut [FunctionSignature],
     function_lookup: EffectFunctionIndex,
     explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
@@ -159,6 +166,7 @@ impl<'a> EffectInference<'a> {
         user_effects: &'a [EffectSignature],
         handlers: &'a mut [HandlerSignature],
         prepared_adts: Option<Arc<AdtRegistry>>,
+        value_environment: &'a TypeEnvironment,
         explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     ) -> Self {
         let adts = prepared_adts.unwrap_or_else(|| Arc::new(AdtRegistry::from_module(module)));
@@ -168,6 +176,7 @@ impl<'a> EffectInference<'a> {
             module,
             uses: adts.import_scope(),
             adts,
+            value_environment: EffectModuleValues::new(module, value_environment),
             companion_access_targets: companion_function_access_targets(module),
             companion_effect_access_targets: companion_access_target_infos(module),
             clause_companion_access_targets: companion_access_targets_for_signatures(functions),
@@ -246,6 +255,7 @@ impl<'a> EffectInference<'a> {
             &HandlerEffectContext {
                 module: self.module,
                 adts: &self.adts,
+                value_environment: &self.value_environment,
                 uses: &self.uses,
                 user_effects: self.user_effects,
                 functions: self.functions,
@@ -269,6 +279,7 @@ impl<'a> EffectInference<'a> {
         FunctionEffectContext {
             uses: &self.uses,
             adts: &self.adts,
+            value_environment: &self.value_environment,
             functions: self.functions,
             function_lookup: &self.function_lookup,
             explicit_calls: self.explicit_calls,

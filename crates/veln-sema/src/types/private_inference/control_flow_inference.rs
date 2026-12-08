@@ -2,6 +2,7 @@ use super::*;
 
 mod match_refinement;
 pub(crate) use match_refinement::PrivateMatchScope;
+pub(super) use match_refinement::private_let_pattern_accepted;
 
 pub(crate) fn infer_private_match_type(
     scrutinee: &Expr,
@@ -21,6 +22,14 @@ pub(crate) fn infer_private_match_type(
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
     let scrutinee_type = context.infer(scrutinee, scrutinee_expected.as_ref());
+    context.bindings.match_refinements.prepare_module_root(
+        scrutinee,
+        context
+            .effect_declarations
+            .map(|declarations| declarations.value_environment),
+        context.current_module,
+        context.current_package,
+    );
     let scope = PrivateMatchScope::new(
         scrutinee,
         scrutinee_type,
@@ -124,6 +133,10 @@ fn infer_private_control_flow_results<'a>(
             context.bindings.commit_inference_transaction();
         }
         context.bindings.truncate(binding_count);
+    }
+    if scope.as_ref().is_some_and(|scope| !scope.is_exhaustive()) {
+        *context.failures += 1;
+        context.accepted = false;
     }
     materialize_private_control_flow_result(result, joined_result, join_failed)
 }
