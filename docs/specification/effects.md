@@ -524,8 +524,11 @@ effect binder is the final entry, as in `<T, effect E>`. The
 owns the accepted declaration-list forms. A declaration with both binder kinds
 supports a complete explicit ordinary type list and an inferred row under the
 [explicit joint-call rules](types.md#explicit-types-with-an-inferred-effect-row).
-Omitting the ordinary list and retaining a joint function scheme through an
-alias remain unsupported. The bound row may appear as the final
+A [transparent local scheme alias](types.md#local-generic-function-scheme-aliases)
+also retains both binder lists for a fixed-arity source-loaded declaration and
+supports calls with the complete explicit ordinary type list and an inferred
+row. Omitted ordinary arguments and joint public scheme aliases remain
+unsupported. The bound row may appear as the final
 `...E` entry in that function's declared effect set and in nested function type
 effect sets inside the function signature. An unbound row tail, more than one
 row tail in one effect set, or a row tail before a later effect entry is
