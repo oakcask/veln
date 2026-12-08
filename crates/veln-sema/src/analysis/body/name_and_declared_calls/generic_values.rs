@@ -81,11 +81,25 @@ impl FunctionChecker<'_> {
         expr: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Type {
-        if (self.local_generic_scheme(expr).is_some()
-            || (function.alias_declaration.is_some()
-                && !function.type_parameters.is_empty()
-                && generic::in_local_scheme_scope(function, self.environment)))
-            && !generic::in_direct_scope(function, self.environment)
+        let joint_scheme = !function.type_parameters.is_empty()
+            && generic::in_local_scheme_scope(function, self.environment)
+            && !generic::in_direct_scope(function, self.environment);
+        // A declaration can still present its unchanged rigid callable type.
+        // If that shape fits a complete context, it must not accidentally admit
+        // unsupported joint selection just because its binders are unused.
+        let selects_declaration = joint_scheme
+            && expected.is_some_and(|expected| {
+                generic::complete_function_context(&expected.ty)
+                    && crate::type_relations::is_assignable_with_registry(
+                        &expected.ty,
+                        &function.ty(),
+                        &self.environment.adts,
+                    )
+            });
+        if joint_scheme
+            && (self.local_generic_scheme(expr).is_some()
+                || function.alias_declaration.is_some()
+                || selects_declaration)
         {
             self.generic_call_failure(
                 &expr.span,

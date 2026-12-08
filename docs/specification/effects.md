@@ -126,6 +126,21 @@ examples corroborate these distinctions. The
 also check monomorphic and ordinary-generic consumers and later independent
 local completion after rejection.
 
+Accepted calls inside a `match` arm retain their invocation effects under that
+arm's scoped refinements. This includes a stable scrutinee, its transparent
+aliases, stable record fields, and residual catch-all bindings. The facts do
+not escape the arm. In contrast, an invalid constructor payload pattern rejects
+an enclosing argument even when the arm results have the required type.
+Unsupported joint monomorphic function-value selection in an initializer also
+rejects an argument block; a valid tail cannot restore it. Neither failure
+publishes tentative local completion or the enclosing callee's invocation
+effects. Independently evaluated arguments retain their effects, and a later
+valid instance may complete the local with a different type. The scoped-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-scoped-admission-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-scoped-admission-human/)
+examples check these effect distinctions, accepted controls, and diagnostic
+provenance through private wrappers.
+
 A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,
 but invoking it does. Nested ordinary generic calls and ADT constructor

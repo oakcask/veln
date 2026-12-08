@@ -398,13 +398,19 @@ A recovery type does not make a rejected argument valid. A `match` argument
 must check each arm against the substituted parameter type; an incompatible
 arm rejects the call even if the match retains that expected type for recovery.
 Existing scoped [pattern refinements](#inference-rules) still apply when
-checking the arms. A nested call rejected for omitted ordinary arguments, a
-wrong explicit count, or an unresolved explicit type cannot supply an accepted
-argument merely because its declaration has a fixed result type. Wrapping it
+checking the arms. A rejected pattern, including an incompatible constructor
+payload pattern, also rejects the argument. This applies even when the
+scrutinee is not a stable place and each arm result has the required type.
+A nested call rejected for omitted ordinary arguments, a wrong explicit count,
+or an unresolved explicit type cannot supply an accepted argument merely
+because its declaration has a fixed result type. Wrapping it
 in a block does not change that rule. A rejected initializer or non-tail
 statement also rejects the argument block, even when its final expression has
-the required type. These argument failures prevent acceptance of an enclosing
-monomorphic, explicit generic, or ordinary-inferred generic call. They do not
+the required type. In particular, an annotated initializer cannot select a
+monomorphic value from a joint scheme, even if neither binder appears in its
+callable shape. An unannotated transparent scheme alias remains valid and
+inert. These argument failures prevent acceptance of an enclosing monomorphic,
+explicit generic, or ordinary-inferred generic call. They do not
 prevent a later independent valid instance or local completion. The
 [effect rules](effects.md#effect-labels) distinguish these rejected invocations
 from independently evaluated arguments.

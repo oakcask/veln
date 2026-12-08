@@ -1,6 +1,6 @@
 use super::*;
 
-fn assert_effects(module: &SurfaceModule, expected: &[&str], source: &str) {
+pub(super) fn assert_effects(module: &SurfaceModule, expected: &[&str], source: &str) {
     let mut actual = TypeEnvironment::from_module(module)
         .function("wrapper")
         .unwrap()

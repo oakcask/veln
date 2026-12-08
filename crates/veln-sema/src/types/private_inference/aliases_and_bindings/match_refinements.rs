@@ -5,12 +5,14 @@ type ScopeKey = (Option<usize>, (usize, Vec<String>), Type);
 // Refinement is a scoped read fact, not monotype completion. Intern paths and
 // share one fact per place; never rewrite every binding in an alias class.
 #[derive(Default)]
-pub(in crate::types::private_inference) struct MatchRefinements {
+pub(in crate::types) struct MatchRefinements {
     names: BTreeMap<String, Vec<usize>>,
     places: Vec<usize>,
     fields: BTreeMap<(usize, String), usize>,
     next_place: usize,
     origins: Vec<PlaceOrigin>,
+    // Capturing a field alias without its ancestor still retains its kind.
+    field_backed_roots: BTreeSet<usize>,
     last_field_place: Option<(veln_ast::NodeId, usize)>,
     active: BTreeMap<usize, Vec<Type>>,
     frames: Vec<(usize, usize)>,
@@ -23,7 +25,7 @@ enum PlaceOrigin {
 }
 
 impl MatchRefinements {
-    pub(in crate::types::private_inference) fn from_bindings(bindings: &[Binding]) -> Self {
+    pub(in crate::types) fn from_bindings(bindings: &[Binding]) -> Self {
         let mut result = Self::default();
         let mut aliases = BTreeMap::new();
         let mut stable_places = BTreeMap::new();
@@ -52,7 +54,76 @@ impl MatchRefinements {
         result
     }
 
-    pub(in crate::types::private_inference) fn push(&mut self, binding: &Binding) {
+    // Preserve field aliases as place identities, not just binding-to-binding
+    // equivalence. A catch-all can name a field while a nested arm refines it.
+    pub(in crate::types) fn capture_into(&self, indices: &[usize], target: &mut Self) {
+        let mut places = indices
+            .iter()
+            .enumerate()
+            .map(|(local, &source)| (self.binding_place(source), target.binding_place(local)))
+            .collect::<BTreeMap<_, _>>();
+        for (local, &source) in indices.iter().enumerate() {
+            let place = self.binding_place(source);
+            if let Some(captured) = self.capture_field_place(place, &places, target) {
+                target.link(local, captured);
+                places.insert(place, captured);
+            }
+        }
+        for (local, &source) in indices.iter().enumerate() {
+            if self.is_field_backed(self.binding_place(source)) {
+                target
+                    .field_backed_roots
+                    .insert(target.binding_place(local));
+            }
+        }
+        for (&place, facts) in &self.active {
+            let captured = places
+                .get(&place)
+                .copied()
+                .or_else(|| self.capture_field_place(place, &places, target));
+            if let (Some(captured), Some(fact)) = (captured, facts.last()) {
+                target.push_refinement(captured, fact.clone());
+            }
+        }
+    }
+
+    pub(in crate::types) fn is_field_backed(&self, place: usize) -> bool {
+        matches!(self.origins[place], PlaceOrigin::Field(_, _))
+            || self.field_backed_roots.contains(&place)
+    }
+
+    // Prefer the highest captured ancestor. It has no captured parent to
+    // remap later, so field alias reconstruction does not depend on name order.
+    fn capture_field_place(
+        &self,
+        place: usize,
+        places: &BTreeMap<usize, usize>,
+        target: &mut Self,
+    ) -> Option<usize> {
+        let PlaceOrigin::Field(parent, field) = &self.origins[place] else {
+            return None;
+        };
+        let mut parent = *parent;
+        let mut fields = vec![field];
+        let mut ancestor = None;
+        loop {
+            if let Some(&root) = places.get(&parent) {
+                ancestor = Some((root, fields.len()));
+            }
+            let PlaceOrigin::Field(next, field) = &self.origins[parent] else {
+                break;
+            };
+            fields.push(field);
+            parent = *next;
+        }
+        let (mut captured, depth) = ancestor?;
+        for field in fields[..depth].iter().rev() {
+            captured = target.field_place(captured, field);
+        }
+        Some(captured)
+    }
+
+    pub(in crate::types) fn push(&mut self, binding: &Binding) {
         let index = self.places.len();
         self.names
             .entry(binding.name.clone())
@@ -63,11 +134,7 @@ impl MatchRefinements {
         self.next_place += 1;
     }
 
-    pub(in crate::types::private_inference) fn truncate(
-        &mut self,
-        bindings: &[Binding],
-        len: usize,
-    ) {
+    pub(in crate::types) fn truncate(&mut self, bindings: &[Binding], len: usize) {
         for binding in bindings[len..].iter().rev() {
             let positions = self
                 .names
@@ -81,20 +148,17 @@ impl MatchRefinements {
         self.places.truncate(len);
     }
 
-    pub(in crate::types::private_inference) fn visible_index(&self, name: &str) -> Option<usize> {
+    pub(in crate::types) fn visible_index(&self, name: &str) -> Option<usize> {
         self.names.get(name)?.last().copied()
     }
 
-    pub(in crate::types::private_inference) fn binding_place(&self, index: usize) -> usize {
+    pub(in crate::types) fn binding_place(&self, index: usize) -> usize {
         self.places[index]
     }
 
     // Physical intern IDs change when a retry recreates scoped locals. Cache
     // identity follows the lexical root and path instead of allocation order.
-    pub(in crate::types::private_inference) fn binding_key(
-        &self,
-        index: usize,
-    ) -> (usize, Vec<String>) {
+    pub(in crate::types) fn binding_key(&self, index: usize) -> (usize, Vec<String>) {
         self.place_key(self.binding_place(index))
     }
 
@@ -114,14 +178,11 @@ impl MatchRefinements {
         }
     }
 
-    pub(in crate::types::private_inference) fn link(&mut self, index: usize, place: usize) {
+    pub(in crate::types) fn link(&mut self, index: usize, place: usize) {
         self.places[index] = place;
     }
 
-    pub(in crate::types::private_inference) fn stable_place(
-        &mut self,
-        expr: &Expr,
-    ) -> Option<usize> {
+    pub(in crate::types) fn stable_place(&mut self, expr: &Expr) -> Option<usize> {
         let mut current = expr;
         let mut fields = Vec::new();
         while let ExprKind::FieldAccess { base, field, .. } = &current.kind {
@@ -156,7 +217,7 @@ impl MatchRefinements {
 
     // The base has just been inferred. Reuse its discovered place rather than
     // walking every prefix of a deep field path back to the lexical root.
-    pub(in crate::types::private_inference) fn inferred_field_refinement(
+    pub(in crate::types) fn inferred_field_refinement(
         &mut self,
         expr: &Expr,
         base: &Expr,
@@ -183,7 +244,7 @@ impl MatchRefinements {
         self.for_place(place)
     }
 
-    pub(in crate::types::private_inference) fn feasible_type<'a>(
+    pub(in crate::types) fn feasible_type<'a>(
         &self,
         place: usize,
         bindings: &'a [Binding],
@@ -196,7 +257,7 @@ impl MatchRefinements {
         }
     }
 
-    pub(in crate::types::private_inference) fn for_binding(&self, index: usize) -> Option<&Type> {
+    pub(in crate::types) fn for_binding(&self, index: usize) -> Option<&Type> {
         self.for_place(self.binding_place(index))
     }
 
@@ -204,7 +265,7 @@ impl MatchRefinements {
         self.active.get(&place)?.last()
     }
 
-    pub(in crate::types::private_inference) fn for_expr(&mut self, expr: &Expr) -> Option<&Type> {
+    pub(in crate::types) fn for_expr(&mut self, expr: &Expr) -> Option<&Type> {
         if self.frames.is_empty() {
             return None;
         }
@@ -212,7 +273,7 @@ impl MatchRefinements {
         self.for_place(place)
     }
 
-    pub(in crate::types::private_inference) fn push_refinement(&mut self, place: usize, ty: Type) {
+    pub(in crate::types) fn push_refinement(&mut self, place: usize, ty: Type) {
         let key = (self.scope(), self.place_key(place), ty.clone());
         let next = self.scopes.len();
         let scope = *self.scopes.entry(key).or_insert(next);
@@ -220,15 +281,15 @@ impl MatchRefinements {
         self.frames.push((place, scope));
     }
 
-    pub(in crate::types::private_inference) fn frame_count(&self) -> usize {
+    pub(in crate::types) fn frame_count(&self) -> usize {
         self.frames.len()
     }
 
-    pub(in crate::types::private_inference) fn scope(&self) -> Option<usize> {
+    pub(in crate::types) fn scope(&self) -> Option<usize> {
         self.frames.last().map(|(_, id)| *id)
     }
 
-    pub(in crate::types::private_inference) fn restore(&mut self, count: usize) {
+    pub(in crate::types) fn restore(&mut self, count: usize) {
         while self.frames.len() > count {
             let (place, _) = self.frames.pop().expect("private match refinement frame");
             let facts = self

@@ -46,7 +46,7 @@ impl FunctionEffectContext<'_> {
         &'a self,
         current_module: Option<&'a str>,
         current_package: Option<&'a str>,
-        bindings: &'a [Binding],
+        bindings: &'a PrivateBindings,
     ) -> ExprEffectContext<'a> {
         ExprEffectContext {
             retry_generic_arguments: true,

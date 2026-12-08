@@ -43,7 +43,7 @@ pub(crate) fn infer_checked_effect_argument_type(
     current_module: Option<&str>,
     current_package: Option<&str>,
     uses: &[UseDecl],
-    bindings: &[Binding],
+    bindings: &PrivateBindings,
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
     retry_generic_arguments: bool,

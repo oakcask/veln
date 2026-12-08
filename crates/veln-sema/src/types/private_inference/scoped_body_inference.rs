@@ -306,8 +306,6 @@ fn infer_private_let_line(
             context.type_parameters,
         )
     });
-    let (ty, may_contribute, initializer_accepted) =
-        infer_private_let_initializer(expr, annotation_type, context);
     let scheme = (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
         .then(|| {
             private_transparent_generic_scheme(
@@ -320,6 +318,14 @@ fn infer_private_let_line(
             )
         })
         .flatten();
+    let (ty, may_contribute, initializer_accepted) = if let Some(scheme) = &scheme {
+        // Retaining a scheme is not monotype selection. Bypass the value
+        // query so an inert transparent alias does not reject its block.
+        (scheme.ty(), true, true)
+    } else {
+        infer_private_let_initializer(expr, annotation_type, context)
+    };
+    context.accepted &= initializer_accepted;
     let count = context.bindings.len();
     collect_pattern_bindings(pattern, &ty, context.bindings);
     if context.bindings.len() > count {

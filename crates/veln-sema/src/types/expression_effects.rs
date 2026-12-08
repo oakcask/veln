@@ -13,7 +13,7 @@ pub(super) struct ExprEffectContext<'a> {
     pub(super) uses: &'a [UseDecl],
     pub(super) current_module: Option<&'a str>,
     pub(super) current_package: Option<&'a str>,
-    pub(super) bindings: &'a [Binding],
+    pub(super) bindings: &'a PrivateBindings,
     pub(super) adts: &'a AdtRegistry,
     pub(super) functions: &'a [FunctionSignature],
     pub(super) function_lookup: &'a EffectFunctionIndex,
@@ -211,7 +211,9 @@ impl ExprEffectCollector<'_, '_, '_> {
                 self.collect(left, None);
                 self.collect(right, None);
             }
-            ExprKind::Match { scrutinee, arms } => self.collect_match(scrutinee, arms, expected),
+            ExprKind::Match { scrutinee, arms } => {
+                self.collect_match(expr, scrutinee, arms, expected)
+            }
             ExprKind::SchemaEncode { schema, value } => self.collect_schema_encode(schema, value),
             _ => {
                 any_private_constraint_child(expr, expected, &mut |child, child_expected| {
@@ -224,6 +226,7 @@ impl ExprEffectCollector<'_, '_, '_> {
 
     fn collect_match(
         &mut self,
+        expr: &Expr,
         scrutinee: &Expr,
         arms: &[veln_ast::MatchArm],
         expected: Option<&Type>,
@@ -232,8 +235,8 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: input
                 .as_ref()
-                .and_then(|input| input.bindings.as_deref())
-                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+                .and_then(|input| input.bindings.as_ref())
+                .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let scrutinee_expected = input.as_ref().and_then(|input| input.params.first());
@@ -246,25 +249,35 @@ impl ExprEffectCollector<'_, '_, '_> {
             .cloned()
             .or_else(|| value_type_for_effect_expr(scrutinee, &context))
             .unwrap_or(Type::Unknown);
+        let mut bindings = referenced_private_bindings(expr, context.bindings);
+        let mut scope = PrivateMatchScope::new(
+            scrutinee,
+            scrutinee_type,
+            &mut bindings,
+            context.current_module,
+            context.adts,
+        );
         for arm in arms {
-            let mut bindings = referenced_private_bindings(&arm.expr, context.bindings);
-            collect_typed_pattern_bindings(
+            let binding_count = bindings.len();
+            let frames = bindings.match_refinements.frame_count();
+            scope.bind_arm(
                 &arm.pattern,
-                &scrutinee_type,
-                self.context.current_module,
-                self.context.uses,
-                self.context.adts,
                 &mut bindings,
+                context.current_module,
+                context.uses,
+                context.adts,
             );
-            let context = ExprEffectContext {
+            let arm_context = ExprEffectContext {
                 bindings: &bindings,
                 ..context.clone()
             };
             ExprEffectCollector {
-                context: &context,
+                context: &arm_context,
                 inferred: self.inferred,
             }
             .collect(&arm.expr, expected);
+            bindings.match_refinements.restore(frames);
+            bindings.truncate(binding_count);
         }
     }
 
@@ -273,8 +286,8 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: input
                 .as_ref()
-                .and_then(|input| input.bindings.as_deref())
-                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+                .and_then(|input| input.bindings.as_ref())
+                .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         ExprEffectCollector {
@@ -299,8 +312,8 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: call
                 .as_ref()
-                .and_then(|call| call.bindings.as_deref())
-                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+                .and_then(|call| call.bindings.as_ref())
+                .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let mut collector = ExprEffectCollector {
@@ -498,8 +511,8 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: call
                 .as_ref()
-                .and_then(|call| call.bindings.as_deref())
-                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+                .and_then(|call| call.bindings.as_ref())
+                .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let mut collector = ExprEffectCollector {
@@ -528,9 +541,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             argument_effects.push(self.inferred.split_off(before_handle));
         }
         let context = ExprEffectContext {
-            bindings: bindings
-                .as_deref()
-                .map_or(self.context.bindings, |b| b.as_slice()),
+            bindings: bindings.as_ref().unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         ExprEffectCollector {
@@ -554,9 +565,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         bindings: &mut Option<PrivateBindings>,
     ) {
         let context = ExprEffectContext {
-            bindings: bindings
-                .as_deref()
-                .map_or(self.context.bindings, |b| b.as_slice()),
+            bindings: bindings.as_ref().unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let call = effect_handler_context(entry, &context);
@@ -570,9 +579,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             );
         }
         let context = ExprEffectContext {
-            bindings: bindings
-                .as_deref()
-                .map_or(self.context.bindings, |b| b.as_slice()),
+            bindings: bindings.as_ref().unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let mut collector = ExprEffectCollector {

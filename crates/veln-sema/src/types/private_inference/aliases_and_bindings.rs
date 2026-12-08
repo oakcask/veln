@@ -6,7 +6,7 @@ mod match_refinements;
 use match_refinements::MatchRefinements;
 
 pub(crate) struct PrivateBindings {
-    pub(super) match_refinements: MatchRefinements,
+    pub(in crate::types) match_refinements: MatchRefinements,
     values: Vec<Binding>,
     has_builtin_callsite: bool,
     alias_members: BTreeMap<usize, Vec<usize>>,
@@ -283,20 +283,41 @@ pub(crate) fn function_signature_path<'a>(
 // A read-only expression probe needs only the lexical values it can reference.
 // Capture the nearest binding once per name, not the entire visible environment.
 // Nested declarations still shadow these captures in the normal scoped checker.
-pub(crate) fn referenced_private_bindings(expr: &Expr, bindings: &[Binding]) -> PrivateBindings {
-    PrivateBindings::without_builtin(
-        referenced_bindings([expr], bindings)
-            .into_iter()
-            .cloned()
+pub(crate) fn referenced_private_bindings(
+    expr: &Expr,
+    bindings: &PrivateBindings,
+) -> PrivateBindings {
+    capture_private_bindings([expr], bindings)
+}
+
+// Copy only referenced lexical values, but retain their scoped read facts.
+// Completion still belongs to the captured monotypes, not these refinements.
+pub(crate) fn capture_private_bindings<'e>(
+    exprs: impl IntoIterator<Item = &'e Expr>,
+    bindings: &PrivateBindings,
+) -> PrivateBindings {
+    let indices = referenced_binding_indices(exprs, bindings).collect::<Vec<_>>();
+    let mut captured = PrivateBindings::without_builtin(
+        indices
+            .iter()
+            .map(|&index| bindings[index].clone())
             .collect(),
-    )
+    );
+    captured.has_builtin_callsite = bindings.has_builtin_callsite;
+    bindings
+        .match_refinements
+        .capture_into(&indices, &mut captured.match_refinements);
+    for (index, binding) in captured.values.iter_mut().enumerate() {
+        binding.stable_place = Some(captured.match_refinements.binding_place(index));
+    }
+    captured
 }
 
 // Capture once for the whole call, but only if lexical completion is needed.
 // Rebuild group indices together so two argument names retain their identity.
 pub(crate) fn incomplete_effect_call_bindings(
     args: &[&Expr],
-    bindings: &[Binding],
+    bindings: &PrivateBindings,
 ) -> Option<PrivateBindings> {
     if bindings.is_empty() {
         return None;
@@ -305,12 +326,12 @@ pub(crate) fn incomplete_effect_call_bindings(
     referenced
         .iter()
         .any(|binding| binding.generic_scheme.is_none() && monotype_needs_context(&binding.ty))
-        .then(|| PrivateBindings::without_builtin(referenced.into_iter().cloned().collect()))
+        .then(|| capture_private_bindings(args.iter().copied(), bindings))
 }
 
 pub(super) fn referenced_bindings<'a, 'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
-    bindings: &'a [Binding],
+    bindings: &'a PrivateBindings,
 ) -> Vec<&'a Binding> {
     referenced_binding_indices(exprs, bindings)
         .map(|index| &bindings[index])
@@ -319,9 +340,34 @@ pub(super) fn referenced_bindings<'a, 'e>(
 
 pub(super) fn referenced_binding_indices<'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
-    bindings: &[Binding],
+    bindings: &PrivateBindings,
 ) -> impl Iterator<Item = usize> {
+    fn pattern_names<'a>(pattern: &'a Pattern, result: &mut BTreeSet<&'a str>) {
+        match &pattern.kind {
+            PatternKind::Binding(name) => {
+                result.insert(name);
+            }
+            PatternKind::Record(fields) => {
+                for field in fields {
+                    pattern_names(&field.pattern, result);
+                }
+            }
+            PatternKind::Constructor { args, .. } => {
+                for pattern in args {
+                    pattern_names(pattern, result);
+                }
+            }
+            _ => {}
+        }
+    }
     fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
+        // A pattern can reject by colliding with an otherwise unread lexical
+        // name. Capture those names too so admission has the same scope.
+        if let ExprKind::Match { arms, .. } = &expr.kind {
+            for arm in arms {
+                pattern_names(&arm.pattern, result);
+            }
+        }
         if let ExprKind::NamePath { segments, .. } = &expr.kind
             && let [name] = segments.as_slice()
         {
@@ -335,7 +381,7 @@ pub(super) fn referenced_binding_indices<'e>(
     }
     referenced
         .into_iter()
-        .filter_map(|name| bindings.iter().rposition(|binding| binding.name == name))
+        .filter_map(|name| bindings.visible_index(name))
 }
 
 pub(crate) fn collect_pattern_bindings(
@@ -476,7 +522,7 @@ pub(super) fn infer_private_local_name_type(
 
 // Preserve a narrower written presentation, just as body-checker alias reads
 // do. A shared arm fact must never widen an already refined member.
-pub(super) fn private_refinement_presentation(presentation: &Type, fact: &Type) -> Type {
+pub(in crate::types) fn private_refinement_presentation(presentation: &Type, fact: &Type) -> Type {
     let Type::VariantRefinement {
         identity,
         args,

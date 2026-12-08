@@ -1,0 +1,245 @@
+# CLI/compiler contract: accepted arm calls retain effects; rejected arguments roll back.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 15
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 40
+column = 1
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 50
+column = 1
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `String`"
+[diagnostics.span]
+file = "main.veln"
+line = 55
+column = 16
+
+[[json_assert]]
+path = "diagnostics.2.details.expected_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.2.details.actual_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.2.details.constraint"
+equals = "constructor_payload_pattern"
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `String`"
+[diagnostics.span]
+file = "main.veln"
+line = 68
+column = 16
+
+[[json_assert]]
+path = "diagnostics.3.details.expected_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.3.details.actual_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.3.details.constraint"
+equals = "constructor_payload_pattern"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 76
+column = 1
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["fs"]
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 89
+column = 1
+
+[[json_assert]]
+path = "diagnostics.5.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 96
+column = 43
+
+[[json_assert]]
+path = "diagnostics.6.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.start.line"
+equals = 15
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 105
+column = 1
+
+[[json_assert]]
+path = "diagnostics.7.details.inferred_effects"
+equals = ["db"]
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 112
+column = 43
+
+[[json_assert]]
+path = "diagnostics.8.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.span.start.line"
+equals = 15
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 121
+column = 1
+
+[[json_assert]]
+path = "diagnostics.9.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.9.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 121
+column = 1
+
+[[json_assert]]
+path = "diagnostics.10.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.10.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 134
+column = 1
+
+[[json_assert]]
+path = "diagnostics.11.details.inferred_effects"
+equals = ["stdio"]
+
+[[diagnostics]]
+id = "name.duplicate"
+message = "duplicate pattern binding name `x`"
+[diagnostics.span]
+file = "main.veln"
+line = 140
+column = 16
+
+[[diagnostics]]
+id = "name.callsite_shadow"
+message = "pattern binding `callsite` shadows the built-in call-site location"
+[diagnostics.span]
+file = "main.veln"
+line = 150
+column = 16
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 160
+column = 43
+
+[[json_assert]]
+path = "diagnostics.14.related.0.kind"
+equals = "generic_declaration"

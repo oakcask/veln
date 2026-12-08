@@ -1,7 +1,7 @@
 use super::*;
 
 mod match_refinement;
-use match_refinement::MatchRefinement;
+pub(crate) use match_refinement::PrivateMatchScope;
 
 pub(crate) fn infer_private_match_type(
     scrutinee: &Expr,
@@ -20,26 +20,17 @@ pub(crate) fn infer_private_match_type(
         MatchScrutineePatternInference::Uninferred
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
-    let mut scrutinee_type = context.infer(scrutinee, scrutinee_expected.as_ref());
-    let place = context.bindings.match_refinements.stable_place(scrutinee);
-    if let Some(place) = place
-        && context
-            .bindings
-            .match_refinements
-            .for_expr(scrutinee)
-            .is_none()
-        && let Some(feasible) = context
-            .bindings
-            .match_refinements
-            .feasible_type(place, context.bindings)
-    {
-        scrutinee_type = feasible.clone();
-    }
-    let refinement = place.and_then(|place| MatchRefinement::new(place, &scrutinee_type, context));
+    let scrutinee_type = context.infer(scrutinee, scrutinee_expected.as_ref());
+    let scope = PrivateMatchScope::new(
+        scrutinee,
+        scrutinee_type,
+        context.bindings,
+        context.current_module,
+        context.adts,
+    );
     infer_private_control_flow_results(
         arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),
-        Some(&scrutinee_type),
-        refinement,
+        Some(scope),
         expected,
         context,
     )
@@ -69,7 +60,6 @@ pub(crate) fn infer_private_if_result_type(
             .chain(else_branch.as_deref())
             .map(|branch| (branch, None)),
         None,
-        None,
         expected,
         context,
     )
@@ -77,8 +67,7 @@ pub(crate) fn infer_private_if_result_type(
 
 fn infer_private_control_flow_results<'a>(
     branches: impl Iterator<Item = (&'a Expr, Option<&'a Pattern>)>,
-    scrutinee_type: Option<&Type>,
-    mut refinement: Option<MatchRefinement>,
+    mut scope: Option<PrivateMatchScope>,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
@@ -98,8 +87,19 @@ fn infer_private_control_flow_results<'a>(
         let binding_count = context.bindings.len();
         context.bindings.begin_inference_transaction();
         let refinement_frames = context.bindings.match_refinements.frame_count();
-        if let Some(pattern) = pattern {
-            bind_private_control_flow_pattern(pattern, scrutinee_type, &mut refinement, context);
+        let pattern_accepted = match (pattern, scope.as_mut()) {
+            (Some(pattern), Some(scope)) => scope.bind_arm(
+                pattern,
+                context.bindings,
+                context.current_module,
+                context.uses,
+                context.adts,
+            ),
+            _ => true,
+        };
+        if !pattern_accepted {
+            *context.failures += 1;
+            context.accepted = false;
         }
         let admitted_context = expected.is_none()
             && joined_result.as_ref().is_some_and(
@@ -118,7 +118,7 @@ fn infer_private_control_flow_results<'a>(
             .bindings
             .match_refinements
             .restore(refinement_frames);
-        if !outcome.may_contribute {
+        if !pattern_accepted || !outcome.may_contribute {
             context.bindings.rollback_inference_transaction();
             context.bindings.truncate(binding_count);
             continue;
@@ -139,45 +139,6 @@ fn infer_private_control_flow_results<'a>(
         context.bindings.truncate(binding_count);
     }
     materialize_private_control_flow_result(result, joined_result, join_failed)
-}
-
-// Pattern scope construction is independent of branch result admission and joining.
-fn bind_private_control_flow_pattern(
-    pattern: &Pattern,
-    scrutinee_type: Option<&Type>,
-    refinement: &mut Option<MatchRefinement>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) {
-    let binding_count = context.bindings.len();
-    let arm_type = refinement.as_mut().and_then(|refinement| {
-        refinement.arm_type(pattern, scrutinee_type.unwrap_or(&Type::Unknown), context)
-    });
-    record_scoped_binding_count(context.bindings);
-    collect_typed_pattern_bindings(
-        pattern,
-        arm_type
-            .as_ref()
-            .or(scrutinee_type)
-            .unwrap_or(&Type::Unknown),
-        context.current_module,
-        context.uses,
-        context.adts,
-        context.bindings,
-    );
-    if let (Some(refinement), Some(arm_type)) = (refinement.as_ref(), arm_type) {
-        // A complete catch-all binding denotes the same place, so a
-        // nested match on it also refines the original scrutinee.
-        if matches!(pattern.kind, PatternKind::Binding(_)) && context.bindings.len() > binding_count
-        {
-            context
-                .bindings
-                .link_match_refinement_alias(binding_count, refinement.place);
-        }
-        context
-            .bindings
-            .match_refinements
-            .push_refinement(refinement.place, arm_type);
-    }
 }
 
 // Context admission and expected-type checking are distinct policies. Keep

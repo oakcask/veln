@@ -3,11 +3,114 @@ use crate::adt::registry::VariantDeclarationOrder;
 use std::collections::HashSet;
 use std::sync::Arc;
 
+// A missing stable place disables refinement, not pattern validation. Keep
+// admission distinct from the optional arm-local read fact in every visitor.
+pub(crate) struct PrivateMatchScope {
+    ty: Type,
+    place: Option<usize>,
+    refinement: Option<MatchRefinement>,
+}
+
+struct MatchPatternContext<'a> {
+    bindings: &'a PrivateBindings,
+    current_module: Option<&'a str>,
+    uses: &'a [UseDecl],
+    adts: &'a AdtRegistry,
+    strict_arity: bool,
+    require_known_literals: bool,
+}
+
+impl PrivateMatchScope {
+    pub(crate) fn new(
+        scrutinee: &Expr,
+        mut ty: Type,
+        bindings: &mut PrivateBindings,
+        current_module: Option<&str>,
+        adts: &AdtRegistry,
+    ) -> Self {
+        let place = bindings.match_refinements.stable_place(scrutinee);
+        if let Some(place) = place
+            && bindings.match_refinements.for_expr(scrutinee).is_none()
+            && let Some(feasible) = bindings.match_refinements.feasible_type(place, bindings)
+        {
+            ty = feasible.clone();
+        }
+        let context = MatchPatternContext {
+            bindings,
+            current_module,
+            uses: &[],
+            adts,
+            strict_arity: true,
+            require_known_literals: true,
+        };
+        let refinement = place.and_then(|_| MatchRefinement::new(&ty, &context));
+        Self {
+            ty,
+            place,
+            refinement,
+        }
+    }
+
+    pub(crate) fn bind_arm(
+        &mut self,
+        pattern: &Pattern,
+        bindings: &mut PrivateBindings,
+        current_module: Option<&str>,
+        uses: &[UseDecl],
+        adts: &AdtRegistry,
+    ) -> bool {
+        let strict_arity =
+            self.refinement.is_some() && matches!(self.ty, Type::VariantRefinement { .. });
+        let mut context = MatchPatternContext {
+            bindings,
+            current_module,
+            uses,
+            adts,
+            strict_arity,
+            require_known_literals: false,
+        };
+        let accepted = valid_pattern(pattern, &self.ty, &context, &mut BTreeSet::new());
+        // Base-domain pattern checking does not diagnose omitted payloads.
+        // Such a pattern can admit its result, but cannot supply refinement.
+        context.strict_arity = true;
+        context.require_known_literals = true;
+        let arm_type = self.refinement.as_mut().and_then(|refinement| {
+            (accepted && valid_pattern(pattern, &self.ty, &context, &mut BTreeSet::new()))
+                .then(|| refinement.arm_type(pattern, &self.ty, &context))
+                .flatten()
+        });
+        let binding_count = bindings.len();
+        record_scoped_binding_count(bindings);
+        collect_typed_pattern_bindings(
+            pattern,
+            arm_type.as_ref().unwrap_or(&self.ty),
+            current_module,
+            uses,
+            adts,
+            bindings,
+        );
+        if accepted && let Some(place) = self.place {
+            // ADT bindings share refinement identity. Non-ADT catch-alls
+            // share field identity only for a stable field-backed place, not
+            // a plain record root (which the body checker keeps separate).
+            if matches!(pattern.kind, PatternKind::Binding(_))
+                && bindings.len() > binding_count
+                && (self.refinement.is_some() || bindings.match_refinements.is_field_backed(place))
+            {
+                bindings.link_match_refinement_alias(binding_count, place);
+            }
+            if let Some(arm_type) = arm_type {
+                bindings.match_refinements.push_refinement(place, arm_type);
+            }
+        }
+        accepted
+    }
+}
+
 // The body checker plans constructor arms against the original feasible domain,
 // and catch-alls against its remaining variants. Keep that distinction here:
 // duplicate constructors still have their singleton type; impossible ones do not.
-pub(super) struct MatchRefinement {
-    pub(super) place: usize,
+struct MatchRefinement {
     order: Arc<VariantDeclarationOrder>,
     domain: Option<HashSet<usize>>,
     covered: HashSet<usize>,
@@ -16,11 +119,7 @@ pub(super) struct MatchRefinement {
 }
 
 impl MatchRefinement {
-    pub(super) fn new(
-        place: usize,
-        ty: &Type,
-        context: &PrivateSignatureInferContext<'_, '_>,
-    ) -> Option<Self> {
+    fn new(ty: &Type, context: &MatchPatternContext<'_>) -> Option<Self> {
         let descriptor = context
             .adts
             .descriptor_for_type_prefer_module(ty, context.current_module)?;
@@ -39,7 +138,6 @@ impl MatchRefinement {
         };
         let domain_len = domain.as_ref().map_or(order.len(), HashSet::len);
         Some(Self {
-            place,
             order,
             domain,
             covered: HashSet::new(),
@@ -48,15 +146,12 @@ impl MatchRefinement {
         })
     }
 
-    pub(super) fn arm_type(
+    fn arm_type(
         &mut self,
         pattern: &Pattern,
         ty: &Type,
-        context: &PrivateSignatureInferContext<'_, '_>,
+        context: &MatchPatternContext<'_>,
     ) -> Option<Type> {
-        if !valid_pattern(pattern, ty, context, &mut BTreeSet::new()) {
-            return None;
-        }
         let (name, identity, args) = match ty {
             Type::Named {
                 name,
@@ -101,7 +196,7 @@ impl MatchRefinement {
         &mut self,
         name: &[String],
         ty: &Type,
-        context: &PrivateSignatureInferContext<'_, '_>,
+        context: &MatchPatternContext<'_>,
     ) -> Option<Option<Vec<String>>> {
         let descriptor = context
             .adts
@@ -156,7 +251,7 @@ impl MatchRefinement {
 fn valid_pattern(
     pattern: &Pattern,
     ty: &Type,
-    context: &PrivateSignatureInferContext<'_, '_>,
+    context: &MatchPatternContext<'_>,
     names: &mut BTreeSet<String>,
 ) -> bool {
     match &pattern.kind {
@@ -193,8 +288,11 @@ fn valid_pattern(
             context.adts,
         )
         .is_some_and(|actual| {
-            ty != &Type::Unknown
-                && crate::type_relations::is_assignable_with_registry(ty, &actual, context.adts)
+            if ty == &Type::Unknown {
+                !context.require_known_literals
+            } else {
+                crate::type_relations::is_assignable_with_registry(ty, &actual, context.adts)
+            }
         }),
     }
 }
@@ -203,7 +301,7 @@ fn valid_constructor_pattern(
     name: &[String],
     args: &[Pattern],
     ty: &Type,
-    context: &PrivateSignatureInferContext<'_, '_>,
+    context: &MatchPatternContext<'_>,
     names: &mut BTreeSet<String>,
 ) -> bool {
     if invalid_qualified_constructor_pattern(name) {
@@ -223,9 +321,9 @@ fn valid_constructor_pattern(
     ) else {
         return false;
     };
-    args.len() == constructor.variant.payload_fields.len()
+    (!context.strict_arity || args.len() == constructor.variant.payload_fields.len())
         && args.iter().enumerate().all(|(index, pattern)| {
-            adt::payload_type(ty, constructor, index)
-                .is_some_and(|payload| valid_pattern(pattern, &payload, context, names))
+            let payload = adt::payload_type(ty, constructor, index).unwrap_or(Type::Unknown);
+            valid_pattern(pattern, &payload, context, names)
         })
 }

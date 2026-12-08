@@ -251,7 +251,11 @@ pub(super) fn visit_effect_expr(
         validate_completed,
         EffectArgumentDeclarations {
             functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
-                &context.expression_context(current_module, current_package, &[]),
+                &context.expression_context(
+                    current_module,
+                    current_package,
+                    &PrivateBindings::without_builtin(Vec::new()),
+                ),
             ),
             effects: context.user_effects,
             handlers: context.handlers,
@@ -479,18 +483,25 @@ fn visit_pattern_effect_regions(
         input.as_ref().and_then(|input| input.params.first()),
         bindings,
     );
+    let mut scope = PrivateMatchScope::new(
+        scrutinee,
+        scrutinee_type,
+        bindings,
+        current_module,
+        context.adts,
+    );
     for arm in arms {
         let binding_count = bindings.len();
-        record_scoped_binding_count(bindings);
-        collect_typed_pattern_bindings(
+        let frames = bindings.match_refinements.frame_count();
+        scope.bind_arm(
             &arm.pattern,
-            &scrutinee_type,
+            bindings,
             current_module,
             context.uses,
             context.adts,
-            bindings,
         );
         visit(&arm.expr, expected, bindings);
+        bindings.match_refinements.restore(frames);
         bindings.truncate(binding_count);
     }
 }

@@ -192,6 +192,8 @@ pub(crate) fn collect_typed_pattern_bindings(
                 );
             }
         }
+        // Rejected names do not shadow the enclosing value during recovery.
+        PatternKind::Binding(name) if bindings.visible_index(name).is_some() => {}
         _ => collect_pattern_bindings(pattern, ty, bindings),
     }
 }

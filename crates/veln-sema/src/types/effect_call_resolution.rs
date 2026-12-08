@@ -232,7 +232,12 @@ pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_
         return effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context);
     }
     effect_value_type_for_expr(expr, context).map(|value| match value {
-        EffectValueType::Binding(binding) => binding.ty.clone(),
+        EffectValueType::Binding(binding) => context
+            .bindings
+            .visible_index(&binding.name)
+            .and_then(|index| context.bindings.match_refinements.for_binding(index))
+            .map(|fact| private_refinement_presentation(&binding.ty, fact))
+            .unwrap_or_else(|| binding.ty.clone()),
         EffectValueType::Function(signature) => signature.ty(),
     })
 }
