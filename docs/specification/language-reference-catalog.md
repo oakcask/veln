@@ -267,7 +267,24 @@ requires its own effects. Callback-bearing records returned by `if` or
 `match` retain their concrete field types and effects under incomplete expected
 context, including records transported by a separate ordinary instance in each
 branch. Known expected fields still guide branch checking and monotype
-selection; they do not replace accepted branch-result evidence. Complete
+selection; they do not replace accepted branch-result evidence. The descriptor
+also covers lists of callback-bearing records under partial expected element
+types: known context guides checking and monotype selection, while actual
+elements determine the concrete joined type. This holds through blocks,
+branch-valued records, and sibling monotype completion. Dictionary keys and
+values keep the same separation of context and actual evidence; empty
+collections still need their component context. Transport effects and the
+accepted row instance's declared effects both remain required, even when the
+row-only callee does not invoke the callback. A row-free relay returning the
+list requires only the transport's effects. The transport retains its concrete
+instance through checked lowering and one shared erased body without replaying
+evaluation. The list
+[`human`](../../examples/specification/check/generic-row-list-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-list-effects-json/)
+companions check public diagnostic spans and related wrapper-call provenance;
+the [`declared control`](../../examples/specification/check/generic-row-list-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-row-lists/)
+check acceptance and ordered single transport evaluation. Complete
 explicit ordinary type arguments preserve the same boundary. Enclosing rigid
 rows remain rigid rather than becoming empty substitutions. Rejected row
 constraints or non-row arguments publish no partial result, tentative local

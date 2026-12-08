@@ -513,6 +513,24 @@ provenance for both effects. The
 [`declared control`](../../examples/specification/check/generic-row-record-branch-effects-declared/)
 accepts the same calls when the required effects are declared.
 
+Lists of callback-bearing records have the same diagnostic boundary under a
+partial expected element type. For `invoke(begin [id({call: callback})] end)`,
+where `id` transports the record with `stdio` and `invoke` declares the
+callback's `time` through its row, a pure public caller reports a separate
+`effect.missing_public` for each effect. This remains true when a known sibling
+parameter completes an earlier `let xs = []`. The row effect is required even
+if `invoke` does not call the callback in its body; it follows the accepted
+instance's declared effects. A row-free relay that only returns the list does
+not require the callback's invocation effects. The
+[effect rules](effects.md#effect-labels) own that distinction. The list
+[`human`](../../examples/specification/check/generic-row-list-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-list-effects-json/)
+companions check both undeclared-effect messages, public-declaration primary
+spans, and private-wrapper calls in related `effect_provenance` notes for the
+block and sibling-completion forms. The
+[`declared control`](../../examples/specification/check/generic-row-list-effects-declared/)
+accepts both forms when `stdio` and `time` are declared.
+
 A `perform` argument does not weaken this public boundary when another
 argument needs monotype completion. An accepted call requiring `stdio` and
 evaluating `perform Supply::supply()` requires both effects, whether the earlier

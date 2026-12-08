@@ -209,6 +209,20 @@ transport instances retain their concrete record types through lowering. The
 invokes each selected record's callback once, with the required callback and
 transport effects declared.
 
+Lists containing callback-bearing records preserve their concrete element and
+ordinary transport-instance types through semantic facts, checked core, and
+typed IR, including lists returned by blocks, nested in branch-valued records,
+or passed beside an incomplete local completed by another parameter. Partial
+expected element types guide checking without replacing that concrete evidence.
+The ordinary transport still uses its declaration's one shared erased body.
+Static list and sibling completion neither runs that body during checking nor
+replays it at runtime. The
+[`list execution example`](../../examples/specification/run/generic-row-lists/)
+observes one transport execution after each wrapper label, first for a block
+argument and then for sibling completion, with both transport and row effects
+declared. The row-only callee in that example does not invoke the callback;
+requiring its declared row does not itself execute the callback.
+
 A deferred alias call uses the binding visible at registration under the
 [name-resolution capture rules](name-resolution.md#value-calls-and-shadowing).
 Shadowing that name with an alias of a different declaration affects subsequent
