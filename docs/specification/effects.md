@@ -144,8 +144,17 @@ provenance through private wrappers.
 The same [argument-admission rules](types.md#explicit-types-with-an-inferred-effect-row)
 apply to ordinary-only function-value selection, field access, `?`, `let`
 patterns, and match-domain or coverage errors inside a joint call's arguments.
-A normal block tail cannot erase these failures. Conversely, accepted module-data
-reads and top-level literal-pattern recovery retain the invocation effects.
+A non-Unit deferred result, an unsupported literal in a `let` pattern, or an
+unresolved value or named call in an initializer also rejects the enclosing
+argument. A normal block tail cannot erase these failures. A Unit result from a
+deferred body cannot erase a rejected statement inside that body either. These
+failures retain legitimate argument-evaluation effects, but not the enclosing
+callee's invocation effects or tentative local completion.
+Conversely, accepted module-data reads and top-level `match` literal-pattern
+recovery retain invocation effects. That match recovery does not permit literals
+in `let` patterns, including inside records or constructors. Valid incomplete
+monomorphic locals remain eligible for later completion; an unknown recovery
+type from a failed name lookup does not make that lookup valid.
 The admission-recovery
 [`JSON`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-admission-recovery-human/)
