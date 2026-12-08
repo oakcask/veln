@@ -328,6 +328,35 @@ arm-local refinements retain `effect.missing_public` for undeclared invocation
 effects; rejecting an enclosing argument does not add that diagnostic for
 the rejected callee.
 
+The same rejection rules apply when an argument block contains a failed
+ordinary-only monotype selection, field access, result propagation, or `let`
+decomposition. A successful block tail does not suppress the original failure
+or publish tentative local completion. The diagnostics retain these boundaries:
+
+| Failed argument operation | Primary diagnostic and span | Related context |
+| --- | --- | --- |
+| Selecting `identity<T>(value: T) -> T` as `fn(Int) -> String` | `type.mismatch` at the function reference | Original declaration and binder, expected monotype, and enclosing explicit instantiation. |
+| Reading `{present: 0}.missing` | `type.field_missing` at `missing` | `field_base` at the base expression. |
+| Propagating `1?` | `type.mismatch` at the propagation expression, expecting `Result<unknown, unknown>` rather than `Int` | Enclosing explicit instantiation and its original binders. |
+| Decomposing `{present: 0}` with `let {missing: value}` | `type.field_missing` at the missing pattern field | No field-access base note. |
+
+Impossible, redundant, and non-exhaustive matches inside arguments retain
+`type.match_impossible_variant`, `type.match_redundant_arm`, and
+`type.match_non_exhaustive`, respectively, with their existing spans and related
+context. Non-exhaustive matching is still diagnosed for a block-valued scrutinee
+that cannot establish a stable refinement place. These failures do not require
+the rejected consumer's invocation effects. Independent argument effects and
+later valid instances can still require `effect.missing_public` through the
+private wrapper. Conversely, accepted module-data reads and top-level literal
+patterns admitted by the [type recovery rules](types.md#explicit-types-with-an-inferred-effect-row)
+retain invocation-effect requirements. An unavailable module value instead
+reports `name.unresolved` at its reference; its declared annotation does not
+make the enclosing invocation valid. The admission-recovery
+[`human`](../../examples/specification/check/generic-joint-public-admission-recovery-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
+examples corroborate these primary spans, related notes, and public-effect
+provenance, including the accepted `let` decomposition control.
+
 [Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
 the owning declaration's count and substitution diagnostic rules. Ordinary-only
 schemes also use its monotype-selection diagnostics. An incorrect explicit count reports `type.type_argument_count` at the
