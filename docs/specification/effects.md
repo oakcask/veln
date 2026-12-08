@@ -224,6 +224,26 @@ examples check both effects and wrapper-call provenance; the
 [`declared control`](../../examples/specification/check/generic-perform-argument-effects-declared/)
 accepts the same calls with both effects declared.
 
+In the other direction, operation parameters supply their declared argument
+contexts. If `Consume::take(value: Vec<Int>) -> ()`, then
+`perform Consume::take(call(id, []))` can select `T = Int` for an ordinary
+scheme alias `call` with parameters `fn(T) -> T` and `Vec<T>` and result
+`Vec<T>`, when `id` retains `identity`'s scheme. The accepted call still requires its concrete invocation
+effects through a private wrapper. Returning the argument from a block has the
+same requirement. Supplying explicit type arguments or an already selected
+monomorphic callback does not change it. A handler for `Consume` discharges
+only that nominal effect, not an argument call's unrelated `stdio` effect.
+Operation resolution retains owner, import, and visibility boundaries. A
+rejected operation argument or callback selection exports no tentative local
+completion or rejected callee effects; independent argument-evaluation effects
+remain. The operation-context
+[`human`](../../examples/specification/check/generic-perform-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-context-effects-json/)
+examples check missing public `stdio` and wrapper-call provenance. The
+[`declared control`](../../examples/specification/check/generic-perform-context-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-perform-context/)
+accept the required boundary, with each argument call executing once.
+
 Schema expressions supply their declared result types during the same
 completion. For a binary `Packet` schema with `length: UInt8`,
 `noisy(xs, encode Packet from {length: 1})` selects

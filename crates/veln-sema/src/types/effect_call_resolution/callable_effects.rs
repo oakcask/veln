@@ -134,6 +134,28 @@ fn instantiate_callable_effect_rows_with_row(
     ))
 }
 
+// Operations have declared, monomorphic parameters. Admit every argument
+// before exporting contextual selection or completed lexical monotypes. Unlike
+// a pure function wrapper, a perform also supplies type evidence to its caller.
+pub(super) fn checked_operation_arguments(
+    params: &[Type],
+    args: &[Expr],
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    if params.len() != args.len() {
+        return None;
+    }
+    let arguments = args.iter().collect::<Vec<_>>();
+    let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
+    let comparisons =
+        callable_argument_comparisons(params, None, None, &arguments, bindings.as_mut(), context)?;
+    checked_callable_row_substitutions(None, &comparisons, context.adts)?;
+    Some(EffectCallContext {
+        params: params.to_vec().into(),
+        bindings,
+    })
+}
+
 // Solve and admit the row against every argument before publishing effects or
 // parameter context. Contextual completion remains separate from this check.
 fn checked_callable_row_substitutions(
@@ -163,7 +185,7 @@ fn checked_callable_row_substitutions(
 // Both paths compare the same parameter/actual pairs; only incomplete lexical
 // monotypes need the binding journal and shared checked-argument inference.
 fn callable_argument_comparisons<'a>(
-    params: &'a crate::semantic_model::TypeArgs,
+    params: &'a [Type],
     variadic: Option<&'a Type>,
     row: Option<&str>,
     arguments: &[&Expr],

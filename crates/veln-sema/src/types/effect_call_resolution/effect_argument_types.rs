@@ -3,7 +3,6 @@ use crate::effect_rows::{
     effect_row_in_type, instantiate_effect_rows_in_type, mask_call_bound_effect_row,
     solve_call_bound_effect_row,
 };
-use crate::types::effect_inference::user_effect_signature_for_path;
 
 pub(super) fn type_for_effect_call_argument(
     expr: &Expr,
@@ -124,28 +123,9 @@ fn type_for_effect_perform(
     args: &[Expr],
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    let effect = user_effect_signature_for_path(
-        effect,
-        context.uses,
-        context.current_module,
-        context.current_package,
-        context.user_effects,
-        context.companion_effect_access_targets,
-    )?;
-    let operation = effect
-        .operations
-        .iter()
-        .find(|candidate| candidate.name == operation)?;
-    if args.len() != operation.params.len() {
-        return None;
-    }
-    for (arg, param) in args.iter().zip(&operation.params) {
-        let actual = type_for_effect_call_argument(arg, param, context)?;
-        if !crate::type_relations::is_assignable_with_registry(param, &actual, context.adts) {
-            return None;
-        }
-    }
-    Some(operation.return_type.clone())
+    let signature = effect_operation_for_path(effect, operation, context)?;
+    super::callable_effects::checked_operation_arguments(&signature.params, args, context)?;
+    Some(signature.return_type.clone())
 }
 
 // Keep element queries in this read-only context, just like record fields.

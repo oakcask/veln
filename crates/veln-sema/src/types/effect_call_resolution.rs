@@ -118,6 +118,36 @@ pub(super) fn effect_value_type_for_expr<'a>(
     }
 }
 
+// Resolve operation parameters with the same owner and visibility rules as
+// performed result types, never from the expected type of the perform itself.
+pub(super) fn effect_operation_for_path<'a>(
+    effect: &[String],
+    operation: &str,
+    context: &ExprEffectContext<'a>,
+) -> Option<&'a EffectOperationSignature> {
+    effect_inference::user_effect_signature_for_path(
+        effect,
+        context.uses,
+        context.current_module,
+        context.current_package,
+        context.user_effects,
+        context.companion_effect_access_targets,
+    )?
+    .operations
+    .iter()
+    .find(|candidate| candidate.name == operation)
+}
+
+pub(super) fn effect_perform_context(
+    effect: &[String],
+    operation: &str,
+    args: &[Expr],
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    let operation = effect_operation_for_path(effect, operation, context)?;
+    callable_effects::checked_operation_arguments(&operation.params, args, context)
+}
+
 // Independent monomorphic evidence, including stored aggregates and lexical
 // regions. Scheme retention is handled separately by initializer_scheme.
 pub(super) fn value_type_for_effect_expr(

@@ -1,0 +1,7 @@
+pub effect Consume
+	take(value: Vec<Int>) -> ()
+end
+
+pub handler discard() for Consume
+	take(value) => ()
+end

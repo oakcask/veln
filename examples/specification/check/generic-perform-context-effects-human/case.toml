@@ -1,0 +1,11 @@
+# Compiler/CLI contract: operation parameter context must preserve the accepted ordinary instance
+# and its concrete effects through private wrappers, including a block argument and a Consume-only handler.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

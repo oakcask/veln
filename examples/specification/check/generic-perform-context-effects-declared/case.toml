@@ -1,0 +1,18 @@
+# Compiler/CLI contract: operation parameter context must preserve the accepted ordinary instance
+# and its concrete effects through private wrappers, including a block argument and a Consume-only handler.
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "ok"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

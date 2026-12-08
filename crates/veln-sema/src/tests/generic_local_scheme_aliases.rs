@@ -5,6 +5,7 @@ mod dictionary_effects;
 mod fallback_acceptance;
 mod invocation_effects;
 mod perform_arguments;
+mod perform_contexts;
 mod row_arguments;
 mod row_branch_arguments;
 mod row_list_arguments;

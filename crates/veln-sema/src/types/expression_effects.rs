@@ -177,7 +177,12 @@ impl ExprEffectCollector<'_, '_, '_> {
                 left,
                 right,
             } => self.collect_pipeline(left, right, expected),
-            ExprKind::Perform { effect, args, .. } => self.collect_perform(effect, args),
+            ExprKind::Perform {
+                effect,
+                operation,
+                args,
+                ..
+            } => self.collect_perform(effect, operation, args),
             ExprKind::Handle { body, entries } => self.collect_handle(body, entries, expected),
             ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
             // A comparison's Boolean result is not its operands' context.
@@ -410,7 +415,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         );
     }
 
-    fn collect_perform(&mut self, effect: &[String], args: &[Expr]) {
+    fn collect_perform(&mut self, effect: &[String], operation: &str, args: &[Expr]) {
         if let Some(label) = canonical_user_effect_label(
             effect,
             self.context.uses,
@@ -421,7 +426,21 @@ impl ExprEffectCollector<'_, '_, '_> {
         ) {
             push_unique_effect(self.inferred, &label);
         }
-        self.collect_all(args);
+        let call = effect_perform_context(effect, operation, args, self.context);
+        let context = ExprEffectContext {
+            bindings: call
+                .as_ref()
+                .and_then(|call| call.bindings.as_deref())
+                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+            ..self.context.clone()
+        };
+        let mut collector = ExprEffectCollector {
+            context: &context,
+            inferred: self.inferred,
+        };
+        for (index, arg) in args.iter().enumerate() {
+            collector.collect(arg, call.as_ref().and_then(|call| call.params.get(index)));
+        }
     }
 
     fn collect_handle(

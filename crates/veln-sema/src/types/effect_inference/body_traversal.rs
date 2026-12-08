@@ -380,16 +380,26 @@ fn visit_nested_effect_regions(
             );
         }
         _ => {
-            let call = effect_region_call_arguments(expr).and_then(|(callee, args)| {
-                let expr_context =
-                    context.expression_context(current_module, current_package, bindings);
-                super::super::expression_effects::effect_call_context(
-                    callee,
-                    args,
-                    expected,
-                    &expr_context,
-                )
-            });
+            let expr_context =
+                context.expression_context(current_module, current_package, bindings);
+            let call = if let ExprKind::Perform {
+                effect,
+                operation,
+                args,
+                ..
+            } = &expr.kind
+            {
+                effect_perform_context(effect, operation, args, &expr_context)
+            } else {
+                effect_region_call_arguments(expr).and_then(|(callee, args)| {
+                    super::super::expression_effects::effect_call_context(
+                        callee,
+                        args,
+                        expected,
+                        &expr_context,
+                    )
+                })
+            };
             if let Some(call) = &call {
                 // This is the same accepted state used by the collector. Keep
                 // it in the expression journal, not in neighboring regions.
@@ -487,6 +497,11 @@ fn visit_effect_region_children(
     mut visit: impl FnMut(&Expr, Option<&Type>) -> bool,
 ) {
     match &expr.kind {
+        ExprKind::Perform { args, .. } => {
+            for (index, arg) in args.iter().enumerate() {
+                visit(arg, call_params.and_then(|params| params.get(index)));
+            }
+        }
         ExprKind::Call { callee, args } => {
             visit(callee, None);
             for (index, argument) in args.iter().enumerate() {
