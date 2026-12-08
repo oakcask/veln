@@ -323,6 +323,16 @@ impl ExprEffectCollector<'_, '_, '_> {
         expected: Option<&Type>,
     ) -> Option<EffectCallContext> {
         let segments = callee.callee_name_path()?;
+        if effect_value_type_for_expr(callee, self.context).is_none()
+            && let Some((_, call)) = effect_constructor_call(
+                callee,
+                args,
+                expected.unwrap_or(&Type::Unknown),
+                self.context,
+            )
+        {
+            return Some(call);
+        }
         if matches!(callee.kind, ExprKind::TypeApply { .. })
             && let Some(EffectValueType::Function(signature)) =
                 effect_value_type_for_expr(callee, self.context)

@@ -1,5 +1,5 @@
-# Compiler/CLI contract: constructor-pattern and schema-input contexts select
-# ordinary instances and retain concrete invocation effects and wrapper provenance.
+# Compiler/CLI contract: pattern, constructor-payload, schema-input and variadic
+# contexts retain selected instance effects and private-wrapper provenance.
 command = ["check", "main.veln"]
 exit = 0
 

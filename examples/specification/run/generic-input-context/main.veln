@@ -124,6 +124,79 @@ fn schema_annotated() -> ()
 	()
 end
 
+
+type Outer<T>
+	With(value: Maybe<T>)
+	Nothing
+end
+
+fn noisy_vec<T>(callback: fn(T) -> T) -> Vec<T> effects [stdio]
+	stdio::println("variadic body")
+	[]
+end
+
+fn consume(values: ...Vec<Int>) -> ()
+	()
+end
+
+fn match_constructor() -> ()
+	let id = identity
+	let call = noisy_match
+	stdio::println("aliases ready")
+	match With(call(id, []))
+		With(Present(42)) => ()
+		With(Present(_)) => ()
+		With(Absent) => ()
+		Nothing => ()
+	end
+end
+
+fn match_constructor_block() -> ()
+	let id = identity
+	let call = noisy_match
+	stdio::println("aliases ready")
+	match With(begin
+		call(id, [])
+	end)
+		With(Present(42)) => ()
+		With(Present(_)) => ()
+		With(Absent) => ()
+		Nothing => ()
+	end
+end
+
+fn schema_constructor() -> ()
+	let id = identity
+	let call = noisy_schema
+	stdio::println("aliases ready")
+	let encoded = encode Packet from {count: 1, items: Cons(1, call(id))}
+	()
+end
+
+fn schema_constructor_block() -> ()
+	let id = identity
+	let call = noisy_schema
+	stdio::println("aliases ready")
+	let encoded = encode Packet from {count: 1, items: Cons(1, begin
+		call(id)
+	end)}
+	()
+end
+
+fn variadic_direct() -> ()
+	consume(noisy_vec(identity))
+end
+
+fn variadic_alias_block() -> ()
+	let id = identity
+	let call = noisy_vec
+	let take = consume
+	stdio::println("aliases ready")
+	take(begin
+		call(id)
+	end)
+end
+
 # JVM contract: input-context-selected calls use shared erased owners once.
 pub fn main() -> () effects [stdio]
 	stdio::println("match_alias")
@@ -146,4 +219,16 @@ pub fn main() -> () effects [stdio]
 	schema_explicit()
 	stdio::println("schema_annotated")
 	schema_annotated()
+	stdio::println("match_constructor")
+	match_constructor()
+	stdio::println("match_constructor_block")
+	match_constructor_block()
+	stdio::println("schema_constructor")
+	schema_constructor()
+	stdio::println("schema_constructor_block")
+	schema_constructor_block()
+	stdio::println("variadic_direct")
+	variadic_direct()
+	stdio::println("variadic_alias_block")
+	variadic_alias_block()
 end

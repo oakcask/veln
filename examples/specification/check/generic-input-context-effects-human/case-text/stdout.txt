@@ -18,3 +18,15 @@ main.veln:149:1: error[effect.missing_public]: public function uses undeclared e
   note: main.veln:150:2: Call to `schema_explicit` requires this effect.
 main.veln:153:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
   note: main.veln:154:2: Call to `schema_annotated` requires this effect.
+main.veln:224:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:225:2: Call to `match_constructor` requires this effect.
+main.veln:228:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:229:2: Call to `match_constructor_block` requires this effect.
+main.veln:232:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:233:2: Call to `schema_constructor` requires this effect.
+main.veln:236:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:237:2: Call to `schema_constructor_block` requires this effect.
+main.veln:240:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:241:2: Call to `variadic_direct` requires this effect.
+main.veln:244:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:245:2: Call to `variadic_alias_block` requires this effect.

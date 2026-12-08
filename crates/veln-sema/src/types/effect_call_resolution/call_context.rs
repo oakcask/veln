@@ -4,6 +4,7 @@ use super::*;
 // monotypes completed while checking its arguments. Parameters alone cannot
 // describe a non-tail initializer or a match scrutinee inside an argument.
 pub(in crate::types) struct EffectCallContext {
+    // One context per supplied argument; variadic tails are already expanded.
     pub(in crate::types) params: crate::semantic_model::TypeArgs,
     pub(in crate::types) bindings: Option<PrivateBindings>,
 }

@@ -106,7 +106,10 @@ fn instantiate_callable_effect_rows_with_row(
         // A pure, row-free callee contributes no additional effects, so
         // recursively reconstructing a nested call's type here only repeats
         // the body check at every enclosing call.
-        return Some((Vec::new(), EffectCallContext::parameters(params.clone())));
+        return Some((
+            Vec::new(),
+            EffectCallContext::parameters(argument_params(params, variadic, args.len())),
+        ));
     }
     let comparisons = callable_argument_comparisons(
         params,
@@ -122,9 +125,9 @@ fn instantiate_callable_effect_rows_with_row(
         EffectCallContext {
             // Argument-effect traversal must use the admitted row instance,
             // not send the unresolved declaration row back into nested calls.
-            params: params
+            params: comparisons
                 .iter()
-                .map(|param| instantiate_effect_rows_in_type(param, &row_substitutions))
+                .map(|(param, _)| instantiate_effect_rows_in_type(param, &row_substitutions))
                 .collect(),
             bindings,
         },
@@ -141,4 +144,22 @@ fn pure_row_free_call_wraps_call(
         && args
             .iter()
             .any(|arg| matches!(arg.kind, ExprKind::Call { .. }))
+}
+
+// The context describes arguments, not just the declaration's fixed prefix.
+// Both collectors consume this same expanded list, including the pure fast path.
+fn argument_params(
+    params: &[Type],
+    variadic: Option<&Type>,
+    count: usize,
+) -> crate::semantic_model::TypeArgs {
+    (0..count)
+        .map(|index| {
+            params
+                .get(index)
+                .or(variadic)
+                .expect("admitted call arity")
+                .clone()
+        })
+        .collect()
 }

@@ -1,5 +1,6 @@
 mod call_context;
 mod callable_effects;
+mod constructor_context;
 mod effect_argument_types;
 mod explicit_calls;
 
@@ -7,6 +8,7 @@ pub(super) use call_context::EffectCallContext;
 pub(super) use callable_effects::{
     instantiate_call_effect_rows, instantiate_local_call_effect_rows,
 };
+pub(super) use constructor_context::effect_constructor_call;
 pub(super) use explicit_calls::{explicit_effect_instance, instantiate_explicit_call_effects};
 
 use super::effect_inference::EffectsByFunction;

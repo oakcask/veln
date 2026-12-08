@@ -16,8 +16,9 @@ fn generic_local_scheme_aliases_keep_pattern_and_schema_input_effects() {
             "call<Int>(id",
         ] {
             for block in [false, true] {
-                for annotated in [false, true] {
-                    let (source, result) = contextual_source(schema, call, block, annotated);
+                for (annotated, constructor) in [(false, false), (true, false), (false, true)] {
+                    let (source, result) =
+                        contextual_source(schema, call, block, annotated, constructor);
                     let (module, diagnostics) = analyze(&source);
                     assert_eq!(
                         wrapper_effects(&module),
@@ -52,18 +53,31 @@ fn generic_local_scheme_aliases_keep_pattern_and_schema_input_effects() {
                         diagnostics.is_empty(),
                         "{accepted_source}\n{diagnostics:#?}"
                     );
-                    assert_context_lowering(&accepted, schema, block, annotated, &result);
+                    assert_context_lowering(
+                        &accepted,
+                        schema,
+                        block,
+                        annotated,
+                        constructor,
+                        &result,
+                    );
                 }
             }
         }
     }
 }
 
-fn contextual_source(schema: bool, call: &str, block: bool, annotated: bool) -> (String, Type) {
+fn contextual_source(
+    schema: bool,
+    call: &str,
+    block: bool,
+    annotated: bool,
+    constructor: bool,
+) -> (String, Type) {
     let (declarations, params, result, value) = if schema {
-        (PACKET, "", "List<T>", "Nil")
+        (format!("{PACKET}{MAYBE}"), "", "List<T>", "Nil")
     } else {
-        (MAYBE, ", values: Vec<T>", "Maybe<T>", "Absent")
+        (MAYBE.to_string(), ", values: Vec<T>", "Maybe<T>", "Absent")
     };
     let call = format!("{call}{})", if schema { "" } else { ", []" });
     let expression = if block {
@@ -80,13 +94,30 @@ fn contextual_source(schema: bool, call: &str, block: bool, annotated: bool) -> 
         String::new()
     };
     let expression = if annotated { "selected" } else { &expression };
-    let operation = if schema {
-        format!("let encoded = encode Packet from {{count: 0, items: {expression}}}")
+    let expression = if constructor {
+        if schema {
+            format!("Cons(1, {expression})")
+        } else {
+            format!("With({expression})")
+        }
     } else {
-        format!("match {expression}\n Present(42) => ()\n Present(_) => ()\n Absent => ()\n end")
+        expression.to_string()
+    };
+    let operation = if schema {
+        format!("let encoded = encode Packet from {{count: 1, items: {expression}}}")
+    } else {
+        if constructor {
+            format!(
+                "match {expression}\n With(Present(42)) => ()\n With(Present(_)) => ()\n With(Absent) => ()\n Nothing => ()\n end"
+            )
+        } else {
+            format!(
+                "match {expression}\n Present(42) => ()\n Present(_) => ()\n Absent => ()\n end"
+            )
+        }
     };
     let source = format!(
-        "{declarations}{IDENTITY}fn noisy<T>(callback: fn(T) -> T{params}) -> {result} effects [stdio]\n {value}\nend\nfn wrapper() -> ()\n let id = identity\n let call = noisy\n{annotation} {operation}\n ()\nend\npub fn entry() -> ()\n wrapper()\nend\n"
+        "{declarations}type Outer<T>\n With(value: Maybe<T>)\n Nothing\nend\n{IDENTITY}fn noisy<T>(callback: fn(T) -> T{params}) -> {result} effects [stdio]\n {value}\nend\nfn wrapper() -> ()\n let id = identity\n let call = noisy\n{annotation} {operation}\n ()\nend\npub fn entry() -> ()\n wrapper()\nend\n"
     );
     let env_module = lower_surface_ast(&parse(&SourceFile::new("main.veln", &source)).tree);
     let env = TypeEnvironment::from_module(&env_module);
@@ -107,6 +138,7 @@ fn assert_context_lowering(
     schema: bool,
     block: bool,
     annotated: bool,
+    constructor: bool,
     result: &Type,
 ) {
     let lowered = lower_checked_surface_module(module);
@@ -119,6 +151,35 @@ fn assert_context_lowering(
     assert_eq!(ir.effects, core.effects);
     let core = core_context_input(&core.body[2].kind, schema, annotated);
     let ir = ir_context_input(&ir.body[2].kind, schema, annotated);
+    let (core, ir) = if constructor && schema {
+        let CoreExprKind::ListCons { tail, .. } = &core.kind else {
+            panic!("{core:#?}")
+        };
+        let veln_ir::IrExprKind::ListCons { tail: ir_tail, .. } = &ir.kind else {
+            panic!("{ir:#?}")
+        };
+        (tail.as_ref(), ir_tail.as_ref())
+    } else if constructor {
+        let CoreExprKind::AdtVariant {
+            payloads: payload, ..
+        } = &core.kind
+        else {
+            panic!("{core:#?}")
+        };
+        let veln_ir::IrExprKind::AdtVariant {
+            payloads: ir_payload,
+            ..
+        } = &ir.kind
+        else {
+            panic!("{ir:#?}")
+        };
+        (
+            &payload[usize::from(schema)],
+            &ir_payload[usize::from(schema)],
+        )
+    } else {
+        (core, ir)
+    };
     let (core, ir) = if block {
         context_block_tail(core, ir)
     } else {
@@ -183,7 +244,7 @@ fn ir_context_input(stmt: &veln_ir::IrStmtKind, schema: bool, annotated: bool) -
     }
 }
 
-fn context_block_tail<'a>(
+pub(super) fn context_block_tail<'a>(
     core: &'a veln_core::CoreExpr,
     ir: &'a veln_ir::IrExpr,
 ) -> (&'a veln_core::CoreExpr, &'a veln_ir::IrExpr) {
@@ -202,7 +263,7 @@ fn context_block_tail<'a>(
     (expr, value)
 }
 
-fn assert_context_instance(
+pub(super) fn assert_context_instance(
     core: &veln_core::CoreExpr,
     ir: &veln_ir::IrExpr,
     schema: bool,

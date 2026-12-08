@@ -245,8 +245,8 @@ pub(super) fn infer_private_body_lines(
         {
             // A block tail belongs to the enclosing argument query. Honor its
             // shape-probe retry budget; reopening it here multiplies nested
-            // subtree checks. Earlier statements and initializers remain
-            // independent roots so block-local monotypes can still complete.
+            // subtree checks. Initializers use the same budget;
+            // complete queries still infer and complete block-local monotypes.
             (context.infer_outcome(expr, line_expected), true)
         } else {
             infer_private_body_line(line, line_expected, context)
@@ -347,11 +347,17 @@ fn infer_private_body_expr(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    // Body expressions are independent inference roots: an initializer may
-    // complete an earlier block-local monotype even during an enclosing call's
-    // shape probe. Preserve that progress, but also retain its acceptance; a
-    // concrete tail cannot erase a rejected initializer or branch invocation.
-    let retry = std::mem::replace(&mut context.retry_generic_arguments, true);
+    // A no-retry argument query includes its initializers, not just its tail.
+    // Keep their shape and acceptance separate until the enclosing query has
+    // enough context to retry. Full body roots still allow local completion.
+    let retry = context.retry_generic_arguments;
+    if !retry && incomplete_effect_call_bindings(&[expr], context.bindings).is_some() {
+        // An initializer using an earlier incomplete local is an independent
+        // completion root (first(xs, [42]); xs). Without this, its tail cannot
+        // supply even shape evidence to the enclosing call. Do not reopen the
+        // budget for context-independent nested expressions.
+        context.retry_generic_arguments = true;
+    }
     let outcome = context.infer_outcome(expr, expected);
     context.retry_generic_arguments = retry;
     outcome

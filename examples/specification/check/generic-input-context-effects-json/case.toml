@@ -1,5 +1,5 @@
-# Compiler/CLI contract: constructor-pattern and schema-input contexts select
-# ordinary instances and retain concrete invocation effects and wrapper provenance.
+# Compiler/CLI contract: pattern, constructor-payload, schema-input and variadic
+# contexts retain selected instance effects and private-wrapper provenance.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -15,7 +15,7 @@ equals = "error"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 10
+equals = 16
 
 [[json_assert]]
 path = "diagnostics.0.id"
@@ -416,3 +416,147 @@ equals = "Call to `schema_annotated` requires this effect."
 [[json_assert]]
 path = "diagnostics.9.related.0.span.start.line"
 equals = 154
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.10.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.10.span.start.line"
+equals = 224
+
+[[json_assert]]
+path = "diagnostics.10.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.10.related.0.message"
+equals = "Call to `match_constructor` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.10.related.0.span.start.line"
+equals = 225
+
+[[json_assert]]
+path = "diagnostics.11.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.11.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.11.span.start.line"
+equals = 228
+
+[[json_assert]]
+path = "diagnostics.11.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.11.related.0.message"
+equals = "Call to `match_constructor_block` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.11.related.0.span.start.line"
+equals = 229
+
+[[json_assert]]
+path = "diagnostics.12.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.12.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.12.span.start.line"
+equals = 232
+
+[[json_assert]]
+path = "diagnostics.12.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.12.related.0.message"
+equals = "Call to `schema_constructor` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.12.related.0.span.start.line"
+equals = 233
+
+[[json_assert]]
+path = "diagnostics.13.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.13.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.13.span.start.line"
+equals = 236
+
+[[json_assert]]
+path = "diagnostics.13.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.13.related.0.message"
+equals = "Call to `schema_constructor_block` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.13.related.0.span.start.line"
+equals = 237
+
+[[json_assert]]
+path = "diagnostics.14.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.14.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.14.span.start.line"
+equals = 240
+
+[[json_assert]]
+path = "diagnostics.14.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.14.related.0.message"
+equals = "Call to `variadic_direct` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.14.related.0.span.start.line"
+equals = 241
+
+[[json_assert]]
+path = "diagnostics.15.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.15.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.15.span.start.line"
+equals = 244
+
+[[json_assert]]
+path = "diagnostics.15.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.15.related.0.message"
+equals = "Call to `variadic_alias_block` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.15.related.0.span.start.line"
+equals = 245

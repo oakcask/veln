@@ -15,6 +15,7 @@ mod row_list_arguments;
 mod same_call_completion;
 mod same_call_regions;
 mod schema_arguments;
+mod variadic_contexts;
 
 use super::*;
 use crate::semantic_model::Type;

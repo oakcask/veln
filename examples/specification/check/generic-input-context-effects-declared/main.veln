@@ -153,3 +153,94 @@ end
 pub fn entry_schema_annotated() -> () effects [stdio]
 	schema_annotated()
 end
+
+type Outer<T>
+	With(value: Maybe<T>)
+	Nothing
+end
+
+fn noisy_vec<T>(callback: fn(T) -> T) -> Vec<T> effects [stdio]
+	stdio::println("variadic body")
+	[]
+end
+
+fn consume(values: ...Vec<Int>) -> ()
+	()
+end
+
+fn match_constructor() -> ()
+	let id = identity
+	let call = noisy_match
+	match With(call(id, []))
+		With(Present(42)) => ()
+		With(Present(_)) => ()
+		With(Absent) => ()
+		Nothing => ()
+	end
+end
+
+fn match_constructor_block() -> ()
+	let id = identity
+	let call = noisy_match
+	match With(begin
+		call(id, [])
+	end)
+		With(Present(42)) => ()
+		With(Present(_)) => ()
+		With(Absent) => ()
+		Nothing => ()
+	end
+end
+
+fn schema_constructor() -> ()
+	let id = identity
+	let call = noisy_schema
+	let encoded = encode Packet from {count: 1, items: Cons(1, call(id))}
+	()
+end
+
+fn schema_constructor_block() -> ()
+	let id = identity
+	let call = noisy_schema
+	let encoded = encode Packet from {count: 1, items: Cons(1, begin
+		call(id)
+	end)}
+	()
+end
+
+fn variadic_direct() -> ()
+	consume(noisy_vec(identity))
+end
+
+fn variadic_alias_block() -> ()
+	let id = identity
+	let call = noisy_vec
+	let take = consume
+	take(begin
+		call(id)
+	end)
+end
+
+pub fn entry_match_constructor() -> () effects [stdio]
+	match_constructor()
+end
+
+pub fn entry_match_constructor_block() -> () effects [stdio]
+	match_constructor_block()
+end
+
+pub fn entry_schema_constructor() -> () effects [stdio]
+	schema_constructor()
+end
+
+pub fn entry_schema_constructor_block() -> () effects [stdio]
+	schema_constructor_block()
+end
+
+pub fn entry_variadic_direct() -> () effects [stdio]
+	variadic_direct()
+end
+
+pub fn entry_variadic_alias_block() -> () effects [stdio]
+	variadic_alias_block()
+end
