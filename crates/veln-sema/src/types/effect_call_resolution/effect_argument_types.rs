@@ -98,7 +98,10 @@ fn type_for_contextual_effect_argument(
                 }),
                 context.adts,
                 context.retry_generic_arguments,
-                EffectOperationTypes {
+                EffectArgumentDeclarations {
+                    functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
+                        context,
+                    ),
                     effects: context.user_effects,
                     companion_access_targets: context.companion_effect_access_targets,
                 },
@@ -352,7 +355,10 @@ fn infer_effect_call_instance(
             }),
             context.adts,
             context.retry_generic_arguments,
-            EffectOperationTypes {
+            EffectArgumentDeclarations {
+                functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
+                    context,
+                ),
                 effects: context.user_effects,
                 companion_access_targets: context.companion_effect_access_targets,
             },
@@ -449,11 +455,7 @@ fn type_for_effect_schema_call(
     args: &[&Expr],
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    let (schema_name, qualifier) = schema.split_last()?;
-    let mut helper_path = qualifier.to_vec();
-    helper_path.push(helper_name_for(schema_name));
-    let signature =
-        effect_function_signature_path(&helper_path, context, context.companion_access_targets)?;
+    let signature = EffectFunctionResolver::new(context).schema_helper(schema, helper_name_for)?;
     if args.len() != signature.params.len() {
         return None;
     }

@@ -165,7 +165,10 @@ fn callable_argument_comparisons<'a>(
             }),
             context.adts,
             context.retry_generic_arguments,
-            EffectOperationTypes {
+            EffectArgumentDeclarations {
+                functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
+                    context,
+                ),
                 effects: context.user_effects,
                 companion_access_targets: context.companion_effect_access_targets,
             },

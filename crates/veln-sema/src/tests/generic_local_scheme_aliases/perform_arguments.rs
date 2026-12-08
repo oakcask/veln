@@ -97,16 +97,6 @@ fn assert_perform_call_lowering(module: &SurfaceModule) {
     );
 }
 
-fn wrapper_effects(module: &SurfaceModule) -> Vec<String> {
-    let mut effects = TypeEnvironment::from_module(module)
-        .function("wrapper")
-        .unwrap()
-        .effects
-        .clone();
-    effects.sort();
-    effects
-}
-
 #[test]
 fn generic_local_scheme_aliases_resolve_perform_inside_arguments() {
     for (params, args, types) in [

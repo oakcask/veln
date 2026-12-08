@@ -31,6 +31,7 @@ mod expression_inference;
 mod orchestration;
 mod pattern_inference;
 mod reference_discovery;
+mod schema_inference;
 mod scoped_body_inference;
 
 pub(crate) use aggregate_inference::*;
@@ -47,6 +48,7 @@ pub(crate) use expression_inference::*;
 pub(crate) use orchestration::*;
 pub(crate) use pattern_inference::*;
 pub(crate) use reference_discovery::*;
+use schema_inference::infer_private_schema_type;
 pub(crate) use scoped_body_inference::*;
 
 fn valid_value_binding_name(name: &str) -> bool {

@@ -79,7 +79,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
     returns_by_path: &BTreeMap<FunctionKey, Type>,
     adts: &AdtRegistry,
     failures: &mut usize,
-    effect_operations: Option<EffectOperationTypes<'_>>,
+    effect_declarations: Option<&EffectArgumentDeclarations<'_>>,
     expected_is_admitted: bool,
     retry_generic_arguments: bool,
 ) -> PrivateExprInference {
@@ -97,7 +97,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         expected_is_admitted,
         retry_generic_arguments,
         accepted: true,
-        effect_operations,
+        effect_declarations,
     };
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
     outcome.accepted &= context.accepted && *context.failures == before;
@@ -118,8 +118,8 @@ fn infer_private_expr_with_context(
     if let Some(outcome) = infer_private_value_type(expr, expected, context) {
         return outcome;
     }
-    if let Some(ty) = infer_private_schema_type(expr, expected, context) {
-        return PrivateExprInference::successful(ty);
+    if let Some(outcome) = infer_private_schema_type(expr, context) {
+        return outcome;
     }
     match &expr.kind {
         ExprKind::Prefix { op, expr } => PrivateExprInference::successful(
@@ -242,7 +242,7 @@ fn infer_private_effect_operation(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    let Some(operations) = context.effect_operations else {
+    let Some(operations) = context.effect_declarations else {
         for arg in args {
             context.infer(arg, None);
         }
@@ -285,41 +285,6 @@ fn infer_private_effect_operation(
             may_contribute: false,
             accepted: false,
         }
-    }
-}
-
-fn infer_private_schema_type(
-    expr: &Expr,
-    _expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
-    match &expr.kind {
-        ExprKind::SchemaDecode { input, base, .. } => {
-            context.infer(input, Some(&Type::named("ByteView", Vec::new())));
-            context.infer(base, Some(&Type::named("ByteOffset", Vec::new())));
-            Some(Type::Unknown)
-        }
-        ExprKind::SchemaEncode { value, .. } => {
-            context.infer(value, None);
-            Some(Type::Unknown)
-        }
-        ExprKind::SchemaValidate { value, base, .. } => {
-            context.infer(value, None);
-            context.infer(base, Some(&Type::named("ByteOffset", Vec::new())));
-            Some(Type::Unknown)
-        }
-        ExprKind::FieldAccess { base, field, .. } => Some(
-            context
-                .infer(base, None)
-                .record_field(field)
-                .cloned()
-                .unwrap_or(Type::Unknown),
-        ),
-        ExprKind::Try { expr: inner, .. } => Some({
-            let inner_type = context.infer(inner, None);
-            adt::result_parts(&inner_type).map_or(Type::Unknown, |(value, _)| value.clone())
-        }),
-        _ => None,
     }
 }
 
@@ -554,7 +519,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(crate) failures: &'f mut usize,
     pub(crate) expected_is_admitted: bool,
     pub(crate) retry_generic_arguments: bool,
-    pub(crate) effect_operations: Option<EffectOperationTypes<'a>>,
+    pub(crate) effect_declarations: Option<&'a EffectArgumentDeclarations<'a>>,
     pub(super) accepted: bool,
 }
 
@@ -601,7 +566,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.returns_by_path,
             self.adts,
             self.failures,
-            self.effect_operations,
+            self.effect_declarations,
             false,
             self.retry_generic_arguments,
         );
@@ -627,7 +592,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.returns_by_path,
             self.adts,
             self.failures,
-            self.effect_operations,
+            self.effect_declarations,
             true,
             self.retry_generic_arguments,
         );

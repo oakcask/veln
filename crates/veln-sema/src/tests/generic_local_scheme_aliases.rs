@@ -7,6 +7,7 @@ mod invocation_effects;
 mod perform_arguments;
 mod same_call_completion;
 mod same_call_regions;
+mod schema_arguments;
 
 use super::*;
 use crate::semantic_model::Type;
@@ -35,6 +36,16 @@ fn facts(module: &SurfaceModule, name: &str) -> crate::semantic_model::FunctionC
         &mut crate::analysis::VariantDiagnosticInterner::default(),
     )
     .checked_call_types
+}
+
+fn wrapper_effects(module: &SurfaceModule) -> Vec<String> {
+    let mut effects = TypeEnvironment::from_module(module)
+        .function("wrapper")
+        .unwrap()
+        .effects
+        .clone();
+    effects.sort();
+    effects
 }
 
 fn assert_lowered_alias_call_owners(

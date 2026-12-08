@@ -1,0 +1,10 @@
+# Compiler/CLI contract: schema arguments retain accepted callee effects across lexical completion; missing public effects include wrapper-call provenance, not schema API result coverage.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

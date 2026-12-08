@@ -505,41 +505,85 @@ pub(super) fn effect_function_signature_path<'a>(
     context: &ExprEffectContext<'a>,
     companion_access_targets: &BTreeMap<String, String>,
 ) -> Option<&'a FunctionSignature> {
-    match segments {
-        [name] => context
-            .function_lookup
-            .candidates(
-                context.functions,
-                context.current_package,
-                context.current_module,
-                name,
-            )
-            .next(),
-        [_, .., name] => {
-            let use_decl = imported_use_for_path_in_owner(
-                context.uses,
-                &segments[..segments.len() - 1],
-                context.current_module,
-                context.current_package,
-            )?;
-            context
-                .function_lookup
+    EffectFunctionResolver::new(context).resolve(segments, companion_access_targets)
+}
+
+// Both read-only effect arguments and shared lexical completion must use this
+// resolver, including package ownership and companion visibility. The private
+// signature map alone does not carry these access rules.
+#[derive(Clone, Copy)]
+pub(crate) struct EffectFunctionResolver<'a> {
+    functions: &'a [FunctionSignature],
+    index: &'a EffectFunctionIndex,
+    uses: &'a [UseDecl],
+    current_module: Option<&'a str>,
+    current_package: Option<&'a str>,
+    companion_access_targets: &'a BTreeMap<String, String>,
+}
+
+impl<'a> EffectFunctionResolver<'a> {
+    pub(super) fn new(context: &ExprEffectContext<'a>) -> Self {
+        Self {
+            functions: context.functions,
+            index: context.function_lookup,
+            uses: context.uses,
+            current_module: context.current_module,
+            current_package: context.current_package,
+            companion_access_targets: context.companion_access_targets,
+        }
+    }
+
+    pub(super) fn schema_helper(
+        self,
+        schema: &[String],
+        helper_name_for: fn(&str) -> String,
+    ) -> Option<&'a FunctionSignature> {
+        let (name, qualifier) = schema.split_last()?;
+        let mut path = qualifier.to_vec();
+        path.push(helper_name_for(name));
+        self.resolve(&path, self.companion_access_targets)
+    }
+
+    fn resolve(
+        self,
+        segments: &[String],
+        companion_access_targets: &BTreeMap<String, String>,
+    ) -> Option<&'a FunctionSignature> {
+        match segments {
+            [name] => self
+                .index
                 .candidates(
-                    context.functions,
-                    use_decl.resolved_target().package.as_deref(),
-                    Some(use_decl.name.as_str()),
+                    self.functions,
+                    self.current_package,
+                    self.current_module,
                     name,
                 )
-                .find(|function| {
-                    imported_function_is_visible(
-                        function,
-                        use_decl,
-                        context.current_module,
-                        context.current_package,
-                        companion_access_targets,
+                .next(),
+            [_, .., name] => {
+                let use_decl = imported_use_for_path_in_owner(
+                    self.uses,
+                    &segments[..segments.len() - 1],
+                    self.current_module,
+                    self.current_package,
+                )?;
+                self.index
+                    .candidates(
+                        self.functions,
+                        use_decl.resolved_target().package.as_deref(),
+                        Some(use_decl.name.as_str()),
+                        name,
                     )
-                })
+                    .find(|function| {
+                        imported_function_is_visible(
+                            function,
+                            use_decl,
+                            self.current_module,
+                            self.current_package,
+                            companion_access_targets,
+                        )
+                    })
+            }
+            _ => None,
         }
-        _ => None,
     }
 }

@@ -171,6 +171,24 @@ examples check both effects and wrapper-call provenance; the
 [`declared control`](../../examples/specification/check/generic-perform-argument-effects-declared/)
 accepts the same calls with both effects declared.
 
+Schema expressions supply their declared result types during the same
+completion. For a binary `Packet` schema with `length: UInt8`,
+`noisy(xs, encode Packet from {length: 1})` selects
+`T = Result<ByteChunk, EncodeError>` after `let xs = []`. The accepted call
+requires `noisy`'s invocation effects whether or not `xs` has an annotation.
+`decode` and format-neutral `validate` supply their own declared result types
+under the same rule, including inside a block or aggregate argument. Direct,
+explicit, and monomorphic calls follow the same rule as local alias calls.
+Schema references retain their normal owner, import, and visibility boundaries.
+An invalid schema input or an incompatible later argument adds no rejected
+callee effects and commits no tentative local completion; independently
+evaluated arguments retain their effects. The schema-argument
+[`human`](../../examples/specification/check/generic-schema-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-schema-argument-effects-json/)
+examples check the missing public effect and wrapper-call provenance. The
+[`declared control`](../../examples/specification/check/generic-schema-argument-effects-declared/)
+accepts the same calls with the invocation effect declared.
+
 Completion also reaches lexical regions in later arguments of the accepted call.
 For example, in `choose(xs, begin ... end)`, the first parameter's `Vec<Int>`
 context completes `xs` before an unannotated initializer `let n = call(xs)`
