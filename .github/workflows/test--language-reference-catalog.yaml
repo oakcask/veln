@@ -17,6 +17,8 @@ on:
       - docs/specification/source-surface-grammar-export-tests.pl
       - examples/specification/**
       - rust-toolchain.toml
+      - scripts/agent-run
+      - scripts/ci-run
       - crates/veln-language-reference/**
       - tools/veln-repo-toolchain-case/**
   pull_request:
@@ -33,6 +35,8 @@ on:
       - docs/specification/source-surface-grammar-export-tests.pl
       - examples/specification/**
       - rust-toolchain.toml
+      - scripts/agent-run
+      - scripts/ci-run
       - crates/veln-language-reference/**
       - tools/veln-repo-toolchain-case/**
 
@@ -52,4 +56,4 @@ jobs:
       - name: Verify grammar projection preserves recognition rules and conditions
         run: swipl -q -s docs/specification/source-surface-grammar-export-tests.pl -g run_tests -t halt
       - name: Verify generated language reference and executable example selection
-        run: cargo test --locked -p veln-language-reference
+        run: bash scripts/ci-run cargo test --locked -p veln-language-reference
