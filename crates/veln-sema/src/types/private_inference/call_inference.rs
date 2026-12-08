@@ -1,3 +1,4 @@
+use super::call_site_resolution::private_payload_constructor;
 use super::*;
 use crate::adt::descriptors::AdtPayloadField;
 use crate::aggregate_type_join::ConstructorTypeArgConstraints;
@@ -33,7 +34,13 @@ pub(crate) fn infer_private_signature_call_type(
     {
         return infer_private_binding_call(index, args, expected, context);
     }
-    if let Some(constructor) = private_payload_constructor(segments, expected, context) {
+    if let Some(constructor) = private_payload_constructor(
+        segments,
+        expected,
+        context.current_module,
+        context.uses,
+        context.adts,
+    ) {
         return infer_private_constructor_call(constructor, args, expected, context);
     }
     if let Some(return_type) =
@@ -231,39 +238,6 @@ fn private_declared_call_signature<'a>(
         }),
         _ => None,
     }
-}
-
-fn private_payload_constructor<'a>(
-    segments: &[String],
-    expected: Option<&Type>,
-    context: &PrivateSignatureInferContext<'a, '_>,
-) -> Option<AdtConstructor<'a>> {
-    let expected_constructor = (segments.len() == 1)
-        .then_some(expected)
-        .flatten()
-        .and_then(|expected| {
-            context
-                .adts
-                .descriptor_for_type_prefer_module(expected, context.current_module)
-        })
-        .and_then(|descriptor| {
-            context.adts.constructor_for_descriptor(
-                segments,
-                descriptor,
-                context.current_module,
-                context.uses,
-            )
-        })
-        .filter(|constructor| !constructor.variant.payload_fields.is_empty());
-    let ordinary_constructor =
-        match context
-            .adts
-            .constructor(segments, context.current_module, context.uses)
-        {
-            ConstructorLookup::Found(constructor) => Some(constructor),
-            ConstructorLookup::Ambiguous | ConstructorLookup::Missing => None,
-        };
-    expected_constructor.or(ordinary_constructor)
 }
 
 fn infer_private_constructor_call(
