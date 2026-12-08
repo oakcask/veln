@@ -1,15 +1,71 @@
 use super::*;
 
-// One no-retry completion query owns these facts. Sibling local completion may
-// revisit dependent expressions under a new bound, but independent subtrees
-// retain their original evidence, including acceptance (not just result shape).
-// Full contextual queries never consume these facts.
+// One ordinary call owns these facts across its argument probes and retries.
+// Sibling completion may revisit dependent expressions under a new bound, but
+// read-only subtrees retain their evidence, including acceptance (not just result
+// shape). Full contextual queries never consume these facts.
 pub(super) type IndependentArgumentShapes = BTreeMap<veln_ast::NodeId, Shape>;
 
 pub(super) struct Shape {
-    captures: Vec<(String, Type)>,
-    admitted: bool,
+    inputs: Inputs,
     outcome: PrivateExprInference,
+}
+
+#[derive(PartialEq)]
+pub(super) struct Inputs {
+    captures: Vec<Capture>,
+    expected: Option<Type>,
+    admitted: bool,
+}
+
+// Incomplete monotypes are valid inputs, not unconditional evidence. Compare
+// their exact state on reuse, including the alias equivalence class that a
+// contextual read could complete. Scheme identity must not collapse to its
+// callable type or to a same-spelled declaration in another owner.
+#[derive(PartialEq)]
+struct Capture {
+    index: usize,
+    name: String,
+    ty: Type,
+    alias_group: Option<usize>,
+    alias_members: Vec<(usize, Type)>,
+    scheme: Option<(veln_ast::NodeId, String)>,
+    call_bound_effect_row: Option<String>,
+    private_function_value: Option<FunctionKey>,
+}
+
+impl Capture {
+    fn read(index: usize, bindings: &PrivateBindings) -> Self {
+        let binding = &bindings[index];
+        Self {
+            index,
+            name: binding.name.clone(),
+            ty: binding.ty.clone(),
+            alias_group: binding.transparent_alias_group,
+            alias_members: binding
+                .transparent_alias_group
+                .map_or_else(Vec::new, |group| {
+                    bindings
+                        .alias_group_members(group)
+                        .iter()
+                        .map(|&index| (index, bindings[index].ty.clone()))
+                        .collect()
+                }),
+            scheme: binding
+                .generic_scheme
+                .as_ref()
+                .map(|scheme| (scheme.node_id, scheme.target_name.clone())),
+            call_bound_effect_row: binding.call_bound_effect_row.clone(),
+            private_function_value: binding.private_function_value.clone(),
+        }
+    }
+
+    fn is_current(&self, bindings: &PrivateBindings) -> bool {
+        bindings
+            .get(self.index)
+            .is_some_and(|binding| binding.name == self.name)
+            && *self == Self::read(self.index, bindings)
+    }
 }
 
 // Keep the retained evidence off the recursive expression checker's stack.
@@ -17,8 +73,7 @@ pub(super) enum ShapeQuery {
     Cached(PrivateExprInference),
     Pending {
         node: veln_ast::NodeId,
-        captures: Vec<(String, Type)>,
-        admitted: bool,
+        inputs: Inputs,
     },
 }
 
@@ -35,12 +90,18 @@ impl ShapeQuery {
         context: &mut PrivateSignatureInferContext<'_, '_>,
         outcome: &PrivateExprInference,
     ) {
-        if let Self::Pending {
-            node,
-            captures,
-            admitted,
-        } = self
-        {
+        if let Self::Pending { node, inputs } = self {
+            // Reuse cannot stand in for a binding transaction's writes. Only
+            // retain queries leaving all captures and alias members unchanged.
+            // A completing query runs normally on every visit, so its caller
+            // still decides whether to commit or roll back that completion.
+            if !inputs
+                .captures
+                .iter()
+                .all(|capture| capture.is_current(context.bindings))
+            {
+                return;
+            }
             context
                 .independent_shapes
                 .as_mut()
@@ -48,8 +109,7 @@ impl ShapeQuery {
                 .insert(
                     node,
                     Shape {
-                        captures,
-                        admitted,
+                        inputs,
                         outcome: outcome.clone(),
                     },
                 );
@@ -59,6 +119,7 @@ impl ShapeQuery {
 
 pub(super) fn prepare(
     expr: &Expr,
+    expected: Option<&Type>,
     context: &PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Box<ShapeQuery>> {
     if context.retry_generic_arguments
@@ -70,29 +131,23 @@ pub(super) fn prepare(
         return None;
     }
     let shapes = context.independent_shapes.as_ref()?;
-    let captures = independent_captures(expr, context.bindings)?;
-    // An independent expression cannot change captured monotypes. Comparing
-    // captures on reuse prevents rollback from reviving facts inferred against
-    // a different completed monotype. Incomplete captures are never retained.
+    let inputs = Inputs {
+        captures: aliases_and_bindings::referenced_binding_indices([expr], context.bindings)
+            .map(|index| Capture::read(index, context.bindings))
+            .collect(),
+        expected: expected.cloned(),
+        admitted: context.expected_is_admitted,
+    };
     if let Some(shape) = shapes.get(&expr.node_id)
-        && shape.captures == captures
-        && shape.admitted == context.expected_is_admitted
+        && shape.inputs == inputs
     {
         return Some(Box::new(ShapeQuery::Cached(shape.outcome.clone())));
     }
     Some(Box::new(ShapeQuery::Pending {
         node: expr.node_id,
-        captures,
-        admitted: context.expected_is_admitted,
+        inputs,
     }))
 }
 
-fn independent_captures(expr: &Expr, bindings: &[Binding]) -> Option<Vec<(String, Type)>> {
-    aliases_and_bindings::referenced_bindings([expr], bindings)
-        .into_iter()
-        .map(|binding| {
-            (binding.generic_scheme.is_some() || !monotype_needs_context(&binding.ty))
-                .then(|| (binding.name.clone(), binding.ty.clone()))
-        })
-        .collect()
-}
+#[cfg(test)]
+mod tests;

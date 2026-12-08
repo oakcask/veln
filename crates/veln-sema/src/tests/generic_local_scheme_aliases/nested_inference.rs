@@ -132,7 +132,7 @@ fn mixed_argument_queries(alias: bool, annotated: bool) {
 fn dependent_initializer_queries(alias: bool, annotated: bool, read: Option<&str>) {
     let mut measurements = Vec::new();
     for depth in [4, 5, 6, 7, 8] {
-        let source = dependent_initializer_workload(depth, alias, annotated, read);
+        let source = dependent_initializer_workload(depth, alias, annotated, read, false);
         let started = std::time::Instant::now();
         let parsed = parse(&source);
         let parse_time = started.elapsed();
@@ -177,8 +177,16 @@ fn dependent_initializer_workload(
     alias: bool,
     annotated: bool,
     read: Option<&str>,
+    leaf_reads: bool,
 ) -> SourceFile {
-    let mut expr = "[42]".to_string();
+    let mut expr = if leaf_reads {
+        let reads = (0..depth)
+            .map(|index| format!(" let _ = pending{index}\n"))
+            .collect::<String>();
+        format!("begin\n{reads} [42]\n end")
+    } else {
+        "[42]".to_string()
+    };
     for index in 0..depth {
         let (binding, name) = if alias {
             (format!(" let id{index} = identity\n"), format!("id{index}"))
@@ -207,4 +215,63 @@ fn dependent_initializer_workload(
             "{IDENTITY}fn empty<T>() -> Vec<T>\n []\nend\nfn first<T>(left: T, right: T) -> T\n left\nend\nfn step<T, U>(value: {{items: Vec<T>, marker: Vec<U>}}, hint: U) -> Vec<T>\n value.items\nend\nfn hint() -> Result<Int, String>\n Ok(1)\nend\nfn check() -> Result<(), String>\n let x = {expr}\n Ok(())\nend\n"
         ),
     )
+}
+
+// Unlike the mixed-read workload, these captures occur inside the recursive
+// subtree itself. Compare pending locals with pre-annotated controls at every
+// adjacent depth; a ratio alone would allow the regression's near doubling.
+#[test]
+fn generic_local_scheme_aliases_leaf_capture_queries_have_bounded_work() {
+    for alias in [false, true] {
+        let mut controls = Vec::new();
+        let mut pending = Vec::new();
+        for annotated in [false, true] {
+            let mut measurements = Vec::new();
+            for depth in 4..=8 {
+                let source =
+                    dependent_initializer_workload(depth, alias, annotated, Some("_"), true);
+                let started = std::time::Instant::now();
+                let parsed = parse(&source);
+                let parse_time = started.elapsed();
+                assert!(parsed.diagnostics.is_empty());
+                let started = std::time::Instant::now();
+                let module = lower_surface_ast(&parsed.tree);
+                let lower_time = started.elapsed();
+                crate::call_resolution::generic::inference_work::take();
+                let started = std::time::Instant::now();
+                let diagnostics = analyze_surface_module(&module);
+                let analyze_time = started.elapsed();
+                let work = crate::call_resolution::generic::inference_work::take();
+                assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+                eprintln!(
+                    "leaf alias={alias} annotated={annotated} depth={depth} bytes={}: parse={parse_time:?} lower={lower_time:?} analyze={analyze_time:?} queries={}",
+                    source.text().len(),
+                    work.instance_queries
+                );
+                measurements.push(work.instance_queries);
+            }
+            for pair in measurements.windows(2) {
+                assert!(pair[1] * 2 <= pair[0] * 5, "{measurements:?}");
+            }
+            // At depth 8 the pending forms use about 2,600 queries, versus
+            // about 4,200 for the annotated controls. A shared 6,000-query
+            // ceiling leaves headroom for both, but rejects the old 24,654 /
+            // 24,534 amplification even though it passed the ratio check.
+            assert!(
+                measurements[4] < 6_000,
+                "alias={alias} annotated={annotated}: {measurements:?}"
+            );
+            if annotated {
+                controls = measurements;
+            } else {
+                pending = measurements;
+            }
+        }
+        for (pending, control) in pending.into_iter().zip(controls) {
+            assert!(
+                pending <= control * 2,
+                "alias={alias}: pending={pending} control={control}"
+            );
+        }
+    }
 }

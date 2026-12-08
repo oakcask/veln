@@ -133,3 +133,60 @@ fn generic_local_scheme_aliases_mixed_completion_retains_acceptance_and_rollback
         }
     }
 }
+
+// A fixed sibling parameter completes an alias group before the nested call
+// selects its callback. Reusing read-only shape evidence must not replace the
+// completing query's writes, including across the enclosing step's retries.
+#[test]
+fn generic_local_scheme_aliases_nested_capture_completion_still_journals_writes() {
+    for callee in ["resolve", "call"] {
+        let source = format!(
+            "{IDENTITY}fn resolve<T>(callback: fn(T) -> T, values: Vec<T>, n: Int) -> Vec<Int> effects [stdio]\n []\nend\nfn argument() -> Int effects [time]\n 42\nend\nfn choose<T>(fixed: Vec<String>, value: T) -> T\n value\nend\nfn empty<T>() -> Vec<T>\n []\nend\nfn step<T, U>(value: {{items: Vec<T>, marker: Vec<U>}}, hint: U) -> Vec<T>\n value.items\nend\nfn hint() -> Result<Int, String>\n Ok(1)\nend\nfn wrapper() -> Result<(), String>\n let id = identity\n let call = resolve\n let pending = []\n let alias = pending\n let result = step({{items: choose(alias, begin\n begin\n {callee}(id, pending, argument())\n end\n end), marker: empty()}}, hint()?)\n let after: Vec<String> = pending\n Ok(())\nend\npub fn entry() -> Result<(), String> effects [time, stdio]\n wrapper()\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+        assert_eq!(wrapper_effects(&module), ["stdio", "time"], "{source}");
+        let checked = facts(&module, "wrapper");
+        let instance = checked
+            .generic
+            .values()
+            .find(|i| i.target_name == "resolve")
+            .unwrap();
+        assert_eq!(instance.params[1], Type::vec(Type::string()));
+        assert_eq!(instance.result, Type::vec(Type::int()));
+        let callback = checked.generic_values.values().next().unwrap();
+        assert_eq!(callback.target_name, "identity");
+        assert_eq!(callback.ty.render(), "fn(String) -> String");
+    }
+}
+
+// Completing the captured Vec<U> does NOT determine the callback's separate T.
+// Its fixed result shape must remain unaccepted across retries. The rejected
+// enclosing call must roll back completion of the whole alias group, while an
+// independent argument's effects survive and the rejected callee's do not.
+#[test]
+fn generic_local_scheme_aliases_nested_capture_rejection_preserves_alias_group_and_effects() {
+    for callee in ["unresolved", "call"] {
+        let source = format!(
+            "{IDENTITY}fn unresolved<T, U>(callback: fn(T) -> T, values: Vec<U>, n: Int) -> Vec<Int> effects [stdio]\n []\nend\nfn argument() -> Int effects [time]\n 42\nend\nfn first<T>(left: T, right: T) -> T effects [process]\n left\nend\nfn wrapper() -> ()\n let id = identity\n let call = unresolved\n let pending = []\n let alias = pending\n let rejected = first(begin\n begin\n {callee}(id, pending, argument())\n end\n end, begin\n let fixed: Vec<Int> = alias\n [42]\n end)\n let after: Vec<String> = alias\n let recovered = id(pending)\n let n = id(42)\n let s = id(\"ok\")\n ()\nend\npub fn entry() -> () effects [time]\n wrapper()\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "type.generic_ambiguity");
+        assert_eq!(wrapper_effects(&module), ["time"], "{source}");
+        let checked = facts(&module, "wrapper");
+        assert!(checked.generic_values.is_empty());
+        assert_eq!(checked.generic.len(), 3);
+        for ty in [Type::vec(Type::string()), Type::int(), Type::string()] {
+            assert!(
+                checked
+                    .generic
+                    .values()
+                    .any(|instance| instance.target_name == "identity"
+                        && instance.params == [ty.clone()]
+                        && instance.result == ty),
+                "{source}"
+            );
+        }
+    }
+}

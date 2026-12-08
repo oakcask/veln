@@ -611,7 +611,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         let previous_admitted = std::mem::replace(&mut self.expected_is_admitted, admitted);
         let previous_accepted = std::mem::replace(&mut self.accepted, true);
         let previous_parameters = self.type_parameters.take();
-        let shape = independent_shapes::prepare(expr, self);
+        let shape = independent_shapes::prepare(expr, expected, self);
         let mut outcome = match shape.as_ref().and_then(|shape| shape.cached()) {
             Some(outcome) => outcome,
             None => infer_private_expr_with_context(expr, expected, self),

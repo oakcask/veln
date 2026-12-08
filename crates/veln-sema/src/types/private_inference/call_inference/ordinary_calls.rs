@@ -41,9 +41,11 @@ pub(in super::super) fn infer_private_ordinary_instance(
             .map(|arg| incomplete_effect_call_bindings(&[arg], context.bindings).is_some())
             .collect::<Vec<_>>()
     };
-    let owns_shapes = !retry
-        && local_completion.iter().any(|needed| *needed)
-        && context.independent_shapes.is_none();
+    // Retain no-retry evidence for this whole call, not just for one local-
+    // completion probe. A later argument retry can reuse read-only descendants
+    // under identical inputs without reopening them. This is not a retry budget:
+    // contextual queries still run and completing queries still journal writes.
+    let owns_shapes = context.independent_shapes.is_none();
     if owns_shapes {
         context.independent_shapes = Some(Default::default());
     }

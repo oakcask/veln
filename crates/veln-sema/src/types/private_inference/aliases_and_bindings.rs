@@ -77,6 +77,10 @@ impl PrivateBindings {
         self.alias_members.get_mut(&group).unwrap().push(index);
     }
 
+    pub(super) fn alias_group_members(&self, group: usize) -> &[usize] {
+        &self.alias_members[&group]
+    }
+
     pub(crate) fn transparent_local_index(&self, expr: &Expr) -> Option<usize> {
         match &expr.kind {
             ExprKind::NamePath { segments, .. } if segments.len() == 1 => self
@@ -331,6 +335,15 @@ pub(super) fn referenced_bindings<'a, 'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
     bindings: &'a [Binding],
 ) -> Vec<&'a Binding> {
+    referenced_binding_indices(exprs, bindings)
+        .map(|index| &bindings[index])
+        .collect()
+}
+
+pub(super) fn referenced_binding_indices<'e>(
+    exprs: impl IntoIterator<Item = &'e Expr>,
+    bindings: &[Binding],
+) -> impl Iterator<Item = usize> {
     fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
         if let ExprKind::NamePath { segments, .. } = &expr.kind
             && let [name] = segments.as_slice()
@@ -345,8 +358,7 @@ pub(super) fn referenced_bindings<'a, 'e>(
     }
     referenced
         .into_iter()
-        .filter_map(|name| bindings.iter().rev().find(|binding| binding.name == name))
-        .collect()
+        .filter_map(|name| bindings.iter().rposition(|binding| binding.name == name))
 }
 
 pub(crate) fn collect_pattern_bindings(
