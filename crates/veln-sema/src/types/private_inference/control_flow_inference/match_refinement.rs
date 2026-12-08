@@ -20,6 +20,7 @@ struct MatchPatternContext<'a> {
     strict_arity: bool,
     require_known_literals: bool,
     check_literal_type: bool,
+    allow_literals: bool,
 }
 
 impl PrivateMatchScope {
@@ -45,6 +46,7 @@ impl PrivateMatchScope {
             strict_arity: true,
             require_known_literals: true,
             check_literal_type: true,
+            allow_literals: true,
         };
         let refinement = MatchRefinement::new(&ty, &context, place.is_some());
         let bool_coverage = (ty == Type::bool()).then_some(0);
@@ -82,6 +84,7 @@ impl PrivateMatchScope {
             strict_arity,
             require_known_literals: false,
             check_literal_type: false,
+            allow_literals: true,
         };
         let mut accepted = valid_pattern(pattern, &self.ty, &context, &mut BTreeSet::new());
         // Base-domain pattern checking does not diagnose omitted payloads.
@@ -358,6 +361,7 @@ fn valid_pattern(
                 && names.insert(name.clone())
         }
         PatternKind::Wildcard => true,
+        _ if !context.allow_literals => false,
         _ if !context.check_literal_type => true,
         _ => infer_pattern_type_from_constructor_patterns(
             pattern,
@@ -414,8 +418,9 @@ fn valid_constructor_pattern(
         })
 }
 
-// Let patterns use the same recovery rules as match payloads, but do not
-// impose direct refined-match arity or top-level literal checking.
+// Let decomposition shares owner and payload validation with match, but
+// literals (including nested ones) are never supported in let patterns.
+// Match literal recovery must not broaden the supported let pattern set.
 pub(in crate::types::private_inference) fn private_let_pattern_accepted(
     pattern: &Pattern,
     ty: &Type,
@@ -435,6 +440,7 @@ pub(in crate::types::private_inference) fn private_let_pattern_accepted(
             strict_arity: false,
             require_known_literals: false,
             check_literal_type: false,
+            allow_literals: false,
         },
         &mut BTreeSet::new(),
     )

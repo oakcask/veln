@@ -62,7 +62,12 @@ pub(crate) fn infer_private_signature_call_type(
     if let Some(return_type) = private_declared_call_return(segments, context) {
         return return_type.clone();
     }
-    infer_private_prelude_call(segments, args, expected, context).unwrap_or(Type::Unknown)
+    infer_private_prelude_call(segments, args, expected, context).unwrap_or_else(|| {
+        // A missing callee is not an incomplete lexical monotype. Retain an
+        // unknown for recovery, but do not admit the containing argument.
+        context.accepted = false;
+        Type::Unknown
+    })
 }
 
 // Keep lexical callable cloning out of the recursive declared-call frame.
@@ -221,8 +226,21 @@ fn infer_private_prelude_call(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Type> {
-    let name = segments.last()?;
-    let (params, return_type) = crate::prelude::prelude_signature(name, expected)?;
+    let (params, return_type) = match segments {
+        [name] => crate::prelude::prelude_signature(name, expected)?,
+        _ => {
+            let (_, params, result) =
+                crate::prelude::qualified_prelude_signature(segments, expected).or_else(|| {
+                    crate::prelude::qualified_prelude_builtin_signature_with_input_in_package(
+                        segments,
+                        expected,
+                        None,
+                        context.current_package,
+                    )
+                })?;
+            (params, result)
+        }
+    };
     if args.len() != params.len() {
         *context.failures += 1;
     }

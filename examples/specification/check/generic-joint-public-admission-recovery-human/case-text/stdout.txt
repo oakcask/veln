@@ -50,3 +50,25 @@ main.veln:157:15: error[type.match_non_exhaustive]: match is missing case Closed
 main.veln:167:1: error[effect.missing_public]: public function uses undeclared effect `fs`
   note: main.veln:168:2: Call to `incomplete` requires this effect.
 main.veln:171:15: error[name.unresolved]: unresolved value `rejected::number`
+main.veln:182:4: error[defer.non_unit]: deferred block must have type `()`, but found `Int`
+  note: main.veln:182:1: End the deferred block with `()` so cleanup cannot replace the region value.
+main.veln:191:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:192:2: Call to `defer_bad` requires this effect.
+main.veln:191:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:192:2: Call to `defer_bad` requires this effect.
+main.veln:198:12: error[pattern.refutable_let]: refutable let pattern is not supported
+  note: main.veln:198:12: Use a binding, wildcard, record pattern, or constructor pattern in a let statement.
+main.veln:206:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:207:2: Call to `literal_let_bad` requires this effect.
+main.veln:206:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:207:2: Call to `literal_let_bad` requires this effect.
+main.veln:213:15: error[name.unresolved]: unresolved value `missing`
+main.veln:221:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:222:2: Call to `unresolved_value_bad` requires this effect.
+main.veln:221:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:222:2: Call to `unresolved_value_bad` requires this effect.
+main.veln:228:15: error[name.unresolved]: unresolved call_target `missing_call`
+main.veln:236:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:237:2: Call to `unresolved_call_bad` requires this effect.
+main.veln:236:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:237:2: Call to `unresolved_call_bad` requires this effect.

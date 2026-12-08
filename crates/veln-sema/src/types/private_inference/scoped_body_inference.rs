@@ -276,7 +276,16 @@ fn infer_private_body_line(
         BodyLineKind::Defer { body, .. } => {
             let expected_is_admitted = context.expected_is_admitted;
             context.expected_is_admitted = false;
-            context.infer_body(body, Some(&Type::unit()));
+            // Like the body checker, infer the deferred result without an
+            // expected type, then require Unit. Child rejection already lives
+            // in the context and must survive the statement's recovery shape.
+            let actual = context.infer_body(body, None);
+            context.accepted &= actual == Type::Unknown
+                || crate::type_relations::is_assignable_with_registry(
+                    &Type::unit(),
+                    &actual,
+                    context.adts,
+                );
             context.expected_is_admitted = expected_is_admitted;
             (PrivateExprInference::successful(Type::unit()), true)
         }

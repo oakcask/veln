@@ -412,12 +412,16 @@ callable shape. An unannotated transparent scheme alias remains valid and
 inert. These argument failures prevent acceptance of an enclosing monomorphic,
 explicit generic, or ordinary-inferred generic call. Rejection includes failed
 ordinary-only monotype selection, an unavailable record field, invalid `?`
-propagation, and a rejected `let` decomposition pattern. Existing impossible,
-redundant, and non-exhaustive match errors also reject the argument. Coverage
+propagation, a non-Unit deferred result, an unresolved value or named call in an
+initializer, and a rejected `let` decomposition pattern. Deferred statements
+also retain rejection from their bodies, even when the deferred result is Unit.
+Literal patterns, including literals nested in records or constructors, are
+unsupported in `let` statements. Existing impossible, redundant, and
+non-exhaustive match errors also reject the argument. Coverage
 checking does not require a stable scrutinee. Pattern admission follows the
-body checker's existing recovery rules: a top-level literal pattern that does
-not establish a refinement does not by itself remove invocation effects.
-Constructor payload patterns must still match their payload types. These
+body checker's existing recovery rules: a top-level `match` literal pattern
+that does not establish a refinement does not by itself remove invocation
+effects. Constructor payload patterns must still match their payload types. These
 argument failures do not prevent a later independent valid instance or local
 completion. The
 [effect rules](effects.md#effect-labels) distinguish these rejected invocations

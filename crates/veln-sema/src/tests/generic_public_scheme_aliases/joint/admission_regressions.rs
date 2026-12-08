@@ -286,3 +286,111 @@ fn joint_admission_module_refinement_does_not_escape_its_arm() {
     assert_effects(&module, &["stdio"], &source);
     assert_eq!(facts(&module, "wrapper").generic.len(), 1);
 }
+
+#[test]
+fn joint_admission_rejects_invalid_statements_without_committing_outer_calls() {
+    for (statement, id) in [
+        ("defer\n 42\n end", "defer.non_unit"),
+        ("let \"bad\" = 42", "pattern.refutable_let"),
+        ("let 42 = 42", "pattern.refutable_let"),
+        ("let () = ()", "pattern.refutable_let"),
+        ("let true = true", "pattern.refutable_let"),
+        ("let {x: 42} = {x: 42}", "pattern.refutable_let"),
+        ("let Some(42) = Some(42)", "pattern.refutable_let"),
+        ("let value = missing", "name.unresolved"),
+        ("let value = missing_call()", "name.unresolved"),
+        ("let value = missing::int_to_string(42)", "name.unresolved"),
+        ("defer\n let value = missing\n ()\n end", "name.unresolved"),
+        ("defer\n let 42 = 42\n ()\n end", "pattern.refutable_let"),
+    ] {
+        assert_statement_admission(statement, Some(id));
+    }
+}
+
+#[test]
+fn joint_admission_preserves_valid_statements_and_incomplete_locals() {
+    for statement in [
+        "defer\n ()\n end",
+        "let value = 42",
+        "let _ = 42",
+        "let {x: value} = {x: 42}",
+        "let Some(value) = Some(42)",
+        "let pending = []\n identity<Vec<String>>(pending)",
+        "let value = int_to_string(42)",
+        "let value = prelude::int_to_string(42)",
+    ] {
+        assert_statement_admission(statement, None);
+    }
+}
+
+fn assert_statement_admission(statement: &str, rejection: Option<&str>) {
+    for (setup, consume, keep) in [
+        ("", "consume", "keep"),
+        ("", "sink", "kept"),
+        ("let local = sink\n let later = kept", "local", "later"),
+    ] {
+        let nested_type = if rejection.is_some() { "Int" } else { "String" };
+        let source = format!(
+            "fn consume<T, effect E>(value: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
+             fn identity<T>(value: T) -> T\n value\nend\n\
+             fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]\n xs\nend\npub fn kept = keep\n\
+             fn argument() -> () effects [fs]\n ()\nend\nfn wrapper() -> ()\n {setup}\n let checked = identity\n identity<Int>(checked<Int>(42))\n let xs = []\n\
+             {consume}<Int>(begin\n argument()\n {statement}\n identity<Vec<{nested_type}>>(xs)\n 0\n end)\n\
+             {keep}<String>(xs)\n let fixed: Vec<String> = xs\n ()\nend\npub fn caller() -> ()\n wrapper()\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        let effects: &[&str] = if rejection.is_some() {
+            &["db", "fs"]
+        } else {
+            &["db", "fs", "net"]
+        };
+        assert_effects(&module, effects, &source);
+        assert_eq!(
+            diagnostics.len(),
+            effects.len() + usize::from(rejection.is_some()),
+            "{source}\n{diagnostics:#?}"
+        );
+        if let Some(id) = rejection {
+            assert_eq!(
+                diagnostics.iter().filter(|d| d.id == id).count(),
+                1,
+                "{source}\n{diagnostics:#?}"
+            );
+        }
+        assert!(
+            diagnostics
+                .iter()
+                .all(|d| d.id == "effect.missing_public" || Some(d.id.as_str()) == rejection),
+            "{source}\n{diagnostics:#?}"
+        );
+        let checked = facts(&module, "wrapper");
+        assert_eq!(
+            checked
+                .generic
+                .values()
+                .filter(|i| i.target_name == "consume")
+                .count(),
+            usize::from(rejection.is_none()),
+            "{source}"
+        );
+        let keep = checked
+            .generic
+            .values()
+            .find(|i| i.target_name == "keep")
+            .unwrap();
+        assert_eq!(
+            keep.params.as_slice(),
+            &[Type::vec(Type::string())],
+            "{source}"
+        );
+        // A nested instance accepted before the rejected region must not be
+        // erased when that region rolls back its tentative local completion.
+        assert!(
+            checked
+                .generic
+                .values()
+                .any(|i| i.target_name == "identity" && i.params == [Type::int()]),
+            "{source}"
+        );
+    }
+}

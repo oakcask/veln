@@ -174,3 +174,65 @@ end
 pub fn unavailable_caller() -> ()
  unavailable_data()
 end
+fn defer_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  defer
+   42
+  end
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn defer_bad_caller() -> ()
+ defer_bad()
+end
+fn literal_let_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let Some(42) = Some(42)
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn literal_let_bad_caller() -> ()
+ literal_let_bad()
+end
+fn unresolved_value_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let value = missing
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn unresolved_value_bad_caller() -> ()
+ unresolved_value_bad()
+end
+fn unresolved_call_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let value = missing_call()
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn unresolved_call_bad_caller() -> ()
+ unresolved_call_bad()
+end

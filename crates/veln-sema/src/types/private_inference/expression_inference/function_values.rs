@@ -131,7 +131,7 @@ fn private_name_value_type(
             )
         })
         .map(|function| private_function_value_type(function, expected, signatures, adts, false))
-        .unwrap_or_else(|| PrivateExprInference::successful(Type::Unknown))
+        .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown))
 }
 
 fn private_function_value_type(
