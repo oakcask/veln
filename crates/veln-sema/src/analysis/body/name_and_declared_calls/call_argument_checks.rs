@@ -90,37 +90,8 @@ impl FunctionChecker<'_> {
         let diagnostic_start = self.diagnostics.len();
         let valid_arguments =
             self.check_inferred_call_arguments(&inferred, origin, &row_substitutions);
-        let evidence = if !valid_arguments
-            && call_bound_row == Some(crate::call_resolution::generic::EXPLICIT_CALL_ROW)
-        {
-            inferred
-                .iter()
-                .filter_map(|(arg, expected, actual, _)| {
-                    let bound =
-                        solve_call_bound_effect_row(call_bound_row, [(&expected.ty, actual)]);
-                    let (_, effects) = bound.first()?;
-                    (!effects.is_empty()).then(|| {
-                        JsonValue::object([
-                            ("kind", JsonValue::string("effect_row_bound")),
-                            (
-                                "message",
-                                JsonValue::string(format!(
-                                    "This argument requires row effects [{}].",
-                                    effects.join(", ")
-                                )),
-                            ),
-                            ("span", span_json(&arg.span)),
-                        ])
-                    })
-                })
-                .collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
-        for diagnostic in &mut self.diagnostics[diagnostic_start..] {
-            if diagnostic.id == "type.mismatch" {
-                diagnostic.related.extend(evidence.iter().cloned());
-            }
+        if !valid_arguments {
+            self.annotate_explicit_row_conflict(diagnostic_start, &inferred, call_bound_row);
         }
         let accepted = valid_arity && valid_arguments;
         if accepted {
@@ -130,6 +101,24 @@ impl FunctionChecker<'_> {
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
         accepted.then_some(row_substitutions)
+    }
+
+    // Only failed joint calls need provenance beyond the shared row solution.
+    fn annotate_explicit_row_conflict(
+        &mut self,
+        diagnostic_start: usize,
+        inferred: &[InferredCallArgument<'_>],
+        call_bound_row: Option<&str>,
+    ) {
+        if call_bound_row != Some(crate::call_resolution::generic::EXPLICIT_CALL_ROW) {
+            return;
+        }
+        let evidence = explicit_row_bound_evidence(inferred, call_bound_row);
+        for diagnostic in &mut self.diagnostics[diagnostic_start..] {
+            if diagnostic.id == "type.mismatch" {
+                diagnostic.related.extend(evidence.iter().cloned());
+            }
+        }
     }
 
     fn infer_call_arguments<'b>(
@@ -177,6 +166,32 @@ impl FunctionChecker<'_> {
         }
         valid
     }
+}
+
+fn explicit_row_bound_evidence(
+    inferred: &[InferredCallArgument<'_>],
+    call_bound_row: Option<&str>,
+) -> Vec<JsonValue> {
+    inferred
+        .iter()
+        .filter_map(|(arg, expected, actual, _)| {
+            let bound = solve_call_bound_effect_row(call_bound_row, [(&expected.ty, actual)]);
+            let (_, effects) = bound.first()?;
+            (!effects.is_empty()).then(|| {
+                JsonValue::object([
+                    ("kind", JsonValue::string("effect_row_bound")),
+                    (
+                        "message",
+                        JsonValue::string(format!(
+                            "This argument requires row effects [{}].",
+                            effects.join(", ")
+                        )),
+                    ),
+                    ("span", span_json(&arg.span)),
+                ])
+            })
+        })
+        .collect()
 }
 
 pub(super) fn call_argument_expected(

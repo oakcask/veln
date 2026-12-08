@@ -34,34 +34,42 @@ fn joint_explicit_instances_publish_types_rows_and_completions_only_together() {
         for (index, line) in caller.body.iter().enumerate() {
             checker.check_body_line(index, line);
             if index == 1 {
-                assert_eq!(checker.diagnostics.len(), 1, "{:#?}", checker.diagnostics);
-                assert!(checker.checked_call_types.is_empty());
-                let xs = checker.visible_binding_index("xs").unwrap();
-                assert_eq!(checker.binding_type(xs), Type::vec(Type::Unknown));
-                let binding = checker.visible_binding_index("bad").unwrap();
-                assert_eq!(
-                    checker.binding_type(binding),
-                    if bad.contains(": Bool") {
-                        Type::bool()
-                    } else {
-                        Type::Unknown
-                    }
-                );
-                assert!(checker.inferred_effects.iter().all(|e| e.effect == "fs"));
+                assert_rejected_instance_rolled_back(&checker, bad.contains(": Bool"));
             }
         }
-        assert_eq!(checker.checked_call_types.generic.len(), 1);
-        assert!(checker.checked_call_types.row_calls.is_empty());
-        let instance = checker.checked_call_types.generic.values().next().unwrap();
-        assert_eq!(instance.target_name, "choose");
-        assert_eq!(instance.result, Type::vec(Type::string()));
-        let Type::Function {
-            effects, params, ..
-        } = &instance.params[0]
-        else {
-            panic!("{:?}", instance.params)
-        };
-        assert!(effects.is_empty());
-        assert_eq!(params, &[Type::vec(Type::string())]);
+        assert_accepted_instance_published(&checker);
     }
+}
+
+fn assert_rejected_instance_rolled_back(checker: &FunctionChecker<'_>, annotated_result: bool) {
+    assert_eq!(checker.diagnostics.len(), 1, "{:#?}", checker.diagnostics);
+    assert!(checker.checked_call_types.is_empty());
+    let xs = checker.visible_binding_index("xs").unwrap();
+    assert_eq!(checker.binding_type(xs), Type::vec(Type::Unknown));
+    let binding = checker.visible_binding_index("bad").unwrap();
+    assert_eq!(
+        checker.binding_type(binding),
+        if annotated_result {
+            Type::bool()
+        } else {
+            Type::Unknown
+        }
+    );
+    assert!(checker.inferred_effects.iter().all(|e| e.effect == "fs"));
+}
+
+fn assert_accepted_instance_published(checker: &FunctionChecker<'_>) {
+    assert_eq!(checker.checked_call_types.generic.len(), 1);
+    assert!(checker.checked_call_types.row_calls.is_empty());
+    let instance = checker.checked_call_types.generic.values().next().unwrap();
+    assert_eq!(instance.target_name, "choose");
+    assert_eq!(instance.result, Type::vec(Type::string()));
+    let Type::Function {
+        effects, params, ..
+    } = &instance.params[0]
+    else {
+        panic!("{:?}", instance.params)
+    };
+    assert!(effects.is_empty());
+    assert_eq!(params, &[Type::vec(Type::string())]);
 }

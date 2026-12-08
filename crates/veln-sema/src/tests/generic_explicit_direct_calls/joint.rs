@@ -26,74 +26,90 @@ fn joint_explicit_calls_substitute_types_rows_and_rigid_tails_independently() {
         );
         assert_eq!(ir.functions.iter().filter(|f| f.name == "apply").count(), 1);
         let caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
-        for stmt in caller.body.iter().take(2) {
-            let CoreStmtKind::Let { expr, .. } = &stmt.kind else {
-                panic!("{stmt:?}")
-            };
-            let CoreExprKind::Call { args, .. } = &expr.kind else {
-                panic!("{expr:?}")
-            };
-            let CoreType::Function {
-                params,
-                return_type,
-                effects,
-                ..
-            } = &args[0].ty
-            else {
-                panic!("{:?}", args[0])
-            };
-            if expr.ty == CoreType::string() {
-                assert_eq!(params, &[CoreType::int()]);
-                assert_eq!(return_type.as_ref(), &CoreType::string());
-                assert!(effects.is_empty());
-            } else {
-                assert_eq!(expr.ty, CoreType::int());
-                assert_eq!(params, &[CoreType::string()]);
-                assert_eq!(return_type.as_ref(), &CoreType::int());
-                assert_eq!(effects, &["stdio"]);
-            }
-        }
+        assert_core_callback_instances(caller);
         let forward = core.functions.iter().find(|f| f.name == "forward").unwrap();
-        assert_eq!(forward.effects, ["...R"]);
-        let CoreStmtKind::Return { expr } = &forward.body[0].kind else {
-            panic!("{:?}", forward.body)
+        assert_rigid_forwarding_row(forward);
+        let typed = ir.functions.iter().find(|f| f.name == "caller").unwrap();
+        assert_ir_callback_rows(typed);
+        assert_apply_declaration_stays_generic(&module);
+    }
+}
+
+fn assert_core_callback_instances(caller: &veln_core::CoreFunction) {
+    for stmt in caller.body.iter().take(2) {
+        let CoreStmtKind::Let { expr, .. } = &stmt.kind else {
+            panic!("{stmt:?}")
         };
         let CoreExprKind::Call { args, .. } = &expr.kind else {
             panic!("{expr:?}")
         };
-        let CoreType::Function { effects, .. } = &args[0].ty else {
+        let CoreType::Function {
+            params,
+            return_type,
+            effects,
+            ..
+        } = &args[0].ty
+        else {
             panic!("{:?}", args[0])
         };
-        assert_eq!(effects, &["...R"]);
-        let typed = ir.functions.iter().find(|f| f.name == "caller").unwrap();
-        for stmt in typed.body.iter().take(2) {
-            let veln_ir::IrStmtKind::Let { value, .. } = &stmt.kind else {
-                panic!("{stmt:?}")
-            };
-            let veln_ir::IrExprKind::Call { args, .. } = &value.kind else {
-                panic!("{value:?}")
-            };
-            let CoreType::Function {
-                effects,
-                return_type,
-                ..
-            } = &args[0].ty
-            else {
-                panic!("{:?}", args[0])
-            };
-            assert_eq!(return_type.as_ref(), &value.ty);
-            let expected = if value.ty == CoreType::int() {
-                vec!["stdio".to_string()]
-            } else {
-                vec![]
-            };
-            assert_eq!(effects, &expected);
+        if expr.ty == CoreType::string() {
+            assert_eq!(params, &[CoreType::int()]);
+            assert_eq!(return_type.as_ref(), &CoreType::string());
+            assert!(effects.is_empty());
+        } else {
+            assert_eq!(expr.ty, CoreType::int());
+            assert_eq!(params, &[CoreType::string()]);
+            assert_eq!(return_type.as_ref(), &CoreType::int());
+            assert_eq!(effects, &["stdio"]);
         }
-        let env = TypeEnvironment::from_module(&module);
-        let signature = env.function("apply").unwrap();
-        assert_eq!(signature.effects, ["...E"]);
-        assert_eq!(signature.return_type.render(), "U");
     }
+}
+
+fn assert_rigid_forwarding_row(forward: &veln_core::CoreFunction) {
+    assert_eq!(forward.effects, ["...R"]);
+    let CoreStmtKind::Return { expr } = &forward.body[0].kind else {
+        panic!("{:?}", forward.body)
+    };
+    let CoreExprKind::Call { args, .. } = &expr.kind else {
+        panic!("{expr:?}")
+    };
+    let CoreType::Function { effects, .. } = &args[0].ty else {
+        panic!("{:?}", args[0])
+    };
+    assert_eq!(effects, &["...R"]);
+}
+
+fn assert_ir_callback_rows(typed: &veln_ir::IrFunction) {
+    for stmt in typed.body.iter().take(2) {
+        let veln_ir::IrStmtKind::Let { value, .. } = &stmt.kind else {
+            panic!("{stmt:?}")
+        };
+        let veln_ir::IrExprKind::Call { args, .. } = &value.kind else {
+            panic!("{value:?}")
+        };
+        let CoreType::Function {
+            effects,
+            return_type,
+            ..
+        } = &args[0].ty
+        else {
+            panic!("{:?}", args[0])
+        };
+        assert_eq!(return_type.as_ref(), &value.ty);
+        let expected = if value.ty == CoreType::int() {
+            vec!["stdio".to_string()]
+        } else {
+            vec![]
+        };
+        assert_eq!(effects, &expected);
+    }
+}
+
+fn assert_apply_declaration_stays_generic(module: &SurfaceModule) {
+    let env = TypeEnvironment::from_module(module);
+    let signature = env.function("apply").unwrap();
+    assert_eq!(signature.effects, ["...E"]);
+    assert_eq!(signature.return_type.render(), "U");
 }
 
 #[test]

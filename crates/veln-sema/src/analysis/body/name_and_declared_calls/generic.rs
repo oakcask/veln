@@ -28,23 +28,18 @@ impl FunctionChecker<'_> {
         self.begin_binding_inference_transaction();
         let (result, substitutions) =
             self.infer_explicit_generic_instance(expr, callee, args, function);
-        let valid_result = expected.is_none_or(|expected| {
-            is_assignable_with_registry(&expected.ty, &result, &self.environment.adts)
-        });
-        if !valid_result
-            && !generic::in_direct_scope(function, self.environment)
-            && substitutions.is_some()
-            && let Some(expected) = expected
-        {
-            self.check_assignable(expr, &expected.ty, &result, expected, "call_result");
-        }
+        let valid_result = self.check_explicit_generic_result(
+            expr,
+            expected,
+            &result,
+            function,
+            substitutions.is_some(),
+        );
         self.annotate_explicit_argument_mismatches(diagnostic_start, callee, function);
         let accepted =
             substitutions.is_some() && self.diagnostics.len() == diagnostic_start && valid_result;
         if accepted {
-            let origin = generic::explicit_call_origin(function, self.environment);
-            self.record_call_effects(expr, &origin, substitutions.as_ref().unwrap());
-            self.commit_binding_inference_transaction();
+            self.commit_explicit_generic_call(expr, function, substitutions.as_ref().unwrap());
         } else {
             // Keep independent argument diagnostics, but publish no tentative
             // completion of an enclosing local (including transparent aliases).
@@ -58,6 +53,35 @@ impl FunctionChecker<'_> {
                 result
             },
         )
+    }
+
+    fn commit_explicit_generic_call(
+        &mut self,
+        expr: &Expr,
+        function: &FunctionSignature,
+        substitutions: &EffectRowSubstitutions,
+    ) {
+        let origin = generic::explicit_call_origin(function, self.environment);
+        self.record_call_effects(expr, &origin, substitutions);
+        self.commit_binding_inference_transaction();
+    }
+
+    fn check_explicit_generic_result(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+        result: &Type,
+        function: &FunctionSignature,
+        valid_arguments: bool,
+    ) -> bool {
+        let Some(expected) = expected else {
+            return true;
+        };
+        let valid = is_assignable_with_registry(&expected.ty, result, &self.environment.adts);
+        if !valid && valid_arguments && !generic::in_direct_scope(function, self.environment) {
+            self.check_assignable(expr, &expected.ty, result, expected, "call_result");
+        }
+        valid
     }
 
     fn reject_monomorphic_type_application(&mut self, index: usize, callee: &Expr, args: &[Expr]) {
@@ -114,45 +138,55 @@ impl FunctionChecker<'_> {
             return (Type::Unknown, None);
         }
         let instance = generic::explicit_instance(function, &arguments, self.environment);
-        let (params, result) = (instance.params, instance.result);
         let origin = generic::explicit_call_origin(function, self.environment);
-        let row = instance.call_bound_row;
         let substitutions = self.check_call_arguments_with_origin(
             args,
-            &params,
+            &instance.params,
             None,
             &origin,
             None,
-            row.as_deref(),
+            instance.call_bound_row.as_deref(),
         );
         let resolved_arguments =
             generic::explicit_arguments(callee, self.function, self.environment).is_some();
         let result = if resolved_arguments && let Some(substitutions) = &substitutions {
-            let params = params
-                .iter()
-                .map(|param| instantiate_effect_rows_in_type(param, substitutions))
-                .collect();
-            let result = instantiate_effect_rows_in_type(&result, substitutions);
-            if self.local_generic_scheme(callee).is_some()
-                || !generic::in_direct_scope(function, self.environment)
-            {
-                self.checked_call_types.generic.insert(
-                    callee.node_id,
-                    crate::semantic_model::GenericCallInstance {
-                        target_name: function.target_name.clone(),
-                        params,
-                        result: result.clone(),
-                        callsite: function.callsite,
-                    },
-                );
-            }
-            result
+            self.instantiate_explicit_call_rows(callee, function, instance, substitutions)
         } else {
-            result
+            instance.result
         };
         // Earlier name-resolution failures also reject this transaction, even
         // when an unresolved, unused binder causes no argument mismatch here.
         (result, substitutions.filter(|_| resolved_arguments))
+    }
+
+    // Preserve the complete row-substituted instance for checked lowering;
+    // ordinary direct calls can still use their existing signature query.
+    fn instantiate_explicit_call_rows(
+        &mut self,
+        callee: &Expr,
+        function: &FunctionSignature,
+        instance: generic::ExplicitCallType,
+        substitutions: &EffectRowSubstitutions,
+    ) -> Type {
+        let result = instantiate_effect_rows_in_type(&instance.result, substitutions);
+        if self.local_generic_scheme(callee).is_some()
+            || !generic::in_direct_scope(function, self.environment)
+        {
+            self.checked_call_types.generic.insert(
+                callee.node_id,
+                crate::semantic_model::GenericCallInstance {
+                    target_name: function.target_name.clone(),
+                    params: instance
+                        .params
+                        .iter()
+                        .map(|param| instantiate_effect_rows_in_type(param, substitutions))
+                        .collect(),
+                    result: result.clone(),
+                    callsite: function.callsite,
+                },
+            );
+        }
+        result
     }
 
     pub(super) fn validate_scheme_call_arity(
