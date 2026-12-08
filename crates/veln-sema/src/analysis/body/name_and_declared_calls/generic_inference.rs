@@ -45,6 +45,20 @@ impl FunctionChecker<'_> {
         let function = local_scheme
             .as_deref()
             .or_else(|| generic::direct_function(callee, self.function, self.environment))?;
+        if local_scheme.is_some() && !generic::in_direct_scope(function, self.environment) {
+            self.generic_call_failure(
+                &callee.span,
+                function,
+                "type.explicit_type_arguments",
+                "this function requires explicit ordinary type arguments".to_string(),
+            );
+            let checked_before = std::mem::take(&mut self.checked_call_types);
+            self.begin_binding_inference_transaction();
+            self.infer_unconstrained_arguments(args);
+            self.rollback_binding_inference_transaction();
+            self.finish_ordinary_checked_calls(checked_before, false);
+            return Some((Type::Unknown, None));
+        }
         if function.type_parameters.is_empty()
             || !generic::in_direct_scope(function, self.environment)
         {

@@ -70,8 +70,9 @@ callback factory and value argument. Its source comments identify the type
 substitution, result-row, and erased callback failures detected by those
 observations. The method-table tests above check one shared Object descriptor
 per declaration and no extra type or row parameters. Joint omitted-argument
-inference, function scheme aliases, and artifact-only linkage are not part of
-this boundary.
+inference, public joint scheme aliases, and artifact-only linkage are not part
+of this boundary. Transparent local joint aliases use the
+[local alias boundary](#local-scheme-alias-execution).
 
 ## Inferred generic call execution
 
@@ -226,16 +227,16 @@ ordinary and effect-row instantiation or links artifact-only generic consumers.
 
 [Transparent local scheme aliases](types.md#local-generic-function-scheme-aliases)
 retain their source-loaded declaration owner. Creating a direct or transitive
-alias does not run the body or its invocation effects. Each explicit or inferred
-call retains its own substituted parameter and result types through semantic
+alias does not run the body or its invocation effects. Each supported call retains its own substituted parameter and result types through semantic
 facts, checked core, and typed IR. It calls the owner's existing shared erased
 Object-boundary body, not a first-use specialization or a copied body per use.
 Ordinary type arguments add no runtime parameters. Imported owners remain
 distinct from consumer declarations with the same spelling.
 
 Primitive boxing/unboxing, record and ADT representation, and monomorphic
-callback transport use the existing generic boundary. A use selected at a
-complete monotype becomes an ordinary function value targeting that same body.
+callback transport use the existing generic boundary. An ordinary-only use
+selected at a complete monotype becomes an ordinary function value targeting
+that same body.
 Alias calls evaluate arguments once, left to right, and require the concrete
 invocation effects. Completing a pending alias-call result later is static:
 the original initializer still runs once at its original position.
@@ -291,8 +292,19 @@ observes independent primitive, record, ADT, and callback instances, imported
 owner linkage, pure alias creation, and ordered single evaluation. The
 [`backend test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 checks one Object method per owner and independently completed result types.
+A joint local alias requires complete explicit ordinary arguments and infers
+only its row. Its accepted types and rows survive checked core and typed IR,
+and use the same shared owner method without runtime type or row arguments.
+A pure callback, a concrete-effect callback, and a callback with a rigid outer
+row have the same representation boundary as a direct joint call. The checked
+[`joint alias execution`](../../examples/specification/run/generic-joint-local-explicit-aliases/)
+observes inert alias creation, independent type orders, imported source owners,
+callback/structural representations, and ordered single argument evaluation.
+The backend method-table test above verifies one shared Object method per
+original owner and no alias-specific methods.
 This facility does not execute artifact-only imports, introduce generalization
-of evaluated initializers, or combine ordinary and effect-row instantiation.
+of evaluated initializers, infer omitted joint ordinary types, or select a
+monotype function value from a joint scheme.
 
 ## Public scheme alias execution
 
@@ -317,7 +329,8 @@ alias chain, nominally distinct ADTs, and ordered argument/body effects. The
 [`method-table test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 checks one Object method per original declaration and no alias-specific body.
 This boundary requires declaration sources and ordinary binders without an
-effect-row binder; artifact-only and joint type/row scheme-alias linkage remain unsupported.
+effect-row binder; artifact-only and joint public type/row scheme-alias linkage
+remain unsupported.
 
 ## Runtime readiness and host boundaries
 

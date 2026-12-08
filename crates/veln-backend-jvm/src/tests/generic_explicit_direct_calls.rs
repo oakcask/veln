@@ -601,3 +601,54 @@ fn generic_explicit_joint_calls_share_erased_bodies_and_keep_callback_rows() {
     let forward = ir.functions.iter().find(|f| f.name == "forward").unwrap();
     assert_eq!(forward.effects, ["...R"]);
 }
+
+#[test]
+fn joint_local_explicit_aliases_emit_only_original_shared_object_bodies() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/specification/run/generic-joint-local-explicit-aliases");
+    let analysis = analyze_project(
+        Project::discover(root, &[".".into()]).unwrap(),
+        DoctestMode::Exclude,
+    );
+    assert!(
+        analysis.checked_diagnostics().is_empty(),
+        "{:#?}",
+        analysis.checked_diagnostics()
+    );
+    let lowered = analysis
+        .lower_reachable_entry("main", FunctionKind::Function)
+        .lowered;
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let ir = veln_ir::lower_checked_core(lowered.core.as_ref().unwrap()).unwrap();
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for (name, count) in [
+        ("apply", 2),
+        ("bounded", 1),
+        ("keep", 1),
+        ("forward", 1),
+        ("noisy", 1),
+    ] {
+        let owners = ir
+            .functions
+            .iter()
+            .filter(|f| f.name == name || f.name.ends_with(&format!("::{name}")))
+            .collect::<Vec<_>>();
+        assert_eq!(owners.len(), count, "{name}");
+        for owner in owners {
+            assert_shared_object_method(&methods, owner, owner.params.len());
+        }
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+    assert!(!ir.functions.iter().any(|f| {
+        ["local", "again", "imported", "external", "full", "retained"]
+            .iter()
+            .any(|name| f.name == *name || f.name.ends_with(&format!("::{name}")))
+    }));
+}

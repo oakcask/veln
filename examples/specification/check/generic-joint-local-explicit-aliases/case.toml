@@ -1,0 +1,10 @@
+# Compiler contract: transparent joint local alias chains keep source-loaded module/package owners and complete explicit type/row calls.
+command = ["check", "."]
+exit = 0
+
+[stdout]
+format = "text"
+contains = ["ok"]
+
+[stderr]
+format = "empty"

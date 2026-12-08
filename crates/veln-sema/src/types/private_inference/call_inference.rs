@@ -63,6 +63,12 @@ fn infer_private_binding_call(
 ) -> Type {
     let binding = &context.bindings[index];
     if let Some(scheme) = binding.generic_scheme.clone() {
+        if !context
+            .signatures_by_path
+            .is_some_and(|signatures| signatures.explicit_calls.supports_inference(&scheme))
+        {
+            return Type::Unknown;
+        }
         return infer_private_ordinary_call(&scheme, args, expected, context);
     }
     infer_private_lexical_call(

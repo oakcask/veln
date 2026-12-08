@@ -48,7 +48,12 @@ impl<'a> FunctionChecker<'a> {
         if let Some([name]) = callee.callee_name_path()
             && let Some(index) = self.visible_binding_index(name)
         {
-            return self.bindings[index].generic_scheme.as_deref();
+            return self.bindings[index]
+                .generic_scheme
+                .as_deref()
+                .filter(|function| {
+                    crate::call_resolution::generic::in_direct_scope(function, self.environment)
+                });
         }
         let function = crate::call_resolution::generic::direct_function(
             callee,
@@ -473,6 +478,9 @@ impl<'a> FunctionChecker<'a> {
                 self.function,
                 self.environment,
             )?;
+            if !crate::call_resolution::generic::in_direct_scope(&scheme, self.environment) {
+                return None;
+            }
             return (arguments.len() == scheme.type_parameters.len()
                 && args.len() == scheme.params.len())
             .then(|| crate::call_resolution::generic::instantiate(&scheme, &arguments).1);

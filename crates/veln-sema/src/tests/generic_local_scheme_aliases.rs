@@ -6,6 +6,7 @@ mod fallback_acceptance;
 mod handler_contexts;
 mod input_contexts;
 mod invocation_effects;
+mod joint;
 mod nested_inference;
 mod perform_arguments;
 mod perform_contexts;

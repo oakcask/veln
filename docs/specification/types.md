@@ -395,8 +395,9 @@ remain observable. The rejected callee contributes no invocation effects; a
 later valid instance can complete the same local with another type.
 
 This joint facility requires a complete explicit ordinary list on a declaration
+call or a [transparent local scheme alias](#local-generic-function-scheme-aliases)
 call. It does not add omitted-argument joint inference, joint pending locals,
-joint local/public function scheme aliases or re-exports, joint monotype
+joint public function scheme aliases or re-exports, joint monotype
 function-value selection, or artifact-only consumption. Those limits also apply
 when the declared effect binder is unused.
 
@@ -596,18 +597,53 @@ end
 ```
 
 Each call instantiates the original declaration's ordered binders independently.
-Reversing the calls does not change their types. Both a complete explicit type
-argument list and omitted-argument inference use the existing bounded
-constraints. Import paths, module import aliases, and source-loaded dependency
+Reversing the calls does not change their types. For ordinary-only schemes,
+both a complete explicit type argument list and omitted-argument inference use
+the existing bounded constraints. Import paths, module import aliases, and source-loaded dependency
 packages retain the selected owner and nominal identities. Visibility and
 lexical value precedence remain unchanged. An alias does not introduce new
 binders or make same-spelled parameters from different declarations identical.
 Recursive-group calls and monotype selections must preserve the caller's
 unchanged rigid instance.
 
-A complete expected monomorphic function type selects only that use of the
-scheme, including an annotated function local, a callback argument, or a
-handler construction parameter. A handler's declared parameters also supply
+A declaration with ordinary binders and one effect-row binder also retains
+both binder lists through a transparent local alias. With `apply` from the
+[explicit joint-call example](#explicit-types-with-an-inferred-effect-row):
+
+```veln
+fn aliased() -> String
+	let f = apply
+	let g = ((f))
+	g<Int, String>(text, 42)
+end
+```
+
+Joint alias calls require every ordinary type argument in declaration order.
+Only the effect row is inferred, with the same empty-row, concrete-effect,
+rigid-tail, and upper-bound rules as a declaration call. Rows inside explicit
+ordinary arguments retain their caller-owned identity. Each use has an
+independent instance; neither the original declaration nor any alias freezes
+at its first call. A rejected call publishes no type/row instance, callee
+invocation effects, or tentative local completion. Independent argument errors
+and legitimate argument-evaluation effects remain observable. Joint alias
+creation is inert even when the declaration has concrete invocation effects.
+Omitted ordinary arguments, pending joint call-result completion, monotype
+selection from a joint scheme, and joint public aliases remain unsupported,
+including when the declared row binder is unused.
+
+The checked [`joint alias compiler example`](../../examples/specification/check/generic-joint-local-explicit-aliases/),
+[`human diagnostics`](../../examples/specification/check/generic-joint-local-explicit-aliases-human/),
+and [`JSON diagnostics`](../../examples/specification/check/generic-joint-local-explicit-aliases-json/)
+corroborate this boundary. Focused
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/joint.rs)
+check independent row/type instances, imported owners, checked lowering, and
+failure recovery.
+
+### Ordinary-only selection and pending results
+
+For a scheme without an effect-row binder, a complete expected monomorphic
+function type selects only that use of the scheme, including an annotated
+function local, a callback argument, or a handler construction parameter. A handler's declared parameters also supply
 result contexts to calls nested in its construction arguments, including block
 results; the handled body's result type does not replace those parameter types.
 Constructor patterns can also supply the scrutinee's monotype context. For
@@ -646,13 +682,13 @@ Calling it requires the declaration's concrete effects. Checked core and typed
 IR retain each accepted instance's types and owner through the
 [shared JVM boundary](execution.md#local-scheme-alias-execution).
 
-This rule is limited to fixed-arity source-loaded declarations with ordinary
-binders and no effect-row binder, including the public aliases described below.
-It does not preserve schemes through compiled artifacts, combine ordinary and
-effect-row inference, add higher-rank callables, or accept standalone `identity<Int>`
-values. Destructuring, factory calls, blocks, branches, records, fields, and
-collections do not create new quantified bindings. A scheme alias used as a
-value in those expressions needs a complete monotype context at that use;
+Local scheme preservation is limited to fixed-arity source-loaded declarations
+with ordinary binders, optionally followed by one effect-row binder. Public
+aliases are supported only for ordinary-only schemes as described below.
+Preservation does not consume compiled artifacts, infer omitted joint ordinary
+arguments, add higher-rank callables, or accept standalone `identity<Int>` values. Destructuring, factory calls, blocks, branches, records, fields, and
+collections do not create new quantified bindings. An ordinary-only scheme
+alias used as a value in those expressions needs a complete monotype context at that use;
 an unannotated aggregate cannot wait for its first call to choose a type.
 Existing complete aggregate contexts can still select monomorphic members.
 Within a generic call, independent sibling arguments or the available expected
@@ -2230,14 +2266,15 @@ calls described [above](#explicit-generic-direct-calls), including visible
 cross-module and dependency-owned declarations. Omitted lists use
 [direct-call inference and local completion](#inferred-generic-direct-calls).
 Transparent local aliases of fixed-arity source-loaded declarations with
-ordinary type binders and no effect-row binder retain the scheme under the
-[local alias rules](#local-generic-function-scheme-aliases).
+ordinary type binders retain the scheme under the
+[local alias rules](#local-generic-function-scheme-aliases), including an optional
+effect-row binder for complete explicit ordinary calls.
 [Public aliases and re-exports](#public-generic-function-scheme-aliases) preserve
 those source-loaded ordinary schemes as well. Artifact-only cross-package
 consumption and joint inference with omitted ordinary arguments remain unsupported.
 Complete explicit ordinary lists can infer only the effect row on source-loaded
-declaration calls; joint function scheme aliases and monotype selection remain
-unsupported. The
+declaration and transparent local alias calls; joint public scheme aliases
+and joint monotype selection remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 

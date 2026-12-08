@@ -43,7 +43,7 @@ impl FunctionChecker<'_> {
             ),
         }?;
         (!function.type_parameters.is_empty()
-            && generic::in_direct_scope(function, self.environment))
+            && generic::in_local_scheme_scope(function, self.environment))
         .then(|| std::sync::Arc::new(function.clone()))
     }
 
@@ -81,6 +81,17 @@ impl FunctionChecker<'_> {
         expr: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Type {
+        if self.local_generic_scheme(expr).is_some()
+            && !generic::in_direct_scope(function, self.environment)
+        {
+            self.generic_call_failure(
+                &expr.span,
+                function,
+                "type.explicit_type_arguments",
+                "joint generic function value requires an explicit call".to_string(),
+            );
+            return Type::Unknown;
+        }
         if function.type_parameters.is_empty()
             || !generic::in_direct_scope(function, self.environment)
         {

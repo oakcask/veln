@@ -445,7 +445,13 @@ pub(crate) fn infer_private_signature_name_type(
     if let [name] = segments
         && let Some(index) = bindings.iter().rposition(|binding| binding.name == *name)
     {
-        return infer_private_local_name_type(index, expected, bindings, adts);
+        return infer_private_local_name_type(
+            index,
+            expected,
+            bindings,
+            adts,
+            signatures.map(|signatures| signatures.explicit_calls.as_ref()),
+        );
     }
     if let Some(constructor) = private_nullary_constructor(
         segments,
