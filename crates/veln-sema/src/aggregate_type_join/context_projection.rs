@@ -479,7 +479,7 @@ impl<'expr, 'registry> ContextProjection<'expr, 'registry> {
                     LocalContext::UnknownBearing => true,
                     LocalContext::EmptyRecord => {
                         admitted.dict_parts().is_some()
-                            && !crate::types::type_has_unknown(admitted.as_ref())
+                            && !admitted.contains_unknown()
                     }
                 };
                 self.results.push(if requires {

@@ -124,7 +124,7 @@ impl<'a> FunctionChecker<'a> {
             })
             .unwrap_or_else(|| vec![Type::Unknown; constructor.descriptor.type_parameters.len()]);
         let inferred = adt::refined_constructed_type_from_args(constructor, &inferred_args);
-        if type_contains_unknown(&inferred) {
+        if inferred.contains_unknown() {
             let inferred_base = adt::constructed_type_from_args(constructor, &inferred_args);
             if (expected.is_none() && constructor.variant.kind != AdtVariantKind::ListNil)
                 || (expected.is_some() && constructor.variant.kind == AdtVariantKind::ListNil)
@@ -294,9 +294,9 @@ impl<'a> FunctionChecker<'a> {
             self.set_binding_type(index, dictionary.clone());
             return Some(dictionary.clone());
         }
-        if type_contains_unknown(&current)
+        if current.contains_unknown()
             && let Some(expected) = expected
-            && !type_contains_unknown(&expected.ty)
+            && !expected.ty.contains_unknown()
         {
             let mut constrained = current;
             adt::merge_type_holes(&mut constrained, &expected.ty);

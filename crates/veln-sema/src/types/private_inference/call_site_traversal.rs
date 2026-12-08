@@ -80,7 +80,7 @@ fn private_call_site_declared_return(
     caller_key
         .and_then(|key| signatures_by_path.get(key))
         .map(|signature| signature.return_type.clone())
-        .filter(|ty| !type_has_unknown(ty))
+        .filter(|ty| !ty.contains_unknown())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -335,7 +335,7 @@ pub(crate) fn collect_private_parameter_constraints(
     expected: Option<&Type>,
     context: &mut PrivateCallSiteExprContext<'_, '_>,
 ) {
-    let Some(expected) = expected.filter(|ty| !type_has_unknown(ty)) else {
+    let Some(expected) = expected.filter(|ty| !ty.contains_unknown()) else {
         return;
     };
     let [name] = segments else {
@@ -362,7 +362,7 @@ pub(crate) fn collect_private_parameter_constraints(
         return;
     }
     if function.params[index].is_variadic {
-        let Some(item_type) = expected.vec_part().filter(|ty| !type_has_unknown(ty)) else {
+        let Some(item_type) = expected.vec_part().filter(|ty| !ty.contains_unknown()) else {
             return;
         };
         update_private_signature_variadic(
@@ -465,7 +465,7 @@ fn collect_private_omitted_call_constraints(
                     context.constraints.adts,
                     &mut failures,
                 );
-                if failures == 0 && actual.may_contribute && !type_has_unknown(&actual.ty) {
+                if failures == 0 && actual.may_contribute && !actual.ty.contains_unknown() {
                     update_private_signature_param(
                         context.constraints.functions,
                         target_key,
@@ -484,7 +484,7 @@ fn collect_private_omitted_call_constraints(
 
     if omitted_return
         && let Some(expected) = expected
-        && !type_has_unknown(expected)
+        && !expected.contains_unknown()
     {
         update_private_signature_return(
             context.constraints.functions,

@@ -574,7 +574,7 @@ impl<'a> FunctionChecker<'a> {
                             .map(|function| function.return_type.clone())
                     })
                     .flatten()
-                    .filter(|ty| !type_contains_unknown(ty))
+                    .filter(|ty| !ty.contains_unknown())
                     .map(|ty| ExpectedType {
                         ty,
                         source: ExpectedTypeSource::Inferred,

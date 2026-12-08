@@ -565,10 +565,6 @@ pub(super) fn is_allowed_test_return(ty: &Type) -> bool {
         )
 }
 
-pub(in crate::analysis) fn type_contains_unknown(ty: &Type) -> bool {
-    ty.contains_unknown()
-}
-
 pub(super) fn test_return_diagnostic(
     function: &Function,
     node_id: &str,

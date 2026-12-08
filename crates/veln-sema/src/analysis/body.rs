@@ -5,7 +5,7 @@ use veln_ast::{BodyLine, Param};
 use super::boundary::{
     duplicate_name_diagnostic, exact_width_binary_primitive_name,
     exact_width_schema_primitive_diagnostic, format_neutral_schema_encode_helper_diagnostic,
-    lowercase_schema_primitive_position_diagnostic, type_contains_unknown,
+    lowercase_schema_primitive_position_diagnostic,
 };
 use super::repair_reasoning::*;
 use super::*;
@@ -111,7 +111,7 @@ fn inferred_aggregate_member_type_with_expected(
     adts: &crate::adt::registry::AdtRegistry,
 ) -> Type {
     if expected != &Type::Unknown
-        && !type_contains_unknown(expected)
+        && !expected.contains_unknown()
         && is_assignable_with_registry(expected, &ty, adts)
     {
         expected.clone()

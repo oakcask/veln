@@ -62,11 +62,11 @@ mod schema_validation;
 mod schema_variant_refinement_decode;
 
 pub(crate) use effects::{check_declared_effect_labels, check_type_effect_labels};
+pub(in crate::analysis) use module_boundaries::duplicate_name_diagnostic;
 pub(crate) use module_boundaries::{
     check_duplicate_constructor_names, check_duplicate_use_aliases, check_module_boundary,
     check_reserved_prelude_aliases, check_test_declaration_boundary,
 };
-pub(in crate::analysis) use module_boundaries::{duplicate_name_diagnostic, type_contains_unknown};
 pub(crate) use names_and_aliases::{
     check_duplicate_effect_names, check_duplicate_function_names, check_duplicate_schema_names,
     check_duplicate_type_names, check_public_aliases,

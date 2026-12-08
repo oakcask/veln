@@ -2,7 +2,7 @@ use super::*;
 use crate::types::TypeParameterIdentityContext;
 
 pub(crate) fn private_expected_can_constrain(ty: &Type) -> bool {
-    if !type_has_unknown(ty) {
+    if !ty.contains_unknown() {
         return true;
     }
     matches!(
@@ -12,10 +12,10 @@ pub(crate) fn private_expected_can_constrain(ty: &Type) -> bool {
             variadic,
             return_type,
             ..
-        } if !variadic.as_deref().is_some_and(type_has_unknown)
-            && (params.iter().any(|param| !type_has_unknown(param))
-            || !type_has_unknown(return_type)
-            || variadic.as_deref().is_some_and(|ty| !type_has_unknown(ty)))
+        } if !variadic.as_deref().is_some_and(Type::contains_unknown)
+            && (params.iter().any(|param| !param.contains_unknown())
+            || !return_type.contains_unknown()
+            || variadic.as_deref().is_some_and(|ty| !ty.contains_unknown()))
     )
 }
 
@@ -93,7 +93,7 @@ fn private_constructor_non_target_params(
                 .map(|(index, _)| {
                     expected
                         .and_then(|expected| adt::payload_type(expected, constructor, index))
-                        .filter(|ty| !type_has_unknown(ty))
+                        .filter(|ty| !ty.contains_unknown())
                         .unwrap_or(Type::Unknown)
                 })
                 .collect()
@@ -189,7 +189,7 @@ pub(crate) fn collect_private_function_value_constraints(
         return;
     };
     for (index, param) in params.iter().enumerate() {
-        if omitted_params.get(index).copied().unwrap_or(false) && !type_has_unknown(param) {
+        if omitted_params.get(index).copied().unwrap_or(false) && !param.contains_unknown() {
             update_private_signature_param(
                 context.constraints.functions,
                 &target_key,
@@ -199,7 +199,7 @@ pub(crate) fn collect_private_function_value_constraints(
             );
         }
     }
-    if let Some(variadic) = variadic.as_deref().filter(|ty| !type_has_unknown(ty))
+    if let Some(variadic) = variadic.as_deref().filter(|ty| !ty.contains_unknown())
         && let Some(index) = target_function
             .params
             .iter()
@@ -213,7 +213,7 @@ pub(crate) fn collect_private_function_value_constraints(
             context.constraints.changed,
         );
     }
-    if *omitted_return && !type_has_unknown(return_type) {
+    if *omitted_return && !return_type.contains_unknown() {
         update_private_signature_return_from_function_value(
             context.constraints.functions,
             &target_key,
@@ -417,7 +417,7 @@ fn private_signature_mut<'a>(
 }
 
 fn update_unknown_private_signature_type(current: &mut Type, inferred: Type, changed: &mut bool) {
-    if type_has_unknown(current) {
+    if current.contains_unknown() {
         *current = inferred;
         *changed = true;
     }

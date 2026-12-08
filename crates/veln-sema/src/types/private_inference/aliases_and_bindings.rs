@@ -511,9 +511,9 @@ pub(super) fn infer_private_local_name_type(
         bindings.set_inferred_type(index, expected.clone());
         return expected.clone();
     }
-    if type_has_unknown(&current)
+    if current.contains_unknown()
         && let Some(expected) = expected
-        && !type_has_unknown(expected)
+        && !expected.contains_unknown()
     {
         let mut constrained = current;
         adt::merge_type_holes(&mut constrained, expected);

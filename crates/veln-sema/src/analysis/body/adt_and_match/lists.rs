@@ -11,7 +11,7 @@ impl<'a> FunctionChecker<'a> {
         if items.is_empty()
             && let Some(expected) = expected
             && expected.ty.vec_part().is_some()
-            && type_contains_unknown(&expected.ty)
+            && expected.ty.contains_unknown()
         {
             self.push_ambiguous_empty_collection_type(
                 expr.node_id,
@@ -24,7 +24,7 @@ impl<'a> FunctionChecker<'a> {
             .and_then(|expected| expected.ty.vec_part())
             .cloned()
             .unwrap_or(Type::Unknown);
-        let contextual_item = !type_contains_unknown(&expected_item);
+        let contextual_item = !expected_item.contains_unknown();
         // Partial parameter context guides dependent members, but its holes
         // must not replace the independently inferred element contribution.
         let mut item_type = if contextual_item {
@@ -53,7 +53,7 @@ impl<'a> FunctionChecker<'a> {
         let actual = Type::vec(item_type);
         if let Some(expected) = expected
             && expected.ty.vec_part().is_some()
-            && !type_contains_unknown(&expected.ty)
+            && !expected.ty.contains_unknown()
             && (self.diagnostics.len() != diagnostic_count
                 || !type_contains_variant_refinement(&actual))
         {

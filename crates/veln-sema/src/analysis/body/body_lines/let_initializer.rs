@@ -46,7 +46,7 @@ impl FunctionChecker<'_> {
         } else {
             (self.infer_expr(expr, expected.as_ref()), None)
         };
-        let diagnosed_unknown = type_contains_unknown(&actual)
+        let diagnosed_unknown = actual.contains_unknown()
             && (self.diagnostics[initializer_diagnostic_count..]
                 .iter()
                 .any(|diagnostic| diagnostic.id == "name.callsite_requires_modifier")

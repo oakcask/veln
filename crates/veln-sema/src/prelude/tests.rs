@@ -227,6 +227,45 @@ fn compiler_adapter_fallback_rejects_non_concrete_callback_parameter() {
 }
 
 #[test]
+fn compiler_adapter_fallback_filters_nested_callback_holes_without_rejecting_other_parameters() {
+    let signatures = source_prelude_callback_signatures_from_text(
+        "prelude.veln",
+        concat!(
+            "pub fn named(callback: fn(Option<A>) -> Bool) -> ()\n ()\nend\n",
+            "pub fn record(callback: fn({item: A}) -> Bool) -> ()\n ()\nend\n",
+            "pub fn nested(callback: fn(fn(Int) -> A) -> Bool) -> ()\n ()\nend\n",
+            "pub fn variadic(callback: fn(Int, ...A) -> Bool) -> ()\n ()\nend\n",
+            "pub fn result(callback: fn(Int) -> Option<A>) -> ()\n ()\nend\n",
+            "pub fn concrete(callback: fn({item: Option<Int>}, ...String) -> Bool) -> ()\n ()\nend\n",
+            "pub fn mixed(value: A, pending: fn(A) -> Bool, callback: fn(Int) -> Bool) -> ()\n ()\nend\n",
+        ),
+    );
+
+    assert_eq!(
+        signatures
+            .iter()
+            .map(|signature| signature.name.as_str())
+            .collect::<Vec<_>>(),
+        ["concrete", "mixed"],
+        "one concrete callback admits a fallback, but a nested hole alone must not"
+    );
+    assert_eq!(signatures[1].params[0], Type::Unknown);
+    assert_eq!(
+        signatures[0].params[0],
+        Type::Function {
+            params: vec![Type::Record(vec![(
+                "item".into(),
+                Type::option(Type::int())
+            )])]
+            .into(),
+            variadic: Some(Box::new(Type::string())),
+            return_type: Box::new(Type::bool()),
+            effects: Vec::new(),
+        }
+    );
+}
+
+#[test]
 fn surface_and_core_signature_routes_agree_for_each_builtin_family() {
     for (name, expected) in [
         ("float_add", Type::float()),

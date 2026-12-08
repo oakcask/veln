@@ -40,7 +40,7 @@ impl<'a> FunctionChecker<'a> {
 
         let mut result = ControlFlowResultJoin::new(
             expected
-                .filter(|expected| !type_contains_unknown(&expected.ty))
+                .filter(|expected| !expected.ty.contains_unknown())
                 .map(|expected| expected.ty.clone())
                 .unwrap_or(Type::Unknown),
         );
@@ -166,7 +166,7 @@ impl<'a> FunctionChecker<'a> {
             MatchScrutineePatternInference::Inferred(ty) => Some(ty),
             MatchScrutineePatternInference::Ambiguous(candidates) => {
                 let scrutinee_type = self.infer_expr(scrutinee, None);
-                if type_contains_unknown(&scrutinee_type) {
+                if scrutinee_type.contains_unknown() {
                     self.push_ambiguous_match_scrutinee_type(
                         scrutinee.node_id,
                         scrutinee.span.clone(),
@@ -525,7 +525,7 @@ impl<'a> FunctionChecker<'a> {
 
         let mut result = ControlFlowResultJoin::new(
             expected
-                .filter(|expected| !type_contains_unknown(&expected.ty))
+                .filter(|expected| !expected.ty.contains_unknown())
                 .map(|expected| expected.ty.clone())
                 .unwrap_or(Type::Unknown),
         );

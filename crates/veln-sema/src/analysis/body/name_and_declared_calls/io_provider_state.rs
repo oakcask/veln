@@ -77,7 +77,7 @@ fn io_provider_state_initial_expected(expected: &ExpectedType) -> Option<Expecte
     let [item] = args.as_slice() else {
         return None;
     };
-    if name != "State" || identity != "std::io_provider::State" || type_contains_unknown(item) {
+    if name != "State" || identity != "std::io_provider::State" || item.contains_unknown() {
         return None;
     }
     Some(ExpectedType {

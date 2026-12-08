@@ -43,7 +43,7 @@ impl<'a> FunctionChecker<'a> {
                     }
                 })
                 .or_else(|| signature.and_then(|signature| signature.params.get(index).cloned()))
-                .or(inferred_private_param.filter(|ty| !type_contains_unknown(ty)))
+                .or(inferred_private_param.filter(|ty| !ty.contains_unknown()))
                 .unwrap_or(Type::Unknown)
         };
         let type_origin = (declared_type.is_some()

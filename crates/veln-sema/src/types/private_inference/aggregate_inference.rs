@@ -12,7 +12,7 @@ pub(super) fn infer_private_list_type(
         .unwrap_or(Type::Unknown);
     // Admitted context completes holes; it must not fix the type of
     // independently inferred members or suppress their aggregate join.
-    let has_context = !context.expected_is_admitted && !type_has_unknown(&item_type);
+    let has_context = !context.expected_is_admitted && !item_type.contains_unknown();
     let partial_context = take_partial_aggregate_context(&mut item_type);
     let mut joined_items = None;
     for item in items {
@@ -60,8 +60,8 @@ pub(super) fn infer_private_dict_type(
         });
     let mut joined_keys = None;
     let mut joined_values = None;
-    let has_key_context = !context.expected_is_admitted && !type_has_unknown(&key_type);
-    let has_value_context = !context.expected_is_admitted && !type_has_unknown(&value_type);
+    let has_key_context = !context.expected_is_admitted && !key_type.contains_unknown();
+    let has_value_context = !context.expected_is_admitted && !value_type.contains_unknown();
     let partial_key_context = take_partial_aggregate_context(&mut key_type);
     let partial_value_context = take_partial_aggregate_context(&mut value_type);
     for entry in entries {
@@ -121,7 +121,7 @@ pub(super) fn infer_private_dict_type(
 // member join. Seed that join from actual members; keep the original shape for
 // empty aggregates and for known fields (including function-value selection).
 fn take_partial_aggregate_context(ty: &mut Type) -> Option<Type> {
-    if *ty != Type::Unknown && type_has_unknown(ty) {
+    if *ty != Type::Unknown && ty.contains_unknown() {
         Some(std::mem::replace(ty, Type::Unknown))
     } else {
         None
@@ -209,7 +209,7 @@ fn private_aggregate_component_context(
             context.uses,
             &|name| context.projection_local_context(name),
         ),
-        None if type_has_unknown(component_type) => Type::Unknown,
+        None if component_type.contains_unknown() => Type::Unknown,
         None => component_type.clone(),
     }
 }
@@ -281,7 +281,7 @@ pub(super) fn inferred_private_aggregate_member_type(
     adts: &AdtRegistry,
 ) -> Type {
     if expected != &Type::Unknown
-        && !type_has_unknown(expected)
+        && !expected.contains_unknown()
         && crate::type_relations::is_assignable_with_registry(expected, &ty, adts)
     {
         expected.clone()

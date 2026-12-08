@@ -152,7 +152,7 @@ impl<'a> FunctionChecker<'a> {
         if let Some(expected) = expected {
             let diagnostic_count = self.diagnostics.len();
             self.check_assignable(branch_expr, &expected.ty, actual, expected, constraint);
-            if !type_contains_unknown(&expected.ty) || self.diagnostics.len() != diagnostic_count {
+            if !expected.ty.contains_unknown() || self.diagnostics.len() != diagnostic_count {
                 return;
             }
             // Partial context still checks/selects each branch, but is not an
@@ -169,7 +169,7 @@ impl<'a> FunctionChecker<'a> {
                 declaration_span: None,
                 origin_message,
             };
-            if recovering_from_failed_join || type_contains_unknown(actual) {
+            if recovering_from_failed_join || actual.contains_unknown() {
                 self.check_assignable(
                     branch_expr,
                     &mismatch_expected.ty,

@@ -148,26 +148,6 @@ pub(crate) fn same_constructor_descriptor(
         && left.descriptor.type_parameters.len() == right.descriptor.type_parameters.len()
 }
 
-pub(crate) fn type_has_unknown(ty: &Type) -> bool {
-    match ty {
-        Type::Unknown => true,
-        Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
-            args.iter().any(type_has_unknown)
-        }
-        Type::Record(fields) => fields.iter().any(|(_, ty)| type_has_unknown(ty)),
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            ..
-        } => {
-            params.iter().any(type_has_unknown)
-                || variadic.as_deref().is_some_and(type_has_unknown)
-                || type_has_unknown(return_type)
-        }
-    }
-}
-
 // Private instance checking and both effect traversals must introduce the
 // same monomorphic arm bindings. Pattern payloads use the
 // scrutinee's resolved ADT owner and arguments, never new quantifiers.

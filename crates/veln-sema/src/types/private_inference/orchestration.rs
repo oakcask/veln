@@ -53,7 +53,7 @@ pub(crate) fn infer_private_function_body_return_types(
             if signature.return_type == inferred {
                 continue;
             }
-            if !type_has_unknown(&signature.return_type) {
+            if !signature.return_type.contains_unknown() {
                 continue;
             }
             if inferred_type_contains(&inferred, &signature.return_type) {
@@ -186,7 +186,7 @@ pub(crate) fn omitted_private_returns_that_can_change(
         .filter_map(|function| {
             let key = private_function_key(function)?;
             let can_change = signature_for_key(functions, &key)
-                .is_some_and(|signature| type_has_unknown(&signature.return_type));
+                .is_some_and(|signature| signature.return_type.contains_unknown());
             can_change.then_some(key)
         })
         .collect()
@@ -219,14 +219,20 @@ pub(crate) fn omitted_private_slots_that_can_change(
                         return false;
                     }
                     if param.is_variadic {
-                        signature.variadic.as_ref().is_some_and(type_has_unknown)
+                        signature
+                            .variadic
+                            .as_ref()
+                            .is_some_and(Type::contains_unknown)
                     } else {
-                        signature.params.get(index).is_some_and(type_has_unknown)
+                        signature
+                            .params
+                            .get(index)
+                            .is_some_and(Type::contains_unknown)
                     }
                 })
                 .collect::<Vec<_>>();
             let omitted_return = function.return_type.is_none()
-                && (type_has_unknown(&signature.return_type)
+                && (signature.return_type.contains_unknown()
                     || matches!(signature.return_type, Type::VariantRefinement { .. }));
             (omitted_params.iter().any(|omitted| *omitted) || omitted_return)
                 .then_some((key, (omitted_params, omitted_return)))
@@ -264,7 +270,7 @@ pub(crate) fn omitted_private_returns_requiring_prelude_pass(
         .filter_map(|function| {
             let key = private_function_key(function)?;
             let signature = signature_for_key(functions, &key)?;
-            (type_has_unknown(&signature.return_type)
+            (signature.return_type.contains_unknown()
                 || private_tail_can_use_expected(function, &signature.return_type, uses, adts))
             .then_some(key)
         })

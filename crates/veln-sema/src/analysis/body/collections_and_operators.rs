@@ -22,7 +22,7 @@ impl<'a> FunctionChecker<'a> {
         let actual = Type::Record(actual_fields);
         if let Some(expected) = expected
             && matches!(expected.ty, Type::Record(_))
-            && !type_contains_unknown(&expected.ty)
+            && !expected.ty.contains_unknown()
         {
             expected.ty.clone()
         } else {
@@ -38,7 +38,7 @@ impl<'a> FunctionChecker<'a> {
     ) -> Option<Type> {
         let expected =
             expected.filter(|expected| fields.is_empty() && expected.ty.dict_parts().is_some())?;
-        if type_contains_unknown(&expected.ty) {
+        if expected.ty.contains_unknown() {
             self.push_ambiguous_empty_collection_type(
                 expr.node_id,
                 expr.span.clone(),
@@ -182,7 +182,7 @@ impl<'a> FunctionChecker<'a> {
         if let Some(expected) = expected
             && entries.is_empty()
             && expected.ty.dict_parts().is_some()
-            && type_contains_unknown(&expected.ty)
+            && expected.ty.contains_unknown()
         {
             self.push_ambiguous_empty_collection_type(
                 expr.node_id,
@@ -204,7 +204,7 @@ impl<'a> FunctionChecker<'a> {
         expected
             .filter(|expected| {
                 expected.ty.dict_parts().is_some()
-                    && !type_contains_unknown(&expected.ty)
+                    && !expected.ty.contains_unknown()
                     && (diagnostics_changed || !type_contains_variant_refinement(&actual))
             })
             .map_or(actual, |expected| expected.ty.clone())
@@ -293,7 +293,7 @@ impl<'a> FunctionChecker<'a> {
                 &self.resolution_uses,
                 &|name| self.projection_local_context(name),
             )
-        } else if type_contains_unknown(current_type) {
+        } else if current_type.contains_unknown() {
             Type::Unknown
         } else {
             current_type.clone()
