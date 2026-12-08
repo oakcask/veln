@@ -6,6 +6,7 @@ use io_provider
 type CursorState
 	KnownCursor(offset: Int)
 	UnknownCursor
+	ClosedCursor
 end
 
 type Action
@@ -21,6 +22,9 @@ type Action
 	ReadAtFails(delivered: Int)
 	WriteAtSucceeds(committed: Int)
 	WriteAtFails(committed: Int)
+	TruncateSucceeds
+	TruncateFailsKnown
+	TruncateFailsUnknown
 end
 
 type State
@@ -30,6 +34,7 @@ end
 pub type CursorObservation
 	Known(offset: Int)
 	Unknown
+	Closed
 end
 
 pub type Snapshot
@@ -102,6 +107,7 @@ end
 fn observe_cursor(cursor: CursorState) -> CursorObservation
 	match cursor
 		KnownCursor(offset) => CursorObservation::Known(offset)
+		ClosedCursor => CursorObservation::Closed
 		UnknownCursor => CursorObservation::Unknown
 	end
 end
@@ -182,6 +188,7 @@ end
 fn seek_target(state: State, slot: Int, origin: io::SeekOrigin) -> Result<Int, io::Error>
 	match cursor_for(state, slot)
 		Err(error) => Err(error)
+		Ok(ClosedCursor) => Err(closed_error("seek"))
 		Ok(cursor) => match origin
 			io::SeekOrigin::Start(offset) => begin
 				let target = byte_offset_to_int(offset)
@@ -192,10 +199,12 @@ fn seek_target(state: State, slot: Int, origin: io::SeekOrigin) -> Result<Int, i
 				end
 			end
 			io::SeekOrigin::Current(displacement) => match cursor
+				ClosedCursor => Err(closed_error("seek"))
 				KnownCursor(base) => checked_target(base, displacement)
 				UnknownCursor => Err(invalid_resource("seek", "relative seek requires a known cursor"))
 			end
 			io::SeekOrigin::End(displacement) => match cursor
+				ClosedCursor => Err(closed_error("seek"))
 				UnknownCursor => Err(invalid_resource("seek", "relative seek requires a known cursor"))
 				KnownCursor(_) => match state
 					State(bytes, _, _, _, _) => checked_target(byte_count_to_int(byte_chunk_count(bytes)), displacement)
@@ -319,6 +328,7 @@ fn next_read(state: State, context: {slot: Int, maximum: ByteCount}) -> {state: 
 			let next_operations = append_operation(operations, "read")
 			match cursor_for(state, context.slot)
 				Err(error) => {state: preserve_with_log(state, next_operations), result: io::ReadOutcome::ReadFailed(byte_chunk([]), zero_progress(), error)}
+				Ok(ClosedCursor) => {state: preserve_with_log(state, next_operations), result: io::ReadOutcome::ReadFailed(byte_chunk([]), zero_progress(), closed_error("read"))}
 				Ok(UnknownCursor) => {state: preserve_with_log(state, next_operations), result: io::ReadOutcome::ReadFailed(byte_chunk([]), zero_progress(), invalid_resource("read", "sequential read requires a known cursor"))}
 				Ok(KnownCursor(cursor)) => match actions
 					Cons(ReadSucceeds(planned), remaining) => begin
@@ -370,6 +380,7 @@ fn next_write(state: State, context: {slot: Int, bytes: ByteChunk}) -> {state: S
 			let next_operations = append_operation(operations, "write")
 			match cursor_for(state, context.slot)
 				Err(error) => {state: preserve_with_log(state, next_operations), result: io::WriteOutcome::WriteFailed(zero_progress(), error)}
+				Ok(ClosedCursor) => {state: preserve_with_log(state, next_operations), result: io::WriteOutcome::WriteFailed(zero_progress(), closed_error("write"))}
 				Ok(UnknownCursor) => {state: preserve_with_log(state, next_operations), result: io::WriteOutcome::WriteFailed(zero_progress(), invalid_resource("write", "sequential write requires a known cursor"))}
 				Ok(KnownCursor(cursor)) => match actions
 					Cons(WriteSucceeds(planned), remaining) => apply_write(state, context.slot, current_bytes, cursor, context.bytes, planned, remaining, next_operations, true)
@@ -522,15 +533,76 @@ handler positional_writer(owner: io_provider::Owner, state: io_provider::State<S
 	end
 end
 
-handler closer() for io::Close
-	close(capability) => io::CloseOutcome::Closed
+fn closed_error(operation: String) -> io::Error
+	io::Error::Error(operation, io::ErrorKind::Closed, None, None, None, None, "cursor fake open is closed")
+end
+
+fn next_close(state: State, slot: Int) -> {state: State, result: io::CloseOutcome}
+	match state
+		State(_, _, _, actions, operations) => {state: replace_cursor(state, slot, ClosedCursor, actions, append_operation(operations, "close")), result: io::CloseOutcome::Closed}
+	end
+end
+
+handler closer(owner: io_provider::Owner, state: io_provider::State<State>) for io::Close effects [concurrency]
+	close(capability) => match capability_slot(io_provider::closer_slot(owner, capability))
+		Ok(slot) => io_provider::update(state, slot, next_close)
+		Err(error) => io::CloseOutcome::CloseFailed(io::Commit::No, error)
+	end
 end
 
 handler syncer() for io::Sync
 	sync(capability) => Ok(())
 end
 
-handler mutator() for fs::Mutate
+fn truncate_failure(commit: io::Commit, error: io::Error) -> fs::MutationOutcome
+	fs::MutationOutcome::MutationFailed(commit, error)
+end
+
+fn clamped_cursor(cursor: CursorState, target: Int) -> CursorState
+	match cursor
+		KnownCursor(offset) => KnownCursor(if offset < target
+			offset
+		else
+			target
+		end)
+		UnknownCursor => UnknownCursor
+		ClosedCursor => ClosedCursor
+	end
+end
+
+fn next_truncate(state: State, context: {slot: Int, target: Int}) -> {state: State, result: fs::MutationOutcome}
+	match state
+		State(bytes, _, _, actions, operations) => begin
+			let log = append_operation(operations, "truncate")
+			let preserved = preserve_with_log(state, log)
+			match cursor_for(state, context.slot)
+				Err(error) => {state: preserved, result: truncate_failure(io::Commit::No, error)}
+				Ok(ClosedCursor) => {state: preserved, result: truncate_failure(io::Commit::No, closed_error("truncate"))}
+				Ok(cursor) => if context.target < 0
+					{state: preserved, result: truncate_failure(io::Commit::No, invalid_input("truncate", "truncate target is negative"))}
+				else if context.target >= byte_count_to_int(byte_chunk_count(bytes))
+					{state: preserved, result: fs::MutationOutcome::Applied}
+				else
+					match actions
+						Cons(TruncateFailsKnown, remaining) => {state: replace_cursor(state, context.slot, cursor, remaining, log), result: truncate_failure(io::Commit::No, scripted_failure("truncate", "scripted unchanged truncate failure"))}
+						Cons(TruncateSucceeds, remaining) => match byte_take(bytes, ByteCount(context.target))
+							Ok(prefix) => {state: replace_bytes_and_cursor(state, context.slot, prefix, clamped_cursor(cursor, context.target), remaining, log), result: fs::MutationOutcome::Applied}
+							Err(_) => {state: preserved, result: truncate_failure(io::Commit::No, invalid_resource("truncate", "could not take truncate prefix"))}
+						end
+						Cons(TruncateFailsUnknown, remaining) => match byte_take(bytes, ByteCount(context.target))
+							# Deliberately commit the shrink before reporting uncertainty.
+							Ok(prefix) => {state: replace_bytes_and_cursor(state, context.slot, prefix, UnknownCursor, remaining, log), result: truncate_failure(io::Commit::Unknown, scripted_failure("truncate", "scripted uncertain truncate failure"))}
+							Err(_) => {state: preserved, result: truncate_failure(io::Commit::No, invalid_resource("truncate", "could not take uncertain truncate prefix"))}
+						end
+						_ => {state: preserved, result: truncate_failure(io::Commit::No, invalid_resource("truncate", "truncate did not match scripted operation order"))}
+					end
+				end
+			end
+		end
+	end
+end
+
+handler mutator(owner: io_provider::Owner, state: io_provider::State<State>) for fs::Mutate effects [concurrency]
 	open_write(filesystem, path, mode) => Err(invalid_resource("open_write", "cursor fake models already-open resources"))
 	open_read_write(filesystem, path, mode) => Err(invalid_resource("open_read_write", "cursor fake models already-open resources"))
 	open_append(filesystem, path, create) => Err(invalid_resource("open_append", "cursor fake models already-open resources"))
@@ -538,7 +610,10 @@ handler mutator() for fs::Mutate
 	remove_file(filesystem, path) => fs::MutationOutcome::MutationFailed(io::Commit::No, invalid_resource("remove_file", "cursor fake models already-open resources"))
 	remove_directory(filesystem, path) => fs::MutationOutcome::MutationFailed(io::Commit::No, invalid_resource("remove_directory", "cursor fake models already-open resources"))
 	rename(filesystem, from_path, to_path) => fs::MutationOutcome::MutationFailed(io::Commit::No, invalid_resource("rename", "cursor fake models already-open resources"))
-	truncate(file, size) => fs::MutationOutcome::MutationFailed(io::Commit::No, invalid_resource("truncate", "cursor fake models already-open resources"))
+	truncate(file, size) => match capability_slot(io_provider::truncater_slot(owner, file))
+		Ok(slot) => io_provider::update(state, {slot: slot, target: byte_offset_to_int(size)}, next_truncate)
+		Err(error) => fs::MutationOutcome::MutationFailed(io::Commit::No, error)
+	end
 end
 
 fn register(owner: io_provider::Owner, slot: Int) -> Result<io_provider::Resource, io::Error> effects [concurrency]
@@ -676,27 +751,27 @@ fn boundary_write_body(owner: io_provider::Owner, state: io_provider::State<Stat
 end
 
 fn run_origins(owner: io_provider::Owner, state: io_provider::State<State>) -> Result<OriginObservation, String> effects [concurrency]
-	handle handle handle handle handle handle handle handle origins_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer() with syncer() with mutator()
+	handle handle handle handle handle handle handle handle origins_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer(owner, state) with syncer() with mutator(owner, state)
 end
 
 fn run_sequential(owner: io_provider::Owner, state: io_provider::State<State>) -> Result<SequentialObservation, String> effects [concurrency]
-	handle handle handle handle handle handle handle handle sequential_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer() with syncer() with mutator()
+	handle handle handle handle handle handle handle handle sequential_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer(owner, state) with syncer() with mutator(owner, state)
 end
 
 fn run_positional(owner: io_provider::Owner, state: io_provider::State<State>) -> Result<PositionalObservation, String> effects [concurrency]
-	handle handle handle handle handle handle handle handle positional_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer() with syncer() with mutator()
+	handle handle handle handle handle handle handle handle positional_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer(owner, state) with syncer() with mutator(owner, state)
 end
 
 fn run_unknown(owner: io_provider::Owner, state: io_provider::State<State>) -> Result<UnknownObservation, String> effects [concurrency]
-	handle handle handle handle handle handle handle handle unknown_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer() with syncer() with mutator()
+	handle handle handle handle handle handle handle handle unknown_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer(owner, state) with syncer() with mutator(owner, state)
 end
 
 fn run_beyond_end(owner: io_provider::Owner, state: io_provider::State<State>) -> Result<BeyondEndObservation, String> effects [concurrency]
-	handle handle handle handle handle handle handle handle beyond_end_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer() with syncer() with mutator()
+	handle handle handle handle handle handle handle handle beyond_end_body(owner, state) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer(owner, state) with syncer() with mutator(owner, state)
 end
 
 fn run_boundary_write(owner: io_provider::Owner, state: io_provider::State<State>, target: Int) -> Result<BoundaryWriteObservation, String> effects [concurrency]
-	handle handle handle handle handle handle handle handle boundary_write_body(owner, state, target) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer() with syncer() with mutator()
+	handle handle handle handle handle handle handle handle boundary_write_body(owner, state, target) with reader(owner, state) with writer(owner, state) with seeker(owner, state) with positional_reader(owner, state) with positional_writer(owner, state) with closer(owner, state) with syncer() with mutator(owner, state)
 end
 
 pub fn execute_origins() -> Result<OriginObservation, String> effects [io_provider::Scope, concurrency]
@@ -808,6 +883,131 @@ pub fn execute_read_unknown() -> Result<ReadUnknownObservation, String> effects 
 		reader(owner, state),
 		seeker(owner, state),
 		positional_reader(owner, state),
-		closer()
+		closer(owner, state)
+	end
+end
+
+pub type TruncateObservation
+	pub TruncateObservation(outcome: fs::MutationOutcome, snapshot: Snapshot, alias_cursor: Result<ByteOffset, io::Error>, second_cursor: Result<ByteOffset, io::Error>, decoy: Snapshot)
+end
+
+fn truncate_body(owner: io_provider::Owner, state: io_provider::State<State>, target: Int) -> Result<TruncateObservation, String> effects [io::Read, io::Write, io::Seek, io::ReadAt, io::WriteAt, io::Close, io::Sync, fs::Mutate, concurrency]
+	match views(owner)
+		Err(_) => Err("could not register truncate views")
+		Ok(Views(fs::UpdateFile(_, _, _, _, _, _, _, truncater), fs::UpdateFile(_, _, alias_seeker, _, _, _, _, _), fs::UpdateFile(_, _, second_seeker, _, _, _, _, _))) => begin
+			let decoy = io_provider::state(State(byte_chunk([]), KnownCursor(17), KnownCursor(19), list_nil(), ""))
+			let outcome = handle fs::truncate(truncater, ByteOffset(target)) with mutator(owner, decoy)
+			let observed = snapshot(state)
+			let alias_cursor = io::seek(alias_seeker, io::SeekOrigin::Current(0))
+			let second_cursor = io::seek(second_seeker, io::SeekOrigin::Current(0))
+			Ok(TruncateObservation(outcome, observed, alias_cursor, second_cursor, snapshot(decoy)))
+		end
+	end
+end
+
+pub fn execute_truncate(target: Int, cursor: Int) -> Result<TruncateObservation, String> effects [io_provider::Scope, concurrency]
+	let owner = io_provider::owner()
+	let bytes = byte_chunk_from_visible_ascii_string("abcdef")?
+	let actions = if target >= 0 and target < 6
+		list_cons(TruncateSucceeds, list_cons(SeekSucceeds, list_cons(SeekSucceeds, list_nil())))
+	else
+		list_cons(SeekSucceeds, list_cons(SeekSucceeds, list_nil()))
+	end
+	let state = io_provider::state(State(bytes, KnownCursor(cursor), KnownCursor(5), actions, ""))
+	handle truncate_body(owner, state, target) with
+		reader(owner, state),
+		writer(owner, state),
+		seeker(owner, state),
+		positional_reader(owner, state),
+		positional_writer(owner, state),
+		closer(owner, state),
+		syncer(),
+		mutator(owner, state)
+	end
+end
+
+pub type TruncateFailureObservation
+	pub TruncateFailureObservation(known: fs::MutationOutcome, preserved: Snapshot, uncertain: fs::MutationOutcome, unknown: Snapshot, read: io::ReadOutcome, write: io::WriteOutcome, current: Result<ByteOffset, io::Error>, end_result: Result<ByteOffset, io::Error>, rejected: Snapshot, recovered: Result<ByteOffset, io::Error>, after_recovery: io::ReadOutcome, final: Snapshot)
+end
+
+fn truncate_failures_body(owner: io_provider::Owner, state: io_provider::State<State>) -> Result<TruncateFailureObservation, String> effects [io::Read, io::Write, io::Seek, io::ReadAt, io::WriteAt, io::Close, io::Sync, fs::Mutate, concurrency]
+	match views(owner)
+		Err(_) => Err("could not register failing truncate views")
+		Ok(Views(fs::UpdateFile(reader, _, _, _, _, _, _, truncater), fs::UpdateFile(_, writer, seeker, _, _, _, _, alias_truncater), _)) => begin
+			let known = fs::truncate(truncater, ByteOffset(3))
+			let preserved = snapshot(state)
+			let uncertain = fs::truncate(alias_truncater, ByteOffset(3))
+			let unknown = snapshot(state)
+			let read = io::read(reader, ByteCount(1))
+			let write = io::write(writer, byte_chunk_from_visible_ascii_string("Z")?)
+			let current = io::seek(seeker, io::SeekOrigin::Current(0))
+			let end_result = io::seek(seeker, io::SeekOrigin::End(0))
+			let rejected = snapshot(state)
+			let recovered = io::seek(seeker, io::SeekOrigin::Start(ByteOffset(1)))
+			let after_recovery = io::read(reader, ByteCount(1))
+			Ok(TruncateFailureObservation(known, preserved, uncertain, unknown, read, write, current, end_result, rejected, recovered, after_recovery, snapshot(state)))
+		end
+	end
+end
+
+pub fn execute_truncate_failures() -> Result<TruncateFailureObservation, String> effects [io_provider::Scope, concurrency]
+	let owner = io_provider::owner()
+	let actions = list_cons(TruncateFailsKnown, list_cons(TruncateFailsUnknown, list_cons(SeekSucceeds, list_cons(ReadSucceeds(1), list_nil()))))
+	let state = io_provider::state(State(byte_chunk_from_visible_ascii_string("abcdef")?, KnownCursor(5), KnownCursor(5), actions, ""))
+	handle truncate_failures_body(owner, state) with
+		reader(owner, state),
+		writer(owner, state),
+		seeker(owner, state),
+		positional_reader(owner, state),
+		positional_writer(owner, state),
+		closer(owner, state),
+		syncer(),
+		mutator(owner, state)
+	end
+end
+
+pub type TruncateLifetimeObservation
+	pub TruncateLifetimeObservation(closed: fs::MutationOutcome, closed_seek: Result<ByteOffset, io::Error>, before_exit: Snapshot, retained: fs::MutationOutcome, after_exit: Snapshot)
+end
+
+type RetainedTruncater
+	RetainedTruncater(file: fs::Truncater, closed: fs::MutationOutcome, closed_seek: Result<ByteOffset, io::Error>, before_exit: Snapshot)
+end
+
+fn truncate_lifetime_body(owner: io_provider::Owner, state: io_provider::State<State>) -> Result<RetainedTruncater, String> effects [io::Read, io::Write, io::Seek, io::ReadAt, io::WriteAt, io::Close, io::Sync, fs::Mutate, concurrency]
+	match views(owner)
+		Err(_) => Err("could not register lifetime truncate views")
+		Ok(Views(fs::UpdateFile(_, _, _, _, _, closer, _, _), fs::UpdateFile(_, _, seeker, _, _, _, _, truncater), _)) => begin
+			let _ = io::close(closer)
+			let closed = fs::truncate(truncater, ByteOffset(1))
+			let closed_seek = io::seek(seeker, io::SeekOrigin::Start(ByteOffset(0)))
+			Ok(RetainedTruncater(truncater, closed, closed_seek, snapshot(state)))
+		end
+	end
+end
+
+fn truncate_lifetime_scope(state: io_provider::State<State>) -> Result<RetainedTruncater, String> effects [io_provider::Scope, concurrency]
+	let owner = io_provider::owner()
+	handle truncate_lifetime_body(owner, state) with
+		reader(owner, state),
+		writer(owner, state),
+		seeker(owner, state),
+		positional_reader(owner, state),
+		positional_writer(owner, state),
+		closer(owner, state),
+		syncer(),
+		mutator(owner, state)
+	end
+end
+
+pub fn execute_truncate_lifetime() -> Result<TruncateLifetimeObservation, String> effects [concurrency]
+	let state = io_provider::state(State(byte_chunk_from_visible_ascii_string("abcdef")?, KnownCursor(5), KnownCursor(5), list_cons(TruncateSucceeds, list_nil()), ""))
+	match handle truncate_lifetime_scope(state) with io_provider::scope()
+		Err(message) => Err(message)
+		Ok(RetainedTruncater(truncater, closed, closed_seek, before_exit)) => begin
+			# A new scope supplies a different owner and handler; retained dispatch must not use either.
+			let retained = handle handle fs::truncate(truncater, ByteOffset(1)) with mutator(io_provider::owner(), state) with io_provider::scope()
+			Ok(TruncateLifetimeObservation(closed, closed_seek, before_exit, retained, snapshot(state)))
+		end
 	end
 end

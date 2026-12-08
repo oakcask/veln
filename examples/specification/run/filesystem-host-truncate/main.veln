@@ -1,0 +1,56 @@
+use lexical_guards_test
+use fs from "std"
+use io from "std"
+use io_provider from "std"
+use path as portable from "std"
+
+# The manifest seeds abcdef independently and checks the real file becomes abcZ.
+fn edit(filesystem: fs::MutableFilesystem) -> Result<(), String> effects [fs::Mutate, io::Seek, io::Write, io::Close]
+	let name = match portable::parse("sample.txt")
+		Ok(name) => Ok(name)
+		Err(_) => Err("host fixture name was not portable")
+	end?
+	match fs::open_write(filesystem, name, fs::WriteMode::WriteMode(fs::CreateMode::Existing, false))
+		Err(_) => Err("host writable open failed")
+		Ok(fs::WriteFile(writer, seeker, _, closer, _, truncater)) => begin
+			let _ = match io::seek(seeker, io::SeekOrigin::Start(ByteOffset(5)))
+				Ok(_) => Ok(())
+				Err(_) => Err("host seek failed")
+			end?
+			let _ = match fs::truncate(truncater, ByteOffset(3))
+				fs::MutationOutcome::Applied => Ok(())
+				fs::MutationOutcome::MutationFailed(_, _) => Err("host truncate failed")
+			end?
+			let _ = match io::write_all(writer, byte_chunk_from_visible_ascii_string("Z")?)
+				io::WriteOutcome::Written(count) => if byte_count_to_int(count) == 1
+					Ok(())
+				else
+					Err("host sequential write reported an unexpected count")
+				end
+				io::WriteOutcome::WriteFailed(_, _) => Err("host sequential write failed")
+			end?
+			match io::close(closer)
+				io::CloseOutcome::Closed => Ok(())
+				io::CloseOutcome::CloseFailed(_, _) => Err("host close failed")
+			end
+		end
+	end
+end
+
+fn edit_root() -> Result<(), String> effects [fs::Host, io_provider::Scope, fs::Mutate, io::Seek, io::Write, io::Close]
+	match fs::system(fs::path("."))
+		Ok(filesystem) => edit(filesystem)
+		Err(_) => Err("host filesystem selection failed")
+	end
+end
+
+pub fn main() -> Result<(), String> effects [fs, concurrency]
+	handle edit_root() with
+		lexical_guards_test::mutate(),
+		lexical_guards_test::seek(),
+		lexical_guards_test::write(),
+		lexical_guards_test::close(),
+		fs::system_handler(),
+		io_provider::scope()
+	end
+end

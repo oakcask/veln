@@ -862,8 +862,10 @@ operand belongs to another provider, the operation returns an
 do not fall back to the host filesystem. The bounded JVM `fs::system_handler()`
 path explicitly creates a rooted real-host token for bounded existing-file
 read-only opens with sequential and native positional reads, and writable opens
-with sequential and positional writes, including beyond-end extension. These
-remain prototype paths; their outcomes and limits are specified by the
+with sequential and positional writes, including beyond-end extension, and
+truncation through the captured `fs::Truncater`. A later lexical `fs::Mutate`
+handler does not redirect that truncation to another provider. These remain
+prototype paths; their outcomes and limits are specified by the
 [filesystem and byte IO runtime prototype](standard-library-filesystem-io.md#provider-bound-dispatch).
 Leaving an `io_provider::scope()` handled body
 closes its provider owner before the scope invokes captured resource-close

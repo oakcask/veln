@@ -1,0 +1,179 @@
+use prelude
+use fs
+use io
+use io_provider
+use io_seek_cursor_test as cursor
+
+fn position(result: Result<ByteOffset, io::Error>, expected: Int) -> Bool
+	match result
+		Ok(offset) => byte_offset_to_int(offset) == expected
+		_ => false
+	end
+end
+
+fn known(observed: cursor::CursorObservation, expected: Int) -> Bool
+	match observed
+		cursor::CursorObservation::Known(offset) => offset == expected
+		_ => false
+	end
+end
+
+fn snapshot(observed: cursor::Snapshot, expected_bytes: String, first: Int, second: Int, operations: String, remaining: Int) -> Result<Bool, String>
+	match observed
+		cursor::Snapshot(bytes, a, b, log, pending) => Ok(byte_chunk_to_visible_ascii_string(bytes)? == expected_bytes and byte_count_to_int(byte_chunk_count(bytes)) == byte_count_to_int(byte_chunk_count(byte_chunk_from_visible_ascii_string(expected_bytes)?)) and known(a, first) and known(b, second) and log == operations and pending == remaining)
+	end
+end
+
+fn applied(outcome: fs::MutationOutcome) -> Bool
+	match outcome
+		fs::MutationOutcome::Applied => true
+		_ => false
+	end
+end
+
+fn same_kind(actual: io::ErrorKind, expected: io::ErrorKind) -> Bool
+	match actual
+		io::ErrorKind::InvalidInput => match expected
+			io::ErrorKind::InvalidInput => true
+			_ => false
+		end
+		io::ErrorKind::InvalidResource => match expected
+			io::ErrorKind::InvalidResource => true
+			_ => false
+		end
+		io::ErrorKind::Closed => match expected
+			io::ErrorKind::Closed => true
+			_ => false
+		end
+		io::ErrorKind::Other => match expected
+			io::ErrorKind::Other => true
+			_ => false
+		end
+		_ => false
+	end
+end
+
+fn failed(outcome: fs::MutationOutcome, commit: io::Commit, kind: io::ErrorKind) -> Bool
+	match outcome
+		fs::MutationOutcome::MutationFailed(actual, io::Error::Error("truncate", actual_kind, _, _, _, _, _)) => match actual
+			io::Commit::No => match commit
+				io::Commit::No => same_kind(actual_kind, kind)
+				_ => false
+			end
+			io::Commit::Unknown => match commit
+				io::Commit::Unknown => same_kind(actual_kind, kind)
+				_ => false
+			end
+			_ => false
+		end
+		_ => false
+	end
+end
+
+fn truncate_success(target: Int, initial_cursor: Int, bytes: String, expected_cursor: Int) -> Result<(), String> effects [concurrency]
+	match handle cursor::execute_truncate(target, initial_cursor) with io_provider::scope()
+		Err(message) => Err(message)
+		Ok(cursor::TruncateObservation(outcome, observed, alias_cursor, second_cursor, decoy)) => if applied(outcome) and snapshot(observed, bytes, expected_cursor, 5, "truncate;", 2)? and position(alias_cursor, expected_cursor) and position(second_cursor, 5) and snapshot(decoy, "", 17, 19, "", 0)?
+			Ok(())
+		else
+			Err("truncate did not preserve the prefix, clamp only its open, or retain its captured provider")
+		end
+	end
+end
+
+test truncate_shrinks_and_aliases_share_only_the_target_open_cursor() -> Result<(), String> effects [concurrency]
+	truncate_success(3, 5, "abc", 3)
+end
+
+test truncate_preserves_a_cursor_before_the_new_end() -> Result<(), String> effects [concurrency]
+	truncate_success(3, 1, "abc", 1)
+end
+
+test truncate_to_zero_empties_the_file_and_clamps_the_open() -> Result<(), String> effects [concurrency]
+	truncate_success(0, 5, "", 0)
+end
+
+test truncate_at_size_is_a_noop_even_with_cursor_beyond_end() -> Result<(), String> effects [concurrency]
+	truncate_success(6, 10, "abcdef", 10)
+end
+
+test truncate_above_size_is_a_noop_even_below_the_old_cursor() -> Result<(), String> effects [concurrency]
+	truncate_success(8, 10, "abcdef", 10)
+end
+
+test truncate_maximum_representable_offset_is_a_noop() -> Result<(), String> effects [concurrency]
+	truncate_success(9223372036854775807, 10, "abcdef", 10)
+end
+
+test truncate_negative_offset_rejects_before_state_change() -> Result<(), String> effects [concurrency]
+	match handle cursor::execute_truncate(0 - 1, 5) with io_provider::scope()
+		Ok(cursor::TruncateObservation(outcome, observed, _, _, decoy)) => if failed(outcome, io::Commit::No, io::ErrorKind::InvalidInput) and snapshot(observed, "abcdef", 5, 5, "truncate;", 2)? and snapshot(decoy, "", 17, 19, "", 0)?
+			Ok(())
+		else
+			Err("negative truncate changed content, size, cursor, or script")
+		end
+		_ => Err("negative truncate setup failed")
+	end
+end
+
+fn rejected_seek(result: Result<ByteOffset, io::Error>) -> Bool
+	match result
+		Err(io::Error::Error("seek", io::ErrorKind::InvalidResource, _, _, _, _, _)) => true
+		_ => false
+	end
+end
+
+fn unknown_snapshot(observed: cursor::Snapshot, log: String) -> Result<Bool, String>
+	match observed
+		cursor::Snapshot(bytes, cursor::CursorObservation::Unknown, second, actual_log, 2) => Ok(byte_chunk_to_visible_ascii_string(bytes)? == "abc" and known(second, 5) and actual_log == log)
+		_ => Ok(false)
+	end
+end
+
+test truncate_known_failure_preserves_state_and_uncertain_failure_requires_absolute_recovery() -> Result<(), String> effects [concurrency]
+	match handle cursor::execute_truncate_failures() with io_provider::scope()
+		Ok(cursor::TruncateFailureObservation(no, preserved, uncertain, unknown, read, write, current, end_result, rejected, recovered, after_recovery, final)) => begin
+			let rejected_transfers = match read
+				io::ReadOutcome::ReadFailed(bytes, io::Progress::Known(count), io::Error::Error("read", io::ErrorKind::InvalidResource, _, _, _, _, _)) => match write
+					io::WriteOutcome::WriteFailed(io::Progress::Known(written), io::Error::Error("write", io::ErrorKind::InvalidResource, _, _, _, _, _)) => byte_count_to_int(byte_chunk_count(bytes)) == 0 and byte_count_to_int(count) == 0 and byte_count_to_int(written) == 0
+					_ => false
+				end
+				_ => false
+			end
+			let resumed = match after_recovery
+				io::ReadOutcome::Data(bytes) => byte_chunk_to_visible_ascii_string(bytes)? == "b"
+				_ => false
+			end
+			if failed(no, io::Commit::No, io::ErrorKind::Other) and snapshot(preserved, "abcdef", 5, 5, "truncate;", 3)? and failed(uncertain, io::Commit::Unknown, io::ErrorKind::Other) and unknown_snapshot(unknown, "truncate;truncate;")? and rejected_transfers and rejected_seek(current) and rejected_seek(end_result) and unknown_snapshot(rejected, "truncate;truncate;read;write;seek-current;seek-end;")? and position(recovered, 1) and resumed and snapshot(final, "abc", 2, 5, "truncate;truncate;read;write;seek-current;seek-end;seek-start;read;", 0)?
+				Ok(())
+			else
+				Err("truncate failure lost commit certainty, state preservation, or unknown-cursor recovery")
+			end
+		end
+		_ => Err("truncate failure setup failed")
+	end
+end
+
+test truncate_closed_and_retained_capabilities_cannot_mutate_or_switch_provider() -> Result<(), String> effects [concurrency]
+	match cursor::execute_truncate_lifetime()?
+		cursor::TruncateLifetimeObservation(closed, closed_seek, before_exit, retained, after_exit) => begin
+			let closed_cursor = match closed_seek
+				Err(io::Error::Error("seek", io::ErrorKind::Closed, _, _, _, _, _)) => true
+				_ => false
+			end
+			let preserved_closed = match before_exit
+				cursor::Snapshot(bytes, cursor::CursorObservation::Closed, second, "close;truncate;seek-start;", 1) => byte_chunk_to_visible_ascii_string(bytes)? == "abcdef" and known(second, 5)
+				_ => false
+			end
+			let released = match after_exit
+				cursor::Snapshot(bytes, cursor::CursorObservation::Closed, cursor::CursorObservation::Closed, "close;truncate;seek-start;close;close;", 1) => byte_chunk_to_visible_ascii_string(bytes)? == "abcdef"
+				_ => false
+			end
+			if failed(closed, io::Commit::No, io::ErrorKind::Closed) and closed_cursor and preserved_closed and failed(retained, io::Commit::No, io::ErrorKind::InvalidResource) and released
+				Ok(())
+			else
+				Err("closed truncate changed bytes, recovered a closed open, bypassed owner validation, or broke scope release")
+			end
+		end
+	end
+end

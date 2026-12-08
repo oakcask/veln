@@ -42,7 +42,8 @@ also states it.
   the bounded rooted-host `ReadFile` read and `WriteFile` write slices,
   uncertain host-seek cursor outcomes, broader host translation, open-mode,
   metadata,
-  namespace-mutation, truncate, append, and sync. F5 covers cleanup.
+  namespace-mutation, remaining truncate adapters, append, and sync. F5 covers
+  cleanup.
   Direct-facade
   outcomes and provider-count validation, empty-request bypass, `read_exact`,
   `write_all`, bounded `io::copy`, scoped-fake open-resource seek,
@@ -51,8 +52,9 @@ also states it.
   sequential extension and prevalidated invalid-seek preservation, bounded
   rooted-host `WriteFile` positional-write observations and limits, bounded
   `ReadFile` open/read and normal-release observations, rejected host
-  read/write-publication release, F2, and F3 are implemented and belong to the
-  current [filesystem and byte IO specification](../specification/standard-library-filesystem-io.md).
+  read/write-publication release, bounded scoped-fake and rooted-host `WriteFile`
+  truncation with per-open cursor and failure/recovery limits, F2, and F3 are
+  implemented and belong to the current [filesystem and byte IO specification](../specification/standard-library-filesystem-io.md).
   The target does not require the production filesystem API to be implemented
   first.
 - [Filesystem And Shared Byte IO](filesystem-io.md): implement the remaining
