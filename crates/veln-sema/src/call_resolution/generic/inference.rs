@@ -56,6 +56,21 @@ pub(crate) fn infer_instance_with_evidence(
     expected: Option<&Type>,
     adts: &crate::adt::registry::AdtRegistry,
     retry: bool,
+    infer: impl FnMut(usize, &Type, bool) -> Option<InstanceArgument>,
+) -> Option<InstanceProgress> {
+    infer_instance_with_local_completion(function, expected, adts, retry, &[], infer)
+}
+
+// A no-retry shape query may still need to complete a captured monotype from
+// sibling bounds. Retry only those pending arguments, not unrelated subtrees.
+// Already accepted independent arguments and unaccepted shape evidence retain
+// the same meaning as in the ordinary retry loop.
+pub(crate) fn infer_instance_with_local_completion(
+    function: &FunctionSignature,
+    expected: Option<&Type>,
+    adts: &crate::adt::registry::AdtRegistry,
+    retry: bool,
+    local_completion: &[bool],
     mut infer: impl FnMut(usize, &Type, bool) -> Option<InstanceArgument>,
 ) -> Option<InstanceProgress> {
     use crate::aggregate_type_join::GenericTypeConstraints;
@@ -82,6 +97,7 @@ pub(crate) fn infer_instance_with_evidence(
         // arguments with the written result context before completing holes
         // with a candidate selected from the full set of independent bounds.
     }
+    let argument_can_retry = |index| retry || local_completion.get(index).copied().unwrap_or(false);
     loop {
         let (params, _) = instantiate(function, &solution);
         arguments.contribute(
@@ -92,11 +108,12 @@ pub(crate) fn infer_instance_with_evidence(
             // Gather under holes without recursively completing nested calls.
             // Independent siblings may change only one field of this parameter;
             // recursive retries here would multiply whole-subtree queries.
-            retry,
+            argument_can_retry,
             &mut infer,
         );
         let next = constraints.solve(adts).ok()?;
-        if !retry || arguments.pending.is_empty() || next == solution {
+        let can_retry = arguments.pending.iter().copied().any(argument_can_retry);
+        if !can_retry || arguments.pending.is_empty() || next == solution {
             solution = next;
             break;
         }
@@ -155,12 +172,20 @@ impl PendingInstanceArguments {
         templates: &[Type],
         constraints: &mut crate::aggregate_type_join::GenericTypeConstraints,
         adts: &crate::adt::registry::AdtRegistry,
-        retry: bool,
+        can_retry: impl Fn(usize) -> bool,
         infer: &mut impl FnMut(usize, &Type, bool) -> Option<InstanceArgument>,
     ) {
         let mut deferred = Vec::new();
         for index in std::mem::take(&mut self.pending) {
-            let argument_retry = retry && !params[index].contains_unknown();
+            let can_retry = can_retry(index);
+            // An independent no-retry answer remains shape evidence only.
+            // A sibling's completion does not authorize a contextual requery
+            // or promote that shape into an accepted argument.
+            if !can_retry && self.contexts[index].is_some() {
+                deferred.push(index);
+                continue;
+            }
+            let argument_retry = can_retry && !params[index].contains_unknown();
             if self.contexts[index]
                 .as_ref()
                 .is_some_and(|(param, retry)| param == &params[index] && *retry == argument_retry)

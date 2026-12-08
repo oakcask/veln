@@ -271,7 +271,7 @@ fn infer_private_body_line(
             expr,
             ..
         } => infer_private_let_line(pattern, annotation.as_deref(), expr, context),
-        BodyLineKind::Expr { expr } => (infer_private_body_expr(expr, expected, context), true),
+        BodyLineKind::Expr { expr } => (context.infer_outcome(expr, expected), true),
         BodyLineKind::Defer { body, .. } => {
             let expected_is_admitted = context.expected_is_admitted;
             context.expected_is_admitted = false;
@@ -303,7 +303,7 @@ fn infer_private_let_line(
     });
     let (ty, may_contribute) = match annotation_type {
         Some(annotation_type) => {
-            let actual = infer_private_body_expr(expr, Some(&annotation_type), context);
+            let actual = context.infer_outcome(expr, Some(&annotation_type));
             let may_contribute = crate::type_relations::is_assignable_nested_with_registry(
                 &annotation_type,
                 &actual.ty,
@@ -314,7 +314,7 @@ fn infer_private_let_line(
             }
             (annotation_type, may_contribute)
         }
-        None => (infer_private_body_expr(expr, None, context).ty, true),
+        None => (context.infer_outcome(expr, None).ty, true),
     };
     let scheme = (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
         .then(|| {
@@ -340,27 +340,6 @@ fn infer_private_let_line(
         PrivateExprInference::successful(Type::unit()),
         may_contribute,
     )
-}
-
-fn infer_private_body_expr(
-    expr: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> PrivateExprInference {
-    // A no-retry argument query includes its initializers, not just its tail.
-    // Keep their shape and acceptance separate until the enclosing query has
-    // enough context to retry. Full body roots still allow local completion.
-    let retry = context.retry_generic_arguments;
-    if !retry && incomplete_effect_call_bindings(&[expr], context.bindings).is_some() {
-        // An initializer using an earlier incomplete local is an independent
-        // completion root (first(xs, [42]); xs). Without this, its tail cannot
-        // supply even shape evidence to the enclosing call. Do not reopen the
-        // budget for context-independent nested expressions.
-        context.retry_generic_arguments = true;
-    }
-    let outcome = context.infer_outcome(expr, expected);
-    context.retry_generic_arguments = retry;
-    outcome
 }
 
 pub(crate) fn canonicalize_private_annotation_type(

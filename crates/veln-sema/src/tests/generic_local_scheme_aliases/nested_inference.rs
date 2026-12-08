@@ -75,3 +75,88 @@ fn nested_workload(depth: usize, alias: bool, initializer: bool) -> SourceFile {
         ),
     )
 }
+
+// A later initializer completes pendingN in one sibling while an independent
+// sibling contains the recursive workload. Completion must not reopen retries
+// throughout that independent subtree. Annotated controls isolate this path.
+#[test]
+fn generic_local_scheme_aliases_dependent_direct_queries_have_bounded_work() {
+    dependent_initializer_queries(false, false);
+}
+
+#[test]
+fn generic_local_scheme_aliases_dependent_alias_queries_have_bounded_work() {
+    dependent_initializer_queries(true, false);
+}
+
+#[test]
+fn generic_local_scheme_aliases_annotated_direct_queries_have_bounded_work() {
+    dependent_initializer_queries(false, true);
+}
+
+#[test]
+fn generic_local_scheme_aliases_annotated_alias_queries_have_bounded_work() {
+    dependent_initializer_queries(true, true);
+}
+
+fn dependent_initializer_queries(alias: bool, annotated: bool) {
+    let mut measurements = Vec::new();
+    for depth in [4, 5, 6, 7, 8] {
+        let source = dependent_initializer_workload(depth, alias, annotated);
+        let started = std::time::Instant::now();
+        let parsed = parse(&source);
+        let parse_time = started.elapsed();
+        assert!(parsed.diagnostics.is_empty());
+        let started = std::time::Instant::now();
+        let module = lower_surface_ast(&parsed.tree);
+        let lower_time = started.elapsed();
+        crate::call_resolution::generic::inference_work::take();
+        let started = std::time::Instant::now();
+        let diagnostics = analyze_surface_module(&module);
+        let analyze_time = started.elapsed();
+        let work = crate::call_resolution::generic::inference_work::take();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        eprintln!(
+            "dependent alias={alias} annotated={annotated} depth={depth} bytes={}: parse={parse_time:?} lower={lower_time:?} analyze={analyze_time:?} queries={}",
+            source.text().len(),
+            work.instance_queries
+        );
+        if let Some(previous) = measurements.last() {
+            assert!(
+                work.instance_queries * 2 <= previous * 5,
+                "alias={alias} annotated={annotated}: {measurements:?}, next={}",
+                work.instance_queries
+            );
+        }
+        measurements.push(work.instance_queries);
+    }
+    // The regression multiplies work by about three at every level. Count the
+    // same instance-query entrypoint as the tail/initializer guard above, not
+    // wall time. The adjacent ratios allow polynomial growth; the absolute
+    // bound also rejects a merely reduced exponential multiplier.
+    assert!(
+        measurements[4] < 14_000,
+        "alias={alias} annotated={annotated}: {measurements:?}"
+    );
+}
+
+fn dependent_initializer_workload(depth: usize, alias: bool, annotated: bool) -> SourceFile {
+    let mut expr = "[42]".to_string();
+    for index in 0..depth {
+        let (binding, name) = if alias {
+            (format!(" let id{index} = identity\n"), format!("id{index}"))
+        } else {
+            (String::new(), "identity".to_string())
+        };
+        let annotation = if annotated { ": Vec<Int>" } else { "" };
+        expr = format!(
+            "step({{items: begin\n{binding} let pending{index}{annotation} = []\n let local{index} = first({name}({expr}), begin\n let fixed{index}: Vec<Int> = pending{index}\n [42]\n end)\n local{index}\n end, marker: empty()}}, hint()?)"
+        );
+    }
+    SourceFile::new(
+        "main.veln",
+        format!(
+            "{IDENTITY}fn empty<T>() -> Vec<T>\n []\nend\nfn first<T>(left: T, right: T) -> T\n left\nend\nfn step<T, U>(value: {{items: Vec<T>, marker: Vec<U>}}, hint: U) -> Vec<T>\n value.items\nend\nfn hint() -> Result<Int, String>\n Ok(1)\nend\nfn check() -> Result<(), String>\n let x = {expr}\n Ok(())\nend\n"
+        ),
+    )
+}

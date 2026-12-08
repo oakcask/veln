@@ -620,16 +620,28 @@ pub(super) fn infer_private_ordinary_instance(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<crate::call_resolution::generic::InstanceProgress> {
+    // Even a shape query must be able to complete a referenced lexical
+    // monotype from sibling bounds. This permission belongs to this call,
+    // not to independent argument subtrees (which retain the no-retry budget).
+    let retry = context.retry_generic_arguments;
+    let local_completion = if retry {
+        Vec::new()
+    } else {
+        args.iter()
+            .map(|arg| incomplete_effect_call_bindings(&[arg], context.bindings).is_some())
+            .collect::<Vec<_>>()
+    };
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
     let adts = context.adts;
     let instance = (args.len() == signature.params.len())
         .then(|| {
-            crate::call_resolution::generic::infer_instance_with_evidence(
+            crate::call_resolution::generic::infer_instance_with_local_completion(
                 signature,
                 expected,
                 adts,
-                context.retry_generic_arguments,
+                retry,
+                &local_completion,
                 |index, param, retry| {
                     let previous = std::mem::replace(&mut context.retry_generic_arguments, retry);
                     let before = *context.failures;
@@ -660,7 +672,7 @@ pub(super) fn infer_private_ordinary_instance(
     if let Some(progress) = instance
         && *context.failures == before
     {
-        if progress.complete && context.retry_generic_arguments {
+        if progress.complete && (retry || local_completion.iter().any(|needed| *needed)) {
             context.bindings.commit_inference_transaction();
         } else {
             context.bindings.rollback_inference_transaction();
