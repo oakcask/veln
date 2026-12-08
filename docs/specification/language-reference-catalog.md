@@ -176,9 +176,10 @@ erased JVM body, with no runtime type or row arguments. The selected
 [`joint-call execution example`](../../examples/specification/run/generic-explicit-joint-calls/)
 illustrates independent ordinary types, callback invocation and transport,
 source-dependency linkage, and once-only left-to-right argument evaluation.
-Omitted-argument joint inference, joint pending locals, joint scheme aliases and
-re-exports, joint monotype selection, and artifact-only consumers remain outside
-this boundary, even for an unused effect binder. The
+Transparent local aliases retain both binder lists for these same explicit
+joint calls. Omitted-argument joint inference, joint pending locals, joint public
+scheme aliases and re-exports, joint monotype selection, and artifact-only
+consumers remain outside this boundary, even for an unused effect binder. The
 [joint-call type rules](types.md#explicit-types-with-an-inferred-effect-row),
 [effect rules](effects.md#effect-labels),
 [diagnostic contract](diagnostics-json.md#diagnostic-families), and
@@ -223,11 +224,22 @@ The current [type rules](types.md#public-generic-function-scheme-aliases),
 [name-resolution rules](name-resolution.md#value-calls-and-shadowing),
 [diagnostic contract](diagnostics-json.md#diagnostic-families),
 and [execution contract](execution.md#public-scheme-alias-execution) own those
-boundaries. Joint type/row schemes and artifact-only consumers remain unsupported.
+boundaries. Joint public type/row schemes and artifact-only consumers remain
+unsupported.
 
-The topic also publishes transparent ordinary-type local scheme aliases.
-Its descriptor distinguishes `let f = identity`, which retains the owning
-scheme, from `let xs = make()`, which retains one pending monomorphic call
+The topic also publishes transparent local scheme aliases, including joint
+type/row schemes for complete explicit ordinary calls. Joint alias calls infer
+only the row under the explicit joint-call rules above. Parentheses, transitive
+aliases, and source-loaded imports preserve independent instances and the
+original shared body. The selected
+[`joint local-alias execution example`](../../examples/specification/run/generic-joint-local-explicit-aliases/)
+illustrates independent type/row instances, imported source owners, inert alias
+creation, callback transport, and ordered single evaluation. Joint omitted-argument
+calls, pending joint results, and joint monotype selection remain unsupported,
+even when the row binder is unused.
+
+For ordinary-only schemes, its descriptor distinguishes `let f = identity`, which
+retains the owning scheme, from `let xs = make()`, which retains one pending monomorphic call
 result. Direct, transitive, and parenthesized aliases support independent
 explicit and inferred calls and complete per-use monotype selection without
 first-use freezing. Imported owners, concrete invocation effects, rigid
@@ -463,8 +475,9 @@ and [effect rules](effects.md#effect-labels) own these contextual boundaries.
 The selected
 [`local-alias execution example`](../../examples/specification/run/generic-local-scheme-aliases/)
 illustrates independent primitive, record, ADT, and callback instances,
-owner linkage, pure alias creation, and ordered single evaluation. Public
-function re-exports, effect-row binders, artifact-only consumers, and new
+owner linkage, pure alias creation, and ordered single evaluation. Joint
+schemes and joint monotype selection remain outside those ordinary-only
+selection rules. Public joint re-exports, artifact-only consumers, and new
 quantification through evaluated initializers or aggregates remain excluded.
 The current [type rules](types.md#local-generic-function-scheme-aliases) and
 [execution contract](execution.md#local-scheme-alias-execution) own this boundary.

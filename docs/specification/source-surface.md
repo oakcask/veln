@@ -83,12 +83,16 @@ call grammar supports
 [immediate omitted-argument inference](types.md#inferred-generic-direct-calls)
 and calls through [transparent local scheme aliases](types.md#local-generic-function-scheme-aliases)
 and [public scheme aliases](types.md#public-generic-function-scheme-aliases).
-Local aliases use ordinary single-name `let` bindings. Public aliases and
-re-export chains use the existing `pub fn renamed = identity` form. Both retain
-the source-loaded ordinary scheme without adding a binder list to the alias or
-a new type-application form. Omitted-argument joint inference, joint scheme
-aliases, and consumption of schemes only from compiled package/interface
-artifacts remain outside that facility.
+Local aliases use ordinary unannotated single-name `let` bindings. They also
+retain joint type/row schemes for complete explicit ordinary calls:
+`let f = apply` followed by `f<Int, String>(callback, 42)`. Parentheses and
+transitive local aliases preserve that scheme. Public aliases and re-export
+chains use the existing `pub fn renamed = identity` form and retain only
+ordinary-type schemes without effect-row binders. Neither alias form adds a
+binder list to the alias or a new type-application form. Omitted-argument joint
+inference, joint public schemes, joint monotype selection, and consumption of
+schemes only from compiled package/interface artifacts remain outside that
+facility.
 
 Malformed-list recovery retains each binder recognized before the failed
 entry. If the failure reaches the parameter-list boundary, parsing resumes at
