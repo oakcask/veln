@@ -174,6 +174,20 @@ examples check missing public effects and wrapper-call provenance. The
 [`execution example`](../../examples/specification/run/generic-same-call-regions/)
 checks the declared-effect counterpart with each inner body running once.
 
+Known parameter types supply the same completion for an explicit ordinary-type
+call, such as `choose<Vec<Int>>(xs, begin ... end)`, and for a monomorphic
+function with `Vec<Int>` parameters. Direct declarations and their local aliases
+have the same effect requirements. In particular, a non-tail `let n = call(xs)`
+in a later argument's block still requires `call`'s concrete effects, even when
+the outer callee is pure. Rejection discards tentative completion for these call
+forms too; a later independent context can still complete `xs` at another type.
+The known-parameter
+[`human`](../../examples/specification/check/generic-known-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-known-call-region-effects-json/)
+examples check the public effect diagnostic and wrapper-call provenance. The
+[`execution example`](../../examples/specification/run/generic-known-call-regions/)
+checks the declared-effect counterpart for explicit and monomorphic calls.
+
 [Empty dictionary completion](types.md#inference-rules) follows the same effect
 rule. With `let xs = {}` and `let ys = xs`, a concrete `Dict<String, Int>`
 annotation or known parameter context on either binding lets subsequent direct

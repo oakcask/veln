@@ -317,6 +317,9 @@ pub(crate) fn incomplete_effect_call_bindings(
     args: &[&Expr],
     bindings: &[Binding],
 ) -> Option<PrivateBindings> {
+    if bindings.is_empty() {
+        return None;
+    }
     let referenced = referenced_bindings(args.iter().copied(), bindings);
     referenced
         .iter()

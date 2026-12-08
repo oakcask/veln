@@ -1,0 +1,12 @@
+# Compiler contract: known parameters complete a shared monotype across
+# argument regions for explicit generic and monomorphic direct/alias calls.
+# Check public effect accounting and provenance, not a standard-library result.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -96,6 +96,48 @@ pub(crate) fn infer_checked_effect_call_instance(
     call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context)
 }
 
+// Known ordinary parameters share the same lexical monotypes across siblings
+// as inferred parameters. Return only accepted argument evidence; the caller
+// validates assignability (including call-bound rows) before publishing captures.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_checked_effect_call_arguments(
+    params: &[Type],
+    variadic: Option<&Type>,
+    args: &[&Expr],
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &mut PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+) -> Option<Vec<Type>> {
+    let mut failures = 0;
+    let mut context = PrivateSignatureInferContext {
+        current_module,
+        current_package,
+        uses,
+        type_parameters: None,
+        bindings,
+        signatures_by_path: Some(&argument_types.signatures),
+        returns_by_path: &argument_types.returns,
+        adts,
+        failures: &mut failures,
+        expected_is_admitted: false,
+        retry_generic_arguments,
+        accepted: true,
+    };
+    args.iter()
+        .enumerate()
+        .map(|(index, arg)| {
+            let param = params.get(index).or(variadic)?;
+            let outcome = context.infer_outcome(arg, Some(param));
+            (outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown)
+                .then_some(outcome.ty)
+        })
+        .collect()
+}
+
 // Advance the lexical monotypes after one evaluated expression. Reuse the
 // private checker's scoped inference and journal, without copying the binding
 // environment. Recovery shapes and failed callback selections cannot commit

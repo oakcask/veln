@@ -1,0 +1,8 @@
+main.veln:70:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:71:2: Call to `explicit_alias_wrapper` requires this effect.
+main.veln:74:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:75:2: Call to `explicit_direct_wrapper` requires this effect.
+main.veln:78:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:79:2: Call to `mono_direct_wrapper` requires this effect.
+main.veln:82:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:83:2: Call to `mono_alias_wrapper` requires this effect.

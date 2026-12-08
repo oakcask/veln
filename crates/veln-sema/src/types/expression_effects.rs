@@ -275,10 +275,10 @@ impl ExprEffectCollector<'_, '_, '_> {
             if instance.target_name != signature.target_name {
                 return None;
             }
-            let effects =
+            let (effects, call) =
                 instantiate_explicit_call_effects(&instance, signature, args, self.context)?;
             self.push_all(&effects);
-            Some(EffectCallContext::parameters(instance.params))
+            Some(call)
         } else {
             self.collect_named_call_effects(segments, args, expected)
         }
@@ -331,20 +331,16 @@ impl ExprEffectCollector<'_, '_, '_> {
         expected: Option<&Type>,
     ) -> Option<EffectCallContext> {
         if let [name] = segments
-            && local_call_has_bound_effect_row(name, self.context)
+            && let Some(binding) = self.context.bindings.iter().rev().find(|b| b.name == *name)
         {
-            if let Some(effects) = instantiate_local_call_effect_rows(name, args, self.context) {
-                self.push_all(&effects);
+            // A lexical monotype shadows declarations even when its invocation
+            // is rejected. Publish effects and completed captures together.
+            if !matches!(binding.ty, Type::Function { .. }) {
+                return None;
             }
-        } else if let [name] = segments
-            && let Some(effects) = lexical_effects_for_bare_callee(
-                name,
-                self.context.bindings,
-                self.context.effects_by_function,
-                self.context.current_package,
-            )
-        {
-            self.push_all(effects);
+            let (effects, call) = instantiate_local_call_effect_rows(name, args, self.context)?;
+            self.push_all(&effects);
+            return Some(call);
         } else if let Some(effects) = prelude_effects(segments) {
             for effect in effects {
                 push_unique_effect(self.inferred, effect);
@@ -370,12 +366,6 @@ impl ExprEffectCollector<'_, '_, '_> {
             ) {
                 self.push_all(effects);
             }
-        }
-        if let [name] = segments
-            && let Some(binding) = self.context.bindings.iter().rev().find(|b| b.name == *name)
-            && let Type::Function { params, .. } = &binding.ty
-        {
-            return Some(EffectCallContext::parameters(params.clone()));
         }
         None
     }

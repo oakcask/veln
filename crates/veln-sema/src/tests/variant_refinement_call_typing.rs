@@ -132,6 +132,9 @@ fn unresolved_generic_constructor_locals_preserve_their_variant() {
         "  let source = Absent\n",
         "  needs_some(builtin)\n",
         "  needs_present(source)\n",
+        // Rejected parameter contexts must not complete either local.
+        "  let builtin_fixed: Option<String> = builtin\n",
+        "  let source_fixed: Choice<String> = source\n",
         "end\n",
     ));
 

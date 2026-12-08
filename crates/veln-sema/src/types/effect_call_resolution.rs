@@ -61,61 +61,53 @@ pub(super) fn instantiate_call_effect_rows(
         args,
         context,
     )
-    .map(|effects| {
-        (
-            effects,
-            EffectCallContext::parameters(signature.params.clone()),
-        )
-    })
 }
 
 pub(super) fn instantiate_local_call_effect_rows(
     name: &str,
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
+) -> Option<(Vec<String>, EffectCallContext)> {
     let binding = context
         .bindings
         .iter()
         .rev()
         .find(|binding| binding.name == name)?;
-    let row = binding.call_bound_effect_row.as_deref()?;
+    let row = binding.call_bound_effect_row.as_deref();
     let Type::Function {
         params,
         variadic,
-        effects,
+        return_type,
         ..
     } = &binding.ty
     else {
         return None;
     };
+    let effects = lexical_effects_for_bare_callee(
+        name,
+        context.bindings,
+        context.effects_by_function,
+        context.current_package,
+    )?;
+    let inferred_row = call_bound_effect_row(params, variadic.as_deref(), return_type, effects);
     instantiate_callable_effect_rows_with_row(
         params,
         variadic.as_deref(),
         effects,
-        Some(row),
+        row.or(inferred_row.as_deref()),
         args,
         context,
     )
 }
 
-pub(super) fn local_call_has_bound_effect_row(name: &str, context: &ExprEffectContext<'_>) -> bool {
-    context
-        .bindings
-        .iter()
-        .rev()
-        .find(|binding| binding.name == name)
-        .is_some_and(|binding| binding.call_bound_effect_row.is_some())
-}
-
 fn instantiate_callable_effect_rows(
-    params: &[Type],
+    params: &crate::semantic_model::TypeArgs,
     variadic: Option<&Type>,
     return_type: &Type,
     effects: &[String],
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
+) -> Option<(Vec<String>, EffectCallContext)> {
     let row = call_bound_effect_row(params, variadic, return_type, effects);
     instantiate_callable_effect_rows_with_row(
         params,
@@ -128,35 +120,57 @@ fn instantiate_callable_effect_rows(
 }
 
 fn instantiate_callable_effect_rows_with_row(
-    params: &[Type],
+    params: &crate::semantic_model::TypeArgs,
     variadic: Option<&Type>,
     effects: &[String],
     row: Option<&str>,
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
+) -> Option<(Vec<String>, EffectCallContext)> {
     let arity_matches =
         args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
     if !arity_matches {
         return None;
     }
-    if pure_row_free_call_wraps_call(row, effects, args) {
+    let arguments = args.iter().collect::<Vec<_>>();
+    let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
+    if bindings.is_none() && pure_row_free_call_wraps_call(row, effects, args) {
         // The expression-effect collector visits argument calls separately.
         // A pure, row-free callee contributes no additional effects, so
         // recursively reconstructing a nested call's type here only repeats
         // the body check at every enclosing call.
-        return Some(Vec::new());
+        return Some((Vec::new(), EffectCallContext::parameters(params.clone())));
     }
     let mut comparisons = Vec::new();
-    for (index, arg) in args.iter().enumerate() {
-        let param = params.get(index).or(variadic)?;
-        let Some(actual) = type_for_effect_call_argument(arg, param, context) else {
-            if row.is_some() {
-                return None;
-            }
-            continue;
-        };
-        comparisons.push((param, actual));
+    if let Some(bindings) = bindings.as_mut() {
+        let actuals = infer_checked_effect_call_arguments(
+            params,
+            variadic,
+            &arguments,
+            context.current_module,
+            context.current_package,
+            context.uses,
+            bindings,
+            context.argument_types.get_or_init(|| {
+                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+            }),
+            context.adts,
+            context.retry_generic_arguments,
+        )?;
+        for (index, actual) in actuals.into_iter().enumerate() {
+            comparisons.push((params.get(index).or(variadic)?, actual));
+        }
+    } else {
+        for (index, arg) in arguments.into_iter().enumerate() {
+            let param = params.get(index).or(variadic)?;
+            let Some(actual) = type_for_effect_call_argument(arg, param, context) else {
+                if row.is_some() {
+                    return None;
+                }
+                continue;
+            };
+            comparisons.push((param, actual));
+        }
     }
     let row_substitutions = solve_call_bound_effect_row(
         row,
@@ -173,7 +187,13 @@ fn instantiate_callable_effect_rows_with_row(
     }) {
         return None;
     }
-    Some(instantiate_effect_rows(effects, &row_substitutions))
+    Some((
+        instantiate_effect_rows(effects, &row_substitutions),
+        EffectCallContext {
+            params: params.clone(),
+            bindings,
+        },
+    ))
 }
 
 fn pure_row_free_call_wraps_call(

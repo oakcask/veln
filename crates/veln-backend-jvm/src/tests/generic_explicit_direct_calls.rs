@@ -421,20 +421,57 @@ fn assert_independent_empty_call_results(ir: &TypedProgram) {
 
 #[test]
 fn generic_same_call_regions_keep_one_shared_body_per_owner() {
-    let ir = lower_to_ir(include_str!(
-        "../../../../examples/specification/run/generic-same-call-regions/main.veln"
-    ));
-    let program = generate_classfiles_with_entry(&ir, "main");
-    let methods = class_methods(program.class("VelnProgram.class").unwrap());
-    for name in ["choose", "noisy"] {
-        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
-        assert_shared_object_method(&methods, function, function.params.len());
+    for source in [
+        include_str!("../../../../examples/specification/run/generic-same-call-regions/main.veln"),
+        include_str!("../../../../examples/specification/run/generic-known-call-regions/main.veln"),
+    ] {
+        let ir = lower_to_ir(source);
+        let program = generate_classfiles_with_entry(&ir, "main");
+        let methods = class_methods(program.class("VelnProgram.class").unwrap());
+        for name in ["choose", "noisy"] {
+            let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+            assert_shared_object_method(&methods, function, function.params.len());
+        }
+        let vector = veln_ir::CoreType::vec(veln_ir::CoreType::int());
+        for wrapper in ir.functions.iter().filter(|f| f.name.ends_with("_wrapper")) {
+            assert_eq!(wrapper.effects, ["stdio"], "{}", wrapper.name);
+            let calls = wrapper
+                .body
+                .iter()
+                .filter_map(|statement| match &statement.kind {
+                    veln_ir::IrStmtKind::Let { value, .. } => match &value.kind {
+                        veln_ir::IrExprKind::Call { target, args } => Some((value, target, args)),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(calls.len(), 1, "{}", wrapper.name);
+            let (value, owner, args) = calls[0];
+            if wrapper.name == "mono_alias_wrapper" {
+                assert!(
+                    matches!(owner, veln_ir::IrCallTarget::CallsiteValue { name, .. } if name == "local")
+                );
+                assert!(wrapper.body.iter().any(|statement| matches!(&statement.kind,
+                    veln_ir::IrStmtKind::Let { name, value, .. } if name == "local" && matches!(&value.kind,
+                        veln_ir::IrExprKind::FunctionValue { name, .. } if name == "mono"))));
+            } else {
+                let expected = if wrapper.name.starts_with("mono_") {
+                    "mono"
+                } else {
+                    "choose"
+                };
+                assert!(matches!(owner, veln_ir::IrCallTarget::Function(name) if name == expected));
+            }
+            assert_eq!(value.ty, vector);
+            assert!(args.iter().all(|arg| arg.ty == vector));
+        }
+        assert_eq!(
+            methods
+                .iter()
+                .filter(|(name, _)| name.starts_with("fn_"))
+                .count(),
+            ir.functions.len()
+        );
     }
-    assert_eq!(
-        methods
-            .iter()
-            .filter(|(name, _)| name.starts_with("fn_"))
-            .count(),
-        ir.functions.len()
-    );
 }

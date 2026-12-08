@@ -1,0 +1,163 @@
+# Compiler contract: known parameters complete a shared monotype across
+# argument regions for explicit generic and monomorphic direct/alias calls.
+# Check public effect accounting and provenance, not a standard-library result.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 4
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 70
+
+[[json_assert]]
+path = "diagnostics.0.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.0.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `explicit_alias_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 71
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 74
+
+[[json_assert]]
+path = "diagnostics.1.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.1.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Call to `explicit_direct_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 75
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 78
+
+[[json_assert]]
+path = "diagnostics.2.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.2.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `mono_direct_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 79
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 82
+
+[[json_assert]]
+path = "diagnostics.3.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.3.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `mono_alias_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 83

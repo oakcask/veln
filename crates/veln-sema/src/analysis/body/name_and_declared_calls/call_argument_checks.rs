@@ -44,6 +44,8 @@ impl FunctionChecker<'_> {
         type_origin: Option<&TypeOrigin>,
         call_bound_row: Option<&str>,
     ) -> Option<EffectRowSubstitutions> {
+        let checked_before = std::mem::take(&mut self.checked_call_types);
+        self.begin_binding_inference_transaction();
         let valid_arity = variadic.is_some_and(|_| args.len() >= params.len())
             || (variadic.is_none() && args.len() == params.len());
         let inferred =
@@ -56,7 +58,14 @@ impl FunctionChecker<'_> {
         );
         let valid_arguments =
             self.check_inferred_call_arguments(inferred, origin, &row_substitutions);
-        (valid_arity && valid_arguments).then_some(row_substitutions)
+        let accepted = valid_arity && valid_arguments;
+        if accepted {
+            self.commit_binding_inference_transaction();
+        } else {
+            self.rollback_binding_inference_transaction();
+        }
+        self.finish_ordinary_checked_calls(checked_before, accepted);
+        accepted.then_some(row_substitutions)
     }
 
     fn infer_call_arguments<'b>(

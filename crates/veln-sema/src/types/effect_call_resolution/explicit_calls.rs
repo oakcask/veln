@@ -5,7 +5,7 @@ pub(in crate::types) fn instantiate_explicit_call_effects(
     signature: &FunctionSignature,
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
-) -> Option<Vec<String>> {
+) -> Option<(Vec<String>, EffectCallContext)> {
     instantiate_callable_effect_rows(
         &instance.params,
         None,
