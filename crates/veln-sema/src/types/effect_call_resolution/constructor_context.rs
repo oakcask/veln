@@ -15,6 +15,47 @@ pub(in crate::types) fn effect_constructor_call(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<(Type, EffectCallContext)> {
+    let constructor = resolve_effect_constructor(callee, expected, context)?;
+    if args.len() != constructor.variant.payload_fields.len() {
+        return None;
+    }
+    let unknown_args = vec![Type::Unknown; constructor.descriptor.type_parameters.len()];
+    let expected_args = crate::adt::unification::adt_args(expected, constructor.descriptor)
+        .unwrap_or(&unknown_args);
+    let EffectConstructorPayloads {
+        mut actual_args,
+        comparisons: payload_comparisons,
+    } = effect_constructor_payloads(constructor, args, expected_args, context)?;
+    let row_substitutions =
+        checked_constructor_payload_rows(&payload_comparisons, expected, context)?;
+    complete_constructor_type_args(&mut actual_args, expected_args);
+    let result =
+        crate::adt::type_operations::refined_constructed_type_from_args(constructor, &actual_args);
+    let params = (0..args.len())
+        .map(|index| {
+            crate::adt::type_operations::payload_type_with_resolved_args(
+                constructor,
+                index,
+                |index| actual_args[index].clone(),
+            )
+            .map(|ty| instantiate_effect_rows_in_type(&ty, &row_substitutions))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let bindings = complete_constructor_bindings(args, &params, context)?;
+    Some((
+        result,
+        EffectCallContext {
+            params: params.into(),
+            bindings,
+        },
+    ))
+}
+
+fn resolve_effect_constructor<'a>(
+    callee: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'a>,
+) -> Option<crate::adt::descriptors::AdtConstructor<'a>> {
     let segments = callee.callee_name_path()?;
     let constructor = if let Some(descriptor) = context
         .adts
@@ -36,67 +77,25 @@ pub(in crate::types) fn effect_constructor_call(
         };
         constructor
     };
-    if matches!(segments, [name] if context.bindings.iter().any(|binding| binding.name == *name))
-        || args.len() != constructor.variant.payload_fields.len()
-    {
+    if matches!(segments, [name] if context.bindings.iter().any(|binding| binding.name == *name)) {
         return None;
     }
-    let unknown_args = vec![Type::Unknown; constructor.descriptor.type_parameters.len()];
-    let expected_args = crate::adt::unification::adt_args(expected, constructor.descriptor)
-        .unwrap_or(&unknown_args);
-    let EffectConstructorPayloads {
-        mut actual_args,
-        comparisons: payload_comparisons,
-    } = effect_constructor_payloads(constructor, args, expected_args, context)?;
-    let call_bound_row = effect_row_in_type(expected);
-    let row_substitutions = solve_call_bound_effect_row(
-        call_bound_row.as_deref(),
-        payload_comparisons
-            .iter()
-            .map(|(expected, actual)| (expected, actual)),
-    );
-    if payload_comparisons.iter().any(|(expected, actual)| {
-        !crate::type_relations::is_assignable_with_registry(
-            &instantiate_effect_rows_in_type(expected, &row_substitutions),
-            actual,
-            context.adts,
-        )
-    }) {
-        return None;
-    }
-    complete_constructor_type_args(&mut actual_args, expected_args);
-    let result =
-        crate::adt::type_operations::refined_constructed_type_from_args(constructor, &actual_args);
-    let params = (0..args.len())
-        .map(|index| {
-            crate::adt::type_operations::payload_type_with_resolved_args(
-                constructor,
-                index,
-                |index| actual_args[index].clone(),
-            )
-            .map(|ty| instantiate_effect_rows_in_type(&ty, &row_substitutions))
-        })
-        .collect::<Option<Vec<_>>>()?;
+    Some(constructor)
+}
+
+fn complete_constructor_bindings(
+    args: EffectCallArguments<'_>,
+    params: &[Type],
+    context: &ExprEffectContext<'_>,
+) -> Option<Option<PrivateBindings>> {
     let arguments = args.iter().collect::<Vec<_>>();
     let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
     if let Some(bindings) = bindings.as_mut() {
-        let comparisons = callable_argument_comparisons(
-            &params,
-            None,
-            None,
-            &arguments,
-            Some(bindings),
-            context,
-        )?;
+        let comparisons =
+            callable_argument_comparisons(params, None, None, &arguments, Some(bindings), context)?;
         checked_callable_row_substitutions(None, &comparisons, context.adts)?;
     }
-    Some((
-        result,
-        EffectCallContext {
-            params: params.into(),
-            bindings,
-        },
-    ))
+    Some(bindings)
 }
 
 struct EffectConstructorPayloads {
@@ -131,6 +130,30 @@ fn effect_constructor_payloads(
         actual_args,
         comparisons: payload_comparisons,
     })
+}
+
+fn checked_constructor_payload_rows(
+    payload_comparisons: &[(Type, Type)],
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<crate::effect_rows::EffectRowSubstitutions> {
+    let call_bound_row = effect_row_in_type(expected);
+    let row_substitutions = solve_call_bound_effect_row(
+        call_bound_row.as_deref(),
+        payload_comparisons
+            .iter()
+            .map(|(expected, actual)| (expected, actual)),
+    );
+    if payload_comparisons.iter().any(|(expected, actual)| {
+        !crate::type_relations::is_assignable_with_registry(
+            &instantiate_effect_rows_in_type(expected, &row_substitutions),
+            actual,
+            context.adts,
+        )
+    }) {
+        return None;
+    }
+    Some(row_substitutions)
 }
 
 fn complete_constructor_type_args(actual_args: &mut [Type], expected_args: &[Type]) {

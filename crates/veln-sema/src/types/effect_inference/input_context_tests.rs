@@ -86,24 +86,8 @@ fn assert_rejected_input_queries(source: &SourceFile) {
         .iter()
         .find(|f| f.name.as_deref() == Some("wrapper"))
         .unwrap();
-    let mut effects = Vec::new();
-    let mut queried = 0;
-    visit_function_body_expressions(wrapper, &context, false, |expr, context, _, expected| {
-        collect_expr_effects(expr, expected, context, &mut effects);
-        if matches!(&expr.kind, ExprKind::Call {callee, ..} if callee.callee_name_path().is_some_and(|path| path == ["id"]))
-        {
-            queried += 1;
-            assert_eq!(
-                value_type_for_effect_expr(expr, context),
-                Some(Type::vec(Type::string())),
-                "{}",
-                source.text()
-            );
-        }
-    });
-    assert_eq!(queried, 1);
-    effects.sort();
-    effects.dedup();
+    let effects =
+        collect_completed_identity_effects(wrapper, &context, &Type::vec(Type::string()), source);
     assert_eq!(effects, ["random"], "{}", source.text());
 }
 
@@ -183,28 +167,12 @@ fn assert_transport_queries(source: &SourceFile, accepted: bool) {
         .iter()
         .find(|f| f.name.as_deref() == Some("wrapper"))
         .unwrap();
-    let mut queried = 0;
-    let mut effects = Vec::new();
-    visit_function_body_expressions(wrapper, &context, false, |expr, context, _, expected| {
-        collect_expr_effects(expr, expected, context, &mut effects);
-        if matches!(&expr.kind, ExprKind::Call {callee, ..} if callee.callee_name_path().is_some_and(|path| path == ["id"]))
-        {
-            queried += 1;
-            assert_eq!(
-                value_type_for_effect_expr(expr, context),
-                Some(Type::vec(if accepted {
-                    Type::int()
-                } else {
-                    Type::string()
-                })),
-                "{}",
-                source.text()
-            );
-        }
+    let result = Type::vec(if accepted {
+        Type::int()
+    } else {
+        Type::string()
     });
-    assert_eq!(queried, 1);
-    effects.sort();
-    effects.dedup();
+    let effects = collect_completed_identity_effects(wrapper, &context, &result, source);
     assert_eq!(
         effects,
         if accepted {
@@ -215,4 +183,31 @@ fn assert_transport_queries(source: &SourceFile, accepted: bool) {
         "{}",
         source.text()
     );
+}
+
+fn collect_completed_identity_effects(
+    wrapper: &Function,
+    context: &FunctionEffectContext<'_>,
+    result: &Type,
+    source: &SourceFile,
+) -> Vec<String> {
+    let mut queried = 0;
+    let mut effects = Vec::new();
+    visit_function_body_expressions(wrapper, context, false, |expr, context, _, expected| {
+        collect_expr_effects(expr, expected, context, &mut effects);
+        if matches!(&expr.kind, ExprKind::Call {callee, ..} if callee.callee_name_path().is_some_and(|path| path == ["id"]))
+        {
+            queried += 1;
+            assert_eq!(
+                value_type_for_effect_expr(expr, context),
+                Some(result.clone()),
+                "{}",
+                source.text()
+            );
+        }
+    });
+    assert_eq!(queried, 1);
+    effects.sort();
+    effects.dedup();
+    effects
 }
