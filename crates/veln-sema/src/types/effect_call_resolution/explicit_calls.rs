@@ -1,3 +1,4 @@
+use super::callable_effects::instantiate_callable_effect_rows;
 use super::*;
 
 pub(in crate::types) fn instantiate_explicit_call_effects(

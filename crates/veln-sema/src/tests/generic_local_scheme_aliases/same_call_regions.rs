@@ -25,101 +25,110 @@ fn generic_local_scheme_aliases_transport_same_call_completion_into_regions() {
                 let source = format!(
                     "{DECLARATIONS}fn mono(fixed: Vec<Int>, value: Vec<Int>) -> Vec<Int>\n value\nend\nfn wrapper() -> ()\n let pick = choose\n let mono_alias = mono\n let call = noisy\n let xs = []\n let ys = xs\n let result = {pick}(xs, {argument})\n ()\nend\npub fn entry() -> ()\n wrapper()\nend\n"
                 );
-                let (module, diagnostics) = analyze(&source);
-                let checked = facts(&module, "wrapper");
-                let generic_outer = !["mono", "mono_alias", "choose<Vec<Int>>"].contains(&pick);
-                assert_eq!(
-                    checked.generic.len(),
-                    if generic_outer { 2 } else { 1 },
-                    "{source}"
-                );
-                for (owner, arity) in [("choose", 2), ("noisy", 1)] {
-                    if owner == "choose" && !generic_outer {
-                        continue;
-                    }
-                    let instance = checked
-                        .generic
-                        .values()
-                        .find(|instance| instance.target_name == owner)
-                        .unwrap();
-                    assert_eq!(instance.result, Type::vec(Type::int()), "{source}");
-                    assert_eq!(
-                        instance.params,
-                        vec![Type::vec(Type::int()); arity],
-                        "{source}"
-                    );
-                }
-                assert_eq!(
-                    TypeEnvironment::from_module(&module)
-                        .function("wrapper")
-                        .unwrap()
-                        .effects,
-                    ["stdio"],
-                    "{source}\n{diagnostics:#?}"
-                );
-                assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
-                assert_eq!(diagnostics[0].id, "effect.missing_public");
-                let (accepted, diagnostics) = analyze(&source.replace(
-                    "pub fn entry() -> ()",
-                    "pub fn entry() -> () effects [stdio]",
-                ));
-                assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
-                let lowered = lower_checked_surface_module(&accepted);
-                assert!(
-                    lowered.diagnostics.is_empty(),
-                    "{source}\n{:#?}",
-                    lowered.diagnostics
-                );
-                let core = lowered.core.unwrap();
-                let ir = lowered.ir.unwrap();
-                let core = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
-                let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
-                let owner = if pick == "mono" || pick == "mono_alias" {
-                    "mono"
-                } else {
-                    "choose"
-                };
-                let vector = CoreType::vec(CoreType::int());
-                let mut calls = 0;
-                for (core, ir) in core.body.iter().zip(&ir.body) {
-                    let CoreStmtKind::Let { expr, .. } = &core.kind else {
-                        continue;
-                    };
-                    let CoreExprKind::Call { target, args } = &expr.kind else {
-                        continue;
-                    };
-                    calls += 1;
-                    assert_eq!(expr.ty, vector, "{source}");
-                    assert!(args.iter().all(|arg| arg.ty == vector), "{source}");
-                    let veln_ir::IrStmtKind::Let { value, .. } = &ir.kind else {
-                        panic!()
-                    };
-                    assert_eq!(value.ty, expr.ty);
-                    let veln_ir::IrExprKind::Call {
-                        target: ir_target,
-                        args,
-                    } = &value.kind
-                    else {
-                        panic!()
-                    };
-                    assert!(args.iter().all(|arg| arg.ty == vector));
-                    if pick == "mono_alias" {
-                        assert!(
-                            matches!(target, CoreCallTarget::Value(name) | CoreCallTarget::CallsiteValue {name, ..} if name == "mono_alias")
-                        );
-                        assert!(
-                            matches!(ir_target, veln_ir::IrCallTarget::CallsiteValue {name, ..} if name == "mono_alias")
-                        );
-                    } else {
-                        assert!(matches!(target, CoreCallTarget::Function(name) if name == owner));
-                        assert!(
-                            matches!(ir_target, veln_ir::IrCallTarget::Function(name) if name == owner)
-                        );
-                    }
-                }
-                assert_eq!(calls, 1, "{source}");
+                assert_region_effects_and_instances(&source, pick);
+                assert_region_lowering(&source, pick);
             }
         }
+    }
+}
+
+fn assert_region_effects_and_instances(source: &str, pick: &str) {
+    let (module, diagnostics) = analyze(source);
+    let checked = facts(&module, "wrapper");
+    let generic_outer = !["mono", "mono_alias", "choose<Vec<Int>>"].contains(&pick);
+    assert_eq!(
+        checked.generic.len(),
+        if generic_outer { 2 } else { 1 },
+        "{source}"
+    );
+    for (owner, arity) in [("choose", 2), ("noisy", 1)] {
+        if owner == "choose" && !generic_outer {
+            continue;
+        }
+        let instance = checked
+            .generic
+            .values()
+            .find(|instance| instance.target_name == owner)
+            .unwrap();
+        assert_eq!(instance.result, Type::vec(Type::int()), "{source}");
+        assert_eq!(
+            instance.params,
+            vec![Type::vec(Type::int()); arity],
+            "{source}"
+        );
+    }
+    assert_eq!(
+        TypeEnvironment::from_module(&module)
+            .function("wrapper")
+            .unwrap()
+            .effects,
+        ["stdio"],
+        "{source}\n{diagnostics:#?}"
+    );
+    assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+    assert_eq!(diagnostics[0].id, "effect.missing_public");
+}
+
+fn assert_region_lowering(source: &str, pick: &str) {
+    let (accepted, diagnostics) = analyze(&source.replace(
+        "pub fn entry() -> ()",
+        "pub fn entry() -> () effects [stdio]",
+    ));
+    assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+    let lowered = lower_checked_surface_module(&accepted);
+    assert!(
+        lowered.diagnostics.is_empty(),
+        "{source}\n{:#?}",
+        lowered.diagnostics
+    );
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    let core = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    let mut calls = 0;
+    for (core, ir) in core.body.iter().zip(&ir.body) {
+        let CoreStmtKind::Let { expr, .. } = &core.kind else {
+            continue;
+        };
+        if !matches!(expr.kind, CoreExprKind::Call { .. }) {
+            continue;
+        }
+        calls += 1;
+        let veln_ir::IrStmtKind::Let { value, .. } = &ir.kind else {
+            panic!()
+        };
+        assert_region_call(expr, value, pick, source);
+    }
+    assert_eq!(calls, 1, "{source}");
+}
+
+fn assert_region_call(core: &veln_core::CoreExpr, ir: &veln_ir::IrExpr, pick: &str, source: &str) {
+    let CoreExprKind::Call { target, args } = &core.kind else {
+        panic!()
+    };
+    let veln_ir::IrExprKind::Call {
+        target: ir_target,
+        args: ir_args,
+    } = &ir.kind
+    else {
+        panic!()
+    };
+    let vector = CoreType::vec(CoreType::int());
+    assert_eq!(core.ty, vector, "{source}");
+    assert_eq!(ir.ty, core.ty);
+    assert!(args.iter().all(|arg| arg.ty == vector), "{source}");
+    assert!(ir_args.iter().all(|arg| arg.ty == vector));
+    if pick == "mono_alias" {
+        assert!(
+            matches!(target, CoreCallTarget::Value(name) | CoreCallTarget::CallsiteValue {name, ..} if name == "mono_alias")
+        );
+        assert!(
+            matches!(ir_target, veln_ir::IrCallTarget::CallsiteValue {name, ..} if name == "mono_alias")
+        );
+    } else {
+        let owner = if pick == "mono" { "mono" } else { "choose" };
+        assert!(matches!(target, CoreCallTarget::Function(name) if name == owner));
+        assert!(matches!(ir_target, veln_ir::IrCallTarget::Function(name) if name == owner));
     }
 }
 
