@@ -161,46 +161,73 @@ fn generic_local_scheme_aliases_row_lists_instances_agree_with_core_and_ir() {
         );
         let (module, diagnostics) = analyze(&source);
         assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
-        let checked = facts(&module, "wrapper");
-        assert_eq!(checked.generic.len(), count);
-        for instance in checked.generic.values() {
-            assert_eq!(instance.target_name, "identity");
-            assert_eq!(instance.params.as_slice(), std::slice::from_ref(&record));
-            assert_eq!(instance.result, record);
-        }
-        assert_eq!(checked.row_calls.len(), 1);
-        let row = checked.row_calls.values().next().unwrap();
-        assert_eq!(row.params.last(), Some(&parameter));
-        assert_eq!(row.result, Type::int());
-        let lowered = lower_checked_surface_module(&module);
-        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-        let core = lowered.core.unwrap();
-        let ir = lowered.ir.unwrap();
-        let core = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
-        let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
-        assert_eq!(core.effects, ir.effects);
-        let mut effects = core.effects.clone();
-        effects.sort();
-        assert_eq!(effects, ["stdio", "time"]);
-        let CoreStmtKind::Let { expr, .. } = &core.body[index].kind else {
-            panic!()
-        };
-        let veln_ir::IrStmtKind::Let { value, .. } = &ir.body[index].kind else {
-            panic!()
-        };
-        let (owner, args) = super::row_arguments::core_call(expr);
-        let (ir_owner, ir_args) = super::row_arguments::ir_call(value);
-        assert_eq!(owner, "invoke");
-        assert_eq!(owner, ir_owner);
-        assert_eq!(expr.ty, veln_core::CoreType::int());
-        assert_eq!(expr.ty, value.ty);
-        assert_list_argument_lowering(
-            args.last().unwrap(),
-            ir_args.last().unwrap(),
-            &crate::type_lowering::core_type(&parameter),
-            &crate::type_lowering::core_type(&record),
-        );
+        assert_list_instance_facts(&module, &record, &parameter, count);
+        assert_list_wrapper_lowering(&module, &record, &parameter, index);
     }
+}
+
+fn assert_list_instance_facts(
+    module: &SurfaceModule,
+    record: &Type,
+    parameter: &Type,
+    count: usize,
+) {
+    let checked = facts(module, "wrapper");
+    assert_eq!(checked.generic.len(), count);
+    for instance in checked.generic.values() {
+        assert_eq!(instance.target_name, "identity");
+        assert_eq!(instance.params.as_slice(), std::slice::from_ref(record));
+        assert_eq!(&instance.result, record);
+    }
+    assert_eq!(checked.row_calls.len(), 1);
+    let row = checked.row_calls.values().next().unwrap();
+    assert_eq!(row.params.last(), Some(parameter));
+    assert_eq!(row.result, Type::int());
+}
+
+fn assert_list_wrapper_lowering(
+    module: &SurfaceModule,
+    record: &Type,
+    parameter: &Type,
+    index: usize,
+) {
+    let lowered = lower_checked_surface_module(module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    let core = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    assert_eq!(core.effects, ir.effects);
+    let mut effects = core.effects.clone();
+    effects.sort();
+    assert_eq!(effects, ["stdio", "time"]);
+    let CoreStmtKind::Let { expr, .. } = &core.body[index].kind else {
+        panic!()
+    };
+    let veln_ir::IrStmtKind::Let { value, .. } = &ir.body[index].kind else {
+        panic!()
+    };
+    assert_list_invocation_lowering(expr, value, record, parameter);
+}
+
+fn assert_list_invocation_lowering(
+    expr: &veln_core::CoreExpr,
+    value: &veln_ir::IrExpr,
+    record: &Type,
+    parameter: &Type,
+) {
+    let (owner, args) = super::row_arguments::core_call(expr);
+    let (ir_owner, ir_args) = super::row_arguments::ir_call(value);
+    assert_eq!(owner, "invoke");
+    assert_eq!(owner, ir_owner);
+    assert_eq!(expr.ty, veln_core::CoreType::int());
+    assert_eq!(expr.ty, value.ty);
+    assert_list_argument_lowering(
+        args.last().unwrap(),
+        ir_args.last().unwrap(),
+        &crate::type_lowering::core_type(parameter),
+        &crate::type_lowering::core_type(record),
+    );
 }
 
 fn assert_list_argument_lowering(
@@ -252,15 +279,23 @@ fn assert_list_argument_lowering(
             assert_list_argument_lowering(&items[0], &ir_items[0], record, record);
         }
         (CoreExprKind::Call { .. }, veln_ir::IrExprKind::Call { .. }) => {
-            let (owner, args) = super::row_arguments::core_call(core);
-            let (ir_owner, ir_args) = super::row_arguments::ir_call(ir);
-            assert_eq!(owner, "identity");
-            assert_eq!(owner, ir_owner);
-            assert_eq!(&args[0].ty, record);
-            assert_eq!(args[0].ty, ir_args[0].ty);
+            assert_list_transport_lowering(core, ir, record);
         }
         _ => panic!("{core:#?}\n{ir:#?}"),
     }
+}
+
+fn assert_list_transport_lowering(
+    core: &veln_core::CoreExpr,
+    ir: &veln_ir::IrExpr,
+    record: &veln_core::CoreType,
+) {
+    let (owner, args) = super::row_arguments::core_call(core);
+    let (ir_owner, ir_args) = super::row_arguments::ir_call(ir);
+    assert_eq!(owner, "identity");
+    assert_eq!(owner, ir_owner);
+    assert_eq!(&args[0].ty, record);
+    assert_eq!(args[0].ty, ir_args[0].ty);
 }
 
 #[test]
@@ -299,14 +334,7 @@ fn generic_local_scheme_aliases_row_lists_have_bounded_work() {
     for pending in [false, true] {
         let mut measurements = Vec::new();
         for count in [16, 32, 64] {
-            let source = list_source("begin\n [id({call: callback})]\n end", pending, false, true);
-            let (before, wrapper) = source.split_once("fn wrapper() -> ()\n").unwrap();
-            let (body, after) = wrapper.split_once("pub fn entry() -> ()").unwrap();
-            let body = body.strip_suffix("end\n").unwrap();
-            let source = format!(
-                "{before}fn wrapper() -> ()\n{}end\npub fn entry() -> () effects [stdio, time]{after}",
-                format!(" begin\n{body} end\n").repeat(count)
-            );
+            let source = repeated_list_source(pending, count);
             let started = std::time::Instant::now();
             let parsed = parse(&SourceFile::new("main.veln", source));
             assert!(parsed.diagnostics.is_empty());
@@ -330,4 +358,15 @@ fn generic_local_scheme_aliases_row_lists_have_bounded_work() {
             assert!(pair[1] <= pair[0] * 3, "{measurements:?}");
         }
     }
+}
+
+fn repeated_list_source(pending: bool, count: usize) -> String {
+    let source = list_source("begin\n [id({call: callback})]\n end", pending, false, true);
+    let (before, wrapper) = source.split_once("fn wrapper() -> ()\n").unwrap();
+    let (body, after) = wrapper.split_once("pub fn entry() -> ()").unwrap();
+    let body = body.strip_suffix("end\n").unwrap();
+    format!(
+        "{before}fn wrapper() -> ()\n{}end\npub fn entry() -> () effects [stdio, time]{after}",
+        format!(" begin\n{body} end\n").repeat(count)
+    )
 }
