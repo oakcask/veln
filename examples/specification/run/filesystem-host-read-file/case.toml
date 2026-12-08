@@ -1,0 +1,29 @@
+# Host integration: native positional reads must leave the position used by a
+# later sequential read unchanged. The real seeded file must remain unchanged.
+command = ["run", "--json", "main", "main.veln", "lexical_guards_test.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "passed"
+
+[[json_assert]]
+path = "stdout"
+equals = ""
+
+[[json_assert]]
+path = "error"
+equals = null
+
+[[file_assert]]
+path = "sample.txt"
+equals = "abcdef"

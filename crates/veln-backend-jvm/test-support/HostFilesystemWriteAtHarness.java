@@ -87,7 +87,7 @@ public final class HostFilesystemWriteAtHarness extends IoProviderHarnessSupport
     }
 
     private static FileChannel channel(Object[] view) throws Exception {
-        return (FileChannel) field(field(field(view[2], "resource"), "hostWrite"), "channel");
+        return (FileChannel) field(field(field(view[2], "resource"), "hostFile"), "channel");
     }
 
     private static void positionalTransfer(Object filesystem, Path file, int at) throws Exception {

@@ -16,11 +16,12 @@ capability-correct signatures, capture and invoke provider handlers, exercise
 five runtime resource families, transfer bytes between independently owned
 fake resources, validate direct byte-transfer replies, complete bounded reads
 and writes, exercise per-open cursors, seek-beyond-end sequential extension,
-and positional IO in a scoped fake, exercise a bounded JVM rooted-host
-write after seeking beyond end and positional write without moving the shared
-sequential cursor, publish its rooted namespace token and
-host-backed write resource without replacing concurrent provider
-registrations, keep
+and positional IO in a scoped fake, read existing files through a bounded JVM
+rooted-host `ReadFile`, perform sequential writes after seeking beyond end,
+and perform positional writes without moving the shared sequential cursor. Rooted-host reads preserve
+file contents and length; positional reads preserve the native sequential
+position. The prototype can publish its rooted namespace token and host-backed
+read or write resource without replacing concurrent provider registrations, keep
 immutable fake-provider state in shared cells, and retain
 completed fake-provider writes from concurrent child callers. Provider owner
 exit closes publication before release, rejects and releases a resource whose
@@ -507,30 +508,81 @@ stateful test adapter behavior only for this scoped fake. They do not make the
 fake a production filesystem implementation, establish host error translation,
 or establish the cursor state after a failed host seek.
 
-The JVM `fs::system_handler()` has one bounded real-host path for feasibility
+The JVM `fs::system_handler()` has a bounded real-host path for feasibility
 evidence. Within an active provider scope, `fs::system(root)` captures the
-selected directory as an absolute rooted token. `fs::open_write` accepts only
-an existing portable child path with `WriteMode(Existing, false)`. The returned
-`WriteFile` supports sequential write, `io::write_at`, seek, and close; sync,
-truncate, other open modes, and other namespace operations are outside this
-path. The root check is lexical and does not provide filesystem
-confinement: a followed symbolic link in the selected child path can resolve
-outside the selected directory.
+selected directory as an absolute rooted token. Use `fs::read_only` to project
+that token before calling `fs::open_read` with a portable child path. An existing
+regular file opens read-only with reader, seeker, positional reader, and closer
+capabilities backed by the same channel. Each independent open starts at cursor
+zero and has independent close state. Opening does not create, truncate, or
+modify the file. A missing entry returns `NotFound`; a directory returns
+`IsDirectory`. Other observed non-regular entries return `Unsupported`. Failed
+opens preserve namespace bindings and preceding provider registrations.
+
+`fs::open_write` accepts only an existing portable child path with
+`WriteMode(Existing, false)`. The returned `WriteFile` supports sequential
+write, `io::write_at`, seek, and close. Sync, truncate, other open modes,
+metadata, entries, and namespace mutation are outside this path. The root check
+is lexical and does not provide filesystem confinement: a followed symbolic
+link in the selected child path can resolve outside the selected directory.
 
 Publication of the rooted namespace token is atomic with owner closure and
 selection of an unoccupied provider slot. If another provider registration
-occupies the next host candidate, namespace or `WriteFile` publication
-preserves that identity and selects the next free slot. `fs::system(root)`
+occupies the next host candidate, namespace, `ReadFile`, or `WriteFile`
+publication preserves that identity and selects the next free slot. `fs::system(root)`
 that reaches publication after owner closure returns `InvalidResource`; it
 does not create or replace the closed scope's owner or change an existing
-registry. The host-backed `WriteFile` is also rejected when its owner has
-closed. If the owner closes after the host channel opens but before
+registry. A host-backed `ReadFile` or `WriteFile` is also rejected when its
+owner has closed. If the owner closes after the host channel opens but before
 publication, the exact candidate resource is not registered, every preceding
 registry identity is preserved, and that channel is closed once. Scope exit
 closes each successfully published host file through its captured close
 handler.
 
-For that host file, a valid absolute seek beyond end changes the sequential
+For a host `ReadFile`, `io::read(reader, maximum)` makes one sequential host
+read for an accepted positive maximum while the channel is open and its
+cursor is known. It returns the actual delivered prefix as `Data`
+or clean EOF as `End`. A short read remains data; the adapter does not retry
+or pretend that the request completed. The sequential cursor advances only by
+the consumed count. Seeking alone and reads at EOF or beyond EOF do not extend
+the file or change any bytes. Host read maxima above `2147483647` return
+`InvalidInput` with empty bytes and known zero progress before transfer; this
+is the largest representable `ByteChunk` count, not an allocation guarantee.
+
+`io::read_at(reader_at, offset, maximum)` uses native positional read, not
+seek/read/seek emulation. It returns the in-file prefix, short data when the
+request crosses EOF, or `End` at or beyond EOF for a positive maximum.
+It preserves the native sequential position and file bytes and length. Aliases
+share the same open: after a positional read, a sequential read through an
+alias starts at the preserved cursor. The checked
+[`read-only example`](../../examples/specification/run/filesystem-host-read-file/main.veln)
+opens the seeded `abcdef` file, reads `ab`, reads `ef` at offset 4 with maximum
+8, then reads `cd` sequentially. The file remains `abcdef`.
+
+A negative positional read offset fails before transfer with operation
+`read_at` and kind `InvalidInput`. A nonempty read or positional read after
+explicit close, or on a channel already known to be closed, fails with its
+operation and kind `Closed`. These rejections carry empty bytes and `Known(0)`
+consumed progress and preserve file bytes and length. They do not select a
+lexical fallback or reopen the file. Owner-scope exit closes published channels
+through captured close; retained aliases then fail owner validation with
+`InvalidResource` instead of invoking the host.
+
+An IO exception after an attempted read returns `ReadFailed` with the operation
+and kind `Other`. The returned bytes are only the independently established
+buffer prefix; consumed progress is `Unknown` with that prefix's count, not a
+fabricated exact zero. An uncertain sequential read makes its cursor
+unavailable: further nonempty sequential reads and `Current` or `End` seeks
+fail with `InvalidResource` before transfer. A successful absolute `Start` seek
+restores the known cursor if the channel remains open. Positional reads can
+still operate on an open channel and neither change nor recover that cursor.
+An attempted positional read failure likewise does not change sequential
+position. Host interruption can instead close the shared channel and invalidate
+all views; neither absolute seek nor another alias reopens it. This slice does
+not promise concurrent admission, general error translation, or arbitrary
+failed-host-seek recovery.
+
+For a host `WriteFile`, a valid absolute seek beyond end changes the sequential
 cursor without extending the file. A later successful sequential write starts
 at that cursor, extends the file through the committed suffix, and advances the
 cursor by the committed count. Bytes before the old end and the written suffix
@@ -724,7 +776,7 @@ dispatch, bounded `copy` outcomes and progress, complete-transfer helper
 outcomes, direct facade provider-count validation, serialized completed
 fake-provider writes, and the bounded owner-release lifecycle are limited to
 the observations above. Remaining provider positional conformance, host
-positional IO outside the bounded `WriteFile` write path, broader host
+positional IO outside the bounded `ReadFile` read and `WriteFile` write paths, broader host
 translation, uncertain host-seek cursor behavior,
 the remaining open-mode, namespace, metadata, mutation, truncate, append, and
 sync outcomes, cleanup retry and failure precedence, general host filesystem
@@ -754,10 +806,27 @@ static capability and effect boundary.
 - Scoped-fake per-open cursor identity, seek targets, sequential progress,
   zero-gap extension after a beyond-end seek, bounded EOF and crossing-EOF
   replacement rejection, failed-write commit state and operation order, and
-  positional cursor preservation:
+  positional cursor preservation, and uncertain sequential read consumption with
+  retained prefix and absolute recovery through `ReadFile` aliases:
   [`io_provider.test.veln`](../../crates/veln-stdlib/veln/io_provider.test.veln),
   with state and scripted failures in
   [`io_seek_cursor_test.veln`](../../crates/veln-stdlib/veln/io_seek_cursor_test.veln).
+- Shared `ReadFile` explicit-close state and captured owner release, without
+  lexical fallback:
+  [`io_provider.test.veln`](../../crates/veln-stdlib/veln/io_provider.test.veln),
+  with the scoped release model in
+  [`io_read_file_test.veln`](../../crates/veln-stdlib/veln/io_read_file_test.veln).
+- Bounded JVM rooted-host read-only open, native sequential and positional
+  reads, EOF, independent opens, read-only native access, unchanged bytes and
+  namespace, pre-transfer failures, interrupted reads, and established-prefix
+  failures with unknown-cursor recovery on an open channel:
+  [`HostFilesystemReadHarness.java`](../../crates/veln-backend-jvm/test-support/HostFilesystemReadHarness.java),
+  exercised through
+  `bash scripts/agent-test -p veln-backend-jvm jvm_host_filesystem_read_file`,
+  and the checked
+  [`filesystem-host-read-file`](../../examples/specification/run/filesystem-host-read-file/case.toml)
+  example through
+  `bash scripts/agent-test -p veln-cli --test toolchain_harness filesystem_host_read_file`.
 - Bounded JVM rooted-host writable open, beyond-end seek and sequential
   extension, host-defined gap treatment, and prevalidated failed-seek cursor
   preservation:
@@ -777,7 +846,7 @@ static capability and effect boundary.
   real-file example through
   `bash scripts/agent-test -p veln-cli --test toolchain_harness filesystem_host_positional_write`.
 - Rooted-host namespace publication under owner closure, namespace and
-  write-resource publication under provider-slot contention, rejection after
+  read- and write-resource publication under provider-slot contention, rejection after
   owner closure with preservation of preceding registry identities and one
   release of the exact opened channel, and release of the successfully
   published host channel:

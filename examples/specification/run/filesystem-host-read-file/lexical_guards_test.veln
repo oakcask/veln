@@ -1,0 +1,33 @@
+use fs from "std"
+use io from "std"
+
+# These scoped guards only reject fallback. Captured host handlers perform IO.
+fn rejected(operation: String) -> io::Error
+	io::Error::Error(operation, io::ErrorKind::InvalidResource, None, None, None, None, "unexpected lexical fallback instead of captured host")
+end
+
+fn transfer(operation: String) -> io::ReadOutcome
+	io::ReadOutcome::ReadFailed(byte_chunk([]), io::Progress::Known(ByteCount(0)), rejected(operation))
+end
+
+pub handler namespace() for fs::Read
+	open_read(filesystem, path) => Err(rejected("open_read"))
+	metadata(filesystem, path, follow) => Err(rejected("metadata"))
+	entries(filesystem, path) => Err(rejected("entries"))
+end
+
+pub handler read() for io::Read
+	read(reader, maximum) => transfer("read")
+end
+
+pub handler read_at() for io::ReadAt
+	read_at(reader, offset, maximum) => transfer("read_at")
+end
+
+pub handler seek() for io::Seek
+	seek(seeker, origin) => Err(rejected("seek"))
+end
+
+pub handler close() for io::Close
+	close(closer) => io::CloseOutcome::CloseFailed(io::Commit::No, rejected("close"))
+end

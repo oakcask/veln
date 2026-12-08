@@ -21,6 +21,19 @@
         hostOpenWriteRejectedHookForTest = null;
     }
 
+    private static volatile Fn hostOpenReadOpenedHookForTest;
+    private static volatile Fn hostOpenReadRejectedHookForTest;
+
+    static void setHostOpenReadPublicationHooksForTest(Fn opened, Fn rejected) {
+        hostOpenReadOpenedHookForTest = opened;
+        hostOpenReadRejectedHookForTest = rejected;
+    }
+
+    static void clearHostOpenReadPublicationHooksForTest() {
+        hostOpenReadOpenedHookForTest = null;
+        hostOpenReadRejectedHookForTest = null;
+    }
+
     private static final class IoState {
         Object value;
         Thread admittedBy;
@@ -245,16 +258,16 @@
         }
     }
 
-    private static final class HostWriteResource {
+    private static final class HostFileResource {
         final java.nio.channels.FileChannel channel;
         boolean closed;
+        boolean cursorKnown = true;
 
-        HostWriteResource(java.nio.channels.FileChannel channel) {
+        HostFileResource(java.nio.channels.FileChannel channel) {
             this.channel = channel;
         }
 
-        void releaseRejected() throws java.io.IOException {
-            Fn rejectedHook = hostOpenWriteRejectedHookForTest;
+        void releaseRejected(Fn rejectedHook) throws java.io.IOException {
             try {
                 if (rejectedHook != null) rejectedHook.call(this, channel);
             } finally {
@@ -275,7 +288,7 @@
         final HandlerFrame close;
         final HandlerFrame sync;
         final HandlerFrame mutate;
-        final HostWriteResource hostWrite;
+        final HostFileResource hostFile;
 
         IoResource(
             IoOwner owner,
@@ -307,7 +320,7 @@
             HandlerFrame close,
             HandlerFrame sync,
             HandlerFrame mutate,
-            HostWriteResource hostWrite
+            HostFileResource hostFile
         ) {
             this.owner = owner;
             this.slot = slot;
@@ -320,7 +333,7 @@
             this.close = close;
             this.sync = sync;
             this.mutate = mutate;
-            this.hostWrite = hostWrite;
+            this.hostFile = hostFile;
         }
     }
 
@@ -385,11 +398,15 @@
         IoMutableFilesystem filesystem,
         Object pathValue
     ) {
+        return resolveHostPath(filesystem.hostRoot, pathValue);
+    }
+
+    private static java.nio.file.Path resolveHostPath(java.nio.file.Path root, Object pathValue) {
         String spelling = portablePathText(pathValue);
         java.nio.file.Path resolved = spelling.equals(".")
-            ? filesystem.hostRoot
-            : filesystem.hostRoot.resolve(spelling).normalize();
-        if (!resolved.startsWith(filesystem.hostRoot)) {
+            ? root
+            : root.resolve(spelling).normalize();
+        if (!resolved.startsWith(root)) {
             throw new IllegalArgumentException("portable path left the selected filesystem root");
         }
         return resolved;
@@ -415,19 +432,73 @@
         return err(ioProviderError(operation, kind, message));
     }
 
-    private static HostWriteResource hostWriteResource(Object capabilityValue) {
+    private static HostFileResource hostFileResource(Object capabilityValue) {
         if (!(capabilityValue instanceof IoCapability)) {
             throw new RuntimeFailure("invalid host file capability");
         }
         IoResource resource = ((IoCapability) capabilityValue).resource;
-        if (resource.hostWrite == null) {
+        if (resource.hostFile == null) {
             throw new RuntimeFailure("capability is not backed by a host file");
         }
-        return resource.hostWrite;
+        return resource.hostFile;
+    }
+
+    private static Object hostReadFailure(
+        String operation, String kind, String message, java.nio.ByteBuffer buffer, boolean unknown
+    ) {
+        int prefix = buffer == null ? 0 : buffer.position();
+        return adt("io::ReadOutcome::ReadFailed", new Object[] {
+            byteChunkFromByteArray(buffer == null ? new byte[0] : buffer.array(), prefix),
+            adt(unknown ? "io::Progress::Unknown" : "io::Progress::Known",
+                new Object[] { byteCountObject((long) prefix) }),
+            ioProviderError(operation, kind, message)
+        });
+    }
+
+    private static Object hostRead(Object[] args) {
+        return hostReadTransfer(args, false);
+    }
+
+    private static Object hostReadAt(Object[] args) {
+        return hostReadTransfer(args, true);
+    }
+
+    private static Object hostReadTransfer(Object[] args, boolean positional) {
+        HostFileResource resource = hostFileResource(args[0]);
+        String operation = positional ? "read_at" : "read";
+        long offset = positional ? byteOffsetLong(args[1]) : 0L;
+        if (offset < 0L) {
+            return hostReadFailure(operation, "InvalidInput", "read offset must be nonnegative", null, false);
+        }
+        if (resource.closed || !resource.channel.isOpen()) {
+            return hostReadFailure(operation, "Closed", "host file is closed", null, false);
+        }
+        if (!positional && !resource.cursorKnown) {
+            return hostReadFailure(operation, "InvalidResource", "read requires a known cursor", null, false);
+        }
+        long maximum = byteCountLong(args[positional ? 2 : 1]);
+        if (maximum < 0L || maximum > Integer.MAX_VALUE) {
+            return hostReadFailure(operation, "InvalidInput",
+                "host read maximum must be between zero and 2147483647", null, false);
+        }
+        java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate((int) maximum);
+        try {
+            int delivered = positional
+                ? resource.channel.read(buffer, offset)
+                : resource.channel.read(buffer);
+            if (delivered < 0) return adt("io::ReadOutcome::End", new Object[0]);
+            return adt("io::ReadOutcome::Data", new Object[] {
+                byteChunkFromByteArray(buffer.array(), delivered)
+            });
+        } catch (java.io.IOException failure) {
+            // The buffer establishes only its delivered prefix, not total consumption.
+            if (!positional) resource.cursorKnown = false;
+            return hostReadFailure(operation, "Other", failure.toString(), buffer, true);
+        }
     }
 
     private static Object hostWrite(Object[] args) {
-        HostWriteResource resource = hostWriteResource(args[0]);
+        HostFileResource resource = hostFileResource(args[0]);
         if (resource.closed || !resource.channel.isOpen()) {
             Object error = ioProviderError("write", "Closed", "host file is closed");
             return adt(
@@ -462,7 +533,7 @@
     }
 
     private static Object hostWriteAt(Object[] args) {
-        HostWriteResource resource = hostWriteResource(args[0]);
+        HostFileResource resource = hostFileResource(args[0]);
         long offset = byteOffsetLong(args[1]);
         if (offset < 0L) {
             return adt(
@@ -506,11 +577,14 @@
     }
 
     private static Object hostSeek(Object[] args) {
-        HostWriteResource resource = hostWriteResource(args[0]);
+        HostFileResource resource = hostFileResource(args[0]);
         if (resource.closed || !resource.channel.isOpen()) {
             return ioProviderInvalidResource("seek", "host file is closed");
         }
         Object origin = args[1];
+        if (!resource.cursorKnown && !isAdt(origin, "SeekOrigin::Start")) {
+            return ioProviderInvalidResource("seek", "relative seek requires a known cursor");
+        }
         try {
             long target;
             if (isAdt(origin, "SeekOrigin::Start")) {
@@ -532,6 +606,7 @@
                 return ioProviderInvalidInput("seek", "seek target must be nonnegative");
             }
             resource.channel.position(target);
+            resource.cursorKnown = true;
             return ok(byteOffsetObject(target));
         } catch (ArithmeticException | IllegalArgumentException failure) {
             return ioProviderInvalidInput("seek", "seek target is outside the supported range");
@@ -543,7 +618,7 @@
     }
 
     private static Object hostClose(Object[] args) {
-        HostWriteResource resource = hostWriteResource(args[0]);
+        HostFileResource resource = hostFileResource(args[0]);
         if (resource.closed) return adt("io::CloseOutcome::Closed", new Object[] {});
         try {
             resource.channel.close();
@@ -589,7 +664,7 @@
                 path,
                 java.nio.file.StandardOpenOption.WRITE
             );
-            HostWriteResource host = new HostWriteResource(channel);
+            HostFileResource host = new HostFileResource(channel);
             Fn openedHook = hostOpenWriteOpenedHookForTest;
             try {
                 if (openedHook != null) openedHook.call(host, channel);
@@ -628,13 +703,74 @@
                 }
             }
             try {
-                host.releaseRejected();
+                host.releaseRejected(hostOpenWriteRejectedHookForTest);
             } catch (java.io.IOException ignored) {
                 // The channel marks itself closed before provider-specific close work.
             }
             return ioProviderInvalidResource("open_write", "provider owner scope is closed");
         } catch (java.io.IOException | RuntimeException failure) {
             return hostFilesystemFailure("open_write", failure, path);
+        }
+    }
+
+    private static Object hostOpenRead(java.nio.file.Path root, Object[] args) {
+        if (!(args[0] instanceof IoFilesystem)) {
+            return ioProviderInvalidInput("open_read", "invalid filesystem");
+        }
+        IoOwner owner = ((IoFilesystem) args[0]).owner;
+        java.nio.file.Path path;
+        try {
+            path = resolveHostPath(root, args[1]);
+        } catch (RuntimeException failure) {
+            return hostFilesystemFailure("open_read", failure, null);
+        }
+        try {
+            java.nio.file.attribute.BasicFileAttributes attributes = java.nio.file.Files.readAttributes(
+                path, java.nio.file.attribute.BasicFileAttributes.class
+            );
+            if (attributes.isDirectory()) {
+                return err(ioProviderError("open_read", "IsDirectory", "read target is a directory"));
+            }
+            if (!attributes.isRegularFile()) {
+                return ioProviderUnsupported("open_read", "the bounded host reader requires a regular file");
+            }
+            java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(
+                path, java.nio.file.StandardOpenOption.READ
+            );
+            HostFileResource host = new HostFileResource(channel);
+            Fn openedHook = hostOpenReadOpenedHookForTest;
+            try {
+                if (openedHook != null) openedHook.call(host, channel);
+            } catch (RuntimeException | Error failure) {
+                try {
+                    channel.close();
+                } catch (java.io.IOException closeFailure) {
+                    failure.addSuppressed(closeFailure);
+                }
+                throw failure;
+            }
+            HandlerFrame read = hostHandler(IO_READ_EFFECT, "read", VelnRuntime::hostRead);
+            HandlerFrame seek = hostHandler(IO_SEEK_EFFECT, "seek", VelnRuntime::hostSeek);
+            HandlerFrame readAt = hostHandler(IO_READ_AT_EFFECT, "read_at", VelnRuntime::hostReadAt);
+            HandlerFrame close = hostHandler(IO_CLOSE_EFFECT, "close", VelnRuntime::hostClose);
+            synchronized (owner.resources) {
+                if (!owner.scope.ioProviderScopeClosed) {
+                    long slot = nextHostSlot(owner);
+                    IoResource resource = new IoResource(
+                        owner, slot, "ReadFile", read, null, seek, readAt, null, close, null, null, host
+                    );
+                    owner.resources.put(Long.valueOf(slot), resource);
+                    return ioProviderReadFile(resource);
+                }
+            }
+            try {
+                host.releaseRejected(hostOpenReadRejectedHookForTest);
+            } catch (java.io.IOException ignored) {
+                // FileChannel marks itself closed before provider-specific close work.
+            }
+            return ioProviderInvalidResource("open_read", "provider owner scope is closed");
+        } catch (java.io.IOException | RuntimeException failure) {
+            return hostFilesystemFailure("open_read", failure, path);
         }
     }
 
@@ -660,7 +796,7 @@
             if (scope.ioOwner == null) scope.ioOwner = new IoOwner(scope);
             owner = scope.ioOwner;
         }
-        HandlerFrame read = hostHandler(FS_READ_EFFECT, null, null);
+        HandlerFrame read = hostHandler(FS_READ_EFFECT, "open_read", args -> hostOpenRead(root, args));
         HandlerFrame mutate = hostHandler(FS_MUTATE_EFFECT, "open_write", VelnRuntime::hostOpenWrite);
         synchronized (owner.resources) {
             if (scope.ioProviderScopeClosed) {

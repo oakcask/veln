@@ -2,7 +2,7 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
     private static final java.lang.reflect.Field SCOPE_OWNER;
     private static final java.lang.reflect.Field SCOPE_RELEASE_FAILURES;
     private static final java.lang.reflect.Field RESOURCE_CLOSE;
-    private static final java.lang.reflect.Field RESOURCE_HOST_WRITE;
+    private static final java.lang.reflect.Field RESOURCE_HOST_FILE;
     private static final java.lang.reflect.Field FRAME_PROVIDERS;
     private static final java.lang.reflect.Field HOST_CHANNEL;
     private static final java.lang.reflect.Field HOST_CLOSED;
@@ -11,19 +11,19 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
         try {
             Class<?> scope = Class.forName("VelnRuntime$HandlerFrame");
             Class<?> resource = Class.forName("VelnRuntime$IoResource");
-            Class<?> hostWrite = Class.forName("VelnRuntime$HostWriteResource");
+            Class<?> hostFile = Class.forName("VelnRuntime$HostFileResource");
             SCOPE_OWNER = scope.getDeclaredField("ioOwner");
             SCOPE_RELEASE_FAILURES = scope.getDeclaredField("ioProviderReleaseFailures");
             RESOURCE_CLOSE = resource.getDeclaredField("close");
-            RESOURCE_HOST_WRITE = resource.getDeclaredField("hostWrite");
+            RESOURCE_HOST_FILE = resource.getDeclaredField("hostFile");
             FRAME_PROVIDERS = scope.getDeclaredField("providers");
-            HOST_CHANNEL = hostWrite.getDeclaredField("channel");
-            HOST_CLOSED = hostWrite.getDeclaredField("closed");
+            HOST_CHANNEL = hostFile.getDeclaredField("channel");
+            HOST_CLOSED = hostFile.getDeclaredField("closed");
             for (java.lang.reflect.AccessibleObject member : new java.lang.reflect.AccessibleObject[] {
                 SCOPE_OWNER,
                 SCOPE_RELEASE_FAILURES,
                 RESOURCE_CLOSE,
-                RESOURCE_HOST_WRITE,
+                RESOURCE_HOST_FILE,
                 FRAME_PROVIDERS,
                 HOST_CHANNEL,
                 HOST_CLOSED
@@ -178,7 +178,7 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
     }
 
     private static void preservesPublicResourceAtHostCandidate(
-        java.nio.file.Path root
+        java.nio.file.Path root, boolean reading
     ) throws Exception {
         java.nio.file.Path file = root.resolve("publication.bin");
         java.nio.file.Files.write(file, new byte[] { 1, 2, 3 });
@@ -234,37 +234,31 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
         synchronized (registry) {
             child = new Thread(() -> {
                 try {
-                    publication.set(VelnRuntime.ioProviderDispatch3(
-                        "std::fs::Mutate",
-                        "open_write",
-                        system.value(),
-                        path,
-                        mode
-                    ));
+                    publication.set(openHostFile(system.value(), path, mode, reading));
                 } catch (Throwable thrown) {
                     failure.set(thrown);
                 }
             });
             child.start();
-            awaitBlocked(child, "host write publication");
+            awaitBlocked(child, "host file publication");
             publicResource = register(providerOwner, Long.MAX_VALUE - 1L, "WriteFile");
-            require(publicResource.isOk(), "public write resource registration failed");
+            require(publicResource.isOk(), "public resource registration failed");
         }
-        join(child, "host write publication");
+        join(child, "host file publication");
 
-        require(failure.get() == null, "host write publisher failed: " + failure.get());
-        VelnRuntime.Result hostWriteFile = result(publication.get());
-        require(hostWriteFile.isOk(), "host write publication failed: " + hostWriteFile);
+        require(failure.get() == null, "host file publisher failed: " + failure.get());
+        VelnRuntime.Result hostFileResult = result(publication.get());
+        require(hostFileResult.isOk(), "host file publication failed: " + hostFileResult);
         Object hostResource = registry.get(Long.valueOf(Long.MAX_VALUE - 2L));
         require(
             registry.get(Long.valueOf(Long.MAX_VALUE - 1L)) == publicResource.value(),
-            "host write publication replaced the public candidate identity"
+            "host file publication replaced the public candidate identity"
         );
         require(hostResource != null && hostResource != publicResource.value(),
-            "host write publication did not select the next free slot");
-        require(registry.size() == 3, "write contention produced an inconsistent registry");
+            "host file publication did not select the next free slot");
+        require(registry.size() == 3, "file contention produced an inconsistent registry");
 
-        Object host = RESOURCE_HOST_WRITE.get(hostResource);
+        Object host = RESOURCE_HOST_FILE.get(hostResource);
         java.nio.channels.FileChannel channel =
             (java.nio.channels.FileChannel) HOST_CHANNEL.get(host);
         require(channel.isOpen(), "published host channel was not open");
@@ -299,8 +293,8 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
         );
     }
 
-    private static void rejectsOpenedHostWriteAfterOwnerClosure(
-        java.nio.file.Path root
+    private static void rejectsOpenedHostFileAfterOwnerClosure(
+        java.nio.file.Path root, boolean reading
     ) throws Exception {
         java.nio.file.Path file = root.resolve("rejected-publication.bin");
         java.nio.file.Files.write(file, new byte[] { 4, 5, 6 });
@@ -311,7 +305,7 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
         VelnRuntime.Result system = result(
             VelnRuntime.fsSystemOpen(VelnRuntime.fsPath(root.toString()))
         );
-        require(system.isOk(), "rejected host write namespace setup failed: " + system);
+        require(system.isOk(), "rejected host file namespace setup failed: " + system);
         java.util.Map<Long, Object> registry = resources(providerOwner);
         java.util.Map<Long, Object> registryBefore =
             new java.util.HashMap<Long, Object>(registry);
@@ -344,21 +338,21 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
         java.util.concurrent.atomic.AtomicReference<Throwable> failure =
             new java.util.concurrent.atomic.AtomicReference<Throwable>();
 
-        VelnRuntime.setHostOpenWritePublicationHooksForTest(
+        setPublicationHooks(reading,
             (Object... supplied) -> {
                 java.nio.channels.FileChannel channel =
                     (java.nio.channels.FileChannel) supplied[1];
                 require(openedHost.compareAndSet(null, supplied[0]),
-                    "host write opened more than one candidate resource");
+                    "host file opened more than one candidate resource");
                 require(openedChannel.compareAndSet(null, channel),
-                    "host write opened more than one candidate channel");
+                    "host file opened more than one candidate channel");
                 opened.countDown();
                 try {
                     require(resume.await(5L, java.util.concurrent.TimeUnit.SECONDS),
-                        "host write publication was not resumed");
+                        "host file publication was not resumed");
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
-                    throw new AssertionError("host write publication barrier was interrupted");
+                    throw new AssertionError("host file publication barrier was interrupted");
                 }
                 return null;
             },
@@ -374,13 +368,7 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
 
         Thread child = new Thread(() -> {
             try {
-                publication.set(VelnRuntime.ioProviderDispatch3(
-                    "std::fs::Mutate",
-                    "open_write",
-                    system.value(),
-                    path,
-                    mode
-                ));
+                publication.set(openHostFile(system.value(), path, mode, reading));
             } catch (Throwable thrown) {
                 failure.set(thrown);
             }
@@ -388,41 +376,57 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
         try {
             child.start();
             require(opened.await(5L, java.util.concurrent.TimeUnit.SECONDS),
-                "host write did not open its candidate channel");
+                "host file did not open its candidate channel");
             java.nio.channels.FileChannel channel = openedChannel.get();
             require(channel != null && channel.isOpen(),
-                "host write candidate channel was not open at the publication barrier");
+                "host file candidate channel was not open at the publication barrier");
 
             VelnRuntime.popHandler();
             VelnRuntime.popHandler();
             resume.countDown();
-            join(child, "owner-closed host write publication");
+            join(child, "owner-closed host file publication");
 
-            require(failure.get() == null, "rejected host write publisher failed: " + failure.get());
+            require(failure.get() == null, "rejected host file publisher failed: " + failure.get());
             require(isInvalidResource(publication.get()),
-                "owner closure did not reject the exact open_write result");
+                "owner closure did not reject the exact open result");
             require(registry.size() == registryBefore.size(),
-                "rejected host write changed the owner registry size");
+                "rejected host file changed the owner registry size");
             for (java.util.Map.Entry<Long, Object> entry : registryBefore.entrySet()) {
                 require(registry.get(entry.getKey()) == entry.getValue(),
-                    "rejected host write changed a registry key or identity");
+                    "rejected host file changed a registry key or identity");
             }
             for (Object registered : registry.values()) {
-                if (RESOURCE_HOST_WRITE.getDeclaringClass().isInstance(registered)) {
-                    require(RESOURCE_HOST_WRITE.get(registered) != openedHost.get(),
-                        "rejected host write published its opened host resource");
+                if (RESOURCE_HOST_FILE.getDeclaringClass().isInstance(registered)) {
+                    require(RESOURCE_HOST_FILE.get(registered) != openedHost.get(),
+                        "rejected host file published its opened host resource");
                 }
             }
             require(registry.get(Long.valueOf(Long.MAX_VALUE)) == namespaceBefore,
-                "rejected host write replaced the namespace identity");
+                "rejected host file replaced the namespace identity");
             require(rejectionReleaseActions.get() == 1,
-                "rejected host write did not receive exactly one rejection-release action");
-            require(!channel.isOpen(), "rejected host write left its exact channel open");
+                "rejected host file did not receive exactly one rejection-release action");
+            require(!channel.isOpen(), "rejected host file left its exact channel open");
         } finally {
             resume.countDown();
             if (child.isAlive()) child.join(5000L);
-            VelnRuntime.clearHostOpenWritePublicationHooksForTest();
+            clearPublicationHooks(reading);
         }
+    }
+
+    private static Object openHostFile(Object system, Object path, Object mode, boolean reading) {
+        return reading
+            ? VelnRuntime.ioProviderDispatch2("std::fs::Read", "open_read", VelnRuntime.fsReadOnly(system), path)
+            : VelnRuntime.ioProviderDispatch3("std::fs::Mutate", "open_write", system, path, mode);
+    }
+
+    private static void setPublicationHooks(boolean reading, VelnRuntime.Fn opened, VelnRuntime.Fn rejected) {
+        if (reading) VelnRuntime.setHostOpenReadPublicationHooksForTest(opened, rejected);
+        else VelnRuntime.setHostOpenWritePublicationHooksForTest(opened, rejected);
+    }
+
+    private static void clearPublicationHooks(boolean reading) {
+        if (reading) VelnRuntime.clearHostOpenReadPublicationHooksForTest();
+        else VelnRuntime.clearHostOpenWritePublicationHooksForTest();
     }
 
     public static void main(String[] args) throws Exception {
@@ -431,8 +435,10 @@ public final class HostFilesystemPublicationHarness extends IoProviderHarnessSup
             rejectsSystemPublicationAfterClosure(root, false);
             rejectsSystemPublicationAfterClosure(root, true);
             preservesPublicNamespaceAtHostCandidate(root);
-            preservesPublicResourceAtHostCandidate(root);
-            rejectsOpenedHostWriteAfterOwnerClosure(root);
+            preservesPublicResourceAtHostCandidate(root, false);
+            preservesPublicResourceAtHostCandidate(root, true);
+            rejectsOpenedHostFileAfterOwnerClosure(root, false);
+            rejectsOpenedHostFileAfterOwnerClosure(root, true);
         } finally {
             java.nio.file.Files.deleteIfExists(root.resolve("publication.bin"));
             java.nio.file.Files.deleteIfExists(root.resolve("rejected-publication.bin"));

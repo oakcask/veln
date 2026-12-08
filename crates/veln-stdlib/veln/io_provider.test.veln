@@ -9,6 +9,7 @@ use path
 use filesystem_provider_test
 use io_copy_test
 use io_seek_cursor_test
+use io_read_file_test
 
 fn readonly_filesystem(owner: io_provider::Owner, slot: Int, calls: Sender<String>) -> Result<fs::Filesystem, io::Error> effects [concurrency]
 	handle io_provider::filesystem(owner, slot) with io_provider_test::filesystem_read(calls)
@@ -2494,5 +2495,80 @@ test scoped_cursor_fake_rejects_relative_unknown_cursor_until_absolute_recovery(
 		else
 			Err("unknown cursor state was not preserved, rejected, or recovered by absolute seek")
 		end
+	end
+end
+
+
+test read_file_unknown_consumption_preserves_prefix_and_requires_absolute_recovery() -> Result<(), String> effects [concurrency]
+	match handle io_seek_cursor_test::execute_read_unknown() with io_provider::scope()
+		Err(message) => Err(message)
+		Ok(io_seek_cursor_test::ReadUnknownObservation(failure, unknown, rejected_read, rejected_current, rejected_end, positional, after_positional, recovered, read, snapshot)) => begin
+			let valid_failure = match failure
+				io::ReadOutcome::ReadFailed(bytes, io::Progress::Unknown(prefix), io::Error::Error("read", io::ErrorKind::Other, _, _, _, _, _)) => byte_chunk_to_visible_ascii_string(bytes)? == "a" and byte_count_to_int(prefix) == 1
+				_ => false
+			end
+			let valid_rejection = match rejected_read
+				io::ReadOutcome::ReadFailed(bytes, io::Progress::Known(prefix), io::Error::Error("read", io::ErrorKind::InvalidResource, _, _, _, _, _)) => byte_count_to_int(byte_chunk_count(bytes)) == 0 and byte_count_to_int(prefix) == 0
+				_ => false
+			end
+			if not valid_failure or not cursor_unknown_snapshot_matches(unknown, "abcdef", 0, "read;", 3)?
+				Err("unknown read lost its proven prefix or invented a cursor")
+			else if not valid_rejection or not cursor_invalid_resource(rejected_current) or not cursor_invalid_resource(rejected_end)
+				Err("unknown cursor did not reject sequential read and relative seek")
+			else if not cursor_read_data(positional, "ef")? or not cursor_unknown_snapshot_matches(after_positional, "abcdef", 0, "read;read;seek-current;seek-end;read_at;", 2)?
+				Err("positional read changed unknown cursor, bytes, or pending script")
+			else if cursor_offset(recovered, 3) and cursor_read_data(read, "de")? and cursor_snapshot_matches(snapshot, "abcdef", 5, 0, "read;read;seek-current;seek-end;read_at;seek-start;read;", 0)?
+				Ok(())
+			else
+				Err("absolute seek did not restore the shared ReadFile cursor")
+			end
+		end
+	end
+end
+
+fn read_file_release_views(resource: io_provider::Resource) -> Result<fs::ReadFile, String>
+	match io_provider::read_file(resource)
+		Ok(view) => Ok(view)
+		Err(_) => Err("read-only release projection failed")
+	end
+end
+
+fn read_file_closed_failure(outcome: io::ReadOutcome, operation: String) -> Bool
+	match outcome
+		io::ReadOutcome::ReadFailed(bytes, io::Progress::Known(prefix), io::Error::Error(observed, io::ErrorKind::Closed, _, _, _, _, _)) => observed == operation and byte_count_to_int(byte_chunk_count(bytes)) == 0 and byte_count_to_int(prefix) == 0
+		_ => false
+	end
+end
+
+fn read_file_release_body(state: io_provider::State<io_read_file_test::State>) -> Result<(), String> effects [io_provider::Scope, concurrency, io::Read, io::ReadAt, io::Close]
+	let owner = io_provider::owner()
+	let resource = match io_read_file_test::resource(owner, 901, state)
+		Ok(resource) => Ok(resource)
+		Err(_) => Err("read-only release registration failed")
+	end?
+	match read_file_release_views(resource)?
+		fs::ReadFile(_, _, _, closer) => match read_file_release_views(resource)?
+			fs::ReadFile(reader, _, reader_at, _) => begin
+				let _ = match io::close(closer)
+					io::CloseOutcome::Closed => Ok(())
+					_ => Err("read-only explicit close failed")
+				end?
+				if read_file_closed_failure(io::read(reader, ByteCount(1)), "read") and read_file_closed_failure(io::read_at(reader_at, ByteOffset(0), ByteCount(1)), "read_at")
+					Ok(())
+				else
+					Err("ReadFile alias did not retain closed provider state")
+				end
+			end
+		end
+	end
+end
+
+test read_file_aliases_retain_explicit_close_state_and_captured_scope_release() -> Result<(), String> effects [concurrency, io::Read, io::ReadAt, io::Close]
+	let state = io_provider::state(io_read_file_test::State(false, ""))
+	let result = handle read_file_release_body(state) with io_provider::scope()
+	let _ = result?
+	match io_read_file_test::snapshot(state)
+		io_read_file_test::State(true, "close;read;read_at;close;") => Ok(())
+		_ => Err("ReadFile explicit close, alias failure, or captured owner release order differed")
 	end
 end

@@ -20,9 +20,11 @@ positional-cursor observations. A bounded JVM rooted-host case also establishes
 seek-beyond-end sequential extension without imposing a gap-byte value and
 prevalidated invalid-seek preservation. Bounded rooted-host `WriteFile`
 positional writes and their documented failure/lifetime limits also belong to
-the current specification. The remaining F4 provider positional conformance and
-host positional IO outside that write slice, broader host translation,
-uncertain host-seek behavior, open-mode, metadata, namespace-mutation,
+the current specification. Bounded rooted-host `ReadFile` read-only open,
+native sequential/positional read, uncertain-read prefix and cursor recovery,
+and normal release are also implemented. The remaining F4 provider positional
+conformance and host positional IO outside those read and write slices,
+broader host translation, uncertain host-seek behavior, open-mode, metadata, namespace-mutation,
 truncate, append, and sync behavior, F5 cleanup behavior, and the remaining
 host integration evidence remain planned.
 This is a Ready implementation target with a fixed source API and outcome
@@ -144,8 +146,11 @@ plus the checked scoped-fake cursor and positional-state observations. It also
 owns the bounded rooted-host `WriteFile` positional-write path, including
 reported-prefix replacement and extension, shared sequential-position
 preservation, pre-transfer rejection, and interrupted-transfer unknown progress.
+It also owns bounded `ReadFile` read-only open and native sequential/positional
+read, including established-prefix unknown consumption, open-channel absolute
+cursor recovery, interruption invalidation, and normal release.
 The rows below define the remaining production and host-adapter obligations
-outside that implemented slice. Fake evidence alone does not establish host
+outside those implemented slices. Fake evidence alone does not establish host
 behavior.
 
 | Operation family | Remaining production contract |
@@ -181,9 +186,10 @@ resulting absolute offset. Offsets count bytes, not characters.
 The current specification owns the open-resource cursor, valid and invalid
 seek, and positional results for the scoped fake. It also owns bounded
 rooted-host seek-beyond-end sequential extension, prevalidated invalid-seek
-preservation, and positional writes that preserve the shared sequential
-position on success. The table defines the remaining production contract
-outside those implemented observations, including uncertain host-seek outcomes
+preservation, positional writes that preserve the shared sequential position
+on success, and bounded `ReadFile` open/read transitions with unknown-consumption
+cursor recovery and normal release. The table defines the remaining production
+contract outside those implemented observations, including uncertain host-seek outcomes
 and broader capability and closed-state conformance. The scoped fake does not
 establish those host boundaries.
 
@@ -278,11 +284,13 @@ The checked feasibility foundation belongs to the
 The evidence below is planned for the remaining behavior. The implemented
 direct-facade validation, complete-transfer matrices, scoped-fake cursor and
 positional observations, and bounded rooted-host sequential-extension and
-positional-write observations belong to the
+positional-write observations, and bounded `ReadFile` open/read observations
+and normal-release limits belong to the
 [current specification](../specification/standard-library-filesystem-io.md#provider-bound-dispatch).
-The planned host-transfer and positional evidence below excludes that bounded
-`WriteFile` slice; broader error translation, uncertain host-seek recovery, and
-concurrent per-open admission remain unimplemented.
+The planned host-transfer and positional evidence below excludes those bounded
+`ReadFile` read and `WriteFile` write slices. Broader error translation,
+uncertain host-seek recovery, and concurrent per-open admission remain
+unimplemented.
 Expected byte sequences and state transitions come from the contracts and
 decision tables in this proposal, not from copying the implementation's
 output. Fake tests do not establish real host behavior.
@@ -349,8 +357,8 @@ remaining explicit-close outcomes, retries, reverse-publication cleanup, and
 ordered primary and related cleanup-failure projection described in
 [Concurrent Operations And Cleanup](#concurrent-operations-and-cleanup).
 The implemented F3 boundary includes atomic rooted namespace publication under
-owner closure, collision-safe host write-resource publication, and exact host
-channel release when closure rejects publication; those observations are no
+owner closure, collision-safe host read- and write-resource publication, and
+exact host channel release when closure rejects publication; those observations are no
 longer proposal work.
 
 ### Outcomes And Error Translation

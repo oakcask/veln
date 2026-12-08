@@ -455,24 +455,34 @@ bytes or progress. The
 [standard-library filesystem and byte IO specification](standard-library-filesystem-io.md#provider-bound-dispatch)
 owns the source-visible outcomes, validation rules, and remaining limits.
 The JVM adapter also gives `fs::system_handler()` a bounded rooted-host path.
-Within an active provider scope it captures an absolute directory, opens only
-an existing non-truncated writable child, and publishes sequential writer,
-positional writer, seeker, and closer capabilities backed by one host file
-channel. A beyond-end seek followed by a successful write extends that file without
-normalizing or asserting the intervening gap bytes. Negative and overflowing
-targets fail before the channel position changes, which preserves the known
+Within an active provider scope it captures an absolute directory. It can open
+an existing regular child read-only and publish sequential reader, positional
+reader, seeker, and closer capabilities backed by one host file channel. It can
+also open an existing non-truncated writable child and publish the corresponding
+writer capabilities. Sequential reads return their actual prefix or clean EOF;
+native positional reads preserve the channel position, including for crossing-EOF
+short data and subsequent sequential reads. Neither read path changes file bytes
+or length. A missing read target returns `NotFound`, and a directory returns
+`IsDirectory`, without creating a resource. A beyond-end seek followed by a
+successful write extends the writable file without normalizing or asserting the
+intervening gap bytes. Negative and overflowing targets fail before the channel position changes, which preserves the known
 cursor and file state. Positional writes use an absolute byte offset and
 preserve the native sequential position on success; they can replace bytes or
 extend the file through the actual reported prefix without imposing a gap-byte
 value. Negative offsets and already-closed channels return known-zero typed
 failures before transfer. An attempted positional transfer that throws an IO
-exception returns unknown progress. Host interruption can close the channel
-and invalidate every view of that open. Other open modes, positional reads,
-sync, truncate, namespace mutation, general host translation, and uncertain-seek
-recovery remain outside this execution path. Rooted namespace publication is
-serialized with provider-owner closure and occupied-slot selection. Host-backed write-resource publication
-also rejects a closed owner and selects an unoccupied slot, so neither path
-replaces a concurrent provider registration. If the owner closes after the
+exception returns unknown progress. Attempted reads preserve only their
+established buffer prefix and report unknown consumption. After uncertain
+sequential consumption, nonempty sequential reads and relative seeks reject the
+unknown cursor; a successful absolute `Start` seek can restore it only while
+the channel remains open. Positional reads neither move nor restore that cursor.
+Host interruption can close the channel and invalidate every view of that open.
+Other open modes, sync, truncate, metadata, namespace mutation, general host
+translation, concurrent admission, and arbitrary uncertain-seek recovery remain
+outside this execution path. Rooted namespace publication is serialized with
+provider-owner closure and occupied-slot selection. Host-backed read- and
+write-resource publication also rejects a closed owner and selects an
+unoccupied slot, so neither path replaces a concurrent provider registration. If the owner closes after the
 host channel opens but before publication, the adapter leaves the registry
 unchanged and closes that exact channel once. The
 [filesystem and byte IO specification](standard-library-filesystem-io.md#provider-bound-dispatch)

@@ -39,8 +39,9 @@ also states it.
   [diagnostic contract](../specification/diagnostics-json.md#diagnostic-families).
 - [Filesystem IO Feasibility](filesystem-io-feasibility.md): complete the
   remaining F4 provider positional conformance and host positional IO outside
-  the bounded rooted-host `WriteFile` write slice, uncertain host-seek cursor
-  outcomes, broader host translation, open-mode, metadata,
+  the bounded rooted-host `ReadFile` read and `WriteFile` write slices,
+  uncertain host-seek cursor outcomes, broader host translation, open-mode,
+  metadata,
   namespace-mutation, truncate, append, and sync. F5 covers cleanup.
   Direct-facade
   outcomes and provider-count validation, empty-request bypass, `read_exact`,
@@ -48,8 +49,9 @@ also states it.
   provider-side seek-beyond-end sequential writes and zero-gap policy,
   positional-cursor behavior, the bounded JVM rooted-host seek-beyond-end
   sequential extension and prevalidated invalid-seek preservation, bounded
-  rooted-host `WriteFile` positional-write observations and limits, rejected
-  host write-publication release, F2, and F3 are implemented and belong to the
+  rooted-host `WriteFile` positional-write observations and limits, bounded
+  `ReadFile` open/read and normal-release observations, rejected host
+  read/write-publication release, F2, and F3 are implemented and belong to the
   current [filesystem and byte IO specification](../specification/standard-library-filesystem-io.md).
   The target does not require the production filesystem API to be implemented
   first.
