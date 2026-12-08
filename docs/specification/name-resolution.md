@@ -660,9 +660,15 @@ A finite public function alias chain resolves each target in the package and
 module that owns that alias declaration. A bare target selects a same-module
 function or function alias; a qualified target selects an eligible import in
 that owner. An imported target must be public. An alias can therefore export a
-private function from its own module, but cannot use an import to republish a
-private function from another module. Cyclic or missing targets do not publish
-a callable signature. Equal module or function spellings in another package
+private function from its own module only when its signature is publishable
+under the [public-type visibility rules](types.md#public-generic-function-scheme-aliases).
+The private declaration remains locally callable when that publication fails,
+but the rejected alias and its re-exports supply no callable signature or
+function-value selection. A valid same-spelled export from another package
+remains independent; it neither repairs the failed alias nor inherits its
+publication failure. An alias cannot use an import to republish a private
+function from another module. Cyclic or missing targets do not publish a
+callable signature. Equal module or function spellings in another package
 are not fallback candidates.
 
 For a source-loaded ordinary generic function, the alias's public lookup name
