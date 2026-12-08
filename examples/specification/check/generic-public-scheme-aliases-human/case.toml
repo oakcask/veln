@@ -1,0 +1,12 @@
+# CLI diagnostic contract: primary messages describe the failed count or type;
+# related notes retain the original declaration/binder, not a re-export location.
+command = ["check", "main.veln", "api.veln", "facade.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+not_contains = ["type-parameter:", "$param", "main.veln:8:", "main.veln:9:"]
+
+[stderr]
+format = "empty"

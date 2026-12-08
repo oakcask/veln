@@ -405,20 +405,30 @@ pub(super) fn check_function_alias_target(
             "function",
             "module_value",
         ))
-    } else if function_target(
+    } else if alias.name.as_ref().is_some_and(|name| {
+        environment
+            .unqualified_function_in_owner(name, module_name, alias.package_name.as_deref())
+            .found()
+            .is_some_and(|function| function.span == alias.span)
+    }) || function_target(
+        module,
+        &alias.target,
+        module_name,
+        alias.package_name.as_deref(),
+    )
+    .is_some_and(|function| {
+        !environment.function_is_published(function)
+            || alias
+                .name
+                .as_deref()
+                .is_some_and(|name| !super::module_boundaries::valid_function_name(name))
+    }) || quarantined_function_target(
         module,
         &alias.target,
         module_name,
         alias.package_name.as_deref(),
     )
     .is_some()
-        || quarantined_function_target(
-            module,
-            &alias.target,
-            module_name,
-            alias.package_name.as_deref(),
-        )
-        .is_some()
     {
         None
     } else if type_target(

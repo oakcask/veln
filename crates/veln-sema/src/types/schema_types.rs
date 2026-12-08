@@ -181,6 +181,7 @@ fn schema_decode_function_signatures_for_schema(
     let step = Type::named("DecodeStep", vec![decoded_type]);
     vec![
         FunctionSignature {
+            alias_declaration: None,
             name: schema_decode_function_name(schema_name),
             target_name: format!(
                 "{SCHEMA_DECODE_TARGET_PREFIX}{}",
@@ -199,6 +200,7 @@ fn schema_decode_function_signatures_for_schema(
             span: schema.span.clone(),
         },
         FunctionSignature {
+            alias_declaration: None,
             name: schema_decode_step_function_name(schema_name),
             target_name: format!(
                 "{SCHEMA_DECODE_STEP_TARGET_PREFIX}{}",
@@ -339,6 +341,7 @@ fn schema_function_signature(
     return_type: Type,
 ) -> FunctionSignature {
     FunctionSignature {
+        alias_declaration: None,
         name,
         target_name,
         module_name: schema.module_name.clone(),

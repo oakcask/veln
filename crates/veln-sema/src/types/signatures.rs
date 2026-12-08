@@ -157,6 +157,9 @@ pub(crate) struct FunctionTypeParameter {
 
 #[derive(Clone)]
 pub(crate) struct FunctionSignature {
+    // Public names own visibility and source locations; generic eligibility,
+    // recursion, and declaration notes belong to the terminal declaration.
+    pub(crate) alias_declaration: Option<std::sync::Arc<FunctionSignature>>,
     pub(crate) name: String,
     pub(crate) target_name: String,
     pub(crate) module_name: Option<String>,
@@ -213,6 +216,10 @@ impl<'a> FunctionLookup<'a> {
 }
 
 impl FunctionSignature {
+    pub(crate) fn declaration(&self) -> &Self {
+        self.alias_declaration.as_deref().unwrap_or(self)
+    }
+
     pub(crate) fn ty(&self) -> Type {
         debug_assert!(
             self.type_parameters

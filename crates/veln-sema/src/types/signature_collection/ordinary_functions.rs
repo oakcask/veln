@@ -160,6 +160,7 @@ fn ordinary_function_signature(
     let current_module = function.module_name.as_deref();
     let shape = context.signature_shape(function);
     Some(FunctionSignature {
+        alias_declaration: None,
         target_name: crate::standard_symbols::function_link_name(
             current_module,
             function.package_name.as_deref(),

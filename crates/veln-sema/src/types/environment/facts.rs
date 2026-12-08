@@ -321,6 +321,7 @@ fn invalid_function_recovery_signature(
     }
     let (params, variadic) = function_signature_params(function);
     let mut signature = FunctionSignature {
+        alias_declaration: None,
         name: name.clone(),
         target_name: name.clone(),
         module_name: function.module_name.clone(),
@@ -364,6 +365,7 @@ fn invalid_alias_recovery_signature(
         access_targets,
     )?;
     Some(FunctionSignature {
+        alias_declaration: None,
         name: name.clone(),
         target_name: target.target_name.clone(),
         module_name: alias.module_name.clone(),
@@ -588,6 +590,8 @@ fn callable_facts(
     );
     infer_private_prelude_callback_return_types(module, &mut functions, &declarations.adts);
     append_schema_helpers(module, &mut functions, &declarations.adts);
+    let declaration_count = functions.len();
+    functions.extend(function_alias_signatures(module, &functions));
     infer_function_and_private_handler_effects(
         module,
         &mut functions,
@@ -596,6 +600,8 @@ fn callable_facts(
         inference_adts,
         &explicit_calls,
     );
+    // Final publication rebuilds aliases from the inferred declarations.
+    functions.truncate(declaration_count);
     CallableFacts {
         functions,
         handlers,

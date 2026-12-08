@@ -653,7 +653,32 @@ impl<'a> EffectFunctionResolver<'a> {
                     self.current_module,
                     name,
                 )
-                .next(),
+                .next()
+                .or_else(|| {
+                    let mut selected: Option<&FunctionSignature> = None;
+                    for import in self.uses.iter().filter(|import| {
+                        crate::name_recovery::use_decl_contributes_bare_exports(import)
+                            && import.module_name.as_deref() == self.current_module
+                            && import.importing_package.as_deref() == self.current_package
+                    }) {
+                        for signature in self
+                            .index
+                            .candidates(
+                                self.functions,
+                                import.resolved_target().package.as_deref(),
+                                Some(import.name.as_str()),
+                                name,
+                            )
+                            .filter(|signature| signature.visibility == Visibility::Public)
+                        {
+                            if selected.is_some_and(|previous| !std::ptr::eq(previous, signature)) {
+                                return None;
+                            }
+                            selected = Some(signature);
+                        }
+                    }
+                    selected
+                }),
             [_, .., name] => {
                 let use_decl = imported_use_for_path_in_owner(
                     self.uses,

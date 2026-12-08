@@ -145,6 +145,7 @@ struct EffectInference<'a> {
     effects_by_function: EffectsByFunction,
     handler_index: BTreeMap<EffectFunctionKey, usize>,
     function_index: BTreeMap<EffectFunctionKey, usize>,
+    aliases_by_declaration: BTreeMap<EffectFunctionKey, Vec<usize>>,
     function_ast_by_key: BTreeMap<EffectFunctionKey, &'a Function>,
     queue: VecDeque<EffectDependencyNode>,
     queued: BTreeSet<EffectDependencyNode>,
@@ -173,6 +174,7 @@ impl<'a> EffectInference<'a> {
             effects_by_function,
             handler_index: handler_signature_index(handlers),
             function_index: function_signature_index(functions),
+            aliases_by_declaration: alias_declaration_index(functions),
             function_ast_by_key: function_ast_index(module),
             queue: VecDeque::new(),
             queued: BTreeSet::new(),
@@ -298,7 +300,31 @@ impl<'a> EffectInference<'a> {
             },
         );
         if let Some(index) = self.function_index.get(function_key).copied() {
-            self.functions[index].effects = inferred;
+            self.functions[index].effects = inferred.clone();
+        }
+        for index in self
+            .aliases_by_declaration
+            .get(function_key)
+            .into_iter()
+            .flatten()
+        {
+            let alias = &mut self.functions[*index];
+            alias.effects = inferred.clone();
+            let key = (
+                alias.package_name.clone(),
+                alias.module_name.clone(),
+                alias.name.clone(),
+            );
+            self.effects_by_function.insert(
+                key.clone(),
+                FunctionEffectFact {
+                    effects: inferred.clone(),
+                    visibility: alias.visibility,
+                },
+            );
+            if let Some(argument_types) = self.argument_types.get_mut() {
+                argument_types.update_effects(&key, &inferred);
+            }
         }
     }
 
@@ -331,6 +357,25 @@ fn effect_lookup_map(functions: &[FunctionSignature]) -> EffectsByFunction {
             )
         })
         .collect()
+}
+
+fn alias_declaration_index(
+    functions: &[FunctionSignature],
+) -> BTreeMap<EffectFunctionKey, Vec<usize>> {
+    let mut aliases = BTreeMap::<_, Vec<_>>::new();
+    for (index, function) in functions.iter().enumerate() {
+        if let Some(declaration) = &function.alias_declaration {
+            aliases
+                .entry((
+                    declaration.package_name.clone(),
+                    declaration.module_name.clone(),
+                    declaration.name.clone(),
+                ))
+                .or_default()
+                .push(index);
+        }
+    }
+    aliases
 }
 
 fn handler_signature_index(handlers: &[HandlerSignature]) -> BTreeMap<EffectFunctionKey, usize> {

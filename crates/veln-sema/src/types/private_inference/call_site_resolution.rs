@@ -254,11 +254,36 @@ pub(crate) fn private_call_site_declared_signature<'a>(
     signatures_by_path: &'a FunctionSignatureMap,
 ) -> Option<&'a FunctionSignature> {
     match segments {
-        [name] => signatures_by_path.get(&(
-            current_package.map(str::to_string),
-            current_module.map(str::to_string),
-            name.clone(),
-        )),
+        [name] => signatures_by_path
+            .get(&(
+                current_package.map(str::to_string),
+                current_module.map(str::to_string),
+                name.clone(),
+            ))
+            .or_else(|| {
+                let mut selected: Option<&FunctionSignature> = None;
+                for import in uses.iter().filter(|import| {
+                    crate::name_recovery::use_decl_contributes_bare_exports(import)
+                        && import.module_name.as_deref() == current_module
+                        && import.importing_package.as_deref() == current_package
+                }) {
+                    let Some(signature) = signatures_by_path
+                        .get(&(
+                            import.resolved_target().package,
+                            Some(import.name.clone()),
+                            name.clone(),
+                        ))
+                        .filter(|signature| signature.visibility == Visibility::Public)
+                    else {
+                        continue;
+                    };
+                    if selected.is_some_and(|previous| !std::ptr::eq(previous, signature)) {
+                        return None;
+                    }
+                    selected = Some(signature);
+                }
+                selected
+            }),
         [_, .., name] => imported_use_for_path_in_owner(
             uses,
             &segments[..segments.len() - 1],

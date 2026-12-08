@@ -392,8 +392,8 @@ callbacks with and without a recursive cycle.
 ## Generic declarations as monomorphic function values
 
 A reference to a source-loaded fixed-arity function declaration with ordinary
-type binders and no effect-row binder, or to its transparent local scheme alias,
-can select one instance when a complete
+type binders and no effect-row binder, or to its public or transparent local
+scheme alias, can select one instance when a complete
 monomorphic function type is expected. This includes an annotated single-name
 local initializer and a callback argument:
 
@@ -475,8 +475,7 @@ a pure callback type.
 This selection boundary requires a complete expected function type.
 An unannotated transparent local binding instead follows the
 [scheme alias rules](#local-generic-function-scheme-aliases). Selection does not add
-scheme preservation for public function re-exports, higher-rank callback types,
-standalone `identity<Int>` values, new
+higher-rank callback types, standalone `identity<Int>` values, new
 quantification through factories or aggregates, or joint ordinary-type and
 effect-row instantiation. Incomplete expected types gain no new pending-local
 completion rule. Artifact-only consumers remain unsupported.
@@ -520,8 +519,9 @@ uses, and block-local monotype completion.
 
 Use an unannotated single-name `let` to retain a source-loaded generic
 function's scheme for reuse at different ordinary types. The initializer must
-be a name path selecting a supported declaration or another transparent local
-scheme alias. Parentheses around the name are transparent:
+be a name path selecting a supported declaration, a public function alias of
+that declaration, or another transparent local scheme alias. Parentheses around
+the name are transparent:
 
 ```veln
 fn identity<T>(value: T) -> T
@@ -589,9 +589,9 @@ IR retain each accepted instance's types and owner through the
 [shared JVM boundary](execution.md#local-scheme-alias-execution).
 
 This rule is limited to fixed-arity source-loaded declarations with ordinary
-binders and no effect-row binder. It does not preserve schemes through public
-function aliases or compiled artifacts, combine ordinary and effect-row
-inference, add higher-rank callables, or accept standalone `identity<Int>`
+binders and no effect-row binder, including the public aliases described below.
+It does not preserve schemes through compiled artifacts, combine ordinary and
+effect-row inference, add higher-rank callables, or accept standalone `identity<Int>`
 values. Destructuring, factory calls, blocks, branches, records, fields, and
 collections do not create new quantified bindings. A scheme alias used as a
 value in those expressions needs a complete monotype context at that use;
@@ -611,6 +611,61 @@ corroborate these boundaries. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
 check independent instances, owner-preserving lowering, pending results,
 monotype selection, visibility, recursion, and rejection-state preservation.
+
+## Public generic function scheme aliases
+
+Use `pub fn renamed = identity` to export the reusable scheme of a source-loaded
+fixed-arity function with ordinary type binders and no effect-row binder:
+
+```veln
+fn identity<T>(value: T) -> T
+	value
+end
+
+pub fn renamed = identity
+pub fn exported = renamed
+
+fn both() -> {number: Int, text: String}
+	let fixed: fn(Int) -> Int = exported
+	{number: fixed(42), text: renamed<String>("hello")}
+end
+```
+
+A public alias chain retains the terminal declaration's ordered binders and
+nominal identities. It does not create a new generic declaration. Each explicit
+or inferred call independently uses the [ordinary call rules](#inferred-generic-direct-calls).
+A complete expected function monotype selects only that reference; it does not
+fix subsequent uses of the alias. A transparent local alias can retain the
+public alias's scheme under the [local rules](#local-generic-function-scheme-aliases).
+Pending call results use those same monomorphic completion rules. Neither a
+successful nor a rejected use changes the reusable scheme. Rejected instances
+publish no tentative local completion.
+
+Ordinary imports expose the public alias as a bare name. Qualified paths,
+module import aliases, and source-loaded dependency package exports retain the
+same declaration owner, even when another module or package declares a
+same-spelled function or type. An alias can publish a private function from its
+own module; it cannot access a private function through another module's import
+or republish a quarantined public signature. Alias cycles do not create schemes.
+Existing visibility checks and rigid-instance restrictions in recursive groups
+continue to apply through every alias. Creating an alias or selecting a function
+value is inert; invocation requires the declaration's concrete effects.
+
+This facility preserves known schemes, not generalization of evaluated values.
+A selected monomorphic alias or callback parameter cannot acquire fresh binders.
+Factories, blocks, branches, and aggregates still require a complete monotype
+context at a generic function reference. Joint ordinary-type/effect-row schemes
+and artifact-only consumers remain unsupported.
+
+The checked [`compiler example`](../../examples/specification/check/generic-public-scheme-aliases/)
+corroborates imports, independent calls, and monotype and pending-result contexts.
+The [`human`](../../examples/specification/check/generic-public-scheme-aliases-human/)
+and [`JSON`](../../examples/specification/check/generic-public-scheme-aliases-json/)
+examples corroborate failed counts and types with original declaration context.
+The [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases.rs)
+check owner identity, rejection-state preservation, visibility, and recursion.
+The [execution rules](execution.md#public-scheme-alias-execution) define linkage
+through one shared body.
 
 ## Inferred generic direct calls
 
@@ -2105,9 +2160,10 @@ cross-module and dependency-owned declarations. Omitted lists use
 [direct-call inference and local completion](#inferred-generic-direct-calls).
 Transparent local aliases of fixed-arity source-loaded declarations with
 ordinary type binders and no effect-row binder retain the scheme under the
-[local alias rules](#local-generic-function-scheme-aliases). Scheme preservation
-through public function aliases or re-exports, artifact-only cross-package
-consumption, and ordinary-type/effect-row joint inference remain unsupported. The
+[local alias rules](#local-generic-function-scheme-aliases).
+[Public aliases and re-exports](#public-generic-function-scheme-aliases) preserve
+those source-loaded ordinary schemes as well. Artifact-only cross-package
+consumption and ordinary-type/effect-row joint inference remain unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 

@@ -1,0 +1,6 @@
+pub fn renamed = chained
+pub fn chained = identity
+
+fn identity<T>(value: T) -> T
+	value
+end

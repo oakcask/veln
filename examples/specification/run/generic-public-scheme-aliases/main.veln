@@ -1,0 +1,65 @@
+# Backend/source-loader contract: public re-export chains retain the declaration
+# behind a package export boundary. Concrete direct and selected-value instances
+# must link to that one erased body with correct boxing, casts, and nominal types.
+use facade as selected from "example/library"
+
+fn identity<T>(value: T) -> Bool
+	false
+end
+
+type Item
+	Item(value: String)
+end
+
+fn increment(value: Int) -> Int
+	value + 1
+end
+
+fn invoke(f: fn(Int) -> Int, value: Int) -> Int
+	f(value)
+end
+
+fn mark(label: String, value: Int) -> Int effects [stdio]
+	stdio::println(label)
+	value
+end
+
+pub fn main() -> () effects [stdio]
+	let f = selected::renamed
+	let g = (f)
+	let fixed: fn(Int) -> Int = g
+	let text: fn(String) -> String = facade::chained
+	let record: fn({item: Int}) -> {item: Int} = selected::renamed
+	let adt: fn(selected::Item<Int>) -> selected::Item<Int> = f
+	let callback: fn(fn(Int) -> Int) -> fn(Int) -> Int = g
+	let noisy = selected::noisy
+	stdio::println("created")
+	stdio::println(int_to_string(f<Int>(42)))
+	stdio::println(g("text"))
+	stdio::println(text("string first"))
+	stdio::println(int_to_string(fixed(43)))
+	let direct_record = selected::renamed({item: 44})
+	stdio::println(int_to_string(record(direct_record).item))
+	match adt(selected::renamed(selected::Item(45)))
+		selected::Item(value) => stdio::println(int_to_string(value))
+	end
+	match g(Item("local nominal"))
+		Item(value) => stdio::println(value)
+	end
+	stdio::println(int_to_string(invoke(g, 46)))
+	let transported = selected::renamed(increment)
+	let applied = callback(transported)
+	stdio::println(int_to_string(applied(46)))
+	if selected::renamed(true) and g<Float>(1.5) + f(2.5) == 4.0
+		stdio::println("primitives")
+	else
+		stdio::println("bad")
+	end
+	let unit = f(())
+	let pending = selected::make()
+	let other = selected::make()
+	let ints: Vec<Int> = pending
+	let texts: Vec<String> = other
+	stdio::println(int_to_string(noisy(mark("argument", 48))))
+	stdio::println(noisy<String>("independent effects"))
+end

@@ -17,7 +17,7 @@ pub(crate) fn infer_private_function_body_return_types(
         if omitted_private_returns.is_empty() {
             return;
         }
-        let signatures_by_path = signatures_by_path(functions, explicit_calls);
+        let signatures_by_path = signatures_by_path_with_aliases(module, functions, explicit_calls);
         let returns_by_path = returns_by_path(functions);
         for function in module.functions.iter().filter(|function| {
             function.kind == FunctionKind::Function

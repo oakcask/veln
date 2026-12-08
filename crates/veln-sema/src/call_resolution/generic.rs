@@ -180,6 +180,7 @@ pub(crate) fn explicit_arguments(
 
 // Keep semantic and checked-lowering failures tied to the resolved owner.
 pub(crate) fn declaration_note(function: &FunctionSignature) -> JsonValue {
+    let function = function.declaration();
     JsonValue::object([
         ("kind", JsonValue::string("generic_declaration")),
         (
@@ -195,11 +196,12 @@ pub(crate) fn declaration_note(function: &FunctionSignature) -> JsonValue {
 }
 
 pub(crate) fn call_origin(function: &FunctionSignature) -> CallOrigin {
+    let declaration = function.declaration();
     CallOrigin {
-        node_id: function.node_id,
-        span: function.span.clone(),
-        declaration_span: Some(function.span.clone()),
-        symbol: function.name.clone(),
+        node_id: declaration.node_id,
+        span: declaration.span.clone(),
+        declaration_span: Some(declaration.span.clone()),
+        symbol: declaration.name.clone(),
         effects: function.effects.clone(),
         schema_encode: false,
     }
@@ -328,6 +330,14 @@ impl ExplicitCallTypes {
         functions: &[FunctionSignature],
         environment: &TypeEnvironment,
     ) -> Self {
+        let aliases = crate::types::private_inference::function_alias_signatures(module, functions);
+        let with_aliases;
+        let functions = if aliases.is_empty() {
+            functions
+        } else {
+            with_aliases = functions.iter().cloned().chain(aliases).collect::<Vec<_>>();
+            &with_aliases
+        };
         if functions
             .iter()
             .all(|function| function.type_parameters.is_empty())

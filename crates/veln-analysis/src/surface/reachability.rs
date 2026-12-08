@@ -118,13 +118,14 @@ fn reachable_module_for_inputs(
         &companion_access_targets,
         cache,
     );
-    module_with_reachable_functions(&inputs, &reachable)
+    module_with_reachable_functions(&inputs, &reachable, reachability_index)
 }
 
 fn reachable_function_targets(inputs: &ReachabilityInputs<'_>) -> ReachabilityIndex {
     let mut function_targets = function_targets(inputs);
-    function_targets.extend(function_alias_targets(inputs, &function_targets));
-    ReachabilityIndex::new(inputs, function_targets)
+    let aliases = function_alias_targets(inputs, &function_targets);
+    function_targets.extend(aliases.targets);
+    ReachabilityIndex::new(inputs, function_targets, aliases.dependencies)
 }
 
 fn function_targets(inputs: &ReachabilityInputs<'_>) -> Vec<FunctionTarget> {
@@ -239,9 +240,18 @@ fn reachable_functions(
 fn module_with_reachable_functions(
     inputs: &ReachabilityInputs<'_>,
     reachable: &HashSet<ReachableFunction>,
+    index: &ReachabilityIndex,
 ) -> SurfaceModule {
     let mut functions = materialize_reachable_functions(inputs, reachable);
-    let reachable_aliases = reachable_function_aliases(reachable);
+    let mut reachable_aliases = reachable_function_aliases(reachable);
+    let mut pending = reachable_aliases.iter().cloned().collect::<Vec<_>>();
+    while let Some(alias) = pending.pop() {
+        if let Some(dependency) = index.alias_dependencies.get(&alias)
+            && reachable_aliases.insert(dependency.clone())
+        {
+            pending.push(dependency.clone());
+        }
+    }
     let reachable_invalid_name_spans = reachable_invalid_name_spans(inputs, &functions);
     functions.extend(materialize_quarantined_import_proof_functions(
         inputs,

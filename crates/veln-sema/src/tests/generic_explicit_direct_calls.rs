@@ -237,7 +237,7 @@ fn generic_explicit_recursive_groups_support_same_type_mutual_calls_and_acyclic_
 }
 
 #[test]
-fn generic_explicit_calls_do_not_enable_function_aliases_or_joint_effect_binders() {
+fn generic_explicit_calls_support_public_aliases_but_not_joint_effect_binders() {
     let (_, diagnostics) = analyze(&format!(
         "{IDENTITY}pub fn renamed = identity\nfn joint<T, effect E>(value: T) -> T\n value\nend\nfn caller() -> ()\n let a = renamed<Int>(1)\n let b = joint<Int>(1)\n ()\nend\n"
     ));
@@ -246,7 +246,7 @@ fn generic_explicit_calls_do_not_enable_function_aliases_or_joint_effect_binders
             .iter()
             .filter(|diagnostic| diagnostic.id == "type.explicit_type_arguments")
             .count(),
-        2,
+        1,
         "{diagnostics:#?}"
     );
 }

@@ -31,6 +31,7 @@ pub(super) fn format_neutral_schema_decode_function_signature_for_schema(
         module, schema, adts,
     )?);
     Some(FunctionSignature {
+        alias_declaration: None,
         name: schema_decode_function_name(schema_name),
         target_name: format!(
             "{SCHEMA_NEUTRAL_DECODE_TARGET_PREFIX}{}",

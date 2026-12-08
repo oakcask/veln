@@ -205,66 +205,6 @@ pub(crate) fn function_parameter_bindings(function: &Function) -> PrivateBinding
     bindings
 }
 
-pub(crate) fn function_alias_signatures(
-    module: &SurfaceModule,
-    functions: &[FunctionSignature],
-) -> Vec<FunctionSignature> {
-    function_alias_signatures_with_target_filter(module, functions, |_| true)
-}
-
-pub(crate) fn function_alias_signatures_with_target_filter(
-    module: &SurfaceModule,
-    functions: &[FunctionSignature],
-    target_is_publishable: impl Fn(&FunctionSignature) -> bool,
-) -> Vec<FunctionSignature> {
-    let companion_access_targets = BTreeMap::new();
-    let uses = normal_use_decls(module);
-    module
-        .aliases
-        .iter()
-        .filter(|alias| alias.kind == PublicAliasKind::Function)
-        .filter_map(|alias| {
-            let name = alias.name.clone()?;
-            if !name.as_bytes().first().is_some_and(u8::is_ascii_lowercase) {
-                return None;
-            }
-            if public_alias_has_invalid_target_leaf(
-                module,
-                alias,
-                Some(veln_ast::NameClass::Function),
-            ) {
-                return None;
-            }
-            let target = function_signature_path(
-                &alias.target,
-                &uses,
-                functions,
-                alias.module_name.as_deref(),
-                alias.package_name.as_deref(),
-                &companion_access_targets,
-            )?;
-            if !target_is_publishable(target) {
-                return None;
-            }
-            Some(FunctionSignature {
-                name,
-                target_name: target.target_name.clone(),
-                module_name: alias.module_name.clone(),
-                package_name: alias.package_name.clone(),
-                visibility: Visibility::Public,
-                type_parameters: target.type_parameters.clone(),
-                params: target.params.clone(),
-                variadic: target.variadic.clone(),
-                return_type: target.return_type.clone(),
-                effects: target.effects.clone(),
-                callsite: target.callsite,
-                node_id: alias.node_id,
-                span: alias.span.clone(),
-            })
-        })
-        .collect()
-}
-
 pub(crate) fn function_signature_path<'a>(
     segments: &[String],
     uses: &[UseDecl],

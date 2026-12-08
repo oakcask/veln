@@ -225,6 +225,20 @@ and [`JSON`](../../examples/specification/check/generic-local-scheme-aliases-jso
 examples pin primary failures, argument positions, declaration and binder notes,
 competing bound locations, and the monotype origin.
 
+[Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
+the owning declaration's count, substitution, and monotype-selection diagnostic
+rules. An incorrect explicit count reports `type.type_argument_count` at the
+applied alias callee. Its `generic_declaration` note identifies the terminal
+function and binder count, not an intermediate re-export. An incompatible
+argument reports the expected and actual types at that argument; related
+`explicit_instantiation` and `type_parameter_declaration` notes retain the
+applied callee and original binder locations. A failed function-value selection
+retains the original declaration and binder notes before the expected-monotype
+context. Human output renders these related notes in the same order as JSON.
+The checked [`human`](../../examples/specification/check/generic-public-scheme-aliases-human/)
+and [`JSON`](../../examples/specification/check/generic-public-scheme-aliases-json/)
+examples corroborate these spans and provenance through a public alias chain.
+
 When an inferred generic call lacks independent information to select a
 callback, `type.generic_ambiguity` reports `generic function value requires a
 complete monomorphic function type` at the callback reference, not at a later

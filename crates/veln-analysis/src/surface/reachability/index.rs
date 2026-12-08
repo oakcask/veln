@@ -9,6 +9,7 @@ pub(crate) struct ReachabilityCache {
 }
 
 pub(super) struct ReachabilityIndex {
+    pub(super) alias_dependencies: HashMap<ReachableFunctionAlias, ReachableFunctionAlias>,
     pub(super) function_targets: FunctionTargetIndex,
     functions_by_name: HashMap<(FunctionKind, String), Vec<FunctionRef>>,
     functions_by_qualified_name:
@@ -19,6 +20,7 @@ impl ReachabilityIndex {
     pub(super) fn new(
         inputs: &ReachabilityInputs<'_>,
         function_targets: Vec<FunctionTarget>,
+        alias_dependencies: HashMap<ReachableFunctionAlias, ReachableFunctionAlias>,
     ) -> Self {
         let mut functions_by_name = HashMap::<(FunctionKind, String), Vec<FunctionRef>>::new();
         let mut functions_by_qualified_name =
@@ -45,6 +47,7 @@ impl ReachabilityIndex {
             }
         }
         Self {
+            alias_dependencies,
             function_targets: FunctionTargetIndex::new(function_targets),
             functions_by_name,
             functions_by_qualified_name,
