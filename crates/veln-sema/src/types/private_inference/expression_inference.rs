@@ -443,7 +443,7 @@ pub(crate) fn infer_private_signature_name_type(
     adts: &AdtRegistry,
 ) -> Type {
     if let [name] = segments
-        && let Some(index) = bindings.iter().rposition(|binding| binding.name == *name)
+        && let Some(index) = bindings.visible_index(name)
     {
         return infer_private_local_name_type(
             index,

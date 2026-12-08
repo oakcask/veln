@@ -39,13 +39,19 @@ pub(super) fn infer_private_schema_type(
             false,
             context,
         )),
-        ExprKind::FieldAccess { base, field, .. } => Some(PrivateExprInference::successful(
-            context
-                .infer(base, None)
-                .record_field(field)
-                .cloned()
-                .unwrap_or(Type::Unknown),
-        )),
+        ExprKind::FieldAccess { base, field, .. } => {
+            let base_type = context.infer(base, None);
+            let projected = base_type.record_field(field).unwrap_or(&Type::Unknown);
+            let ty = context
+                .bindings
+                .match_refinements
+                .inferred_field_refinement(expr, base, field)
+                .map_or_else(
+                    || projected.clone(),
+                    |fact| private_refinement_presentation(projected, fact),
+                );
+            Some(PrivateExprInference::successful(ty))
+        }
         ExprKind::Try { expr: inner, .. } => Some(PrivateExprInference::successful({
             let inner_type = context.infer(inner, None);
             adt::result_parts(&inner_type).map_or(Type::Unknown, |(value, _)| value.clone())

@@ -106,7 +106,11 @@ parameter, and block-result contexts. The checked result-context
 [`JSON`](../../examples/specification/check/generic-joint-public-result-contexts-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
 examples observe the same effect separation through private wrappers, including
-accepted-call controls.
+accepted-call controls. The argument-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-argument-admission-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-argument-admission-human/)
+examples also distinguish rejected match arms and nested calls, including
+non-tail block statements, from accepted invocations with the same result type.
 
 A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,

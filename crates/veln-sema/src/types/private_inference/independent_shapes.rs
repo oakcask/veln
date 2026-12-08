@@ -16,6 +16,7 @@ pub(super) struct Inputs {
     captures: Vec<Capture>,
     expected: Option<Type>,
     admitted: bool,
+    refinement_scope: Option<usize>,
 }
 
 // Incomplete monotypes are valid inputs, not unconditional evidence. Compare
@@ -25,6 +26,7 @@ pub(super) struct Inputs {
 #[derive(PartialEq)]
 struct Capture {
     index: usize,
+    refinement_place: (usize, Vec<String>),
     name: String,
     ty: Type,
     alias_group: Option<usize>,
@@ -39,6 +41,9 @@ impl Capture {
         let binding = &bindings[index];
         Self {
             index,
+            // Cache lexical place identity, not fresh intern allocation IDs:
+            // retries may recreate the same scoped locals and aliases.
+            refinement_place: bindings.match_refinements.binding_key(index),
             name: binding.name.clone(),
             ty: binding.ty.clone(),
             alias_group: binding.transparent_alias_group,
@@ -95,10 +100,11 @@ impl ShapeQuery {
             // retain queries leaving all captures and alias members unchanged.
             // A completing query runs normally on every visit, so its caller
             // still decides whether to commit or roll back that completion.
-            if !inputs
-                .captures
-                .iter()
-                .all(|capture| capture.is_current(context.bindings))
+            if inputs.refinement_scope != context.bindings.match_refinements.scope()
+                || !inputs
+                    .captures
+                    .iter()
+                    .all(|capture| capture.is_current(context.bindings))
             {
                 return;
             }
@@ -137,6 +143,7 @@ pub(super) fn prepare(
             .collect(),
         expected: expected.cloned(),
         admitted: context.expected_is_admitted,
+        refinement_scope: context.bindings.match_refinements.scope(),
     };
     if let Some(shape) = shapes.get(&expr.node_id)
         && shape.inputs == inputs

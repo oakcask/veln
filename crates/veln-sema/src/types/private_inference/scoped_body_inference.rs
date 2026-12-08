@@ -292,6 +292,10 @@ fn infer_private_let_line(
     let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
         .then(|| context.bindings.transparent_local_index(expr))
         .flatten();
+    let refinement_source = alias_source
+        .filter(|&source| context.bindings[source].generic_scheme.is_none())
+        .map(|source| context.bindings.match_refinements.binding_place(source));
+    let failures_before = *context.failures;
     let annotation_type = annotation.map(|annotation| {
         canonicalize_private_annotation_type(
             parse_type_or_unknown(Some(annotation)),
@@ -302,7 +306,7 @@ fn infer_private_let_line(
             context.type_parameters,
         )
     });
-    let (ty, may_contribute) = match annotation_type {
+    let (ty, may_contribute, initializer_accepted) = match annotation_type {
         Some(annotation_type) => {
             let actual = context.infer_outcome(expr, Some(&annotation_type));
             let may_contribute = crate::type_relations::is_assignable_nested_with_registry(
@@ -313,9 +317,12 @@ fn infer_private_let_line(
             if !may_contribute {
                 *context.failures += 1;
             }
-            (annotation_type, may_contribute)
+            (annotation_type, may_contribute, actual.accepted)
         }
-        None => (context.infer_outcome(expr, None).ty, true),
+        None => {
+            let actual = context.infer_outcome(expr, None);
+            (actual.ty, true, actual.accepted)
+        }
     };
     let scheme = (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
         .then(|| {
@@ -333,6 +340,14 @@ fn infer_private_let_line(
     collect_pattern_bindings(pattern, &ty, context.bindings);
     if context.bindings.len() > count {
         context.bindings.link_monotype_alias(count, alias_source);
+        // Like the body checker, inherit identity only from a reliable direct
+        // lexical alias. Computed initializers and field reads are new values.
+        if initializer_accepted
+            && *context.failures == failures_before
+            && let Some(place) = refinement_source
+        {
+            context.bindings.link_match_refinement_alias(count, place);
+        }
     }
     if let Some(binding) = context.bindings.get_mut(count) {
         binding.generic_scheme = scheme;

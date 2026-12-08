@@ -140,8 +140,10 @@ impl FunctionChecker<'_> {
             let expected = call_argument_expected(param_type, origin, type_origin);
             let inference_expected = inference_expected_type(&expected, call_bound_row);
             let diagnostics_before = self.diagnostics.len();
+            let unresolved_before = self.unresolved_type_applications;
             let actual = self.infer_expr(arg, Some(&inference_expected));
-            let argument_valid = self.diagnostics.len() == diagnostics_before;
+            let argument_valid = self.diagnostics.len() == diagnostics_before
+                && self.unresolved_type_applications == unresolved_before;
             inferred.push((arg, expected, actual, argument_valid));
         }
         inferred

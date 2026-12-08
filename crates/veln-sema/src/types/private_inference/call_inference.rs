@@ -18,7 +18,18 @@ pub(crate) fn infer_private_signature_call_type(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
-        return infer_private_explicit_call(callee, args, context).unwrap_or(Type::Unknown);
+        return infer_private_explicit_call(callee, args, context).unwrap_or_else(|| {
+            // Compiler-known typed calls have their own admission path, not
+            // an ordinary scheme instance in this index. Preserve that path,
+            // but never let a lexical or declared scheme use its fallback.
+            let compiler_known = callee.callee_name_path().is_some_and(|segments| {
+                !matches!(segments, [name] if context.bindings.visible_index(name).is_some())
+                    && private_declared_call_signature(segments, context).is_none()
+                    && crate::effects::concurrency_origin(segments, callee).is_some()
+            });
+            context.accepted &= compiler_known;
+            Type::Unknown
+        });
     }
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
         return Type::Unknown;

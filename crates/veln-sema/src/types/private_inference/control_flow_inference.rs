@@ -1,5 +1,8 @@
 use super::*;
 
+mod match_refinement;
+use match_refinement::MatchRefinement;
+
 pub(crate) fn infer_private_match_type(
     scrutinee: &Expr,
     arms: &[MatchArm],
@@ -17,13 +20,28 @@ pub(crate) fn infer_private_match_type(
         MatchScrutineePatternInference::Uninferred
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
-    let scrutinee_type = context.infer(scrutinee, scrutinee_expected.as_ref());
+    let mut scrutinee_type = context.infer(scrutinee, scrutinee_expected.as_ref());
+    let place = context.bindings.match_refinements.stable_place(scrutinee);
+    if let Some(place) = place
+        && context
+            .bindings
+            .match_refinements
+            .for_expr(scrutinee)
+            .is_none()
+        && let Some(feasible) = context
+            .bindings
+            .match_refinements
+            .feasible_type(place, context.bindings)
+    {
+        scrutinee_type = feasible.clone();
+    }
+    let refinement = place.and_then(|place| MatchRefinement::new(place, &scrutinee_type, context));
     infer_private_control_flow_results(
         arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),
         Some(&scrutinee_type),
+        refinement,
         expected,
         context,
-        false,
     )
 }
 
@@ -51,18 +69,18 @@ pub(crate) fn infer_private_if_result_type(
             .chain(else_branch.as_deref())
             .map(|branch| (branch, None)),
         None,
+        None,
         expected,
         context,
-        true,
     )
 }
 
 fn infer_private_control_flow_results<'a>(
     branches: impl Iterator<Item = (&'a Expr, Option<&'a Pattern>)>,
     scrutinee_type: Option<&Type>,
+    mut refinement: Option<MatchRefinement>,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-    check_expected: bool,
 ) -> Type {
     // A partial expected type supplies context, not branch evidence. In
     // particular a masked call-bound row leaves record fields unknown; seeding
@@ -79,16 +97,38 @@ fn infer_private_control_flow_results<'a>(
     for (branch, pattern) in branches {
         let binding_count = context.bindings.len();
         context.bindings.begin_inference_transaction();
+        let refinement_frames = context.bindings.match_refinements.frame_count();
         if let Some(pattern) = pattern {
+            let arm_type = refinement.as_mut().and_then(|refinement| {
+                refinement.arm_type(pattern, scrutinee_type.unwrap_or(&Type::Unknown), context)
+            });
             record_scoped_binding_count(context.bindings);
             collect_typed_pattern_bindings(
                 pattern,
-                scrutinee_type.unwrap_or(&Type::Unknown),
+                arm_type
+                    .as_ref()
+                    .or(scrutinee_type)
+                    .unwrap_or(&Type::Unknown),
                 context.current_module,
                 context.uses,
                 context.adts,
                 context.bindings,
             );
+            if let (Some(refinement), Some(arm_type)) = (&refinement, arm_type) {
+                // A complete catch-all binding denotes the same place, so a
+                // nested match on it also refines the original scrutinee.
+                if matches!(pattern.kind, PatternKind::Binding(_))
+                    && context.bindings.len() > binding_count
+                {
+                    context
+                        .bindings
+                        .link_match_refinement_alias(binding_count, refinement.place);
+                }
+                context
+                    .bindings
+                    .match_refinements
+                    .push_refinement(refinement.place, arm_type);
+            }
         }
         let admitted_context = expected.is_none()
             && joined_result.as_ref().is_some_and(
@@ -101,9 +141,12 @@ fn infer_private_control_flow_results<'a>(
             branch,
             branch_expected.as_ref(),
             admitted_context,
-            check_expected,
             context,
         );
+        context
+            .bindings
+            .match_refinements
+            .restore(refinement_frames);
         if !outcome.may_contribute {
             context.bindings.rollback_inference_transaction();
             context.bindings.truncate(binding_count);
@@ -133,12 +176,11 @@ fn infer_private_control_flow_branch(
     branch: &Expr,
     expected: Option<&Type>,
     admitted_context: bool,
-    check_expected: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     match expected {
         Some(expected) if admitted_context => context.infer_admitted_outcome(branch, expected),
-        Some(expected) if check_expected => context.infer_expected_outcome(branch, expected),
+        Some(expected) => context.infer_expected_outcome(branch, expected),
         expected => context.infer_outcome(branch, expected),
     }
 }
@@ -195,7 +237,9 @@ fn merge_private_control_flow_result(
         return true;
     }
     if !allow_join {
-        merge_expected_private_control_flow_result(result, &actual);
+        // Every contributing arm was checked against this complete expected
+        // type. Keep that admitted type rather than widening a singleton back
+        // to its ADT base and making the enclosing argument fail a second time.
         return true;
     }
     if *join_failed {
@@ -244,52 +288,5 @@ fn materialize_private_control_flow_result(
             .as_ref()
             .map(crate::aggregate_type_join::AggregateTypeJoin::result_type)
             .unwrap_or(recovery_type)
-    }
-}
-
-fn merge_expected_private_control_flow_result(result: &mut Type, actual: &Type) {
-    let common_base = match (&*result, actual) {
-        (
-            Type::VariantRefinement {
-                name,
-                identity,
-                args,
-                ..
-            },
-            Type::VariantRefinement {
-                identity: actual_identity,
-                args: actual_args,
-                ..
-            }
-            | Type::Named {
-                identity: actual_identity,
-                args: actual_args,
-                ..
-            },
-        ) if identity == actual_identity && args == actual_args => Some(Type::resolved_named(
-            name.clone(),
-            identity.clone(),
-            args.to_vec(),
-        )),
-        (
-            Type::Named {
-                name,
-                identity,
-                args,
-            },
-            Type::VariantRefinement {
-                identity: actual_identity,
-                args: actual_args,
-                ..
-            },
-        ) if identity == actual_identity && args == actual_args => Some(Type::resolved_named(
-            name.clone(),
-            identity.clone(),
-            args.to_vec(),
-        )),
-        _ => None,
-    };
-    if let Some(common_base) = common_base {
-        *result = common_base;
     }
 }

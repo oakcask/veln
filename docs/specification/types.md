@@ -794,7 +794,11 @@ rule. Alias creation does not invoke the body or require its effects.
 A count, type, result-context, or row upper-bound failure publishes no tentative
 type/row instance, callee invocation effects, or monomorphic local completion.
 Independent argument errors and evaluation effects remain observable, and a
-later valid call can select a different instance. Omitted ordinary arguments,
+later valid call can select a different instance. The argument-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-argument-admission-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-argument-admission-human/)
+examples corroborate rejection through mismatched match arms, nested calls,
+and block statements, alongside accepted invocation controls. Omitted ordinary arguments,
 joint pending locals, and joint monotype function-value selection remain
 unsupported, even when the row binder is unused.
 

@@ -129,6 +129,9 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     binding_inference_transactions: Vec<BindingInferenceTransaction>,
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
+    // Name resolution may already have reported an invalid explicit type.
+    // Such a call still rejects its enclosing argument without a new diagnostic.
+    unresolved_type_applications: usize,
     binding_inference_changes: Vec<BindingInferenceChange>,
     binding_positions: HashMap<String, Vec<usize>>,
     next_stable_record_root: usize,
@@ -527,6 +530,7 @@ impl<'a> FunctionChecker<'a> {
             bindings: Vec::new(),
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
+            unresolved_type_applications: 0,
             binding_inference_changes: Vec::new(),
             binding_positions: HashMap::new(),
             next_stable_record_root: 0,

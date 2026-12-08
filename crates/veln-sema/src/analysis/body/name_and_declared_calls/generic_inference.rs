@@ -236,6 +236,7 @@ impl FunctionChecker<'_> {
         inference.contexts[index] = Some(parameter.clone());
         let context = call_argument_expected(parameter, &call.origin, None);
         let diagnostics_before = self.diagnostics.len();
+        let unresolved_before = self.unresolved_type_applications;
         let effects_before = self.inferred_effects.len();
         self.begin_binding_inference_transaction();
         let checked_before = std::mem::take(&mut self.checked_call_types);
@@ -256,7 +257,11 @@ impl FunctionChecker<'_> {
         } else {
             inference.deferred_diagnostics[index].clear();
             self.commit_binding_inference_transaction();
-            inference.actuals[index] = Some((actual, self.diagnostics.len() == diagnostics_before));
+            inference.actuals[index] = Some((
+                actual,
+                self.diagnostics.len() == diagnostics_before
+                    && self.unresolved_type_applications == unresolved_before,
+            ));
         }
         self.finish_ordinary_checked_calls(checked_before, !incomplete);
         incomplete
@@ -405,6 +410,11 @@ impl FunctionChecker<'_> {
         result: &Type,
         actuals: Vec<Option<(Type, bool)>>,
     ) -> bool {
+        // Suppressed or earlier-phase diagnostics need not be emitted again,
+        // but their recovery types still cannot prove argument acceptance.
+        let arguments_accepted = actuals
+            .iter()
+            .all(|actual| actual.as_ref().is_some_and(|(_, accepted)| *accepted));
         let inferred = call
             .args
             .iter()
@@ -433,7 +443,7 @@ impl FunctionChecker<'_> {
             call.args,
             call.expected,
         );
-        valid && self.diagnostics.len() == call.diagnostic_start
+        arguments_accepted && valid && self.diagnostics.len() == call.diagnostic_start
     }
 
     fn inferred_generic_failure(

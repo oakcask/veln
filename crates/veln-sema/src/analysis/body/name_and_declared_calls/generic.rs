@@ -154,8 +154,12 @@ impl FunctionChecker<'_> {
         } else {
             instance.result
         };
-        // Earlier name-resolution failures also reject this transaction, even
-        // when an unresolved, unused binder causes no argument mismatch here.
+        // Earlier name-resolution failures also reject enclosing argument
+        // transactions, even when a fixed result supplies a recovery shape
+        // and this phase has no new diagnostic to report.
+        if !resolved_arguments {
+            self.unresolved_type_applications += 1;
+        }
         (result, substitutions.filter(|_| resolved_arguments))
     }
 

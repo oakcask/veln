@@ -10,6 +10,34 @@ pub(super) fn type_for_effect_call_argument(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
+    let argument = effect_call_argument_evidence(expr, expected, context)?;
+    argument.accepted.then_some(argument.ty)
+}
+
+// Keep recovery shapes available to inference without making acceptance depend
+// on whether a caller supplied an optional notification cell. Every query
+// captures acceptance; known consumers require it, while inference may use the
+// shape only as constraint evidence.
+fn effect_call_argument_evidence(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<crate::call_resolution::generic::InstanceArgument> {
+    let incomplete = std::cell::Cell::new(false);
+    let mut context = context.clone();
+    context.incomplete_argument = Some(&incomplete);
+    let ty = query_effect_call_argument(expr, expected, &context)?;
+    Some(crate::call_resolution::generic::InstanceArgument {
+        ty,
+        accepted: !incomplete.get(),
+    })
+}
+
+fn query_effect_call_argument(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
     match &expr.kind {
         ExprKind::SchemaDecode {
             schema,
@@ -144,7 +172,7 @@ fn type_for_effect_list(
     let element = expected.vec_part().unwrap_or(&Type::Unknown);
     if !element.contains_unknown() {
         for item in items {
-            let actual = type_for_effect_call_argument(item, element, context)?;
+            let actual = query_effect_call_argument(item, element, context)?;
             if !crate::type_relations::is_assignable_with_registry(element, &actual, context.adts) {
                 return None;
             }
@@ -154,7 +182,7 @@ fn type_for_effect_list(
     let mut result = Type::Unknown;
     let mut joined: Option<crate::aggregate_type_join::AggregateTypeJoin> = None;
     for item in items {
-        let actual = type_for_effect_call_argument(item, element, context)?;
+        let actual = query_effect_call_argument(item, element, context)?;
         if let Some(joined) = joined.as_mut() {
             if !joined.try_join(context.adts, &actual) {
                 return None;
@@ -199,7 +227,7 @@ fn type_for_effect_record(
                 .map_or(&Type::Unknown, |(_, ty)| ty);
             Some((
                 field.name.clone(),
-                type_for_effect_call_argument(&field.expr, expected_field, context)?,
+                query_effect_call_argument(&field.expr, expected_field, context)?,
             ))
         })
         .collect::<Option<Vec<_>>>()
@@ -239,16 +267,26 @@ fn type_for_effect_call(
         if let Some(instance) = explicit_effect_instance(callee, context) {
             return type_for_explicit_effect_call(&instance, args, context);
         }
+        // A failed application of a named scheme is not a monomorphic call,
+        // even when its declaration has a fixed result type. Compiler-known
+        // typed calls and constructors keep their separate fallback below.
         if matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().any(|binding| binding.name == *name))
+            || matches!(effect_value_type_for_expr(callee, context),
+                Some(EffectValueType::Function(signature))
+                    if context.explicit_calls.supports_scheme(signature))
         {
             return None;
         }
     }
 
     if let Some(EffectValueType::Function(signature)) = effect_value_type_for_expr(callee, context)
-        && context.explicit_calls.supports_inference(signature)
-        && args.len() == signature.params.len()
+        && !signature.type_parameters.is_empty()
     {
+        if !context.explicit_calls.supports_inference(signature)
+            || args.len() != signature.params.len()
+        {
+            return None;
+        }
         return type_for_inferred_effect_call(signature, args, expected, context);
     }
 
@@ -368,16 +406,11 @@ fn infer_effect_call_instance(
         context.adts,
         context.retry_generic_arguments,
         |index, param, retry| {
-            let incomplete = std::cell::Cell::new(false);
             let mut context = context.clone();
             context.retry_generic_arguments = retry;
-            context.incomplete_argument = Some(&incomplete);
-            let actual = type_for_effect_call_argument(arguments[index], param, &context);
+            let actual = effect_call_argument_evidence(arguments[index], param, &context);
             rejected[index] = actual.is_none() && !param.contains_unknown();
-            actual.map(|ty| crate::call_resolution::generic::InstanceArgument {
-                ty,
-                accepted: !incomplete.get(),
-            })
+            actual
         },
     )?;
     // Result-only holes can still complete later, without changing concrete

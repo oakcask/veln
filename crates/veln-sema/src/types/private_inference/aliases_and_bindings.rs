@@ -2,7 +2,11 @@ use super::*;
 use crate::types::symbols::imported_function_is_visible;
 use std::ops::{Deref, DerefMut};
 
+mod match_refinements;
+use match_refinements::MatchRefinements;
+
 pub(crate) struct PrivateBindings {
+    pub(super) match_refinements: MatchRefinements,
     values: Vec<Binding>,
     has_builtin_callsite: bool,
     alias_members: BTreeMap<usize, Vec<usize>>,
@@ -14,6 +18,7 @@ impl PrivateBindings {
     pub(crate) fn for_function(function: &Function) -> Self {
         Self {
             values: Vec::new(),
+            match_refinements: MatchRefinements::default(),
             alias_members: BTreeMap::new(),
             has_builtin_callsite: function.callsite.is_some(),
             inference_transactions: Vec::new(),
@@ -23,12 +28,16 @@ impl PrivateBindings {
 
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
         let mut bindings = Self {
+            match_refinements: MatchRefinements::from_bindings(&values),
             values,
             has_builtin_callsite: false,
             alias_members: BTreeMap::new(),
             inference_transactions: Vec::new(),
             inference_changes: Vec::new(),
         };
+        for (index, binding) in bindings.values.iter_mut().enumerate() {
+            binding.stable_place = Some(bindings.match_refinements.binding_place(index));
+        }
         // Captured subsets have their own indices. Preserve equivalence, not
         // group numbers from the source environment.
         let mut groups = BTreeMap::new();
@@ -42,7 +51,24 @@ impl PrivateBindings {
         bindings
     }
 
+    pub(crate) fn push(&mut self, mut binding: Binding) {
+        self.match_refinements.push(&binding);
+        binding.stable_place = Some(self.match_refinements.binding_place(self.values.len()));
+        self.values.push(binding);
+    }
+
+    pub(crate) fn extend(&mut self, bindings: impl IntoIterator<Item = Binding>) {
+        for binding in bindings {
+            self.push(binding);
+        }
+    }
+
+    pub(crate) fn visible_index(&self, name: &str) -> Option<usize> {
+        self.match_refinements.visible_index(name)
+    }
+
     pub(crate) fn truncate(&mut self, len: usize) {
+        self.match_refinements.truncate(&self.values, len);
         for index in (len..self.values.len()).rev() {
             if let Some(group) = self.values[index].transparent_alias_group {
                 let members = self
@@ -62,9 +88,16 @@ impl PrivateBindings {
     // value is a new monotype and must never complete its declaration scheme.
     pub(crate) fn link_monotype_alias(&mut self, index: usize, source: Option<usize>) {
         let Some(source) = source else { return };
-        if self.values[source].generic_scheme.is_some()
-            || !monotype_needs_context(&self.values[source].ty)
-        {
+        if self.values[source].generic_scheme.is_some() {
+            return;
+        }
+        // Preserve stable identity through capture subsets too. This does not
+        // expand completion groups to complete values (or their cache keys).
+        if crate::type_relations::is_assignable(&self.values[index].ty, &self.values[source].ty) {
+            let place = self.match_refinements.binding_place(source);
+            self.link_match_refinement_alias(index, place);
+        }
+        if !monotype_needs_context(&self.values[source].ty) {
             return;
         }
         let group = self.values[source]
@@ -78,16 +111,20 @@ impl PrivateBindings {
         self.alias_members.get_mut(&group).unwrap().push(index);
     }
 
+    pub(super) fn link_match_refinement_alias(&mut self, index: usize, place: usize) {
+        self.match_refinements.link(index, place);
+        self.values[index].stable_place = Some(place);
+    }
+
     pub(super) fn alias_group_members(&self, group: usize) -> &[usize] {
         &self.alias_members[&group]
     }
 
     pub(crate) fn transparent_local_index(&self, expr: &Expr) -> Option<usize> {
         match &expr.kind {
-            ExprKind::NamePath { segments, .. } if segments.len() == 1 => self
-                .values
-                .iter()
-                .rposition(|binding| binding.name == segments[0]),
+            ExprKind::NamePath { segments, .. } if segments.len() == 1 => {
+                self.visible_index(&segments[0])
+            }
             _ => None,
         }
     }
@@ -417,6 +454,9 @@ pub(super) fn infer_private_local_name_type(
         )
         .unwrap_or(Type::Unknown);
     }
+    if let Some(refinement) = bindings.match_refinements.for_binding(index) {
+        return private_refinement_presentation(&bindings[index].ty, refinement);
+    }
     let current = bindings[index].ty.clone();
     if let Some(expected) = empty_record_dictionary_context(&current, expected) {
         bindings.set_inferred_type(index, expected.clone());
@@ -432,6 +472,49 @@ pub(super) fn infer_private_local_name_type(
         return constrained;
     }
     current
+}
+
+// Preserve a narrower written presentation, just as body-checker alias reads
+// do. A shared arm fact must never widen an already refined member.
+pub(super) fn private_refinement_presentation(presentation: &Type, fact: &Type) -> Type {
+    let Type::VariantRefinement {
+        identity,
+        args,
+        variants,
+        ..
+    } = fact
+    else {
+        return presentation.clone();
+    };
+    match presentation {
+        Type::Named {
+            name,
+            identity: own_identity,
+            args: own_args,
+        }
+        | Type::VariantRefinement {
+            name,
+            identity: own_identity,
+            args: own_args,
+            ..
+        } if own_identity == identity && own_args == args => {
+            if let Type::VariantRefinement {
+                variants: own_variants,
+                ..
+            } = presentation
+                && own_variants.len() <= variants.len()
+            {
+                return presentation.clone();
+            }
+            Type::resolved_variant_refinement_shared(
+                name.clone(),
+                identity.clone(),
+                args.to_vec(),
+                std::sync::Arc::clone(variants),
+            )
+        }
+        _ => presentation.clone(),
+    }
 }
 
 #[cfg(test)]
