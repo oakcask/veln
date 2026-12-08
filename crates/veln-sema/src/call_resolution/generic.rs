@@ -432,6 +432,30 @@ fn explicit_instance_with_row(
     }
 }
 
+fn joint_scheme_binders(
+    functions: &[FunctionSignature],
+    environment: &TypeEnvironment,
+) -> HashMap<crate::semantic_model::FunctionKey, String> {
+    functions
+        .iter()
+        .filter_map(|function| {
+            if function.type_parameters.is_empty() || !in_local_scheme_scope(function, environment)
+            {
+                return None;
+            }
+            let binder = environment.explicit_generic_effect_binder(function)?;
+            Some((
+                (
+                    function.package_name.clone(),
+                    function.module_name.clone(),
+                    function.name.clone(),
+                ),
+                binder.name.clone(),
+            ))
+        })
+        .collect()
+}
+
 fn inferred_declarations(
     functions: &[FunctionSignature],
     environment: &TypeEnvironment,
@@ -494,25 +518,7 @@ impl ExplicitCallTypes {
             .collect::<HashMap<_, _>>();
         let mut index = Self {
             inferred_declarations: inferred_declarations(functions, environment),
-            joint_schemes: functions
-                .iter()
-                .filter_map(|function| {
-                    if function.type_parameters.is_empty()
-                        || !in_local_scheme_scope(function, environment)
-                    {
-                        return None;
-                    }
-                    let binder = environment.explicit_generic_effect_binder(function)?;
-                    Some((
-                        (
-                            function.package_name.clone(),
-                            function.module_name.clone(),
-                            function.name.clone(),
-                        ),
-                        binder.name.clone(),
-                    ))
-                })
-                .collect(),
+            joint_schemes: joint_scheme_binders(functions, environment),
             ..Self::default()
         };
         for caller in &module.functions {
