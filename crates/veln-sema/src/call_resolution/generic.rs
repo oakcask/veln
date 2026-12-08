@@ -267,18 +267,28 @@ fn instance_types(
     caller: &Function,
     environment: &TypeEnvironment,
 ) -> Option<(TypeArgs, Type)> {
-    if !in_explicit_direct_scope(function, environment)
-        || function.type_parameters.is_empty()
-        || function.return_type.contains_unknown()
-        || function.params.iter().any(Type::contains_unknown)
-    {
+    let ExprKind::TypeApply { type_args, .. } = &callee.kind else {
+        return None;
+    };
+    if !accepts_complete_explicit_instance(function, type_args.len(), environment) {
         return None;
     }
     let arguments = explicit_arguments(callee, caller, environment)?;
-    if arguments.len() != function.type_parameters.len() {
-        return None;
-    }
     Some(instantiate(function, &arguments))
+}
+
+// Silent queries and the pre-inference index admit the same complete signature.
+// Diagnostic-producing body checking retains its own validation and recovery.
+fn accepts_complete_explicit_instance(
+    function: &FunctionSignature,
+    argument_count: usize,
+    environment: &TypeEnvironment,
+) -> bool {
+    in_explicit_direct_scope(function, environment)
+        && !function.type_parameters.is_empty()
+        && !function.return_type.contains_unknown()
+        && !function.params.iter().any(Type::contains_unknown)
+        && argument_count == function.type_parameters.len()
 }
 
 // Immutable declaration/owner facts available before private signature and effect
@@ -553,28 +563,15 @@ impl ExplicitCallTypes {
         environment: &TypeEnvironment,
         signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
     ) {
-        if let Some(arguments) = explicit_arguments(expr, caller, environment) {
-            self.arguments.insert(
-                ExplicitCallSite::new(
-                    expr,
-                    caller.module_name.as_deref(),
-                    caller.package_name.as_deref(),
-                ),
-                arguments,
-            );
-        }
-        if let Some(declaration) = explicit_function(expr, caller, environment)
+        let arguments = explicit_arguments(expr, caller, environment);
+        if let Some(arguments) = &arguments
+            && let Some(declaration) = explicit_function(expr, caller, environment)
             && let Some(function) = signatures.get(&(
                 declaration.package_name.as_deref(),
                 declaration.module_name.as_deref(),
                 declaration.name.as_str(),
             ))
-            && in_explicit_direct_scope(function, environment)
-            && !function.type_parameters.is_empty()
-            && !function.return_type.contains_unknown()
-            && !function.params.iter().any(Type::contains_unknown)
-            && let Some(arguments) = explicit_arguments(expr, caller, environment)
-            && arguments.len() == function.type_parameters.len()
+            && accepts_complete_explicit_instance(function, arguments.len(), environment)
         {
             self.calls.insert(
                 ExplicitCallSite::new(
@@ -582,7 +579,20 @@ impl ExplicitCallTypes {
                     caller.module_name.as_deref(),
                     caller.package_name.as_deref(),
                 ),
-                explicit_instance(function, &arguments, environment),
+                explicit_instance(function, arguments, environment),
+            );
+        }
+
+        // Local schemes need resolved arguments even without a complete direct
+        // declaration instance. Move the parsed vector only after borrowing it.
+        if let Some(arguments) = arguments {
+            self.arguments.insert(
+                ExplicitCallSite::new(
+                    expr,
+                    caller.module_name.as_deref(),
+                    caller.package_name.as_deref(),
+                ),
+                arguments,
             );
         }
 
@@ -597,6 +607,8 @@ impl ExplicitCallTypes {
     }
 }
 
+#[cfg(test)]
+mod explicit_index_tests;
 #[cfg(test)]
 mod inference_tests;
 #[cfg(test)]
