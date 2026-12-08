@@ -579,6 +579,26 @@ receives no diagnostic when `stdio` is declared. The
 [effect rules](effects.md#effect-labels) own contextual selection and rejection
 without tentative completion.
 
+Constructor-pattern scrutinee contexts and schema `encode` input contexts
+also retain a selected ordinary instance's missing-effect diagnostic. A
+`Present(42)` pattern can select `Maybe<Int>` for a generic scrutinee call;
+a schema's declared input record can select a call in an input member. These
+contexts come from the patterns or schema input, not from the match arms' or
+schema operation's result type. Returning the input from a `begin` block does
+not suppress the diagnostic. The input-context
+[`human`](../../examples/specification/check/generic-input-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-input-context-effects-json/)
+companions compare inferred alias, block, direct, explicit, and pre-annotated
+calls. Each undeclared `stdio` effect reports `effect.missing_public` at the
+public declaration, with `details.inferred_effects` containing `stdio` and the
+private wrapper call in both a related `effect_provenance` note and structured
+`details.provenance`. The
+[`declared control`](../../examples/specification/check/generic-input-context-effects-declared/)
+receives no diagnostic when `stdio` is declared. The
+[effect rules](effects.md#effect-labels) own input admission and rejection
+without tentative local completion, including retention of independent
+expression effects.
+
 A schema argument has the same public diagnostic boundary when a sibling local
 needs monotype completion. Accepted calls using `encode`, `decode`, or
 format-neutral `validate` retain their callee's concrete invocation effects;

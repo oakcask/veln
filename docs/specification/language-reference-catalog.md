@@ -360,6 +360,29 @@ and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-
 companions check the arity diagnostic and related declaration context. The
 [effect rules](effects.md#effect-labels) and
 [execution contract](execution.md#local-scheme-alias-execution) own these boundaries.
+The descriptor also publishes constructor-pattern scrutinee and schema encode
+input contexts. A `Present(42)` arm can select `Maybe<Int>` for a generic
+scrutinee call, while a schema's declared input record can select an ordinary
+instance in an input member. A block returning the input retains the same
+concrete invocation effects. Neither the match arms' result type nor the
+schema operation's result supplies that input context. Accepted completion
+remains available to later uses of shared monomorphic locals without exposing
+block locals. Pattern payloads retain the scrutinee's actual instantiated
+types even when the pattern context is partial. Ambiguous or unresolved
+patterns do not supply a concrete instance; rejected inputs export no tentative
+completion, while independent expression effects remain required. Schema owner,
+imports, and visibility remain authoritative. These are ordinary per-use
+instances, not generalized inputs or joint type/effect inference. The
+[type rules](types.md#local-generic-function-scheme-aliases) and
+[effect rules](effects.md#effect-labels) own contextual selection. The
+input-context
+[`human`](../../examples/specification/check/generic-input-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-input-context-effects-json/)
+companions check missing public effects and wrapper-call provenance; the
+[`declared control`](../../examples/specification/check/generic-input-context-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-input-context/)
+check acceptance and inert alias creation followed by once-only execution of
+the shared erased owner.
 The descriptor also states that `encode`, `decode`, and format-neutral
 `validate` contribute their declared result types during shared monotype
 completion, including inside argument blocks, lists, and records. An enclosing
