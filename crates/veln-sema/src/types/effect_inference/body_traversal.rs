@@ -316,40 +316,9 @@ fn visit_nested_effect_regions(
             bindings.truncate(binding_count);
         }
         ExprKind::Handle { body, entries } => {
-            let handled_effect_count = handled_effects.len();
-            for entry in entries {
-                let expr_context =
-                    context.expression_context(current_module, current_package, bindings);
-                let call = effect_handler_context(entry, &expr_context);
-                if let Some(call) = &call {
-                    call.complete_bindings(bindings);
-                }
-                for (index, arg) in entry.args.iter().enumerate() {
-                    visit_nested_effect_regions(
-                        arg,
-                        region_nodes,
-                        call.as_ref().and_then(|call| call.params.get(index)),
-                        current_module,
-                        current_package,
-                        context,
-                        bindings,
-                        handled_effects,
-                        track_handled_effects,
-                        visit,
-                    );
-                }
-                if track_handled_effects {
-                    let expr_context =
-                        context.expression_context(current_module, current_package, bindings);
-                    if let Some(handler) = handler_for_path(&entry.handler, &expr_context) {
-                        #[cfg(test)]
-                        effect_inference_counters::record_handled_effect_stack_work(1);
-                        handled_effects.push(handler.effect.clone());
-                    }
-                }
-            }
-            visit_nested_effect_regions(
+            visit_handler_effect_regions(
                 body,
+                entries,
                 region_nodes,
                 expected,
                 current_module,
@@ -360,7 +329,6 @@ fn visit_nested_effect_regions(
                 track_handled_effects,
                 visit,
             );
-            handled_effects.truncate(handled_effect_count);
         }
         ExprKind::Match { scrutinee, arms } => {
             visit_pattern_effect_regions(
@@ -418,6 +386,68 @@ fn visit_nested_effect_regions(
             );
         }
     }
+}
+
+// Handler construction is evaluated before each entry becomes active. Keep
+// its completion and ordered effect stack separate from expression dispatch.
+#[allow(clippy::too_many_arguments)]
+fn visit_handler_effect_regions(
+    body: &Expr,
+    entries: &[veln_ast::HandlerApplication],
+    region_nodes: &HashSet<veln_ast::NodeId>,
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    context: &FunctionEffectContext<'_>,
+    bindings: &mut PrivateBindings,
+    handled_effects: &mut ActiveHandledEffects,
+    track_handled_effects: bool,
+    visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
+) {
+    let handled_effect_count = handled_effects.len();
+    for entry in entries {
+        let expr_context = context.expression_context(current_module, current_package, bindings);
+        let call = effect_handler_context(entry, &expr_context);
+        if let Some(call) = &call {
+            call.complete_bindings(bindings);
+        }
+        for (index, arg) in entry.args.iter().enumerate() {
+            visit_nested_effect_regions(
+                arg,
+                region_nodes,
+                call.as_ref().and_then(|call| call.params.get(index)),
+                current_module,
+                current_package,
+                context,
+                bindings,
+                handled_effects,
+                track_handled_effects,
+                visit,
+            );
+        }
+        if track_handled_effects {
+            let expr_context =
+                context.expression_context(current_module, current_package, bindings);
+            if let Some(handler) = handler_for_path(&entry.handler, &expr_context) {
+                #[cfg(test)]
+                effect_inference_counters::record_handled_effect_stack_work(1);
+                handled_effects.push(handler.effect.clone());
+            }
+        }
+    }
+    visit_nested_effect_regions(
+        body,
+        region_nodes,
+        expected,
+        current_module,
+        current_package,
+        context,
+        bindings,
+        handled_effects,
+        track_handled_effects,
+        visit,
+    );
+    handled_effects.truncate(handled_effect_count);
 }
 
 // Pattern payloads introduce arm-local monotypes, independently of the

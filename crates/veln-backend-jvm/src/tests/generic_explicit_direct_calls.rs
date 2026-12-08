@@ -554,43 +554,7 @@ fn generic_handler_context_instances_keep_shared_bodies_and_concrete_arguments()
         "annotated_wrapper",
     ] {
         let wrapper = ir.functions.iter().find(|f| f.name == name).unwrap();
-        assert_eq!(wrapper.effects, ["stdio"], "{name}");
-        let veln_ir::IrStmtKind::Return { value } = &wrapper.body.last().unwrap().kind else {
-            panic!("{name}")
-        };
-        let veln_ir::IrExprKind::Handle { entries, .. } = &value.kind else {
-            panic!("{name}")
-        };
-        assert_eq!(value.ty, veln_ir::CoreType::int());
-        let mut argument = &entries[0].context_args[0];
-        assert_eq!(
-            argument.ty,
-            veln_ir::CoreType::vec(veln_ir::CoreType::int())
-        );
-        if let veln_ir::IrExprKind::CleanupRegion { region } = &argument.kind {
-            let veln_ir::IrStmtKind::Return { value } = &region.last().unwrap().kind else {
-                panic!()
-            };
-            argument = value;
-        }
-        if name != "annotated_wrapper" {
-            let veln_ir::IrExprKind::Call { target, args } = &argument.kind else {
-                panic!("{name}")
-            };
-            assert!(
-                matches!(target, veln_ir::IrCallTarget::Function(name) | veln_ir::IrCallTarget::CallbackBoundary { target: veln_ir::IrCallbackTarget::Function(name), .. } if name == "noisy")
-            );
-            assert_eq!(args[1].ty, argument.ty);
-            assert_eq!(
-                args[0].ty,
-                veln_ir::CoreType::Function {
-                    params: vec![veln_ir::CoreType::int()],
-                    variadic: None,
-                    return_type: Box::new(veln_ir::CoreType::int()),
-                    effects: vec![],
-                }
-            );
-        }
+        assert_handler_wrapper_arguments(wrapper);
     }
     assert_eq!(
         methods
@@ -599,4 +563,45 @@ fn generic_handler_context_instances_keep_shared_bodies_and_concrete_arguments()
             .count(),
         ir.functions.len()
     );
+}
+
+fn assert_handler_wrapper_arguments(wrapper: &veln_ir::IrFunction) {
+    let name = wrapper.name.as_str();
+    assert_eq!(wrapper.effects, ["stdio"], "{name}");
+    let veln_ir::IrStmtKind::Return { value } = &wrapper.body.last().unwrap().kind else {
+        panic!("{name}")
+    };
+    let veln_ir::IrExprKind::Handle { entries, .. } = &value.kind else {
+        panic!("{name}")
+    };
+    assert_eq!(value.ty, veln_ir::CoreType::int());
+    let mut argument = &entries[0].context_args[0];
+    assert_eq!(
+        argument.ty,
+        veln_ir::CoreType::vec(veln_ir::CoreType::int())
+    );
+    if let veln_ir::IrExprKind::CleanupRegion { region } = &argument.kind {
+        let veln_ir::IrStmtKind::Return { value } = &region.last().unwrap().kind else {
+            panic!()
+        };
+        argument = value;
+    }
+    if name != "annotated_wrapper" {
+        let veln_ir::IrExprKind::Call { target, args } = &argument.kind else {
+            panic!("{name}")
+        };
+        assert!(
+            matches!(target, veln_ir::IrCallTarget::Function(name) | veln_ir::IrCallTarget::CallbackBoundary { target: veln_ir::IrCallbackTarget::Function(name), .. } if name == "noisy")
+        );
+        assert_eq!(args[1].ty, argument.ty);
+        assert_eq!(
+            args[0].ty,
+            veln_ir::CoreType::Function {
+                params: vec![veln_ir::CoreType::int()],
+                variadic: None,
+                return_type: Box::new(veln_ir::CoreType::int()),
+                effects: vec![],
+            }
+        );
+    }
 }

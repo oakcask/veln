@@ -470,33 +470,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         // construction completes a monotype needed by later entries or the body.
         let mut bindings: Option<PrivateBindings> = None;
         for entry in entries {
-            let context = ExprEffectContext {
-                bindings: bindings
-                    .as_deref()
-                    .map_or(self.context.bindings, |b| b.as_slice()),
-                ..self.context.clone()
-            };
-            let call = effect_handler_context(entry, &context);
-            if let Some(call) = &call
-                && call.bindings.is_some()
-            {
-                call.complete_bindings(bindings.get_or_insert_with(|| {
-                    referenced_private_bindings(expr, self.context.bindings)
-                }));
-            }
-            let context = ExprEffectContext {
-                bindings: bindings
-                    .as_deref()
-                    .map_or(self.context.bindings, |b| b.as_slice()),
-                ..self.context.clone()
-            };
-            let mut collector = ExprEffectCollector {
-                context: &context,
-                inferred: self.inferred,
-            };
-            for (index, arg) in entry.args.iter().enumerate() {
-                collector.collect(arg, call.as_ref().and_then(|call| call.params.get(index)));
-            }
+            self.collect_handler_arguments(expr, entry, &mut bindings);
             argument_effects.push(self.inferred.split_off(before_handle));
         }
         let context = ExprEffectContext {
@@ -517,6 +491,43 @@ impl ExprEffectCollector<'_, '_, '_> {
             .collect::<Vec<_>>();
         let retained = ordered_handler_effects(&argument_effects, &body_effects, &handlers);
         self.push_all(&retained);
+    }
+
+    fn collect_handler_arguments(
+        &mut self,
+        expr: &Expr,
+        entry: &veln_ast::HandlerApplication,
+        bindings: &mut Option<PrivateBindings>,
+    ) {
+        let context = ExprEffectContext {
+            bindings: bindings
+                .as_deref()
+                .map_or(self.context.bindings, |b| b.as_slice()),
+            ..self.context.clone()
+        };
+        let call = effect_handler_context(entry, &context);
+        if let Some(call) = &call
+            && call.bindings.is_some()
+        {
+            call.complete_bindings(
+                bindings.get_or_insert_with(|| {
+                    referenced_private_bindings(expr, self.context.bindings)
+                }),
+            );
+        }
+        let context = ExprEffectContext {
+            bindings: bindings
+                .as_deref()
+                .map_or(self.context.bindings, |b| b.as_slice()),
+            ..self.context.clone()
+        };
+        let mut collector = ExprEffectCollector {
+            context: &context,
+            inferred: self.inferred,
+        };
+        for (index, arg) in entry.args.iter().enumerate() {
+            collector.collect(arg, call.as_ref().and_then(|call| call.params.get(index)));
+        }
     }
 
     fn push_all(&mut self, effects: &[String]) {
