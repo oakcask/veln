@@ -6,8 +6,12 @@ on:
       - main
     paths:
       - .github/workflows/test--standard-library.yaml
+      - .github/actions/cargo-dependencies/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
+      - examples/specification/**
       - crates/**/Cargo.toml
       - crates/**/*.rs
       - crates/veln-stdlib/veln/**
@@ -16,8 +20,12 @@ on:
   pull_request:
     paths:
       - .github/workflows/test--standard-library.yaml
+      - .github/actions/cargo-dependencies/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
+      - examples/specification/**
       - crates/**/Cargo.toml
       - crates/**/*.rs
       - crates/veln-stdlib/veln/**
@@ -36,5 +44,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Prepare Cargo dependencies and reference generation
+        uses: ./.github/actions/cargo-dependencies
       - name: Run Veln standard library tests
         run: bash scripts/agent-stdlib-test
