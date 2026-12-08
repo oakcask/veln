@@ -2,42 +2,47 @@ use super::*;
 
 #[test]
 fn joint_explicit_instances_publish_types_rows_and_completions_only_together() {
-    for bad in [
-        "let bad = choose<Vec<Int>>(noisy, xs, [\"bad\"])",
-        "let bad: Bool = choose<Vec<Int>>(noisy, xs, [1])",
-        "let bad = choose<Vec<Int>>(noisy, xs, [1], argument())",
-        "let bad = choose<Vec<Int>>(noisy, begin\n let alias = xs\n identity<Vec<Int>>(alias)\nend, [\"bad\"])",
-    ] {
-        let source = veln_source::SourceFile::new(
-            "main.veln",
-            format!(
-                "fn identity<T>(x: T) -> T\n x\nend\n\
+    for (aliases, target, rejected_index) in
+        [("", "choose", 1), (" let call = ((choose))\n", "call", 2)]
+    {
+        for bad in [
+            "let bad = choose<Vec<Int>>(noisy, xs, [\"bad\"])",
+            "let bad: Bool = choose<Vec<Int>>(noisy, xs, [1])",
+            "let bad = choose<Vec<Int>>(noisy, xs, [1], argument())",
+            "let bad = choose<Vec<Int>>(noisy, begin\n let alias = xs\n identity<Vec<Int>>(alias)\nend, [\"bad\"])",
+        ] {
+            let bad = bad.replace("choose<", &format!("{target}<"));
+            let source = veln_source::SourceFile::new(
+                "main.veln",
+                format!(
+                    "fn identity<T>(x: T) -> T\n x\nend\n\
              fn choose<T, effect E>(f: fn(T) -> T effects [...E], x: T, y: T) -> T effects [...E]\n f(x)\nend\n\
              fn noisy(x: Vec<Int>) -> Vec<Int> effects [stdio]\n x\nend\n\
              fn quiet(x: Vec<String>) -> Vec<String>\n x\nend\n\
              fn argument() -> Bool effects [fs]\n true\nend\n\
-             fn caller() -> ()\n let xs = []\n {bad}\n let good = choose<Vec<String>>(quiet, xs, [\"ok\"])\n ()\nend\n"
-            ),
-        );
-        let parsed = veln_syntax::parse(&source);
-        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
-        let module = veln_ast::lower_surface_ast(&parsed.tree);
-        let env = TypeEnvironment::from_module(&module);
-        let caller = module
-            .functions
-            .iter()
-            .find(|f| f.name.as_deref() == Some("caller"))
-            .unwrap();
-        let mut interner = VariantDiagnosticInterner::default();
-        let mut checker = FunctionChecker::for_source_declaration(caller, &env, &mut interner);
-        checker.check_function_annotations();
-        for (index, line) in caller.body.iter().enumerate() {
-            checker.check_body_line(index, line);
-            if index == 1 {
-                assert_rejected_instance_rolled_back(&checker, bad.contains(": Bool"));
+             fn caller() -> ()\n{aliases} let xs = []\n {bad}\n let good = {target}<Vec<String>>(quiet, xs, [\"ok\"])\n ()\nend\n"
+                ),
+            );
+            let parsed = veln_syntax::parse(&source);
+            assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+            let module = veln_ast::lower_surface_ast(&parsed.tree);
+            let env = TypeEnvironment::from_module(&module);
+            let caller = module
+                .functions
+                .iter()
+                .find(|f| f.name.as_deref() == Some("caller"))
+                .unwrap();
+            let mut interner = VariantDiagnosticInterner::default();
+            let mut checker = FunctionChecker::for_source_declaration(caller, &env, &mut interner);
+            checker.check_function_annotations();
+            for (index, line) in caller.body.iter().enumerate() {
+                checker.check_body_line(index, line);
+                if index == rejected_index {
+                    assert_rejected_instance_rolled_back(&checker, bad.contains(": Bool"));
+                }
             }
+            assert_accepted_instance_published(&checker);
         }
-        assert_accepted_instance_published(&checker);
     }
 }
 

@@ -118,8 +118,8 @@ and
 [`generic semantic gap JSON`](../../examples/specification/check/generic-function-semantic-gap-json/)
 cases fix these rendered and structured outcomes.
 
-A joint declaration call with a complete explicit ordinary list reports a
-wrong type-argument count with `type.type_argument_count` at the type-applied
+A joint declaration or transparent local alias call with a complete explicit
+ordinary list reports a wrong type-argument count with `type.type_argument_count` at the type-applied
 callee and relates the owning declaration. A wrong value-argument count reports
 `core.call_arity_mismatch` at the call. An incompatible value, callback, or row
 upper bound reports `type.mismatch` at the failed argument; an incompatible
@@ -229,8 +229,8 @@ diagnostics as their owning declaration. Related notes identify the original
 owner and binders, not a fresh declaration named after the local alias.
 `type.explicit_type_arguments` reports `monomorphic value does not accept type
 arguments` at an applied monomorphic local or parameter. A retained annotation
-origin appears as a `type_origin` note. A scheme alias used without a complete
-expected function type outside a transparent alias initializer reports
+origin appears as a `type_origin` note. An ordinary-only scheme alias used
+without a complete expected function type outside a transparent alias initializer reports
 `type.generic_ambiguity` at the reference, with its `generic_declaration` note.
 An incorrect value-argument count reports `core.call_arity_mismatch` at the alias
 call, with `details.facts.expected_argument_count`,
@@ -241,6 +241,16 @@ locals. The checked
 and [`JSON`](../../examples/specification/check/generic-local-scheme-aliases-json/)
 examples pin primary failures, argument positions, declaration and binder notes,
 competing bound locations, and the monotype origin.
+
+A joint local scheme alias called without its ordinary type list reports
+`type.explicit_type_arguments` at the callee with the primary message
+`this function requires explicit ordinary type arguments`. A joint alias
+reference used as a function value outside a transparent initializer reports
+the same identifier at the reference with `joint generic function value
+requires an explicit call`. Both relate the original `generic_declaration`.
+The checked [`joint alias human`](../../examples/specification/check/generic-joint-local-explicit-aliases-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-local-explicit-aliases-json/)
+examples cover these failures, original binders, and rejected-instance isolation.
 
 [Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
 the owning declaration's count, substitution, and monotype-selection diagnostic

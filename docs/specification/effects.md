@@ -78,7 +78,9 @@ anew. The checker rejects incompatible callbacks and row upper-bound conflicts
 after both substitutions. Rejection retains argument-evaluation effects, but
 publishes no tentative callee effects, rows, or local completion. These rules
 also cover rejection by the call's result context. This facility does not add
-joint inference with omitted ordinary arguments or joint function scheme aliases.
+joint inference with omitted ordinary arguments, joint public scheme aliases,
+or joint monotype function-value selection. Transparent local aliases support
+these explicit joint calls under the local alias rules below.
 The checked [`joint source`](../../examples/specification/check/generic-explicit-joint-calls/)
 and [`boundary diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-json/)
 support this boundary.
@@ -119,12 +121,23 @@ Selection does not instantiate effect-row binders or infer a joint type/row
 substitution.
 
 A [transparent local scheme alias](types.md#local-generic-function-scheme-aliases)
-retains the same concrete invocation effects. Creating a direct or transitive
-alias is pure; calling it or invoking a monotype selected from it requires the
-owning declaration's effects. Explicit and inferred alias calls contribute
-these effects to private-wrapper inference only after successful argument
-checking. This includes a scheme alias selected inside a record or list
-argument: independent sibling arguments or the available result context can
+retains the owning declaration's concrete invocation effects. Creating a direct
+or transitive alias is pure, including for a joint type/row scheme. An accepted
+joint alias call requires a complete ordinary type list and substitutes its
+inferred row into callback types, results, and invocation effects under the
+joint-call rules above. Private wrappers infer those accepted effects; public
+callers must declare them. A rejected instance contributes no callee effects
+or tentative local completion, but argument-evaluation effects remain required.
+The checked
+[`joint alias compiler example`](../../examples/specification/check/generic-joint-local-explicit-aliases/)
+and [`boundary diagnostics`](../../examples/specification/check/generic-joint-local-explicit-aliases-json/)
+corroborate pure alias creation, row preservation, and rejection-state behavior.
+
+For an ordinary-only scheme, calling an alias or invoking a monotype selected
+from it requires the owning declaration's effects. Explicit and inferred alias
+calls contribute these effects to private-wrapper inference only after
+successful argument checking. This includes a scheme alias selected inside a
+record or list argument: independent sibling arguments or the available result context can
 complete the member's monomorphic function type. Sibling argument order does
 not change the accepted call's effects. The aggregate transports selected
 callbacks without invoking them; the call still requires the callee's own
@@ -511,8 +524,11 @@ effect binder is the final entry, as in `<T, effect E>`. The
 owns the accepted declaration-list forms. A declaration with both binder kinds
 supports a complete explicit ordinary type list and an inferred row under the
 [explicit joint-call rules](types.md#explicit-types-with-an-inferred-effect-row).
-Omitting the ordinary list and retaining a joint function scheme through an
-alias remain unsupported. The bound row may appear as the final
+A [transparent local scheme alias](types.md#local-generic-function-scheme-aliases)
+also retains both binder lists for a fixed-arity source-loaded declaration and
+supports calls with the complete explicit ordinary type list and an inferred
+row. Omitted ordinary arguments and joint public scheme aliases remain
+unsupported. The bound row may appear as the final
 `...E` entry in that function's declared effect set and in nested function type
 effect sets inside the function signature. An unbound row tail, more than one
 row tail in one effect set, or a row tail before a later effect entry is

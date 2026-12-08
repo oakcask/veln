@@ -199,7 +199,7 @@ fn initializer_scheme(
     };
     context
         .explicit_calls
-        .supports_inference(function)
+        .supports_scheme(function)
         .then(|| std::sync::Arc::new(function.clone()))
 }
 

@@ -413,7 +413,7 @@ pub(crate) fn private_transparent_generic_scheme(
     )?;
     signatures
         .explicit_calls
-        .supports_inference(function)
+        .supports_scheme(function)
         .then(|| std::sync::Arc::new(function.clone()))
 }
 
@@ -439,8 +439,13 @@ pub(super) fn infer_private_local_name_type(
     expected: Option<&Type>,
     bindings: &mut PrivateBindings,
     adts: &AdtRegistry,
+    explicit: Option<&crate::call_resolution::generic::ExplicitCallTypes>,
 ) -> Type {
     if let Some(function) = &bindings[index].generic_scheme {
+        // A retained joint scheme is callable only with explicit ordinary types.
+        if !explicit.is_some_and(|explicit| explicit.supports_inference(function)) {
+            return Type::Unknown;
+        }
         return crate::call_resolution::generic::function_value_inference_type(
             function, expected, adts,
         )

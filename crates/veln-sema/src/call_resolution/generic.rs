@@ -134,9 +134,20 @@ pub(crate) fn in_direct_scope(function: &FunctionSignature, environment: &TypeEn
         .is_none()
 }
 
-// Joint schemes are supported only at explicit declaration calls. Keep ordinary
-// inference, transparent scheme aliases and monotype selection on their old scope,
-// including declarations whose effect binder happens not to occur in the signature.
+// Keeping a scheme does not grant ordinary inference or monotype selection.
+// Joint local aliases use the same explicit instance boundary as declarations,
+// while joint public aliases remain outside that boundary.
+pub(crate) fn in_local_scheme_scope(
+    function: &FunctionSignature,
+    environment: &TypeEnvironment,
+) -> bool {
+    in_direct_scope(function, environment)
+        || (environment
+            .explicit_generic_effect_binder(function)
+            .is_some()
+            && in_explicit_direct_scope(function, environment))
+}
+
 pub(crate) fn in_explicit_direct_scope(
     function: &FunctionSignature,
     environment: &TypeEnvironment,
@@ -298,6 +309,7 @@ pub(crate) struct ExplicitCallTypes {
     calls: HashMap<ExplicitCallSite, ExplicitCallType>,
     arguments: HashMap<ExplicitCallSite, Vec<Type>>,
     inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
+    joint_schemes: HashMap<crate::semantic_model::FunctionKey, String>,
 }
 
 // Source paths are package-relative, not globally unique. Use caller ownership
@@ -335,9 +347,16 @@ fn explicit_row_renaming(
     function: &FunctionSignature,
     environment: &TypeEnvironment,
 ) -> crate::effect_rows::EffectRowSubstitutions {
-    environment
-        .explicit_generic_effect_binder(function)
-        .map(|binder| vec![(binder.name.clone(), vec![format!("...{EXPLICIT_CALL_ROW}")])])
+    row_renaming(
+        environment
+            .explicit_generic_effect_binder(function)
+            .map(|binder| binder.name.as_str()),
+    )
+}
+
+fn row_renaming(binder: Option<&str>) -> crate::effect_rows::EffectRowSubstitutions {
+    binder
+        .map(|name| vec![(name.to_owned(), vec![format!("...{EXPLICIT_CALL_ROW}")])])
         .unwrap_or_default()
 }
 
@@ -361,11 +380,22 @@ pub(crate) fn explicit_instance(
     arguments: &[Type],
     environment: &TypeEnvironment,
 ) -> ExplicitCallType {
+    explicit_instance_with_row(
+        function,
+        arguments,
+        environment
+            .explicit_generic_effect_binder(function)
+            .map(|binder| binder.name.as_str()),
+    )
+}
+
+fn explicit_instance_with_row(
+    function: &FunctionSignature,
+    arguments: &[Type],
+    binder: Option<&str>,
+) -> ExplicitCallType {
     use crate::effect_rows::instantiate_effect_rows_in_type;
-    if environment
-        .explicit_generic_effect_binder(function)
-        .is_none()
-    {
+    if binder.is_none() {
         let (params, result) = instantiate(function, arguments);
         return ExplicitCallType {
             target_name: function.target_name.clone(),
@@ -375,7 +405,7 @@ pub(crate) fn explicit_instance(
         };
     }
     let call_bound_row = Some(EXPLICIT_CALL_ROW.to_string());
-    let rows = explicit_row_renaming(function, environment);
+    let rows = row_renaming(binder);
     let substitutions = function
         .type_parameters
         .iter()
@@ -400,6 +430,30 @@ pub(crate) fn explicit_instance(
         ),
         call_bound_row,
     }
+}
+
+fn joint_scheme_binders(
+    functions: &[FunctionSignature],
+    environment: &TypeEnvironment,
+) -> HashMap<crate::semantic_model::FunctionKey, String> {
+    functions
+        .iter()
+        .filter_map(|function| {
+            if function.type_parameters.is_empty() || !in_local_scheme_scope(function, environment)
+            {
+                return None;
+            }
+            let binder = environment.explicit_generic_effect_binder(function)?;
+            Some((
+                (
+                    function.package_name.clone(),
+                    function.module_name.clone(),
+                    function.name.clone(),
+                ),
+                binder.name.clone(),
+            ))
+        })
+        .collect()
 }
 
 fn inferred_declarations(
@@ -464,6 +518,7 @@ impl ExplicitCallTypes {
             .collect::<HashMap<_, _>>();
         let mut index = Self {
             inferred_declarations: inferred_declarations(functions, environment),
+            joint_schemes: joint_scheme_binders(functions, environment),
             ..Self::default()
         };
         for caller in &module.functions {
@@ -498,6 +553,20 @@ impl ExplicitCallTypes {
         ))
     }
 
+    pub(crate) fn supports_scheme(&self, function: &FunctionSignature) -> bool {
+        self.supports_inference(function) || self.joint_binder(function).is_some()
+    }
+
+    fn joint_binder(&self, function: &FunctionSignature) -> Option<&str> {
+        self.joint_schemes
+            .get(&(
+                function.package_name.clone(),
+                function.module_name.clone(),
+                function.name.clone(),
+            ))
+            .map(String::as_str)
+    }
+
     pub(crate) fn get(
         &self,
         callee: &Expr,
@@ -518,7 +587,7 @@ impl ExplicitCallTypes {
         module: Option<&str>,
         package: Option<&str>,
     ) -> Option<ExplicitCallType> {
-        if !self.supports_inference(function) {
+        if !self.supports_scheme(function) {
             return None;
         }
         let arguments = self
@@ -527,13 +596,11 @@ impl ExplicitCallTypes {
         if arguments.len() != function.type_parameters.len() {
             return None;
         }
-        let (params, result) = instantiate(function, arguments);
-        Some(ExplicitCallType {
-            target_name: function.target_name.clone(),
-            call_bound_row: None,
-            params,
-            result,
-        })
+        Some(explicit_instance_with_row(
+            function,
+            arguments,
+            self.joint_binder(function),
+        ))
     }
 
     fn body(

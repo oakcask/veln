@@ -1,0 +1,141 @@
+# CLI contract: joint alias failures report the failed fact and original declaration/binder provenance without leaking tentative effects or completions.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 11
+
+[[diagnostics]]
+id = "type.type_argument_count"
+message = "expected 2 type argument(s), but found 1"
+[diagnostics.span]
+file = "main.veln"
+line = 38
+column = 14
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `String`"
+[diagnostics.span]
+file = "main.veln"
+line = 39
+column = 38
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn(Int) -> String effects [stdio]`, but found `fn(String) -> Int effects [stdio]`"
+[diagnostics.span]
+file = "main.veln"
+line = 40
+column = 35
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn(fn(Int) -> Int effects [stdio]) -> ()`, but found `fn(fn(Int) -> Int) -> ()`"
+[diagnostics.span]
+file = "main.veln"
+line = 41
+column = 36
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Bool`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 42
+column = 21
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `String`"
+[diagnostics.span]
+file = "main.veln"
+line = 44
+column = 39
+
+[[diagnostics]]
+id = "core.call_arity_mismatch"
+message = "call expects 2 argument(s), but got 1"
+[diagnostics.span]
+file = "main.veln"
+line = 47
+column = 14
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved value `absent`"
+[diagnostics.span]
+file = "main.veln"
+line = 48
+column = 44
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "this function requires explicit ordinary type arguments"
+[diagnostics.span]
+file = "main.veln"
+line = 49
+column = 17
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 50
+column = 36
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 54
+column = 1
+
+[[json_assert]]
+path = "diagnostics.3.related.0.path.1.kind"
+equals = "effect_set"
+
+[[json_assert]]
+path = "diagnostics.3.related.2.kind"
+equals = "effect_row_bound"
+
+[[json_assert]]
+path = "diagnostics.3.related.2.span.start.line"
+equals = 41
+
+[[json_assert]]
+path = "diagnostics.3.related.2.span.start.column"
+equals = 28
+
+[[json_assert]]
+path = "diagnostics.3.related.4.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.4.span.start.line"
+equals = 22
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.9.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.10.details.inferred_effects"
+equals = ["stdio"]

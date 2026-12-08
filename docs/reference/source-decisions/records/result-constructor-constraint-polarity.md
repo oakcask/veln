@@ -47,11 +47,11 @@ preservation. Incomplete expected types do not gain pending completion, and
 aliases of the selected value retain only its monotype.
 
 [Transparent local scheme aliases](../../../specification/types.md#local-generic-function-scheme-aliases)
-reuse the owning declaration's constraints for each call or complete monotype
-selection. Keeping the scheme does not specialize it at the first use or add
-a new polarity model. A pending call result still completes one monomorphic
-instance under the retained-bound rules above; it is not the retained function
-scheme. Within a generic call, independent sibling bounds or the available
+of ordinary-only declarations reuse the owning declaration's constraints for
+each call or complete monotype selection. Keeping the scheme does not specialize
+it at the first use or add a new polarity model. A pending call result still
+completes one monomorphic instance under the retained-bound rules above; it is
+not the retained function scheme. Within a generic call, independent sibling bounds or the available
 result context can complete a list or record member's expected callable type
 before monotype selection. This remains a per-use selection under the same
 bounded constraints, not a new quantifier or a pending polymorphic aggregate.
@@ -60,6 +60,13 @@ unchanged. The
 [`local-alias semantic tests`](../../../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
 corroborate bounded record selection, independent instances, and rejection-state
 preservation through this boundary.
+
+Joint local aliases retain both ordinary and effect-row binders, but do not
+extend this ordinary inference or monotype-selection boundary. Their calls fix
+every ordinary type explicitly and infer only the effect row under the
+[explicit joint-call rules](../../../specification/types.md#explicit-types-with-an-inferred-effect-row).
+Scheme retention therefore does not imply omitted-argument joint inference or
+pending joint-result completion.
 
 An unselected callback's declaration-owned rigid binders are not independent
 bounds on the enclosing call. Treating them as such would confuse a reusable

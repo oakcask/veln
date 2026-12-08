@@ -1,0 +1,30 @@
+# CLI contract: joint alias failures report the failed fact and original declaration/binder provenance without leaking tentative effects or completions.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = [
+  'main.veln:38:14: error[type.type_argument_count]: expected 2 type argument(s), but found 1',
+  'note: main.veln:1:1: Function `apply` declares 2 ordinary type parameter(s).',
+  'main.veln:39:38: error[type.mismatch]: expected `Int`, but found `String`',
+  'main.veln:40:35: error[type.mismatch]: expected `fn(Int) -> String effects [stdio]`, but found `fn(String) -> Int effects [stdio]`',
+  'main.veln:41:36: error[type.mismatch]: expected `fn(fn(Int) -> Int effects [stdio]) -> ()`, but found `fn(fn(Int) -> Int) -> ()`',
+  'note: main.veln:22:1: Callee parameter type declared here.',
+  'note: main.veln:41:28: This argument requires row effects [stdio].',
+  "note: main.veln:41:17: Explicit type arguments fix this call's parameter types here.",
+  'note: main.veln:22:15: Effect row `E` declared here.',
+  'note: main.veln:22:16: Type parameter `T` declared here.',
+  'main.veln:42:21: error[type.mismatch]: expected `Bool`, but found `Int`',
+  'main.veln:44:39: error[type.mismatch]: expected `Int`, but found `String`',
+  'main.veln:47:14: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 1',
+  'main.veln:48:44: error[name.unresolved]: unresolved value `absent`',
+  'main.veln:49:17: error[type.explicit_type_arguments]: this function requires explicit ordinary type arguments',
+  'main.veln:50:36: error[type.explicit_type_arguments]: joint generic function value requires an explicit call',
+  'main.veln:54:1: error[effect.missing_public]: public function uses undeclared effect `stdio`',
+  'note: main.veln:56:2: Call to `apply` requires this effect.',
+]
+not_contains = ['main.veln:45:', 'main.veln:46:', 'main.veln:59:', '$explicit_call_row', 'type.local_inference_incomplete']
+
+[stderr]
+format = "empty"

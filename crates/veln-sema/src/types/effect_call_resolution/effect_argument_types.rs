@@ -70,8 +70,11 @@ fn type_for_contextual_effect_argument(
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
     if let Some(EffectValueType::Function(function)) = effect_value_type_for_expr(expr, context)
-        && context.explicit_calls.supports_inference(function)
+        && context.explicit_calls.supports_scheme(function)
     {
+        if !context.explicit_calls.supports_inference(function) {
+            return None;
+        }
         // A known scheme either selects here or awaits a complete
         // context. Private inference cannot add independent evidence;
         // do not copy visible bindings just to repeat that selection.

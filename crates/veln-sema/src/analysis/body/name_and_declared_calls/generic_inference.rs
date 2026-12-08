@@ -45,11 +45,34 @@ impl FunctionChecker<'_> {
         let function = local_scheme
             .as_deref()
             .or_else(|| generic::direct_function(callee, self.function, self.environment))?;
+        if local_scheme.is_some() && !generic::in_direct_scope(function, self.environment) {
+            self.reject_implicit_joint_scheme_call(callee, args, function);
+            return Some((Type::Unknown, None));
+        }
         if function.type_parameters.is_empty()
             || !generic::in_direct_scope(function, self.environment)
         {
             return None;
         }
+        Some(self.infer_ordinary_call_transaction(
+            expr,
+            callee,
+            args,
+            expected,
+            function,
+            allow_pending,
+        ))
+    }
+
+    fn infer_ordinary_call_transaction(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        args: &[Expr],
+        expected: Option<&ExpectedType>,
+        function: &FunctionSignature,
+        allow_pending: bool,
+    ) -> (Type, Option<std::sync::Arc<PendingGenericCall>>) {
         // Initializer dispatch bypasses infer_expr only for this direct call.
         #[cfg(test)]
         if allow_pending {
@@ -69,7 +92,26 @@ impl FunctionChecker<'_> {
             self.rollback_binding_inference_transaction();
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
-        Some((result, pending))
+        (result, pending)
+    }
+
+    fn reject_implicit_joint_scheme_call(
+        &mut self,
+        callee: &Expr,
+        args: &[Expr],
+        function: &FunctionSignature,
+    ) {
+        self.generic_call_failure(
+            &callee.span,
+            function,
+            "type.explicit_type_arguments",
+            "this function requires explicit ordinary type arguments".to_string(),
+        );
+        let checked_before = std::mem::take(&mut self.checked_call_types);
+        self.begin_binding_inference_transaction();
+        self.infer_unconstrained_arguments(args);
+        self.rollback_binding_inference_transaction();
+        self.finish_ordinary_checked_calls(checked_before, false);
     }
 
     fn infer_ordinary_instance(
