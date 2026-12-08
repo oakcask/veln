@@ -3,7 +3,9 @@ use super::effect_argument_types::{
     inferred_ordinary_call_effects,
 };
 use super::*;
-use crate::effect_rows::{instantiate_effect_rows, instantiate_effect_rows_in_type};
+use crate::effect_rows::{
+    EffectRowSubstitutions, instantiate_effect_rows, instantiate_effect_rows_in_type,
+};
 
 pub(in crate::types) fn instantiate_call_effect_rows(
     signature: &FunctionSignature,
@@ -109,7 +111,7 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
         return None;
     }
     let arguments = args.iter().collect::<Vec<_>>();
-    let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
+    let bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
     let pure_wrapper =
         result_context.is_none() && pure_row_free_call_wraps_call(row, effects, args);
     if pure_wrapper && bindings.is_none() {
@@ -122,19 +124,16 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
             EffectCallContext::parameters(argument_params(params, variadic, args.len())),
         ));
     }
-    let checked_arguments = callable_argument_comparisons(
+    let admitted = checked_callable_effect_context(
         params,
         variadic,
         row,
         &arguments,
-        bindings.as_mut(),
+        bindings,
         context,
-    )
-    .and_then(|comparisons| {
-        let rows = checked_callable_row_substitutions(row, &comparisons, context.adts)?;
-        Some((comparisons, rows))
-    });
-    let Some((comparisons, row_substitutions)) = checked_arguments else {
+        result_context,
+    );
+    let Some((row_substitutions, call_context)) = admitted else {
         // A pure row-free wrapper contributes no invocation effects, even on
         // rejection. Keep its parameter contexts for independent argument
         // checking, but never publish its tentative local completions. Losing
@@ -146,6 +145,32 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
             )
         });
     };
+    Some((
+        instantiate_effect_rows(effects, &row_substitutions),
+        call_context,
+    ))
+}
+
+// Admit arguments, row bounds, and the result as one transaction. Only an
+// accepted instance exports completed bindings and substituted parameter types.
+fn checked_callable_effect_context(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    arguments: &[&Expr],
+    mut bindings: Option<PrivateBindings>,
+    context: &ExprEffectContext<'_>,
+    result_context: Option<(&Type, &Type)>,
+) -> Option<(EffectRowSubstitutions, EffectCallContext)> {
+    let comparisons = callable_argument_comparisons(
+        params,
+        variadic,
+        row,
+        arguments,
+        bindings.as_mut(),
+        context,
+    )?;
+    let row_substitutions = checked_callable_row_substitutions(row, &comparisons, context.adts)?;
     if let Some((result, expected)) = result_context
         && !crate::type_relations::is_assignable_with_registry(
             expected,
@@ -155,18 +180,16 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
     {
         return None;
     }
-    Some((
-        instantiate_effect_rows(effects, &row_substitutions),
-        EffectCallContext {
-            // Argument-effect traversal must use the admitted row instance,
-            // not send the unresolved declaration row back into nested calls.
-            params: comparisons
-                .iter()
-                .map(|(param, _)| instantiate_effect_rows_in_type(param, &row_substitutions))
-                .collect(),
-            bindings,
-        },
-    ))
+    let call_context = EffectCallContext {
+        // Argument-effect traversal must use the admitted row instance,
+        // not send the unresolved declaration row back into nested calls.
+        params: comparisons
+            .iter()
+            .map(|(param, _)| instantiate_effect_rows_in_type(param, &row_substitutions))
+            .collect(),
+        bindings,
+    };
+    Some((row_substitutions, call_context))
 }
 
 fn pure_row_free_call_wraps_call(

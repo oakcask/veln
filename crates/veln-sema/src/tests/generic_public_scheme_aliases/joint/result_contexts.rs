@@ -33,7 +33,10 @@ fn joint_non_tail_calls_discard_results_without_a_return_constraint() {
                         .values()
                         .map(|instance| {
                             assert_eq!(instance.target_name, "identity");
-                            assert_eq!(instance.params, [instance.result.clone()]);
+                            assert_eq!(
+                                instance.params.as_slice(),
+                                std::slice::from_ref(&instance.result)
+                            );
                             instance.result.render()
                         })
                         .collect::<Vec<_>>();
