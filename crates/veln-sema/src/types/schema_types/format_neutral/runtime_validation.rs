@@ -115,7 +115,7 @@ fn format_neutral_runtime_validation_type(
                 return None;
             }
             args.iter()
-                .all(|arg| !format_neutral_type_contains_refinement(arg))
+                .all(|arg| !arg.contains_variant_refinement())
                 .then(|| {
                     (
                         Type::resolved_named(name.clone(), identity.clone(), args.to_vec()),
@@ -141,7 +141,7 @@ fn format_neutral_runtime_validation_type(
             adt_stack,
             completed_adts,
         ),
-        _ if !format_neutral_type_contains_refinement(ty) => Some((ty.clone(), false)),
+        _ if !ty.contains_variant_refinement() => Some((ty.clone(), false)),
         _ => None,
     }
 }
@@ -219,7 +219,7 @@ fn format_neutral_runtime_validation_named_type(
         ) {
             return None;
         }
-        return (!format_neutral_type_contains_refinement(ty)).then(|| (ty.clone(), false));
+        return (!ty.contains_variant_refinement()).then(|| (ty.clone(), false));
     };
     if !kind.is_container() {
         return Some((ty.clone(), false));
@@ -447,29 +447,6 @@ fn format_neutral_runtime_validation_source_adt_payload_has_refinement(
     Some(payload_has_refinement)
 }
 
-fn format_neutral_type_contains_refinement(ty: &Type) -> bool {
-    match ty {
-        Type::VariantRefinement { .. } => true,
-        Type::Named { args, .. } => args.iter().any(format_neutral_type_contains_refinement),
-        Type::Record(fields) => fields
-            .iter()
-            .any(|(_, field_ty)| format_neutral_type_contains_refinement(field_ty)),
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            ..
-        } => {
-            params.iter().any(format_neutral_type_contains_refinement)
-                || variadic
-                    .as_deref()
-                    .is_some_and(format_neutral_type_contains_refinement)
-                || format_neutral_type_contains_refinement(return_type)
-        }
-        Type::Unknown => false,
-    }
-}
-
 fn runtime_validation_field_type(
     module: &SurfaceModule,
     schema: &SchemaDecl,
@@ -512,4 +489,62 @@ fn runtime_validation_field_type(
         (erased, field_has_refinement)
     };
     Some(erased)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validation_fallback_rejects_nested_callable_refinements_without_erasing_them() {
+        let source = veln_source::SourceFile::new("main.veln", "");
+        let module = veln_ast::lower_surface_ast(&veln_syntax::parse(&source).tree);
+        let adts = AdtRegistry::from_module(&module);
+        let refined = Type::variant_refinement("State", Vec::new(), vec!["Ready".to_string()]);
+        for leaf in [Type::Unknown, Type::int(), refined] {
+            for nested in [
+                leaf.clone(),
+                Type::named("Wrapper", vec![leaf.clone()]),
+                Type::Record(vec![("value".to_string(), leaf.clone())]),
+            ] {
+                for position in 0..3 {
+                    let mut callback = Type::Function {
+                        params: vec![Type::int()].into(),
+                        variadic: Some(Box::new(Type::int())),
+                        return_type: Box::new(Type::int()),
+                        effects: Vec::new(),
+                    };
+                    let Type::Function {
+                        params,
+                        variadic,
+                        return_type,
+                        ..
+                    } = &mut callback
+                    else {
+                        unreachable!()
+                    };
+                    match position {
+                        0 => params[0] = nested.clone(),
+                        1 => *variadic = Some(Box::new(nested.clone())),
+                        _ => **return_type = nested.clone(),
+                    }
+                    let result = format_neutral_runtime_validation_type(
+                        &module,
+                        None,
+                        None,
+                        &adts,
+                        &callback,
+                        &mut Vec::new(),
+                        &mut HashMap::new(),
+                    );
+                    let expected = if matches!(leaf, Type::VariantRefinement { .. }) {
+                        None
+                    } else {
+                        Some((callback.clone(), false))
+                    };
+                    assert_eq!(result, expected, "callback: {}", callback.render());
+                }
+            }
+        }
+    }
 }

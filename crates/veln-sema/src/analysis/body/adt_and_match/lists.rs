@@ -54,8 +54,7 @@ impl<'a> FunctionChecker<'a> {
         if let Some(expected) = expected
             && expected.ty.vec_part().is_some()
             && !expected.ty.contains_unknown()
-            && (self.diagnostics.len() != diagnostic_count
-                || !type_contains_variant_refinement(&actual))
+            && (self.diagnostics.len() != diagnostic_count || !actual.contains_variant_refinement())
         {
             expected.ty.clone()
         } else {
