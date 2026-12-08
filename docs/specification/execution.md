@@ -333,12 +333,18 @@ alias chain, nominally distinct ADTs, and ordered argument/body effects. The
 checks one Object method per original declaration and no alias-specific body.
 A joint public scheme also uses the original shared body. Its complete
 ordinary arguments and inferred row survive checked core and typed IR,
-including callback parameter and result effects. The checked
+including callback parameter and result effects. A non-tail expression statement
+discards the returned value, not execution of the call: arguments and the owning
+body still run once in source order, with their required effects. Discarding an
+`Int` or `String` result in a function returning `()` does not constrain that
+instance to return `()` or fix the scheme for later calls. The checked
 [`joint public JVM example`](../../examples/specification/run/generic-joint-public-explicit-aliases/)
 observes independent type/row instances through dependency exports, nominal
 ADT and callback transport, inert creation, and ordered single argument
-evaluation. The method-table test also checks that joint aliases add no body
-or runtime type/row arguments. This boundary requires declaration sources;
+evaluation. It also observes an effectful discarded call through a transparent
+local alias and accepts discarded results through direct declarations and
+dependency re-exports. The method-table test also checks that joint aliases add
+no body or runtime type/row arguments. This boundary requires declaration sources;
 artifact-only linkage, omitted-argument joint inference, and joint monotype
 function-value selection remain unsupported.
 

@@ -14,7 +14,7 @@ equals = "partial"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 9
+equals = 13
 
 [[json_assert]]
 path = "diagnostics.0.details.expected_type"
@@ -98,3 +98,51 @@ message = "hole requires a `Int` value"
 file = "main.veln"
 line = 16
 column = 2
+
+[[json_assert]]
+path = "diagnostics.9.details.label"
+equals = "_discarded"
+
+[[json_assert]]
+path = "diagnostics.9.details.expected_type"
+equals = "unknown"
+
+[[json_assert]]
+path = "diagnostics.9.details.expected_type_source"
+equals = "unknown"
+
+[[json_assert]]
+path = "diagnostics.10.details.label"
+equals = "_argument"
+
+[[json_assert]]
+path = "diagnostics.10.details.expected_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.10.details.expected_type_source"
+equals = "declared"
+
+[[json_assert]]
+path = "diagnostics.11.details.label"
+equals = "_annotated"
+
+[[json_assert]]
+path = "diagnostics.11.details.expected_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.11.details.expected_type_source"
+equals = "declared"
+
+[[json_assert]]
+path = "diagnostics.12.details.label"
+equals = "_tail"
+
+[[json_assert]]
+path = "diagnostics.12.details.expected_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.12.details.expected_type_source"
+equals = "declared"

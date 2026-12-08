@@ -62,3 +62,12 @@ fn inferred_match_context(flag: Bool, candidate: State) -> ()
 		false => _
 	end
 end
+
+# Compiler diagnostic contract: a discarded hole has no return context;
+# parameter, annotation, and actual tail contexts remain concrete.
+fn discarded_context(candidate: Int) -> Int
+	_discarded
+	accept(_argument)
+	let annotated: Int = _annotated
+	_tail
+end

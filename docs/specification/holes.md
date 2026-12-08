@@ -38,11 +38,17 @@ record contains:
 | `local_bindings` | Visible names considered by candidate lookup. |
 | `candidate_queries` | Advisory lookup and repair records. |
 
-Concrete expected types flow from function returns, call arguments, record
-fields, `if` branches, `match` arms, and ADT constructor payloads. The human
-diagnostic and `details.expected_type` use the same rendered type. A hole with
+Concrete expected types flow from function-body tail expressions, local
+annotations, call arguments, record fields, `if` branches, `match` arms, and ADT
+constructor payloads. A non-tail expression statement does not inherit the
+enclosing function's return type. A bare hole in that position therefore has
+unknown context, while a hole passed to a known call parameter still receives
+that parameter's type. The human diagnostic and `details.expected_type` use the
+same rendered type. A hole with
 no concrete context retains `expected_type: "unknown"` and the unknown-type
-message.
+message. The checked
+[`expected-type example`](../../examples/specification/check/hole-expected-type-flow-json/)
+contrasts discarded holes with parameter, annotation, and tail contexts.
 
 A typed module `let` annotation also supplies the expected type while its
 initializer is checked. The hole still lies outside the finite-data initializer

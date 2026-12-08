@@ -85,6 +85,19 @@ The checked [`joint source`](../../examples/specification/check/generic-explicit
 and [`boundary diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-json/)
 support this boundary.
 
+[Discarding a non-tail call result](types.md#inference-rules) does not discard
+its invocation effects. An accepted explicit joint call still contributes its
+substituted row and concrete effects through private wrappers. Conversely, a
+known parameter type remains a result constraint on a nested argument call,
+even when the outer consumer is pure and has no row binder. If that constraint
+rejects the nested joint call, its invocation effects remain excluded; legitimate
+argument-evaluation effects remain required. Rejection does not complete an
+incomplete local from tentative constraints, so a later valid call can use a
+different ordinary type. The
+[`result-context semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/result_contexts.rs)
+corroborate both accepted discarded calls and rejection under tail, annotation,
+parameter, and block-result contexts.
+
 A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,
 but invoking it does. Nested ordinary generic calls and ADT constructor
