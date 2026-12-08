@@ -737,6 +737,30 @@ check these rules for inferred, explicit, and monomorphic calls, including
 local aliases and rejection recovery. The [effect rules](effects.md#effect-labels)
 own the corresponding invocation and argument-evaluation requirements.
 
+Operation parameters also supply their declared types as argument contexts.
+For example, suppose `Consume::take(value: Vec<Int>) -> ()` and
+`noisy<T>(callback: fn(T) -> T, value: Vec<T>) -> Vec<T>` are declared.
+With `let id = identity` and `let call = noisy`, the expression
+`perform Consume::take(call(id, []))` selects `T = Int` and selects `id` at
+`fn(Int) -> Int`. A `begin` block returning the call receives the same result
+context. Direct declarations, explicit ordinary-type calls, and already
+monomorphic callbacks use the same parameter context. A known operation
+parameter can also complete a shared local monotype for a later argument's
+block, including a non-tail initializer. This is monotype completion and
+per-use scheme selection, not generalization or joint type/effect inference.
+
+These contexts come from the resolved operation, so imported owners and
+visibility still control selection. Rejected argument counts, incompatible
+arguments, or unresolved callback selections publish no tentative local
+completion or accepted generic instances from those arguments. A later
+independent context can complete the local and its transparent aliases at
+another type. The
+[`operation-context semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/perform_contexts.rs)
+check selection, shared completion, imported operation identity, rejection
+recovery, and retained instance types through checked core and typed IR.
+The [effect rules](effects.md#effect-labels) own argument invocation effects
+and the distinction between those effects and the performed nominal effect.
+
 Schema expressions also contribute their declared result types while sibling
 arguments complete monomorphic locals. For a binary `Packet` schema with
 `length: UInt8`, `noisy(xs, encode Packet from {length: 1})` selects

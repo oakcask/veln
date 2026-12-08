@@ -316,6 +316,25 @@ checks acceptance with both effects declared. The operation-error
 and [`JSON`](../../examples/specification/check/generic-perform-argument-errors-json/)
 companions check the arity diagnostic's count facts and declaration note,
 argument type mismatch, and preserved local completion.
+The descriptor also publishes operation parameter contexts in the other
+direction: `perform Consume::take(call(id, []))` selects an ordinary instance
+and callback monotype from `Consume::take(value: Vec<Int>) -> ()`. A block
+returning the argument call retains that context. Known operation parameters
+also complete shared locals for later argument regions. Rejection publishes
+no tentative completion or accepted generic argument instances. The selected
+instance retains its owner and concrete types through checked lowering and
+uses the shared erased body without repeated evaluation. Handling `Consume`
+does not remove an argument call's unrelated invocation effects. The
+[type rules](types.md#inferred-generic-direct-calls),
+[effect rules](effects.md#effect-labels), and
+[diagnostic contract](diagnostics-json.md#diagnostic-families) own these
+boundaries. The operation-context
+[`human`](../../examples/specification/check/generic-perform-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-context-effects-json/)
+companions check missing public effects and wrapper provenance; the
+[`declared control`](../../examples/specification/check/generic-perform-context-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-perform-context/)
+check the accepted boundary and once-only argument calls.
 The descriptor also states that `encode`, `decode`, and format-neutral
 `validate` contribute their declared result types during shared monotype
 completion, including inside argument blocks, lists, and records. An enclosing

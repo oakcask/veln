@@ -545,6 +545,23 @@ structured `details.provenance` identifying the private wrapper call. The
 receives no diagnostic when both effects are declared. These examples cover an
 inferred scheme-alias call and a monomorphic direct call.
 
+An operation's declared parameter context can select an ordinary generic
+instance inside its argument. That context does not suppress the selected
+callee's missing-effect diagnostic. For example,
+`perform Consume::take(call(id, []))` requires `stdio` when the selected
+`call` instance declares it, including when a block returns the argument call.
+Handling `Consume` alone still leaves `stdio` required at the public boundary.
+The operation-context
+[`human`](../../examples/specification/check/generic-perform-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-context-effects-json/)
+companions check `effect.missing_public` at the public declaration, the remaining
+`details.inferred_effects`, and the private wrapper call in both related
+`effect_provenance` notes and structured provenance. Direct declarations and
+explicit ordinary-type alias calls have the same diagnostic boundary. The
+[`declared control`](../../examples/specification/check/generic-perform-context-effects-declared/)
+receives no diagnostic when the caller declares the remaining effects. The
+[effect rules](effects.md#effect-labels) own which effects remain after handling.
+
 A schema argument has the same public diagnostic boundary when a sibling local
 needs monotype completion. Accepted calls using `encode`, `decode`, or
 format-neutral `validate` retain their callee's concrete invocation effects;

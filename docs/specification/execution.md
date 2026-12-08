@@ -123,6 +123,18 @@ direct and alias calls and monomorphic direct and alias calls. Ordinary generic
 instances still share their owning declaration's erased body; monomorphic
 function aliases retain their ordinary indirect-call boundary.
 
+An operation's declared parameter context can select an ordinary generic
+instance in a `perform` argument, including a call returned by a `begin` block.
+The selected owner, callback type, and concrete parameter and result types
+survive checked core and typed IR and use the same shared erased body.
+Resolving the context does not execute the call during checking or repeat it
+at runtime. Handling the operation's nominal effect does not discharge an
+argument call's unrelated invocation effects. The checked
+[`operation-context execution example`](../../examples/specification/run/generic-perform-context/)
+handles `Consume`, declares the remaining `stdio` effect, and observes each
+argument call's body once, in source order, for inferred alias, block, direct,
+and explicit alias calls.
+
 A call whose argument block completes an existing monomorphic local preserves
 its concrete result type at the erased boundary. Independently completed list
 fields likewise retain their selected instance types. Resolving these static
