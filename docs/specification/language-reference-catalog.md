@@ -254,6 +254,19 @@ checks ordered single execution; its
 [`human`](../../examples/specification/check/generic-known-call-region-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-known-call-region-effects-json/)
 companions check missing public effects and wrapper-call provenance.
+The descriptor also covers row-only argument calls during shared completion:
+the solved result, including effects in a returned callback, constrains the
+outer instance without requiring an annotation on an incomplete sibling local.
+Accepted outer invocation effects and inner argument-evaluation effects remain
+required. Rejected row constraints or non-row arguments publish no partial
+result, tentative local completion, or rejected callee effects. Separate
+ordinary-type and row-only call instances do not enable joint type/row
+instantiation of one declaration. The row-argument
+[`human`](../../examples/specification/check/generic-row-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-argument-effects-json/)
+companions check the public effect diagnostic and wrapper-call provenance; the
+[`declared control`](../../examples/specification/check/generic-row-argument-effects-declared/)
+checks acceptance with both effects declared.
 The descriptor also states that a valid `perform` argument supplies its declared
 operation result type during shared completion, including inside an argument
 block or list. Annotating an otherwise incomplete sibling local does not change

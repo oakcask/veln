@@ -694,6 +694,26 @@ completion, through both direct calls and local function aliases. An inner
 call in a non-tail initializer uses the completed lexical monotype even when
 the outer callee is pure.
 
+A call with only an effect-row binder also supplies its solved result type
+while sibling arguments complete monomorphic locals. For example, let
+`invoke<effect E>(cb: fn() -> Int effects [...E]) -> Int effects [...E]`
+receive a callback with effects `[random]`. After `let xs = []`,
+`noisy(xs, invoke(callback))` selects `T = Int` for
+`noisy<T>(xs: Vec<Int>, value: T) -> T`, just as it does with an explicit
+`Vec<Int>` annotation on `xs`. If the inner call returns a callback containing
+`...E`, that returned type contains the solved `[random]` effects before it
+constrains the outer instance. Direct declarations and local callable aliases
+follow the same rule, for inferred, explicit ordinary-type, and monomorphic
+outer calls. An incompatible row constraint or non-row argument rejects the
+call without publishing a partial result or tentative local completion. A later
+independent context can still complete the local and its monomorphic aliases.
+These are separate call instances, not joint ordinary-type/effect-row
+instantiation of one declaration. The
+[`row-argument semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/row_arguments.rs)
+check result substitution, owner and type preservation, and rejection recovery.
+The [effect rules](effects.md#effect-labels) own the corresponding invocation
+requirements.
+
 A valid `perform` argument contributes the operation's declared result type,
 not a type inferred from the enclosing parameter. For example, after
 `let xs = []`, `noisy(xs, perform Supply::supply())` selects `T = Int` for
