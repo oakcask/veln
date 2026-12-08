@@ -254,6 +254,23 @@ checks ordered single execution; its
 [`human`](../../examples/specification/check/generic-known-call-region-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-known-call-region-effects-json/)
 companions check missing public effects and wrapper-call provenance.
+The descriptor also states that a valid `perform` argument supplies its declared
+operation result type during shared completion, including inside an argument
+block or list. Annotating an otherwise incomplete sibling local does not change
+the accepted instance or remove either the operation effect or the callee's
+concrete invocation effects. Operation owner, import, and visibility rules
+remain in force. Invalid operation arity or argument types reject the enclosing
+call without committing tentative local completion or rejected callee effects;
+independent argument effects remain required. The perform-argument
+[`human`](../../examples/specification/check/generic-perform-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-effects-json/)
+companions check the public effect boundary and wrapper provenance, and the
+[`declared control`](../../examples/specification/check/generic-perform-argument-effects-declared/)
+checks acceptance with both effects declared. The operation-error
+[`human`](../../examples/specification/check/generic-perform-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-errors-json/)
+companions check the arity diagnostic's count facts and declaration note,
+argument type mismatch, and preserved local completion.
 The current
 [type rules](types.md#inferred-generic-direct-calls),
 [monotype selection rules](types.md#generic-declarations-as-monomorphic-function-values),

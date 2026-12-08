@@ -694,6 +694,22 @@ completion, through both direct calls and local function aliases. An inner
 call in a non-tail initializer uses the completed lexical monotype even when
 the outer callee is pure.
 
+A valid `perform` argument contributes the operation's declared result type,
+not a type inferred from the enclosing parameter. For example, after
+`let xs = []`, `noisy(xs, perform Supply::supply())` selects `T = Int` for
+`noisy<T>(xs: Vec<Int>, n: T) -> T` when `Supply::supply() -> Int`.
+Annotating `xs` as `Vec<Int>` does not change the instance. A performed value
+inside an argument block or list supplies the same result-type evidence.
+Operation lookup retains the selected effect's owner, imports, and visibility;
+a same-named effect in the caller does not replace an imported declaration.
+The operation's arguments must match its declared count and parameter types.
+An invalid operation call cannot supply an accepted enclosing call instance or
+commit tentative local completion. The
+[`perform-argument semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/perform_arguments.rs)
+check these rules for inferred, explicit, and monomorphic calls, including
+local aliases and rejection recovery. The [effect rules](effects.md#effect-labels)
+own the corresponding invocation and argument-evaluation requirements.
+
 Completion transports the existing monotype, not a new quantifier. If argument
 checking rejects the enclosing call, including an incompatible callback
 selection, it publishes neither tentative local completion nor checked call

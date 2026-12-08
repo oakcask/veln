@@ -476,6 +476,33 @@ Rejected calls do not export tentative completion or rejected callee effects;
 independently evaluated argument effects remain subject to the
 [ordinary effect rules](effects.md#effect-labels).
 
+A `perform` argument does not weaken this public boundary when another
+argument needs monotype completion. An accepted call requiring `stdio` and
+evaluating `perform Supply::supply()` requires both effects, whether the earlier
+empty-list local has an annotation or completes from a known parameter. The
+perform-argument
+[`human`](../../examples/specification/check/generic-perform-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-effects-json/)
+companions check `effect.missing_public` at the public declaration, concrete
+`details.inferred_effects`, and both the related `effect_provenance` note and
+structured `details.provenance` identifying the private wrapper call. The
+[`declared control`](../../examples/specification/check/generic-perform-argument-effects-declared/)
+receives no diagnostic when both effects are declared. These examples cover an
+inferred scheme-alias call and a monomorphic direct call.
+
+A wrong operation argument count reports `core.call_arity_mismatch` at the
+whole `perform` expression. `details.facts.expected_argument_count` and
+`actual_argument_count` record the declared and supplied counts. A related entry
+with `kind: "declaration"` and message `Effect operation declared here.` points
+to the operation's name. A wrong argument type reports `type.mismatch` at that
+argument. Neither failure admits the enclosing generic callee's effects or
+commits tentative completion of its other arguments. Independently evaluated
+argument effects remain required. The operation-error
+[`human`](../../examples/specification/check/generic-perform-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-errors-json/)
+companions check arity facts, declaration notes, the type mismatch, and later
+compatible completion without a rejected callee-effect diagnostic.
+
 This diagnostic contract also applies when a concrete dictionary context
 completes a local `{}` through a transparent monomorphic alias. The accepted
 generic call still contributes its declaration's effects to the private wrapper.
