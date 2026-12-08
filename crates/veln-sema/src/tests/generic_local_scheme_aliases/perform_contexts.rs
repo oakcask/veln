@@ -186,35 +186,7 @@ fn assert_operation_argument_lowering(
     core: &veln_core::CheckedProgram,
     ir: &veln_ir::TypedProgram,
 ) {
-    let core = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
-    let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
-    let CoreStmtKind::Return { expr } = &core.body.last().unwrap().kind else {
-        panic!()
-    };
-    let veln_ir::IrStmtKind::Return { value } = &ir.body.last().unwrap().kind else {
-        panic!()
-    };
-    let CoreExprKind::Perform { args, .. } = &expr.kind else {
-        panic!()
-    };
-    let veln_ir::IrExprKind::Perform { args: ir_args, .. } = &value.kind else {
-        panic!()
-    };
-    let mut core = &args[0];
-    let mut ir = &ir_args[0];
-    if let CoreExprKind::CleanupRegion { region } = &core.kind {
-        let CoreStmtKind::Return { expr } = &region.last().unwrap().kind else {
-            panic!()
-        };
-        core = expr;
-        let veln_ir::IrExprKind::CleanupRegion { region } = &ir.kind else {
-            panic!()
-        };
-        let veln_ir::IrStmtKind::Return { value } = &region.last().unwrap().kind else {
-            panic!()
-        };
-        ir = value;
-    }
+    let (core, ir) = operation_argument_expressions(core, ir);
     let CoreExprKind::Call { target, args } = &core.kind else {
         panic!()
     };
@@ -247,6 +219,43 @@ fn assert_operation_argument_lowering(
         }
     );
     assert_eq!(ir_args[0].ty, args[0].ty);
+}
+
+// Locate the performed argument, transparently unwrapping its lexical region.
+fn operation_argument_expressions<'a>(
+    core: &'a veln_core::CheckedProgram,
+    ir: &'a veln_ir::TypedProgram,
+) -> (&'a veln_core::CoreExpr, &'a veln_ir::IrExpr) {
+    let core = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    let CoreStmtKind::Return { expr } = &core.body.last().unwrap().kind else {
+        panic!()
+    };
+    let veln_ir::IrStmtKind::Return { value } = &ir.body.last().unwrap().kind else {
+        panic!()
+    };
+    let CoreExprKind::Perform { args, .. } = &expr.kind else {
+        panic!()
+    };
+    let veln_ir::IrExprKind::Perform { args: ir_args, .. } = &value.kind else {
+        panic!()
+    };
+    let mut core = &args[0];
+    let mut ir = &ir_args[0];
+    if let CoreExprKind::CleanupRegion { region } = &core.kind {
+        let CoreStmtKind::Return { expr } = &region.last().unwrap().kind else {
+            panic!()
+        };
+        core = expr;
+        let veln_ir::IrExprKind::CleanupRegion { region } = &ir.kind else {
+            panic!()
+        };
+        let veln_ir::IrStmtKind::Return { value } = &region.last().unwrap().kind else {
+            panic!()
+        };
+        ir = value;
+    }
+    (core, ir)
 }
 
 #[test]

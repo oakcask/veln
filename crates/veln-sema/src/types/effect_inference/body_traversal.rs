@@ -382,24 +382,7 @@ fn visit_nested_effect_regions(
         _ => {
             let expr_context =
                 context.expression_context(current_module, current_package, bindings);
-            let call = if let ExprKind::Perform {
-                effect,
-                operation,
-                args,
-                ..
-            } = &expr.kind
-            {
-                effect_perform_context(effect, operation, args, &expr_context)
-            } else {
-                effect_region_call_arguments(expr).and_then(|(callee, args)| {
-                    super::super::expression_effects::effect_call_context(
-                        callee,
-                        args,
-                        expected,
-                        &expr_context,
-                    )
-                })
-            };
+            let call = effect_region_call_context(expr, expected, &expr_context);
             if let Some(call) = &call {
                 // This is the same accepted state used by the collector. Keep
                 // it in the expression journal, not in neighboring regions.
@@ -460,6 +443,27 @@ fn visit_pattern_effect_regions(
         );
         visit(&arm.expr, expected, bindings);
         bindings.truncate(binding_count);
+    }
+}
+
+// Resolve accepted invocation context independently of lexical region scopes.
+fn effect_region_call_context(
+    expr: &Expr,
+    expected: Option<&Type>,
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    if let ExprKind::Perform {
+        effect,
+        operation,
+        args,
+        ..
+    } = &expr.kind
+    {
+        effect_perform_context(effect, operation, args, context)
+    } else {
+        effect_region_call_arguments(expr).and_then(|(callee, args)| {
+            super::super::expression_effects::effect_call_context(callee, args, expected, context)
+        })
     }
 }
 

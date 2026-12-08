@@ -145,7 +145,7 @@ pub(super) fn effect_perform_context(
     context: &ExprEffectContext<'_>,
 ) -> Option<EffectCallContext> {
     let operation = effect_operation_for_path(effect, operation, context)?;
-    callable_effects::checked_operation_arguments(&operation.params, args, context)
+    effect_argument_types::checked_operation_arguments(&operation.params, args, context)
 }
 
 // Independent monomorphic evidence, including stored aggregates and lexical

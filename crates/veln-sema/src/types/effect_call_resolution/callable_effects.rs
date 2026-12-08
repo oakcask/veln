@@ -1,12 +1,9 @@
 use super::effect_argument_types::{
-    effect_call_argument_comparisons, inferred_ordinary_call_effects,
+    callable_argument_comparisons, checked_callable_row_substitutions,
+    inferred_ordinary_call_effects,
 };
 use super::*;
-use crate::adt::registry::AdtRegistry;
-use crate::effect_rows::{
-    EffectRowSubstitutions, instantiate_effect_rows, instantiate_effect_rows_in_type,
-    solve_call_bound_effect_row,
-};
+use crate::effect_rows::{instantiate_effect_rows, instantiate_effect_rows_in_type};
 
 pub(in crate::types) fn instantiate_call_effect_rows(
     signature: &FunctionSignature,
@@ -132,105 +129,6 @@ fn instantiate_callable_effect_rows_with_row(
             bindings,
         },
     ))
-}
-
-// Operations have declared, monomorphic parameters. Admit every argument
-// before exporting contextual selection or completed lexical monotypes. Unlike
-// a pure function wrapper, a perform also supplies type evidence to its caller.
-pub(super) fn checked_operation_arguments(
-    params: &[Type],
-    args: &[Expr],
-    context: &ExprEffectContext<'_>,
-) -> Option<EffectCallContext> {
-    if params.len() != args.len() {
-        return None;
-    }
-    let arguments = args.iter().collect::<Vec<_>>();
-    let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
-    let comparisons =
-        callable_argument_comparisons(params, None, None, &arguments, bindings.as_mut(), context)?;
-    checked_callable_row_substitutions(None, &comparisons, context.adts)?;
-    Some(EffectCallContext {
-        params: params.to_vec().into(),
-        bindings,
-    })
-}
-
-// Solve and admit the row against every argument before publishing effects or
-// parameter context. Contextual completion remains separate from this check.
-fn checked_callable_row_substitutions(
-    row: Option<&str>,
-    comparisons: &[(&Type, Type)],
-    adts: &AdtRegistry,
-) -> Option<EffectRowSubstitutions> {
-    let row_substitutions = solve_call_bound_effect_row(
-        row,
-        comparisons
-            .iter()
-            .map(|(expected, actual)| (*expected, actual)),
-    );
-    if comparisons.iter().any(|(expected, actual)| {
-        !crate::type_relations::is_assignable_with_registry(
-            &instantiate_effect_rows_in_type(expected, &row_substitutions),
-            actual,
-            adts,
-        )
-    }) {
-        return None;
-    }
-    Some(row_substitutions)
-}
-
-// Keep contextual argument completion separate from row solving and admission.
-// Both paths compare the same parameter/actual pairs; only incomplete lexical
-// monotypes need the binding journal and shared checked-argument inference.
-fn callable_argument_comparisons<'a>(
-    params: &'a [Type],
-    variadic: Option<&'a Type>,
-    row: Option<&str>,
-    arguments: &[&Expr],
-    bindings: Option<&mut PrivateBindings>,
-    context: &ExprEffectContext<'_>,
-) -> Option<Vec<(&'a Type, Type)>> {
-    let mut comparisons = Vec::new();
-    if let Some(bindings) = bindings {
-        let actuals = infer_checked_effect_call_arguments(
-            params,
-            variadic,
-            row,
-            arguments,
-            context.current_module,
-            context.current_package,
-            context.uses,
-            bindings,
-            context.argument_types.get_or_init(|| {
-                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
-            }),
-            context.adts,
-            context.retry_generic_arguments,
-            EffectArgumentDeclarations {
-                functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
-                    context,
-                ),
-                effects: context.user_effects,
-                companion_access_targets: context.companion_effect_access_targets,
-            },
-        )?;
-        for (index, actual) in actuals.into_iter().enumerate() {
-            comparisons.push((params.get(index).or(variadic)?, actual));
-        }
-    } else {
-        // Type and invocation-effect queries must gather the same row-masked
-        // evidence. Missing evidence rejects the call, never skips a parameter.
-        return effect_call_argument_comparisons(
-            arguments.iter().copied(),
-            params,
-            variadic,
-            row,
-            context,
-        );
-    }
-    Some(comparisons)
 }
 
 fn pure_row_free_call_wraps_call(
