@@ -2,7 +2,7 @@ use crate::adt::registry::AdtRegistry;
 use crate::name_recovery::{
     public_alias_has_invalid_target_leaf, schema_composition_imported_use_for_path_in_owner,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use veln_ast::{FunctionKind, PublicAliasKind, SurfaceModule, Visibility};
 use veln_diagnostics::Diagnostic;
 use veln_source::SourceSpan;
@@ -328,18 +328,85 @@ pub(crate) fn check_public_aliases(
     environment: &TypeEnvironment,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
+    let source_functions = module
+        .functions
+        .iter()
+        .map(|function| {
+            (
+                (
+                    function.package_name.as_deref(),
+                    function.module_name.as_deref(),
+                    function.name.as_deref(),
+                ),
+                function,
+            )
+        })
+        .collect::<HashMap<_, _>>();
+    let alias_targets = environment
+        .resolved_function_alias_targets(module)
+        .filter_map(|(alias, target)| {
+            let target = target.declaration();
+            let function = source_functions.get(&(
+                target.package_name.as_deref(),
+                target.module_name.as_deref(),
+                Some(target.name.as_str()),
+            ))?;
+            if target.span != function.span {
+                return None;
+            }
+            Some((
+                (
+                    alias.package_name.as_deref(),
+                    alias.module_name.as_deref(),
+                    alias.name.as_deref(),
+                ),
+                *function,
+            ))
+        })
+        .collect::<HashMap<_, _>>();
+    let mut refinement_exposure_cache = HashMap::new();
     let mut schema_alias_cache = BTreeMap::new();
     for alias in &module.aliases {
         if alias.name.is_none() {
             continue;
         }
         match alias.kind {
-            PublicAliasKind::Function => diagnostics.extend(check_function_alias_target(
-                module,
-                alias,
-                alias.module_name.as_deref(),
-                environment,
-            )),
+            PublicAliasKind::Function => {
+                if let Some(function) = alias_targets.get(&(
+                    alias.package_name.as_deref(),
+                    alias.module_name.as_deref(),
+                    alias.name.as_deref(),
+                )) {
+                    // Report the new boundary that directly publishes a private
+                    // declaration. Re-exports inherit that failure and its causes;
+                    // reporting every edge would multiply chain diagnostics.
+                    let introduces_publication = function.visibility != Visibility::Public
+                        && alias.package_name == function.package_name
+                        && alias.module_name == function.module_name
+                        && alias.target.len() == 1
+                        && alias.target.first() == function.name.as_ref();
+                    let exposes_private_refinement = introduces_publication
+                        && *refinement_exposure_cache
+                            .entry((function.package_name.as_deref(), function.module_name.as_deref(), function.name.as_deref()))
+                            .or_insert_with(|| crate::analysis::function_signature_has_private_variant_refinement_exposure(function, environment));
+                    if exposes_private_refinement {
+                        diagnostics.extend(
+                            crate::analysis::check_function_alias_refinement_publication(
+                                function,
+                                alias,
+                                environment,
+                            ),
+                        );
+                    }
+                } else {
+                    diagnostics.extend(check_function_alias_target(
+                        module,
+                        alias,
+                        alias.module_name.as_deref(),
+                        environment,
+                    ));
+                }
+            }
             PublicAliasKind::Type => diagnostics.extend(check_type_alias_target(
                 module,
                 alias,

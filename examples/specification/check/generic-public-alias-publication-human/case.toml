@@ -1,0 +1,13 @@
+# Compiler/CLI contract: publishing a private signature reports the actual alias
+# boundary, with the original refinement and private declaration in related notes.
+# A re-export cannot revive the rejected scheme; a legal sibling remains usable.
+command = ["check", "main.veln", "api.veln", "facade.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+not_contains = ["Public result of function `produce`", "Public parameter `value` of function `consume`", "name.unresolved"]
+
+[stderr]
+format = "empty"

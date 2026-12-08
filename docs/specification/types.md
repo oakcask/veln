@@ -645,8 +645,15 @@ Ordinary imports expose the public alias as a bare name. Qualified paths,
 module import aliases, and source-loaded dependency package exports retain the
 same declaration owner, even when another module or package declares a
 same-spelled function or type. An alias can publish a private function from its
-own module; it cannot access a private function through another module's import
-or republish a quarantined public signature. Alias cycles do not create schemes.
+own module only when the terminal signature satisfies the existing public-type
+visibility rules. This includes private refinements nested in parameter or result
+types and dependencies on quarantined public ADTs. The source declaration remains
+private and usable locally; creating a public alias does not quarantine its local
+signature. A rejected alias is absent from callable facts, including through
+chains, imports, source-loaded package exports, and function-value selection.
+A legal neighboring export remains available. An alias cannot access a private
+function through another module's import or republish a quarantined public
+signature. Alias cycles do not create schemes.
 Existing visibility checks and rigid-instance restrictions in recursive groups
 continue to apply through every alias. Creating an alias or selecting a function
 value is inert; invocation requires the declaration's concrete effects.
@@ -664,6 +671,12 @@ and [`JSON`](../../examples/specification/check/generic-public-scheme-aliases-js
 examples corroborate failed counts and types with original declaration context.
 The [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases.rs)
 check owner identity, rejection-state preservation, visibility, and recursion.
+The publication [`human`](../../examples/specification/check/generic-public-alias-publication-human/)
+and [`JSON`](../../examples/specification/check/generic-public-alias-publication-json/)
+examples corroborate the rejected private-to-public boundary and its signature
+and private-declaration context. The
+[`package example`](../../examples/specification/check/generic-public-alias-package-publication/)
+checks rejection while consuming only the dependency's exported facade.
 The [execution rules](execution.md#public-scheme-alias-execution) define linkage
 through one shared body.
 
@@ -2471,11 +2484,18 @@ no additional public ADT depends on a quarantined ADT. A valid neighboring ADT
 remains published. A public function whose parameter or result contains a
 quarantined ADT is absent from callable facts even when that function writes
 only the ordinary base type. The ordinary use does not repeat the causal
-privacy diagnostic. A public function
-alias can publish only a function that is present in those callable facts, so
-an alias cannot republish the failed function directly or through another
-module. Qualified lookup and unqualified import-candidate lookup both exclude
-the failed function and every alias derived from it. This environment lookup is
+privacy diagnostic. A public function alias also checks the terminal signature
+when the source function is private. It applies the same refinement traversal
+and quarantined-ADT dependency rules in that declaration's module and package.
+A refinement exposure reports `type.variant_refinement_private` at the alias
+that directly publishes the private declaration. Related notes retain the
+original signature occurrence, private declaration, and public alias boundary;
+they do not describe the private source function as public. Further re-exports
+inherit the publication failure and its causal diagnostic without repeating it.
+The private function retains its local signature. An alias cannot republish a
+failed public function or an unpublishable private signature directly or through
+another module. Qualified lookup and unqualified import-candidate lookup both
+exclude the failed function and every alias derived from it. This environment lookup is
 the compiler's semantic publication boundary. The
 [package-documentation catalog](package-documentation.md#published-boundary)
 applies its separate package-atomic semantic-visibility gate to exported

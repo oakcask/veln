@@ -1,0 +1,30 @@
+# Source-loader/export contract: loading only a package's exported facade must
+# still reject its alias of an unpublishable private terminal in another source.
+# Legal exported schemes remain independently selectable in the consumer.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[diagnostics]]
+id = "type.variant_refinement_private"
+severity = "error"
+kind = "type"
+message = "public function alias exposes private variant `example/library::api::State::Hidden`"
+
+[diagnostics.span]
+file = "api.veln"
+line = 10
+column = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "function_alias_signature"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Result of target function `original` contains this refinement."

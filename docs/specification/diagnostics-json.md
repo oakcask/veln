@@ -1338,6 +1338,23 @@ present when the ADT comes from a reusable or base environment. A public alias
 from an imported or reusable environment does not replace the terminal
 declaration's visibility, identity, or span; its alias entry precedes the
 private terminal entry under the same ordering rule.
+
+A public function alias that directly exposes a private terminal function's
+signature uses the same `type.variant_refinement_private` details and structural
+traversal. Its primary span is the public alias declaration, and its message
+states that the public function alias exposes the private type or variant.
+`boundary` and `exposure_path` still identify the target parameter or result.
+The first related entry is `function_alias_signature`, at the original signature
+occurrence. Any `type_alias_declaration` entries follow, then the private type or
+variant declaration, and finally `public_function_alias_boundary`. The signature
+note names the target function and its parameter or result without calling the
+private declaration public. Alias chains and re-exports inherit that failure;
+they do not repeat the causal privacy diagnostic at every edge. The checked
+[`human`](../../examples/specification/check/generic-public-alias-publication-human/)
+and [`JSON`](../../examples/specification/check/generic-public-alias-publication-json/)
+examples corroborate both result and parameter publication failures with a legal
+neighboring scheme remaining usable.
+
 If initial-only casing recovery uniquely selects the base ADT and the written
 uppercase final segment resolves exactly, `name.invalid_case` precedes the
 independent privacy diagnostic. The diagnostic's `written_type` retains the

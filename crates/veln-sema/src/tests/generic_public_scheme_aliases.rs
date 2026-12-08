@@ -455,3 +455,5 @@ fn assert_alias_lowered_targets(module: &SurfaceModule, owner: &str) {
         );
     }
 }
+
+mod publication;

@@ -1,0 +1,23 @@
+pub type State
+	pub Visible
+	Hidden
+end
+
+fn produce<T>(value: T) -> State::Hidden
+	Hidden
+end
+
+pub fn leaked_result = produce
+pub fn chained = leaked_result
+
+fn consume<T>(value: State::Hidden, other: T) -> T
+	other
+end
+
+pub fn leaked_parameter = consume
+
+fn identity<T>(value: T) -> T
+	value
+end
+
+pub fn okay = identity

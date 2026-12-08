@@ -87,7 +87,11 @@ fn unpublished_function_declaration(
         name: name.clone(),
         span: function.span.clone(),
         causal_diagnostics: function_causes
-            .get(&(function.module_name.clone(), name.clone()))
+            .get(&(
+                function.package_name.clone(),
+                function.module_name.clone(),
+                name.clone(),
+            ))
             .cloned()
             .unwrap_or_default(),
     })
@@ -144,7 +148,15 @@ fn unpublished_function_alias(
     function_causes: &HashMap<FunctionPublicationIdentity, Vec<PublicationDiagnosticCause>>,
 ) -> Option<UnpublishedDeclaration> {
     let name = alias.name.as_ref()?;
-    if environment.function(name).is_some() {
+    if environment
+        .unqualified_function_in_owner(
+            name,
+            alias.module_name.as_deref(),
+            alias.package_name.as_deref(),
+        )
+        .found()
+        .is_some_and(|function| function.span == alias.span)
+    {
         return None;
     }
     Some(UnpublishedDeclaration {
@@ -153,7 +165,11 @@ fn unpublished_function_alias(
         name: name.clone(),
         span: alias.span.clone(),
         causal_diagnostics: function_causes
-            .get(&(alias.module_name.clone(), name.clone()))
+            .get(&(
+                alias.package_name.clone(),
+                alias.module_name.clone(),
+                name.clone(),
+            ))
             .cloned()
             .unwrap_or_default(),
     })
@@ -251,7 +267,7 @@ fn function_publication_diagnostic_causes(
     let mut causes = HashMap::new();
     let mut declaration_order = Vec::new();
     for (key, declaration_causes) in module.functions.iter().filter_map(|function| {
-        public_function_diagnostic_causes(function, environment, diagnostics, type_causes)
+        source_function_diagnostic_causes(function, environment, diagnostics, type_causes)
     }) {
         declaration_order.push(key.clone());
         causes.insert(key, declaration_causes);
@@ -260,13 +276,17 @@ fn function_publication_diagnostic_causes(
         FunctionPublicationIdentity,
         Vec<FunctionPublicationIdentity>,
     > = HashMap::new();
-    for (key, target) in module
-        .aliases
-        .iter()
-        .filter_map(|alias| function_alias_publication_dependency(import_index.as_ref(), alias))
-    {
+    for alias in &module.aliases {
+        let Some((key, target)) =
+            function_alias_publication_dependency(import_index.as_ref(), alias)
+        else {
+            continue;
+        };
         declaration_order.push(key.clone());
-        causes.entry(key.clone()).or_default();
+        causes
+            .entry(key.clone())
+            .or_default()
+            .extend(diagnostic_causes_within(&alias.span, diagnostics));
         let Some(target) = target else {
             continue;
         };
@@ -278,13 +298,13 @@ fn function_publication_diagnostic_causes(
     causes
 }
 
-fn public_function_diagnostic_causes(
+fn source_function_diagnostic_causes(
     function: &Function,
     environment: &TypeEnvironment,
     diagnostics: &[Diagnostic],
     type_causes: &HashMap<String, Vec<PublicationDiagnosticCause>>,
 ) -> Option<(FunctionPublicationIdentity, Vec<PublicationDiagnosticCause>)> {
-    if function.kind != FunctionKind::Function || function.visibility != Visibility::Public {
+    if function.kind != FunctionKind::Function {
         return None;
     }
     let name = function.name.as_ref()?;
@@ -303,7 +323,11 @@ fn public_function_diagnostic_causes(
         }
     }
     Some((
-        (function.module_name.clone(), name.clone()),
+        (
+            function.package_name.clone(),
+            function.module_name.clone(),
+            name.clone(),
+        ),
         declaration_causes,
     ))
 }
@@ -320,7 +344,11 @@ fn function_alias_publication_dependency(
     }
     let name = alias.name.as_ref()?;
     Some((
-        (alias.module_name.clone(), name.clone()),
+        (
+            alias.package_name.clone(),
+            alias.module_name.clone(),
+            name.clone(),
+        ),
         function_alias_target_key(import_index, alias),
     ))
 }
@@ -406,23 +434,18 @@ fn propagate_publication_cause<Key>(
 fn function_alias_target_key(
     import_index: Option<&crate::name_recovery::NormalImportSelectionIndex<'_>>,
     alias: &veln_ast::PublicAlias,
-) -> Option<(Option<String>, String)> {
+) -> Option<FunctionPublicationIdentity> {
     let name = alias.target.last()?.clone();
     if alias.target.len() == 1 {
-        return Some((alias.module_name.clone(), name));
+        return Some((alias.package_name.clone(), alias.module_name.clone(), name));
     }
     let use_decl = import_index?.imported_use_for_path(
         &alias.target[..alias.target.len() - 1],
         alias.module_name.as_deref(),
         alias.package_name.as_deref(),
     )?;
-    Some((
-        Some(crate::name_recovery::resolved_import_module_name(
-            use_decl,
-            alias.module_name.as_deref(),
-        )),
-        name,
-    ))
+    let target = use_decl.resolved_target();
+    Some((target.package, Some(target.module), name))
 }
 
 fn diagnostic_causes_within(

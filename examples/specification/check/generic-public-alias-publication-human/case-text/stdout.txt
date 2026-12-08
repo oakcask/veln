@@ -1,0 +1,8 @@
+api.veln:10:1: error[type.variant_refinement_private]: public function alias exposes private variant `api::State::Hidden`
+  note: api.veln:6:35: Result of target function `produce` contains this refinement.
+  note: api.veln:3:2: Private variant `api::State::Hidden` is declared here.
+  note: api.veln:10:1: Public function alias `leaked_result` exposes the target signature.
+api.veln:17:1: error[type.variant_refinement_private]: public function alias exposes private variant `api::State::Hidden`
+  note: api.veln:13:29: Parameter `value` of target function `consume` contains this refinement.
+  note: api.veln:3:2: Private variant `api::State::Hidden` is declared here.
+  note: api.veln:17:1: Public function alias `leaked_parameter` exposes the target signature.

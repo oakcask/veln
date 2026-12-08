@@ -24,6 +24,18 @@ pub(crate) fn function_alias_signatures_with_target_filter(
     functions: &[FunctionSignature],
     target_is_publishable: impl Fn(&FunctionSignature) -> bool,
 ) -> Vec<FunctionSignature> {
+    function_alias_targets(module, functions)
+        .filter(|(_, target)| target_is_publishable(target))
+        .map(|(alias, target)| alias_signature(alias, target))
+        .collect()
+}
+
+// Keep resolution available before publication filtering: diagnostics must name
+// the rejected boundary without making its signature callable.
+pub(crate) fn function_alias_targets<'a>(
+    module: &'a SurfaceModule,
+    functions: &'a [FunctionSignature],
+) -> impl Iterator<Item = (&'a PublicAlias, &'a FunctionSignature)> {
     let aliases = module
         .aliases
         .iter()
@@ -38,7 +50,7 @@ pub(crate) fn function_alias_signatures_with_target_filter(
         })
         .collect::<Vec<_>>();
     if aliases.is_empty() {
-        return Vec::new();
+        return Vec::new().into_iter();
     }
     let names = alias_target_names(functions, &aliases);
     let imports = aliases
@@ -54,14 +66,9 @@ pub(crate) fn function_alias_signatures_with_target_filter(
     aliases
         .into_iter()
         .zip(terminal)
-        .filter_map(|(alias, terminal)| {
-            let target = &functions[terminal?];
-            if !target_is_publishable(target) {
-                return None;
-            }
-            Some(alias_signature(alias, target))
-        })
-        .collect()
+        .filter_map(move |(alias, terminal)| Some((alias, &functions[terminal?])))
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 fn valid_value_binding_name(name: &str) -> bool {

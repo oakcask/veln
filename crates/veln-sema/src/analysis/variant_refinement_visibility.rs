@@ -1,8 +1,8 @@
 use std::{collections::HashSet, sync::Arc};
 
 use veln_ast::{
-    Function, ModuleValueDecl, Param, RecordFieldPath, TypeDecl, TypePathSegments, TypeVariantDecl,
-    TypeVariantField, VariantRefinementType, Visibility,
+    Function, ModuleValueDecl, Param, PublicAlias, RecordFieldPath, TypeDecl, TypePathSegments,
+    TypeVariantDecl, TypeVariantField, VariantRefinementType, Visibility,
 };
 use veln_diagnostics::{Diagnostic, DiagnosticKind, JsonValue, Severity};
 use veln_source::SourceSpan;
@@ -20,6 +20,22 @@ pub(crate) fn check_public_variant_refinement_visibility(
     function: &Function,
     environment: &TypeEnvironment,
 ) -> Vec<Diagnostic> {
+    check_function_refinement_publication(function, None, environment)
+}
+
+pub(crate) fn check_function_alias_refinement_publication(
+    function: &Function,
+    alias: &PublicAlias,
+    environment: &TypeEnvironment,
+) -> Vec<Diagnostic> {
+    check_function_refinement_publication(function, Some(alias), environment)
+}
+
+fn check_function_refinement_publication(
+    function: &Function,
+    alias: Option<&PublicAlias>,
+    environment: &TypeEnvironment,
+) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for param in &function.params {
         collect_root_exposures(
@@ -29,7 +45,11 @@ pub(crate) fn check_public_variant_refinement_visibility(
                 &param.ty_refinements,
                 &param.ty_paths,
             ),
-            PublicBoundary::Parameter { function, param },
+            PublicBoundary::Parameter {
+                function,
+                param,
+                alias,
+            },
             function.module_name.as_deref(),
             function.package_name.as_deref(),
             environment,
@@ -45,6 +65,7 @@ pub(crate) fn check_public_variant_refinement_visibility(
         ),
         PublicBoundary::Result {
             function,
+            alias,
             span: function.return_type_span.as_ref(),
         },
         function.module_name.as_deref(),
@@ -226,7 +247,14 @@ pub(crate) fn function_depends_on_quarantined_adt(
     environment: &TypeEnvironment,
 ) -> bool {
     function.visibility == Visibility::Public
-        && environment.adts.has_quarantined_types()
+        && function_signature_depends_on_quarantined_adt(function, environment)
+}
+
+pub(crate) fn function_signature_depends_on_quarantined_adt(
+    function: &Function,
+    environment: &TypeEnvironment,
+) -> bool {
+    environment.adts.has_quarantined_types()
         && function
             .params
             .iter()
@@ -248,9 +276,6 @@ pub(crate) fn function_publication_dependency_identities(
     function: &Function,
     environment: &TypeEnvironment,
 ) -> HashSet<String> {
-    if function.visibility != Visibility::Public {
-        return HashSet::new();
-    }
     function
         .params
         .iter()
@@ -272,33 +297,40 @@ pub(crate) fn function_has_private_variant_refinement_exposure(
     environment: &TypeEnvironment,
 ) -> bool {
     function.visibility == Visibility::Public
-        && (function.params.iter().any(|param| {
-            root_exposures(
-                RootAnnotation::new(
-                    param.ty_span.as_ref(),
-                    param.ty.as_deref(),
-                    &param.ty_refinements,
-                    &param.ty_paths,
-                ),
-                function.module_name.as_deref(),
-                function.package_name.as_deref(),
-                environment,
-            )
-            .next()
-            .is_some()
-        }) || root_exposures(
+        && function_signature_has_private_variant_refinement_exposure(function, environment)
+}
+
+pub(crate) fn function_signature_has_private_variant_refinement_exposure(
+    function: &Function,
+    environment: &TypeEnvironment,
+) -> bool {
+    function.params.iter().any(|param| {
+        root_exposures(
             RootAnnotation::new(
-                function.return_type_span.as_ref(),
-                function.return_type.as_deref(),
-                &function.return_type_refinements,
-                &function.return_type_paths,
+                param.ty_span.as_ref(),
+                param.ty.as_deref(),
+                &param.ty_refinements,
+                &param.ty_paths,
             ),
             function.module_name.as_deref(),
             function.package_name.as_deref(),
             environment,
         )
         .next()
-        .is_some())
+        .is_some()
+    }) || root_exposures(
+        RootAnnotation::new(
+            function.return_type_span.as_ref(),
+            function.return_type.as_deref(),
+            &function.return_type_refinements,
+            &function.return_type_paths,
+        ),
+        function.module_name.as_deref(),
+        function.package_name.as_deref(),
+        environment,
+    )
+    .next()
+    .is_some()
 }
 
 fn collect_root_exposures(
@@ -1614,7 +1646,23 @@ struct PrivateExposure<'a> {
 impl PrivateExposure<'_> {
     fn diagnostic(&self, boundary: PublicBoundary<'_>) -> Diagnostic {
         let base_type = self.descriptor.identity();
-        let (span, message, declaration_kind, declaration_message) = self.primary_context();
+        let (signature_span, message, declaration_kind, declaration_message) =
+            self.primary_context();
+        let (span, message) = if let Some(alias) = boundary.function_alias() {
+            (
+                alias.span.clone(),
+                if self.private_base {
+                    format!("public function alias exposes private type `{base_type}`")
+                } else {
+                    format!(
+                        "public function alias exposes private variant `{}::{}`",
+                        base_type, self.variant.name
+                    )
+                },
+            )
+        } else {
+            (signature_span.clone(), message)
+        };
         let record_fields = self
             .record_path
             .as_ref()
@@ -1637,6 +1685,16 @@ impl PrivateExposure<'_> {
                 ),
             ]),
         );
+        if boundary.function_alias().is_some() {
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("function_alias_signature")),
+                (
+                    "message",
+                    JsonValue::string(boundary.signature_related_message()),
+                ),
+                ("span", span_json(&signature_span)),
+            ]));
+        }
         if let Some(path) = &self.alias_declarations {
             let aliases = path.declarations().collect::<Vec<_>>();
             for alias in aliases {
@@ -1755,9 +1813,11 @@ enum PublicBoundary<'a> {
     Parameter {
         function: &'a Function,
         param: &'a Param,
+        alias: Option<&'a PublicAlias>,
     },
     Result {
         function: &'a Function,
+        alias: Option<&'a PublicAlias>,
         span: Option<&'a SourceSpan>,
     },
     ModuleValue {
@@ -1771,6 +1831,13 @@ enum PublicBoundary<'a> {
 }
 
 impl<'a> PublicBoundary<'a> {
+    fn function_alias(self) -> Option<&'a PublicAlias> {
+        match self {
+            Self::Parameter { alias, .. } | Self::Result { alias, .. } => alias,
+            _ => None,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Parameter { .. } => "public_parameter",
@@ -1829,7 +1896,27 @@ impl<'a> PublicBoundary<'a> {
         }
     }
 
+    fn signature_related_message(self) -> String {
+        match self {
+            Self::Parameter {
+                function, param, ..
+            } => format!(
+                "Parameter `{}` of target function `{}` contains this refinement.",
+                param.name,
+                function.name.as_deref().unwrap_or("<invalid>"),
+            ),
+            Self::Result { function, .. } => format!(
+                "Result of target function `{}` contains this refinement.",
+                function.name.as_deref().unwrap_or("<invalid>"),
+            ),
+            _ => unreachable!("only function aliases have target signature notes"),
+        }
+    }
+
     fn related_kind(self) -> &'static str {
+        if self.function_alias().is_some() {
+            return "public_function_alias_boundary";
+        }
         match self {
             Self::Parameter { .. } => "public_parameter_boundary",
             Self::Result { .. } => "public_result_boundary",
@@ -1839,8 +1926,16 @@ impl<'a> PublicBoundary<'a> {
     }
 
     fn related_message(self) -> String {
+        if let Some(alias) = self.function_alias() {
+            return format!(
+                "Public function alias `{}` exposes the target signature.",
+                alias.name.as_deref().unwrap_or("<invalid>")
+            );
+        }
         match self {
-            Self::Parameter { function, param } => format!(
+            Self::Parameter {
+                function, param, ..
+            } => format!(
                 "Public parameter `{}` of function `{function_name}` exposes this refinement.",
                 param.name,
                 function_name = function.name.as_deref().unwrap_or("<invalid>")
@@ -1867,6 +1962,9 @@ impl<'a> PublicBoundary<'a> {
     }
 
     fn span(self) -> &'a SourceSpan {
+        if let Some(alias) = self.function_alias() {
+            return &alias.span;
+        }
         match self {
             Self::Parameter { param, .. } => &param.span,
             Self::Result {
