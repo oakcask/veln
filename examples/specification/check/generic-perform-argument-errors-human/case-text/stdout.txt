@@ -1,0 +1,8 @@
+main.veln:12:22: error[core.call_arity_mismatch]: call expects 1 argument(s), but got 0
+  note: main.veln:2:2: Effect operation declared here.
+main.veln:13:20: error[core.call_arity_mismatch]: call expects 1 argument(s), but got 2
+  note: main.veln:2:2: Effect operation declared here.
+main.veln:14:43: error[type.mismatch]: expected `Int`, but found `String`
+  note: main.veln:5:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:14:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:14:20: Argument 2 contributes to this call's type constraints.

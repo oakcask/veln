@@ -165,6 +165,10 @@ fn callable_argument_comparisons<'a>(
             }),
             context.adts,
             context.retry_generic_arguments,
+            EffectOperationTypes {
+                effects: context.user_effects,
+                companion_access_targets: context.companion_effect_access_targets,
+            },
         )?;
         for (index, actual) in actuals.into_iter().enumerate() {
             comparisons.push((params.get(index).or(variadic)?, actual));

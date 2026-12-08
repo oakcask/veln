@@ -247,6 +247,46 @@ impl<'a> FunctionChecker<'a> {
             effects: vec![effect_name.clone()],
             schema_encode: false,
         };
+        if args.len() != operation.params.len() {
+            let mut diagnostic = Diagnostic::new(
+                "core.call_arity_mismatch",
+                Severity::Error,
+                DiagnosticKind::Type,
+                format!(
+                    "call expects {} argument(s), but got {}",
+                    operation.params.len(),
+                    args.len()
+                ),
+                Some(expr.span.clone()),
+                JsonValue::object([
+                    ("phase", JsonValue::string("type")),
+                    ("node_id", JsonValue::string(expr.node_id.display("expr"))),
+                    ("reason", JsonValue::string("call_arity_mismatch")),
+                    (
+                        "facts",
+                        JsonValue::object([
+                            (
+                                "expected_argument_count",
+                                JsonValue::Number(operation.params.len() as i64),
+                            ),
+                            (
+                                "actual_argument_count",
+                                JsonValue::Number(args.len() as i64),
+                            ),
+                        ]),
+                    ),
+                ]),
+            );
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("declaration")),
+                (
+                    "message",
+                    JsonValue::string("Effect operation declared here."),
+                ),
+                ("span", span_json(&operation.name_span)),
+            ]));
+            self.diagnostics.push(diagnostic);
+        }
         self.check_call_arguments(args, &operation.params, None, &origin);
         self.inferred_effects.push(EffectUse {
             effect: effect_name,

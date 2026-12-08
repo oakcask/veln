@@ -157,6 +157,20 @@ examples check both public boundaries and wrapper-call provenance. The
 [`execution example`](../../examples/specification/run/generic-same-call-completion/)
 declares the required effect and observes each initializer's body exactly once.
 
+A performed operation supplies its declared result type during the same
+completion. For example, if `Supply::supply() -> Int`, then
+`noisy(xs, perform Supply::supply())` selects `T = Int` for
+`noisy<T>(xs: Vec<Int>, n: T) -> T` after `let xs = []`. The call requires
+both `Supply` and any concrete invocation effects of `noisy`; annotating `xs`
+does not change that requirement. Direct, explicit, and monomorphic calls
+follow the same rule. A block or aggregate containing the performed value
+retains its type evidence and argument-evaluation effects. The perform-argument
+[`human`](../../examples/specification/check/generic-perform-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-effects-json/)
+examples check both effects and wrapper-call provenance; the
+[`declared control`](../../examples/specification/check/generic-perform-argument-effects-declared/)
+accepts the same calls with both effects declared.
+
 Completion also reaches lexical regions in later arguments of the accepted call.
 For example, in `choose(xs, begin ... end)`, the first parameter's `Vec<Int>`
 context completes `xs` before an unannotated initializer `let n = call(xs)`
@@ -403,7 +417,14 @@ missing modules remain independently reported.
 
 `perform E::operation(arguments)` resolves `E` as a nominal effect and resolves
 `operation` in that effect declaration. The checker validates the argument
-types against the declared operation parameter types. The expression type is
+count and types against the declared operation parameters. A wrong count
+reports `core.call_arity_mismatch` at the perform expression, with expected and
+actual counts in `details.facts` and the operation declaration in `related`.
+The argument-error
+[`human`](../../examples/specification/check/generic-perform-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-perform-argument-errors-json/)
+examples check these failures without admitting the enclosing callee's effects
+or committing tentative local completion. The expression type is
 the declared operation result type. The expression contributes the nominal
 effect to the containing function's inferred effect set. A public function must
 declare each non-empty inferred effect; a pure public declaration omits its

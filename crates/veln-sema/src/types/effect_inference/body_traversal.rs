@@ -249,6 +249,10 @@ pub(super) fn visit_effect_expr(
         context.explicit_calls,
         context.adts,
         validate_completed,
+        EffectOperationTypes {
+            effects: context.user_effects,
+            companion_access_targets: context.companion_effect_access_targets,
+        },
     ) {
         bindings.commit_inference_transaction();
     } else {

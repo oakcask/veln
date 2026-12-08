@@ -1,0 +1,34 @@
+effect Supply
+	supply() -> Int
+end
+
+fn noisy<T>(xs: Vec<Int>, n: T) -> T effects [stdio]
+	stdio::println("body")
+	n
+end
+
+fn monomorphic(xs: Vec<Int>, n: Int) -> Int effects [stdio]
+	stdio::println("body")
+	n
+end
+
+fn wrapper() -> ()
+	let f = noisy
+	let xs = []
+	let n = f(xs, perform Supply::supply())
+	()
+end
+
+fn mono_wrapper() -> ()
+	let xs = []
+	let n = monomorphic(xs, perform Supply::supply())
+	()
+end
+
+pub fn main() -> () effects [Supply, stdio]
+	wrapper()
+end
+
+pub fn mono() -> () effects [Supply, stdio]
+	mono_wrapper()
+end

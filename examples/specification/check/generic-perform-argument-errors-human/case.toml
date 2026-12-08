@@ -1,0 +1,10 @@
+# Compiler/CLI contract: Invalid effect-operation arguments reject generic invocation and preserve lexical completion; arity diagnostics identify the operation declaration.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

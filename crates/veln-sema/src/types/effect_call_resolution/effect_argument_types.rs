@@ -98,6 +98,10 @@ fn type_for_contextual_effect_argument(
                 }),
                 context.adts,
                 context.retry_generic_arguments,
+                EffectOperationTypes {
+                    effects: context.user_effects,
+                    companion_access_targets: context.companion_effect_access_targets,
+                },
             )
             .map(|argument| {
                 if !argument.accepted
@@ -348,6 +352,10 @@ fn infer_effect_call_instance(
             }),
             context.adts,
             context.retry_generic_arguments,
+            EffectOperationTypes {
+                effects: context.user_effects,
+                companion_access_targets: context.companion_effect_access_targets,
+            },
         )?;
         return Some((progress, Some(bindings)));
     }

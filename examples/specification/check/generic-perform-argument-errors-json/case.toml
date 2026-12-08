@@ -1,0 +1,133 @@
+# Compiler/CLI contract: Invalid effect-operation arguments reject generic invocation and preserve lexical completion; arity diagnostics identify the operation declaration.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 3
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "core.call_arity_mismatch"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "call expects 1 argument(s), but got 0"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 12
+
+[[json_assert]]
+path = "diagnostics.0.span.start.column"
+equals = 22
+
+[[json_assert]]
+path = "diagnostics.0.details.reason"
+equals = "call_arity_mismatch"
+
+[[json_assert]]
+path = "diagnostics.0.details.facts.expected_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.details.facts.actual_argument_count"
+equals = 0
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Effect operation declared here."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "core.call_arity_mismatch"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "call expects 1 argument(s), but got 2"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.1.span.start.column"
+equals = 20
+
+[[json_assert]]
+path = "diagnostics.1.details.reason"
+equals = "call_arity_mismatch"
+
+[[json_assert]]
+path = "diagnostics.1.details.facts.expected_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.details.facts.actual_argument_count"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Effect operation declared here."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "type.mismatch"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "expected `Int`, but found `String`"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 14
+
+[[json_assert]]
+path = "diagnostics.2.span.start.column"
+equals = 43
+
+[[json_assert]]
+path = "diagnostics.2.details.expected_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.2.details.actual_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.2.details.constraint"
+equals = "call_argument"

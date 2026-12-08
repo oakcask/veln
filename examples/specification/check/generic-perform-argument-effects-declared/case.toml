@@ -1,0 +1,17 @@
+# Compiler/CLI contract: Declaring both nominal argument effects and concrete callee effects accepts generic-alias and monomorphic-direct wrappers without local annotations.
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "ok"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

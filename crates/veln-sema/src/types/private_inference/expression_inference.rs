@@ -61,6 +61,7 @@ pub(super) fn infer_private_signature_expr_type_with_failures(
         returns_by_path,
         adts,
         failures,
+        None,
         false,
         true,
     )
@@ -78,6 +79,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
     returns_by_path: &BTreeMap<FunctionKey, Type>,
     adts: &AdtRegistry,
     failures: &mut usize,
+    effect_operations: Option<EffectOperationTypes<'_>>,
     expected_is_admitted: bool,
     retry_generic_arguments: bool,
 ) -> PrivateExprInference {
@@ -95,6 +97,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         expected_is_admitted,
         retry_generic_arguments,
         accepted: true,
+        effect_operations,
     };
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
     outcome.accepted &= context.accepted && *context.failures == before;
@@ -208,12 +211,14 @@ fn infer_private_value_type(
         ExprKind::Call { callee, args } => Some(PrivateExprInference::successful(
             infer_private_signature_call_type(callee, args, expected, context),
         )),
-        ExprKind::Perform { args, .. } => {
-            for arg in args {
-                context.infer(arg, None);
-            }
-            Some(PrivateExprInference::successful(Type::Unknown))
-        }
+        ExprKind::Perform {
+            effect,
+            operation,
+            args,
+            ..
+        } => Some(infer_private_effect_operation(
+            effect, operation, args, context,
+        )),
         ExprKind::Handle { body, entries } => {
             for entry in entries {
                 for arg in &entry.args {
@@ -225,6 +230,61 @@ fn infer_private_value_type(
             ))
         }
         _ => None,
+    }
+}
+
+// Effect-call queries opt into the same owner/import/visibility resolution as
+// the read-only argument query. Resolve declared operation types, never infer
+// a perform result from the surrounding call's expected type.
+fn infer_private_effect_operation(
+    effect: &[String],
+    operation: &str,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let Some(operations) = context.effect_operations else {
+        for arg in args {
+            context.infer(arg, None);
+        }
+        return PrivateExprInference::successful(Type::Unknown);
+    };
+    let signature = crate::types::effect_inference::user_effect_signature_for_path(
+        effect,
+        context.uses,
+        context.current_module,
+        context.current_package,
+        operations.effects,
+        operations.companion_access_targets,
+    )
+    .and_then(|effect| {
+        effect
+            .operations
+            .iter()
+            .find(|candidate| candidate.name == operation)
+    });
+    context.bindings.begin_inference_transaction();
+    let mut accepted = signature.is_some_and(|signature| signature.params.len() == args.len());
+    for (index, arg) in args.iter().enumerate() {
+        let param = signature.and_then(|signature| signature.params.get(index));
+        let outcome = if let Some(param) = param {
+            context.infer_expected_outcome(arg, param)
+        } else {
+            context.infer_outcome(arg, None)
+        };
+        accepted &= outcome.accepted && outcome.may_contribute && !outcome.ty.contains_unknown();
+    }
+    if accepted {
+        context.bindings.commit_inference_transaction();
+        PrivateExprInference::successful(signature.unwrap().return_type.clone())
+    } else {
+        context.bindings.rollback_inference_transaction();
+        *context.failures += 1;
+        context.accepted = false;
+        PrivateExprInference {
+            ty: Type::Unknown,
+            may_contribute: false,
+            accepted: false,
+        }
     }
 }
 
@@ -494,6 +554,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(crate) failures: &'f mut usize,
     pub(crate) expected_is_admitted: bool,
     pub(crate) retry_generic_arguments: bool,
+    pub(crate) effect_operations: Option<EffectOperationTypes<'a>>,
     pub(super) accepted: bool,
 }
 
@@ -540,6 +601,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.returns_by_path,
             self.adts,
             self.failures,
+            self.effect_operations,
             false,
             self.retry_generic_arguments,
         );
@@ -565,6 +627,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.returns_by_path,
             self.adts,
             self.failures,
+            self.effect_operations,
             true,
             self.retry_generic_arguments,
         );

@@ -1,5 +1,14 @@
 use super::*;
 
+// Borrow semantic operation data only at the effect-query boundary. Ordinary
+// private-signature inference keeps its existing recovery behavior.
+#[derive(Clone, Copy)]
+pub(crate) struct EffectOperationTypes<'a> {
+    pub(crate) effects: &'a [crate::types::signatures::EffectSignature],
+    pub(crate) companion_access_targets:
+        &'a BTreeMap<String, crate::types::signatures::CompanionAccessTarget>,
+}
+
 pub(crate) struct CheckedEffectArgumentTypes {
     signatures: FunctionSignatureMap,
     returns: FunctionReturnMap,
@@ -36,6 +45,7 @@ pub(crate) fn infer_checked_effect_argument_type(
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
+    effect_operations: EffectOperationTypes<'_>,
 ) -> Option<crate::call_resolution::generic::InstanceArgument> {
     let mut bindings = referenced_private_bindings(expr, bindings);
     let mut failures = 0;
@@ -50,6 +60,7 @@ pub(crate) fn infer_checked_effect_argument_type(
         &argument_types.returns,
         adts,
         &mut failures,
+        Some(effect_operations),
         false,
         retry_generic_arguments,
     );
@@ -77,6 +88,7 @@ pub(crate) fn infer_checked_effect_call_instance(
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
+    effect_operations: EffectOperationTypes<'_>,
 ) -> Option<crate::call_resolution::generic::InstanceProgress> {
     let mut failures = 0;
     let mut context = PrivateSignatureInferContext {
@@ -91,6 +103,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         failures: &mut failures,
         expected_is_admitted: false,
         retry_generic_arguments,
+        effect_operations: Some(effect_operations),
         accepted: true,
     };
     call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context)
@@ -111,6 +124,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
+    effect_operations: EffectOperationTypes<'_>,
 ) -> Option<Vec<Type>> {
     let mut failures = 0;
     let mut context = PrivateSignatureInferContext {
@@ -125,6 +139,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
         failures: &mut failures,
         expected_is_admitted: false,
         retry_generic_arguments,
+        effect_operations: Some(effect_operations),
         accepted: true,
     };
     args.iter()
@@ -155,6 +170,7 @@ pub(crate) fn complete_effect_expression_bindings(
     explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     adts: &AdtRegistry,
     validate_completed: bool,
+    effect_operations: EffectOperationTypes<'_>,
 ) -> bool {
     // The region visitor already checked these statements in source order.
     // An enclosing call validates their escaping constraints transactionally;
@@ -203,6 +219,7 @@ pub(crate) fn complete_effect_expression_bindings(
         &argument_types.returns,
         adts,
         &mut failures,
+        Some(effect_operations),
         false,
         true,
     );

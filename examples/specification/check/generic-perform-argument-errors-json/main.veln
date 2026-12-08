@@ -1,0 +1,21 @@
+effect Supply
+	supply(n: Int) -> Int
+end
+
+fn noisy<T>(xs: Vec<Int>, n: T) -> T effects [stdio]
+	n
+end
+
+fn wrapper() -> ()
+	let f = noisy
+	let xs = []
+	let missing = f(xs, perform Supply::supply())
+	let extra = f(xs, perform Supply::supply(1, 2))
+	let wrong = f(xs, perform Supply::supply("bad"))
+	let fixed: Vec<String> = xs
+	()
+end
+
+pub fn main() -> () effects [Supply]
+	wrapper()
+end

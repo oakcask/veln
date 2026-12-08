@@ -4,6 +4,7 @@ mod callback_effect_acceptance;
 mod dictionary_effects;
 mod fallback_acceptance;
 mod invocation_effects;
+mod perform_arguments;
 mod same_call_completion;
 mod same_call_regions;
 

@@ -1,0 +1,6 @@
+main.veln:28:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:29:2: Call to `wrapper` requires this effect.
+main.veln:28:1: error[effect.missing_public]: public function uses undeclared effect `main::Supply`
+  note: main.veln:29:2: Call to `wrapper` requires this effect.
+main.veln:32:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:33:2: Call to `mono_wrapper` requires this effect.
