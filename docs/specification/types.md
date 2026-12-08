@@ -552,6 +552,12 @@ scheme, including an annotated function local, a callback argument, or a
 handler construction parameter. A handler's declared parameters also supply
 result contexts to calls nested in its construction arguments, including block
 results; the handled body's result type does not replace those parameter types.
+Constructor patterns can also supply the scrutinee's monotype context. For
+example, a `Present(42)` arm can select `Maybe<Int>` for a generic scrutinee
+call, including a call returned by `begin`. A schema `encode` operation uses
+the resolved schema's declared input record to select calls in its input
+members. The schema operation's result type is not that input context. These
+contexts select ordinary instances; they do not generalize the input values.
 For example, after `let f = identity`, `let ints: fn(Int) -> Int = f` selects an
 `Int` callable while `f("hello")` remains valid. An alias of `ints`, a field
 containing that selected value, or an alias of a monomorphic callback parameter

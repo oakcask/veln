@@ -1,0 +1,14 @@
+# Compiler/JVM contract: each contextual instance retains owner linkage;
+# alias construction is inert and each selected body executes exactly once.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

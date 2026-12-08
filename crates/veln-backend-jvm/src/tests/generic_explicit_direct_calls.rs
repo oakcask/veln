@@ -605,3 +605,34 @@ fn assert_handler_wrapper_arguments(wrapper: &veln_ir::IrFunction) {
         );
     }
 }
+
+#[test]
+fn generic_input_context_instances_share_erased_owners_and_retain_wrapper_effects() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/run/generic-input-context/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["identity", "noisy_match", "noisy_schema"] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, function.params.len());
+    }
+    // All ten wrappers select the same two owners, including pattern-derived
+    // scrutinee and schema-declared input contexts, with and without blocks.
+    let wrappers = ir
+        .functions
+        .iter()
+        .filter(|f| f.name.starts_with("match_") || f.name.starts_with("schema_"))
+        .collect::<Vec<_>>();
+    assert_eq!(wrappers.len(), 10);
+    for wrapper in wrappers {
+        assert_eq!(wrapper.effects, ["stdio"], "{}", wrapper.name);
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}

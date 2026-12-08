@@ -4,6 +4,8 @@ mod dependency_graph;
 mod dependency_tests;
 mod handler_bodies;
 #[cfg(test)]
+mod input_context_tests;
+#[cfg(test)]
 mod pipeline_tests;
 #[cfg(test)]
 mod row_argument_tests;

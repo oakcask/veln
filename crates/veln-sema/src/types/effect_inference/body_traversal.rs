@@ -462,11 +462,22 @@ fn visit_pattern_effect_regions(
     mut visit: impl FnMut(&Expr, Option<&Type>, &mut PrivateBindings),
 ) {
     let (current_module, current_package) = location;
-    let scrutinee_type = {
-        let expr_context = context.expression_context(current_module, current_package, bindings);
-        value_type_for_effect_expr(scrutinee, &expr_context).unwrap_or(Type::Unknown)
-    };
-    visit(scrutinee, None, bindings);
+    let expr_context = context.expression_context(current_module, current_package, bindings);
+    let input = effect_match_scrutinee_context(scrutinee, arms, &expr_context);
+    let scrutinee_type = input
+        .as_ref()
+        .and_then(|input| input.params.first())
+        .cloned()
+        .or_else(|| value_type_for_effect_expr(scrutinee, &expr_context))
+        .unwrap_or(Type::Unknown);
+    if let Some(input) = &input {
+        input.complete_bindings(bindings);
+    }
+    visit(
+        scrutinee,
+        input.as_ref().and_then(|input| input.params.first()),
+        bindings,
+    );
     for arm in arms {
         let binding_count = bindings.len();
         record_scoped_binding_count(bindings);
@@ -489,7 +500,9 @@ fn effect_region_call_context(
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
 ) -> Option<EffectCallContext> {
-    if let ExprKind::Perform {
+    if let ExprKind::SchemaEncode { schema, value } = &expr.kind {
+        effect_schema_encode_context(schema, value, context)
+    } else if let ExprKind::Perform {
         effect,
         operation,
         args,
@@ -538,6 +551,9 @@ fn visit_effect_region_children(
     mut visit: impl FnMut(&Expr, Option<&Type>) -> bool,
 ) {
     match &expr.kind {
+        ExprKind::SchemaEncode { value, .. } => {
+            visit(value, call_params.and_then(|params| params.first()));
+        }
         ExprKind::Perform { args, .. } => {
             for (index, arg) in args.iter().enumerate() {
                 visit(arg, call_params.and_then(|params| params.get(index)));

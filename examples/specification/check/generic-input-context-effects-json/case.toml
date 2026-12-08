@@ -1,0 +1,418 @@
+# Compiler/CLI contract: constructor-pattern and schema-input contexts select
+# ordinary instances and retain concrete invocation effects and wrapper provenance.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 117
+
+[[json_assert]]
+path = "diagnostics.0.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance.0.symbol"
+equals = "match_alias"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `match_alias` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 118
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 121
+
+[[json_assert]]
+path = "diagnostics.1.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.1.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.1.details.provenance.0.symbol"
+equals = "match_block"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Call to `match_block` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 122
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 125
+
+[[json_assert]]
+path = "diagnostics.2.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.2.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.2.details.provenance.0.symbol"
+equals = "match_direct"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `match_direct` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 126
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 129
+
+[[json_assert]]
+path = "diagnostics.3.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance.0.symbol"
+equals = "match_explicit"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `match_explicit` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 130
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.4.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 133
+
+[[json_assert]]
+path = "diagnostics.4.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.0.symbol"
+equals = "match_annotated"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.message"
+equals = "Call to `match_annotated` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span.start.line"
+equals = 134
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.5.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.5.span.start.line"
+equals = 137
+
+[[json_assert]]
+path = "diagnostics.5.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.5.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.5.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.5.details.provenance.0.symbol"
+equals = "schema_alias"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.message"
+equals = "Call to `schema_alias` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.5.related.0.span.start.line"
+equals = 138
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.6.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.6.span.start.line"
+equals = 141
+
+[[json_assert]]
+path = "diagnostics.6.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.6.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.6.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.6.details.provenance.0.symbol"
+equals = "schema_block"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.message"
+equals = "Call to `schema_block` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.start.line"
+equals = 142
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.7.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.7.span.start.line"
+equals = 145
+
+[[json_assert]]
+path = "diagnostics.7.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.7.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.7.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.7.details.provenance.0.symbol"
+equals = "schema_direct"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.message"
+equals = "Call to `schema_direct` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.7.related.0.span.start.line"
+equals = 146
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.8.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.8.span.start.line"
+equals = 149
+
+[[json_assert]]
+path = "diagnostics.8.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.8.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.8.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.8.details.provenance.0.symbol"
+equals = "schema_explicit"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.message"
+equals = "Call to `schema_explicit` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.8.related.0.span.start.line"
+equals = 150
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.9.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.9.span.start.line"
+equals = 153
+
+[[json_assert]]
+path = "diagnostics.9.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.9.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.9.details.provenance.0.kind"
+equals = "direct_call"
+
+[[json_assert]]
+path = "diagnostics.9.details.provenance.0.symbol"
+equals = "schema_annotated"
+
+[[json_assert]]
+path = "diagnostics.9.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.9.related.0.message"
+equals = "Call to `schema_annotated` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.9.related.0.span.start.line"
+equals = 154

@@ -158,6 +158,59 @@ pub(super) fn effect_perform_context(
     effect_argument_types::checked_declared_arguments(&operation.params, args, context)
 }
 
+// Patterns and schema declarations supply input context, independently of the
+// enclosing expression's result. Publish completion only after input admission,
+// just as for declared call parameters.
+pub(super) fn effect_match_scrutinee_context(
+    scrutinee: &Expr,
+    arms: &[veln_ast::MatchArm],
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    let MatchScrutineePatternInference::Inferred(expected) =
+        infer_match_scrutinee_type_from_constructor_patterns(
+            arms,
+            context.current_module,
+            context.uses,
+            context.adts,
+        )
+    else {
+        return None;
+    };
+    let arguments = [scrutinee];
+    let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
+    let params = [expected];
+    let comparisons = effect_argument_types::callable_argument_comparisons(
+        &params,
+        None,
+        None,
+        &arguments,
+        bindings.as_mut(),
+        context,
+    )?;
+    effect_argument_types::checked_callable_row_substitutions(None, &comparisons, context.adts)?;
+    // Patterns may leave holes (Some(n)); retain the scrutinee's actual
+    // payload, not the partial pattern context, for arm-local bindings.
+    let actual = comparisons.into_iter().next()?.1;
+    Some(EffectCallContext {
+        params: vec![actual].into(),
+        bindings,
+    })
+}
+
+pub(super) fn effect_schema_encode_context(
+    schema: &[String],
+    value: &Expr,
+    context: &ExprEffectContext<'_>,
+) -> Option<EffectCallContext> {
+    let signature =
+        EffectFunctionResolver::new(context).schema_helper(schema, schema_encode_function_name)?;
+    effect_argument_types::checked_declared_arguments(
+        &signature.params,
+        std::slice::from_ref(value),
+        context,
+    )
+}
+
 // Independent monomorphic evidence, including stored aggregates and lexical
 // regions. Scheme retention is handled separately by initializer_scheme.
 pub(super) fn value_type_for_effect_expr(

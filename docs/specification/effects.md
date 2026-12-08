@@ -119,6 +119,22 @@ retains the callee and argument effects at initialization; later type completion
 does not repeat them. These acceptance rules apply to direct declaration calls
 as well as alias calls.
 
+An instance selected by constructor patterns on a `match` scrutinee has the
+same effect requirement as an explicitly instantiated or annotated call.
+Likewise, a schema `encode` input uses the schema's declared input record to
+select instances in its members. A block returning either input preserves
+those invocation effects. The input context does not come from the match
+arms' result type or the schema operation's result type. A public caller of a
+private wrapper must declare the selected callee's concrete effects in all
+these forms. An ambiguous or unresolved pattern does not supply a concrete
+instance. A rejected input does not publish tentative local completion;
+independently accepted evaluated expressions still contribute their effects.
+The input-context [`human`](../../examples/specification/check/generic-input-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-input-context-effects-json/)
+examples check the missing effect and wrapper-call provenance. The
+[`declared control`](../../examples/specification/check/generic-input-context-effects-declared/)
+checks that declaring the effect admits the same calls.
+
 Storing an independently known monomorphic argument does not remove these
 invocation effects. For example, `let n = 42` followed by `call(n)` selects
 `T = Int` just as `call(42)` does; neither an argument nor a result annotation

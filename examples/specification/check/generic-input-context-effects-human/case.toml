@@ -1,0 +1,11 @@
+# Compiler/CLI contract: constructor-pattern and schema-input contexts select
+# ordinary instances and retain concrete invocation effects and wrapper provenance.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

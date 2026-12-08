@@ -240,6 +240,14 @@ pub(super) fn infer_private_body_lines(
                 &|name| context.projection_local_context(name),
             );
             (context.infer_admitted_outcome(expr, &projected), true)
+        } else if index + 1 == body.len()
+            && let BodyLineKind::Expr { expr } = &line.kind
+        {
+            // A block tail belongs to the enclosing argument query. Honor its
+            // shape-probe retry budget; reopening it here multiplies nested
+            // subtree checks. Earlier statements and initializers remain
+            // independent roots so block-local monotypes can still complete.
+            (context.infer_outcome(expr, line_expected), true)
         } else {
             infer_private_body_line(line, line_expected, context)
         };

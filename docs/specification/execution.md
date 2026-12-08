@@ -246,6 +246,13 @@ argument and then for sibling completion, with both transport and row effects
 declared. The row-only callee in that example does not invoke the callback;
 requiring its declared row does not itself execute the callback.
 
+An ordinary instance selected from a constructor-pattern scrutinee context or
+a schema's declared encode-input context uses the same shared erased owner.
+Returning the input from a block does not change its concrete types or effects.
+The [`input-context execution example`](../../examples/specification/run/generic-input-context/)
+observes inert alias construction followed by exactly one body execution per
+selected call, with the required public effect declared.
+
 A deferred alias call uses the binding visible at registration under the
 [name-resolution capture rules](name-resolution.md#value-calls-and-shadowing).
 Shadowing that name with an alias of a different declaration affects subsequent
