@@ -204,3 +204,51 @@ fn failed_fixed_result_shape_is_reported_once_and_does_not_complete_the_instance
         "{items: Vec<String>, fixed: Bool}"
     );
 }
+
+#[test]
+fn nested_local_holes_complete_through_aliases_in_private_and_checked_results() {
+    for (initializer, annotation, expected) in [
+        (
+            "{items: []}",
+            "{items: Vec<Int>}",
+            Type::Record(vec![("items".into(), Type::vec(Type::int()))]),
+        ),
+        (
+            "Some([])",
+            "Option<Vec<Int>>",
+            Type::resolved_variant_refinement(
+                "Option",
+                Type::COMPILER_OPTION_IDENTITY,
+                vec![Type::vec(Type::int())],
+                vec!["Some".into()],
+            ),
+        ),
+        ("[[]]", "Vec<Vec<Int>>", Type::vec(Type::vec(Type::int()))),
+    ] {
+        let source = format!(
+            "fn build()\n let pending = {initializer}\n let alias = pending\n let fixed: {annotation} = alias\n pending\nend\nfn caller() -> {annotation}\n let value = build()\n value\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+        let environment = TypeEnvironment::from_module(&module);
+        assert_eq!(environment.function("build").unwrap().return_type, expected);
+        let lowered = lower_checked_surface_module(&module);
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+        let core = lowered.core.unwrap();
+        let caller = core
+            .functions
+            .iter()
+            .find(|function| function.name == "caller")
+            .unwrap();
+        assert_lowered_type(&caller.body[0], &expected);
+
+        let unresolved = source.replace(&format!(" let fixed: {annotation} = alias\n"), "");
+        let (_, diagnostics) = analyze(&unresolved);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.id == "type.local_inference_incomplete"),
+            "{unresolved}\n{diagnostics:#?}"
+        );
+    }
+}

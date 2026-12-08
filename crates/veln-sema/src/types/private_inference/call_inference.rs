@@ -447,7 +447,7 @@ fn admitted_private_payload_context(
         Type::Unknown
     } else if context.expected_is_admitted {
         let mut local = type_args.payload_expected(None, constructor, index);
-        if type_has_unknown(&local) {
+        if local.contains_unknown() {
             let admitted = type_args.payload_expected(expected, constructor, index);
             adt::merge_type_holes(&mut local, &admitted);
         }

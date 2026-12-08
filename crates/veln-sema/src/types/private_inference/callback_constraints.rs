@@ -9,7 +9,7 @@ pub(crate) fn private_callback_return_constraint_can_update(
     let Type::Function { return_type, .. } = expected_callback else {
         return false;
     };
-    if type_has_unknown(return_type) {
+    if return_type.contains_unknown() {
         return false;
     }
     let [name] = segments else {
@@ -248,7 +248,7 @@ pub(crate) fn collect_private_callback_return_constraint(
     let Type::Function { return_type, .. } = expected_callback else {
         return;
     };
-    if type_has_unknown(return_type) {
+    if return_type.contains_unknown() {
         return;
     }
     let ExprKind::NamePath { segments, .. } = &arg.kind else {
@@ -265,7 +265,7 @@ pub(crate) fn collect_private_callback_return_constraint_for_segments(
     let Type::Function { return_type, .. } = expected_callback else {
         return;
     };
-    if type_has_unknown(return_type) {
+    if return_type.contains_unknown() {
         return;
     }
     let [name] = segments else {

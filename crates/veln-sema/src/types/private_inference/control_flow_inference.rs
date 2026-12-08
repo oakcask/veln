@@ -69,7 +69,7 @@ fn infer_private_control_flow_results<'a>(
     // the result with that shape would erase the concrete callback and its
     // invocation effects. Join actual branch results while still checking and
     // selecting each branch under the original context.
-    let join_actuals = expected.is_none_or(type_has_unknown);
+    let join_actuals = expected.is_none_or(Type::contains_unknown);
     let mut result = expected
         .filter(|_| !join_actuals)
         .cloned()
@@ -173,7 +173,7 @@ fn is_incomplete_compiler_covariant(ty: &Type) -> bool {
     matches!(
         ty,
         Type::Named { identity, .. } | Type::VariantRefinement { identity, .. }
-            if Type::is_compiler_covariant_identity(identity) && type_has_unknown(ty)
+            if Type::is_compiler_covariant_identity(identity) && ty.contains_unknown()
     )
 }
 

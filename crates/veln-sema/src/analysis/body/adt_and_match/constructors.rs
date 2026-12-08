@@ -25,7 +25,7 @@ impl<'a> FunctionChecker<'a> {
             &inferred_type_args
         };
         let inferred_base = adt::constructed_type_from_args(constructor, type_args);
-        if type_contains_unknown(&inferred_base) && expected.is_none() && !has_aggregate_context {
+        if inferred_base.contains_unknown() && expected.is_none() && !has_aggregate_context {
             self.push_ambiguous_constructor_type(
                 expr.node_id,
                 expr.span.clone(),
@@ -124,7 +124,7 @@ impl<'a> FunctionChecker<'a> {
         }
         let has_context = (expected.is_some() && !admitted_expected)
             || (!matches!(field.ty, AdtPayloadType::TypeParameter(_))
-                && !type_contains_unknown(&arg_expected.ty));
+                && !arg_expected.ty.contains_unknown());
         let inferred = if has_context {
             inferred_aggregate_member_type_with_expected(
                 actual,
@@ -329,7 +329,7 @@ fn constructor_payload_context(
         Type::Unknown
     } else if admitted_expected {
         let mut local = type_args.payload_expected(None, constructor, index);
-        if type_contains_unknown(&local) {
+        if local.contains_unknown() {
             let admitted = type_args.payload_expected(expected, constructor, index);
             adt::merge_type_holes(&mut local, &admitted);
         }

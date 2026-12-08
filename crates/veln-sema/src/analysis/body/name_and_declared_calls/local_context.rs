@@ -10,7 +10,7 @@ impl FunctionChecker<'_> {
         Some(
             if matches!(current, Type::Record(ref fields) if fields.is_empty()) {
                 crate::aggregate_type_join::LocalContext::EmptyRecord
-            } else if type_contains_unknown(&current) {
+            } else if current.contains_unknown() {
                 crate::aggregate_type_join::LocalContext::UnknownBearing
             } else {
                 crate::aggregate_type_join::LocalContext::Complete

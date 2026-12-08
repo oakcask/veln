@@ -192,25 +192,5 @@ pub(super) fn source_prelude_type_name_is_known(
 }
 
 pub(super) fn concrete_function_parameter(ty: &Type) -> bool {
-    matches!(ty, Type::Function { .. }) && !prelude_type_has_unknown(ty)
-}
-
-fn prelude_type_has_unknown(ty: &Type) -> bool {
-    match ty {
-        Type::Unknown => true,
-        Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
-            args.iter().any(prelude_type_has_unknown)
-        }
-        Type::Record(fields) => fields.iter().any(|(_, ty)| prelude_type_has_unknown(ty)),
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            ..
-        } => {
-            params.iter().any(prelude_type_has_unknown)
-                || variadic.as_deref().is_some_and(prelude_type_has_unknown)
-                || prelude_type_has_unknown(return_type)
-        }
-    }
+    matches!(ty, Type::Function { .. }) && !ty.contains_unknown()
 }

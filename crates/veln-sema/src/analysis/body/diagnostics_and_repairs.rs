@@ -116,8 +116,8 @@ impl<'a> FunctionChecker<'a> {
         if is_assignable_with_registry(expected, actual, &self.environment.adts) {
             return;
         }
-        if !type_contains_unknown(expected)
-            && !type_contains_unknown(actual)
+        if !expected.contains_unknown()
+            && !actual.contains_unknown()
             && let Some(mismatch) =
                 schema_encode_variant_mismatch(expected, actual, &self.environment.adts)
         {
@@ -198,8 +198,8 @@ impl<'a> FunctionChecker<'a> {
             return;
         }
         if direct
-            && !type_contains_unknown(expected)
-            && !type_contains_unknown(actual)
+            && !expected.contains_unknown()
+            && !actual.contains_unknown()
             && let Some(mismatch) = variant_mismatch_sets(expected, actual, &self.environment.adts)
         {
             self.push_variant_mismatch_diagnostic(

@@ -161,7 +161,7 @@ impl<'a> FunctionChecker<'a> {
         if context.omitted_annotation
             && (!context.initializer_failed || context.deferred_diagnostic.is_some())
             && !context.pattern_failed
-            && type_contains_unknown(&binding.ty)
+            && binding.ty.contains_unknown()
         {
             self.omitted_local_bindings.push(OmittedLocalBinding {
                 binding_index,
@@ -314,7 +314,7 @@ impl<'a> FunctionChecker<'a> {
             return;
         }
         self.inferred_return_type = Some(actual.clone());
-        self.inferred_return_unknown_is_diagnosed = type_contains_unknown(&actual)
+        self.inferred_return_unknown_is_diagnosed = actual.contains_unknown()
             && (self.diagnostics[diagnostic_count..]
                 .iter()
                 .any(|diagnostic| diagnostic.id == "name.callsite_requires_modifier")
@@ -344,7 +344,7 @@ impl<'a> FunctionChecker<'a> {
         expr: &Expr,
         actual: &Type,
     ) -> Option<usize> {
-        if !type_contains_unknown(actual) || self.diagnostics.len() != start_index + 1 {
+        if !actual.contains_unknown() || self.diagnostics.len() != start_index + 1 {
             return None;
         }
         let diagnostic = self.diagnostics.get(start_index)?;
@@ -455,7 +455,7 @@ impl<'a> FunctionChecker<'a> {
             .find(|(_, binding)| binding.name == param.name)
             .map(|(index, _)| self.binding_type(index))
             .unwrap_or(Type::Unknown);
-        if !type_contains_unknown(&inferred) {
+        if !inferred.contains_unknown() {
             return;
         }
         let mut diagnostic = Diagnostic::new(
@@ -481,7 +481,7 @@ impl<'a> FunctionChecker<'a> {
 
     pub(super) fn check_private_return_inference(&mut self) {
         let inferred = self.inferred_return_type.as_ref().unwrap_or(&Type::Unknown);
-        if !type_contains_unknown(inferred) {
+        if !inferred.contains_unknown() {
             return;
         }
         if self.inferred_return_unknown_is_diagnosed {
@@ -517,7 +517,7 @@ impl<'a> FunctionChecker<'a> {
     fn check_omitted_local_inference_from(&mut self, start: usize) {
         for omitted in &self.omitted_local_bindings[start..] {
             let inferred = self.binding_type(omitted.binding_index);
-            if !type_contains_unknown(&inferred) {
+            if !inferred.contains_unknown() {
                 if let Some(index) = omitted.deferred_initializer_diagnostic {
                     self.suppressed_diagnostic_indices.insert(index);
                 }
