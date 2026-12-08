@@ -13,6 +13,7 @@ pub(super) fn infer_private_list_type(
     // Admitted context completes holes; it must not fix the type of
     // independently inferred members or suppress their aggregate join.
     let has_context = !context.expected_is_admitted && !type_has_unknown(&item_type);
+    let partial_context = take_partial_aggregate_context(&mut item_type);
     let mut joined_items = None;
     for item in items {
         infer_private_aggregate_component(
@@ -20,7 +21,7 @@ pub(super) fn infer_private_list_type(
             has_context,
             &mut item_type,
             &mut joined_items,
-            true,
+            partial_context.as_ref(),
             context,
         );
     }
@@ -33,6 +34,11 @@ pub(super) fn infer_private_list_type(
             };
         };
         item_type = resolved;
+    }
+    if items.is_empty()
+        && let Some(expected) = partial_context
+    {
+        item_type = expected;
     }
     PrivateExprInference {
         ty: Type::vec(item_type),
@@ -56,13 +62,15 @@ pub(super) fn infer_private_dict_type(
     let mut joined_values = None;
     let has_key_context = !context.expected_is_admitted && !type_has_unknown(&key_type);
     let has_value_context = !context.expected_is_admitted && !type_has_unknown(&value_type);
+    let partial_key_context = take_partial_aggregate_context(&mut key_type);
+    let partial_value_context = take_partial_aggregate_context(&mut value_type);
     for entry in entries {
         infer_private_aggregate_component(
             &entry.key,
             has_key_context,
             &mut key_type,
             &mut joined_keys,
-            true,
+            partial_key_context.as_ref(),
             context,
         );
         infer_private_aggregate_component(
@@ -70,7 +78,7 @@ pub(super) fn infer_private_dict_type(
             has_value_context,
             &mut value_type,
             &mut joined_values,
-            true,
+            partial_value_context.as_ref(),
             context,
         );
     }
@@ -94,10 +102,29 @@ pub(super) fn infer_private_dict_type(
         };
         value_type = resolved;
     }
+    if entries.is_empty() {
+        if let Some(expected) = partial_key_context {
+            key_type = expected;
+        }
+        if let Some(expected) = partial_value_context {
+            value_type = expected;
+        }
+    }
     PrivateExprInference {
         ty: Type::dict(key_type, value_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
+    }
+}
+
+// Partial expectations are checking/selection context, not evidence for the
+// member join. Seed that join from actual members; keep the original shape for
+// empty aggregates and for known fields (including function-value selection).
+fn take_partial_aggregate_context(ty: &mut Type) -> Option<Type> {
+    if *ty != Type::Unknown && type_has_unknown(ty) {
+        Some(std::mem::replace(ty, Type::Unknown))
+    } else {
+        None
     }
 }
 
@@ -106,7 +133,7 @@ fn infer_private_aggregate_component(
     has_context: bool,
     component_type: &mut Type,
     joined_components: &mut Option<crate::aggregate_type_join::AggregateTypeJoin>,
-    context_dependent_only: bool,
+    partial_context: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
     context.bindings.begin_inference_transaction();
@@ -114,11 +141,10 @@ fn infer_private_aggregate_component(
         expr,
         component_type,
         joined_components.as_ref(),
-        context_dependent_only,
+        partial_context,
         context,
     );
     let admitted_context = !has_context
-        && context_dependent_only
         && (context.expected_is_admitted || joined_components.is_some())
         && inferred_context != Type::Unknown;
     let actual = if admitted_context {
@@ -136,13 +162,7 @@ fn infer_private_aggregate_component(
     } else {
         actual
     };
-    initialize_private_aggregate_join(
-        has_context,
-        component_type,
-        joined_components,
-        context_dependent_only,
-        context.adts,
-    );
+    initialize_private_aggregate_join(has_context, component_type, joined_components, context.adts);
     let joined = !has_context
         && joined_components
             .as_mut()
@@ -165,7 +185,6 @@ fn infer_private_aggregate_component(
             has_context,
             component_type,
             joined_components,
-            context_dependent_only,
             context.adts,
         );
     }
@@ -176,19 +195,21 @@ fn private_aggregate_component_context(
     expr: &Expr,
     component_type: &Type,
     joined_components: Option<&crate::aggregate_type_join::AggregateTypeJoin>,
-    context_dependent_only: bool,
+    partial_context: Option<&Type>,
     context: &PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
+    if let Some(expected) = partial_context {
+        return expected.clone();
+    }
     match joined_components {
-        Some(joined) if context_dependent_only => joined.expression_admitted_context(
+        Some(joined) => joined.expression_admitted_context(
             expr,
             context.adts,
             context.current_module,
             context.uses,
             &|name| context.projection_local_context(name),
         ),
-        Some(joined) => joined.inference_type(),
-        None if context_dependent_only && type_has_unknown(component_type) => Type::Unknown,
+        None if type_has_unknown(component_type) => Type::Unknown,
         None => component_type.clone(),
     }
 }
@@ -197,13 +218,9 @@ fn initialize_private_aggregate_join(
     has_context: bool,
     component_type: &Type,
     joined_components: &mut Option<crate::aggregate_type_join::AggregateTypeJoin>,
-    context_dependent_only: bool,
     adts: &AdtRegistry,
 ) {
-    if !has_context
-        && joined_components.is_none()
-        && (!context_dependent_only || component_type != &Type::Unknown)
-    {
+    if !has_context && joined_components.is_none() && component_type != &Type::Unknown {
         *joined_components =
             crate::aggregate_type_join::AggregateTypeJoin::new(adts, component_type);
     }

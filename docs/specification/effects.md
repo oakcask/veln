@@ -194,6 +194,22 @@ not evidence that the callback is pure. The
 the record without invoking its callback still does not perform the callback's
 effects.
 
+A list of such records retains the same concrete callback evidence under a
+partial expected element type. For example,
+`invoke(begin [id({call: callback})] end)` requires `id`'s own effects and the
+solved row of `invoke`. Supplying a sibling `xs` after `let xs = []` does not
+change that requirement when the sibling parameter completes `xs`. Nesting the
+list in a record returned by `if` or `match` also preserves both effects.
+Declaring the row requires it even when the callee's body does not call the
+callback. A row-free relay that only returns the list still requires the
+transport's effects, but not the callback's invocation effects. The list
+[`human`](../../examples/specification/check/generic-row-list-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-list-effects-json/)
+examples check both effects and wrapper-call provenance. The
+[`declared control`](../../examples/specification/check/generic-row-list-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-row-lists/)
+accept those boundaries and observe each transport once, in source order.
+
 A performed operation supplies its declared result type during the same
 completion. For example, if `Supply::supply() -> Int`, then
 `noisy(xs, perform Supply::supply())` selects `T = Int` for

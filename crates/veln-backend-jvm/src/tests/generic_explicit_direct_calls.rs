@@ -510,3 +510,27 @@ fn generic_local_scheme_aliases_row_callbacks_share_erased_bodies() {
     effects.sort();
     assert_eq!(effects, ["random", "stdio"]);
 }
+
+#[test]
+fn generic_row_lists_keep_one_shared_transport_body_and_effects() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/run/generic-row-lists/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    let identity = ir.functions.iter().find(|f| f.name == "identity").unwrap();
+    assert_shared_object_method(&methods, identity, 1);
+    for name in ["begin_wrapper", "pending_wrapper"] {
+        let wrapper = ir.functions.iter().find(|f| f.name == name).unwrap();
+        let mut effects = wrapper.effects.clone();
+        effects.sort();
+        assert_eq!(effects, ["stdio", "time"]);
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}

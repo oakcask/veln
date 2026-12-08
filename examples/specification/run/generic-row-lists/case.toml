@@ -1,0 +1,14 @@
+# Compiler/JVM contract: each ordinary transport nested in a row-only list
+# argument executes once, in source order; alias creation never invokes it.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"
+
+[requires]
+jdk = true

@@ -267,3 +267,105 @@ fn generic_local_scheme_aliases_row_record_branches_keep_known_selection_context
         assert_row_queries(&source, "relay", &expected, &[]);
     }
 }
+
+#[test]
+fn generic_local_scheme_aliases_row_queries_complete_list_evidence_and_known_selection() {
+    for aggregate in [
+        "[{call: callback, select: id}, {call: other, select: id}]",
+        "{\"first\": {call: callback, select: id}, \"second\": {call: other, select: id}}",
+    ] {
+        let dictionary = aggregate.starts_with('{');
+        let element = "{call: fn(Int) -> Int effects [...E], select: fn(String) -> String}";
+        let result = if dictionary {
+            format!("Dict<String, {element}>")
+        } else {
+            format!("Vec<{element}>")
+        };
+        let source = SourceFile::new(
+            "main.veln",
+            format!(
+                "fn wrapper() -> ()\n let id = identity\n let n = relay(begin\n {aggregate}\n end)\n ()\nend\nfn identity<T>(value: T) -> T\n value\nend\nfn callback(n: Int) -> Int effects [time]\n n\nend\nfn other(n: Int) -> Int effects [random]\n n\nend\nfn relay<effect E>(value: {result}) -> {result}\n value\nend\n"
+            ),
+        );
+        let record = Type::Record(vec![
+            (
+                "call".into(),
+                Type::function(
+                    vec![Type::int()],
+                    Type::int(),
+                    vec!["random".into(), "time".into()],
+                ),
+            ),
+            (
+                "select".into(),
+                Type::function(vec![Type::string()], Type::string(), vec![]),
+            ),
+        ]);
+        let expected = if dictionary {
+            Type::dict(Type::string(), record)
+        } else {
+            Type::vec(record)
+        };
+        assert_row_queries(&source, "relay", &expected, &[]);
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_row_queries_complete_list_transport_evidence() {
+    for argument in [
+        "[{call: callback}]",
+        "[id({call: callback})]",
+        "[id<{call: fn(Int) -> Int effects [time]}>({call: callback})]",
+    ] {
+        for pending in [false, true] {
+            for invoked in [false, true] {
+                let list = "Vec<{call: fn(Int) -> Int effects [...E]}>";
+                let (result, body, row) = if invoked {
+                    ("Int", "1", " effects [...E]")
+                } else {
+                    (list, "value", "")
+                };
+                let (param, bindings, args) = if pending {
+                    (
+                        "xs: Vec<Int>, ",
+                        " let xs = []\n",
+                        format!("xs, {argument}"),
+                    )
+                } else {
+                    ("", "", format!("begin\n {argument}\n end"))
+                };
+                let source = SourceFile::new(
+                    "main.veln",
+                    format!(
+                        "fn wrapper() -> () effects [stdio, time]\n let id = identity\n{bindings} let n = invoke({args})\n ()\nend\nfn identity<T>(value: T) -> T effects [stdio]\n value\nend\nfn callback(n: Int) -> Int effects [time]\n n\nend\nfn invoke<effect E>({param}value: {list}) -> {result}{row}\n {body}\nend\n"
+                    ),
+                );
+                let expected = if invoked {
+                    Type::int()
+                } else {
+                    Type::vec(Type::Record(vec![(
+                        "call".into(),
+                        Type::function(vec![Type::int()], Type::int(), vec!["time".into()]),
+                    )]))
+                };
+                let mut all = Vec::new();
+                if argument.contains("id") {
+                    all.push("stdio");
+                }
+                if invoked {
+                    all.push("time");
+                }
+                // A begin body is visited separately. The pending-sibling call
+                // collects its direct list's transport inline instead.
+                let invocation = if pending {
+                    all.clone()
+                } else if invoked {
+                    vec!["time"]
+                } else {
+                    vec![]
+                };
+                assert_row_queries_and_regions(&source, "invoke", &expected, &invocation, &all);
+            }
+        }
+    }
+}

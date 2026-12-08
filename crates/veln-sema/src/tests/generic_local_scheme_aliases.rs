@@ -7,6 +7,7 @@ mod invocation_effects;
 mod perform_arguments;
 mod row_arguments;
 mod row_branch_arguments;
+mod row_list_arguments;
 mod same_call_completion;
 mod same_call_regions;
 mod schema_arguments;

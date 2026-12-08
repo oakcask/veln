@@ -1,0 +1,8 @@
+main.veln:33:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:34:2: Call to `begin_wrapper` requires this effect.
+main.veln:33:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:34:2: Call to `begin_wrapper` requires this effect.
+main.veln:37:1: error[effect.missing_public]: public function uses undeclared effect `time`
+  note: main.veln:38:2: Call to `pending_wrapper` requires this effect.
+main.veln:37:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:38:2: Call to `pending_wrapper` requires this effect.

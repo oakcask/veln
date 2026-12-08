@@ -773,6 +773,15 @@ in either order. Complementary holes in equal record structures complete in
 the same way. This is equality completion, not widening: conflicting concrete
 fields or named arguments still reject the call.
 
+A partial expected list element supplies its known parts for checking and
+monotype function-value selection. It does not replace the actual element
+results: accepted elements determine the concrete joined type, including
+callback fields absent from that expectation. This applies to lists returned
+from blocks and nested in branch-valued records, and while another argument
+completes an incomplete local. A complete expected monotype still selects
+function values, and an empty list still uses its element context. Dictionary
+keys and values follow the same separation of context and actual evidence.
+
 A partially inferred list element retains independently known record fields.
 An unresolved `items: Vec<T>` field does not erase a known sibling `label` type;
 those labels can determine the binders needed by other arguments' `items`

@@ -1,0 +1,162 @@
+# Compiler/CLI contract: preserve transport and callback-row effects through
+# a partially expected list in a block and during sibling completion.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 4
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "public function uses undeclared effect `time`"
+
+[[json_assert]]
+path = "diagnostics.0.span.start.line"
+equals = 33
+
+[[json_assert]]
+path = "diagnostics.0.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.details.effect"
+equals = "time"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `begin_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 34
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 33
+
+[[json_assert]]
+path = "diagnostics.1.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Call to `begin_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 34
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "public function uses undeclared effect `time`"
+
+[[json_assert]]
+path = "diagnostics.2.span.start.line"
+equals = 37
+
+[[json_assert]]
+path = "diagnostics.2.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.2.details.effect"
+equals = "time"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Call to `pending_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 38
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "public function uses undeclared effect `stdio`"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 37
+
+[[json_assert]]
+path = "diagnostics.3.span.start.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.3.details.effect"
+equals = "stdio"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `pending_wrapper` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 38
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.column"
+equals = 2
