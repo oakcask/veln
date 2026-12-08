@@ -335,6 +335,31 @@ companions check missing public effects and wrapper provenance; the
 [`declared control`](../../examples/specification/check/generic-perform-context-effects-declared/)
 and [`execution example`](../../examples/specification/run/generic-perform-context/)
 check the accepted boundary and once-only argument calls.
+The descriptor publishes the same contextual selection for handler construction
+parameters: `answer(values: Vec<Int>)` selects the ordinary instance and callback
+at `Int` in `handle body() with answer(call(id, []))`, including a block argument.
+The handled body's result type does not replace those parameter contexts.
+Accepted construction can complete shared monomorphic locals for sibling
+arguments, later entries, and the handled body without exposing block locals.
+Rejected construction exports no tentative completion or contextual instance;
+independent argument effects remain required. Wrong construction arity reports
+`core.call_arity_mismatch` at the handler path with count facts and a declaration
+note. Handler owner, import, visibility, and companion access still apply.
+Selected instances retain their concrete types and owner through checked
+lowering and use the shared erased body. Construction arguments run once,
+left to right, before entering that handler, which does not discharge their
+effects. The handler-context
+[`human`](../../examples/specification/check/generic-handler-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-context-effects-json/)
+companions check missing public effects and private-wrapper provenance; the
+[`declared control`](../../examples/specification/check/generic-handler-context-effects-declared/)
+and [`execution example`](../../examples/specification/run/generic-handler-context/)
+check acceptance and ordered, once-only evaluation. The handler argument-error
+[`human`](../../examples/specification/check/generic-handler-argument-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-argument-errors-json/)
+companions check the arity diagnostic and related declaration context. The
+[effect rules](effects.md#effect-labels) and
+[execution contract](execution.md#local-scheme-alias-execution) own these boundaries.
 The descriptor also states that `encode`, `decode`, and format-neutral
 `validate` contribute their declared result types during shared monotype
 completion, including inside argument blocks, lists, and records. An enclosing

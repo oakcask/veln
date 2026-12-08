@@ -562,6 +562,23 @@ explicit ordinary-type alias calls have the same diagnostic boundary. The
 receives no diagnostic when the caller declares the remaining effects. The
 [effect rules](effects.md#effect-labels) own which effects remain after handling.
 
+A handler construction parameter's expected type has the same public diagnostic
+boundary. Selecting an ordinary generic instance in `answer(call(id, []))`
+retains the call's concrete invocation effects, including through a block
+argument or a direct declaration call. Handling the nominal effect does not
+remove effects from evaluating that handler's own construction arguments. An
+undeclared remaining effect reports `effect.missing_public` at the public
+declaration, with the private wrapper call in both a related `effect_provenance`
+note and structured `details.provenance`. The handler-context
+[`human`](../../examples/specification/check/generic-handler-context-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-handler-context-effects-json/)
+companions compare inferred alias, block, direct, explicit, and pre-annotated
+calls. The
+[`declared control`](../../examples/specification/check/generic-handler-context-effects-declared/)
+receives no diagnostic when `stdio` is declared. The
+[effect rules](effects.md#effect-labels) own contextual selection and rejection
+without tentative completion.
+
 A schema argument has the same public diagnostic boundary when a sibling local
 needs monotype completion. Accepted calls using `encode`, `decode`, or
 format-neutral `validate` retain their callee's concrete invocation effects;
