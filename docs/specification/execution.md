@@ -202,7 +202,12 @@ call keeps its concrete function type through checked core and typed IR,
 including when the row-only call returns that callback. This does not combine
 ordinary and effect-row binders in one declaration. The
 [effect rules](effects.md#effect-labels) distinguish transporting that callback
-from invoking it.
+from invoking it. The same preservation applies to callback-bearing records
+returned by `if` or `match` arguments: both the branch result and the ordinary
+transport instances retain their concrete record types through lowering. The
+[`branch execution example`](../../examples/specification/run/generic-row-record-branches/)
+invokes each selected record's callback once, with the required callback and
+transport effects declared.
 
 A deferred alias call uses the binding visible at registration under the
 [name-resolution capture rules](name-resolution.md#value-calls-and-shadowing).

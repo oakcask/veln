@@ -1627,9 +1627,17 @@ With an explicit final `else`, branch body tails share the expected
 result type when one is available. Without one, branch results use the same
 recursive aggregate join as `match`,
 including compiler-owned immutable constructors and checked covariant
-source-ADT parameters. Typed holes in conditions therefore receive `Bool`. A
-hole in a branch's final expression receives `()` when the final `else` is
-omitted. With an explicit final `else`, it receives the enclosing expected
+source-ADT parameters. An incomplete expected type still supplies its known
+parts for branch checking and monotype function-value selection, but does not
+establish the complete result type. Both `if` and `match` join accepted branch
+results to retain concrete fields absent from that context. For example, a
+record containing a monomorphic callback retains the callback's function type
+and effects when the record is passed through a branch to a row-polymorphic
+call. This also applies when a separate ordinary generic instance transports
+the record; it does not store or generalize a scheme in the record.
+
+Typed holes in conditions receive `Bool`. A hole in a branch's final expression
+receives `()` when the final `else` is omitted. With an explicit final `else`, it receives the enclosing expected
 result type when one exists. Earlier holes do not inherit that branch-result
 expectation; their own expression or annotation context determines it, as
 specified by [hole diagnostics](holes.md#hole-diagnostics-and-expected-types).

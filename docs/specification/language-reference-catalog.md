@@ -263,10 +263,15 @@ required. A callback transported through an ordinary instance, such as
 type and invocation effects to the separate row-only call. This also works
 without an outer call or incomplete sibling local. Returning the callback
 preserves its function type without invoking it; an effectful transport still
-requires its own effects. Complete explicit ordinary type arguments preserve
-the same boundary. Enclosing rigid rows remain rigid rather than becoming
-empty substitutions. Rejected row constraints or non-row arguments publish no
-partial result, tentative local completion, or rejected callee effects. Separate
+requires its own effects. Callback-bearing records returned by `if` or
+`match` retain their concrete field types and effects under incomplete expected
+context, including records transported by a separate ordinary instance in each
+branch. Known expected fields still guide branch checking and monotype
+selection; they do not replace accepted branch-result evidence. Complete
+explicit ordinary type arguments preserve the same boundary. Enclosing rigid
+rows remain rigid rather than becoming empty substitutions. Rejected row
+constraints or non-row arguments publish no partial result, tentative local
+completion, or rejected callee effects. Separate
 ordinary-type and row-only call instances do not enable joint type/row
 instantiation of one declaration. The row-argument
 [`human`](../../examples/specification/check/generic-row-argument-effects-human/)

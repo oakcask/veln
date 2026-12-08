@@ -183,6 +183,17 @@ accepts the same call with both effects declared. The
 checks the same invocation boundary for a callback that performs a user-defined
 operation: the public caller must declare that nominal effect too.
 
+Selecting a callback-bearing record through `if` or `match` preserves the same
+boundary. For a row-only callee accepting
+`{call: fn(Int) -> Int effects [...E]}`, a branch returning `{call: callback}`
+contributes the callback's concrete effects to the row constraints. An ordinary
+instance such as `id({call: callback})` in the branch preserves that contribution
+and requires any effects of `id` itself. An incomplete expected field type is
+not evidence that the callback is pure. The
+[type rules](types.md#inference-rules) define the branch-result join; returning
+the record without invoking its callback still does not perform the callback's
+effects.
+
 A performed operation supplies its declared result type during the same
 completion. For example, if `Supply::supply() -> Int`, then
 `noisy(xs, perform Supply::supply())` selects `T = Int` for

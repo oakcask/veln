@@ -502,6 +502,17 @@ note. Declaring `Ask` accepts that call. Rejected row constraints
 or non-row arguments follow the [effect rejection rules](effects.md#effect-labels);
 they do not publish tentative completion or rejected callee effects.
 
+Passing a callback-bearing record through `if` or `match` does not suppress
+these diagnostics. If the row-only callee invokes a record's `stdio` callback,
+a pure public caller reports undeclared `stdio`; calling an ordinary transport
+with `time` in the branch also requires `time`. The record-branch
+[`human`](../../examples/specification/check/generic-row-record-branch-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-record-branch-effects-json/)
+companions check the public-declaration primary span and private-wrapper call
+provenance for both effects. The
+[`declared control`](../../examples/specification/check/generic-row-record-branch-effects-declared/)
+accepts the same calls when the required effects are declared.
+
 A `perform` argument does not weaken this public boundary when another
 argument needs monotype completion. An accepted call requiring `stdio` and
 evaluating `perform Supply::supply()` requires both effects, whether the earlier
