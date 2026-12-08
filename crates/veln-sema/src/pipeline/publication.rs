@@ -349,7 +349,7 @@ fn function_alias_publication_dependency(
             alias.module_name.clone(),
             name.clone(),
         ),
-        function_alias_target_key(import_index, alias),
+        crate::types::public_aliases::alias_target_key(alias, import_index).map(|(key, _)| key),
     ))
 }
 
@@ -429,23 +429,6 @@ fn propagate_publication_cause<Key>(
             super::record_publication_propagation_work(|work| work.admitted_cause_pairs += 1);
         }
     }
-}
-
-fn function_alias_target_key(
-    import_index: Option<&crate::name_recovery::NormalImportSelectionIndex<'_>>,
-    alias: &veln_ast::PublicAlias,
-) -> Option<FunctionPublicationIdentity> {
-    let name = alias.target.last()?.clone();
-    if alias.target.len() == 1 {
-        return Some((alias.package_name.clone(), alias.module_name.clone(), name));
-    }
-    let use_decl = import_index?.imported_use_for_path(
-        &alias.target[..alias.target.len() - 1],
-        alias.module_name.as_deref(),
-        alias.package_name.as_deref(),
-    )?;
-    let target = use_decl.resolved_target();
-    Some((target.package, Some(target.module), name))
 }
 
 fn diagnostic_causes_within(

@@ -124,7 +124,9 @@ fn alias_target(
     }
 }
 
-fn alias_target_key(
+// Resolve identity before callable admission so rejected aliases retain their
+// publication dependencies. Visibility and alias validity belong to callers.
+pub(crate) fn alias_target_key(
     alias: &PublicAlias,
     imports: Option<&NormalImportSelectionIndex<'_>>,
 ) -> Option<(FunctionKey, bool)> {
