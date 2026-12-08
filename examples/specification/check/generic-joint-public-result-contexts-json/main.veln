@@ -1,0 +1,97 @@
+fn identity<T, effect E>(x: T) -> T effects [stdio]
+	x
+end
+pub fn exported = identity
+pub fn chained = exported
+
+fn choose<T, effect E>(f: fn(T) -> Int effects [...E], xs: Vec<T>) -> Int effects [...E]
+	42
+end
+pub fn selected = choose
+pub fn row_chain = selected
+
+fn noisy(x: Int) -> Int effects [stdio]
+	x
+end
+fn quiet(x: String) -> Int
+	42
+end
+fn argument() -> Int effects [fs]
+	42
+end
+fn consume(x: String) -> () effects [fs]
+	()
+end
+fn pure_consume(x: String) -> ()
+	()
+end
+fn accepted_consume(x: Int) -> () effects [fs]
+	()
+end
+
+fn rejected_unused_chain() -> ()
+	consume(chained<Int>(42))
+	()
+end
+fn rejected_unused_local_block() -> ()
+	let local = ((chained))
+	pure_consume(begin
+		local<Int>(42)
+	end)
+	()
+end
+fn rejected_row_chain() -> ()
+	let xs = []
+	consume(row_chain<Int>(noisy, begin
+		argument()
+		xs
+	end))
+	row_chain<String>(quiet, xs)
+	let fixed: Vec<String> = xs
+	()
+end
+fn rejected_row_local_block() -> ()
+	let local = ((row_chain))
+	let xs = []
+	pure_consume(begin
+		local<Int>(noisy, begin
+			argument()
+			xs
+		end)
+	end)
+	local<String>(quiet, xs)
+	let fixed: Vec<String> = xs
+	()
+end
+fn accepted_unused() -> ()
+	accepted_consume(begin
+		chained<Int>(argument())
+	end)
+	()
+end
+fn accepted_row() -> ()
+	let local = row_chain
+	accepted_consume(begin
+		local<Int>(noisy, [argument()])
+	end)
+	()
+end
+
+pub fn unused_chain_boundary() -> ()
+	rejected_unused_chain()
+end
+pub fn unused_local_boundary() -> ()
+	rejected_unused_local_block()
+end
+pub fn row_chain_boundary() -> ()
+	rejected_row_chain()
+end
+pub fn row_local_boundary() -> ()
+	rejected_row_local_block()
+end
+pub fn accepted_unused_boundary() -> ()
+	accepted_unused()
+end
+pub fn accepted_row_boundary() -> ()
+	accepted_row()
+end

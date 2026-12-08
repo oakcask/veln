@@ -1,0 +1,366 @@
+# CLI contract: rejected joint calls retain parameter result diagnostics and argument effects,
+# not rejected inner/outer invocation effects. Accepted calls retain both invocation effects.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 10
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `String`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 33
+column = 10
+
+[[json_assert]]
+path = "diagnostics.0.details.constraint"
+equals = "call_result"
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type_source"
+equals = "declared_parameter"
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.0.details.actual_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.0.span.end.line"
+equals = 33
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 26
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `String`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 39
+column = 3
+
+[[json_assert]]
+path = "diagnostics.1.details.constraint"
+equals = "call_result"
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type_source"
+equals = "declared_parameter"
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.1.details.actual_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.1.span.end.line"
+equals = 39
+
+[[json_assert]]
+path = "diagnostics.1.span.end.column"
+equals = 17
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.2.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `String`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 45
+column = 10
+
+[[json_assert]]
+path = "diagnostics.2.details.constraint"
+equals = "call_result"
+
+[[json_assert]]
+path = "diagnostics.2.details.expected_type_source"
+equals = "declared_parameter"
+
+[[json_assert]]
+path = "diagnostics.2.details.expected_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.2.details.actual_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.2.span.end.line"
+equals = 48
+
+[[json_assert]]
+path = "diagnostics.2.span.end.column"
+equals = 6
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.span.start.line"
+equals = 7
+
+[[json_assert]]
+path = "diagnostics.2.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.2.span.start.line"
+equals = 7
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `String`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 57
+column = 3
+
+[[json_assert]]
+path = "diagnostics.3.details.constraint"
+equals = "call_result"
+
+[[json_assert]]
+path = "diagnostics.3.details.expected_type_source"
+equals = "declared_parameter"
+
+[[json_assert]]
+path = "diagnostics.3.details.expected_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.3.details.actual_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.3.span.end.line"
+equals = 60
+
+[[json_assert]]
+path = "diagnostics.3.span.end.column"
+equals = 7
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.3.related.1.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.1.span.start.line"
+equals = 7
+
+[[json_assert]]
+path = "diagnostics.3.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.2.span.start.line"
+equals = 7
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 86
+column = 1
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["fs"]
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.0.symbol"
+equals = "rejected_row_chain"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span.start.line"
+equals = 87
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 89
+column = 1
+
+[[json_assert]]
+path = "diagnostics.5.details.inferred_effects"
+equals = ["fs"]
+
+[[json_assert]]
+path = "diagnostics.5.details.provenance.0.symbol"
+equals = "rejected_row_local_block"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.span.start.line"
+equals = 90
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 92
+column = 1
+
+[[json_assert]]
+path = "diagnostics.6.details.inferred_effects"
+equals = ["fs", "stdio"]
+
+[[json_assert]]
+path = "diagnostics.6.details.provenance.0.symbol"
+equals = "accepted_unused"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.start.line"
+equals = 93
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 92
+column = 1
+
+[[json_assert]]
+path = "diagnostics.7.details.inferred_effects"
+equals = ["fs", "stdio"]
+
+[[json_assert]]
+path = "diagnostics.7.details.provenance.0.symbol"
+equals = "accepted_unused"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.span.start.line"
+equals = 93
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 95
+column = 1
+
+[[json_assert]]
+path = "diagnostics.8.details.inferred_effects"
+equals = ["fs", "stdio"]
+
+[[json_assert]]
+path = "diagnostics.8.details.provenance.0.symbol"
+equals = "accepted_row"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.span.start.line"
+equals = 96
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 95
+column = 1
+
+[[json_assert]]
+path = "diagnostics.9.details.inferred_effects"
+equals = ["fs", "stdio"]
+
+[[json_assert]]
+path = "diagnostics.9.details.provenance.0.symbol"
+equals = "accepted_row"
+
+[[json_assert]]
+path = "diagnostics.9.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.9.related.0.span.start.line"
+equals = 96

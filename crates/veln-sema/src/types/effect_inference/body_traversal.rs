@@ -359,8 +359,9 @@ fn visit_nested_effect_regions(
                 context.expression_context(current_module, current_package, bindings);
             let call = effect_region_call_context(expr, expected, &expr_context);
             if let Some(call) = &call {
-                // This is the same accepted state used by the collector. Keep
-                // it in the expression journal, not in neighboring regions.
+                // Share admitted completion with the expression collector,
+                // scoped to this expression. A rejected call may still supply
+                // known parameters, but complete_bindings then does nothing.
                 call.complete_bindings(bindings);
             }
             let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
@@ -494,7 +495,7 @@ fn visit_pattern_effect_regions(
     }
 }
 
-// Resolve accepted invocation context independently of lexical region scopes.
+// Resolve argument context and admitted completion independently of region scopes.
 fn effect_region_call_context(
     expr: &Expr,
     expected: Option<&Type>,

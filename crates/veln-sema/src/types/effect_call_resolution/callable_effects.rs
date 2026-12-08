@@ -5,6 +5,7 @@ use super::effect_argument_types::{
 use super::*;
 use crate::effect_rows::{
     EffectRowSubstitutions, instantiate_effect_rows, instantiate_effect_rows_in_type,
+    mask_call_bound_effect_row,
 };
 
 pub(in crate::types) fn instantiate_call_effect_rows(
@@ -134,16 +135,21 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
         result_context,
     );
     let Some((row_substitutions, call_context)) = admitted else {
-        // A pure row-free wrapper contributes no invocation effects, even on
-        // rejection. Keep its parameter contexts for independent argument
-        // checking, but never publish its tentative local completions. Losing
-        // the context would re-admit a nested joint call with an invalid result.
-        return pure_wrapper.then(|| {
-            (
-                Vec::new(),
-                EffectCallContext::parameters(argument_params(params, variadic, args.len())),
-            )
-        });
+        // Admission controls invocation effects and tentative completions, not
+        // independently known parameter context. Both effect collectors must
+        // retain that context even for an effectful consumer or a block argument;
+        // otherwise a nested call rejected by its result type is re-admitted.
+        // Do not export the rejected row solution (or the unsolved declaration
+        // row as if it were rigid evidence). Keep only its independent structure.
+        let params = argument_params(params, variadic, args.len());
+        let params = match row {
+            Some(row) => params
+                .iter()
+                .map(|param| mask_call_bound_effect_row(param, row))
+                .collect(),
+            None => params,
+        };
+        return Some((Vec::new(), EffectCallContext::parameters(params)));
     };
     Some((
         instantiate_effect_rows(effects, &row_substitutions),
@@ -152,7 +158,7 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
 }
 
 // Admit arguments, row bounds, and the result as one transaction. Only an
-// accepted instance exports completed bindings and substituted parameter types.
+// accepted instance exports completed bindings and row-substituted parameters.
 fn checked_callable_effect_context(
     params: &[Type],
     variadic: Option<&Type>,

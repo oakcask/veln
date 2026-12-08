@@ -1,0 +1,28 @@
+main.veln:33:10: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:33:10: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:12: Effect row `E` declared here.
+  note: main.veln:1:13: Type parameter `T` declared here.
+main.veln:39:3: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:39:3: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:12: Effect row `E` declared here.
+  note: main.veln:1:13: Type parameter `T` declared here.
+main.veln:45:10: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:45:10: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:10: Effect row `E` declared here.
+  note: main.veln:7:11: Type parameter `T` declared here.
+main.veln:57:3: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:57:3: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:10: Effect row `E` declared here.
+  note: main.veln:7:11: Type parameter `T` declared here.
+main.veln:86:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:87:2: Call to `rejected_row_chain` requires this effect.
+main.veln:89:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:90:2: Call to `rejected_row_local_block` requires this effect.
+main.veln:92:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:93:2: Call to `accepted_unused` requires this effect.
+main.veln:92:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:93:2: Call to `accepted_unused` requires this effect.
+main.veln:95:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:96:2: Call to `accepted_row` requires this effect.
+main.veln:95:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:96:2: Call to `accepted_row` requires this effect.

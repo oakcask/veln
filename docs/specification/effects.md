@@ -89,14 +89,21 @@ support this boundary.
 its invocation effects. An accepted explicit joint call still contributes its
 substituted row and concrete effects through private wrappers. Conversely, a
 known parameter type remains a result constraint on a nested argument call,
-even when the outer consumer is pure and has no row binder. If that constraint
-rejects the nested joint call, its invocation effects remain excluded; legitimate
-argument-evaluation effects remain required. Rejection does not complete an
-incomplete local from tentative constraints, so a later valid call can use a
-different ordinary type. The
+whether the outer consumer is pure or effectful and whether the argument is
+bare, parenthesized, or returned from a block. Rejecting the consumer does not
+remove this independently known context. Unsolved call-bound rows and rejected
+row solutions do not supply known context. If the result constraint rejects the
+nested joint call, neither its invocation effects nor the rejected consumer's
+invocation effects become required; legitimate argument-evaluation effects remain
+required. Rejection does not complete an incomplete local from tentative
+constraints, so a later valid call can use a different ordinary type. The
 [`result-context semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/result_contexts.rs)
 corroborate both accepted discarded calls and rejection under tail, annotation,
-parameter, and block-result contexts.
+parameter, and block-result contexts. The checked result-context
+[`JSON`](../../examples/specification/check/generic-joint-public-result-contexts-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
+examples observe the same effect separation through private wrappers, including
+accepted-call controls.
 
 A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,

@@ -1,8 +1,10 @@
 use super::*;
 
-// An accepted invocation supplies both parameter contexts and the lexical
-// monotypes completed while checking its arguments. Parameters alone cannot
-// describe a non-tail initializer or a match scrutinee inside an argument.
+// Parameter context is independent of invocation admission. Only an accepted
+// invocation also supplies the lexical monotypes completed while checking its
+// arguments. Rejected calls keep known parameters, but no tentative bindings
+// or row solutions. Parameters alone cannot describe a non-tail initializer
+// or a match scrutinee inside an argument.
 pub(in crate::types) struct EffectCallContext {
     // One context per supplied argument; variadic tails are already expanded.
     pub(in crate::types) params: crate::semantic_model::TypeArgs,
