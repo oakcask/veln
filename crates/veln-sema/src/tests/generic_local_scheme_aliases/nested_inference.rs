@@ -223,50 +223,8 @@ fn dependent_initializer_workload(
 #[test]
 fn generic_local_scheme_aliases_leaf_capture_queries_have_bounded_work() {
     for alias in [false, true] {
-        let mut controls = Vec::new();
-        let mut pending = Vec::new();
-        for annotated in [false, true] {
-            let mut measurements = Vec::new();
-            for depth in 4..=8 {
-                let source =
-                    dependent_initializer_workload(depth, alias, annotated, Some("_"), true);
-                let started = std::time::Instant::now();
-                let parsed = parse(&source);
-                let parse_time = started.elapsed();
-                assert!(parsed.diagnostics.is_empty());
-                let started = std::time::Instant::now();
-                let module = lower_surface_ast(&parsed.tree);
-                let lower_time = started.elapsed();
-                crate::call_resolution::generic::inference_work::take();
-                let started = std::time::Instant::now();
-                let diagnostics = analyze_surface_module(&module);
-                let analyze_time = started.elapsed();
-                let work = crate::call_resolution::generic::inference_work::take();
-                assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-                eprintln!(
-                    "leaf alias={alias} annotated={annotated} depth={depth} bytes={}: parse={parse_time:?} lower={lower_time:?} analyze={analyze_time:?} queries={}",
-                    source.text().len(),
-                    work.instance_queries
-                );
-                measurements.push(work.instance_queries);
-            }
-            for pair in measurements.windows(2) {
-                assert!(pair[1] * 2 <= pair[0] * 5, "{measurements:?}");
-            }
-            // At depth 8 the pending forms use about 2,600 queries, versus
-            // about 4,200 for the annotated controls. A shared 6,000-query
-            // ceiling leaves headroom for both, but rejects the old 24,654 /
-            // 24,534 amplification even though it passed the ratio check.
-            assert!(
-                measurements[4] < 6_000,
-                "alias={alias} annotated={annotated}: {measurements:?}"
-            );
-            if annotated {
-                controls = measurements;
-            } else {
-                pending = measurements;
-            }
-        }
+        let pending = leaf_capture_queries(alias, false);
+        let controls = leaf_capture_queries(alias, true);
         for (pending, control) in pending.into_iter().zip(controls) {
             assert!(
                 pending <= control * 2,
@@ -274,4 +232,43 @@ fn generic_local_scheme_aliases_leaf_capture_queries_have_bounded_work() {
             );
         }
     }
+}
+
+// Own measurement and per-series budgets separately from pending/control comparison.
+fn leaf_capture_queries(alias: bool, annotated: bool) -> Vec<usize> {
+    let mut measurements = Vec::new();
+    for depth in 4..=8 {
+        let source = dependent_initializer_workload(depth, alias, annotated, Some("_"), true);
+        let started = std::time::Instant::now();
+        let parsed = parse(&source);
+        let parse_time = started.elapsed();
+        assert!(parsed.diagnostics.is_empty());
+        let started = std::time::Instant::now();
+        let module = lower_surface_ast(&parsed.tree);
+        let lower_time = started.elapsed();
+        crate::call_resolution::generic::inference_work::take();
+        let started = std::time::Instant::now();
+        let diagnostics = analyze_surface_module(&module);
+        let analyze_time = started.elapsed();
+        let work = crate::call_resolution::generic::inference_work::take();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        eprintln!(
+            "leaf alias={alias} annotated={annotated} depth={depth} bytes={}: parse={parse_time:?} lower={lower_time:?} analyze={analyze_time:?} queries={}",
+            source.text().len(),
+            work.instance_queries
+        );
+        measurements.push(work.instance_queries);
+    }
+    for pair in measurements.windows(2) {
+        assert!(pair[1] * 2 <= pair[0] * 5, "{measurements:?}");
+    }
+    // At depth 8 the pending forms use about 2,600 queries, versus
+    // about 4,200 for the annotated controls. A shared 6,000-query
+    // ceiling leaves headroom for both, but rejects the old 24,654 /
+    // 24,534 amplification even though it passed the ratio check.
+    assert!(
+        measurements[4] < 6_000,
+        "alias={alias} annotated={annotated}: {measurements:?}"
+    );
+    measurements
 }
