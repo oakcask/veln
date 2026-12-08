@@ -439,19 +439,7 @@ fn joint_schemes_rejected_omitted_calls_do_not_pollute_wrapper_effects() {
                     let line = source.lines().nth(span.start.line - 1).unwrap();
                     assert_eq!(&line[span.start.column - 1..span.end.column - 1], callee);
                 }
-                let expected = if argument == "42" { vec![] } else { vec!["fs"] };
-                let env = TypeEnvironment::from_module(&module);
-                assert_eq!(env.function("rejected").unwrap().effects, expected);
-                let mut recovered = env.function("recovered").unwrap().effects.clone();
-                recovered.sort();
-                assert_eq!(
-                    recovered,
-                    if argument == "42" {
-                        vec!["stdio"]
-                    } else {
-                        vec!["fs", "stdio"]
-                    }
-                );
+                assert_omitted_call_wrapper_effects(&module, argument);
                 let rejected = facts(&module, "rejected");
                 assert!(rejected.generic.is_empty());
                 assert!(rejected.row_calls.is_empty());
@@ -506,6 +494,22 @@ fn joint_schemes_omitted_rejection_rolls_back_nested_local_completion() {
             assert!(checked.generic_values.is_empty());
         }
     }
+}
+
+fn assert_omitted_call_wrapper_effects(module: &SurfaceModule, argument: &str) {
+    let expected = if argument == "42" { vec![] } else { vec!["fs"] };
+    let env = TypeEnvironment::from_module(module);
+    assert_eq!(env.function("rejected").unwrap().effects, expected);
+    let mut recovered = env.function("recovered").unwrap().effects.clone();
+    recovered.sort();
+    assert_eq!(
+        recovered,
+        if argument == "42" {
+            vec!["stdio"]
+        } else {
+            vec!["fs", "stdio"]
+        }
+    );
 }
 
 fn assert_omitted_call_diagnostics(diagnostics: &[Diagnostic], argument: &str) {
