@@ -576,7 +576,7 @@ pub(super) fn infer_private_ordinary_instance(
                     let accepted = std::mem::replace(&mut context.accepted, true);
                     context.bindings.begin_inference_transaction();
                     let outcome = context
-                        .infer_outcome(&args[index], (param != &Type::Unknown).then_some(param));
+                        .infer_outcome(args[index], (param != &Type::Unknown).then_some(param));
                     context.retry_generic_arguments = previous;
                     context.accepted = accepted;
                     if !retry || (outcome.ty.contains_unknown() && *context.failures == before) {
