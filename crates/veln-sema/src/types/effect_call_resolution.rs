@@ -1,6 +1,8 @@
+mod call_context;
 mod effect_argument_types;
 mod explicit_calls;
 
+pub(super) use call_context::EffectCallContext;
 pub(super) use explicit_calls::{explicit_effect_instance, instantiate_explicit_call_effects};
 
 use super::effect_inference::EffectsByFunction;
@@ -33,38 +35,6 @@ impl<'a> EffectCallArguments<'a> {
 
     pub(super) fn iter(self) -> impl Iterator<Item = &'a Expr> {
         self.piped.into_iter().chain(self.positional.iter())
-    }
-}
-
-// An accepted invocation supplies both parameter contexts and the lexical
-// monotypes completed while checking its arguments. Parameters alone cannot
-// describe a non-tail initializer or a match scrutinee inside an argument.
-pub(super) struct EffectCallContext {
-    pub(super) params: crate::semantic_model::TypeArgs,
-    pub(super) bindings: Option<PrivateBindings>,
-}
-
-impl EffectCallContext {
-    pub(super) fn parameters(params: crate::semantic_model::TypeArgs) -> Self {
-        Self {
-            params,
-            bindings: None,
-        }
-    }
-
-    pub(super) fn complete_bindings(&self, target: &mut PrivateBindings) {
-        if let Some(bindings) = &self.bindings {
-            for binding in bindings.iter() {
-                if binding.generic_scheme.is_none()
-                    && let Some(index) = target.iter().rposition(|local| local.name == binding.name)
-                    && monotype_needs_context(&target[index].ty)
-                {
-                    // Keep transparent aliases equivalent even when only one
-                    // of their names was captured by this invocation.
-                    target.set_inferred_type(index, binding.ty.clone());
-                }
-            }
-        }
     }
 }
 

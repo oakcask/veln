@@ -1,0 +1,33 @@
+use super::*;
+
+// An accepted invocation supplies both parameter contexts and the lexical
+// monotypes completed while checking its arguments. Parameters alone cannot
+// describe a non-tail initializer or a match scrutinee inside an argument.
+pub(in crate::types) struct EffectCallContext {
+    pub(in crate::types) params: crate::semantic_model::TypeArgs,
+    pub(in crate::types) bindings: Option<PrivateBindings>,
+}
+
+impl EffectCallContext {
+    pub(in crate::types) fn parameters(params: crate::semantic_model::TypeArgs) -> Self {
+        Self {
+            params,
+            bindings: None,
+        }
+    }
+
+    pub(in crate::types) fn complete_bindings(&self, target: &mut PrivateBindings) {
+        if let Some(bindings) = &self.bindings {
+            for binding in bindings.iter() {
+                if binding.generic_scheme.is_none()
+                    && let Some(index) = target.iter().rposition(|local| local.name == binding.name)
+                    && monotype_needs_context(&target[index].ty)
+                {
+                    // Keep transparent aliases equivalent even when only one
+                    // of their names was captured by this invocation.
+                    target.set_inferred_type(index, binding.ty.clone());
+                }
+            }
+        }
+    }
+}

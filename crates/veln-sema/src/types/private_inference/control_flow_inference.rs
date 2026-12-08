@@ -88,19 +88,13 @@ fn infer_private_control_flow_results<'a>(
         let branch_expected = expected.cloned().or_else(|| {
             private_control_flow_branch_context(branch, &result, joined_result.as_ref(), context)
         });
-        let outcome = if admitted_context {
-            match branch_expected.as_ref() {
-                Some(expected) => context.infer_admitted_outcome(branch, expected),
-                None => context.infer_outcome(branch, None),
-            }
-        } else if check_expected {
-            match branch_expected.as_ref() {
-                Some(expected) => context.infer_expected_outcome(branch, expected),
-                None => context.infer_outcome(branch, None),
-            }
-        } else {
-            context.infer_outcome(branch, branch_expected.as_ref())
-        };
+        let outcome = infer_private_control_flow_branch(
+            branch,
+            branch_expected.as_ref(),
+            admitted_context,
+            check_expected,
+            context,
+        );
         if !outcome.may_contribute {
             context.bindings.rollback_inference_transaction();
             context.bindings.truncate(binding_count);
@@ -122,6 +116,22 @@ fn infer_private_control_flow_results<'a>(
         context.bindings.truncate(binding_count);
     }
     materialize_private_control_flow_result(result, joined_result, join_failed)
+}
+
+// Context admission and expected-type checking are distinct policies. Keep
+// their selection separate from branch joining and binding transactions.
+fn infer_private_control_flow_branch(
+    branch: &Expr,
+    expected: Option<&Type>,
+    admitted_context: bool,
+    check_expected: bool,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    match expected {
+        Some(expected) if admitted_context => context.infer_admitted_outcome(branch, expected),
+        Some(expected) if check_expected => context.infer_expected_outcome(branch, expected),
+        expected => context.infer_outcome(branch, expected),
+    }
 }
 
 fn private_control_flow_branch_context(

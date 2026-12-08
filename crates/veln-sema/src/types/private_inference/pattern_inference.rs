@@ -95,34 +95,36 @@ pub(crate) fn infer_pattern_type_from_constructor_patterns(
                 .collect(),
         )),
         PatternKind::Constructor { name, args, .. } => {
-            if invalid_qualified_constructor_pattern(name) {
-                return None;
-            }
-            let candidates = adts.constructor_candidates(name, current_module, uses);
-            let [constructor] = candidates.as_slice() else {
-                return None;
-            };
-            let mut type_args = vec![Type::Unknown; constructor.descriptor.type_parameters.len()];
-            for (index, pattern) in args.iter().enumerate() {
-                let Some(pattern_type) = infer_pattern_type_from_constructor_patterns(
-                    pattern,
-                    current_module,
-                    uses,
-                    adts,
-                ) else {
-                    continue;
-                };
-                adt::merge_type_args_from_payload(
-                    &mut type_args,
-                    *constructor,
-                    index,
-                    &pattern_type,
-                );
-            }
-            Some(adt::constructed_type_from_args(*constructor, &type_args))
+            infer_constructor_pattern_type(name, args, current_module, uses, adts)
         }
         PatternKind::Wildcard | PatternKind::Binding(_) => None,
     }
+}
+
+fn infer_constructor_pattern_type(
+    name: &[String],
+    args: &[Pattern],
+    current_module: Option<&str>,
+    uses: &[UseDecl],
+    adts: &AdtRegistry,
+) -> Option<Type> {
+    if invalid_qualified_constructor_pattern(name) {
+        return None;
+    }
+    let candidates = adts.constructor_candidates(name, current_module, uses);
+    let [constructor] = candidates.as_slice() else {
+        return None;
+    };
+    let mut type_args = vec![Type::Unknown; constructor.descriptor.type_parameters.len()];
+    for (index, pattern) in args.iter().enumerate() {
+        let Some(pattern_type) =
+            infer_pattern_type_from_constructor_patterns(pattern, current_module, uses, adts)
+        else {
+            continue;
+        };
+        adt::merge_type_args_from_payload(&mut type_args, *constructor, index, &pattern_type);
+    }
+    Some(adt::constructed_type_from_args(*constructor, &type_args))
 }
 
 pub(crate) fn unique_constructor_descriptor_names(

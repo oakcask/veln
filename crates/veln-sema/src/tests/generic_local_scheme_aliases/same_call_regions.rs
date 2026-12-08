@@ -58,50 +58,10 @@ fn generic_local_scheme_aliases_same_call_regions_have_bounded_work() {
     for mode in ["block", "match", "match_block"] {
         let mut measurements = Vec::new();
         for count in [32, 64, 128] {
-            let mut body = String::new();
-            for index in 0..count {
-                let argument = match mode {
-                    "block" => format!("begin\n let n = call(saved{index})\n n\n end"),
-                    "match" => {
-                        format!("match Some(saved{index})\n Some(n) => call(n)\n None => []\n end")
-                    }
-                    _ => format!(
-                        "match Some(saved{index})\n Some(n) => begin\n let result = call(n)\n result\n end\n None => []\n end"
-                    ),
-                };
-                body.push_str(&format!(" let value{index} = []\n let saved{index} = value{index}\n let _ = pick(value{index}, {argument})\n"));
-            }
-            let source = SourceFile::new(
-                "main.veln",
-                format!(
-                    "{DECLARATIONS}fn wrapper() -> ()\n let pick = choose\n let call = noisy\n{body} ()\nend\n"
-                ),
-            );
-            let started = std::time::Instant::now();
-            let parsed = parse(&source);
-            assert!(parsed.diagnostics.is_empty());
-            let parse_time = started.elapsed();
-            let started = std::time::Instant::now();
-            let module = lower_surface_ast(&parsed.tree);
-            let lower_time = started.elapsed();
-            crate::aggregate_type_join::reset_work();
-            let started = std::time::Instant::now();
-            let (diagnostics, clones) =
-                crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
-            let analyze_time = started.elapsed();
-            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-            let work = clones + crate::aggregate_type_join::take_work();
-            eprintln!(
-                "same-call region {mode} count={count}: parse={parse_time:?}, lower={lower_time:?}, analyze={analyze_time:?}, work={work}"
-            );
+            let source = same_call_region_workload(mode, count);
+            let (work, effects) = measure_same_call_region_workload(&source, mode, count);
             measurements.push(work);
-            inferred.push(
-                TypeEnvironment::from_module(&module)
-                    .function("wrapper")
-                    .unwrap()
-                    .effects
-                    .clone(),
-            );
+            inferred.push(effects);
         }
         for pair in measurements.windows(2) {
             assert!(pair[1] <= pair[0] * 3, "{mode}: {measurements:?}");
@@ -111,6 +71,60 @@ fn generic_local_scheme_aliases_same_call_regions_have_bounded_work() {
         inferred.iter().all(|effects| effects == &["stdio"]),
         "{inferred:?}"
     );
+}
+
+// Keep generated source construction out of the measurement so parse,
+// lower, and analysis costs retain separate observations.
+fn same_call_region_workload(mode: &str, count: usize) -> SourceFile {
+    let mut body = String::new();
+    for index in 0..count {
+        let argument = match mode {
+            "block" => format!("begin\n let n = call(saved{index})\n n\n end"),
+            "match" => {
+                format!("match Some(saved{index})\n Some(n) => call(n)\n None => []\n end")
+            }
+            _ => format!(
+                "match Some(saved{index})\n Some(n) => begin\n let result = call(n)\n result\n end\n None => []\n end"
+            ),
+        };
+        body.push_str(&format!(" let value{index} = []\n let saved{index} = value{index}\n let _ = pick(value{index}, {argument})\n"));
+    }
+    SourceFile::new(
+        "main.veln",
+        format!(
+            "{DECLARATIONS}fn wrapper() -> ()\n let pick = choose\n let call = noisy\n{body} ()\nend\n"
+        ),
+    )
+}
+
+fn measure_same_call_region_workload(
+    source: &SourceFile,
+    mode: &str,
+    count: usize,
+) -> (usize, Vec<String>) {
+    let started = std::time::Instant::now();
+    let parsed = parse(source);
+    assert!(parsed.diagnostics.is_empty());
+    let parse_time = started.elapsed();
+    let started = std::time::Instant::now();
+    let module = lower_surface_ast(&parsed.tree);
+    let lower_time = started.elapsed();
+    crate::aggregate_type_join::reset_work();
+    let started = std::time::Instant::now();
+    let (diagnostics, clones) =
+        crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
+    let analyze_time = started.elapsed();
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let work = clones + crate::aggregate_type_join::take_work();
+    eprintln!(
+        "same-call region {mode} count={count}: parse={parse_time:?}, lower={lower_time:?}, analyze={analyze_time:?}, work={work}"
+    );
+    let effects = TypeEnvironment::from_module(&module)
+        .function("wrapper")
+        .unwrap()
+        .effects
+        .clone();
+    (work, effects)
 }
 
 #[test]
