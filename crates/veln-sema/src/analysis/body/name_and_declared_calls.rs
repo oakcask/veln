@@ -551,6 +551,16 @@ impl<'a> FunctionChecker<'a> {
             return self.infer_io_provider_state_call(expr, callee, args, expected);
         }
 
+        self.infer_ordinary_declared_call(expr, callee, args, expected)
+    }
+
+    fn infer_ordinary_declared_call(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        args: &[Expr],
+        expected: Option<&ExpectedType>,
+    ) -> Option<Type> {
         let first_type = args.first().and_then(|arg| self.shallow_expr_type(arg));
         let second_type = args.get(1).and_then(|arg| self.shallow_expr_type(arg));
         let (params, variadic, return_type, origin) = self.call_signature(

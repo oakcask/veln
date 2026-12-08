@@ -33,76 +33,93 @@ fn generic_local_scheme_aliases_row_queries_preserve_independent_callback_instan
                             if invoked { "callback()" } else { "callback" },
                         ),
                     );
-                    let parsed = parse(&source);
-                    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
-                    let module = lower_surface_ast(&parsed.tree);
-                    assert!(
-                        crate::analyze_surface_module(&module).is_empty(),
-                        "{}",
-                        source.text()
-                    );
-                    let adts = Arc::new(AdtRegistry::from_module(&module));
-                    let mut functions = signature_collection::ordinary_function_signatures(
-                        &module,
-                        signature_collection::FunctionSignaturePurpose::TypeChecking,
-                        &[],
-                        &adts,
-                        &BTreeMap::new(),
-                    );
-                    let environment = TypeEnvironment::from_module(&module);
-                    let explicit_calls =
-                        Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(
-                            &module,
-                            &functions,
-                            &environment,
-                        ));
-                    let inference = EffectInference::new(
-                        &module,
-                        &mut functions,
-                        &[],
-                        &mut [],
-                        Some(adts),
-                        &explicit_calls,
-                    );
-                    let context = inference.function_context();
-                    let mut queried = 0;
-                    visit_function_body_expressions(
-                        &module.functions[0],
-                        &context,
-                        false,
-                        |expr, context, _, _| {
-                            if !matches!(&expr.kind, ExprKind::Call { callee: actual, .. }
-                        if actual.callee_name_path().is_some_and(|path| path == [callee]))
-                            {
-                                return;
-                            }
-                            queried += 1;
-                            let row = if rigid { "...R" } else { "random" };
-                            let expected = if invoked {
-                                Type::int()
-                            } else {
-                                Type::function(vec![], Type::int(), vec![row.into()])
-                            };
-                            assert_eq!(
-                                value_type_for_effect_expr(expr, context),
-                                Some(expected),
-                                "{}",
-                                source.text()
-                            );
-                            let mut effects = Vec::new();
-                            collect_expr_effects(expr, None, context, &mut effects);
-                            effects.sort();
-                            let mut expected_effects = if invoked { vec![row] } else { vec![] };
-                            if transport_effectful {
-                                expected_effects.push("time");
-                            }
-                            expected_effects.sort();
-                            assert_eq!(effects, expected_effects, "{}", source.text());
-                        },
-                    );
-                    assert_eq!(queried, 1);
+                    let row = if rigid { "...R" } else { "random" };
+                    let expected = if invoked {
+                        Type::int()
+                    } else {
+                        Type::function(vec![], Type::int(), vec![row.into()])
+                    };
+                    let mut expected_effects = if invoked { vec![row] } else { vec![] };
+                    if transport_effectful {
+                        expected_effects.push("time");
+                    }
+                    expected_effects.sort();
+                    assert_row_queries(&source, callee, &expected, &expected_effects);
                 }
             }
         }
     }
+}
+
+fn assert_row_queries(
+    source: &SourceFile,
+    callee: &str,
+    expected: &Type,
+    expected_effects: &[&str],
+) {
+    let parsed = parse(source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    assert!(
+        crate::analyze_surface_module(&module).is_empty(),
+        "{}",
+        source.text()
+    );
+    let adts = Arc::new(AdtRegistry::from_module(&module));
+    let mut functions = signature_collection::ordinary_function_signatures(
+        &module,
+        signature_collection::FunctionSignaturePurpose::TypeChecking,
+        &[],
+        &adts,
+        &BTreeMap::new(),
+    );
+    let environment = TypeEnvironment::from_module(&module);
+    let explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(
+        &module,
+        &functions,
+        &environment,
+    ));
+    let inference = EffectInference::new(
+        &module,
+        &mut functions,
+        &[],
+        &mut [],
+        Some(adts),
+        &explicit_calls,
+    );
+    let context = inference.function_context();
+    let mut queried = 0;
+    visit_function_body_expressions(
+        &module.functions[0],
+        &context,
+        false,
+        |expr, context, _, _| {
+            if !matches!(&expr.kind, ExprKind::Call { callee: actual, .. }
+                        if actual.callee_name_path().is_some_and(|path| path == [callee]))
+            {
+                return;
+            }
+            queried += 1;
+            assert_row_query(expr, context, expected, expected_effects, source.text());
+        },
+    );
+    assert_eq!(queried, 1);
+}
+
+fn assert_row_query(
+    expr: &Expr,
+    context: &ExprEffectContext<'_>,
+    expected: &Type,
+    expected_effects: &[&str],
+    source: &str,
+) {
+    assert_eq!(
+        value_type_for_effect_expr(expr, context),
+        Some(expected.clone()),
+        "{source}"
+    );
+    let mut effects = Vec::new();
+    collect_expr_effects(expr, None, context, &mut effects);
+    effects.sort();
+    assert_eq!(effects, expected_effects, "{source}");
 }

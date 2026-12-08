@@ -67,7 +67,11 @@ fn generic_local_scheme_aliases_keep_row_argument_effects_during_completion() {
                         for instance in instances {
                             let callback_type =
                                 Type::function(vec![], Type::int(), vec!["random".into()]);
-                            assert_eq!(instance.params, [callback_type.clone()], "{source}");
+                            assert_eq!(
+                                instance.params.as_slice(),
+                                std::slice::from_ref(&callback_type),
+                                "{source}"
+                            );
                             assert_eq!(instance.result, callback_type, "{source}");
                         }
                     }
@@ -312,42 +316,51 @@ fn generic_local_scheme_aliases_row_callback_instances_keep_core_ir_types_and_ow
         let ir = lowered.ir.unwrap();
         let core = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
         let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
-        let callback = crate::type_lowering::core_type(&Type::function(
-            vec![],
-            Type::int(),
-            vec!["random".into()],
-        ));
-        let result = if returns_callback {
-            callback.clone()
-        } else {
-            veln_core::CoreType::int()
-        };
         assert_eq!(core.effects, ir.effects);
         let mut effects = ir.effects.iter().map(String::as_str).collect::<Vec<_>>();
         effects.sort();
         assert_eq!(effects, expected_effects);
-        let CoreStmtKind::Let { expr, .. } = &core.body[3].kind else {
-            panic!()
-        };
-        let veln_ir::IrStmtKind::Let { value, .. } = &ir.body[3].kind else {
-            panic!()
-        };
-        let (owner, args) = core_call(expr);
-        let (ir_owner, ir_args) = ir_call(value);
-        assert_eq!(owner, "noisy");
-        assert_eq!(owner, ir_owner);
-        for ty in [&expr.ty, &value.ty, &args[1].ty, &ir_args[1].ty] {
-            assert_eq!(*ty, result);
-        }
-        let (owner, args) = core_call(&args[1]);
-        let (ir_owner, ir_args) = ir_call(&ir_args[1]);
-        assert_eq!(owner, target);
-        assert_eq!(owner, ir_owner);
-        assert_eq!(args[0].ty, callback);
-        assert_eq!(ir_args[0].ty, callback);
-        assert_eq!(core_call(&args[0]).0, "identity");
-        assert_eq!(ir_call(&ir_args[0]).0, "identity");
+        assert_row_call_chain(&core.body[3], &ir.body[3], target, returns_callback);
     }
+}
+
+fn assert_row_call_chain(
+    core: &veln_core::CoreStmt,
+    ir: &veln_ir::IrStmt,
+    target: &str,
+    returns_callback: bool,
+) {
+    let callback = crate::type_lowering::core_type(&Type::function(
+        vec![],
+        Type::int(),
+        vec!["random".into()],
+    ));
+    let result = if returns_callback {
+        callback.clone()
+    } else {
+        veln_core::CoreType::int()
+    };
+    let CoreStmtKind::Let { expr, .. } = &core.kind else {
+        panic!()
+    };
+    let veln_ir::IrStmtKind::Let { value, .. } = &ir.kind else {
+        panic!()
+    };
+    let (owner, args) = core_call(expr);
+    let (ir_owner, ir_args) = ir_call(value);
+    assert_eq!(owner, "noisy");
+    assert_eq!(owner, ir_owner);
+    for ty in [&expr.ty, &value.ty, &args[1].ty, &ir_args[1].ty] {
+        assert_eq!(*ty, result);
+    }
+    let (owner, args) = core_call(&args[1]);
+    let (ir_owner, ir_args) = ir_call(&ir_args[1]);
+    assert_eq!(owner, target);
+    assert_eq!(owner, ir_owner);
+    assert_eq!(args[0].ty, callback);
+    assert_eq!(ir_args[0].ty, callback);
+    assert_eq!(core_call(&args[0]).0, "identity");
+    assert_eq!(ir_call(&ir_args[0]).0, "identity");
 }
 
 fn core_call(expr: &veln_core::CoreExpr) -> (&str, &[veln_core::CoreExpr]) {

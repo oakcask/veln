@@ -2,8 +2,10 @@ use super::effect_argument_types::{
     effect_call_argument_comparisons, inferred_ordinary_call_effects,
 };
 use super::*;
+use crate::adt::registry::AdtRegistry;
 use crate::effect_rows::{
-    instantiate_effect_rows, instantiate_effect_rows_in_type, solve_call_bound_effect_row,
+    EffectRowSubstitutions, instantiate_effect_rows, instantiate_effect_rows_in_type,
+    solve_call_bound_effect_row,
 };
 
 pub(in crate::types) fn instantiate_call_effect_rows(
@@ -117,21 +119,7 @@ fn instantiate_callable_effect_rows_with_row(
         bindings.as_mut(),
         context,
     )?;
-    let row_substitutions = solve_call_bound_effect_row(
-        row,
-        comparisons
-            .iter()
-            .map(|(expected, actual)| (*expected, actual)),
-    );
-    if comparisons.iter().any(|(expected, actual)| {
-        !crate::type_relations::is_assignable_with_registry(
-            &instantiate_effect_rows_in_type(expected, &row_substitutions),
-            actual,
-            context.adts,
-        )
-    }) {
-        return None;
-    }
+    let row_substitutions = checked_callable_row_substitutions(row, &comparisons, context.adts)?;
     Some((
         instantiate_effect_rows(effects, &row_substitutions),
         EffectCallContext {
@@ -144,6 +132,31 @@ fn instantiate_callable_effect_rows_with_row(
             bindings,
         },
     ))
+}
+
+// Solve and admit the row against every argument before publishing effects or
+// parameter context. Contextual completion remains separate from this check.
+fn checked_callable_row_substitutions(
+    row: Option<&str>,
+    comparisons: &[(&Type, Type)],
+    adts: &AdtRegistry,
+) -> Option<EffectRowSubstitutions> {
+    let row_substitutions = solve_call_bound_effect_row(
+        row,
+        comparisons
+            .iter()
+            .map(|(expected, actual)| (*expected, actual)),
+    );
+    if comparisons.iter().any(|(expected, actual)| {
+        !crate::type_relations::is_assignable_with_registry(
+            &instantiate_effect_rows_in_type(expected, &row_substitutions),
+            actual,
+            adts,
+        )
+    }) {
+        return None;
+    }
+    Some(row_substitutions)
 }
 
 // Keep contextual argument completion separate from row solving and admission.
