@@ -244,3 +244,12 @@ fn jvm_host_filesystem_read_file_preserves_native_cursor_progress_and_read_only_
         include_str!("../../../test-support/HostFilesystemReadHarness.java"),
     );
 }
+
+#[test]
+fn jvm_host_filesystem_truncate_preserves_native_state_and_mutation_certainty() {
+    run_io_provider_runtime_harness(
+        "host-filesystem-truncate",
+        "HostFilesystemTruncateHarness.java",
+        include_str!("../../../test-support/HostFilesystemTruncateHarness.java"),
+    );
+}

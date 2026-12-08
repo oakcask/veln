@@ -34,7 +34,10 @@ read-only `ReadFile` open and native sequential/positional reads with their
 prefix, cursor-recovery, and normal-release limits, atomic rooted namespace
 publication under owner closure, collision-safe host read- and write-resource
 publication, exact-channel release when owner closure rejects that
-publication, and the restricted owner-release boundary that F5 must reuse.
+publication, bounded scoped-fake and rooted-host `WriteFile` truncation with
+per-open cursor clamping, no-op preservation, mutation certainty, and
+absolute-seek recovery on an open channel, and the restricted owner-release
+boundary that F5 must reuse.
 This proposal does not restate those current results, ordering rules, or
 preserved-state contracts.
 The following sections of the filesystem proposal define the remaining
@@ -43,7 +46,7 @@ prototype obligations:
 | Design input | Prototype obligation |
 | --- | --- |
 | [Outcomes and error translation](filesystem-io.md#outcomes-and-error-translation) | Complete host-error translation and progress preservation beyond the implemented direct-facade and complete-transfer validation matrices and bounded rooted-host `ReadFile` read and `WriteFile` positional-write outcomes. |
-| [Namespace, seek, and mutation transitions](filesystem-io.md#namespace-seek-and-mutation-transitions) | Observe the remaining provider positional conformance and host positional IO outside the bounded rooted-host `ReadFile` read and `WriteFile` write slices, uncertain host-seek cursor outcomes, and open-mode, metadata, namespace-mutation, truncate, append, and sync operations through bytes, cursors, bindings, and commit facts. |
+| [Namespace, seek, and mutation transitions](filesystem-io.md#namespace-seek-and-mutation-transitions) | Observe the remaining provider positional conformance and host positional IO outside the bounded rooted-host `ReadFile` read and `WriteFile` write slices, uncertain host-seek cursor outcomes, and open-mode, metadata, namespace-mutation, remaining truncate adapters, append, and sync operations through bytes, cursors, bindings, and commit facts. |
 | [Concurrent operations and cleanup](filesystem-io.md#concurrent-operations-and-cleanup) | Preserve per-open admission, release obligations, aliases, and failure precedence. |
 
 Implement only the adapter and source/provider support needed to demonstrate
@@ -61,7 +64,11 @@ bounded rooted-host `WriteFile` positional-write observations and the bounded
 `ReadFile` read-only open, native sequential/positional read, uncertain-read
 prefix and cursor-recovery observations, and normal-release limits owned by
 the current specification. Broader unknown-progress and admission behavior
-remain planned.
+remain planned. Bounded scoped-fake truncation and rooted-host `WriteFile`
+truncation, including no-op preservation, per-open cursor clamping, and the
+specified known/unknown failure and recovery limits, are current behavior,
+not remaining F4 work. Other host file families, general admission and
+cancellation, and uncertain-host-seek repair remain planned.
 Scripted failures belong in separate scoped Veln test support. Focused host
 adapters establish host-specific behavior that a fake cannot prove.
 
@@ -78,7 +85,7 @@ its positive observations and its failure or preserved-state observations.
 
 | Gate | Required observation | Evidence and status |
 | --- | --- | --- |
-| F4: remaining transfer and mutation | Remaining provider positional conformance and host positional IO outside the bounded rooted-host `ReadFile` read and `WriteFile` write slices, broader host translation, host-specific uncertain-seek and unknown-progress behavior, open modes, metadata and entries, namespace mutation, truncate, append, and sync have independent expected bytes, cursor, commit, and namespace observations. This includes unsupported rename. | Shared companion conformance cases for the remaining fake and supported system behavior, with scripted failures and progress logs; focused real-host cases for native translation, unsupported atomic operations, and uncertain host outcomes. |
+| F4: remaining transfer and mutation | Remaining provider positional conformance and host positional IO outside the bounded rooted-host `ReadFile` read and `WriteFile` write slices, broader host translation, host-specific uncertain-seek and unknown-progress behavior, open modes, metadata and entries, namespace mutation, truncate outside the bounded scoped-fake and rooted-host `WriteFile` slice, append, and sync have independent expected bytes, cursor, commit, and namespace observations. This includes unsupported rename. | Shared companion conformance cases for the remaining fake and supported system behavior, with scripted failures and progress logs; focused real-host cases for native translation, unsupported atomic operations, and uncertain host outcomes. |
 | F5: cleanup | Close failure facts, retry, reverse cleanup, primary/related failures, and owner exit with retained child aliases obey the linked cleanup table while reusing the implemented F3 restricted-release boundary. | Companion tests for `No`, `Yes`, and `Unknown` release facts and retry across the restricted boundary; backend owner-exit and cancellation cases; human and JSON projections for primary failure and ordered related cleanup failures. |
 
 ## Implementation Sequence And Evidence Placement
@@ -125,7 +132,8 @@ behavior, the bounded JVM rooted-host seek-beyond-end sequential extension and
 prevalidated invalid-seek preservation, bounded rooted-host `WriteFile`
 positional-write observations and limits, bounded `ReadFile` open/read
 observations and limits, rooted namespace and host read- and write-resource
-publication, rejected host resource release, and F3 are
+publication, rejected host resource release, bounded scoped-fake and rooted-host
+`WriteFile` truncation, and F3 are
 implemented and specified independently. A failed
 remaining gate keeps the target incomplete
 until the design and its independent expectations are reconciled.

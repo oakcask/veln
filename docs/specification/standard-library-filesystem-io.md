@@ -18,7 +18,8 @@ fake resources, validate direct byte-transfer replies, complete bounded reads
 and writes, exercise per-open cursors, seek-beyond-end sequential extension,
 and positional IO in a scoped fake, read existing files through a bounded JVM
 rooted-host `ReadFile`, perform sequential writes after seeking beyond end,
-and perform positional writes without moving the shared sequential cursor. Rooted-host reads preserve
+perform positional writes without moving the shared sequential cursor, and
+shrink an already-open writable file through its captured truncater. Rooted-host reads preserve
 file contents and length; positional reads preserve the native sequential
 position. The prototype can publish its rooted namespace token and host-backed
 read or write resource without replacing concurrent provider registrations, keep
@@ -521,7 +522,7 @@ opens preserve namespace bindings and preceding provider registrations.
 
 `fs::open_write` accepts only an existing portable child path with
 `WriteMode(Existing, false)`. The returned `WriteFile` supports sequential
-write, `io::write_at`, seek, and close. Sync, truncate, other open modes,
+write, `io::write_at`, seek, close, and `fs::truncate`. Sync, other open modes,
 metadata, entries, and namespace mutation are outside this path. The root check
 is lexical and does not provide filesystem confinement: a followed symbolic
 link in the selected child path can resolve outside the selected directory.
@@ -626,6 +627,53 @@ which can close the channel and invalidate all views of that open. Later writes
 then report `Closed`; the adapter does not reopen the file, promise rollback,
 or recover a cursor from a closed channel. General host error translation,
 concurrent admission, and uncertain-seek recovery remain outside this slice.
+
+For bounded truncation, project the last capability from a `WriteFile` (or a
+scoped-fake `UpdateFile`) and call `fs::truncate(truncater, target)`. The target
+is an absolute byte length, not a displacement. For example, after opening an
+existing `abcdef` file and seeking to 5, `truncate(truncater, ByteOffset(3))`
+returns `Applied`, retains `abc`, and sets that open's cursor to 3. A subsequent
+complete sequential write of `Z` produces `abcZ`. The
+[`checked host example`](../../examples/specification/run/filesystem-host-truncate/main.veln)
+performs this composition on an independently seeded real file. This does not
+enable the truncate flag on `open_write`; that flag remains unsupported.
+
+Both the scoped fake and rooted-host `WriteFile` implement the following
+bounded transition. A target below the current size retains exactly the prefix
+of that length and clamps a known cursor to `min(old_cursor, target)`. Zero
+empties the file and clamps a known cursor to zero. Aliases share the target
+open's cursor; independent opens retain their own cursors even when the shared
+file shrinks below them. A target at or above the current size is an `Applied`
+no-op for bytes, size, and cursor, including a cursor already beyond end.
+Neither a no-op nor a successful shrink restores an unknown cursor.
+
+A negative target returns `MutationFailed(No, error)` with operation `truncate`
+and kind `InvalidInput` before mutation, preserving bytes, size, and the prior
+known cursor. Source `Int` offsets cannot exceed the signed 64-bit range; the
+host adapter also rejects foreign numeric payloads instead of narrowing an
+unrepresentable value into that range. The largest source offset is accepted
+as a no-op when it is at or above the size; no buffer proportional to the target
+is required.
+
+The scoped fake can fail with known unchanged state (`No`, `Other`) or report
+an uncertain mutation (`Unknown`, `Other`). Its uncertain failure deliberately
+shrinks the bytes before returning and marks only the target open's cursor
+unknown. The host adapter likewise returns `No` for an exception before a
+mutation attempt, but reports `Unknown` and marks the cursor unknown if the
+truncate attempt throws: it does not claim rollback or infer unchanged bytes
+from the exception. These failures retain operation `truncate`.
+
+While that cursor is unknown, nonempty sequential reads or writes and relative
+`Current` or `End` seeks fail with `InvalidResource` before transfer. Successful
+absolute `Start` seek restores the cursor only on an open channel. Explicitly
+closed opens reject truncation with `MutationFailed(No, Closed)`; owner exit
+releases the captured resource and retained truncaters then fail owner
+validation with `MutationFailed(No, InvalidResource)`. Neither recovery nor a
+new lexical handler or provider scope reopens a closed channel or switches the
+capability to another file. Host truncation does not promise concurrent
+admission, cancellation bounds, general error translation, or arbitrary
+uncertain-host-seek repair. Other host file families and mutations remain
+outside this slice.
 
 Ordinary `perform` retains lexical handler selection and does not receive the
 broader captured invocation authority. An accepted lexical provider open
@@ -778,8 +826,9 @@ fake-provider writes, and the bounded owner-release lifecycle are limited to
 the observations above. Remaining provider positional conformance, host
 positional IO outside the bounded `ReadFile` read and `WriteFile` write paths, broader host
 translation, uncertain host-seek cursor behavior,
-the remaining open-mode, namespace, metadata, mutation, truncate, append, and
-sync outcomes, cleanup retry and failure precedence, general host filesystem
+remaining open modes, namespace mutations, metadata and entries, truncation
+outside the bounded slice, append, and sync outcomes, cleanup retry and failure
+precedence, general host filesystem
 selection, and network-to-byte adapters remain unimplemented.
 Type-checking behavior outside the implemented slice establishes only its
 static capability and effect boundary.
@@ -915,6 +964,19 @@ static capability and effect boundary.
   attempted, post-scope non-continuation, and unrelated state preservation are
   checked in `io_provider.test.veln`, with separate scoped support in
   [`io_provider_lifecycle_test.veln`](../../crates/veln-stdlib/veln/io_provider_lifecycle_test.veln).
+- Bounded truncate outcomes, prefix and cursor preservation, captured-provider
+  isolation, scripted known and uncertain failures, absolute recovery, closed
+  capability rejection, and owner release:
+  [`fs.test.veln`](../../crates/veln-stdlib/veln/fs.test.veln), with separate
+  scoped state and failure plans in
+  [`io_seek_cursor_test.veln`](../../crates/veln-stdlib/veln/io_seek_cursor_test.veln).
+  Run through `bash scripts/agent-stdlib-test`.
+- Native truncate bytes, size, per-channel cursor, adapter input rejection,
+  exceptions before and after native mutation, recovery, and release:
+  [`HostFilesystemTruncateHarness.java`](../../crates/veln-backend-jvm/test-support/HostFilesystemTruncateHarness.java),
+  run by `bash scripts/agent-test -p veln-backend-jvm jvm_host_filesystem_truncate`.
+  The real-host CLI composition is checked by
+  [`filesystem-host-truncate`](../../examples/specification/run/filesystem-host-truncate/case.toml).
 - Private JVM adapter linkage:
   [`java_helpers_and_mapping.rs`](../../crates/veln-backend-jvm/src/tests/java_helpers_and_mapping.rs).
 - JVM namespace-token captured-handler identity, post-close read-only

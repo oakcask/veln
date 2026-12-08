@@ -477,7 +477,15 @@ sequential consumption, nonempty sequential reads and relative seeks reject the
 unknown cursor; a successful absolute `Start` seek can restore it only while
 the channel remains open. Positional reads neither move nor restore that cursor.
 Host interruption can close the channel and invalidate every view of that open.
-Other open modes, sync, truncate, metadata, namespace mutation, general host
+The writable truncater can shrink the shared file and clamp only that open's
+known cursor; targets at or above the current size preserve bytes and position.
+An exception after a truncate attempt reports unknown commit and disables
+nonempty sequential writes and relative seeks until an absolute `Start` seek
+succeeds on the still-open channel. Prevalidated input failures preserve state;
+closed channels are never reopened. The
+[filesystem truncation contract](standard-library-filesystem-io.md#provider-bound-dispatch)
+owns the bounded outcomes and recovery rules.
+Other open modes, sync, metadata, namespace mutation, general host
 translation, concurrent admission, and arbitrary uncertain-seek recovery remain
 outside this execution path. Rooted namespace publication is serialized with
 provider-owner closure and occupied-slot selection. Host-backed read- and

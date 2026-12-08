@@ -22,11 +22,14 @@ prevalidated invalid-seek preservation. Bounded rooted-host `WriteFile`
 positional writes and their documented failure/lifetime limits also belong to
 the current specification. Bounded rooted-host `ReadFile` read-only open,
 native sequential/positional read, uncertain-read prefix and cursor recovery,
-and normal release are also implemented. The remaining F4 provider positional
-conformance and host positional IO outside those read and write slices,
-broader host translation, uncertain host-seek behavior, open-mode, metadata, namespace-mutation,
-truncate, append, and sync behavior, F5 cleanup behavior, and the remaining
-host integration evidence remain planned.
+and normal release are also implemented. Bounded scoped-fake and rooted-host
+`WriteFile` truncation, with per-open cursor clamping, no-op preservation,
+mutation certainty, and recovery on an open channel, belongs to that current
+specification. The remaining F4 provider positional conformance and host
+positional IO outside those read and write slices, broader host translation,
+uncertain host-seek behavior, open-mode, metadata, namespace-mutation, truncate
+outside that bounded slice, append, and sync behavior, F5 cleanup behavior,
+and the remaining host integration evidence remain planned.
 This is a Ready implementation target with a fixed source API and outcome
 contract. Production delivery reuses the conformance foundation from
 [Filesystem IO Feasibility](filesystem-io-feasibility.md); completing that
@@ -40,9 +43,9 @@ reading, text writing, existence checks, and directory listing. The current
 [filesystem and byte IO prototype](../specification/standard-library-filesystem-io.md)
 owns the implemented source surface and bounded runtime foundation, including
 complete-transfer helpers. It provides bounded rooted-host read-only and
-writable opens, sequential and positional reads and writes, seek, and normal
-release for the current feasibility evidence, not production filesystem
-execution. The current specification owns those implemented paths and their
+writable opens, sequential and positional reads and writes, seek, bounded
+truncation, and normal release for the current feasibility evidence, not
+production filesystem execution. The current specification owns those implemented paths and their
 limits. This proposal replaces the minimal production boundary; retaining its
 source API is not required.
 
@@ -419,7 +422,7 @@ returns no partial list. There is no fabricated zero size or missing entry.
 | Seek beyond end, then write | Seek alone preserves size. A subsequent successful write extends size. | Gap byte values are provider-defined and not a portable zero-fill promise. Host conformance checks the host policy instead of inferring zeros from the scoped fake's [implemented zero-gap behavior](../specification/standard-library-filesystem-io.md#provider-bound-dispatch). |
 | Failed host seek | Preserve cursor when the host proves no change. | Otherwise mark sequential cursor unknown. A successful absolute `Start` seek restores it; `Current` and `End` are rejected until then. No transfer is implied. |
 | Append write | Each admitted write targets the then-current end. | No seek/positional-write view. No record-atomicity guarantee against another open or process; committed prefix is still reported. |
-| Truncate to smaller size | Size becomes the target; that open's cursor becomes `min(old_cursor, target)`. Other opens keep their cursors. | A target at or above current size is a no-op. Negative/overflow input fails before mutation. Unknown host mutation marks cursor unknown and reports unknown commit. |
+| Truncate to smaller size (remaining adapters; bounded scoped-fake and rooted-host `WriteFile` behavior is [current](../specification/standard-library-filesystem-io.md#provider-bound-dispatch)) | Size becomes the target; that open's cursor becomes `min(old_cursor, target)`. Other opens keep their cursors. | A target at or above current size is a no-op. Negative/overflow input fails before mutation. Unknown host mutation marks cursor unknown and reports unknown commit. |
 | Create directory | Create exactly one missing directory; do not create parents. | Existing entry: `AlreadyExists`; missing parent: `NotFound`. No recursive operation. |
 | Remove file/directory | File removal unlinks the final entry without following its final link; directory removal requires an empty directory. | Wrong kind is rejected. Nonempty directory: `DirectoryNotEmpty`. Existing open handles follow provider host limits; they must never switch to a replacement entry. |
 | Rename | Move one binding within one filesystem, without replacing an existing destination, as one atomic namespace operation. | Existing destination: `AlreadyExists`; cross-filesystem: `CrossFilesystem`; no atomic no-replace primitive: `Unsupported` before mutation. Never emulate using check-then-move, copy, or delete. Unknown commit is reported if host failure cannot establish the result. |

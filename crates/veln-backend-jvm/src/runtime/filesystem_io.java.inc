@@ -509,6 +509,15 @@
                 }
             );
         }
+        if (!resource.cursorKnown) {
+            return adt(
+                "io::WriteOutcome::WriteFailed",
+                new Object[] {
+                    adt("io::Progress::Known", new Object[] { byteCountObject(0L) }),
+                    ioProviderError("write", "InvalidResource", "write requires a known cursor")
+                }
+            );
+        }
         java.util.List<Object> values = byteChunkBytes(args[1]);
         byte[] bytes = new byte[values.size()];
         for (int index = 0; index < values.size(); index += 1) {
@@ -614,6 +623,42 @@
             return err(ioProviderError("seek", "Closed", "host file is closed"));
         } catch (java.io.IOException failure) {
             return err(ioProviderError("seek", "Other", failure.toString()));
+        }
+    }
+
+    private static Object hostTruncateFailure(String commit, String kind, String message) {
+        return adt("fs::MutationOutcome::MutationFailed", new Object[] {
+            adt("io::Commit::" + commit, new Object[0]),
+            ioProviderError("truncate", kind, message)
+        });
+    }
+
+    private static Object hostTruncate(Object[] args) {
+        HostFileResource resource = hostFileResource(args[0]);
+        // Source Int values use Long. Do not silently narrow a foreign adapter payload.
+        Object sizeValue = asAdt(args[1], "ByteOffset").payloads[0];
+        if (!(sizeValue instanceof Long) || ((Long) sizeValue).longValue() < 0L) {
+            return hostTruncateFailure("No", "InvalidInput",
+                "truncate size must be a nonnegative signed 64-bit integer");
+        }
+        long target = ((Long) sizeValue).longValue();
+        if (resource.closed || !resource.channel.isOpen()) {
+            return hostTruncateFailure("No", "Closed", "host file is closed");
+        }
+        boolean attempted = false;
+        try {
+            // FileChannel can clamp a beyond-EOF position even without shrinking.
+            // Veln's no-op rule preserves that position as well as the file bytes.
+            if (target >= resource.channel.size()) {
+                return adt("fs::MutationOutcome::Applied", new Object[0]);
+            }
+            attempted = true;
+            resource.channel.truncate(target);
+            return adt("fs::MutationOutcome::Applied", new Object[0]);
+        } catch (java.io.IOException | RuntimeException failure) {
+            // A failed attempt establishes neither unchanged bytes nor a known cursor.
+            if (attempted) resource.cursorKnown = false;
+            return hostTruncateFailure(attempted ? "Unknown" : "No", "Other", failure.toString());
         }
     }
 
@@ -798,6 +843,7 @@
         }
         HandlerFrame read = hostHandler(FS_READ_EFFECT, "open_read", args -> hostOpenRead(root, args));
         HandlerFrame mutate = hostHandler(FS_MUTATE_EFFECT, "open_write", VelnRuntime::hostOpenWrite);
+        mutate.providers.put("truncate", VelnRuntime::hostTruncate);
         synchronized (owner.resources) {
             if (scope.ioProviderScopeClosed) {
                 return ioProviderInvalidResource("system", "filesystem owner scope is unavailable");
