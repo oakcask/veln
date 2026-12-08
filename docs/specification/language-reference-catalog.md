@@ -271,6 +271,22 @@ checks acceptance with both effects declared. The operation-error
 and [`JSON`](../../examples/specification/check/generic-perform-argument-errors-json/)
 companions check the arity diagnostic's count facts and declaration note,
 argument type mismatch, and preserved local completion.
+The descriptor also states that `encode`, `decode`, and format-neutral
+`validate` contribute their declared result types during shared monotype
+completion, including inside argument blocks, lists, and records. An enclosing
+parameter context does not invent those results or bypass input and offset
+checking. Schema owner, import, visibility, and companion access remain in
+force. Accepted inferred, explicit, and monomorphic direct or local-alias calls
+retain their concrete invocation effects regardless of a sibling local's
+annotation. Invalid inputs or a rejected enclosing call publish no accepted
+enclosing instance, tentative local completion, or rejected callee effects;
+independent argument effects and later independent completion remain intact.
+The schema-argument
+[`human`](../../examples/specification/check/generic-schema-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-schema-argument-effects-json/)
+companions check the public primary span and wrapper-call provenance, while the
+[`declared control`](../../examples/specification/check/generic-schema-argument-effects-declared/)
+checks acceptance with the invocation effect declared.
 The current
 [type rules](types.md#inferred-generic-direct-calls),
 [monotype selection rules](types.md#generic-declarations-as-monomorphic-function-values),

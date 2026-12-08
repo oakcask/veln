@@ -490,6 +490,22 @@ structured `details.provenance` identifying the private wrapper call. The
 receives no diagnostic when both effects are declared. These examples cover an
 inferred scheme-alias call and a monomorphic direct call.
 
+A schema argument has the same public diagnostic boundary when a sibling local
+needs monotype completion. Accepted calls using `encode`, `decode`, or
+format-neutral `validate` retain their callee's concrete invocation effects;
+leaving an empty-list local unannotated does not suppress
+`effect.missing_public`. Its primary span identifies the public declaration.
+The private wrapper call appears in both a related `effect_provenance` note
+and structured `details.provenance`. The schema-argument
+[`human`](../../examples/specification/check/generic-schema-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-schema-argument-effects-json/)
+companions check these projections for inferred and explicit local-alias calls
+and a monomorphic direct call. Their
+[`declared control`](../../examples/specification/check/generic-schema-argument-effects-declared/)
+receives no diagnostic when `stdio` is declared. Rejected inputs and enclosing
+calls follow the [effect rejection rules](effects.md#effect-labels): they add no
+rejected callee effects, but retain independent argument effects.
+
 A wrong operation argument count reports `core.call_arity_mismatch` at the
 whole `perform` expression. `details.facts.expected_argument_count` and
 `actual_argument_count` record the declared and supplied counts. A related entry

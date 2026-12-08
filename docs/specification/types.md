@@ -710,6 +710,24 @@ check these rules for inferred, explicit, and monomorphic calls, including
 local aliases and rejection recovery. The [effect rules](effects.md#effect-labels)
 own the corresponding invocation and argument-evaluation requirements.
 
+Schema expressions also contribute their declared result types while sibling
+arguments complete monomorphic locals. For a binary `Packet` schema with
+`length: UInt8`, `noisy(xs, encode Packet from {length: 1})` selects
+`T = Result<ByteChunk, EncodeError>` for
+`noisy<T>(xs: Vec<Int>, value: T) -> T` after `let xs = []`.
+`decode` and format-neutral `validate` likewise supply their declared results,
+including inside argument blocks, lists, and records. The enclosing parameter
+context does not invent a schema result or bypass checking of the schema's
+input and offset types. Schema resolution preserves owner, import, visibility,
+and companion access. An invalid input or a rejected enclosing call publishes
+no accepted enclosing instance or tentative local completion. These rules
+apply to inferred, explicit ordinary-type, and monomorphic calls, through both
+direct declarations and local aliases. The
+[`schema-argument semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/schema_arguments.rs)
+check instance types, declaration ownership, access boundaries, and rejection
+recovery. The [effect rules](effects.md#effect-labels) own the corresponding
+invocation requirements, which do not depend on a sibling local's annotation.
+
 Completion transports the existing monotype, not a new quantifier. If argument
 checking rejects the enclosing call, including an incompatible callback
 selection, it publishes neither tentative local completion nor checked call
