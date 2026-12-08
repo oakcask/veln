@@ -1,99 +1,29 @@
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
-const prologSpec = path.join(
-  "docs",
-  "specification",
-  "source-surface-executable.pl",
-);
-const sourceSurfaceDoc = path.join(
-  "docs",
-  "specification",
-  "source-surface.md",
-);
-const startMarker = "<!-- source-surface-grammar:start -->";
-const endMarker = "<!-- source-surface-grammar:end -->";
+const spec = "docs/specification/source-surface-executable.pl";
+const projectionTests = "docs/specification/source-surface-grammar-export-tests.pl";
 
-const write = process.argv.includes("--write");
-
-const check = runSwipl(["--check"]);
-if (check.skipped) {
-  console.log(
-    "SWI-Prolog (swipl) not found; skipping the local executable source-surface check. Install swipl before changing source-surface grammar so fixtures and generated docs can be verified locally.",
-  );
-  process.exit(0);
-}
-if (check.status !== 0) {
-  process.stderr.write(check.stderr);
-  process.exit(check.status ?? 1);
-}
-
-const grammar = runSwipl(["--grammar"]);
-if (grammar.status !== 0) {
-  process.stderr.write(grammar.stderr);
-  process.exit(grammar.status ?? 1);
-}
-
-const generatedBlock = `\`\`\`text\n${grammar.stdout.trimEnd()}\n\`\`\``;
-const docPath = path.join(repoRoot, sourceSurfaceDoc);
-const doc = fs.readFileSync(docPath, "utf8");
-const replacement = replaceGeneratedBlock(doc, generatedBlock);
-
-if (replacement === undefined) {
-  console.error(
-    `Restore the generated grammar markers in ${sourceSurfaceDoc}; they delimit the block that keeps the source-surface documentation aligned with the executable Prolog spec.`,
-  );
-  process.exit(1);
-}
-
-if (replacement !== doc) {
-  if (write) {
-    fs.writeFileSync(docPath, replacement);
-    console.log("Updated generated source-surface grammar block.");
-  } else {
+for (const args of [
+  ["-q", "-s", spec, "--", "--check"],
+  ["-q", "-s", projectionTests, "-g", "run_tests", "-t", "halt"],
+  ["-q", "-s", spec, "--", "--grammar"],
+]) {
+  const result = spawnSync("swipl", args, {
+    cwd: repoRoot,
+    encoding: "utf8",
+    timeout: 60_000,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  if (result.error || result.status !== 0) {
+    process.stderr.write(result.stderr ?? "");
     console.error(
-      "Update the generated source-surface grammar block by running this check with --write after changing the Prolog spec; CI requires the documented grammar to match the executable source-surface fixtures.",
+      result.error?.code === "ENOENT"
+        ? "Install SWI-Prolog (swipl) before checking or building Veln; the executable grammar generates the embedded language reference."
+        : "Fix the executable grammar or its projection before building Veln; grammar output must preserve the recognition rules and conditions.",
     );
-    process.exit(1);
+    process.exit(result.status || 1);
   }
 }
-
-console.log("Executable source-surface spec fixtures and generated grammar are current.");
-
-function runSwipl(args) {
-  const result = spawnSync(
-    "swipl",
-    ["-q", "-s", prologSpec, "--", ...args],
-    {
-      cwd: repoRoot,
-      encoding: "utf8",
-    },
-  );
-
-  if (result.error?.code === "ENOENT") {
-    if (process.env.CI) {
-      console.error(
-        "Install SWI-Prolog (swipl) in the workflow before running source-surface checks; CI must execute the Prolog spec so grammar fixture drift cannot merge.",
-      );
-      process.exit(1);
-    }
-    return { skipped: true };
-  }
-
-  return result;
-}
-
-function replaceGeneratedBlock(text, generatedBlock) {
-  const start = text.indexOf(startMarker);
-  const end = text.indexOf(endMarker);
-  if (start === -1 || end === -1 || end < start) {
-    return undefined;
-  }
-
-  const before = text.slice(0, start + startMarker.length);
-  const after = text.slice(end);
-  return `${before}\n${generatedBlock}\n${after}`;
-}
+console.log("Executable source-surface fixtures and rule-derived grammar are valid.");

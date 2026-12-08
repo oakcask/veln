@@ -5,10 +5,10 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::{Value, json};
 use veln_analysis::CapturedDependencyProject;
+use veln_language_reference::{RenderedResource, render_checked_language_reference};
 use veln_language_service::{DirectDependencySnapshot, EffectiveProjectSnapshot};
 #[cfg(test)]
 use veln_project::PackageSnapshotSource;
-use veln_repo_language_reference::{RenderedResource, render_checked_language_reference};
 
 use self::dependencies::{
     DependencyResources, PreparedDependencyResources, captured_dependency_navigation,

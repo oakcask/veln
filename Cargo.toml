@@ -8,6 +8,7 @@ members = [
     "crates/veln-diagnostics",
     "crates/veln-editor",
     "crates/veln-ir",
+    "crates/veln-language-reference",
     "crates/veln-language-service",
     "crates/veln-literals",
     "crates/veln-lsp",
@@ -23,7 +24,6 @@ members = [
     "tools/veln-repo-predicate-model",
     "tools/veln-repo-unused-pub",
     "tools/veln-repo-editor-assets",
-    "tools/veln-repo-language-reference",
     "tools/veln-repo-mcp-standard-library-docs",
     "tools/veln-repo-toolchain-case",
     "tools/veln-repo-toolchain-cases",
@@ -51,13 +51,13 @@ veln-core = { path = "crates/veln-core" }
 veln-diagnostics = { path = "crates/veln-diagnostics" }
 veln-editor = { path = "crates/veln-editor" }
 veln-ir = { path = "crates/veln-ir" }
+veln-language-reference = { path = "crates/veln-language-reference" }
 veln-language-service = { path = "crates/veln-language-service" }
 veln-literals = { path = "crates/veln-literals" }
 veln-lsp = { path = "crates/veln-lsp" }
 veln-mcp = { path = "crates/veln-mcp" }
 veln-metrics = { path = "crates/veln-metrics" }
 veln-project = { path = "crates/veln-project" }
-veln-repo-language-reference = { path = "tools/veln-repo-language-reference" }
 veln-repo-mcp-standard-library-docs = { path = "tools/veln-repo-mcp-standard-library-docs" }
 veln-repo-toolchain-case = { path = "tools/veln-repo-toolchain-case" }
 veln-sema = { path = "crates/veln-sema" }

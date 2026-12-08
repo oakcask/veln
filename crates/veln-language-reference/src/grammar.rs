@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-use crate::normalize_source_text;
+use super::normalize_source_text;
 
 pub trait GrammarSource {
     fn complete_grammar(&self, repo_root: &Path) -> Result<String, String>;

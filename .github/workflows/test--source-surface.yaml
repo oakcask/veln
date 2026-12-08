@@ -12,6 +12,8 @@ on:
       - crates/veln-project/**
       - crates/veln-source/**
       - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
+      - docs/specification/source-surface-grammar-export-tests.pl
       - docs/specification/source-surface-fixtures/**
       - docs/specification/source-surface.md
       - examples/specification/**
@@ -29,6 +31,8 @@ on:
       - crates/veln-project/**
       - crates/veln-source/**
       - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
+      - docs/specification/source-surface-grammar-export-tests.pl
       - docs/specification/source-surface-fixtures/**
       - docs/specification/source-surface.md
       - examples/specification/**
@@ -51,7 +55,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends swi-prolog-nox
-      - name: Verify executable source-surface fixtures and generated grammar
+      - name: Verify executable source-surface fixtures and grammar projection
         run: node workflow-scripts/check-source-surface-executable.mjs
       - name: Reject accepted Veln sources missing from the executable grammar
         run: cargo run --locked -p veln-repo-toolchain-cases -- .

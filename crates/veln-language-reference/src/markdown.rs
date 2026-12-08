@@ -19,13 +19,6 @@ pub struct RenderedResource {
     pub text: String,
 }
 
-pub fn render_checked_language_reference() -> Result<RenderedLanguageReference, String> {
-    render_language_reference(
-        crate::checked_catalog_bytes(),
-        crate::checked_catalog_digest(),
-    )
-}
-
 pub fn render_language_reference(
     catalog_bytes: &str,
     digest: &str,
@@ -48,6 +41,10 @@ pub fn render_language_reference(
         mime_type: LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
         text: render_index(&base, topics)?,
     });
+    let complete_grammar = catalog
+        .get("grammar")
+        .and_then(|grammar| grammar.get("complete"))
+        .and_then(Value::as_str);
     for topic in topics {
         let id = string_field(topic, "id")?;
         let title = string_field(topic, "title")?;
@@ -58,7 +55,15 @@ pub fn render_language_reference(
             title: title.to_string(),
             description: Some(summary.to_string()),
             mime_type: LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
-            text: render_topic(&base, topic)?,
+            text: render_topic(
+                &base,
+                topic,
+                if id == "lexical-structure" {
+                    complete_grammar
+                } else {
+                    None
+                },
+            )?,
         });
     }
     resources.sort_by(|left, right| left.uri.as_bytes().cmp(right.uri.as_bytes()));
@@ -77,7 +82,7 @@ pub fn render_language_reference(
 
 pub fn rendered_language_reference_digest(rendered: &RenderedLanguageReference) -> String {
     let mut digest = Sha256::new();
-    digest.update(crate::RENDERED_DIGEST_DOMAIN);
+    digest.update(super::RENDERED_DIGEST_DOMAIN);
     for resource in &rendered.resources {
         update_digest_field(&mut digest, &resource.uri);
         update_digest_field(&mut digest, &resource.name);
@@ -86,7 +91,7 @@ pub fn rendered_language_reference_digest(rendered: &RenderedLanguageReference) 
         update_digest_field(&mut digest, resource.mime_type);
         update_digest_field(&mut digest, &resource.text);
     }
-    crate::hex_lower(&digest.finalize())
+    super::hex_lower(&digest.finalize())
 }
 
 fn update_digest_field(digest: &mut Sha256, value: &str) {
@@ -112,10 +117,19 @@ fn render_index(base: &str, topics: &[Value]) -> Result<String, String> {
     Ok(out)
 }
 
-fn render_topic(base: &str, topic: &Value) -> Result<String, String> {
+fn render_topic(
+    base: &str,
+    topic: &Value,
+    complete_grammar: Option<&str>,
+) -> Result<String, String> {
     let mut out = String::new();
     render_topic_introduction(&mut out, topic)?;
     render_topic_grammar(&mut out, topic)?;
+    if let Some(grammar) = complete_grammar {
+        out.push_str("## Complete Grammar\n\n```text\n");
+        out.push_str(grammar);
+        out.push_str("\n```\n\n");
+    }
     render_topic_examples(&mut out, topic)?;
     render_topic_keywords(&mut out, topic)?;
     render_related_topics(&mut out, base, topic)?;

@@ -860,8 +860,9 @@ and extension-dispatch tags or lengths must name earlier decoded visible
 
 ## Executable Grammar
 
-The grammar below is the compact source contract. Parser implementation and
-the source-surface grammar artifact must agree with these productions. The
+The executable recognition rules define the source grammar checked against
+the parser implementation. The grammar command below derives a readable view
+from those rules. The
 productions describe accepted form. The cleanup nesting resource limit is the
 prose contract above. The remainder predicate resource limit is the prose
 contract below and is enforced by the executable grammar.
@@ -1036,180 +1037,20 @@ and preserves the ordered handler paths, exact handler spans, and arguments.
 The AST wire layout serializes that lowered body and entry list. It rejects the
 preceding layout header, which encoded only one handler path and argument list.
 
-<!-- source-surface-grammar:start -->
-```text
-Module        ::= ModuleHeader? UseDecl* Item*
-ModuleHeader  ::= "mod" ModuleHeaderPath NL
-UseDecl       ::= "use" ModulePath UseAlias? ImportSource? NL
-UseAlias      ::= "as" AliasName
-AliasName     ::= Identifier
-ImportSource  ::= "from" PackageString
-ModuleHeaderPath ::= ModuleHeaderSegment ("::" ModuleHeaderSegment)*
-ModuleHeaderSegment ::= Name | HoleName
-HoleName      ::= "_" identifier-continue+
-ModulePath    ::= Name ("::" Name)*
-PackageString ::= String
-IntLiteral    ::= DecimalLiteral | BinaryLiteral | HexadecimalLiteral
-DecimalLiteral ::= ASCII decimal digit+
-BinaryLiteral ::= "0b" ("0" | "1")+
-HexadecimalLiteral ::= "0x" ASCII hexadecimal digit+
-FloatLiteral  ::= DecimalFloatLiteral | HexadecimalFloatLiteral
-DecimalFloatLiteral ::= ASCII decimal digit+ ("." ASCII decimal digit+ DecimalExponent? | DecimalExponent)
-DecimalExponent ::= ("e" | "E") ("+" | "-")? ASCII decimal digit+
-HexadecimalFloatLiteral ::= "0x" HexadecimalSignificand BinaryExponent
-HexadecimalSignificand ::= ASCII hexadecimal digit+ ("." ASCII hexadecimal digit*)? | "." ASCII hexadecimal digit+
-BinaryExponent ::= ("p" | "P") ("+" | "-")? ASCII decimal digit+
-Item          ::= ModuleValueDecl | Function | TestDecl | EffectDecl | HandlerDecl | TypeDecl | SchemaDecl | PublicAlias
-ModuleValueDecl ::= "pub"? "let" ModuleBindingName ":" TypeText "=" Expr DeclarationEnd
-DeclarationEnd ::= NL | EOF
-ModuleBindingName ::= ordinary identifier with ASCII lowercase initial
-Function      ::= "pub"? "fn" Name FunctionSignature NL
-                  Contract* Body "end" NL?
-FunctionSignature ::= "(" ParamList? ")" Return? Effects? CallsiteModifier?
-                    | EffectOnlyBinderList "(" ParamList? ")" Return? Effects? CallsiteModifier?
-                    | OrdinaryBinderList "(" FixedParamList? ")" Return? Effects?
-TestDecl      ::= "test" Name "(" ")" Return Effects? NL
-                  Contract* Body "end" NL?
-TypeDecl      ::= "pub"? "type" Name TypeParamList? NL TypeVariant* "end" NL?
-EffectDecl    ::= "pub"? "effect" Name NL EffectOperation+ "end" NL?
-EffectOperation ::= Name "(" EffectParamList? ")" "->" TypeText NL
-EffectParamList ::= Name ":" TypeText ("," Name ":" TypeText)*
-HandlerDecl   ::= "pub"? "handler" Name "(" ParamList? ")" "for" MemberPath Effects? NL HandlerOperationClause+ "end" NL?
-HandlerOperationClause ::= Name "(" HandlerOperationParams? ")" "=>" Expr NL
-HandlerOperationParams ::= Name ("," Name)*
-SchemaDecl    ::= "pub"? "schema" Name NL SchemaFormat? SchemaField+ SchemaValidation? "end" NL?
-SchemaFormat  ::= "format" "binary" NL
-SchemaField   ::= Name ":" SchemaFieldType SchemaFieldWhere? NL
-SchemaFieldType ::= TypeText | LowercaseSchemaPrimitive | LowercaseReservedBitsPrimitive | ReservedBitsPrimitive | ByteViewPrimitive | RepeatPrimitive | CanonicalRepeatPrimitive | DispatchPrimitive | ExtensionDispatchPrimitive
-LowercaseSchemaPrimitive ::= "uint" IntLiteral ("be" | "le")?
-LowercaseReservedBitsPrimitive ::= "uint" IntLiteral ("be" | "le")? "reserves" IntLiteral
-ReservedBitsPrimitive ::= "ReservedBits" "(" IntLiteral "," IntLiteral ")"
-ByteViewPrimitive ::= "ByteView" "(" CountExpr ")"
-RepeatPrimitive ::= "Repeat" "(" CountExpr "," SchemaFieldType ")"
-CanonicalRepeatPrimitive ::= "[" SchemaFieldType ";" CountExpr "]"
-DispatchPrimitive ::= "Dispatch" "(" SchemaFieldReference ("," SchemaFieldReference)? "," DispatchCases ")"
-ExtensionDispatchPrimitive ::= "ExtensionDispatch" "(" SchemaFieldReference "," SchemaFieldReference "," DispatchCases ")"
-DispatchCases ::= IntLiteral "=>" SchemaFieldType ("," IntLiteral "=>" SchemaFieldType)*
-CountExpr ::= IntLiteral | SchemaFieldReference | SchemaFieldReference ("-" | "+" | "*" | "/") SchemaFieldReference
-SchemaFieldReference ::= Name ("." Name)*
-SchemaFieldWhere ::= "where" (SchemaPredicate | ByteViewMultiplePredicate)
-ByteViewMultiplePredicate ::= "payload_count" "multiple" "of" (Name | IntLiteral)
-SchemaValidation ::= "validate" SchemaPredicate NL
-PublicAlias   ::= "pub" ("fn" | "type" | "schema") Name "=" MemberPath NL
-TypeParamList ::= "<" Name ("," Name)* ","? ">"
-TypeText      ::= VariantRefinementType | NamedType | UnitType | RecordType | FunctionType
-NamedType     ::= TypePath NamedTypeArguments?
-UnitType      ::= "(" ")"
-RecordType    ::= "{" RecordTypeFields? "}"
-RecordTypeFields ::= RecordTypeField ("," RecordTypeField)* ","?
-RecordTypeField ::= FieldName ":" TypeText
-FieldName      ::= Name | "effect"
-FunctionType  ::= "fn" "(" FunctionTypeParams? ")" "->" TypeText Effects?
-FunctionTypeParams ::= FunctionTypeParam ("," FunctionTypeParam)* ","?
-FunctionTypeParam ::= Name ":" TypeText | TypeText | "..." TypeText?
-VariantRefinementType ::= VariantAlternative ("|" VariantAlternative)*
-VariantAlternative ::= NamedAdtBase "::" UpperName | TypePath RefinementTypeArguments "::" UpperName
-NamedAdtBase  ::= (Name "::")* UpperName
-NamedTypeArguments ::= "<" TypeText ("," TypeText)* ","? ">"
-RefinementTypeArguments ::= "<" TypeText ("," TypeText)* ">"
-TypePath      ::= Name ("::" Name)*
-OrdinaryBinderList ::= "<" TypeBinder ("," TypeBinder)* ("," EffectBinder)? ","? ">"
-EffectOnlyBinderList ::= "<" EffectBinder ","? ">"
-TypeBinder    ::= ordinary identifier
-EffectBinder  ::= "effect" Name
-TypeVariant   ::= "pub"? UpperName TypeVariantFields? NL
-TypeVariantFields ::= "(" TypeVariantField ("," TypeVariantField)* ","? ")"
-                  | "{" TypeVariantField ("," TypeVariantField)* ","? "}"
-TypeVariantField ::= Name ":" TypeText | TypeText
-ParamList     ::= Param ("," Param)* ","?
-Param         ::= Name (":" (VariadicMarker TypeText? | TypeText))?
-FixedParamList ::= FixedParam ("," FixedParam)* ","?
-FixedParam    ::= Name (":" TypeText)?
-VariadicMarker ::= "..."
-Return        ::= "->" ResultBinding? TypeText
-ResultBinding ::= Name ":"
-Effects       ::= "effects" "[" EffectList? "]"
-CallsiteModifier ::= "callsite"
-EffectList    ::= EffectEntry ("," EffectEntry)* ","?
-EffectEntry   ::= MemberPath | "..." Name
-Contract      ::= ("require" | "ensure" | "invariant") FunctionContractPredicate NL
-FunctionContractPredicate ::= FunctionContractPredicatePrefix (FunctionContractPredicateOp FunctionContractPredicatePrefix)*
-FunctionContractPredicateOp ::= SchemaPredicateOp | "%"
-FunctionContractPredicatePrefix ::= ("not" | "-" | "~") FunctionContractPredicatePrefix | FunctionContractPredicatePostfix
-FunctionContractPredicatePostfix ::= FunctionContractPredicatePrimary (FunctionContractPredicateCall | FieldAccess)*
-FunctionContractPredicatePrimary ::= Literal | NamePath | "perform" MemberPath "::" Name FunctionContractPredicateCall | "(" FunctionContractPredicate ")" | "()"
-FunctionContractPredicateCall ::= "(" FunctionContractPredicate ("," FunctionContractPredicate)* ","? ")" | "(" ")"
-SatisfyPredicate ::= SatisfyPredicatePrefix (SatisfyPredicateOp SatisfyPredicatePrefix)*
-SatisfyPredicateOp ::= SchemaPredicateOp | "%"
-SatisfyPredicatePrefix ::= ("not" | "-" | "~") SatisfyPredicatePrefix | SatisfyPredicatePostfix
-SatisfyPredicatePostfix ::= SatisfyPredicatePrimary (SatisfyPredicateCall | FieldAccess)*
-SatisfyPredicatePrimary ::= Literal | NamePath | "perform" MemberPath "::" Name SatisfyPredicateCall | "(" SatisfyPredicate ")" | "()"
-SatisfyPredicateCall ::= "(" SatisfyPredicate ("," SatisfyPredicate)* ","? ")" | "(" ")"
-SchemaPredicate ::= SchemaPredicatePrefix (SchemaPredicateOp SchemaPredicatePrefix)*
-SchemaPredicateOp ::= "or" | "and" | "|" | "^" | "&" | "==" | "!="
-                  | "<" | "<=" | ">" | ">=" | "<<" | ">>" | ">>>"
-                  | "+" | "-" | "*" | "/"
-SchemaPredicatePrefix ::= ("not" | "-" | "~") SchemaPredicatePrefix | SchemaPredicatePostfix
-SchemaPredicatePostfix ::= SchemaPredicatePrimary (SchemaPredicateCall | FieldAccess)*
-SchemaPredicatePrimary ::= Literal | NamePath | "perform" MemberPath "::" Name SchemaPredicateCall | "(" SchemaPredicate ")" | "()"
-SchemaPredicateCall ::= "(" SchemaPredicate ("," SchemaPredicate)* ","? ")" | "(" ")"
-Body          ::= (LetLine | DeferStatement | ExprLine)*
-LetLine       ::= "let" LetPattern (":" TypeText)? "=" Expr NL
-DeferStatement ::= "defer" Expr NL | "defer" NL Body "end" NL?
-LetPattern    ::= "_" | BindingName | ConstructorPattern | RecordPattern
-ExprLine      ::= Expr NL
-Expr          ::= PrefixExpr (BinaryOp PrefixExpr)*
-BinaryOp      ::= "|>" | "or" | "and" | "|" | "^" | "&" | "==" | "!="
-                  | "<" | "<=" | ">" | ">=" | "<<" | ">>" | ">>>"
-                  | "+" | "-" | "*" | "/" | "%"
-PrefixExpr    ::= ("not" | "-" | "~") PrefixExpr | PostfixExpr
-PostfixExpr   ::= PrimaryExpr (Call | TypeArgs | FieldAccess | "?")*
-PrimaryExpr   ::= Hole | Literal | NamePath | Perform | Handle | SchemaDecode | SchemaEncode | SchemaValidate | BeginExpr | "(" Expr ")" | "()"
-                  | Record | Dict | List | Match | If
-Hole          ::= ("_" | HoleName) SatisfyClause?
-SatisfyClause ::= "satisfy" Name "=>" SatisfyPredicate
-BeginExpr     ::= "begin" NL CleanupBody "end"
-CleanupBody   ::= (CleanupLetLine | CleanupDefer | CleanupExprLine)*
-CleanupLetLine ::= "let" LetPattern (":" TypeText)? "=" CleanupExprLine
-CleanupDefer  ::= "defer" Expr CleanupLineEnd | "defer" NL CleanupBody "end" NL?
-CleanupExprLine ::= Expr CleanupLineEnd
-CleanupLineEnd ::= NL | lookahead("end")
-SchemaDecode  ::= "decode" MemberPath "from" Expr "at" Expr
-SchemaEncode  ::= "encode" MemberPath "from" Expr
-SchemaValidate ::= "validate" MemberPath "from" Expr "at" Expr
-Perform       ::= "perform" MemberPath "::" Name "(" ArgList? ")"
-Handle        ::= SingleHandle | ExpressionHandle | BlockHandle
-SingleHandle  ::= "handle" Expr DelimitedNL* "with" HandlerApplication
-DelimitedNL   ::= NL while a grouping delimiter is open and no expression block is open
-ExpressionHandle ::= "handle" Expr DelimitedNL* "with" NL+ HandlerEntries "end"
-BlockHandle   ::= "handle" NL+ Body "with" NL+ HandlerEntries "end"
-HandlerApplication ::= MemberPath DelimitedNL* "(" ArgList? ")"
-HandlerEntries ::= HandlerApplication ("," NL+ HandlerApplication)* ","? NL+
-Call          ::= "(" ArgList? ")"
-ArgList       ::= Expr ("," Expr)* ","?
-TypeArgs      ::= "<" TypeText ("," TypeText)* ","? ">"
-FieldAccess   ::= "." Name
-Record        ::= "{" (Name ":" Expr) ("," Name ":" Expr)* ","? "}"
-Dict          ::= "{" Expr ":" Expr ("," Expr ":" Expr)* ","? "}"
-List          ::= "[" ArgList? "]"
-Match         ::= "match" Expr NL MatchArm+ "end"
-MatchArm      ::= Pattern "=>" Expr NL+
-If            ::= "if" Expr NL BranchBody ElseIf* Else? "end"
-ElseIf        ::= "else" "if" Expr NL BranchBody
-Else          ::= "else" NL BranchBody
-BranchBody    ::= BranchLine+
-BranchLine    ::= "let" LetPattern (":" TypeText)? "=" Expr BranchLineEnd | "defer" Expr BranchLineEnd | "defer" NL CleanupBody "end" NL? | Expr BranchLineEnd
-BranchLineEnd ::= NL | lookahead("else") | lookahead("end")
-Pattern       ::= "_" | BindingName | Literal | ConstructorPattern | RecordPattern
-ConstructorPattern ::= ConstructorName "(" PatternList? ")" | ConstructorName
-ConstructorName ::= UpperName | Name "::" Name ("::" Name)*
-RecordPattern ::= "{" PatternFieldList? "}"
-PatternList   ::= Pattern ("," Pattern)* ","?
-PatternFieldList ::= PatternField ("," PatternField)* ","?
-PatternField  ::= Name ":" Pattern
-MemberPath    ::= Name ("::" Name)*
+Print the grammar derived from the executable recognition rules with:
+
+```sh
+swipl -q -s docs/specification/source-surface-executable.pl -- --grammar
 ```
-<!-- source-surface-grammar:end -->
+
+The output preserves rule parameters and clause order. `epsilon` consumes no
+input, `commit` retains Prolog cut behavior, and `guard{...}` retains a
+non-consuming condition. `native{...}` retains an explicit difference-list
+clause; `predicate_<name>_<arity>` publishes a reachable helper predicate.
+These extensions preserve recognition conditions that plain BNF cannot express.
+The lexical recognition and structural-newline classification rules are included.
+The output is generated on demand and is not stored in this page.
+
 
 ## References
 

@@ -55,7 +55,7 @@ fn assert_language_index_metadata(index: &Value) {
     assert_eq!(index["title"], "Veln Language Reference");
     assert_eq!(
         index["mimeType"],
-        veln_repo_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE
+        veln_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE
     );
     assert!(index.get("description").is_none());
 }
@@ -209,7 +209,9 @@ fn assert_lexical_topic_content(server: &mut Server, resources: &[Value]) {
         .unwrap();
     let topic = read_resource(server, 4, topic_uri);
     let topic_text = topic["result"]["contents"][0]["text"].as_str().unwrap();
-    assert!(topic_text.contains("```ebnf\nModule        ::= ModuleHeader? UseDecl* Item*\n```"));
+    assert!(
+        topic_text.contains("```ebnf\nsource_file ::= nls module_header use_decls items nls\n```")
+    );
     assert!(topic_text.contains("### Accepted source-surface case"));
     assert!(topic_text.contains("#### main.veln"));
     assert!(topic_text.contains("- comments"));
@@ -285,7 +287,7 @@ fn invalid_read_params() -> [Value; 6] {
 }
 
 fn rejected_language_resource_uris() -> Vec<String> {
-    let digest = veln_repo_language_reference::checked_catalog_digest();
+    let digest = veln_language_reference::checked_catalog_digest();
     let wrong_digest = "0000000000000000000000000000000000000000000000000000000000000000";
     vec![
         format!("veln-doc:///language/snapshot/{wrong_digest}/index"),
@@ -356,14 +358,14 @@ fn assert_unknown_resource_reads_rejected(
 
 fn expected_resource_metadata() -> Vec<Value> {
     let catalog: Value =
-        serde_json::from_str(veln_repo_language_reference::checked_catalog_bytes()).unwrap();
-    let digest = veln_repo_language_reference::checked_catalog_digest();
+        serde_json::from_str(veln_language_reference::checked_catalog_bytes()).unwrap();
+    let digest = veln_language_reference::checked_catalog_digest();
     let base = format!("veln-doc:///language/snapshot/{digest}");
     let mut resources = vec![json!({
         "uri": format!("{base}/index"),
         "name": "language-index",
         "title": "Veln Language Reference",
-        "mimeType": veln_repo_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
+        "mimeType": veln_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
     })];
     for topic in catalog["topics"].as_array().unwrap() {
         let id = topic["id"].as_str().unwrap();
@@ -372,7 +374,7 @@ fn expected_resource_metadata() -> Vec<Value> {
             "name": id,
             "title": topic["title"].as_str().unwrap(),
             "description": topic["summary"].as_str().unwrap(),
-            "mimeType": veln_repo_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
+            "mimeType": veln_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
         }));
     }
     let standard_library = crate::language_resources::StandardLibraryResources::checked()

@@ -14,6 +14,8 @@ on:
       - .github/actions/setup-jdk/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
       - rust-toolchain.toml
       - scripts/agent-run
       - scripts/ci-run
@@ -39,6 +41,8 @@ on:
       - .github/actions/setup-jdk/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
       - rust-toolchain.toml
       - scripts/agent-run
       - scripts/ci-run

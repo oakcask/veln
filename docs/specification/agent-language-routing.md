@@ -69,8 +69,8 @@ advertised tool schemas and accepted and rejected result shapes. Run
 `bash scripts/agent-test -p veln-mcp schema::tests` for those boundaries.
 
 The catalog generator and renderer are checked in
-`tools/veln-repo-language-reference/src/tests.rs` and by the
-[catalog freshness command](language-reference-catalog.md#verification).
+`crates/veln-language-reference/src/tests.rs` and by the
+[catalog generation checks](language-reference-catalog.md#verification).
 These tests check executable product contracts; they do not establish that an
 agent selects a relevant topic or follows an instruction.
 

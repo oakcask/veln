@@ -10,7 +10,10 @@ on:
       - .github/actions/cargo-dependencies/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
       - rust-toolchain.toml
+      - examples/specification/**
       - crates/**
       - tools/**
       - scripts/agent-run
@@ -23,7 +26,10 @@ on:
       - .github/actions/cargo-dependencies/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
       - rust-toolchain.toml
+      - examples/specification/**
       - crates/**
       - tools/**
       - scripts/agent-run
