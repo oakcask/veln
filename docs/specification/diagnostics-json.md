@@ -135,6 +135,22 @@ The checked [`joint human`](../../examples/specification/check/generic-explicit-
 and [`joint JSON`](../../examples/specification/check/generic-explicit-joint-calls-json/)
 examples cover these facts and related locations.
 
+When a nested explicit joint call's result conflicts with a known consumer
+parameter, `type.mismatch` spans the nested call, not the consumer or an enclosing
+`begin` block. Its details retain `constraint: "call_result"` and
+`expected_type_source: "declared_parameter"`, even if the consumer is rejected.
+The result is unchanged by a pure or effectful consumer, or by wrapping the
+argument in parentheses or a `begin` block. Related entries retain the nested
+call's explicit instantiation and original ordinary and effect-row binders.
+The [effect rules](effects.md#effect-labels) determine whether a public caller
+also reports `effect.missing_public`: rejected inner and outer invocation
+effects do not cause it, but independent argument-evaluation effects can.
+The result-context [`JSON`](../../examples/specification/check/generic-joint-public-result-contexts-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
+examples corroborate the call span, detail fields, binder notes, and effect
+provenance through public chains and transparent local aliases, with accepted
+calls as controls.
+
 A monomorphic indirect call does not instantiate ordinary type binders. If its
 parameter retains one declaration's rigid `T`, an argument with a different
 declaration's same-spelled rigid `T` cannot satisfy it. The resulting

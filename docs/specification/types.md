@@ -1364,9 +1364,19 @@ A non-tail expression statement discards its result and does not receive the
 enclosing function's return type as an expected type. Its calls still select
 independent instances and contribute their invocation and argument-evaluation
 effects. Tail expressions, local annotations, and call parameters retain their
-expected-type constraints. The compiler and JVM examples under
+expected-type constraints. A known parameter type still constrains a nested
+argument call when the outer consumer is rejected, whether that consumer is
+pure or effectful. Parentheses and a `begin` argument preserve that context.
+An unresolved call-bound row or a rejected row solution does not provide
+independently known context. The [effect rules](effects.md#effect-labels)
+define which invocation and argument-evaluation effects survive rejection.
+The compiler and JVM examples under
 [public scheme aliases](#public-generic-function-scheme-aliases) corroborate
-discarded joint-call results.
+discarded joint-call results. The checked result-context
+[`JSON`](../../examples/specification/check/generic-joint-public-result-contexts-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
+examples contrast rejected nested calls with accepted calls through private
+wrappers.
 
 A `begin` expression checks its body in a nested lexical type environment. Its
 final expression supplies the `begin` type and receives the enclosing expected
