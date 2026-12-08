@@ -52,94 +52,106 @@ fn joint_public_aliases_keep_independent_instances_and_original_lowered_owners()
             let diagnostics = analyze_surface_module(&module);
             assert!(diagnostics.is_empty(), "{diagnostics:#?}");
             let owner = format!("{package}::api::apply");
-            let checked = facts(&module, "caller");
-            assert_eq!(checked.generic.len(), 3);
-            for instance in checked.generic.values() {
-                assert_eq!(instance.target_name, owner);
-                let Type::Function {
-                    params,
-                    return_type,
-                    effects,
-                    ..
-                } = &instance.params[0]
-                else {
-                    panic!("expected callback")
-                };
-                assert_eq!(params, &[instance.params[1].clone()]);
-                assert_eq!(return_type.as_ref(), &instance.result);
-                assert_eq!(
-                    effects,
-                    &if instance.result == Type::int() {
-                        vec!["stdio".to_owned()]
-                    } else {
-                        vec![]
-                    }
-                );
-            }
-            let env = TypeEnvironment::from_module(&module);
-            let original = env
-                .function_path_in_owner(
-                    &["api".into(), "chained".into()],
-                    Some(&format!("{package}::facade")),
-                    Some(package),
-                )
-                .unwrap();
-            assert_eq!(original.declaration().name, "apply");
-            assert_eq!(original.effects, ["...E"]);
-            assert_eq!(
-                original
-                    .type_parameters
-                    .iter()
-                    .map(|p| p.name.as_str())
-                    .collect::<Vec<_>>(),
-                ["T", "U"]
-            );
-            let lowered = lower_checked_surface_module(&module);
-            assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-            let core = lowered.core.unwrap();
-            let ir = lowered.ir.unwrap();
-            assert_eq!(core.functions.iter().filter(|f| f.name == owner).count(), 1);
-            let caller = core
-                .functions
-                .iter()
-                .find(|f| f.name.ends_with("::caller"))
-                .unwrap();
-            let typed = ir.functions.iter().find(|f| f.name == caller.name).unwrap();
-            for index in [0, 1, 4] {
-                let CoreStmtKind::Let { expr, .. } = &caller.body[index].kind else {
-                    panic!()
-                };
-                let veln_ir::IrStmtKind::Let { value, .. } = &typed.body[index].kind else {
-                    panic!()
-                };
-                assert_eq!(expr.ty, value.ty);
-                let CoreExprKind::Call { target, args, .. } = &expr.kind else {
-                    panic!()
-                };
-                let veln_ir::IrExprKind::Call {
-                    target: typed_target,
-                    args: typed_args,
-                    ..
-                } = &value.kind
-                else {
-                    panic!()
-                };
-                assert_eq!(core_owner(target), owner);
-                assert_eq!(ir_owner(typed_target), owner);
-                assert_eq!(args[0].ty, typed_args[0].ty);
-                let CoreType::Function { effects, .. } = &args[0].ty else {
-                    panic!()
-                };
-                assert_eq!(
-                    effects,
-                    &if expr.ty == CoreType::int() {
-                        vec!["stdio".to_owned()]
-                    } else {
-                        vec![]
-                    }
-                );
-            }
+            assert_joint_instance_facts(&module, &owner);
+            assert_joint_alias_signature(&module, package);
+            assert_joint_lowered_instances(&module, &owner);
         }
+    }
+}
+
+fn assert_joint_instance_facts(module: &SurfaceModule, owner: &str) {
+    let checked = facts(module, "caller");
+    assert_eq!(checked.generic.len(), 3);
+    for instance in checked.generic.values() {
+        assert_eq!(instance.target_name, owner);
+        let Type::Function {
+            params,
+            return_type,
+            effects,
+            ..
+        } = &instance.params[0]
+        else {
+            panic!("expected callback")
+        };
+        assert_eq!(params, &[instance.params[1].clone()]);
+        assert_eq!(return_type.as_ref(), &instance.result);
+        assert_eq!(
+            effects,
+            &if instance.result == Type::int() {
+                vec!["stdio".to_owned()]
+            } else {
+                vec![]
+            }
+        );
+    }
+}
+
+fn assert_joint_alias_signature(module: &SurfaceModule, package: &str) {
+    let env = TypeEnvironment::from_module(module);
+    let original = env
+        .function_path_in_owner(
+            &["api".into(), "chained".into()],
+            Some(&format!("{package}::facade")),
+            Some(package),
+        )
+        .unwrap();
+    assert_eq!(original.declaration().name, "apply");
+    assert_eq!(original.effects, ["...E"]);
+    assert_eq!(
+        original
+            .type_parameters
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>(),
+        ["T", "U"]
+    );
+}
+
+fn assert_joint_lowered_instances(module: &SurfaceModule, owner: &str) {
+    let lowered = lower_checked_surface_module(module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    assert_eq!(core.functions.iter().filter(|f| f.name == owner).count(), 1);
+    let caller = core
+        .functions
+        .iter()
+        .find(|f| f.name.ends_with("::caller"))
+        .unwrap();
+    let typed = ir.functions.iter().find(|f| f.name == caller.name).unwrap();
+    for index in [0, 1, 4] {
+        let CoreStmtKind::Let { expr, .. } = &caller.body[index].kind else {
+            panic!()
+        };
+        let veln_ir::IrStmtKind::Let { value, .. } = &typed.body[index].kind else {
+            panic!()
+        };
+        assert_eq!(expr.ty, value.ty);
+        let CoreExprKind::Call { target, args, .. } = &expr.kind else {
+            panic!()
+        };
+        let veln_ir::IrExprKind::Call {
+            target: typed_target,
+            args: typed_args,
+            ..
+        } = &value.kind
+        else {
+            panic!()
+        };
+        assert_eq!(core_owner(target), owner);
+        assert_eq!(ir_owner(typed_target), owner);
+        assert_eq!(args[0].ty, typed_args[0].ty);
+        let CoreType::Function { effects, .. } = &args[0].ty else {
+            panic!()
+        };
+        assert_eq!(
+            effects,
+            &if expr.ty == CoreType::int() {
+                vec!["stdio".to_owned()]
+            } else {
+                vec![]
+            }
+        );
     }
 }
 
