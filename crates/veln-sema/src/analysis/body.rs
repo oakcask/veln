@@ -70,29 +70,6 @@ fn invalid_value_binding_name(name: &str) -> bool {
     !valid_value_binding_name(name)
 }
 
-fn type_contains_variant_refinement(ty: &Type) -> bool {
-    match ty {
-        Type::VariantRefinement { .. } => true,
-        Type::Named { args, .. } => args.iter().any(type_contains_variant_refinement),
-        Type::Record(fields) => fields
-            .iter()
-            .any(|(_, ty)| type_contains_variant_refinement(ty)),
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            ..
-        } => {
-            params.iter().any(type_contains_variant_refinement)
-                || variadic
-                    .as_deref()
-                    .is_some_and(type_contains_variant_refinement)
-                || type_contains_variant_refinement(return_type)
-        }
-        Type::Unknown => false,
-    }
-}
-
 fn inferred_control_flow_recovery_type(ty: &Type) -> Type {
     match ty {
         Type::VariantRefinement {

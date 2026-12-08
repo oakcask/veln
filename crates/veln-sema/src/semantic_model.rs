@@ -186,6 +186,29 @@ impl Type {
         }
     }
 
+    pub(crate) fn contains_variant_refinement(&self) -> bool {
+        match self {
+            Self::VariantRefinement { .. } => true,
+            Self::Named { args, .. } => args.iter().any(Self::contains_variant_refinement),
+            Self::Record(fields) => fields
+                .iter()
+                .any(|(_, ty)| ty.contains_variant_refinement()),
+            Self::Function {
+                params,
+                variadic,
+                return_type,
+                ..
+            } => {
+                params.iter().any(Self::contains_variant_refinement)
+                    || variadic
+                        .as_deref()
+                        .is_some_and(Self::contains_variant_refinement)
+                    || return_type.contains_variant_refinement()
+            }
+            Self::Unknown => false,
+        }
+    }
+
     pub(crate) fn recovery_slot(index: usize) -> Self {
         Self::resolved_named(
             "",

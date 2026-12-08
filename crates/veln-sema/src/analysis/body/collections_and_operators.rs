@@ -205,7 +205,7 @@ impl<'a> FunctionChecker<'a> {
             .filter(|expected| {
                 expected.ty.dict_parts().is_some()
                     && !expected.ty.contains_unknown()
-                    && (diagnostics_changed || !type_contains_variant_refinement(&actual))
+                    && (diagnostics_changed || !actual.contains_variant_refinement())
             })
             .map_or(actual, |expected| expected.ty.clone())
     }
