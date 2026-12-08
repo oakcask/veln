@@ -418,31 +418,8 @@ fn joint_public_aliases_rejected_omitted_calls_do_not_pollute_wrapper_effects() 
                  fn recovered() -> ()\n{setup} let bad = {callee}({argument})\n let good = {callee}<String>(42)\n ()\nend\n\
                  pub fn boundary() -> ()\n rejected()\nend\n"
             ));
-            assert_eq!(
-                diagnostics
-                    .iter()
-                    .filter(|d| d.id == "type.explicit_type_arguments")
-                    .count(),
-                2,
-                "{diagnostics:#?}"
-            );
-            assert_eq!(
-                diagnostics
-                    .iter()
-                    .filter(|d| d.id == "name.unresolved")
-                    .count(),
-                if argument.contains("absent") { 2 } else { 0 },
-                "{diagnostics:#?}"
-            );
+            assert_omitted_call_diagnostics(&diagnostics, argument);
             let expected = if argument == "42" { vec![] } else { vec!["fs"] };
-            let missing = diagnostics
-                .iter()
-                .filter(|d| d.id == "effect.missing_public")
-                .collect::<Vec<_>>();
-            assert_eq!(missing.len(), expected.len(), "{diagnostics:#?}");
-            if let Some(missing) = missing.first() {
-                assert!(missing.message.contains("`fs`"), "{diagnostics:#?}");
-            }
             let env = TypeEnvironment::from_module(&module);
             assert_eq!(env.function("rejected").unwrap().effects, expected);
             let mut recovered = env.function("recovered").unwrap().effects.clone();
@@ -465,6 +442,37 @@ fn joint_public_aliases_rejected_omitted_calls_do_not_pollute_wrapper_effects() 
             assert_eq!(instance.params, [Type::int()]);
             assert_eq!(instance.result, Type::int());
         }
+    }
+}
+
+fn assert_omitted_call_diagnostics(diagnostics: &[Diagnostic], argument: &str) {
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "type.explicit_type_arguments")
+            .count(),
+        2,
+        "{diagnostics:#?}"
+    );
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "name.unresolved")
+            .count(),
+        if argument.contains("absent") { 2 } else { 0 },
+        "{diagnostics:#?}"
+    );
+    let missing = diagnostics
+        .iter()
+        .filter(|d| d.id == "effect.missing_public")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        missing.len(),
+        usize::from(argument != "42"),
+        "{diagnostics:#?}"
+    );
+    if let Some(missing) = missing.first() {
+        assert!(missing.message.contains("`fs`"), "{diagnostics:#?}");
     }
 }
 
