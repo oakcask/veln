@@ -113,7 +113,7 @@ pub(crate) fn infer_instance_with_local_completion(
         );
         let next = constraints.solve(adts).ok()?;
         let can_retry = arguments.pending.iter().copied().any(argument_can_retry);
-        if !can_retry || arguments.pending.is_empty() || next == solution {
+        if !can_retry || next == solution {
             solution = next;
             break;
         }
