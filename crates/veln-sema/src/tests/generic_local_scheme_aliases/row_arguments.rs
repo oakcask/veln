@@ -363,7 +363,7 @@ fn assert_row_call_chain(
     assert_eq!(ir_call(&ir_args[0]).0, "identity");
 }
 
-fn core_call(expr: &veln_core::CoreExpr) -> (&str, &[veln_core::CoreExpr]) {
+pub(super) fn core_call(expr: &veln_core::CoreExpr) -> (&str, &[veln_core::CoreExpr]) {
     let CoreExprKind::Call { target, args } = &expr.kind else {
         panic!("{expr:#?}")
     };
@@ -378,7 +378,7 @@ fn core_call(expr: &veln_core::CoreExpr) -> (&str, &[veln_core::CoreExpr]) {
     (owner, args)
 }
 
-fn ir_call(expr: &veln_ir::IrExpr) -> (&str, &[veln_ir::IrExpr]) {
+pub(super) fn ir_call(expr: &veln_ir::IrExpr) -> (&str, &[veln_ir::IrExpr]) {
     let veln_ir::IrExprKind::Call { target, args } = &expr.kind else {
         panic!("{expr:#?}")
     };

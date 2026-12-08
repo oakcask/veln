@@ -1,0 +1,11 @@
+# Compiler/CLI contract: retain concrete callback and transport effects through
+# record-valued if/match arguments; report wrapper-call provenance.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

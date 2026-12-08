@@ -150,8 +150,14 @@ impl<'a> FunctionChecker<'a> {
         let branch_result = conditional_result_for_diagnostic(branch_expr);
         let branch_expr = branch_result.as_ref();
         if let Some(expected) = expected {
+            let diagnostic_count = self.diagnostics.len();
             self.check_assignable(branch_expr, &expected.ty, actual, expected, constraint);
-            return;
+            if !type_contains_unknown(&expected.ty) || self.diagnostics.len() != diagnostic_count {
+                return;
+            }
+            // Partial context still checks/selects each branch, but is not an
+            // actual result. Preserve concrete fields (including callback
+            // effects) by joining branch evidence, as private inference does.
         }
         let recovering_from_failed_join = result.failed();
         if !contribute_control_flow_result(&self.environment.adts, result, actual) {

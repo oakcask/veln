@@ -64,7 +64,16 @@ fn infer_private_control_flow_results<'a>(
     context: &mut PrivateSignatureInferContext<'_, '_>,
     check_expected: bool,
 ) -> Type {
-    let mut result = expected.cloned().unwrap_or(Type::Unknown);
+    // A partial expected type supplies context, not branch evidence. In
+    // particular a masked call-bound row leaves record fields unknown; seeding
+    // the result with that shape would erase the concrete callback and its
+    // invocation effects. Join actual branch results while still checking and
+    // selecting each branch under the original context.
+    let join_actuals = expected.is_none_or(type_has_unknown);
+    let mut result = expected
+        .filter(|_| !join_actuals)
+        .cloned()
+        .unwrap_or(Type::Unknown);
     let mut joined_result = None;
     let mut join_failed = false;
     for (branch, pattern) in branches {
@@ -106,7 +115,7 @@ fn infer_private_control_flow_results<'a>(
             &mut join_failed,
             outcome.ty,
             context.adts,
-            expected.is_none(),
+            join_actuals,
         ) {
             *context.failures += 1;
             context.bindings.rollback_inference_transaction();

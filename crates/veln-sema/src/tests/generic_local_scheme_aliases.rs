@@ -6,6 +6,7 @@ mod fallback_acceptance;
 mod invocation_effects;
 mod perform_arguments;
 mod row_arguments;
+mod row_branch_arguments;
 mod same_call_completion;
 mod same_call_regions;
 mod schema_arguments;

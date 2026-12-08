@@ -57,6 +57,16 @@ fn assert_row_queries(
     expected: &Type,
     expected_effects: &[&str],
 ) {
+    assert_row_queries_and_regions(source, callee, expected, expected_effects, expected_effects);
+}
+
+fn assert_row_queries_and_regions(
+    source: &SourceFile,
+    callee: &str,
+    expected: &Type,
+    expected_effects: &[&str],
+    region_effects: &[&str],
+) {
     let parsed = parse(source);
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let module = lower_surface_ast(&parsed.tree);
@@ -89,11 +99,13 @@ fn assert_row_queries(
     );
     let context = inference.function_context();
     let mut queried = 0;
+    let mut body_effects = Vec::new();
     visit_function_body_expressions(
         &module.functions[0],
         &context,
         false,
-        |expr, context, _, _| {
+        |expr, context, _, region_expected| {
+            collect_expr_effects(expr, region_expected, context, &mut body_effects);
             if !matches!(&expr.kind, ExprKind::Call { callee: actual, .. }
                         if actual.callee_name_path().is_some_and(|path| path == [callee]))
             {
@@ -104,6 +116,9 @@ fn assert_row_queries(
         },
     );
     assert_eq!(queried, 1);
+    body_effects.sort();
+    body_effects.dedup();
+    assert_eq!(body_effects, region_effects, "{}", source.text());
 }
 
 fn assert_row_query(
@@ -122,4 +137,146 @@ fn assert_row_query(
     collect_expr_effects(expr, None, context, &mut effects);
     effects.sort();
     assert_eq!(effects, expected_effects, "{source}");
+}
+
+// Unlike the body checker, read-only queries cannot rely on recorded instances.
+// Both branch forms must retain the concrete callback under a masked context.
+#[test]
+fn generic_local_scheme_aliases_row_queries_complete_record_branch_evidence() {
+    for matched in [false, true] {
+        for explicit in [false, true] {
+            for effectful in [false, true] {
+                for invoked in [false, true] {
+                    let transport_effect = if effectful { " effects [time]" } else { "" };
+                    let type_args = if explicit {
+                        "<{call: fn(Int) -> Int effects [stdio]}>"
+                    } else {
+                        ""
+                    };
+                    let argument = format!("id{type_args}({{call: callback}})");
+                    let argument = if matched {
+                        format!("match true\n true => {argument}\n false => {argument}\n end")
+                    } else {
+                        format!("if true\n {argument}\n else\n {argument}\n end")
+                    };
+                    let (result, body, row) = if invoked {
+                        ("Int", "let call = value.call\n call(1)", " effects [...E]")
+                    } else {
+                        ("{call: fn(Int) -> Int effects [...E]}", "value", "")
+                    };
+                    let source = SourceFile::new(
+                        "main.veln",
+                        format!(
+                            "fn wrapper() -> () effects [stdio, time]\n let id = identity\n let n = invoke({argument})\n ()\nend\nfn identity<T>(value: T) -> T{transport_effect}\n value\nend\nfn callback(n: Int) -> Int effects [stdio]\n n\nend\nfn invoke<effect E>(value: {{call: fn(Int) -> Int effects [...E]}}) -> {result}{row}\n {body}\nend\n"
+                        ),
+                    );
+                    let expected = if invoked {
+                        Type::int()
+                    } else {
+                        Type::Record(
+                            vec![(
+                                "call".into(),
+                                Type::function(
+                                    vec![Type::int()],
+                                    Type::int(),
+                                    vec!["stdio".into()],
+                                ),
+                            )]
+                            .into(),
+                        )
+                    };
+                    let mut effects = Vec::new();
+                    if invoked {
+                        effects.push("stdio");
+                    }
+                    if effectful {
+                        effects.push("time");
+                    }
+                    // If bodies are separate lexical regions; single-expression
+                    // match arms are collected inline. Both traversals must
+                    // retain transport effects without invoking a relayed callback.
+                    let mut invocation = if invoked { vec!["stdio"] } else { vec![] };
+                    if matched && effectful {
+                        invocation.push("time");
+                    }
+                    assert_row_queries_and_regions(
+                        &source,
+                        "invoke",
+                        &expected,
+                        &invocation,
+                        &effects,
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_row_queries_join_all_record_branch_callbacks() {
+    for matched in [false, true] {
+        for reversed in [false, true] {
+            let (a, b) = if reversed {
+                ("other", "callback")
+            } else {
+                ("callback", "other")
+            };
+            let argument = if matched {
+                format!("match true\n true => id({{call: {a}}})\n false => id({{call: {b}}})\n end")
+            } else {
+                format!("if true\n id({{call: {a}}})\n else\n id({{call: {b}}})\n end")
+            };
+            let source = SourceFile::new(
+                "main.veln",
+                format!(
+                    "fn wrapper() -> () effects [random, stdio]\n let id = identity\n let n = relay({argument})\n ()\nend\nfn identity<T>(value: T) -> T\n value\nend\nfn callback(n: Int) -> Int effects [stdio]\n n\nend\nfn other(n: Int) -> Int effects [random]\n n\nend\nfn relay<effect E>(value: {{call: fn(Int) -> Int effects [...E]}}) -> {{call: fn(Int) -> Int effects [...E]}}\n value\nend\n"
+                ),
+            );
+            let expected = Type::Record(
+                vec![(
+                    "call".into(),
+                    Type::function(
+                        vec![Type::int()],
+                        Type::int(),
+                        vec!["random".into(), "stdio".into()],
+                    ),
+                )]
+                .into(),
+            );
+            assert_row_queries(&source, "relay", &expected, &[]);
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_row_record_branches_keep_known_selection_context() {
+    for matched in [false, true] {
+        let record = "{call: callback, select: id}";
+        let branch = if matched {
+            format!("match true\n true => {record}\n false => {record}\n end")
+        } else {
+            format!("if true\n {record}\n else\n {record}\n end")
+        };
+        let result = "{call: fn(Int) -> Int effects [...E], select: fn(String) -> String}";
+        let source = SourceFile::new(
+            "main.veln",
+            format!(
+                "fn wrapper() -> ()\n let id = identity\n let n = relay({branch})\n ()\nend\nfn identity<T>(value: T) -> T\n value\nend\nfn callback(n: Int) -> Int effects [stdio]\n n\nend\nfn relay<effect E>(value: {result}) -> {result}\n value\nend\n"
+            ),
+        );
+        let expected = Type::Record(
+            vec![
+                (
+                    "call".into(),
+                    Type::function(vec![Type::int()], Type::int(), vec!["stdio".into()]),
+                ),
+                (
+                    "select".into(),
+                    Type::function(vec![Type::string()], Type::string(), vec![]),
+                ),
+            ]
+            .into(),
+        );
+        assert_row_queries(&source, "relay", &expected, &[]);
+    }
 }
