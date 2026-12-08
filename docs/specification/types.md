@@ -892,10 +892,24 @@ end)
 ```
 
 Direct references to `identity` and transparent local scheme aliases have the
-same outcome.
-Completing the captured local does not make an independently unresolved sibling
-call valid. Its known result shape remains separate from acceptance, and
-rejection of the enclosing call still discards tentative local completion.
+same outcome. The left argument can also be a block that reads `xs` through
+`let _ = xs` before returning `identity([42])`. The sibling annotation still
+completes `xs`, and `result` remains `Vec<Int>`. Reading the incomplete local
+and inferring the independent call within one argument does not generalize
+that local or specialize the function scheme.
+
+Completing the captured local does not make an independently unresolved call
+valid, even when that call shares an argument block with a read of the local.
+For example, a call with a fixed `Vec<Int>` result and an unselected generic
+callback remains ambiguous. Its known result shape remains separate from
+acceptance. Rejection of the enclosing call discards tentative `Vec<Int>`
+completion, so a later valid `Vec<String>` context can still complete `xs`.
+Later uses of the function scheme also remain independent. The
+[effect rules](effects.md#effect-labels) distinguish rejected callee effects
+from effects of independently evaluated arguments. The
+[`same-call semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/same_call_completion.rs)
+check accepted instance types, rejection, effect retention, and later independent
+uses through direct declarations and local scheme aliases.
 
 The completed expression also participates in existing private monomorphic
 signature inference. A private wrapper returning a completed call infers that
