@@ -232,6 +232,16 @@ checks the declared-effect success boundary; its
 [`human`](../../examples/specification/check/generic-same-call-completion-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-same-call-completion-effects-json/)
 diagnostic companions check missing public effects and wrapper-call provenance.
+The descriptor also explains completion inside a later argument's block
+initializer or match payload, including a block within a match arm. The inner
+accepted call uses the completed monotype and retains its concrete invocation
+effects through private wrappers. Pattern and block locals remain scoped; the
+completion neither creates quantifiers nor repeats runtime evaluation. The
+[`region-completion execution example`](../../examples/specification/run/generic-same-call-regions/)
+checks the declared-effect counterpart; its
+[`human`](../../examples/specification/check/generic-same-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-region-effects-json/)
+companions check missing public effects and wrapper-call provenance.
 Rejected enclosing calls leave no tentative completion in those alias groups;
 completion does not select unresolved callbacks or specialize function schemes.
 The current

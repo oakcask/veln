@@ -447,6 +447,24 @@ companions check `effect.missing_public` at each public declaration,
 `effect_provenance` note. Their public caller declaring `stdio` receives no
 diagnostic.
 
+The same diagnostic remains required when completion reaches a later
+argument's lexical region. For example, after `let xs = []`, passing `xs` to
+`choose<T>(fixed: Vec<Int>, value: T) -> T` completes it for an inner generic
+call in a later block initializer or a match on `Some(xs)`. An accepted inner
+call requiring `stdio` makes the private wrapper require that effect, even
+when the block does not return the call directly. The public caller omitting
+`stdio` reports `effect.missing_public` at its declaration with
+`details.inferred_effects` containing `stdio`; the `effect_provenance` related
+note identifies the wrapper call. The region-completion
+[`human`](../../examples/specification/check/generic-same-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-region-effects-json/)
+companions check this projection for block initializers, match payloads, and
+match-arm blocks. Declaring the effect permits the corresponding
+[`execution example`](../../examples/specification/run/generic-same-call-regions/).
+Rejected calls do not export tentative completion or rejected callee effects;
+independently evaluated argument effects remain subject to the
+[ordinary effect rules](effects.md#effect-labels).
+
 This diagnostic contract also applies when a concrete dictionary context
 completes a local `{}` through a transparent monomorphic alias. The accepted
 generic call still contributes its declaration's effects to the private wrapper.
