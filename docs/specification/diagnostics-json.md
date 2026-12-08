@@ -585,7 +585,12 @@ also retain a selected ordinary instance's missing-effect diagnostic. A
 a schema's declared input record can select a call in an input member. These
 contexts come from the patterns or schema input, not from the match arms' or
 schema operation's result type. Returning the input from a `begin` block does
-not suppress the diagnostic. The input-context
+not suppress the diagnostic. A constructor payload carrying the selected call
+preserves the same diagnostic, including when the payload is returned by a
+block. A monomorphic variadic consumer also retains the diagnostic for a call
+selected by its element type, whether invoked directly or through a monomorphic
+alias. A pure consumer does not discharge its argument-evaluation effects.
+The input-context
 [`human`](../../examples/specification/check/generic-input-context-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-input-context-effects-json/)
 companions compare inferred alias, block, direct, explicit, and pre-annotated

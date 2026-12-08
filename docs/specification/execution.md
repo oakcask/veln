@@ -249,6 +249,11 @@ requiring its declared row does not itself execute the callback.
 An ordinary instance selected from a constructor-pattern scrutinee context or
 a schema's declared encode-input context uses the same shared erased owner.
 Returning the input from a block does not change its concrete types or effects.
+This also holds when a constructor payload carries that input, or when a
+monomorphic variadic consumer supplies the nested call's result context.
+Evaluating the payload or variadic argument calls the selected owner once;
+constructing an outer ADT or packing the variadic tail into a list does not
+replay it. A monomorphic alias of the consumer retains this boundary.
 The [`input-context execution example`](../../examples/specification/run/generic-input-context/)
 observes inert alias construction followed by exactly one body execution per
 selected call, with the required public effect declared.

@@ -365,7 +365,17 @@ input contexts. A `Present(42)` arm can select `Maybe<Int>` for a generic
 scrutinee call, while a schema's declared input record can select an ordinary
 instance in an input member. A block returning the input retains the same
 concrete invocation effects. Neither the match arms' result type nor the
-schema operation's result supplies that input context. Accepted completion
+schema operation's result supplies that input context. These contexts reach
+calls inside constructor payloads using the resolved owner and instantiated
+payload types, including a payload returned by a block. Outer construction is
+pure, but evaluating the nested call still requires its concrete effects.
+A monomorphic variadic consumer supplies its element context to every supplied
+variadic argument, including after fixed parameters and through a monomorphic
+consumer alias. A row-polymorphic consumer uses its admitted row substitution
+for those argument contexts. Nested ordinary instances retain their own concrete
+effects even when the consumer is pure; neither variadic packing nor outer
+construction repeats evaluation. This does not enable ordinary-type generic
+variadic declarations or joint type/effect inference. Accepted completion
 remains available to later uses of shared monomorphic locals without exposing
 block locals. Pattern payloads retain the scrutinee's actual instantiated
 types even when the pattern context is partial. Ambiguous or unresolved

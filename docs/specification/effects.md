@@ -123,7 +123,13 @@ An instance selected by constructor patterns on a `match` scrutinee has the
 same effect requirement as an explicitly instantiated or annotated call.
 Likewise, a schema `encode` input uses the schema's declared input record to
 select instances in its members. A block returning either input preserves
-those invocation effects. The input context does not come from the match
+those invocation effects. The same input context reaches calls nested in
+constructor payloads, including a block returning a payload. Constructing the
+outer ADT is pure, but evaluating an effectful payload call still requires that
+call's concrete effects. For example, a `With(Present(42))` pattern can select
+an instance inside `With(call(id, []))`; a schema field of type `List<Int>`
+can select an instance in the tail of `Cons(1, call(id))`.
+The input context does not come from the match
 arms' result type or the schema operation's result type. A public caller of a
 private wrapper must declare the selected callee's concrete effects in all
 these forms. An ambiguous or unresolved pattern does not supply a concrete
@@ -134,6 +140,17 @@ and [`JSON`](../../examples/specification/check/generic-input-context-effects-js
 examples check the missing effect and wrapper-call provenance. The
 [`declared control`](../../examples/specification/check/generic-input-context-effects-declared/)
 checks that declaring the effect admits the same calls.
+
+A monomorphic variadic consumer supplies its element context to every supplied
+variadic argument, including after a fixed parameter prefix. An accepted
+ordinary instance nested in any of those arguments retains its concrete effects,
+even when the consumer is pure. Calling through a monomorphic alias of the
+consumer or returning the argument from `begin` does not remove those effects.
+For a row-polymorphic consumer, each argument uses the admitted row substitution;
+concrete effects of the nested call remain required alongside the consumer's
+solved row. This does not add ordinary-type generic variadic declarations or
+joint ordinary-type/effect-row instantiation. The input-context examples above
+also check missing effects and acceptance for variadic consumers.
 
 Storing an independently known monomorphic argument does not remove these
 invocation effects. For example, `let n = 42` followed by `call(n)` selects

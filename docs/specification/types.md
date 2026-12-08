@@ -557,6 +557,17 @@ example, a `Present(42)` arm can select `Maybe<Int>` for a generic scrutinee
 call, including a call returned by `begin`. A schema `encode` operation uses
 the resolved schema's declared input record to select calls in its input
 members. The schema operation's result type is not that input context. These
+contexts also reach calls nested in constructor payloads: a pattern
+`With(Present(42))` can constrain a call inside `With(...)`, and a schema field
+of type `List<Int>` can constrain the tail call in `Cons(1, call(id))`.
+The resolved constructor owner and instantiated payload types determine the
+nested context. Returning a payload from `begin` preserves that context.
+A monomorphic variadic consumer supplies its element type to every supplied
+variadic argument, just as a fixed parameter supplies its type to one argument.
+For example, `consume(values: ...Vec<Int>)` can select `T = Int` for
+`noisy<T>(callback: fn(T) -> T) -> Vec<T>` in `consume(noisy(identity))`.
+Calling through a monomorphic alias of the consumer has the same behavior.
+This does not permit ordinary type binders on variadic declarations. These
 contexts select ordinary instances; they do not generalize the input values.
 For example, after `let f = identity`, `let ints: fn(Int) -> Int = f` selects an
 `Int` callable while `f("hello")` remains valid. An alias of `ints`, a field
