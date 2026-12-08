@@ -490,8 +490,10 @@ The selected
 illustrates independent primitive, record, ADT, and callback instances,
 owner linkage, pure alias creation, and ordered single evaluation. Joint
 schemes and joint monotype selection remain outside those ordinary-only
-selection rules. Public joint re-exports, artifact-only consumers, and new
-quantification through evaluated initializers or aggregates remain excluded.
+selection rules, including when the scheme comes from a public re-export.
+Public re-exports support explicit joint calls under the joint alias rules above;
+artifact-only consumers and new quantification through evaluated initializers or
+aggregates remain excluded.
 The current [type rules](types.md#local-generic-function-scheme-aliases) and
 [execution contract](execution.md#local-scheme-alias-execution) own this boundary.
 

@@ -121,7 +121,8 @@ Selection does not instantiate effect-row binders or infer a joint type/row
 substitution.
 
 A [transparent local scheme alias](types.md#local-generic-function-scheme-aliases)
-or [public alias chain](types.md#public-generic-function-scheme-aliases) retains the owning declaration's concrete invocation effects. Creating a direct
+or [public alias chain](types.md#public-generic-function-scheme-aliases) retains
+the owning declaration's concrete invocation effects. Creating a direct
 or transitive alias is pure, including for a joint type/row scheme. An accepted
 joint alias call requires a complete ordinary type list and substitutes its
 inferred row into callback types, results, and invocation effects under the
@@ -132,6 +133,22 @@ The checked
 [`joint alias compiler example`](../../examples/specification/check/generic-joint-local-explicit-aliases/)
 and [`boundary diagnostics`](../../examples/specification/check/generic-joint-local-explicit-aliases-json/)
 corroborate pure alias creation, row preservation, and rejection-state behavior.
+
+Calling a joint scheme alias without its ordinary type list is also a rejection,
+even when its ordinary and row binders do not appear in the value signature.
+The rejected call does not add the declaration's concrete effects to a private
+wrapper's inferred signature. Independently evaluated arguments still contribute
+their effects. For example, if the declaration requires `stdio` and the argument
+requires `fs`, a wrapper containing only that rejected call infers `fs`, not
+`stdio`; with a pure argument it infers neither. A later accepted explicit call
+still requires the declaration's effects. Bare imports, qualified paths, module
+import aliases, and source-loaded dependency exports follow the same rule,
+including through transparent local aliases.
+The omitted-call [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
+examples check public effect requirements through private wrappers and dependency
+re-exports. The [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint.rs)
+also check resolution routes and later accepted instances after rejection.
 
 For an ordinary-only scheme, calling an alias or invoking a monotype selected
 from it requires the owning declaration's effects. Explicit and inferred alias

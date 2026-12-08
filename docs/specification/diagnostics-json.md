@@ -257,6 +257,19 @@ examples check the same diagnostics through public chains. Count notes select
 the terminal declaration; parameter, ordinary-binder, row-binder, and row-bound
 notes retain that owner and the contributing call arguments, not a new alias binder.
 
+The omitted-call rejection also applies when neither ordinary nor row binders
+appear in the value signature. Its `details.expected_type_argument_count`
+records the ordinary binder count, and its `generic_declaration` note identifies
+the terminal declaration through dependency re-exports. Under the
+[effect rules](effects.md#effect-labels), that rejected callee does not cause
+`effect.missing_public` at a public caller of a private wrapper. Independently
+evaluated argument effects can still cause that diagnostic, with the wrapper
+call as related provenance. The omitted-call
+[`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
+examples corroborate the rejection span, terminal declaration note, and public
+effect provenance, with an accepted explicit call as a control.
+
 [Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
 the owning declaration's count and substitution diagnostic rules. Ordinary-only
 schemes also use its monotype-selection diagnostics. An incorrect explicit count reports `type.type_argument_count` at the
