@@ -142,19 +142,7 @@ fn joint_value_admission_keeps_transparent_aliases_and_ordinary_selection() {
 #[test]
 fn joint_value_admission_has_bounded_rejection_work() {
     let work = [16, 32, 64].map(|count| {
-        let mut source = format!(
-            "{DECLARATIONS}fn consume<U, effect F>(x: Int, y: U) -> () effects [net]\n ()\nend\n\
-             pub fn sink = consume\nfn wrapper() -> ()\n let local = exported\n"
-        );
-        for index in 0..count {
-            source.push_str(&format!(
-                " let xs{index} = []\n sink<Int>(begin\n\
-                 let f: fn(Int) -> Int effects [stdio] = local\n\
-                 identity<Vec<Int>>(xs{index})\n 0\n end, 1)\n\
-                 kept<String>(xs{index})\n let fixed{index}: Vec<String> = xs{index}\n"
-            ));
-        }
-        source.push_str(" ()\nend\n");
+        let source = value_rejection_source(count);
         let start = std::time::Instant::now();
         let parsed = parse(&SourceFile::new("main.veln", &source));
         assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
@@ -183,4 +171,21 @@ fn joint_value_admission_has_bounded_rejection_work() {
     for pair in work.windows(2) {
         assert!(pair[1] <= pair[0] * 3, "{work:?}");
     }
+}
+
+fn value_rejection_source(count: usize) -> String {
+    let mut source = format!(
+        "{DECLARATIONS}fn consume<U, effect F>(x: Int, y: U) -> () effects [net]\n ()\nend\n\
+         pub fn sink = consume\nfn wrapper() -> ()\n let local = exported\n"
+    );
+    for index in 0..count {
+        source.push_str(&format!(
+            " let xs{index} = []\n sink<Int>(begin\n\
+             let f: fn(Int) -> Int effects [stdio] = local\n\
+             identity<Vec<Int>>(xs{index})\n 0\n end, 1)\n\
+             kept<String>(xs{index})\n let fixed{index}: Vec<String> = xs{index}\n"
+        ));
+    }
+    source.push_str(" ()\nend\n");
+    source
 }

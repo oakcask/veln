@@ -1,0 +1,151 @@
+use super::*;
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn infer_private_signature_name_type(
+    segments: &[String],
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &mut PrivateBindings,
+    signatures: Option<&FunctionSignatureMap>,
+    adts: &AdtRegistry,
+) -> PrivateExprInference {
+    if let [name] = segments
+        && let Some(index) = bindings.visible_index(name)
+    {
+        if let Some(function) = &bindings[index].generic_scheme {
+            return private_function_value_type(function, expected, signatures, adts, true);
+        }
+        return PrivateExprInference::successful(infer_private_local_name_type(
+            index,
+            expected,
+            bindings,
+            adts,
+            signatures.map(|signatures| signatures.explicit_calls.as_ref()),
+        ));
+    }
+    if let Some(constructor) = private_nullary_constructor(
+        segments,
+        expected,
+        current_module,
+        current_package,
+        uses,
+        adts,
+    ) {
+        let args = expected
+            .and_then(|expected| {
+                unification::adt_args(expected, constructor.descriptor).map(<[Type]>::to_vec)
+            })
+            .unwrap_or_else(|| vec![Type::Unknown; constructor.descriptor.type_parameters.len()]);
+        return PrivateExprInference::successful(adt::refined_constructed_type_from_args(
+            constructor,
+            &args,
+        ));
+    }
+    private_name_value_type(
+        segments,
+        expected,
+        current_module,
+        current_package,
+        uses,
+        signatures,
+        adts,
+    )
+}
+
+fn private_nullary_constructor<'a>(
+    segments: &[String],
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    _current_package: Option<&str>,
+    uses: &[UseDecl],
+    adts: &'a AdtRegistry,
+) -> Option<AdtConstructor<'a>> {
+    let expected_constructor = (segments.len() == 1)
+        .then_some(expected)
+        .flatten()
+        .and_then(|expected| adts.descriptor_for_type_prefer_module(expected, current_module))
+        .and_then(|descriptor| {
+            adts.constructor_for_descriptor(segments, descriptor, current_module, uses)
+        })
+        .filter(|constructor| constructor.variant.payload_fields.is_empty());
+    expected_constructor.or_else(|| {
+        match adts.nullary_constructor(segments, current_module, uses) {
+            ConstructorLookup::Found(constructor) => Some(constructor),
+            ConstructorLookup::Ambiguous => expected
+                .and_then(|expected| {
+                    adts.descriptor_for_type_prefer_module(expected, current_module)
+                })
+                .and_then(|descriptor| {
+                    adts.constructor_for_descriptor(segments, descriptor, current_module, uses)
+                })
+                .filter(|constructor| constructor.variant.payload_fields.is_empty()),
+            ConstructorLookup::Missing => None,
+        }
+    })
+}
+
+fn private_name_value_type(
+    segments: &[String],
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    signatures: Option<&FunctionSignatureMap>,
+    adts: &AdtRegistry,
+) -> PrivateExprInference {
+    // A name denotes the callable value, not the result of invoking it.
+    // Lexical bindings have already taken precedence in the name reader.
+    signatures
+        .and_then(|signatures| {
+            private_call_site_declared_signature(
+                segments,
+                current_module,
+                current_package,
+                uses,
+                signatures,
+            )
+        })
+        .map(|function| private_function_value_type(function, expected, signatures, adts, false))
+        .unwrap_or_else(|| PrivateExprInference::successful(Type::Unknown))
+}
+
+fn private_function_value_type(
+    function: &FunctionSignature,
+    expected: Option<&Type>,
+    signatures: Option<&FunctionSignatureMap>,
+    adts: &AdtRegistry,
+    local_scheme: bool,
+) -> PrivateExprInference {
+    let Some(signatures) = signatures else {
+        return PrivateExprInference::successful(Type::Unknown);
+    };
+    if signatures.explicit_calls.supports_inference(function) {
+        return PrivateExprInference::successful(
+            crate::call_resolution::generic::function_value_inference_type(
+                function, expected, adts,
+            )
+            .unwrap_or(Type::Unknown),
+        );
+    }
+    let ty = function.ty();
+    if !signatures.explicit_calls.supports_scheme(function) {
+        return PrivateExprInference::successful(ty);
+    }
+    // A joint scheme can be retained by a transparent unannotated let, but
+    // cannot select a monomorphic function value. Its recovery shape is not
+    // admission evidence, even when no binder occurs in that shape. Declarations
+    // still present their unchanged rigid callable outside such a selection,
+    // matching the body checker rather than inventing fresh ordinary types.
+    let selects_declaration = expected.is_some_and(|expected| {
+        crate::call_resolution::generic::complete_function_context(expected)
+            && crate::type_relations::is_assignable_with_registry(expected, &ty, adts)
+    });
+    let accepted = !local_scheme && function.alias_declaration.is_none() && !selects_declaration;
+    PrivateExprInference {
+        ty,
+        may_contribute: accepted,
+        accepted,
+    }
+}

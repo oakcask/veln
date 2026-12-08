@@ -87,20 +87,7 @@ fn infer_private_control_flow_results<'a>(
         let binding_count = context.bindings.len();
         context.bindings.begin_inference_transaction();
         let refinement_frames = context.bindings.match_refinements.frame_count();
-        let pattern_accepted = match (pattern, scope.as_mut()) {
-            (Some(pattern), Some(scope)) => scope.bind_arm(
-                pattern,
-                context.bindings,
-                context.current_module,
-                context.uses,
-                context.adts,
-            ),
-            _ => true,
-        };
-        if !pattern_accepted {
-            *context.failures += 1;
-            context.accepted = false;
-        }
+        let pattern_accepted = bind_private_control_flow_pattern(pattern, scope.as_mut(), context);
         let admitted_context = expected.is_none()
             && joined_result.as_ref().is_some_and(
                 crate::aggregate_type_join::AggregateTypeJoin::has_compiler_covariant_root,
@@ -139,6 +126,30 @@ fn infer_private_control_flow_results<'a>(
         context.bindings.truncate(binding_count);
     }
     materialize_private_control_flow_result(result, joined_result, join_failed)
+}
+
+// Pattern admission is independent of the recovered branch result. A rejected
+// pattern still visits its expression for context, but cannot commit bindings.
+fn bind_private_control_flow_pattern(
+    pattern: Option<&Pattern>,
+    scope: Option<&mut PrivateMatchScope>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> bool {
+    let accepted = match (pattern, scope) {
+        (Some(pattern), Some(scope)) => scope.bind_arm(
+            pattern,
+            context.bindings,
+            context.current_module,
+            context.uses,
+            context.adts,
+        ),
+        _ => true,
+    };
+    if !accepted {
+        *context.failures += 1;
+        context.accepted = false;
+    }
+    accepted
 }
 
 // Context admission and expected-type checking are distinct policies. Keep
