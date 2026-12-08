@@ -394,6 +394,21 @@ Independent argument diagnostics and legitimate argument-evaluation effects
 remain observable. The rejected callee contributes no invocation effects; a
 later valid instance can complete the same local with another type.
 
+A recovery type does not make a rejected argument valid. A `match` argument
+must check each arm against the substituted parameter type; an incompatible
+arm rejects the call even if the match retains that expected type for recovery.
+Existing scoped [pattern refinements](#inference-rules) still apply when
+checking the arms. A nested call rejected for omitted ordinary arguments, a
+wrong explicit count, or an unresolved explicit type cannot supply an accepted
+argument merely because its declaration has a fixed result type. Wrapping it
+in a block does not change that rule. A rejected initializer or non-tail
+statement also rejects the argument block, even when its final expression has
+the required type. These argument failures prevent acceptance of an enclosing
+monomorphic, explicit generic, or ordinary-inferred generic call. They do not
+prevent a later independent valid instance or local completion. The
+[effect rules](effects.md#effect-labels) distinguish these rejected invocations
+from independently evaluated arguments.
+
 This joint facility requires a complete explicit ordinary list on a declaration
 call, a [public scheme alias or re-export](#public-generic-function-scheme-aliases),
 or a [transparent local scheme alias](#local-generic-function-scheme-aliases).

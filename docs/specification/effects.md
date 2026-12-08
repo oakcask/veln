@@ -106,11 +106,25 @@ parameter, and block-result contexts. The checked result-context
 [`JSON`](../../examples/specification/check/generic-joint-public-result-contexts-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
 examples observe the same effect separation through private wrappers, including
-accepted-call controls. The argument-admission
+accepted-call controls.
+
+Rejection inside an argument also prevents the enclosing invocation from
+contributing its effects. Neither a recovery result type nor a valid block tail
+can restore a rejected nested call, initializer, or non-tail statement. A
+mismatched `match` arm likewise prevents invocation effects even when the match
+has a known expected type. For example, suppose an inner joint declaration
+requires `stdio`, its argument requires `fs`, and an outer consumer requires
+`net`. If the inner call omits its required ordinary list, the private wrapper
+requires only `fs`, not `stdio` or `net`. Writing a valid complete ordinary list
+makes both invocations contribute their effects, so the wrapper requires all
+three. The result is the same when a block stores the inner call's result and
+then returns an independently typed value. The argument-admission
 [`JSON`](../../examples/specification/check/generic-joint-public-argument-admission-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-argument-admission-human/)
-examples also distinguish rejected match arms and nested calls, including
-non-tail block statements, from accepted invocations with the same result type.
+examples corroborate these distinctions. The
+[`argument-admission semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/argument_admission.rs)
+also check monomorphic and ordinary-generic consumers and later independent
+local completion after rejection.
 
 A monomorphic callback transported through such an instance retains its own
 concrete invocation effects; transporting the callback does not perform them,

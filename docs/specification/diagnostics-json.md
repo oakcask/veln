@@ -296,6 +296,22 @@ examples corroborate the rejection span, owning declaration note, and public
 effect provenance for direct declarations and dependency re-exports, with
 accepted explicit calls as controls.
 
+Nested argument failures retain their own diagnostic locations. An ordinary type
+mismatch in a `match` arm reports `type.mismatch` at the incompatible arm
+expression. A nested joint call reports an omitted ordinary list at its callee,
+a wrong explicit count at its type-applied callee, or an unresolved explicit
+type at that type name. A fixed declared result type or a valid enclosing block tail does not
+suppress that failure. Under the [argument rejection rules](types.md#explicit-types-with-an-inferred-effect-row),
+neither the inner nor the outer rejected invocation causes an additional
+`effect.missing_public`. Independent argument effects still do, with the
+private-wrapper call as related provenance. Accepted inner and outer calls
+retain their effect requirements. The argument-admission
+[`human`](../../examples/specification/check/generic-joint-public-argument-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-argument-admission-json/)
+examples corroborate the primary spans, original-declaration notes, and effect
+provenance through bare calls and blocks containing initializers or non-tail
+statements.
+
 [Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
 the owning declaration's count and substitution diagnostic rules. Ordinary-only
 schemes also use its monotype-selection diagnostics. An incorrect explicit count reports `type.type_argument_count` at the
