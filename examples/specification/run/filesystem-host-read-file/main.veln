@@ -1,0 +1,65 @@
+use lexical_guards_test
+use fs from "std"
+use io from "std"
+use io_provider from "std"
+use path as portable from "std"
+
+# Host integration: the independently seeded abcdef file supplies both prefixes.
+# A positional read at 4 must not move the cursor used by the next sequential read.
+# Companion tests own API outcome and failure-state permutations.
+fn expect_data(outcome: io::ReadOutcome, expected: String) -> Result<(), String>
+	match outcome
+		io::ReadOutcome::Data(bytes) => if byte_chunk_to_visible_ascii_string(bytes)? == expected
+			Ok(())
+		else
+			Err("host read returned unexpected bytes")
+		end
+		_ => Err("host read did not return data")
+	end
+end
+
+fn read_file(filesystem: fs::Filesystem) -> Result<(), String> effects [fs::Read, io::Read, io::ReadAt, io::Seek, io::Close]
+	let name = match portable::parse("sample.txt")
+		Ok(name) => Ok(name)
+		Err(_) => Err("host fixture name was not portable")
+	end?
+	match fs::open_read(filesystem, name)
+		Err(_) => Err("host read-only open failed")
+		Ok(fs::ReadFile(reader, seeker, reader_at, closer)) => begin
+			let _ = expect_data(io::read(reader, ByteCount(2)), "ab")?
+			let _ = expect_data(io::read_at(reader_at, ByteOffset(4), ByteCount(8)), "ef")?
+			let _ = match io::seek(seeker, io::SeekOrigin::Current(0))
+				Ok(offset) => if byte_offset_to_int(offset) == 2
+					Ok(())
+				else
+					Err("host positional read moved sequential cursor")
+				end
+				Err(_) => Err("host cursor observation failed")
+			end?
+			let _ = expect_data(io::read(reader, ByteCount(2)), "cd")?
+			match io::close(closer)
+				io::CloseOutcome::Closed => Ok(())
+				_ => Err("host read-only close failed")
+			end
+		end
+	end
+end
+
+fn read_root() -> Result<(), String> effects [fs::Host, io_provider::Scope, fs::Read, io::Read, io::ReadAt, io::Seek, io::Close]
+	match fs::system(fs::path("."))
+		Ok(filesystem) => read_file(fs::read_only(filesystem))
+		Err(_) => Err("host filesystem selection failed")
+	end
+end
+
+pub fn main() -> Result<(), String> effects [fs, concurrency]
+	handle read_root() with
+		lexical_guards_test::namespace(),
+		lexical_guards_test::read(),
+		lexical_guards_test::read_at(),
+		lexical_guards_test::seek(),
+		lexical_guards_test::close(),
+		fs::system_handler(),
+		io_provider::scope()
+	end
+end

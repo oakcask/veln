@@ -235,3 +235,12 @@ fn jvm_host_filesystem_positional_write_preserves_native_position_and_failure_pr
         include_str!("../../../test-support/HostFilesystemWriteAtHarness.java"),
     );
 }
+
+#[test]
+fn jvm_host_filesystem_read_file_preserves_native_cursor_progress_and_read_only_access() {
+    run_io_provider_runtime_harness(
+        "host-filesystem-read-file",
+        "HostFilesystemReadHarness.java",
+        include_str!("../../../test-support/HostFilesystemReadHarness.java"),
+    );
+}

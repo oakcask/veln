@@ -1,0 +1,63 @@
+use prelude
+use fs
+use io
+use io_provider
+
+# A deliberately small release model: cursor and transfer matrices are already
+# covered by io_seek_cursor_test. This provider observes shared close state only.
+pub type State
+	pub State(closed: Bool, operations: String)
+end
+
+fn error(operation: String) -> io::Error
+	io::Error::Error(operation, io::ErrorKind::Closed, None, None, None, None, "read-only test open is closed")
+end
+
+fn next_read(state: State, operation: String) -> {state: State, result: io::ReadOutcome}
+	match state
+		State(closed, operations) => {state: State(closed, string::concat(operations, string::concat(operation, ";"))), result: if closed
+			io::ReadOutcome::ReadFailed(byte_chunk([]), io::Progress::Known(ByteCount(0)), error(operation))
+		else
+			io::ReadOutcome::Data(byte_chunk([Byte(97)]))
+		end}
+	end
+end
+
+fn next_close(state: State, context: ()) -> {state: State, result: io::CloseOutcome}
+	match state
+		State(_, operations) => {state: State(true, string::concat(operations, "close;")), result: io::CloseOutcome::Closed}
+	end
+end
+
+fn observe(state: State, context: ()) -> {state: State, result: State}
+	{state: state, result: state}
+end
+
+pub fn snapshot(state: io_provider::State<State>) -> State effects [concurrency]
+	io_provider::update(state, (), observe)
+end
+
+handler reader(state: io_provider::State<State>) for io::Read effects [concurrency]
+	read(reader, maximum) => io_provider::update(state, "read", next_read)
+end
+
+handler reader_at(state: io_provider::State<State>) for io::ReadAt effects [concurrency]
+	read_at(reader, offset, maximum) => io_provider::update(state, "read_at", next_read)
+end
+
+handler seeker() for io::Seek
+	seek(seeker, origin) => Ok(ByteOffset(0))
+end
+
+handler closer(state: io_provider::State<State>) for io::Close effects [concurrency]
+	close(closer) => io_provider::update(state, (), next_close)
+end
+
+pub fn resource(owner: io_provider::Owner, slot: Int, state: io_provider::State<State>) -> Result<io_provider::Resource, io::Error> effects [concurrency]
+	handle io_provider::resource(owner, slot, io_provider::ViewFamily::ReadFile) with
+		reader(state),
+		reader_at(state),
+		seeker(),
+		closer(state)
+	end
+end

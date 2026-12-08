@@ -14,6 +14,7 @@ type Action
 	SeekFailsUnknown
 	ReadSucceeds(delivered: Int)
 	ReadFails(delivered: Int)
+	ReadFailsUnknown(delivered: Int)
 	WriteSucceeds(committed: Int)
 	WriteFails(committed: Int)
 	ReadAtSucceeds(delivered: Int)
@@ -334,6 +335,14 @@ fn next_read(state: State, context: {slot: Int, maximum: ByteCount}) -> {state: 
 								Ok(delivered) => {state: replace_cursor(state, context.slot, KnownCursor(cursor + count), remaining, next_operations), result: io::ReadOutcome::Data(delivered)}
 								Err(_) => {state: preserve_with_log(state, next_operations), result: io::ReadOutcome::ReadFailed(byte_chunk([]), zero_progress(), invalid_resource("read", "cursor fake could not slice bytes"))}
 							end
+						end
+					end
+					Cons(ReadFailsUnknown(planned), remaining) => begin
+						let available = byte_count_to_int(byte_chunk_count(bytes)) - cursor
+						let count = bounded_count(byte_count_to_int(context.maximum), planned, available)
+						match slice(bytes, cursor, count)
+							Ok(delivered) => {state: replace_cursor(state, context.slot, UnknownCursor, remaining, next_operations), result: io::ReadOutcome::ReadFailed(delivered, io::Progress::Unknown(ByteCount(count)), scripted_failure("read", "scripted unknown read consumption"))}
+							Err(_) => {state: preserve_with_log(state, next_operations), result: io::ReadOutcome::ReadFailed(byte_chunk([]), zero_progress(), invalid_resource("read", "cursor fake could not slice failed read bytes"))}
 						end
 					end
 					Cons(ReadFails(planned), remaining) => begin
@@ -752,4 +761,53 @@ end
 
 pub fn execute_crossing_end_failure() -> Result<BoundaryWriteObservation, String> effects [io_provider::Scope, concurrency]
 	execute_boundary_write(2, WriteFails(2))
+end
+
+# Observe uncertain read consumption through ReadFile aliases, not UpdateFile.
+pub type ReadUnknownObservation
+	pub ReadUnknownObservation(failure: io::ReadOutcome, unknown: Snapshot, rejected_read: io::ReadOutcome, rejected_current: Result<ByteOffset, io::Error>, rejected_end: Result<ByteOffset, io::Error>, positional: io::ReadOutcome, after_positional: Snapshot, recovered: Result<ByteOffset, io::Error>, read: io::ReadOutcome, snapshot: Snapshot)
+end
+
+fn read_unknown_body(owner: io_provider::Owner, state: io_provider::State<State>) -> Result<ReadUnknownObservation, String> effects [concurrency, io::Read, io::Seek, io::ReadAt, io::Close]
+	let resource = match io_provider::resource(owner, first_slot(), io_provider::ViewFamily::ReadFile)
+		Ok(resource) => Ok(resource)
+		Err(_) => Err("could not register read-only cursor resource")
+	end?
+	let first = match io_provider::read_file(resource)
+		Ok(view) => Ok(view)
+		Err(_) => Err("could not project read-only cursor resource")
+	end?
+	let alias = match io_provider::read_file(resource)
+		Ok(view) => Ok(view)
+		Err(_) => Err("could not project read-only cursor alias")
+	end?
+	match first
+		fs::ReadFile(reader, seeker, _, _) => match alias
+			fs::ReadFile(alias_reader, alias_seeker, reader_at, _) => begin
+				let failure = io::read(reader, ByteCount(3))
+				let unknown = snapshot(state)
+				let rejected_read = io::read(alias_reader, ByteCount(1))
+				let rejected_current = io::seek(alias_seeker, io::SeekOrigin::Current(0))
+				let rejected_end = io::seek(seeker, io::SeekOrigin::End(0))
+				let positional = io::read_at(reader_at, ByteOffset(4), ByteCount(2))
+				let after_positional = snapshot(state)
+				let recovered = io::seek(alias_seeker, io::SeekOrigin::Start(ByteOffset(3)))
+				let read = io::read(reader, ByteCount(2))
+				Ok(ReadUnknownObservation(failure, unknown, rejected_read, rejected_current, rejected_end, positional, after_positional, recovered, read, snapshot(state)))
+			end
+		end
+	end
+end
+
+pub fn execute_read_unknown() -> Result<ReadUnknownObservation, String> effects [io_provider::Scope, concurrency]
+	let owner = io_provider::owner()
+	let bytes = byte_chunk_from_visible_ascii_string("abcdef")?
+	let actions = list_cons(ReadFailsUnknown(1), list_cons(ReadAtSucceeds(2), list_cons(SeekSucceeds, list_cons(ReadSucceeds(2), list_nil()))))
+	let state = io_provider::state(State(bytes, KnownCursor(0), KnownCursor(0), actions, ""))
+	handle read_unknown_body(owner, state) with
+		reader(owner, state),
+		seeker(owner, state),
+		positional_reader(owner, state),
+		closer()
+	end
 end
