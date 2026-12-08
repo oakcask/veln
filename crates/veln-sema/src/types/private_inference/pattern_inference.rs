@@ -165,3 +165,51 @@ pub(crate) fn type_has_unknown(ty: &Type) -> bool {
         }
     }
 }
+
+// Private instance checking and both effect traversals must introduce the
+// same monomorphic arm bindings. Pattern payloads use the
+// scrutinee's resolved ADT owner and arguments, never new quantifiers.
+pub(crate) fn collect_typed_pattern_bindings(
+    pattern: &veln_ast::Pattern,
+    ty: &Type,
+    current_module: Option<&str>,
+    uses: &[UseDecl],
+    adts: &AdtRegistry,
+    bindings: &mut PrivateBindings,
+) {
+    match &pattern.kind {
+        PatternKind::Constructor { name, args, .. } => {
+            let constructor = adts.descriptor_for_type(ty).and_then(|descriptor| {
+                adts.constructor_for_descriptor(name, descriptor, current_module, uses)
+            });
+            for (index, pattern) in args.iter().enumerate() {
+                let payload = constructor
+                    .and_then(|constructor| {
+                        crate::adt::type_operations::payload_type(ty, constructor, index)
+                    })
+                    .unwrap_or(Type::Unknown);
+                collect_typed_pattern_bindings(
+                    pattern,
+                    &payload,
+                    current_module,
+                    uses,
+                    adts,
+                    bindings,
+                );
+            }
+        }
+        PatternKind::Record(fields) => {
+            for field in fields {
+                collect_typed_pattern_bindings(
+                    &field.pattern,
+                    ty.record_field(&field.name).unwrap_or(&Type::Unknown),
+                    current_module,
+                    uses,
+                    adts,
+                    bindings,
+                );
+            }
+        }
+        _ => collect_pattern_bindings(pattern, ty, bindings),
+    }
+}

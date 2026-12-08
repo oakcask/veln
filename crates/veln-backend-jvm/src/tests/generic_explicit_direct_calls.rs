@@ -418,3 +418,23 @@ fn assert_independent_empty_call_results(ir: &TypedProgram) {
         ]
     );
 }
+
+#[test]
+fn generic_same_call_regions_keep_one_shared_body_per_owner() {
+    let ir = lower_to_ir(include_str!(
+        "../../../../examples/specification/run/generic-same-call-regions/main.veln"
+    ));
+    let program = generate_classfiles_with_entry(&ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    for name in ["choose", "noisy"] {
+        let function = ir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_shared_object_method(&methods, function, function.params.len());
+    }
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|(name, _)| name.starts_with("fn_"))
+            .count(),
+        ir.functions.len()
+    );
+}

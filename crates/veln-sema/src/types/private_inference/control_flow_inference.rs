@@ -17,8 +17,14 @@ pub(crate) fn infer_private_match_type(
         MatchScrutineePatternInference::Uninferred
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
-    context.infer(scrutinee, scrutinee_expected.as_ref());
-    infer_private_control_flow_results(arms.iter().map(|arm| &arm.expr), expected, context, false)
+    let scrutinee_type = context.infer(scrutinee, scrutinee_expected.as_ref());
+    infer_private_control_flow_results(
+        arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),
+        Some(&scrutinee_type),
+        expected,
+        context,
+        false,
+    )
 }
 
 pub(crate) fn infer_private_if_result_type(
@@ -42,7 +48,9 @@ pub(crate) fn infer_private_if_result_type(
     infer_private_control_flow_results(
         std::iter::once(then_branch)
             .chain(else_if_branches.iter().map(|branch| &branch.expr))
-            .chain(else_branch.as_deref()),
+            .chain(else_branch.as_deref())
+            .map(|branch| (branch, None)),
+        None,
         expected,
         context,
         true,
@@ -50,7 +58,8 @@ pub(crate) fn infer_private_if_result_type(
 }
 
 fn infer_private_control_flow_results<'a>(
-    branches: impl Iterator<Item = &'a Expr>,
+    branches: impl Iterator<Item = (&'a Expr, Option<&'a Pattern>)>,
+    scrutinee_type: Option<&Type>,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
     check_expected: bool,
@@ -58,7 +67,20 @@ fn infer_private_control_flow_results<'a>(
     let mut result = expected.cloned().unwrap_or(Type::Unknown);
     let mut joined_result = None;
     let mut join_failed = false;
-    for branch in branches {
+    for (branch, pattern) in branches {
+        let binding_count = context.bindings.len();
+        context.bindings.begin_inference_transaction();
+        if let Some(pattern) = pattern {
+            record_scoped_binding_count(context.bindings);
+            collect_typed_pattern_bindings(
+                pattern,
+                scrutinee_type.unwrap_or(&Type::Unknown),
+                context.current_module,
+                context.uses,
+                context.adts,
+                context.bindings,
+            );
+        }
         let admitted_context = expected.is_none()
             && joined_result.as_ref().is_some_and(
                 crate::aggregate_type_join::AggregateTypeJoin::has_compiler_covariant_root,
@@ -66,7 +88,6 @@ fn infer_private_control_flow_results<'a>(
         let branch_expected = expected.cloned().or_else(|| {
             private_control_flow_branch_context(branch, &result, joined_result.as_ref(), context)
         });
-        context.bindings.begin_inference_transaction();
         let outcome = if admitted_context {
             match branch_expected.as_ref() {
                 Some(expected) => context.infer_admitted_outcome(branch, expected),
@@ -82,6 +103,7 @@ fn infer_private_control_flow_results<'a>(
         };
         if !outcome.may_contribute {
             context.bindings.rollback_inference_transaction();
+            context.bindings.truncate(binding_count);
             continue;
         }
         if !merge_private_control_flow_result(
@@ -97,6 +119,7 @@ fn infer_private_control_flow_results<'a>(
         } else {
             context.bindings.commit_inference_transaction();
         }
+        context.bindings.truncate(binding_count);
     }
     materialize_private_control_flow_result(result, joined_result, join_failed)
 }

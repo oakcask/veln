@@ -309,12 +309,19 @@ pub(super) fn inferred_ordinary_call_effects(
     args: EffectCallArguments<'_>,
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
-) -> Option<(Vec<String>, crate::semantic_model::TypeArgs)> {
-    let progress = infer_effect_call_instance(signature, args, expected, context)?;
+) -> Option<(Vec<String>, EffectCallContext)> {
+    let (progress, bindings) = infer_effect_call_instance(signature, args, expected, context)?;
     // A callable shape is constraint evidence, not a selected callback. Only
     // accepted arguments can retain effects while a result completes later.
-    (progress.complete || progress.result_only_pending)
-        .then(|| (signature.effects.clone(), progress.instance.params))
+    (progress.complete || progress.result_only_pending).then(|| {
+        (
+            signature.effects.clone(),
+            EffectCallContext {
+                params: progress.instance.params,
+                bindings,
+            },
+        )
+    })
 }
 
 fn infer_effect_call_instance(
@@ -322,10 +329,13 @@ fn infer_effect_call_instance(
     args: EffectCallArguments<'_>,
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
-) -> Option<crate::call_resolution::generic::InstanceProgress> {
+) -> Option<(
+    crate::call_resolution::generic::InstanceProgress,
+    Option<PrivateBindings>,
+)> {
     let arguments = args.iter().collect::<Vec<_>>();
     if let Some(mut bindings) = incomplete_effect_call_bindings(&arguments, context.bindings) {
-        return infer_checked_effect_call_instance(
+        let progress = infer_checked_effect_call_instance(
             signature,
             &arguments,
             expected,
@@ -338,7 +348,8 @@ fn infer_effect_call_instance(
             }),
             context.adts,
             context.retry_generic_arguments,
-        );
+        )?;
+        return Some((progress, Some(bindings)));
     }
     let mut rejected = vec![false; arguments.len()];
     // Use the same bounded sibling completion and context-change retries as
@@ -365,7 +376,7 @@ fn infer_effect_call_instance(
     // Result-only holes can still complete later, without changing concrete
     // invocation effects. A failed query under a complete argument context,
     // however, is rejection rather than evidence for a pending result.
-    (!rejected.iter().any(|rejected| *rejected)).then_some(progress)
+    (!rejected.iter().any(|rejected| *rejected)).then_some((progress, None))
 }
 
 fn type_for_inferred_effect_call(
@@ -374,7 +385,7 @@ fn type_for_inferred_effect_call(
     expected: &Type,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
-    infer_effect_call_instance(signature, args, Some(expected), context).map(|progress| {
+    infer_effect_call_instance(signature, args, Some(expected), context).map(|(progress, _)| {
         if !progress.complete
             && !progress.result_only_pending
             && let Some(incomplete) = context.incomplete_argument

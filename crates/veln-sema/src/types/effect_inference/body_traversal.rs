@@ -373,16 +373,21 @@ fn visit_nested_effect_regions(
             );
         }
         _ => {
-            let params = effect_region_call_arguments(expr).and_then(|(callee, args)| {
+            let call = effect_region_call_arguments(expr).and_then(|(callee, args)| {
                 let expr_context =
                     context.expression_context(current_module, current_package, bindings);
-                super::super::expression_effects::effect_call_parameter_contexts(
+                super::super::expression_effects::effect_call_context(
                     callee,
                     args,
                     expected,
                     &expr_context,
                 )
             });
+            if let Some(call) = &call {
+                // This is the same accepted state used by the collector. Keep
+                // it in the expression journal, not in neighboring regions.
+                call.complete_bindings(bindings);
+            }
             let mut visit_child = |child: &Expr, child_expected: Option<&Type>| {
                 visit_nested_effect_regions(
                     child,
@@ -401,7 +406,7 @@ fn visit_nested_effect_regions(
             visit_effect_region_children(
                 expr,
                 expected,
-                params.as_ref().map(|params| params.as_slice()),
+                call.as_ref().map(|call| call.params.as_slice()),
                 &mut visit_child,
             );
         }
@@ -428,7 +433,7 @@ fn visit_pattern_effect_regions(
     for arm in arms {
         let binding_count = bindings.len();
         record_scoped_binding_count(bindings);
-        collect_effect_pattern_bindings(
+        collect_typed_pattern_bindings(
             &arm.pattern,
             &scrutinee_type,
             current_module,

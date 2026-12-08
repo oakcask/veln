@@ -1,0 +1,15 @@
+# Compiler/backend contract: accepted sibling-completed instances keep their
+# effects across block and match regions. Each inner shared body runs once in
+# source order; this is not a test of the println API.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

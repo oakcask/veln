@@ -5,6 +5,7 @@ mod dictionary_effects;
 mod fallback_acceptance;
 mod invocation_effects;
 mod same_call_completion;
+mod same_call_regions;
 
 use super::*;
 use crate::semantic_model::Type;

@@ -157,6 +157,23 @@ examples check both public boundaries and wrapper-call provenance. The
 [`execution example`](../../examples/specification/run/generic-same-call-completion/)
 declares the required effect and observes each initializer's body exactly once.
 
+Completion also reaches lexical regions in later arguments of the accepted call.
+For example, in `choose(xs, begin ... end)`, the first parameter's `Vec<Int>`
+context completes `xs` before an unannotated initializer `let n = call(xs)`
+inside the block is checked for effects. The block need not return that call
+directly. Matching `Some(xs)` in the later argument supplies the same completed
+payload type to `Some(n)`, including inside an arm-local block. The inner
+accepted `call` requires its concrete invocation effects through a private
+wrapper; no prior completing statement or explicit type argument is required.
+A rejected enclosing call or callback selection exports no tentative completion
+or rejected callee effects. Independently evaluated arguments retain their effects,
+and arm-local bindings do not escape their region. The region-completion
+[`human`](../../examples/specification/check/generic-same-call-region-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-same-call-region-effects-json/)
+examples check missing public effects and wrapper-call provenance. The
+[`execution example`](../../examples/specification/run/generic-same-call-regions/)
+checks the declared-effect counterpart with each inner body running once.
+
 [Empty dictionary completion](types.md#inference-rules) follows the same effect
 rule. With `let xs = {}` and `let ys = xs`, a concrete `Dict<String, Int>`
 annotation or known parameter context on either binding lets subsequent direct

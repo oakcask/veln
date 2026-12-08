@@ -36,12 +36,44 @@ impl<'a> EffectCallArguments<'a> {
     }
 }
 
+// An accepted invocation supplies both parameter contexts and the lexical
+// monotypes completed while checking its arguments. Parameters alone cannot
+// describe a non-tail initializer or a match scrutinee inside an argument.
+pub(super) struct EffectCallContext {
+    pub(super) params: crate::semantic_model::TypeArgs,
+    pub(super) bindings: Option<PrivateBindings>,
+}
+
+impl EffectCallContext {
+    pub(super) fn parameters(params: crate::semantic_model::TypeArgs) -> Self {
+        Self {
+            params,
+            bindings: None,
+        }
+    }
+
+    pub(super) fn complete_bindings(&self, target: &mut PrivateBindings) {
+        if let Some(bindings) = &self.bindings {
+            for binding in bindings.iter() {
+                if binding.generic_scheme.is_none()
+                    && let Some(index) = target.iter().rposition(|local| local.name == binding.name)
+                    && monotype_needs_context(&target[index].ty)
+                {
+                    // Keep transparent aliases equivalent even when only one
+                    // of their names was captured by this invocation.
+                    target.set_inferred_type(index, binding.ty.clone());
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn instantiate_call_effect_rows(
     signature: &FunctionSignature,
     args: EffectCallArguments<'_>,
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
-) -> Option<(Vec<String>, crate::semantic_model::TypeArgs)> {
+) -> Option<(Vec<String>, EffectCallContext)> {
     if !signature.type_parameters.is_empty()
         && context.explicit_calls.supports_inference(signature)
         && args.len() == signature.params.len()
@@ -59,7 +91,12 @@ pub(super) fn instantiate_call_effect_rows(
         args,
         context,
     )
-    .map(|effects| (effects, signature.params.clone()))
+    .map(|effects| {
+        (
+            effects,
+            EffectCallContext::parameters(signature.params.clone()),
+        )
+    })
 }
 
 pub(super) fn instantiate_local_call_effect_rows(

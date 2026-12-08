@@ -148,12 +148,12 @@ pub(super) fn collect_expr_effects(
     ExprEffectCollector { context, inferred }.collect(expr, expected);
 }
 
-pub(super) fn effect_call_parameter_contexts(
+pub(super) fn effect_call_context(
     callee: &Expr,
     args: EffectCallArguments<'_>,
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
-) -> Option<crate::semantic_model::TypeArgs> {
+) -> Option<EffectCallContext> {
     ExprEffectCollector {
         context,
         inferred: &mut Vec::new(),
@@ -192,7 +192,7 @@ impl ExprEffectCollector<'_, '_, '_> {
                 for arm in arms {
                     let mut bindings =
                         referenced_private_bindings(&arm.expr, self.context.bindings);
-                    collect_effect_pattern_bindings(
+                    collect_typed_pattern_bindings(
                         &arm.pattern,
                         &scrutinee_type,
                         self.context.current_module,
@@ -232,26 +232,39 @@ impl ExprEffectCollector<'_, '_, '_> {
         args: EffectCallArguments<'_>,
         expected: Option<&Type>,
     ) {
-        let params = self.collect_call_effects(callee, args, expected);
+        let call = self.collect_call_effects(callee, args, expected);
         if callee.callee_name_path().is_none() {
             self.collect(callee, None);
         }
+        // The capture belongs to this accepted invocation only. Rejected
+        // calls still collect independent argument effects in the old state.
+        let context = ExprEffectContext {
+            bindings: call
+                .as_ref()
+                .and_then(|call| call.bindings.as_deref())
+                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+            ..self.context.clone()
+        };
+        let mut collector = ExprEffectCollector {
+            context: &context,
+            inferred: self.inferred,
+        };
         for (index, argument) in args.iter().enumerate() {
-            self.collect(
+            collector.collect(
                 argument,
-                params.as_ref().and_then(|params| params.get(index)),
+                call.as_ref().and_then(|call| call.params.get(index)),
             );
         }
     }
 
     // Resolve only this invocation. The lexical-region traversal uses exactly
-    // the same parameter contexts without collecting argument subtrees again.
+    // the same parameter and binding contexts without collecting arguments again.
     fn collect_call_effects(
         &mut self,
         callee: &Expr,
         args: EffectCallArguments<'_>,
         expected: Option<&Type>,
-    ) -> Option<crate::semantic_model::TypeArgs> {
+    ) -> Option<EffectCallContext> {
         let segments = callee.callee_name_path()?;
         if matches!(callee.kind, ExprKind::TypeApply { .. })
             && let Some(EffectValueType::Function(signature)) =
@@ -265,7 +278,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             let effects =
                 instantiate_explicit_call_effects(&instance, signature, args, self.context)?;
             self.push_all(&effects);
-            Some(instance.params)
+            Some(EffectCallContext::parameters(instance.params))
         } else {
             self.collect_named_call_effects(segments, args, expected)
         }
@@ -276,7 +289,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         segments: &[String],
         args: EffectCallArguments<'_>,
         expected: Option<&Type>,
-    ) -> Option<crate::semantic_model::TypeArgs> {
+    ) -> Option<EffectCallContext> {
         if let [name] = segments
             && let Some(scheme) = self
                 .context
@@ -316,7 +329,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         segments: &[String],
         args: EffectCallArguments<'_>,
         expected: Option<&Type>,
-    ) -> Option<crate::semantic_model::TypeArgs> {
+    ) -> Option<EffectCallContext> {
         if let [name] = segments
             && local_call_has_bound_effect_row(name, self.context)
         {
@@ -362,7 +375,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             && let Some(binding) = self.context.bindings.iter().rev().find(|b| b.name == *name)
             && let Type::Function { params, .. } = &binding.ty
         {
-            return Some(params.clone());
+            return Some(EffectCallContext::parameters(params.clone()));
         }
         None
     }
@@ -494,52 +507,4 @@ fn ordered_handler_effects(
         }
     }
     retained
-}
-
-// Both the ordinary collector and the separately visited lexical regions must
-// introduce the same monomorphic arm bindings. Pattern payloads use the
-// scrutinee's resolved ADT owner and arguments, never new quantifiers.
-pub(super) fn collect_effect_pattern_bindings(
-    pattern: &veln_ast::Pattern,
-    ty: &Type,
-    current_module: Option<&str>,
-    uses: &[UseDecl],
-    adts: &AdtRegistry,
-    bindings: &mut PrivateBindings,
-) {
-    match &pattern.kind {
-        PatternKind::Constructor { name, args, .. } => {
-            let constructor = adts.descriptor_for_type(ty).and_then(|descriptor| {
-                adts.constructor_for_descriptor(name, descriptor, current_module, uses)
-            });
-            for (index, pattern) in args.iter().enumerate() {
-                let payload = constructor
-                    .and_then(|constructor| {
-                        crate::adt::type_operations::payload_type(ty, constructor, index)
-                    })
-                    .unwrap_or(Type::Unknown);
-                collect_effect_pattern_bindings(
-                    pattern,
-                    &payload,
-                    current_module,
-                    uses,
-                    adts,
-                    bindings,
-                );
-            }
-        }
-        PatternKind::Record(fields) => {
-            for field in fields {
-                collect_effect_pattern_bindings(
-                    &field.pattern,
-                    ty.record_field(&field.name).unwrap_or(&Type::Unknown),
-                    current_module,
-                    uses,
-                    adts,
-                    bindings,
-                );
-            }
-        }
-        _ => collect_pattern_bindings(pattern, ty, bindings),
-    }
 }

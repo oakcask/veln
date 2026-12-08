@@ -61,9 +61,10 @@ pub(crate) fn infer_checked_effect_argument_type(
     )
 }
 
-// Effect queries are read-only outside this call. Within it, reuse the private
-// checker's argument acceptance and journal rather than cloning each argument's
-// captures and losing completion between siblings.
+// Reuse the private checker's argument acceptance and journal rather than
+// cloning each argument's captures and losing completion between siblings.
+// The caller keeps accepted captures for effect collection and lexical regions;
+// failed or incomplete instances roll their tentative changes back here.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn infer_checked_effect_call_instance(
     signature: &FunctionSignature,

@@ -1,0 +1,54 @@
+fn choose<T>(fixed: Vec<Int>, value: T) -> T
+	value
+end
+
+fn noisy<T>(value: T) -> T effects [stdio]
+	stdio::println("body")
+	value
+end
+
+fn block_wrapper() -> ()
+	let pick = choose
+	let call = noisy
+	let xs = []
+	let result = pick(xs, begin
+		let n = call(xs)
+		n
+	end)
+	()
+end
+
+fn match_wrapper() -> ()
+	let pick = choose
+	let call = noisy
+	let xs = []
+	let result = pick(xs, match Some(xs)
+		Some(n) => call(n)
+		None => []
+	end)
+	()
+end
+
+fn match_block_wrapper() -> ()
+	let pick = choose
+	let call = noisy
+	let xs = []
+	let result = pick(xs, match Some(xs)
+		Some(n) => begin
+			let saved = n
+			let output = call(saved)
+			output
+		end
+		None => []
+	end)
+	()
+end
+
+pub fn main() -> () effects [stdio]
+	stdio::println("block")
+	block_wrapper()
+	stdio::println("match")
+	match_wrapper()
+	stdio::println("match block")
+	match_block_wrapper()
+end

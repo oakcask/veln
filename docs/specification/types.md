@@ -680,6 +680,20 @@ whole. Lower bounds `{value: State::Closed, items: Vec<Int>}` and
 `U` waits for an independent `Int` argument. Completing `U` selects
 `{value: State, items: Vec<Int>}`; the earlier singleton is not a fixed context.
 
+A known parameter can complete a lexical monotype for a later argument's inner
+scope. After `let xs = []`, a call to
+`choose<T>(fixed: Vec<Int>, value: T) -> T` with a first argument `xs` makes
+`xs: Vec<Int>` available inside a later `begin` argument, including its
+unannotated non-tail initializers. A later argument matching `Some(xs)` likewise
+binds `Some(n)` with `n: Vec<Int>`. A transparent monomorphic alias of `xs`
+uses the same completion; pattern and block locals remain scoped. This works
+for direct declaration calls and transparent local scheme alias calls. It
+transports the existing monotype, not a new quantifier. Rejected calls discard
+tentative completion, leaving independent later instances available. The
+[`region semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/same_call_regions.rs)
+check accepted instance owners and types together with their
+[invocation effects](effects.md#effect-labels) and rejection-state preservation.
+
 Invariant equality contributions also complete holes in matching structures.
 For invariant `Cell<T>`, an argument of type `Cell<Vec<U>>` can wait for a
 sibling `Cell<Vec<Int>>`; together they determine `T = Vec<Int>` and `U = Int`

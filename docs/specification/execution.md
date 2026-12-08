@@ -104,6 +104,14 @@ nor removes the accepted callees' concrete invocation effects. The checked
 declares the required public effect and observes the completing call's body and
 the later call's body once each.
 
+A later argument can also use that completed local inside a block initializer
+or a match payload. These inner calls retain their accepted instance types and
+concrete effects at the same shared Object boundary. Static completion does
+not run the inner body during checking or add another runtime invocation. The
+checked [`region-completion example`](../../examples/specification/run/generic-same-call-regions/)
+declares the public effect and observes the inner body once for each block,
+match, and match-arm block invocation, in source order.
+
 A call whose argument block completes an existing monomorphic local preserves
 its concrete result type at the erased boundary. Independently completed list
 fields likewise retain their selected instance types. Resolving these static
