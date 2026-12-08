@@ -210,61 +210,8 @@ impl ExprEffectCollector<'_, '_, '_> {
                 self.collect(left, None);
                 self.collect(right, None);
             }
-            ExprKind::Match { scrutinee, arms } => {
-                let input = effect_match_scrutinee_context(scrutinee, arms, self.context);
-                let context = ExprEffectContext {
-                    bindings: input
-                        .as_ref()
-                        .and_then(|input| input.bindings.as_deref())
-                        .map_or(self.context.bindings, |bindings| bindings.as_slice()),
-                    ..self.context.clone()
-                };
-                let scrutinee_expected = input.as_ref().and_then(|input| input.params.first());
-                ExprEffectCollector {
-                    context: &context,
-                    inferred: self.inferred,
-                }
-                .collect(scrutinee, scrutinee_expected);
-                let scrutinee_type = scrutinee_expected
-                    .cloned()
-                    .or_else(|| value_type_for_effect_expr(scrutinee, &context))
-                    .unwrap_or(Type::Unknown);
-                for arm in arms {
-                    let mut bindings = referenced_private_bindings(&arm.expr, context.bindings);
-                    collect_typed_pattern_bindings(
-                        &arm.pattern,
-                        &scrutinee_type,
-                        self.context.current_module,
-                        self.context.uses,
-                        self.context.adts,
-                        &mut bindings,
-                    );
-                    let context = ExprEffectContext {
-                        bindings: &bindings,
-                        ..context.clone()
-                    };
-                    ExprEffectCollector {
-                        context: &context,
-                        inferred: self.inferred,
-                    }
-                    .collect(&arm.expr, expected);
-                }
-            }
-            ExprKind::SchemaEncode { schema, value } => {
-                let input = effect_schema_encode_context(schema, value, self.context);
-                let context = ExprEffectContext {
-                    bindings: input
-                        .as_ref()
-                        .and_then(|input| input.bindings.as_deref())
-                        .map_or(self.context.bindings, |bindings| bindings.as_slice()),
-                    ..self.context.clone()
-                };
-                ExprEffectCollector {
-                    context: &context,
-                    inferred: self.inferred,
-                }
-                .collect(value, input.as_ref().and_then(|input| input.params.first()));
-            }
+            ExprKind::Match { scrutinee, arms } => self.collect_match(scrutinee, arms, expected),
+            ExprKind::SchemaEncode { schema, value } => self.collect_schema_encode(schema, value),
             _ => {
                 any_private_constraint_child(expr, expected, &mut |child, child_expected| {
                     self.collect(child, child_expected);
@@ -272,6 +219,68 @@ impl ExprEffectCollector<'_, '_, '_> {
                 });
             }
         }
+    }
+
+    fn collect_match(
+        &mut self,
+        scrutinee: &Expr,
+        arms: &[veln_ast::MatchArm],
+        expected: Option<&Type>,
+    ) {
+        let input = effect_match_scrutinee_context(scrutinee, arms, self.context);
+        let context = ExprEffectContext {
+            bindings: input
+                .as_ref()
+                .and_then(|input| input.bindings.as_deref())
+                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+            ..self.context.clone()
+        };
+        let scrutinee_expected = input.as_ref().and_then(|input| input.params.first());
+        ExprEffectCollector {
+            context: &context,
+            inferred: self.inferred,
+        }
+        .collect(scrutinee, scrutinee_expected);
+        let scrutinee_type = scrutinee_expected
+            .cloned()
+            .or_else(|| value_type_for_effect_expr(scrutinee, &context))
+            .unwrap_or(Type::Unknown);
+        for arm in arms {
+            let mut bindings = referenced_private_bindings(&arm.expr, context.bindings);
+            collect_typed_pattern_bindings(
+                &arm.pattern,
+                &scrutinee_type,
+                self.context.current_module,
+                self.context.uses,
+                self.context.adts,
+                &mut bindings,
+            );
+            let context = ExprEffectContext {
+                bindings: &bindings,
+                ..context.clone()
+            };
+            ExprEffectCollector {
+                context: &context,
+                inferred: self.inferred,
+            }
+            .collect(&arm.expr, expected);
+        }
+    }
+
+    fn collect_schema_encode(&mut self, schema: &[String], value: &Expr) {
+        let input = effect_schema_encode_context(schema, value, self.context);
+        let context = ExprEffectContext {
+            bindings: input
+                .as_ref()
+                .and_then(|input| input.bindings.as_deref())
+                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+            ..self.context.clone()
+        };
+        ExprEffectCollector {
+            context: &context,
+            inferred: self.inferred,
+        }
+        .collect(value, input.as_ref().and_then(|input| input.params.first()));
     }
 
     fn collect_call(

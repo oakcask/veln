@@ -117,72 +117,97 @@ fn assert_context_lowering(
     let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
     assert_eq!(core.effects, ["stdio"]);
     assert_eq!(ir.effects, core.effects);
-    let (mut core, mut ir) = if annotated {
-        let CoreStmtKind::Let { expr, .. } = &core.body[2].kind else {
+    let core = core_context_input(&core.body[2].kind, schema, annotated);
+    let ir = ir_context_input(&ir.body[2].kind, schema, annotated);
+    let (core, ir) = if block {
+        context_block_tail(core, ir)
+    } else {
+        (core, ir)
+    };
+    assert_context_instance(core, ir, schema, result);
+}
+
+fn core_context_input(stmt: &CoreStmtKind, schema: bool, annotated: bool) -> &veln_core::CoreExpr {
+    if annotated {
+        let CoreStmtKind::Let { expr, .. } = stmt else {
             panic!()
         };
-        let veln_ir::IrStmtKind::Let { value, .. } = &ir.body[2].kind else {
-            panic!()
-        };
-        (expr, value)
+        expr
     } else if schema {
-        let CoreStmtKind::Let { expr, .. } = &core.body[2].kind else {
-            panic!()
-        };
-        let veln_ir::IrStmtKind::Let { value, .. } = &ir.body[2].kind else {
+        let CoreStmtKind::Let { expr, .. } = stmt else {
             panic!()
         };
         let CoreExprKind::Call { args, .. } = &expr.kind else {
             panic!("{expr:#?}")
         };
-        let veln_ir::IrExprKind::Call { args: ir_args, .. } = &value.kind else {
-            panic!()
-        };
         let CoreExprKind::Record(fields) = &args[0].kind else {
             panic!()
         };
-        let veln_ir::IrExprKind::Record(ir_fields) = &ir_args[0].kind else {
-            panic!()
-        };
-        (
-            &fields.iter().find(|f| f.name == "items").unwrap().expr,
-            &ir_fields.iter().find(|f| f.name == "items").unwrap().value,
-        )
+        &fields.iter().find(|f| f.name == "items").unwrap().expr
     } else {
-        let CoreStmtKind::Expr { expr } = &core.body[2].kind else {
-            panic!()
-        };
-        let veln_ir::IrStmtKind::Expr { value } = &ir.body[2].kind else {
+        let CoreStmtKind::Expr { expr } = stmt else {
             panic!()
         };
         let CoreExprKind::Match { scrutinee, .. } = &expr.kind else {
             panic!()
         };
-        let veln_ir::IrExprKind::Match {
-            scrutinee: ir_scrutinee,
-            ..
-        } = &value.kind
-        else {
-            panic!()
-        };
-        (scrutinee.as_ref(), ir_scrutinee.as_ref())
-    };
-    if block {
-        let CoreExprKind::CleanupRegion { region } = &core.kind else {
-            panic!()
-        };
-        let veln_ir::IrExprKind::CleanupRegion { region: ir_region } = &ir.kind else {
-            panic!()
-        };
-        let CoreStmtKind::Return { expr } = &region.last().unwrap().kind else {
-            panic!()
-        };
-        let veln_ir::IrStmtKind::Return { value } = &ir_region.last().unwrap().kind else {
-            panic!()
-        };
-        core = expr;
-        ir = value;
+        scrutinee
     }
+}
+
+fn ir_context_input(stmt: &veln_ir::IrStmtKind, schema: bool, annotated: bool) -> &veln_ir::IrExpr {
+    if annotated {
+        let veln_ir::IrStmtKind::Let { value, .. } = stmt else {
+            panic!()
+        };
+        value
+    } else if schema {
+        let veln_ir::IrStmtKind::Let { value, .. } = stmt else {
+            panic!()
+        };
+        let veln_ir::IrExprKind::Call { args, .. } = &value.kind else {
+            panic!()
+        };
+        let veln_ir::IrExprKind::Record(fields) = &args[0].kind else {
+            panic!()
+        };
+        &fields.iter().find(|f| f.name == "items").unwrap().value
+    } else {
+        let veln_ir::IrStmtKind::Expr { value } = stmt else {
+            panic!()
+        };
+        let veln_ir::IrExprKind::Match { scrutinee, .. } = &value.kind else {
+            panic!()
+        };
+        scrutinee
+    }
+}
+
+fn context_block_tail<'a>(
+    core: &'a veln_core::CoreExpr,
+    ir: &'a veln_ir::IrExpr,
+) -> (&'a veln_core::CoreExpr, &'a veln_ir::IrExpr) {
+    let CoreExprKind::CleanupRegion { region } = &core.kind else {
+        panic!()
+    };
+    let veln_ir::IrExprKind::CleanupRegion { region: ir_region } = &ir.kind else {
+        panic!()
+    };
+    let CoreStmtKind::Return { expr } = &region.last().unwrap().kind else {
+        panic!()
+    };
+    let veln_ir::IrStmtKind::Return { value } = &ir_region.last().unwrap().kind else {
+        panic!()
+    };
+    (expr, value)
+}
+
+fn assert_context_instance(
+    core: &veln_core::CoreExpr,
+    ir: &veln_ir::IrExpr,
+    schema: bool,
+    result: &Type,
+) {
     let CoreExprKind::Call { target, args } = &core.kind else {
         panic!()
     };
