@@ -123,21 +123,36 @@ impl PrivateMatchScope {
             adts,
             bindings,
         );
-        if accepted && let Some(place) = self.place {
-            // ADT bindings share refinement identity. Non-ADT catch-alls
-            // share field identity only for a stable field-backed place, not
-            // a plain record root (which the body checker keeps separate).
-            if matches!(pattern.kind, PatternKind::Binding(_))
-                && bindings.len() > binding_count
-                && (self.refinement.is_some() || bindings.match_refinements.is_field_backed(place))
-            {
-                bindings.link_match_refinement_alias(binding_count, place);
-            }
-            if let Some(arm_type) = arm_type {
-                bindings.match_refinements.push_refinement(place, arm_type);
-            }
+        if accepted {
+            self.link_arm_refinements(pattern, arm_type, binding_count, bindings);
         }
         accepted
+    }
+
+    // Typed locals can be collected for recovery. Stable-place links, however,
+    // are published only after the arm's pattern and coverage are admitted.
+    fn link_arm_refinements(
+        &self,
+        pattern: &Pattern,
+        arm_type: Option<Type>,
+        binding_count: usize,
+        bindings: &mut PrivateBindings,
+    ) {
+        let Some(place) = self.place else {
+            return;
+        };
+        // ADT bindings share refinement identity. Non-ADT catch-alls share
+        // field identity only for a stable field-backed place, not a plain
+        // record root (which the body checker keeps separate).
+        if matches!(pattern.kind, PatternKind::Binding(_))
+            && bindings.len() > binding_count
+            && (self.refinement.is_some() || bindings.match_refinements.is_field_backed(place))
+        {
+            bindings.link_match_refinement_alias(binding_count, place);
+        }
+        if let Some(arm_type) = arm_type {
+            bindings.match_refinements.push_refinement(place, arm_type);
+        }
     }
 }
 

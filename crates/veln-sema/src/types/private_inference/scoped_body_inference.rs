@@ -289,25 +289,7 @@ fn infer_private_let_line(
     expr: &Expr,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (PrivateExprInference, bool) {
-    let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
-        .then(|| context.bindings.transparent_local_index(expr))
-        .flatten();
-    context.bindings.match_refinements.prepare_module_root(
-        expr,
-        context
-            .effect_declarations
-            .map(|declarations| declarations.value_environment),
-        context.current_module,
-        context.current_package,
-    );
-    let module_alias = (matches!(pattern.kind, PatternKind::Binding(_))
-        && matches!(&expr.kind, ExprKind::NamePath { segments, .. } if segments.len() > 1))
-    .then(|| context.bindings.match_refinements.stable_place(expr))
-    .flatten();
-    let refinement_source = alias_source
-        .filter(|&source| context.bindings[source].generic_scheme.is_none())
-        .map(|source| context.bindings.match_refinements.binding_place(source))
-        .or(module_alias);
+    let (alias_source, refinement_source) = private_let_alias_sources(pattern, expr, context);
     let failures_before = *context.failures;
     let annotation_type = annotation.map(|annotation| {
         canonicalize_private_annotation_type(
@@ -367,6 +349,35 @@ fn infer_private_let_line(
         PrivateExprInference::successful(Type::unit()),
         may_contribute,
     )
+}
+
+// Capture alias identities before checking the initializer or publishing locals.
+// Only direct lexical aliases and qualified module roots share a read place.
+fn private_let_alias_sources(
+    pattern: &Pattern,
+    expr: &Expr,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (Option<usize>, Option<usize>) {
+    let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
+        .then(|| context.bindings.transparent_local_index(expr))
+        .flatten();
+    context.bindings.match_refinements.prepare_module_root(
+        expr,
+        context
+            .effect_declarations
+            .map(|declarations| declarations.value_environment),
+        context.current_module,
+        context.current_package,
+    );
+    let module_alias = (matches!(pattern.kind, PatternKind::Binding(_))
+        && matches!(&expr.kind, ExprKind::NamePath { segments, .. } if segments.len() > 1))
+    .then(|| context.bindings.match_refinements.stable_place(expr))
+    .flatten();
+    let refinement_source = alias_source
+        .filter(|&source| context.bindings[source].generic_scheme.is_none())
+        .map(|source| context.bindings.match_refinements.binding_place(source))
+        .or(module_alias);
+    (alias_source, refinement_source)
 }
 
 fn infer_private_let_initializer(

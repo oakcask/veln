@@ -97,17 +97,11 @@ fn infer_private_control_flow_results<'a>(
         context.bindings.begin_inference_transaction();
         let refinement_frames = context.bindings.match_refinements.frame_count();
         let pattern_accepted = bind_private_control_flow_pattern(pattern, scope.as_mut(), context);
-        let admitted_context = expected.is_none()
-            && joined_result.as_ref().is_some_and(
-                crate::aggregate_type_join::AggregateTypeJoin::has_compiler_covariant_root,
-            );
-        let branch_expected = expected.cloned().or_else(|| {
-            private_control_flow_branch_context(branch, &result, joined_result.as_ref(), context)
-        });
         let outcome = infer_private_control_flow_branch(
             branch,
-            branch_expected.as_ref(),
-            admitted_context,
+            expected,
+            &result,
+            joined_result.as_ref(),
             context,
         );
         context
@@ -170,10 +164,18 @@ fn bind_private_control_flow_pattern(
 fn infer_private_control_flow_branch(
     branch: &Expr,
     expected: Option<&Type>,
-    admitted_context: bool,
+    result: &Type,
+    joined: Option<&crate::aggregate_type_join::AggregateTypeJoin>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    match expected {
+    let admitted_context = expected.is_none()
+        && joined.is_some_and(
+            crate::aggregate_type_join::AggregateTypeJoin::has_compiler_covariant_root,
+        );
+    let branch_expected = expected
+        .cloned()
+        .or_else(|| private_control_flow_branch_context(branch, result, joined, context));
+    match branch_expected.as_ref() {
         Some(expected) if admitted_context => context.infer_admitted_outcome(branch, expected),
         Some(expected) => context.infer_expected_outcome(branch, expected),
         expected => context.infer_outcome(branch, expected),
