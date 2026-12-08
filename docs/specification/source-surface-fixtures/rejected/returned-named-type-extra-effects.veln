@@ -1,0 +1,3 @@
+fn value() -> Int effects [stdio] effects [net]
+	1
+end

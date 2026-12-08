@@ -1,0 +1,3 @@
+fn value() -> {callback: fn() -> Int effects [stdio]} effects [stdio] effects [net]
+	callback
+end

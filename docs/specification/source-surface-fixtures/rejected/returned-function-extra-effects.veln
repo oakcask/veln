@@ -1,0 +1,3 @@
+fn factory() -> fn(String) -> Int effects [stdio] effects [net] effects [stdio]
+	count
+end

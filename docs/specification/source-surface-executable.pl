@@ -1372,6 +1372,11 @@ collect_type_until_stop(Stop, [Token | Rest], S, Depth0, Acc0, Acc) :-
     next_type_depth(Kind, Depth0, Depth),
     collect_type_until_stop(Stop, Rest, S, Depth, [Token | Acc0], Acc).
 
+% A returned function type owns the first top-level effects clause. A second
+% clause belongs to the declaration; effects inside type delimiters do not count.
+contextual_type_token(effects, _, Acc) :-
+    reverse(Acc, [t(fn, _) | Tokens]),
+    \+ top_level_type_token(effects, Tokens).
 contextual_type_token(callsite, [t(double_colon, _) | _], _).
 contextual_type_token(callsite, _, []).
 contextual_type_token(callsite, _, [t(arrow, _) | _]).
