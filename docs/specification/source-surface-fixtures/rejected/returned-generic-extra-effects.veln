@@ -1,0 +1,3 @@
+fn value() -> Box<fn() -> Int effects [stdio]> effects [stdio] effects [net]
+	callback
+end

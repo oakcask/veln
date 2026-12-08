@@ -16,6 +16,7 @@ const IDENTITY: &str = "fn identity<T>(value: T) -> T\n value\nend\n";
 mod cross_module;
 mod cross_package;
 mod cross_package_source_identity;
+mod joint;
 mod recovery;
 
 #[test]
@@ -237,18 +238,11 @@ fn generic_explicit_recursive_groups_support_same_type_mutual_calls_and_acyclic_
 }
 
 #[test]
-fn generic_explicit_calls_support_public_aliases_but_not_joint_effect_binders() {
+fn generic_explicit_calls_support_ordinary_public_aliases_and_joint_declarations() {
     let (_, diagnostics) = analyze(&format!(
         "{IDENTITY}pub fn renamed = identity\nfn joint<T, effect E>(value: T) -> T\n value\nend\nfn caller() -> ()\n let a = renamed<Int>(1)\n let b = joint<Int>(1)\n ()\nend\n"
     ));
-    assert_eq!(
-        diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.id == "type.explicit_type_arguments")
-            .count(),
-        1,
-        "{diagnostics:#?}"
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
 }
 
 #[test]

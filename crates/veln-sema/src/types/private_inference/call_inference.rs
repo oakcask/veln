@@ -548,6 +548,16 @@ fn infer_private_explicit_call(
             .get(callee, context.current_module, context.current_package)?
             .clone()
     };
+    if let Some(row) = &instance.call_bound_row {
+        return Some(infer_private_row_call(
+            &instance.params,
+            None,
+            &instance.result,
+            row,
+            args,
+            context,
+        ));
+    }
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
     if args.len() != instance.params.len() {

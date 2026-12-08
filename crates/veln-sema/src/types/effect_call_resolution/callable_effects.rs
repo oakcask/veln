@@ -64,6 +64,7 @@ pub(in crate::types) fn instantiate_local_call_effect_rows(
         row.or(inferred_row.as_deref()),
         args,
         context,
+        None,
     )
 }
 
@@ -83,16 +84,18 @@ pub(super) fn instantiate_callable_effect_rows(
         row.as_deref(),
         args,
         context,
+        None,
     )
 }
 
-fn instantiate_callable_effect_rows_with_row(
+pub(super) fn instantiate_callable_effect_rows_with_row(
     params: &crate::semantic_model::TypeArgs,
     variadic: Option<&Type>,
     effects: &[String],
     row: Option<&str>,
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
+    result_context: Option<(&Type, &Type)>,
 ) -> Option<(Vec<String>, EffectCallContext)> {
     let arity_matches =
         args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
@@ -101,7 +104,10 @@ fn instantiate_callable_effect_rows_with_row(
     }
     let arguments = args.iter().collect::<Vec<_>>();
     let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
-    if bindings.is_none() && pure_row_free_call_wraps_call(row, effects, args) {
+    if result_context.is_none()
+        && bindings.is_none()
+        && pure_row_free_call_wraps_call(row, effects, args)
+    {
         // The expression-effect collector visits argument calls separately.
         // A pure, row-free callee contributes no additional effects, so
         // recursively reconstructing a nested call's type here only repeats
@@ -120,6 +126,15 @@ fn instantiate_callable_effect_rows_with_row(
         context,
     )?;
     let row_substitutions = checked_callable_row_substitutions(row, &comparisons, context.adts)?;
+    if let Some((result, expected)) = result_context
+        && !crate::type_relations::is_assignable_with_registry(
+            expected,
+            &instantiate_effect_rows_in_type(result, &row_substitutions),
+            context.adts,
+        )
+    {
+        return None;
+    }
     Some((
         instantiate_effect_rows(effects, &row_substitutions),
         EffectCallContext {

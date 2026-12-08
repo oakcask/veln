@@ -123,7 +123,7 @@ pub(crate) fn in_direct_scope(function: &FunctionSignature, environment: &TypeEn
     // Resolution has already selected the visible declaration through the caller's
     // imports, including source-loaded dependencies. Instantiate that owner; never
     // select a namesake or change declaration-owned binder identities here.
-    environment.supports_explicit_generic_call(function)
+    environment.supports_ordinary_generic_call(function)
         && function.variadic.is_none()
         && crate::effect_rows::call_bound_effect_row(
             &function.params,
@@ -132,6 +132,19 @@ pub(crate) fn in_direct_scope(function: &FunctionSignature, environment: &TypeEn
             &function.effects,
         )
         .is_none()
+}
+
+// Joint schemes are supported only at explicit declaration calls. Keep ordinary
+// inference, transparent scheme aliases and monotype selection on their old scope,
+// including declarations whose effect binder happens not to occur in the signature.
+pub(crate) fn in_explicit_direct_scope(
+    function: &FunctionSignature,
+    environment: &TypeEnvironment,
+) -> bool {
+    environment.supports_explicit_generic_call(function)
+        && function.variadic.is_none()
+        && (environment.supports_ordinary_generic_call(function)
+            || function.alias_declaration.is_none())
 }
 
 pub(crate) fn explicit_arguments(
@@ -254,7 +267,7 @@ fn instance_types(
     caller: &Function,
     environment: &TypeEnvironment,
 ) -> Option<(TypeArgs, Type)> {
-    if !in_direct_scope(function, environment)
+    if !in_explicit_direct_scope(function, environment)
         || function.type_parameters.is_empty()
         || function.return_type.contains_unknown()
         || function.params.iter().any(Type::contains_unknown)
@@ -303,6 +316,80 @@ pub(crate) struct ExplicitCallType {
     pub(crate) target_name: String,
     pub(crate) params: TypeArgs,
     pub(crate) result: Type,
+    pub(crate) call_bound_row: Option<String>,
+}
+
+pub(crate) const EXPLICIT_CALL_ROW: &str = "$explicit_call_row";
+
+fn explicit_row_renaming(
+    function: &FunctionSignature,
+    environment: &TypeEnvironment,
+) -> crate::effect_rows::EffectRowSubstitutions {
+    environment
+        .explicit_generic_effect_binder(function)
+        .map(|binder| vec![(binder.name.clone(), vec![format!("...{EXPLICIT_CALL_ROW}")])])
+        .unwrap_or_default()
+}
+
+pub(crate) fn explicit_call_origin(
+    function: &FunctionSignature,
+    environment: &TypeEnvironment,
+) -> CallOrigin {
+    let mut origin = call_origin(function);
+    origin.effects = crate::effect_rows::instantiate_effect_rows(
+        &origin.effects,
+        &explicit_row_renaming(function, environment),
+    );
+    origin
+}
+
+// Rename only the declaration-bound row before inserting caller types. A fixed
+// ordinary argument may itself contain a rigid row, even one with the same source
+// spelling as the callee binder. That row must never become call-bound.
+pub(crate) fn explicit_instance(
+    function: &FunctionSignature,
+    arguments: &[Type],
+    environment: &TypeEnvironment,
+) -> ExplicitCallType {
+    use crate::effect_rows::instantiate_effect_rows_in_type;
+    if environment
+        .explicit_generic_effect_binder(function)
+        .is_none()
+    {
+        let (params, result) = instantiate(function, arguments);
+        return ExplicitCallType {
+            target_name: function.target_name.clone(),
+            params,
+            result,
+            call_bound_row: None,
+        };
+    }
+    let call_bound_row = Some(EXPLICIT_CALL_ROW.to_string());
+    let rows = explicit_row_renaming(function, environment);
+    let substitutions = function
+        .type_parameters
+        .iter()
+        .zip(arguments)
+        .map(|(parameter, argument)| (parameter.identity.as_str(), argument))
+        .collect::<HashMap<_, _>>();
+    ExplicitCallType {
+        target_name: function.target_name.clone(),
+        params: function
+            .params
+            .iter()
+            .map(|param| {
+                substitute(
+                    &instantiate_effect_rows_in_type(param, &rows),
+                    &substitutions,
+                )
+            })
+            .collect(),
+        result: substitute(
+            &instantiate_effect_rows_in_type(&function.return_type, &rows),
+            &substitutions,
+        ),
+        call_bound_row,
+    }
 }
 
 fn inferred_declarations(
@@ -433,6 +520,7 @@ impl ExplicitCallTypes {
         let (params, result) = instantiate(function, arguments);
         Some(ExplicitCallType {
             target_name: function.target_name.clone(),
+            call_bound_row: None,
             params,
             result,
         })
@@ -481,7 +569,12 @@ impl ExplicitCallTypes {
                 declaration.module_name.as_deref(),
                 declaration.name.as_str(),
             ))
-            && let Some((params, result)) = instance_types(function, expr, caller, environment)
+            && in_explicit_direct_scope(function, environment)
+            && !function.type_parameters.is_empty()
+            && !function.return_type.contains_unknown()
+            && !function.params.iter().any(Type::contains_unknown)
+            && let Some(arguments) = explicit_arguments(expr, caller, environment)
+            && arguments.len() == function.type_parameters.len()
         {
             self.calls.insert(
                 ExplicitCallSite::new(
@@ -489,13 +582,10 @@ impl ExplicitCallTypes {
                     caller.module_name.as_deref(),
                     caller.package_name.as_deref(),
                 ),
-                ExplicitCallType {
-                    target_name: function.target_name.clone(),
-                    params,
-                    result,
-                },
+                explicit_instance(function, &arguments, environment),
             );
         }
+
         match &expr.kind {
             ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
                 self.body(body, caller, environment, signatures)

@@ -54,6 +54,25 @@ Object method per reachable owner. Schemes loaded only from compiled
 package/interface artifacts, runtime type witnesses,
 and monomorphization are not part of this facility.
 
+Explicit ordinary arguments on a [joint type/row declaration](types.md#explicit-types-with-an-inferred-effect-row)
+use the same shared body. The accepted ordinary types and solved callback rows
+survive checked core and typed IR; neither ordinary types nor effect rows add
+runtime arguments or call-site specializations. Different `Int`/`String`,
+`Float`, structural, and callback instances use the declaration's one erased
+method. An enclosing rigid row changes no runtime representation. Imported
+source declarations, including dependency-owned targets selected through module
+aliases, retain that owner at the erased boundary.
+
+The checked [`joint execution`](../../examples/specification/run/generic-explicit-joint-calls/)
+observes independent type orders, callback invocation and returned callback
+effects, source-import linkage, and one left-to-right evaluation of an effectful
+callback factory and value argument. Its source comments identify the type
+substitution, result-row, and erased callback failures detected by those
+observations. The method-table tests above check one shared Object descriptor
+per declaration and no extra type or row parameters. Joint omitted-argument
+inference, function scheme aliases, and artifact-only linkage are not part of
+this boundary.
+
 ## Inferred generic call execution
 
 [Inferred direct calls](types.md#inferred-generic-direct-calls) retain
@@ -298,7 +317,7 @@ alias chain, nominally distinct ADTs, and ordered argument/body effects. The
 [`method-table test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 checks one Object method per original declaration and no alias-specific body.
 This boundary requires declaration sources and ordinary binders without an
-effect-row binder; artifact-only and joint type/row linkage remain unsupported.
+effect-row binder; artifact-only and joint type/row scheme-alias linkage remain unsupported.
 
 ## Runtime readiness and host boundaries
 

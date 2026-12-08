@@ -14,7 +14,7 @@ pub(super) fn initial_environment(
     TypeEnvironment {
         resolution_use_index: Arc::default(),
         recursive_groups: HashMap::new(),
-        explicit_generic_declarations: HashSet::new(),
+        explicit_generic_declarations: HashMap::new(),
         module_values,
         module_values_by_identity,
         bare_module_value_exports: HashMap::new(),

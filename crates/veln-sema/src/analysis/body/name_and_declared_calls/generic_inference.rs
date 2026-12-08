@@ -372,8 +372,9 @@ impl FunctionChecker<'_> {
                     )
                 })
             })
-            .collect();
-        let valid = self.check_inferred_call_arguments(inferred, &call.origin, &Default::default());
+            .collect::<Vec<_>>();
+        let valid =
+            self.check_inferred_call_arguments(&inferred, &call.origin, &Default::default());
         if let Some(expected) = call.expected {
             self.check_assignable(call.expr, &expected.ty, result, expected, "call_result");
         }

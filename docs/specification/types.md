@@ -339,15 +339,73 @@ argument expressions retain their existing left-to-right, single-evaluation
 behavior through the
 [JVM boundary](execution.md#explicit-generic-call-execution).
 
-Omitted arguments use the inference and local completion rules below.
+For declarations without an effect-row binder, omitted arguments use the
+inference and local completion rules below.
 [Transparent local scheme aliases](#local-generic-function-scheme-aliases) support
-both call forms. Neither form exposes schemes in package/interface artifacts. Cross-package support requires the
-dependency declaration source to be loaded; consuming only compiled artifacts
-is not supported by this facility.
-It does not support
-functions with an effect-row binder, partial type lists, standalone
-`identity<Int>` values, or higher-rank callbacks. Existing compiler-known typed
-calls and effect-row-only functions retain their separate rules.
+both call forms for those ordinary-only schemes. Cross-package support requires
+the dependency declaration source to be loaded; consuming only compiled artifacts
+is not supported by this facility. Partial type lists, standalone
+`identity<Int>` values, and higher-rank callbacks remain unsupported.
+Existing compiler-known typed calls and effect-row-only functions retain their
+separate rules.
+
+### Explicit types with an inferred effect row
+
+A source-loaded fixed-arity declaration may bind ordinary types and one effect
+row in the same signature. Supply the complete ordinary type list and omit the
+row argument:
+
+```veln
+fn apply<T, U, effect E>(f: fn(T) -> U effects [...E], x: T) -> U effects [...E]
+	f(x)
+end
+
+fn text(x: Int) -> String
+	int_to_string(x)
+end
+
+pub fn answer() -> String
+	apply<Int, String>(text, 42)
+end
+```
+
+`T` and `U` are fixed to `Int` and `String` in declaration order. Only `E` is
+inferred. The checker validates every callback against the complete type and
+row substitution. A pure callback selects an empty row; a `stdio` callback
+selects `stdio`; a callback with an enclosing rigid row retains that tail.
+The existing row solver takes the least lower bound and checks every upper
+bound. A call-bound row with no lower bound becomes empty, including a row
+that occurs only in the result. Rows inside a written ordinary type argument
+remain rigid; they do not become the callee's row, even with the same spelling.
+
+Each call has an independent instance. The accepted parameter types, result
+and callback rows, and owning declaration survive checked core and typed IR
+lowering. The same-module, visible cross-module, and source-dependency import
+rules above apply, including module import aliases and full written paths.
+Definitions still require complete signatures and rigid checking. Type-changing
+recursive calls remain invalid.
+
+A wrong type or value argument count, incompatible value or callback, row upper
+bound conflict, unresolved explicit type, or incompatible result context rejects
+the call. Rejection publishes neither its tentative result nor its row or
+checked-call instance. It also rolls back tentative completion of monomorphic
+locals, including through argument-block aliases and nested accepted calls.
+Independent argument diagnostics and legitimate argument-evaluation effects
+remain observable. The rejected callee contributes no invocation effects; a
+later valid instance can complete the same local with another type.
+
+This joint facility requires a complete explicit ordinary list on a declaration
+call. It does not add omitted-argument joint inference, joint pending locals,
+joint local/public function scheme aliases or re-exports, joint monotype
+function-value selection, or artifact-only consumption. Those limits also apply
+when the declared effect binder is unused.
+
+The checked [`joint-call source`](../../examples/specification/check/generic-explicit-joint-calls/),
+[`human diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-human/),
+[`JSON diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-json/),
+and [`execution`](../../examples/specification/run/generic-explicit-joint-calls/)
+support these rules. Focused [`semantic tests`](../../crates/veln-sema/src/tests/generic_explicit_direct_calls/joint.rs)
+also check rigid row preservation, failure recovery, and lowering.
 
 The checked [`success`](../../examples/specification/check/generic-explicit-direct-calls/),
 [`human failures`](../../examples/specification/check/generic-explicit-direct-calls-human/),
@@ -2176,7 +2234,10 @@ ordinary type binders and no effect-row binder retain the scheme under the
 [local alias rules](#local-generic-function-scheme-aliases).
 [Public aliases and re-exports](#public-generic-function-scheme-aliases) preserve
 those source-loaded ordinary schemes as well. Artifact-only cross-package
-consumption and ordinary-type/effect-row joint inference remain unsupported. The
+consumption and joint inference with omitted ordinary arguments remain unsupported.
+Complete explicit ordinary lists can infer only the effect row on source-loaded
+declaration calls; joint function scheme aliases and monotype selection remain
+unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 

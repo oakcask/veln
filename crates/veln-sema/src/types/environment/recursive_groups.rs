@@ -11,14 +11,18 @@ impl TypeEnvironment {
             .iter()
             .filter(|function| {
                 !function.type_binders.is_empty()
-                    && function.effect_binder.is_none()
                     && function.return_type.is_some()
                     && function
                         .params
                         .iter()
                         .all(|param| param.ty.is_some() && !param.is_variadic)
             })
-            .map(source_function_publication_key)
+            .map(|function| {
+                (
+                    source_function_publication_key(function),
+                    function.effect_binder.clone(),
+                )
+            })
             .collect();
         if self.explicit_generic_declarations.is_empty() {
             return;
@@ -138,7 +142,22 @@ impl TypeEnvironment {
 
     pub(crate) fn supports_explicit_generic_call(&self, function: &FunctionSignature) -> bool {
         self.explicit_generic_declarations
-            .contains(&function_publication_key(function.declaration()))
+            .contains_key(&function_publication_key(function.declaration()))
+    }
+
+    pub(crate) fn supports_ordinary_generic_call(&self, function: &FunctionSignature) -> bool {
+        self.explicit_generic_declarations
+            .get(&function_publication_key(function.declaration()))
+            .is_some_and(Option::is_none)
+    }
+
+    pub(crate) fn explicit_generic_effect_binder(
+        &self,
+        function: &FunctionSignature,
+    ) -> Option<&veln_ast::EffectBinder> {
+        self.explicit_generic_declarations
+            .get(&function_publication_key(function.declaration()))?
+            .as_ref()
     }
 
     pub(crate) fn same_recursive_group(

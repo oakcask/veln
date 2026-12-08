@@ -1,0 +1,13 @@
+# Backend contract: type/row instances retain source owners and callback erasure with ordered single evaluation.
+command = ["run", "main", "."]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

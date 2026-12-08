@@ -20,8 +20,9 @@ to add tracing. Their bodies forward results without inspecting them.
 
 The current [type rules](../specification/types.md#explicit-generic-direct-calls)
 support source-loaded direct calls with complete explicit ordinary type
-arguments and no effect-row binder, including visible cross-module and
-dependency-owned functions selected through imports and module import aliases.
+arguments, including joint declarations with an inferred effect row and visible
+cross-module and dependency-owned functions selected through imports and module
+import aliases.
 [Immediate omitted-argument inference](../specification/types.md#inferred-generic-direct-calls)
 also works when value arguments and available result context determine every
 ordinary binder within the expression.
@@ -34,8 +35,8 @@ and [public aliases and re-exports](../specification/types.md#public-generic-fun
 retain those source-loaded ordinary-type schemes for independent calls and
 per-use monotype selection, including through dependency package exports.
 They still exclude effect-row binders and artifact-only consumers.
-These facilities do not satisfy the wrappers' dependency on joint
-ordinary-type/effect-row instantiation and retained schemes in artifacts. The
+These facilities do not yet satisfy the wrappers' dependency on omitted-argument
+joint type/row inference, joint scheme aliases, and retained schemes in artifacts. The
 [generic-functions proposal](generic-functions.md) owns those remaining
 requirements. These are concrete language limitations
 relevant to generalizing the wrappers, not evidence of poor historical design.

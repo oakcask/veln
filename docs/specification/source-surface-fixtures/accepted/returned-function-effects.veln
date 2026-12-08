@@ -1,0 +1,31 @@
+fn callback_only() -> fn(String) -> Int effects [stdio]
+	count
+end
+
+fn factory() -> fn(String) -> Int effects [stdio] effects [stdio]
+	count
+end
+
+fn keep<T, U, effect E>(callback: fn(T) -> U effects [...E]) -> fn(T) -> U effects [...E]
+	callback
+end
+
+fn callback_with_effectful_parameter() -> fn(fn() -> Int effects [stdio]) -> Int effects [stdio] effects [net]
+	apply
+end
+
+fn located_factory() -> result: fn() -> () effects [stdio] effects [net] callsite
+	callback
+end
+
+fn located_callback() -> fn() -> callsite effects [stdio] callsite
+	callback
+end
+
+fn nested_record() -> {callback: fn() -> Int effects [stdio]} effects [net]
+	value
+end
+
+fn nested_generic() -> Box<fn() -> Int effects [stdio]> effects [net]
+	value
+end
