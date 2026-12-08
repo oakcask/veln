@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::symbols::imported_function_is_visible;
 use std::ops::{Deref, DerefMut};
 
 pub(crate) struct PrivateBindings {
@@ -234,8 +235,7 @@ pub(crate) fn function_signature_path<'a>(
                         function,
                         use_decl,
                         current_module,
-                        current_package,
-                        companion_access_targets,
+                        Some(companion_access_targets),
                     )
             })
         }
@@ -349,40 +349,6 @@ pub(crate) fn is_rejected_callsite_binding(name: &str, bindings: &PrivateBinding
     #[cfg(test)]
     private_inference_counters::record_callsite_builtin_presence_step();
     bindings.has_builtin_callsite
-}
-
-pub(crate) fn imported_function_is_visible(
-    function: &FunctionSignature,
-    use_decl: &UseDecl,
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    companion_access_targets: &BTreeMap<String, String>,
-) -> bool {
-    if use_decl.importing_package.as_deref() != current_package
-        || function.package_name != use_decl.resolved_target().package
-    {
-        return false;
-    }
-    if function.visibility == Visibility::Public {
-        return true;
-    }
-    if use_decl.package.is_none()
-        && use_decl.importing_package.as_deref() == Some(veln_stdlib::PACKAGE_NAME)
-        && function
-            .module_name
-            .as_deref()
-            .is_some_and(|module| module.starts_with("std::"))
-    {
-        return true;
-    }
-    use_decl.package.is_none()
-        && current_module.is_some_and(|current_module| {
-            function.module_name.as_ref().is_some_and(|target_module| {
-                companion_access_targets
-                    .get(current_module)
-                    .is_some_and(|allowed| allowed == target_module)
-            })
-        })
 }
 
 // Scheme eligibility is a declaration fact, not a type-shape heuristic. A

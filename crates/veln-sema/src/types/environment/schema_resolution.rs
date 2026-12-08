@@ -277,40 +277,4 @@ impl TypeEnvironment {
                 })
             })
     }
-
-    pub(super) fn imported_function_is_visible(
-        &self,
-        function: &FunctionSignature,
-        use_decl: &UseDecl,
-        current_module: Option<&str>,
-        allow_companion_private_access: bool,
-    ) -> bool {
-        if function.package_name != use_decl.resolved_target().package {
-            return false;
-        }
-        if function.visibility == Visibility::Public {
-            return true;
-        }
-        if use_decl.package.is_some() {
-            return false;
-        }
-        if use_decl.importing_package.as_deref() == Some(veln_stdlib::PACKAGE_NAME)
-            && function
-                .module_name
-                .as_deref()
-                .is_some_and(|module| module.starts_with("std::"))
-        {
-            return true;
-        }
-        if !allow_companion_private_access {
-            return false;
-        }
-        current_module.is_some_and(|current_module| {
-            function.module_name.as_ref().is_some_and(|target_module| {
-                self.companion_function_access_targets
-                    .get(current_module)
-                    .is_some_and(|allowed_target| allowed_target == target_module)
-            })
-        })
-    }
 }

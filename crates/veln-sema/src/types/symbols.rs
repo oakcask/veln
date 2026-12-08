@@ -602,6 +602,44 @@ pub(super) fn imported_use_for_path_in_owner<'a>(
     )
 }
 
+// Import selection owns the importing package and target module. This shared
+// predicate checks target ownership and access, not name or import selection.
+// Value lookup supplies no companion access; standard-internal access is separate.
+pub(super) fn imported_function_is_visible(
+    function: &FunctionSignature,
+    use_decl: &UseDecl,
+    current_module: Option<&str>,
+    companion_access_targets: Option<&BTreeMap<String, String>>,
+) -> bool {
+    if function.package_name != use_decl.resolved_target().package {
+        return false;
+    }
+    if function.visibility == Visibility::Public {
+        return true;
+    }
+    if use_decl.package.is_some() {
+        return false;
+    }
+    if use_decl.importing_package.as_deref() == Some(veln_stdlib::PACKAGE_NAME)
+        && function
+            .module_name
+            .as_deref()
+            .is_some_and(|module| module.starts_with("std::"))
+    {
+        return true;
+    }
+    let Some(companion_access_targets) = companion_access_targets else {
+        return false;
+    };
+    current_module.is_some_and(|current_module| {
+        function.module_name.as_ref().is_some_and(|target_module| {
+            companion_access_targets
+                .get(current_module)
+                .is_some_and(|allowed_target| allowed_target == target_module)
+        })
+    })
+}
+
 pub(super) fn companion_private_schema_access_allowed(
     use_decl: &UseDecl,
     current_module: Option<&str>,

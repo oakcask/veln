@@ -1299,3 +1299,5 @@ mod module_value_owners;
 mod package_scoped_helpers;
 mod quarantine_recovery;
 mod schema_type_identity;
+
+mod function_visibility;
