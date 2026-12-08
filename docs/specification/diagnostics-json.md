@@ -272,7 +272,11 @@ without its ordinary type list reports
 `this function requires explicit ordinary type arguments`. A joint alias
 reference used as a function value outside a transparent initializer reports
 the same identifier at the reference with `joint generic function value
-requires an explicit call`. Both relate the original `generic_declaration`.
+requires an explicit call`. This value-selection rejection also applies to a
+joint declaration reference whose unchanged callable shape fits the complete
+expected monotype because its binders are unused. An annotated initializer does not
+turn that reference into an accepted monomorphic value. Both call and
+value-selection failures relate the original `generic_declaration`.
 The checked [`joint alias human`](../../examples/specification/check/generic-joint-local-explicit-aliases-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-local-explicit-aliases-json/)
 examples cover these failures, original binders, and rejected-instance isolation.
@@ -298,9 +302,13 @@ accepted explicit calls as controls.
 
 Nested argument failures retain their own diagnostic locations. An ordinary type
 mismatch in a `match` arm reports `type.mismatch` at the incompatible arm
-expression. A nested joint call reports an omitted ordinary list at its callee,
-a wrong explicit count at its type-applied callee, or an unresolved explicit
-type at that type name. A fixed declared result type or a valid enclosing block tail does not
+expression. An incompatible constructor payload pattern reports `type.mismatch`
+at that payload, with `constraint: "constructor_payload_pattern"`. A duplicate
+payload binding or one that shadows the built-in `callsite` keeps
+`name.duplicate` or `name.callsite_shadow` at the binding, with the original
+binding or modifier in related context. A nested joint call reports an omitted
+ordinary list at its callee, a wrong explicit count at its type-applied callee,
+or an unresolved explicit type at that type name. A fixed declared result type or a valid enclosing block tail does not
 suppress that failure. Under the [argument rejection rules](types.md#explicit-types-with-an-inferred-effect-row),
 neither the inner nor the outer rejected invocation causes an additional
 `effect.missing_public`. Independent argument effects still do, with the
@@ -310,7 +318,15 @@ retain their effect requirements. The argument-admission
 and [`JSON`](../../examples/specification/check/generic-joint-public-argument-admission-json/)
 examples corroborate the primary spans, original-declaration notes, and effect
 provenance through bare calls and blocks containing initializers or non-tail
-statements.
+statements. The scoped-admission
+[`human`](../../examples/specification/check/generic-joint-public-scoped-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-scoped-admission-json/)
+examples corroborate constructor payload and binding failures, unsupported
+joint value selection through declarations and aliases, and the separation
+of their diagnostics from public effect requirements. Accepted calls under
+arm-local refinements retain `effect.missing_public` for undeclared invocation
+effects; rejecting an enclosing argument does not add that diagnostic for
+the rejected callee.
 
 [Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
 the owning declaration's count and substitution diagnostic rules. Ordinary-only
