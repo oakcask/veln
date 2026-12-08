@@ -62,17 +62,7 @@ fn infer_schema_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     let Some(declarations) = context.effect_declarations else {
-        // Ordinary private-signature inference keeps its recovery behavior.
-        for (index, arg) in args.iter().enumerate() {
-            let expected = if is_decode && index == 0 {
-                Some(Type::named("ByteView", Vec::new()))
-            } else if index == 1 {
-                Some(Type::named("ByteOffset", Vec::new()))
-            } else {
-                None
-            };
-            context.infer(arg, expected.as_ref());
-        }
+        infer_recovery_schema_arguments(args, is_decode, context);
         return PrivateExprInference::successful(Type::Unknown);
     };
     // Resolve the declaration independently of the surrounding expected type.
@@ -102,5 +92,24 @@ fn infer_schema_call(
             may_contribute: false,
             accepted: false,
         }
+    }
+}
+
+// Ordinary private-signature inference keeps its recovery contexts without
+// treating unavailable declaration results as accepted effect-call evidence.
+fn infer_recovery_schema_arguments(
+    args: &[&Expr],
+    is_decode: bool,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    for (index, arg) in args.iter().enumerate() {
+        let expected = if is_decode && index == 0 {
+            Some(Type::named("ByteView", Vec::new()))
+        } else if index == 1 {
+            Some(Type::named("ByteOffset", Vec::new()))
+        } else {
+            None
+        };
+        context.infer(arg, expected.as_ref());
     }
 }
