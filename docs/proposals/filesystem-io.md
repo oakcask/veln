@@ -152,7 +152,10 @@ reported-prefix replacement and extension, shared sequential-position
 preservation, pre-transfer rejection, and interrupted-transfer unknown progress.
 It also owns bounded `ReadFile` read-only open and native sequential/positional
 read, including established-prefix unknown consumption, open-channel absolute
-cursor recovery, interruption invalidation, and normal release.
+cursor recovery, interruption invalidation, and normal release. Bounded
+scoped-fake and rooted-host `WriteFile` truncation, including known and unknown
+mutation failures and their cursor-recovery limits, also belongs to that
+specification.
 The rows below define the remaining production and host-adapter obligations
 outside those implemented slices. Fake evidence alone does not establish host
 behavior.
@@ -192,8 +195,10 @@ seek, and positional results for the scoped fake. It also owns bounded
 rooted-host seek-beyond-end sequential extension, prevalidated invalid-seek
 preservation, positional writes that preserve the shared sequential position
 on success, and bounded `ReadFile` open/read transitions with unknown-consumption
-cursor recovery and normal release. The table defines the remaining production
-contract outside those implemented observations, including uncertain host-seek outcomes
+cursor recovery and normal release. Bounded scoped-fake and rooted-host
+`WriteFile` truncation also preserves independent-open cursors and clamps the
+target open's known cursor. The table defines the remaining production contract
+outside those implemented observations, including uncertain host-seek outcomes
 and broader capability and closed-state conformance. The scoped fake does not
 establish those host boundaries.
 
@@ -285,14 +290,10 @@ per-open lifecycle, synchronized state, and scripted failures.
 
 The checked feasibility foundation belongs to the
 [current specification](../specification/standard-library-filesystem-io.md).
-The evidence below is planned for the remaining behavior. The implemented
-direct-facade validation, complete-transfer matrices, scoped-fake cursor and
-positional observations, and bounded rooted-host sequential-extension and
-positional-write observations, and bounded `ReadFile` open/read observations
-and normal-release limits belong to the
-[current specification](../specification/standard-library-filesystem-io.md#provider-bound-dispatch).
-The planned host-transfer and positional evidence below excludes those bounded
-`ReadFile` read and `WriteFile` write slices. Broader error translation,
+The evidence below is planned for the remaining behavior. The current
+specification owns the implemented bounded facade, complete-transfer, cursor,
+rooted-host read/write, truncation, and normal-release outcomes. Planned
+evidence below excludes those bounded slices. Broader error translation,
 uncertain host-seek recovery, and concurrent per-open admission remain
 unimplemented.
 Expected byte sequences and state transitions come from the contracts and
@@ -304,7 +305,7 @@ output. Fake tests do not establish real host behavior.
 | Host conversion | An unrepresentable name fails without selecting another entry; native and portable types cannot be interchanged implicitly. | Companion tests plus focused host-conversion and compiler type-boundary tests. |
 | Host transfer translation | Host adapters preserve established prefixes and report unknown progress when a transfer may have occurred but its exact progress cannot be established. | Focused host-adapter tests for established and uncertain host progress. |
 | Remaining seek and positional IO | Provider and host positional operations satisfy the remaining state-table outcomes, and uncertain host seek failures preserve or invalidate the cursor only as independently established. | Shared provider conformance tests for the remaining positional transitions; host tests for native translation and uncertain host cursor state. |
-| Namespace updates | Open modes, exclusive create, directory operations, rename, and truncation obey the mutation transition table, including failure preservation. | Shared provider conformance tests and focused real-host integration cases. |
+| Remaining namespace updates and truncation | Open modes, exclusive create, directory operations, rename, and truncation outside the bounded scoped-fake and rooted-host `WriteFile` slice obey the mutation transition table, including failure preservation. | Shared provider conformance tests and focused real-host integration cases. |
 | Errors and cleanup | Stable error kinds retain operation and path context; close and cleanup transitions preserve progress and the selected primary failure. | Companion tests plus human/JSON execution coverage where runtime cleanup diagnostics apply. |
 | Real host default | A system handler reaches real files without fake selectors, while an injected fake requires no host-file setup. | Focused host integration and effect-boundary policy checks. |
 
@@ -328,7 +329,7 @@ runtime support exists.
 | Native paths | Keep the current host-owned `Path` as the explicit native boundary; `path::Path` remains portable. Support only exactly representable names initially. | Nonrepresentable names fail with `UnrepresentablePath`; display is never used as a conversion. |
 | Links and confinement | Follow links for ordinary open; explicit follow/no-follow metadata. No confinement or link-creation capability initially. A subtree is only a namespace view. | Dangling links, cycles, unsupported no-follow, and a link outside a subtree cannot be misreported as confined access. |
 | Remaining IO outcomes | Preserve delivered bytes, exact or unknown progress, and typed errors in host adapters. The current specification owns empty-request, direct provider-count validation, sequential direct-facade, and complete-transfer helper outcomes. | Host partial-failure and unknown-progress cases below, excluding the implemented direct and helper matrices. |
-| Seek and mutation | Absolute logical cursor, host-defined gap bytes, append-only writer views, no-replacement atomic rename where supported, and explicit mutation commit facts. | Shared transition cases plus host tests for unsupported and unknown host outcomes. |
+| Remaining seek and mutation | Extend the implemented bounded cursor, transfer, and truncation behavior to the remaining adapters with host-defined gap bytes, append-only writer views, and no-replacement atomic rename where supported, with explicit mutation commit facts. | Shared transition cases plus host tests for unsupported and unknown host outcomes outside the current specification's bounded slices. |
 | Concurrency and cancellation | Nonblocking per-open admission returns `Busy` for overlapping transfers, seek, truncate, or sync. Close can invalidate an in-flight operation. No bounded host cancellation promise. | Gated overlap, close/interruption races, and reconciliation after unknown cursor or close state. |
 | Cleanup and durability | Reverse-publication cleanup, continue after failures, network-compatible close commit facts and abrupt cleanup precedence. No automatic sync. | Known-false, known-true, and unknown close failures, retries, and body-failure precedence. |
 | Transport and buffering | Add explicit network-to-byte adapters; keep the existing domain-specific transport facade. Buffering is excluded from this implementation. | File/network/memory copy and preserved network context; no file helper acquires `net::IO`. |
