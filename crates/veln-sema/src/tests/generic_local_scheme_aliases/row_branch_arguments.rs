@@ -102,55 +102,64 @@ fn generic_local_scheme_aliases_row_record_branch_instances_agree_with_core_and_
                 );
                 let (module, diagnostics) = analyze(&source);
                 assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
-                let record = Type::Record(
-                    vec![(
-                        "call".into(),
-                        Type::function(vec![Type::int()], Type::int(), vec!["stdio".into()]),
-                    )]
-                    .into(),
-                );
-                let checked = facts(&module, "wrapper");
-                assert_eq!(checked.row_calls.len(), 1);
-                let row = checked.row_calls.values().next().unwrap();
-                assert_eq!(row.params.last(), Some(&record));
-                assert_eq!(row.result, Type::int());
-                assert_eq!(checked.generic.len(), 2);
-                for instance in checked.generic.values() {
-                    assert_eq!(instance.target_name, "identity");
-                    assert_eq!(instance.params.as_slice(), std::slice::from_ref(&record));
-                    assert_eq!(instance.result, record);
-                }
-                let lowered = lower_checked_surface_module(&module);
-                assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-                let core = lowered.core.unwrap();
-                let ir = lowered.ir.unwrap();
-                let core = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
-                let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
-                assert_eq!(core.effects, ir.effects);
-                let mut effects = core.effects.clone();
-                effects.sort();
-                assert_eq!(effects, ["stdio", "time"]);
-                let index = if pending { 2 } else { 1 };
-                let CoreStmtKind::Let { expr, .. } = &core.body[index].kind else {
-                    panic!()
-                };
-                let veln_ir::IrStmtKind::Let { value, .. } = &ir.body[index].kind else {
-                    panic!()
-                };
-                let (owner, args) = super::row_arguments::core_call(expr);
-                let (ir_owner, ir_args) = super::row_arguments::ir_call(value);
-                assert_eq!(owner, "invoke");
-                assert_eq!(ir_owner, owner);
-                assert_eq!(expr.ty, veln_core::CoreType::int());
-                assert_eq!(value.ty, expr.ty);
-                assert_branch_lowering(
-                    args.last().unwrap(),
-                    ir_args.last().unwrap(),
-                    &crate::type_lowering::core_type(&record),
-                );
+                let record = Type::Record(vec![(
+                    "call".into(),
+                    Type::function(vec![Type::int()], Type::int(), vec!["stdio".into()]),
+                )]);
+                assert_record_branch_instances(&module, &record);
+                assert_record_branch_wrapper_lowering(&module, &record, pending);
             }
         }
     }
+}
+
+fn assert_record_branch_instances(module: &SurfaceModule, record: &Type) {
+    let checked = facts(module, "wrapper");
+    assert_eq!(checked.row_calls.len(), 1);
+    let row = checked.row_calls.values().next().unwrap();
+    assert_eq!(row.params.last(), Some(record));
+    assert_eq!(row.result, Type::int());
+    assert_eq!(checked.generic.len(), 2);
+    for instance in checked.generic.values() {
+        assert_eq!(instance.target_name, "identity");
+        assert_eq!(instance.params.as_slice(), std::slice::from_ref(record));
+        assert_eq!(&instance.result, record);
+    }
+}
+
+fn assert_record_branch_wrapper_lowering(module: &SurfaceModule, record: &Type, pending: bool) {
+    let lowered = lower_checked_surface_module(module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    let core = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    let ir = ir.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    assert_eq!(core.effects, ir.effects);
+    let mut effects = core.effects.clone();
+    effects.sort();
+    assert_eq!(effects, ["stdio", "time"]);
+    let index = if pending { 2 } else { 1 };
+    let CoreStmtKind::Let { expr, .. } = &core.body[index].kind else {
+        panic!()
+    };
+    let veln_ir::IrStmtKind::Let { value, .. } = &ir.body[index].kind else {
+        panic!()
+    };
+    assert_record_branch_invocation(expr, value, &crate::type_lowering::core_type(record));
+}
+
+fn assert_record_branch_invocation(
+    core: &veln_core::CoreExpr,
+    ir: &veln_ir::IrExpr,
+    record: &veln_core::CoreType,
+) {
+    let (owner, args) = super::row_arguments::core_call(core);
+    let (ir_owner, ir_args) = super::row_arguments::ir_call(ir);
+    assert_eq!(owner, "invoke");
+    assert_eq!(ir_owner, owner);
+    assert_eq!(core.ty, veln_core::CoreType::int());
+    assert_eq!(ir.ty, core.ty);
+    assert_branch_lowering(args.last().unwrap(), ir_args.last().unwrap(), record);
 }
 
 fn assert_branch_lowering(

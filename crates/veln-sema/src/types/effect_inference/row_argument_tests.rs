@@ -173,17 +173,10 @@ fn generic_local_scheme_aliases_row_queries_complete_record_branch_evidence() {
                     let expected = if invoked {
                         Type::int()
                     } else {
-                        Type::Record(
-                            vec![(
-                                "call".into(),
-                                Type::function(
-                                    vec![Type::int()],
-                                    Type::int(),
-                                    vec!["stdio".into()],
-                                ),
-                            )]
-                            .into(),
-                        )
+                        Type::Record(vec![(
+                            "call".into(),
+                            Type::function(vec![Type::int()], Type::int(), vec!["stdio".into()]),
+                        )])
                     };
                     let mut effects = Vec::new();
                     if invoked {
@@ -232,17 +225,14 @@ fn generic_local_scheme_aliases_row_queries_join_all_record_branch_callbacks() {
                     "fn wrapper() -> () effects [random, stdio]\n let id = identity\n let n = relay({argument})\n ()\nend\nfn identity<T>(value: T) -> T\n value\nend\nfn callback(n: Int) -> Int effects [stdio]\n n\nend\nfn other(n: Int) -> Int effects [random]\n n\nend\nfn relay<effect E>(value: {{call: fn(Int) -> Int effects [...E]}}) -> {{call: fn(Int) -> Int effects [...E]}}\n value\nend\n"
                 ),
             );
-            let expected = Type::Record(
-                vec![(
-                    "call".into(),
-                    Type::function(
-                        vec![Type::int()],
-                        Type::int(),
-                        vec!["random".into(), "stdio".into()],
-                    ),
-                )]
-                .into(),
-            );
+            let expected = Type::Record(vec![(
+                "call".into(),
+                Type::function(
+                    vec![Type::int()],
+                    Type::int(),
+                    vec!["random".into(), "stdio".into()],
+                ),
+            )]);
             assert_row_queries(&source, "relay", &expected, &[]);
         }
     }
@@ -264,19 +254,16 @@ fn generic_local_scheme_aliases_row_record_branches_keep_known_selection_context
                 "fn wrapper() -> ()\n let id = identity\n let n = relay({branch})\n ()\nend\nfn identity<T>(value: T) -> T\n value\nend\nfn callback(n: Int) -> Int effects [stdio]\n n\nend\nfn relay<effect E>(value: {result}) -> {result}\n value\nend\n"
             ),
         );
-        let expected = Type::Record(
-            vec![
-                (
-                    "call".into(),
-                    Type::function(vec![Type::int()], Type::int(), vec!["stdio".into()]),
-                ),
-                (
-                    "select".into(),
-                    Type::function(vec![Type::string()], Type::string(), vec![]),
-                ),
-            ]
-            .into(),
-        );
+        let expected = Type::Record(vec![
+            (
+                "call".into(),
+                Type::function(vec![Type::int()], Type::int(), vec!["stdio".into()]),
+            ),
+            (
+                "select".into(),
+                Type::function(vec![Type::string()], Type::string(), vec![]),
+            ),
+        ]);
         assert_row_queries(&source, "relay", &expected, &[]);
     }
 }
