@@ -81,28 +81,58 @@ fn nested_workload(depth: usize, alias: bool, initializer: bool) -> SourceFile {
 // throughout that independent subtree. Annotated controls isolate this path.
 #[test]
 fn generic_local_scheme_aliases_dependent_direct_queries_have_bounded_work() {
-    dependent_initializer_queries(false, false);
+    dependent_initializer_queries(false, false, None);
 }
 
 #[test]
 fn generic_local_scheme_aliases_dependent_alias_queries_have_bounded_work() {
-    dependent_initializer_queries(true, false);
+    dependent_initializer_queries(true, false, None);
 }
 
 #[test]
 fn generic_local_scheme_aliases_annotated_direct_queries_have_bounded_work() {
-    dependent_initializer_queries(false, true);
+    dependent_initializer_queries(false, true, None);
 }
 
 #[test]
 fn generic_local_scheme_aliases_annotated_alias_queries_have_bounded_work() {
-    dependent_initializer_queries(true, true);
+    dependent_initializer_queries(true, true, None);
 }
 
-fn dependent_initializer_queries(alias: bool, annotated: bool) {
+// A reference and an independent subtree coexist in the *same* argument.
+// Neither discarding a wildcard read nor completing a named binding from that
+// read may reopen retries in the independent recursive expression. The named
+// binding is annotated so it does not itself escape with an incomplete type.
+#[test]
+fn generic_local_scheme_aliases_mixed_direct_queries_have_bounded_work() {
+    mixed_argument_queries(false, false);
+}
+
+#[test]
+fn generic_local_scheme_aliases_mixed_alias_queries_have_bounded_work() {
+    mixed_argument_queries(true, false);
+}
+
+#[test]
+fn generic_local_scheme_aliases_mixed_annotated_direct_queries_have_bounded_work() {
+    mixed_argument_queries(false, true);
+}
+
+#[test]
+fn generic_local_scheme_aliases_mixed_annotated_alias_queries_have_bounded_work() {
+    mixed_argument_queries(true, true);
+}
+
+fn mixed_argument_queries(alias: bool, annotated: bool) {
+    for read in ["saved", "_"] {
+        dependent_initializer_queries(alias, annotated, Some(read));
+    }
+}
+
+fn dependent_initializer_queries(alias: bool, annotated: bool, read: Option<&str>) {
     let mut measurements = Vec::new();
     for depth in [4, 5, 6, 7, 8] {
-        let source = dependent_initializer_workload(depth, alias, annotated);
+        let source = dependent_initializer_workload(depth, alias, annotated, read);
         let started = std::time::Instant::now();
         let parsed = parse(&source);
         let parse_time = started.elapsed();
@@ -117,14 +147,14 @@ fn dependent_initializer_queries(alias: bool, annotated: bool) {
         let work = crate::call_resolution::generic::inference_work::take();
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         eprintln!(
-            "dependent alias={alias} annotated={annotated} depth={depth} bytes={}: parse={parse_time:?} lower={lower_time:?} analyze={analyze_time:?} queries={}",
+            "dependent alias={alias} annotated={annotated} read={read:?} depth={depth} bytes={}: parse={parse_time:?} lower={lower_time:?} analyze={analyze_time:?} queries={}",
             source.text().len(),
             work.instance_queries
         );
         if let Some(previous) = measurements.last() {
             assert!(
                 work.instance_queries * 2 <= previous * 5,
-                "alias={alias} annotated={annotated}: {measurements:?}, next={}",
+                "alias={alias} annotated={annotated} read={read:?}: {measurements:?}, next={}",
                 work.instance_queries
             );
         }
@@ -133,14 +163,21 @@ fn dependent_initializer_queries(alias: bool, annotated: bool) {
     // The regression multiplies work by about three at every level. Count the
     // same instance-query entrypoint as the tail/initializer guard above, not
     // wall time. The adjacent ratios allow polynomial growth; the absolute
-    // bound also rejects a merely reduced exponential multiplier.
+    // bound also rejects a merely reduced exponential multiplier. Mixed reads
+    // use the original workload's budget: adding an unrelated pending-local
+    // reference must not multiply queries of the recursive expression.
     assert!(
         measurements[4] < 14_000,
-        "alias={alias} annotated={annotated}: {measurements:?}"
+        "alias={alias} annotated={annotated} read={read:?}: {measurements:?}"
     );
 }
 
-fn dependent_initializer_workload(depth: usize, alias: bool, annotated: bool) -> SourceFile {
+fn dependent_initializer_workload(
+    depth: usize,
+    alias: bool,
+    annotated: bool,
+    read: Option<&str>,
+) -> SourceFile {
     let mut expr = "[42]".to_string();
     for index in 0..depth {
         let (binding, name) = if alias {
@@ -149,8 +186,19 @@ fn dependent_initializer_workload(depth: usize, alias: bool, annotated: bool) ->
             (String::new(), "identity".to_string())
         };
         let annotation = if annotated { ": Vec<Int>" } else { "" };
+        let read_name = read.map(|read| {
+            if read == "_" {
+                read.to_string()
+            } else {
+                format!("{read}{index}: Vec<Int>")
+            }
+        });
+        let left = match read_name {
+            Some(read) => format!("begin\n let {read} = pending{index}\n {name}({expr})\n end"),
+            None => format!("{name}({expr})"),
+        };
         expr = format!(
-            "step({{items: begin\n{binding} let pending{index}{annotation} = []\n let local{index} = first({name}({expr}), begin\n let fixed{index}: Vec<Int> = pending{index}\n [42]\n end)\n local{index}\n end, marker: empty()}}, hint()?)"
+            "step({{items: begin\n{binding} let pending{index}{annotation} = []\n let local{index} = first({left}, begin\n let fixed{index}: Vec<Int> = pending{index}\n [42]\n end)\n local{index}\n end, marker: empty()}}, hint()?)"
         );
     }
     SourceFile::new(

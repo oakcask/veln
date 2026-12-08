@@ -105,6 +105,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         failures: &mut failures,
         expected_is_admitted: false,
         retry_generic_arguments,
+        independent_shapes: None,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
     };
@@ -142,6 +143,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
         failures: &mut failures,
         expected_is_admitted: false,
         retry_generic_arguments,
+        independent_shapes: None,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
     };

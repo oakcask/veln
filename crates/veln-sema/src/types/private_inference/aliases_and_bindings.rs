@@ -327,7 +327,7 @@ pub(crate) fn incomplete_effect_call_bindings(
         .then(|| PrivateBindings::without_builtin(referenced.into_iter().cloned().collect()))
 }
 
-fn referenced_bindings<'a, 'e>(
+pub(super) fn referenced_bindings<'a, 'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
     bindings: &'a [Binding],
 ) -> Vec<&'a Binding> {

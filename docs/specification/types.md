@@ -1061,13 +1061,19 @@ hint at every level. The recursive `items` expression appears either as a
 block's tail or in a non-tail initializer whose local is then returned.
 A third form makes that initializer use an earlier incomplete collection local;
 a sibling argument supplies a `Vec<Int>` annotation that completes the local.
-Pre-annotated collection locals provide controls for this third form.
+A fourth form adds a read of the incomplete local to the same argument as
+that independent recursive subtree. The read either discards the value through
+`let _` or completes an annotated named binding. The sibling annotation remains
+present in both variants. A local reference in an argument must not multiply
+queries of that argument's independent recursive subtree. Pre-annotated
+collection locals provide controls for the third and fourth forms.
 
 | Recursive expression | Measured depths | Maximum adjacent query ratio | Query limit at largest depth |
 | --- | --- | --- | --- |
 | Block tail | 6, 8, 10, 12 | 2.5 | Fewer than 10,000 |
 | Non-tail initializer | 4, 6, 8, 10 | 3 | Fewer than 12,000 |
 | Initializer with sibling local completion, or its pre-annotated control | 4, 5, 6, 7, 8 | 2.5 | Fewer than 14,000 |
+| Same-argument local read and independent recursive expression, or its pre-annotated control | 4, 5, 6, 7, 8 | 2.5 | Fewer than 14,000 |
 
 Each input must finish analysis without diagnostics. The metric counts entries
 to the shared ordinary-instance inference query, including collection and

@@ -631,6 +631,12 @@ pub(super) fn infer_private_ordinary_instance(
             .map(|arg| incomplete_effect_call_bindings(&[arg], context.bindings).is_some())
             .collect::<Vec<_>>()
     };
+    let owns_shapes = !retry
+        && local_completion.iter().any(|needed| *needed)
+        && context.independent_shapes.is_none();
+    if owns_shapes {
+        context.independent_shapes = Some(Default::default());
+    }
     let before = *context.failures;
     context.bindings.begin_inference_transaction();
     let adts = context.adts;
@@ -648,6 +654,9 @@ pub(super) fn infer_private_ordinary_instance(
             )
         })
         .flatten();
+    if owns_shapes {
+        context.independent_shapes = None;
+    }
     if let Some(progress) = instance
         && *context.failures == before
     {
@@ -672,7 +681,11 @@ fn infer_private_instance_argument(
     retry: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<crate::call_resolution::generic::InstanceArgument> {
-    let previous = std::mem::replace(&mut context.retry_generic_arguments, retry);
+    // A local-completion retry may revisit this argument under a new bound,
+    // but does not grant independent descendants a fresh contextual budget.
+    // Nested calls decide their own local-completion needs from their captures.
+    let nested_retry = context.retry_generic_arguments && retry;
+    let previous = std::mem::replace(&mut context.retry_generic_arguments, nested_retry);
     let before = *context.failures;
     let accepted = std::mem::replace(&mut context.accepted, true);
     context.bindings.begin_inference_transaction();

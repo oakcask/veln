@@ -96,6 +96,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         failures,
         expected_is_admitted,
         retry_generic_arguments,
+        independent_shapes: None,
         accepted: true,
         effect_declarations,
     };
@@ -551,6 +552,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(crate) failures: &'f mut usize,
     pub(crate) expected_is_admitted: bool,
     pub(crate) retry_generic_arguments: bool,
+    pub(super) independent_shapes: Option<IndependentArgumentShapes>,
     pub(crate) effect_declarations: Option<&'a EffectArgumentDeclarations<'a>>,
     pub(super) accepted: bool,
 }
@@ -586,25 +588,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         expr: &Expr,
         expected: Option<&Type>,
     ) -> PrivateExprInference {
-        let failure_count = *self.failures;
-        let mut outcome = infer_private_signature_expr_type_with_expected_kind(
-            expr,
-            expected,
-            self.current_module,
-            self.current_package,
-            self.uses,
-            self.bindings,
-            self.signatures_by_path,
-            self.returns_by_path,
-            self.adts,
-            self.failures,
-            self.effect_declarations,
-            false,
-            self.retry_generic_arguments,
-        );
-        outcome.may_contribute &= *self.failures == failure_count;
-        self.accepted &= outcome.accepted;
-        outcome
+        self.infer_query(expr, expected, false)
     }
 
     pub(super) fn infer_admitted_outcome(
@@ -612,24 +596,36 @@ impl PrivateSignatureInferContext<'_, '_> {
         expr: &Expr,
         expected: &Type,
     ) -> PrivateExprInference {
+        self.infer_query(expr, Some(expected), true)
+    }
+
+    // Isolate per-expression acceptance and expected-context flags without
+    // rebuilding the whole declaration environment on every recursive query.
+    fn infer_query(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&Type>,
+        admitted: bool,
+    ) -> PrivateExprInference {
         let failure_count = *self.failures;
-        let mut outcome = infer_private_signature_expr_type_with_expected_kind(
-            expr,
-            Some(expected),
-            self.current_module,
-            self.current_package,
-            self.uses,
-            self.bindings,
-            self.signatures_by_path,
-            self.returns_by_path,
-            self.adts,
-            self.failures,
-            self.effect_declarations,
-            true,
-            self.retry_generic_arguments,
-        );
+        let previous_admitted = std::mem::replace(&mut self.expected_is_admitted, admitted);
+        let previous_accepted = std::mem::replace(&mut self.accepted, true);
+        let previous_parameters = self.type_parameters.take();
+        let shape = independent_shapes::prepare(expr, self);
+        let mut outcome = match shape.as_ref().and_then(|shape| shape.cached()) {
+            Some(outcome) => outcome,
+            None => infer_private_expr_with_context(expr, expected, self),
+        };
+        outcome.accepted &= self.accepted && *self.failures == failure_count;
         outcome.may_contribute &= *self.failures == failure_count;
-        self.accepted &= outcome.accepted;
+        if *self.failures == failure_count
+            && let Some(shape) = shape
+        {
+            shape.retain(self, &outcome);
+        }
+        self.type_parameters = previous_parameters;
+        self.expected_is_admitted = previous_admitted;
+        self.accepted = previous_accepted && outcome.accepted;
         outcome
     }
 

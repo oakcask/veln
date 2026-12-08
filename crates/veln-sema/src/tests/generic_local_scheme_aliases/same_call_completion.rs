@@ -90,3 +90,46 @@ fn generic_local_scheme_aliases_reject_current_call_completion_transactionally()
         assert_eq!(instance.result, Type::vec(Type::string()));
     }
 }
+
+// Local-completion retries see a concrete result *shape* from the independent
+// unresolved call. Reusing that evidence must not accept it or retain the
+// sibling's tentative Vec<Int> completion after the enclosing call is rejected.
+#[test]
+fn generic_local_scheme_aliases_mixed_completion_retains_acceptance_and_rollback() {
+    for choose in ["first", "pick"] {
+        for inner in ["unresolved", "call"] {
+            let source = format!(
+                "{IDENTITY}fn empty<T>() -> Vec<T>\n []\nend\nfn first<T>(left: T, right: T) -> T\n left\nend\nfn unresolved<T>(callback: fn(T) -> T, n: Int) -> Vec<Int> effects [stdio]\n []\nend\nfn argument() -> Int effects [time]\n 42\nend\nfn step<T, U>(value: {{items: Vec<T>, marker: Vec<U>}}, hint: U) -> Vec<T>\n value.items\nend\nfn hint() -> Result<Int, String>\n Ok(1)\nend\nfn wrapper() -> Result<(), String>\n let id = identity\n let pick = first\n let call = unresolved\n let pending = []\n let rejected = step({{items: {choose}(begin\n let _ = pending\n {inner}(id, argument())\n end, begin\n let fixed: Vec<Int> = pending\n [42]\n end), marker: empty()}}, hint()?)\n let after: Vec<String> = pending\n let n = id(42)\n let s = id(\"ok\")\n Ok(())\nend\npub fn entry() -> Result<(), String> effects [time]\n wrapper()\nend\n"
+            );
+            let (module, diagnostics) = analyze(&source);
+            assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+            assert_eq!(diagnostics[0].id, "type.generic_ambiguity");
+            assert_eq!(
+                TypeEnvironment::from_module(&module)
+                    .function("wrapper")
+                    .unwrap()
+                    .effects,
+                ["time"],
+                "{source}"
+            );
+            let checked = facts(&module, "wrapper");
+            assert!(checked.generic_values.is_empty(), "{source}");
+            assert!(
+                checked.generic.values().all(|instance| {
+                    !["unresolved", "first", "step"].contains(&instance.target_name.as_str())
+                }),
+                "{source}"
+            );
+            for ty in [Type::int(), Type::string()] {
+                assert!(
+                    checked.generic.values().any(|instance| {
+                        instance.target_name == "identity"
+                            && instance.params == [ty.clone()]
+                            && instance.result == ty
+                    }),
+                    "{source}"
+                );
+            }
+        }
+    }
+}
