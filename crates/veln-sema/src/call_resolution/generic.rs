@@ -135,8 +135,8 @@ pub(crate) fn in_direct_scope(function: &FunctionSignature, environment: &TypeEn
 }
 
 // Keeping a scheme does not grant ordinary inference or monotype selection.
-// Joint local aliases use the same explicit instance boundary as declarations,
-// while joint public aliases remain outside that boundary.
+// Joint local and public aliases use the same explicit instance boundary as
+// their source-loaded declarations, retaining the original owner and binders.
 pub(crate) fn in_local_scheme_scope(
     function: &FunctionSignature,
     environment: &TypeEnvironment,
@@ -152,10 +152,7 @@ pub(crate) fn in_explicit_direct_scope(
     function: &FunctionSignature,
     environment: &TypeEnvironment,
 ) -> bool {
-    environment.supports_explicit_generic_call(function)
-        && function.variadic.is_none()
-        && (environment.supports_ordinary_generic_call(function)
-            || function.alias_declaration.is_none())
+    environment.supports_explicit_generic_call(function) && function.variadic.is_none()
 }
 
 pub(crate) fn explicit_arguments(

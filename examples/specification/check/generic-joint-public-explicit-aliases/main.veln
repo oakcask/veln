@@ -1,0 +1,119 @@
+# Compiler/JVM contract: joint public aliases retain independent type/row instances and original source owners.
+# Int/String reversal detects type-instance freezing; Float and record/Vec results detect missing casts.
+# A returned stdio callback detects lost result-row effects. Factory/value markers detect replay or reordering.
+use support as selected
+use facade as channel from "example/library"
+
+fn apply<T, U, effect E>(f: fn(T) -> U effects [...E], x: T) -> U effects [...E]
+	f(x)
+end
+
+fn keep<T, U, effect E>(f: fn(T) -> U effects [...E]) -> fn(T) -> U effects [...E]
+	f
+end
+
+fn forward<T, U, effect R>(f: fn(T) -> U effects [...R], x: T) -> U effects [...R]
+	let call = ((exported))
+	call<T, U>(f, x)
+end
+
+fn describe(x: Int) -> String
+	int_to_string(x)
+end
+
+fn count(x: String) -> Int effects [stdio]
+	stdio::println(x)
+	7
+end
+
+fn increment(x: Int) -> Int
+	x + 1
+end
+
+fn run(f: fn(Int) -> Int) -> Int
+	f(41)
+end
+
+fn shift(x: Float) -> Float
+	x + 0.5
+end
+
+fn box(x: {items: Vec<Int>}) -> {items: Vec<Int>}
+	x
+end
+
+fn factory() -> fn(String) -> Int effects [stdio] effects [stdio]
+	stdio::println("first")
+	count
+end
+
+fn value() -> String effects [stdio]
+	stdio::println("second")
+	"body"
+end
+
+fn noisy<T, effect E>(x: T) -> T effects [stdio]
+	stdio::println("invoked")
+	x
+end
+
+pub fn unused() -> ()
+	let call = emit
+	let again = ((call))
+	()
+end
+
+fn keep_item(x: channel::Item<Int>) -> channel::Item<Int>
+	x
+end
+
+type Item
+	Item(value: String)
+end
+
+fn keep_local(x: Item) -> Item
+	x
+end
+
+pub fn main() -> () effects [stdio]
+	let silent = emit
+	let local = ((exported))
+	let again = ((local))
+	let imported = selected::exported
+	let external = channel::exported
+	let full = facade::exported
+	let retained = retained_public
+	stdio::println("aliases ready")
+	stdio::println(exported<Int, String>(describe, 42))
+	stdio::println(int_to_string(again<String, Int>(count, "text")))
+	stdio::println(int_to_string(local<String, Int>(count, "reverse")))
+	stdio::println(again<Int, String>(describe, 43))
+	stdio::println(imported<Int, String>(describe, 44))
+	stdio::println(channel::exported<Int, String>(describe, 45))
+	stdio::println(facade::exported<Int, String>(describe, 46))
+	stdio::println(int_to_string(forward<String, Int>(count, "rigid")))
+	let cb = retained<String, Int>(count)
+	stdio::println(int_to_string(cb("returned")))
+	stdio::println(int_to_string(again<fn(Int) -> Int, Int>(run, increment)))
+	if local<Float, Float>(shift, 1.5) == 2.0
+		stdio::println("float")
+	else
+		stdio::println("bad")
+	end
+	let record = again<{items: Vec<Int>}, {items: Vec<Int>}>(box, {items: [1, 2]})
+	stdio::println(int_to_string(vec_len(record.items)))
+	stdio::println(int_to_string(again<String, Int>(factory(), value())))
+	stdio::println(int_to_string(silent<Int>(47)))
+	stdio::println(noisy<String>("original"))
+	match channel::exported<channel::Item<Int>, channel::Item<Int>>(keep_item, channel::Item(48))
+		channel::Item(value) => stdio::println(int_to_string(value))
+	end
+	match exported<Item, Item>(keep_local, Item("local nominal"))
+		Item(value) => stdio::println(value)
+	end
+end
+
+pub fn exported = chained
+pub fn chained = apply
+pub fn retained_public = keep
+pub fn emit = noisy

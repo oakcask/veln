@@ -45,7 +45,12 @@ impl FunctionChecker<'_> {
         let function = local_scheme
             .as_deref()
             .or_else(|| generic::direct_function(callee, self.function, self.environment))?;
-        if local_scheme.is_some() && !generic::in_direct_scope(function, self.environment) {
+        if (local_scheme.is_some()
+            || (function.alias_declaration.is_some()
+                && !function.type_parameters.is_empty()
+                && generic::in_local_scheme_scope(function, self.environment)))
+            && !generic::in_direct_scope(function, self.environment)
+        {
             self.reject_implicit_joint_scheme_call(callee, args, function);
             return Some((Type::Unknown, None));
         }

@@ -1,0 +1,66 @@
+fn apply<T, U, effect E>(f: fn(T) -> U effects [...E], x: T) -> U effects [...E]
+	f(x)
+end
+
+fn text(x: Int) -> String
+	int_to_string(x)
+end
+
+fn noisy(x: String) -> Int effects [stdio]
+	stdio::println(x)
+	7
+end
+
+fn source(x: Int) -> Int effects [stdio]
+	x
+end
+
+fn consume(f: fn(Int) -> Int) -> ()
+	()
+end
+
+fn constrained<T, effect E>(f: fn(T) -> T effects [...E], g: fn(fn(T) -> T effects [...E]) -> ()) -> () effects [...E]
+	g(f)
+end
+
+fn choose<T, effect E>(f: fn(T) -> T effects [...E], x: T, y: T) -> T effects [...E]
+	f(x)
+end
+
+fn quiet(x: Vec<Int>) -> Vec<Int>
+	x
+end
+
+fn rejected() -> ()
+	let call = ((exported))
+	let limit = limited
+	let pick = picked
+	let arity = call<Int>(text, 42)
+	let value = call<Int, String>(text, "wrong")
+	let callback = call<Int, String>(noisy, 42)
+	let conflict = limit<Int>(source, consume)
+	let result: Bool = call<String, Int>(noisy, "wrong result")
+	let xs = []
+	let bad = pick<Vec<Int>>(quiet, xs, ["wrong"])
+	let recovered: Vec<String> = xs
+	let good: String = call<Int, String>(text, 42)
+	let count = call<Int, String>(text)
+	let independent = call<Int, String>(text, absent)
+	let inferred = exported(text, 42)
+	let selected: fn(Int) -> String = exported
+	()
+end
+
+pub fn missing() -> Int
+	let call = exported
+	call<String, Int>(noisy, "required")
+end
+
+pub fn boundary() -> ()
+	rejected()
+end
+
+pub fn exported = chained
+pub fn chained = apply
+pub fn limited = constrained
+pub fn picked = choose

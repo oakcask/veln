@@ -1,0 +1,8 @@
+# A host-call-like module alias must still select this dependency-owned declaration.
+pub fn bounded<T, U, effect E>(f: fn(T) -> U effects [...E], x: T) -> U effects [...E]
+	f(x)
+end
+
+pub type Item<T>
+	pub Item(value: T)
+end

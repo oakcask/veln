@@ -87,10 +87,10 @@ Local aliases use ordinary unannotated single-name `let` bindings. They also
 retain joint type/row schemes for complete explicit ordinary calls:
 `let f = apply` followed by `f<Int, String>(callback, 42)`. Parentheses and
 transitive local aliases preserve that scheme. Public aliases and re-export
-chains use the existing `pub fn renamed = identity` form and retain only
-ordinary-type schemes without effect-row binders. Neither alias form adds a
+chains use the existing `pub fn renamed = identity` form and retain ordinary
+binders and an optional effect-row binder for complete explicit ordinary calls. Neither alias form adds a
 binder list to the alias or a new type-application form. Omitted-argument joint
-inference, joint public schemes, joint monotype selection, and consumption of
+inference, joint monotype selection, and consumption of
 schemes only from compiled package/interface artifacts remain outside that
 facility.
 

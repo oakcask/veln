@@ -78,9 +78,9 @@ anew. The checker rejects incompatible callbacks and row upper-bound conflicts
 after both substitutions. Rejection retains argument-evaluation effects, but
 publishes no tentative callee effects, rows, or local completion. These rules
 also cover rejection by the call's result context. This facility does not add
-joint inference with omitted ordinary arguments, joint public scheme aliases,
-or joint monotype function-value selection. Transparent local aliases support
-these explicit joint calls under the local alias rules below.
+joint inference with omitted ordinary arguments or joint monotype function-value
+selection. Transparent local and public aliases support these explicit joint
+calls under the alias rules below.
 The checked [`joint source`](../../examples/specification/check/generic-explicit-joint-calls/)
 and [`boundary diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-json/)
 support this boundary.
@@ -121,7 +121,7 @@ Selection does not instantiate effect-row binders or infer a joint type/row
 substitution.
 
 A [transparent local scheme alias](types.md#local-generic-function-scheme-aliases)
-retains the owning declaration's concrete invocation effects. Creating a direct
+or [public alias chain](types.md#public-generic-function-scheme-aliases) retains the owning declaration's concrete invocation effects. Creating a direct
 or transitive alias is pure, including for a joint type/row scheme. An accepted
 joint alias call requires a complete ordinary type list and substitutes its
 inferred row into callback types, results, and invocation effects under the
@@ -527,8 +527,9 @@ supports a complete explicit ordinary type list and an inferred row under the
 A [transparent local scheme alias](types.md#local-generic-function-scheme-aliases)
 also retains both binder lists for a fixed-arity source-loaded declaration and
 supports calls with the complete explicit ordinary type list and an inferred
-row. Omitted ordinary arguments and joint public scheme aliases remain
-unsupported. The bound row may appear as the final
+row. [Public aliases](types.md#public-generic-function-scheme-aliases) retain
+these same binders and accept the same complete explicit ordinary lists.
+Omitted joint ordinary arguments remain unsupported. The bound row may appear as the final
 `...E` entry in that function's declared effect set and in nested function type
 effect sets inside the function signature. An unbound row tail, more than one
 row tail in one effect set, or a row tail before a later effect entry is

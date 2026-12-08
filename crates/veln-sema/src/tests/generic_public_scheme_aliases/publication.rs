@@ -38,7 +38,7 @@ fn generic_public_scheme_aliases_validate_private_terminal_publication() {
         "fn original<T>(value: State::Hidden, other: T) -> T\n other\nend\n",
         "fn original<T>(callback: fn(State::Hidden) -> T) -> T\n callback(Hidden)\nend\n",
         "fn original<T>(value: T) -> {nested: Vec<State::Hidden>, other: T}\n {nested: [Hidden], other: value}\nend\n",
-    ] {
+    ].into_iter().flat_map(|signature| [signature.to_owned(), signature.replace("<T>", "<T, effect E>")]) {
         for dependency in [false, true] {
             let api = format!(
                 "{STATE}{signature}pub fn direct = original\npub fn chained = direct\npub fn good = identity\nfn identity<T>(value: T) -> T\n value\nend\n"

@@ -118,7 +118,7 @@ and
 [`generic semantic gap JSON`](../../examples/specification/check/generic-function-semantic-gap-json/)
 cases fix these rendered and structured outcomes.
 
-A joint declaration or transparent local alias call with a complete explicit
+A joint declaration, transparent local alias, or public scheme alias call with a complete explicit
 ordinary list reports a wrong type-argument count with `type.type_argument_count` at the type-applied
 callee and relates the owning declaration. A wrong value-argument count reports
 `core.call_arity_mismatch` at the call. An incompatible value, callback, or row
@@ -242,7 +242,7 @@ and [`JSON`](../../examples/specification/check/generic-local-scheme-aliases-jso
 examples pin primary failures, argument positions, declaration and binder notes,
 competing bound locations, and the monotype origin.
 
-A joint local scheme alias called without its ordinary type list reports
+A joint local or public scheme alias called without its ordinary type list reports
 `type.explicit_type_arguments` at the callee with the primary message
 `this function requires explicit ordinary type arguments`. A joint alias
 reference used as a function value outside a transparent initializer reports
@@ -251,10 +251,15 @@ requires an explicit call`. Both relate the original `generic_declaration`.
 The checked [`joint alias human`](../../examples/specification/check/generic-joint-local-explicit-aliases-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-local-explicit-aliases-json/)
 examples cover these failures, original binders, and rejected-instance isolation.
+The [`joint public human`](../../examples/specification/check/generic-joint-public-explicit-aliases-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-explicit-aliases-json/)
+examples check the same diagnostics through public chains. Count notes select
+the terminal declaration; parameter, ordinary-binder, row-binder, and row-bound
+notes retain that owner and the contributing call arguments, not a new alias binder.
 
 [Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
-the owning declaration's count, substitution, and monotype-selection diagnostic
-rules. An incorrect explicit count reports `type.type_argument_count` at the
+the owning declaration's count and substitution diagnostic rules. Ordinary-only
+schemes also use its monotype-selection diagnostics. An incorrect explicit count reports `type.type_argument_count` at the
 applied alias callee. Its `generic_declaration` note identifies the terminal
 function and binder count, not an intermediate re-export. An incompatible
 argument reports the expected and actual types at that argument; related

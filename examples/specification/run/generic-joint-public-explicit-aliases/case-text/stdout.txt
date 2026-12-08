@@ -1,0 +1,27 @@
+aliases ready
+42
+text
+7
+reverse
+7
+43
+44
+45
+46
+rigid
+7
+returned
+7
+42
+float
+2
+first
+second
+body
+7
+invoked
+47
+invoked
+original
+48
+local nominal

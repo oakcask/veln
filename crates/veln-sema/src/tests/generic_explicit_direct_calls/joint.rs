@@ -250,7 +250,7 @@ fn joint_explicit_keeps_rigid_definition_recursion_and_alias_boundaries() {
     );
     for binder in ["", " effects [...E]"] {
         let (_, diagnostics) = analyze(&format!(
-            "fn joint<T, effect E>(x: T) -> T{binder}\n x\nend\npub fn alias = joint\nfn caller() -> ()\n let bad = alias<Int>(1)\n let good: Int = joint<Int>(1)\n ()\nend\n"
+            "fn joint<T, effect E>(x: T) -> T{binder}\n x\nend\npub fn alias = joint\nfn caller() -> ()\n let bad = alias(1)\n let good: Int = joint<Int>(1)\n ()\nend\n"
         ));
         assert!(
             diagnostics

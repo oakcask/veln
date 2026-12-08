@@ -604,8 +604,18 @@ fn generic_explicit_joint_calls_share_erased_bodies_and_keep_callback_rows() {
 
 #[test]
 fn joint_local_explicit_aliases_emit_only_original_shared_object_bodies() {
+    assert_joint_alias_shared_bodies("generic-joint-local-explicit-aliases");
+}
+
+#[test]
+fn joint_public_explicit_aliases_emit_only_original_shared_object_bodies() {
+    assert_joint_alias_shared_bodies("generic-joint-public-explicit-aliases");
+}
+
+fn assert_joint_alias_shared_bodies(case: &str) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/specification/run/generic-joint-local-explicit-aliases");
+        .join("../../examples/specification/run")
+        .join(case);
     let analysis = analyze_project(
         Project::discover(root, &[".".into()]).unwrap(),
         DoctestMode::Exclude,
@@ -647,8 +657,19 @@ fn joint_local_explicit_aliases_emit_only_original_shared_object_bodies() {
         ir.functions.len()
     );
     assert!(!ir.functions.iter().any(|f| {
-        ["local", "again", "imported", "external", "full", "retained"]
-            .iter()
-            .any(|name| f.name == *name || f.name.ends_with(&format!("::{name}")))
+        [
+            "local",
+            "again",
+            "imported",
+            "external",
+            "full",
+            "retained",
+            "exported",
+            "chained",
+            "retained_public",
+            "emit",
+        ]
+        .iter()
+        .any(|name| f.name == *name || f.name.ends_with(&format!("::{name}")))
     }));
 }

@@ -70,9 +70,9 @@ callback factory and value argument. Its source comments identify the type
 substitution, result-row, and erased callback failures detected by those
 observations. The method-table tests above check one shared Object descriptor
 per declaration and no extra type or row parameters. Joint omitted-argument
-inference, public joint scheme aliases, and artifact-only linkage are not part
-of this boundary. Transparent local joint aliases use the
-[local alias boundary](#local-scheme-alias-execution).
+inference and artifact-only linkage are not part of this boundary. Transparent
+local and public joint aliases use the [local](#local-scheme-alias-execution)
+and [public alias boundaries](#public-scheme-alias-execution).
 
 ## Inferred generic call execution
 
@@ -330,9 +330,16 @@ observes direct and selected-value linkage through a dependency package's public
 alias chain, nominally distinct ADTs, and ordered argument/body effects. The
 [`method-table test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 checks one Object method per original declaration and no alias-specific body.
-This boundary requires declaration sources and ordinary binders without an
-effect-row binder; artifact-only and joint public type/row scheme-alias linkage
-remain unsupported.
+A joint public scheme also uses the original shared body. Its complete
+ordinary arguments and inferred row survive checked core and typed IR,
+including callback parameter and result effects. The checked
+[`joint public JVM example`](../../examples/specification/run/generic-joint-public-explicit-aliases/)
+observes independent type/row instances through dependency exports, nominal
+ADT and callback transport, inert creation, and ordered single argument
+evaluation. The method-table test also checks that joint aliases add no body
+or runtime type/row arguments. This boundary requires declaration sources;
+artifact-only linkage, omitted-argument joint inference, and joint monotype
+function-value selection remain unsupported.
 
 ## Runtime readiness and host boundaries
 

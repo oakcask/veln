@@ -395,10 +395,10 @@ remain observable. The rejected callee contributes no invocation effects; a
 later valid instance can complete the same local with another type.
 
 This joint facility requires a complete explicit ordinary list on a declaration
-call or a [transparent local scheme alias](#local-generic-function-scheme-aliases)
-call. It does not add omitted-argument joint inference, joint pending locals,
-joint public function scheme aliases or re-exports, joint monotype
-function-value selection, or artifact-only consumption. Those limits also apply
+call, a [public scheme alias or re-export](#public-generic-function-scheme-aliases),
+or a [transparent local scheme alias](#local-generic-function-scheme-aliases).
+It does not add omitted-argument joint inference, joint pending locals, joint
+monotype function-value selection, or artifact-only consumption. Those limits also apply
 when the declared effect binder is unused.
 
 The checked [`joint-call source`](../../examples/specification/check/generic-explicit-joint-calls/),
@@ -627,8 +627,8 @@ at its first call. A rejected call publishes no type/row instance, callee
 invocation effects, or tentative local completion. Independent argument errors
 and legitimate argument-evaluation effects remain observable. Joint alias
 creation is inert even when the declaration has concrete invocation effects.
-Omitted ordinary arguments, pending joint call-result completion, monotype
-selection from a joint scheme, and joint public aliases remain unsupported,
+Omitted ordinary arguments, pending joint call-result completion, and monotype
+selection from a joint scheme remain unsupported,
 including when the declared row binder is unused.
 
 The checked [`joint alias compiler example`](../../examples/specification/check/generic-joint-local-explicit-aliases/),
@@ -684,7 +684,7 @@ IR retain each accepted instance's types and owner through the
 
 Local scheme preservation is limited to fixed-arity source-loaded declarations
 with ordinary binders, optionally followed by one effect-row binder. Public
-aliases are supported only for ordinary-only schemes as described below.
+aliases retain the same ordinary and optional row binders as described below.
 Preservation does not consume compiled artifacts, infer omitted joint ordinary
 arguments, add higher-rank callables, or accept standalone `identity<Int>` values. Destructuring, factory calls, blocks, branches, records, fields, and
 collections do not create new quantified bindings. An ordinary-only scheme
@@ -709,7 +709,7 @@ monotype selection, visibility, recursion, and rejection-state preservation.
 ## Public generic function scheme aliases
 
 Use `pub fn renamed = identity` to export the reusable scheme of a source-loaded
-fixed-arity function with ordinary type binders and no effect-row binder:
+fixed-arity function with ordinary type binders and an optional effect-row binder:
 
 ```veln
 fn identity<T>(value: T) -> T
@@ -726,12 +726,13 @@ end
 ```
 
 A public alias chain retains the terminal declaration's ordered binders and
-nominal identities. It does not create a new generic declaration. Each explicit
+nominal identities, including the identity of its optional row binder. It does
+not create a new generic declaration. For ordinary-only schemes, each explicit
 or inferred call independently uses the [ordinary call rules](#inferred-generic-direct-calls).
-A complete expected function monotype selects only that reference; it does not
-fix subsequent uses of the alias. A transparent local alias can retain the
+For ordinary-only schemes, a complete expected function monotype selects only
+that reference; it does not fix subsequent uses of the alias. A transparent local alias can retain the
 public alias's scheme under the [local rules](#local-generic-function-scheme-aliases).
-Pending call results use those same monomorphic completion rules. Neither a
+Ordinary-only pending call results use those same monomorphic completion rules. Neither a
 successful nor a rejected use changes the reusable scheme. Rejected instances
 publish no tentative local completion.
 
@@ -749,14 +750,47 @@ A legal neighboring export remains available. An alias cannot access a private
 function through another module's import or republish a quarantined public
 signature. Alias cycles do not create schemes.
 Existing visibility checks and rigid-instance restrictions in recursive groups
-continue to apply through every alias. Creating an alias or selecting a function
-value is inert; invocation requires the declaration's concrete effects.
+continue to apply through every alias. Creating an alias is inert, as is
+selecting an ordinary-only function value. Invocation requires the declaration's
+concrete effects.
 
 This facility preserves known schemes, not generalization of evaluated values.
 A selected monomorphic alias or callback parameter cannot acquire fresh binders.
 Factories, blocks, branches, and aggregates still require a complete monotype
-context at a generic function reference. Joint ordinary-type/effect-row schemes
-and artifact-only consumers remain unsupported.
+context at an ordinary-only generic function reference. Artifact-only consumers
+remain unsupported.
+
+For a joint ordinary-type/effect-row scheme, supply every ordinary argument
+and infer only the row under the [explicit joint-call rules](#explicit-types-with-an-inferred-effect-row):
+
+```veln
+pub fn renamed = apply
+pub fn exported = renamed
+
+fn answer() -> String
+	exported<Int, String>(text, 42)
+end
+```
+
+Here `apply` and `text` are the declarations in the explicit joint-call example.
+The public chain and any transparent local alias retain both binder lists
+from `apply`. Each call selects its own ordinary types and row, in either use
+order. Pure callbacks select empty; concrete effects and enclosing rigid tails
+remain required. Unused or result-only row binders follow the same empty-row
+rule. Alias creation does not invoke the body or require its effects.
+A count, type, result-context, or row upper-bound failure publishes no tentative
+type/row instance, callee invocation effects, or monomorphic local completion.
+Independent argument errors and evaluation effects remain observable, and a
+later valid call can select a different instance. Omitted ordinary arguments,
+joint pending locals, and joint monotype function-value selection remain
+unsupported, even when the row binder is unused.
+
+The checked [`joint public compiler example`](../../examples/specification/check/generic-joint-public-explicit-aliases/),
+[`human diagnostics`](../../examples/specification/check/generic-joint-public-explicit-aliases-human/),
+and [`JSON diagnostics`](../../examples/specification/check/generic-joint-public-explicit-aliases-json/)
+support these rules. The [`joint package publication example`](../../examples/specification/check/generic-joint-public-alias-package-publication/)
+checks that loading only an exported facade does not revive a rejected joint
+scheme from an unpublishable private terminal.
 
 The checked [`compiler example`](../../examples/specification/check/generic-public-scheme-aliases/)
 corroborates imports, independent calls, and monotype and pending-result contexts.
@@ -2273,8 +2307,8 @@ effect-row binder for complete explicit ordinary calls.
 those source-loaded ordinary schemes as well. Artifact-only cross-package
 consumption and joint inference with omitted ordinary arguments remain unsupported.
 Complete explicit ordinary lists can infer only the effect row on source-loaded
-declaration and transparent local alias calls; joint public scheme aliases
-and joint monotype selection remain unsupported. The
+declaration, transparent local alias, and public alias calls; joint monotype
+selection remains unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 

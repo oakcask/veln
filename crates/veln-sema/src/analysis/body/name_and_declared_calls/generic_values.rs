@@ -81,7 +81,10 @@ impl FunctionChecker<'_> {
         expr: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Type {
-        if self.local_generic_scheme(expr).is_some()
+        if (self.local_generic_scheme(expr).is_some()
+            || (function.alias_declaration.is_some()
+                && !function.type_parameters.is_empty()
+                && generic::in_local_scheme_scope(function, self.environment)))
             && !generic::in_direct_scope(function, self.environment)
         {
             self.generic_call_failure(
