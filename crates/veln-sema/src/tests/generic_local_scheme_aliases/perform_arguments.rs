@@ -21,43 +21,7 @@ fn generic_local_scheme_aliases_keep_perform_argument_effects() {
                     "{SUPPLY}fn noisy{binders}(xs: Vec<Int>, n: {value}) -> {value} effects [stdio]\n n\nend\nfn wrapper() -> ()\n let f = noisy\n let xs{annotation} = []\n let n = {call}\n ()\nend\npub fn entry() -> () effects [{declared}]\n wrapper()\nend\n"
                 );
                 let (module, diagnostics) = analyze(&source);
-                let checked = facts(&module, "wrapper");
-                assert_eq!(
-                    checked.generic.len(),
-                    usize::from(!binders.is_empty() && !call.starts_with("noisy<Int>")),
-                    "{source}"
-                );
-                if call.starts_with("noisy<Int>") {
-                    let environment = TypeEnvironment::from_module(&module);
-                    let caller = module
-                        .functions
-                        .iter()
-                        .find(|f| f.name.as_deref() == Some("wrapper"))
-                        .unwrap();
-                    let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[2].kind else {
-                        panic!()
-                    };
-                    let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
-                        panic!()
-                    };
-                    let instance = crate::call_resolution::generic::type_signature(
-                        callee,
-                        caller,
-                        &environment,
-                    )
-                    .unwrap();
-                    assert_eq!(instance.params, [Type::vec(Type::int()), Type::int()]);
-                    assert_eq!(instance.return_type, Type::int());
-                    assert_eq!(
-                        instance.origin.node_id,
-                        environment.function("noisy").unwrap().node_id
-                    );
-                }
-                for instance in checked.generic.values() {
-                    assert_eq!(instance.target_name, "noisy");
-                    assert_eq!(instance.params, [Type::vec(Type::int()), Type::int()]);
-                    assert_eq!(instance.result, Type::int());
-                }
+                assert_perform_call_instances(&module, binders, call, &source);
                 assert_eq!(wrapper_effects(&module), ["Supply", "stdio"], "{source}");
                 if declared == "Supply" {
                     assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
@@ -71,6 +35,42 @@ fn generic_local_scheme_aliases_keep_perform_argument_effects() {
                 }
             }
         }
+    }
+}
+
+fn assert_perform_call_instances(module: &SurfaceModule, binders: &str, call: &str, source: &str) {
+    let checked = facts(module, "wrapper");
+    assert_eq!(
+        checked.generic.len(),
+        usize::from(!binders.is_empty() && !call.starts_with("noisy<Int>")),
+        "{source}"
+    );
+    if call.starts_with("noisy<Int>") {
+        let environment = TypeEnvironment::from_module(module);
+        let caller = module
+            .functions
+            .iter()
+            .find(|f| f.name.as_deref() == Some("wrapper"))
+            .unwrap();
+        let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[2].kind else {
+            panic!()
+        };
+        let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
+            panic!()
+        };
+        let instance =
+            crate::call_resolution::generic::type_signature(callee, caller, &environment).unwrap();
+        assert_eq!(instance.params, [Type::vec(Type::int()), Type::int()]);
+        assert_eq!(instance.return_type, Type::int());
+        assert_eq!(
+            instance.origin.node_id,
+            environment.function("noisy").unwrap().node_id
+        );
+    }
+    for instance in checked.generic.values() {
+        assert_eq!(instance.target_name, "noisy");
+        assert_eq!(instance.params, [Type::vec(Type::int()), Type::int()]);
+        assert_eq!(instance.result, Type::int());
     }
 }
 
