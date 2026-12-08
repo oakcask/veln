@@ -330,7 +330,7 @@ impl ExplicitCallTypes {
         functions: &[FunctionSignature],
         environment: &TypeEnvironment,
     ) -> Self {
-        let aliases = crate::types::private_inference::function_alias_signatures(module, functions);
+        let aliases = crate::types::public_aliases::function_alias_signatures(module, functions);
         let with_aliases;
         let functions = if aliases.is_empty() {
             functions
@@ -338,6 +338,14 @@ impl ExplicitCallTypes {
             with_aliases = functions.iter().cloned().chain(aliases).collect::<Vec<_>>();
             &with_aliases
         };
+        Self::from_signatures(module, functions, environment)
+    }
+
+    fn from_signatures(
+        module: &veln_ast::SurfaceModule,
+        functions: &[FunctionSignature],
+        environment: &TypeEnvironment,
+    ) -> Self {
         if functions
             .iter()
             .all(|function| function.type_parameters.is_empty())

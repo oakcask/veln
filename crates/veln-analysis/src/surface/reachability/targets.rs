@@ -89,6 +89,47 @@ pub(super) fn function_alias_targets(
         .aliases()
         .filter(|alias| alias.kind == PublicAliasKind::Function && alias.name.is_some())
         .collect::<Vec<_>>();
+    let names = alias_target_names(function_targets, &aliases);
+    let imports = inputs.import_selections();
+    let targets = aliases
+        .iter()
+        .map(|alias| alias_target(alias, &names, imports, function_targets))
+        .collect::<Vec<_>>();
+    let terminal = terminal_functions(&targets);
+    let mut dependencies = HashMap::new();
+    let resolved = aliases
+        .iter()
+        .enumerate()
+        .filter_map(|(index, alias)| {
+            let target = &function_targets[terminal[index]?];
+            if let AliasTarget::Alias(dependency) = targets[index] {
+                dependencies.insert(alias_identity(alias), alias_identity(aliases[dependency]));
+            }
+            Some(alias_function_target(alias, target))
+        })
+        .collect();
+    FunctionAliases {
+        targets: resolved,
+        dependencies,
+    }
+}
+
+pub(super) fn companion_alias_targets_imported_private_function(
+    alias: &veln_ast::PublicAlias,
+    target: &FunctionTarget,
+) -> bool {
+    target.visibility != Visibility::Public
+        && alias.module_name != target.target_module_name
+        && classify_companion_source(alias.span.file.as_str()).is_some()
+}
+
+type FunctionTargetKey = (Option<String>, Option<String>, String);
+type AliasTargetKey<'a> = (FunctionTargetKey, Option<&'a UseDecl>);
+
+fn alias_target_names(
+    function_targets: &[FunctionTarget],
+    aliases: &[&veln_ast::PublicAlias],
+) -> HashMap<FunctionTargetKey, AliasTarget> {
     let mut names = function_targets
         .iter()
         .enumerate()
@@ -112,56 +153,72 @@ pub(super) fn function_alias_targets(
             ))
             .or_insert(AliasTarget::Alias(index));
     }
-    let imports = inputs.import_selections();
-    let targets = aliases
-        .iter()
-        .map(|alias| {
-            let (key, import) = match alias.target.as_slice() {
-                [name] => (
-                    (
-                        alias.package_name.clone(),
-                        alias.module_name.clone(),
-                        name.clone(),
-                    ),
-                    None,
-                ),
-                [_, .., name] => {
-                    let Some(import) = imported_use_for_path(
-                        imports,
-                        &alias.target[..alias.target.len() - 1],
-                        alias.module_name.as_deref(),
-                        alias.package_name.as_deref(),
-                    ) else {
-                        return AliasTarget::Missing;
-                    };
-                    let target = import.resolved_target();
-                    (
-                        (target.package, Some(target.module), name.clone()),
-                        Some(import),
-                    )
-                }
-                _ => return AliasTarget::Missing,
-            };
-            match names.get(&key).copied().unwrap_or(AliasTarget::Missing) {
-                AliasTarget::Function(index)
-                    if function_targets[index].recovery
-                        || companion_alias_targets_imported_private_function(
-                            alias,
-                            &function_targets[index],
-                        )
-                        || import.is_some_and(|import| {
-                            !imported_target_is_visible(&function_targets[index], import)
-                        }) =>
-                {
-                    AliasTarget::Missing
-                }
-                target => target,
-            }
-        })
-        .collect::<Vec<_>>();
-    let mut visited = vec![false; aliases.len()];
-    let mut terminal = vec![None; aliases.len()];
-    for start in 0..aliases.len() {
+    names
+}
+
+fn alias_target(
+    alias: &veln_ast::PublicAlias,
+    names: &HashMap<FunctionTargetKey, AliasTarget>,
+    imports: &ImportSelectionIndex<'_>,
+    function_targets: &[FunctionTarget],
+) -> AliasTarget {
+    let Some((key, import)) = alias_target_key(alias, imports) else {
+        return AliasTarget::Missing;
+    };
+    match names.get(&key).copied().unwrap_or(AliasTarget::Missing) {
+        AliasTarget::Function(index)
+            if !alias_target_is_visible(alias, &function_targets[index], import) =>
+        {
+            AliasTarget::Missing
+        }
+        target => target,
+    }
+}
+
+fn alias_target_is_visible(
+    alias: &veln_ast::PublicAlias,
+    target: &FunctionTarget,
+    import: Option<&UseDecl>,
+) -> bool {
+    !target.recovery
+        && !companion_alias_targets_imported_private_function(alias, target)
+        && import.is_none_or(|import| imported_target_is_visible(target, import))
+}
+
+fn alias_target_key<'a>(
+    alias: &veln_ast::PublicAlias,
+    imports: &'a ImportSelectionIndex<'_>,
+) -> Option<AliasTargetKey<'a>> {
+    match alias.target.as_slice() {
+        [name] => Some((
+            (
+                alias.package_name.clone(),
+                alias.module_name.clone(),
+                name.clone(),
+            ),
+            None,
+        )),
+        [_, .., name] => {
+            let import = imported_use_for_path(
+                imports,
+                &alias.target[..alias.target.len() - 1],
+                alias.module_name.as_deref(),
+                alias.package_name.as_deref(),
+            )?;
+            let target = import.resolved_target();
+            Some((
+                (target.package, Some(target.module), name.clone()),
+                Some(import),
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn terminal_functions(targets: &[AliasTarget]) -> Vec<Option<usize>> {
+    let mut visited = vec![false; targets.len()];
+    let mut terminal = vec![None; targets.len()];
+    for start in 0..targets.len() {
         let mut path = Vec::new();
         let mut current = AliasTarget::Alias(start);
         let result = loop {
@@ -180,44 +237,24 @@ pub(super) fn function_alias_targets(
             terminal[index] = result;
         }
     }
-    let mut dependencies = HashMap::new();
-    let resolved = aliases
-        .iter()
-        .enumerate()
-        .filter_map(|(index, alias)| {
-            let target = &function_targets[terminal[index]?];
-            if let AliasTarget::Alias(dependency) = targets[index] {
-                dependencies.insert(alias_identity(alias), alias_identity(aliases[dependency]));
-            }
-            let name = alias.name.clone().unwrap();
-            Some(FunctionTarget {
-                recovery: !name.as_bytes().first().is_some_and(u8::is_ascii_lowercase),
-                name,
-                module_name: alias.module_name.clone(),
-                package_name: alias.package_name.clone(),
-                target_name: target.target_name.clone(),
-                target_module_name: target.target_module_name.clone(),
-                target_package_name: target.target_package_name.clone(),
-                target_node_id: target.target_node_id,
-                visibility: Visibility::Public,
-                shape: target.shape.clone(),
-                bare_importable: true,
-                requires_public_import: false,
-                alias: Some(alias_identity(alias)),
-            })
-        })
-        .collect();
-    FunctionAliases {
-        targets: resolved,
-        dependencies,
-    }
+    terminal
 }
 
-pub(super) fn companion_alias_targets_imported_private_function(
-    alias: &veln_ast::PublicAlias,
-    target: &FunctionTarget,
-) -> bool {
-    target.visibility != Visibility::Public
-        && alias.module_name != target.target_module_name
-        && classify_companion_source(alias.span.file.as_str()).is_some()
+fn alias_function_target(alias: &veln_ast::PublicAlias, target: &FunctionTarget) -> FunctionTarget {
+    let name = alias.name.clone().unwrap();
+    FunctionTarget {
+        recovery: !name.as_bytes().first().is_some_and(u8::is_ascii_lowercase),
+        name,
+        module_name: alias.module_name.clone(),
+        package_name: alias.package_name.clone(),
+        target_name: target.target_name.clone(),
+        target_module_name: target.target_module_name.clone(),
+        target_package_name: target.target_package_name.clone(),
+        target_node_id: target.target_node_id,
+        visibility: Visibility::Public,
+        shape: target.shape.clone(),
+        bare_importable: true,
+        requires_public_import: false,
+        alias: Some(alias_identity(alias)),
+    }
 }

@@ -1,0 +1,189 @@
+use super::signatures::FunctionSignature;
+use crate::name_recovery::{NormalImportSelectionIndex, public_alias_has_invalid_target_leaf};
+use crate::semantic_model::FunctionKey;
+use std::collections::HashMap;
+use std::sync::Arc;
+use veln_ast::{PublicAlias, PublicAliasKind, SurfaceModule, Visibility};
+
+#[derive(Clone, Copy)]
+enum Target {
+    Function(usize),
+    Alias(usize),
+    Missing,
+}
+
+pub(crate) fn function_alias_signatures(
+    module: &SurfaceModule,
+    functions: &[FunctionSignature],
+) -> Vec<FunctionSignature> {
+    function_alias_signatures_with_target_filter(module, functions, |_| true)
+}
+
+pub(crate) fn function_alias_signatures_with_target_filter(
+    module: &SurfaceModule,
+    functions: &[FunctionSignature],
+    target_is_publishable: impl Fn(&FunctionSignature) -> bool,
+) -> Vec<FunctionSignature> {
+    let aliases = module
+        .aliases
+        .iter()
+        .filter(|alias| {
+            alias.kind == PublicAliasKind::Function
+                && alias.name.as_deref().is_some_and(valid_value_binding_name)
+                && !public_alias_has_invalid_target_leaf(
+                    module,
+                    alias,
+                    Some(veln_ast::NameClass::Function),
+                )
+        })
+        .collect::<Vec<_>>();
+    if aliases.is_empty() {
+        return Vec::new();
+    }
+    let names = alias_target_names(functions, &aliases);
+    let imports = aliases
+        .iter()
+        .any(|alias| alias.target.len() > 1)
+        .then(|| NormalImportSelectionIndex::new(module));
+    let targets = aliases
+        .iter()
+        .map(|alias| alias_target(alias, &names, imports.as_ref(), functions))
+        .collect::<Vec<_>>();
+
+    let terminal = terminal_functions(&targets);
+    aliases
+        .into_iter()
+        .zip(terminal)
+        .filter_map(|(alias, terminal)| {
+            let target = &functions[terminal?];
+            if !target_is_publishable(target) {
+                return None;
+            }
+            Some(alias_signature(alias, target))
+        })
+        .collect()
+}
+
+fn valid_value_binding_name(name: &str) -> bool {
+    name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+}
+
+fn alias_target_names(
+    functions: &[FunctionSignature],
+    aliases: &[&PublicAlias],
+) -> HashMap<FunctionKey, Target> {
+    let mut names = functions
+        .iter()
+        .enumerate()
+        .map(|(index, function)| {
+            (
+                (
+                    function.package_name.clone(),
+                    function.module_name.clone(),
+                    function.name.clone(),
+                ),
+                Target::Function(index),
+            )
+        })
+        .collect::<HashMap<_, _>>();
+    for (index, alias) in aliases.iter().enumerate() {
+        names
+            .entry((
+                alias.package_name.clone(),
+                alias.module_name.clone(),
+                alias.name.clone().unwrap(),
+            ))
+            .or_insert(Target::Alias(index));
+    }
+    names
+}
+
+fn alias_target(
+    alias: &PublicAlias,
+    names: &HashMap<FunctionKey, Target>,
+    imports: Option<&NormalImportSelectionIndex<'_>>,
+    functions: &[FunctionSignature],
+) -> Target {
+    let Some((key, imported)) = alias_target_key(alias, imports) else {
+        return Target::Missing;
+    };
+    match names.get(&key).copied().unwrap_or(Target::Missing) {
+        Target::Function(index)
+            if imported && functions[index].visibility != Visibility::Public =>
+        {
+            Target::Missing
+        }
+        target => target,
+    }
+}
+
+fn alias_target_key(
+    alias: &PublicAlias,
+    imports: Option<&NormalImportSelectionIndex<'_>>,
+) -> Option<(FunctionKey, bool)> {
+    match alias.target.as_slice() {
+        [name] => Some((
+            (
+                alias.package_name.clone(),
+                alias.module_name.clone(),
+                name.clone(),
+            ),
+            false,
+        )),
+        [_, .., name] => {
+            let import = imports?.imported_use_for_path(
+                &alias.target[..alias.target.len() - 1],
+                alias.module_name.as_deref(),
+                alias.package_name.as_deref(),
+            )?;
+            let target = import.resolved_target();
+            Some(((target.package, Some(target.module), name.clone()), true))
+        }
+        _ => None,
+    }
+}
+
+fn terminal_functions(targets: &[Target]) -> Vec<Option<usize>> {
+    // Resolve each edge once. A visiting node is a cycle, not a scheme. The
+    // iterative walk also bounds stack use for long forward alias chains.
+    let mut visited = vec![false; targets.len()];
+    let mut terminal = vec![None; targets.len()];
+    for start in 0..targets.len() {
+        let mut path = Vec::new();
+        let mut current = Target::Alias(start);
+        let result = loop {
+            match current {
+                Target::Function(index) => break Some(index),
+                Target::Missing => break None,
+                Target::Alias(index) if visited[index] => break terminal[index],
+                Target::Alias(index) => {
+                    visited[index] = true;
+                    path.push(index);
+                    current = targets[index];
+                }
+            }
+        };
+        for index in path {
+            terminal[index] = result;
+        }
+    }
+    terminal
+}
+
+fn alias_signature(alias: &PublicAlias, target: &FunctionSignature) -> FunctionSignature {
+    FunctionSignature {
+        alias_declaration: Some(
+            target
+                .alias_declaration
+                .clone()
+                .unwrap_or_else(|| Arc::new(target.clone())),
+        ),
+        name: alias.name.clone().unwrap(),
+        module_name: alias.module_name.clone(),
+        package_name: alias.package_name.clone(),
+        visibility: Visibility::Public,
+        node_id: alias.node_id,
+        span: alias.span.clone(),
+        ..target.clone()
+    }
+}

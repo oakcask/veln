@@ -70,84 +70,14 @@ fn generic_public_scheme_aliases_preserve_independent_instances_owners_and_binde
             );
             let diagnostics = analyze_surface_module(&module);
             assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-            let checked = facts(&module, "caller");
-            assert_eq!(checked.generic.len(), 4);
-            assert_eq!(checked.generic_values.len(), 2);
             let owner = if dependency {
                 "dependency/pkg::api::identity"
             } else {
                 "api::identity"
             };
-            assert!(
-                checked
-                    .generic
-                    .values()
-                    .filter(|i| !i.target_name.ends_with("pair"))
-                    .all(|i| i.target_name == owner)
-            );
-            assert!(
-                checked
-                    .generic_values
-                    .values()
-                    .all(|i| i.target_name == owner)
-            );
-            let env = TypeEnvironment::from_module(&module);
-            let caller = module
-                .functions
-                .iter()
-                .find(|f| f.name.as_deref() == Some("caller"))
-                .unwrap();
-            let ordered = caller
-                .body
-                .iter()
-                .find_map(|line| {
-                    let veln_ast::BodyLineKind::Let { expr, .. } = &line.kind else {
-                        return None;
-                    };
-                    let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
-                        return None;
-                    };
-                    crate::call_resolution::generic::type_signature(callee, caller, &env)
-                        .filter(|signature| signature.origin.symbol == "pair")
-                })
-                .unwrap();
-            assert_eq!(ordered.params, vec![Type::int(), Type::string()]);
-            assert_eq!(ordered.origin.span.file.as_str(), "api.veln");
-            let items = checked
-                .generic
-                .values()
-                .filter_map(|i| match &i.result {
-                    Type::Named { name, identity, .. } if name.ends_with("Item") => Some(identity),
-                    _ => None,
-                })
-                .collect::<Vec<_>>();
-            assert_eq!(items.len(), 2);
-            assert_ne!(items[0], items[1]);
-            let lowered = lower_checked_surface_module(&module);
-            assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-            let core = lowered.core.unwrap();
-            let ir = lowered.ir.unwrap();
-            let core = core
-                .functions
-                .iter()
-                .find(|f| f.name.ends_with("caller"))
-                .unwrap();
-            let ir = ir.functions.iter().find(|f| f.name == core.name).unwrap();
-            for (core, ir) in core.body.iter().zip(&ir.body).take(2) {
-                let CoreStmtKind::Let { expr, .. } = &core.kind else {
-                    panic!()
-                };
-                let veln_ir::IrStmtKind::Let { value, .. } = &ir.kind else {
-                    panic!()
-                };
-                assert_eq!(expr.ty, value.ty);
-                assert!(
-                    matches!(&expr.kind, CoreExprKind::Call { target: CoreCallTarget::Function(name), .. } if name == owner)
-                );
-                assert!(
-                    matches!(&value.kind, veln_ir::IrExprKind::Call { target: veln_ir::IrCallTarget::Function(name), .. } if name == owner)
-                );
-            }
+            assert_alias_instance_identity(&module, owner);
+            assert_alias_binder_order(&module);
+            assert_alias_lowered_targets(&module, owner);
         }
     }
 }
@@ -442,4 +372,86 @@ fn generic_public_scheme_aliases_select_aggregate_members_but_not_factory_result
         Type::string()
     );
     assert_eq!(checked.generic_values.len(), 2);
+}
+
+fn assert_alias_instance_identity(module: &SurfaceModule, owner: &str) {
+    let checked = facts(module, "caller");
+    assert_eq!(checked.generic.len(), 4);
+    assert_eq!(checked.generic_values.len(), 2);
+    assert!(
+        checked
+            .generic
+            .values()
+            .filter(|i| !i.target_name.ends_with("pair"))
+            .all(|i| i.target_name == owner)
+    );
+    assert!(
+        checked
+            .generic_values
+            .values()
+            .all(|i| i.target_name == owner)
+    );
+    let items = checked
+        .generic
+        .values()
+        .filter_map(|i| match &i.result {
+            Type::Named { name, identity, .. } if name.ends_with("Item") => Some(identity),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(items.len(), 2);
+    assert_ne!(items[0], items[1]);
+}
+
+fn assert_alias_binder_order(module: &SurfaceModule) {
+    let env = TypeEnvironment::from_module(module);
+    let caller = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("caller"))
+        .unwrap();
+    let ordered = caller
+        .body
+        .iter()
+        .find_map(|line| {
+            let veln_ast::BodyLineKind::Let { expr, .. } = &line.kind else {
+                return None;
+            };
+            let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
+                return None;
+            };
+            crate::call_resolution::generic::type_signature(callee, caller, &env)
+                .filter(|signature| signature.origin.symbol == "pair")
+        })
+        .unwrap();
+    assert_eq!(ordered.params, vec![Type::int(), Type::string()]);
+    assert_eq!(ordered.origin.span.file.as_str(), "api.veln");
+}
+
+fn assert_alias_lowered_targets(module: &SurfaceModule, owner: &str) {
+    let lowered = lower_checked_surface_module(module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    let core = core
+        .functions
+        .iter()
+        .find(|f| f.name.ends_with("caller"))
+        .unwrap();
+    let ir = ir.functions.iter().find(|f| f.name == core.name).unwrap();
+    for (core, ir) in core.body.iter().zip(&ir.body).take(2) {
+        let CoreStmtKind::Let { expr, .. } = &core.kind else {
+            panic!()
+        };
+        let veln_ir::IrStmtKind::Let { value, .. } = &ir.kind else {
+            panic!()
+        };
+        assert_eq!(expr.ty, value.ty);
+        assert!(
+            matches!(&expr.kind, CoreExprKind::Call { target: CoreCallTarget::Function(name), .. } if name == owner)
+        );
+        assert!(
+            matches!(&value.kind, veln_ir::IrExprKind::Call { target: veln_ir::IrCallTarget::Function(name), .. } if name == owner)
+        );
+    }
 }
