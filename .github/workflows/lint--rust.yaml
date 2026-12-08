@@ -12,6 +12,8 @@ on:
       - .github/actions/setup-jdk/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
       - crates/**/Cargo.toml
       - crates/**/*.rs
       - examples/specification/**
@@ -26,6 +28,8 @@ on:
       - .github/actions/setup-jdk/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
       - crates/**/Cargo.toml
       - crates/**/*.rs
       - examples/specification/**

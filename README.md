@@ -14,6 +14,8 @@ Install from the repository root with:
 
 - Rust and Cargo, using the stable toolchain in `rust-toolchain.toml`.
 - JDK 25 or newer, with both `javac` and `java` on `PATH`.
+- SWI-Prolog (`swipl`) to generate the embedded language reference during builds.
+  The installed `veln` binary does not require SWI-Prolog.
 
 ```sh
 cargo install --locked --path crates/veln-cli

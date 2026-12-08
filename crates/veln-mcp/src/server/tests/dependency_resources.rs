@@ -202,14 +202,14 @@ fn synthetic_dependency_project(identity: &str, body: &str) -> CapturedDependenc
 
 fn expected_resource_metadata() -> Vec<Value> {
     let catalog: Value =
-        serde_json::from_str(veln_repo_language_reference::checked_catalog_bytes()).unwrap();
-    let digest = veln_repo_language_reference::checked_catalog_digest();
+        serde_json::from_str(veln_language_reference::checked_catalog_bytes()).unwrap();
+    let digest = veln_language_reference::checked_catalog_digest();
     let base = format!("veln-doc:///language/snapshot/{digest}");
     let mut resources = vec![json!({
         "uri": format!("{base}/index"),
         "name": "language-index",
         "title": "Veln Language Reference",
-        "mimeType": veln_repo_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
+        "mimeType": veln_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
     })];
     for topic in catalog["topics"].as_array().unwrap() {
         let id = topic["id"].as_str().unwrap();
@@ -218,7 +218,7 @@ fn expected_resource_metadata() -> Vec<Value> {
             "name": id,
             "title": topic["title"].as_str().unwrap(),
             "description": topic["summary"].as_str().unwrap(),
-            "mimeType": veln_repo_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
+            "mimeType": veln_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
         }));
     }
     let standard_library = crate::language_resources::StandardLibraryResources::checked()

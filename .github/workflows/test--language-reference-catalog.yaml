@@ -13,9 +13,11 @@ on:
       - crates/veln-syntax/**
       - docs/specification/language-reference-catalog.md
       - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
+      - docs/specification/source-surface-grammar-export-tests.pl
       - examples/specification/**
       - rust-toolchain.toml
-      - tools/veln-repo-language-reference/**
+      - crates/veln-language-reference/**
       - tools/veln-repo-toolchain-case/**
   pull_request:
     paths:
@@ -27,23 +29,27 @@ on:
       - crates/veln-syntax/**
       - docs/specification/language-reference-catalog.md
       - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
+      - docs/specification/source-surface-grammar-export-tests.pl
       - examples/specification/**
       - rust-toolchain.toml
-      - tools/veln-repo-language-reference/**
+      - crates/veln-language-reference/**
       - tools/veln-repo-toolchain-case/**
 
 permissions:
   contents: read
 
 jobs:
-  check-fresh:
+  generate-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Install SWI-Prolog for language-reference freshness checks
+      - name: Install SWI-Prolog for language-reference generation
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends swi-prolog-nox
-      - name: Reject stale language-reference catalog artifacts
-        run: cargo run --locked -p veln-repo-language-reference -- . check-fresh
+      - name: Verify grammar projection preserves recognition rules and conditions
+        run: swipl -q -s docs/specification/source-surface-grammar-export-tests.pl -g run_tests -t halt
+      - name: Verify generated language reference and executable example selection
+        run: cargo test --locked -p veln-language-reference

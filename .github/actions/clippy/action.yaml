@@ -18,7 +18,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: target
-        key: clippy-build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ hashFiles('Cargo.toml', 'crates/**', 'examples/specification/**', 'tools/**', '.github/actions/clippy/action.yaml', '.github/workflows/lint--rust.yaml') }}
+        key: clippy-build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ hashFiles('Cargo.toml', 'docs/specification/source-surface*.pl', 'crates/**', 'examples/specification/**', 'tools/**', '.github/actions/clippy/action.yaml', '.github/workflows/lint--rust.yaml') }}
         restore-keys: |
           clippy-build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
     - name: Reuse exact Clippy build inputs
@@ -26,7 +26,7 @@ runs:
       shell: bash
       run: |
         find crates examples/specification tools -exec touch -d @1 {} +
-        touch -d @1 Cargo.toml Cargo.lock rust-toolchain.toml
+        touch -d @1 Cargo.toml Cargo.lock rust-toolchain.toml docs/specification/source-surface-executable.pl docs/specification/source-surface-grammar-export.pl
     - name: Check Clippy lints
       shell: bash
       env:

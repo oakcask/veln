@@ -299,3 +299,31 @@ fn mini_catalog(source: &str) -> String {
     })
     .to_string()
 }
+
+#[test]
+fn lexical_resource_includes_transitive_conditions_and_native_recognition_rules() {
+    let resources = render_checked_language_reference().unwrap();
+    let lexical = resources
+        .resources
+        .iter()
+        .find(|resource| resource.name == "lexical-structure")
+        .unwrap();
+    assert!(lexical.text.contains("## Complete Grammar"));
+    assert!(
+        lexical
+            .text
+            .contains("predicate_classify_structural_tokens_3 ::=")
+    );
+    assert!(
+        lexical
+            .text
+            .contains("predicate_collect_type_until_stop_6 ::=")
+    );
+    assert!(lexical.text.contains("native{branch_line_end"));
+    let catalog: Value = serde_json::from_str(checked_catalog_bytes()).unwrap();
+    assert!(
+        lexical
+            .text
+            .contains(catalog["grammar"]["complete"].as_str().unwrap())
+    );
+}

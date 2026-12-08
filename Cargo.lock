@@ -458,6 +458,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "veln-language-reference"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "unicode-normalization",
+ "veln-project",
+ "veln-repo-toolchain-case",
+ "veln-source",
+ "veln-syntax",
+]
+
+[[package]]
 name = "veln-language-service"
 version = "0.1.0"
 dependencies = [
@@ -501,9 +514,9 @@ dependencies = [
  "sha2",
  "veln-analysis",
  "veln-diagnostics",
+ "veln-language-reference",
  "veln-language-service",
  "veln-project",
- "veln-repo-language-reference",
  "veln-repo-mcp-standard-library-docs",
  "veln-source",
  "veln-stdlib",
@@ -537,19 +550,6 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "veln-editor",
- "veln-source",
- "veln-syntax",
-]
-
-[[package]]
-name = "veln-repo-language-reference"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "sha2",
- "unicode-normalization",
- "veln-project",
- "veln-repo-toolchain-case",
  "veln-source",
  "veln-syntax",
 ]

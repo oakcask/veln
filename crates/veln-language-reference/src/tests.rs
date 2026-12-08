@@ -25,87 +25,86 @@ macro_rules! mini_grammar {
     ($module_rule:literal) => {
         concat!(
             $module_rule,
-            "Item          ::= ModuleValueDecl | Function | TestDecl | TypeDecl | EffectDecl | HandlerDecl | SchemaDecl | PublicAlias\n",
-            "IntLiteral    ::= DecimalLiteral\n",
-            "FloatLiteral  ::= DecimalFloatLiteral | HexadecimalFloatLiteral\n",
-            "ModuleHeader  ::= \"mod\" ModuleHeaderPath NL\n",
-            "UseDecl       ::= \"use\" ModulePath UseAlias? ImportSource? NL\n",
-            "UseAlias      ::= \"as\" AliasName\n",
-            "AliasName     ::= Identifier\n",
-            "ImportSource  ::= \"from\" PackageString\n",
-            "ModulePath    ::= Name (\"::\" Name)*\n",
-            "PublicAlias   ::= \"pub\" (\"fn\" | \"type\" | \"schema\") Name \"=\" MemberPath NL\n",
-            "ModuleValueDecl ::= \"pub\"? \"let\" LowerName \":\" TypeText \"=\" Expr NL\n",
-            "Function      ::= \"pub\"? \"fn\" Name FunctionSignature\n",
-            "FunctionSignature ::= EffectOnlyBinderList | OrdinaryBinderList\n",
-            "OrdinaryBinderList ::= \"<\" TypeBinder (\",\" EffectBinder)? \">\"\n",
-            "EffectOnlyBinderList ::= \"<\" EffectBinder \">\"\n",
-            "TypeBinder    ::= ordinary identifier\n",
-            "EffectBinder  ::= \"effect\" Name\n",
-            "TestDecl      ::= \"test\" Name\n",
-            "TypeDecl      ::= \"pub\"? \"type\" Name\n",
-            "EffectDecl    ::= \"pub\"? \"effect\" Name\n",
-            "HandlerDecl   ::= \"pub\"? \"handler\" Name\n",
-            "EffectOperation ::= Name \"(\" \")\"\n",
-            "Effects       ::= \"effects\" \"[\" \"]\"\n",
-            "Perform       ::= \"perform\" MemberPath\n",
-            "HandlerOperationClause ::= Name \"(\" \")\"\n",
-            "Handle        ::= SingleHandle | ExpressionHandle | BlockHandle\n",
-            "SingleHandle  ::= \"handle\" Expr \"with\" HandlerApplication\n",
-            "ExpressionHandle ::= \"handle\" Expr \"with\" NL+ HandlerEntries \"end\"\n",
-            "BlockHandle   ::= \"handle\" NL+ Body \"with\" NL+ HandlerEntries \"end\"\n",
-            "HandlerApplication ::= MemberPath \"(\" \")\"\n",
-            "HandlerEntries ::= HandlerApplication (\",\" NL+ HandlerApplication)* \",\"? NL+\n",
-            "Body          ::= (DeferStatement | Expr)*\n",
-            "DeferStatement ::= \"defer\" Expr NL | \"defer\" NL Body \"end\"\n",
-            "Expr          ::= PrimaryExpr\n",
-            "BinaryOp      ::= \"+\"\n",
-            "PrefixExpr    ::= PrimaryExpr\n",
-            "PrimaryExpr   ::= Name\n",
-            "BeginExpr     ::= \"begin\" NL Body \"end\"\n",
-            "If            ::= \"if\" Expr NL BranchBody ElseIf* Else? \"end\"\n",
-            "ElseIf        ::= \"else\" \"if\" Expr NL BranchBody\n",
-            "Else          ::= \"else\" NL BranchBody\n",
-            "BranchBody    ::= BranchLine+\n",
-            "BranchLine    ::= Expr BranchLineEnd\n",
-            "BranchLineEnd ::= NL | lookahead(\"end\")\n",
-            "Pattern       ::= \"_\"\n",
-            "TypeParamList ::= \"<\" Name \">\"\n",
-            "VariantRefinementType ::= VariantAlternative (\"|\" VariantAlternative)*\n",
-            "VariantAlternative ::= NamedAdtBase RefinementTypeArguments? \"::\" UpperName\n",
-            "NamedAdtBase ::= (Name \"::\")* UpperName\n",
-            "NamedTypeArguments ::= \"<\" TypeText \">\"\n",
-            "RefinementTypeArguments ::= \"<\" TypeText \">\"\n",
-            "TypePath ::= Name (\"::\" Name)*\n",
-            "Return        ::= \"->\" TypeText\n",
-            "ResultBinding ::= Name \":\"\n",
-            "TypeVariant   ::= UpperName\n",
-            "ConstructorPattern ::= ConstructorName\n",
-            "Contract      ::= \"require\" ContractPredicate NL\n",
-            "SchemaValidation ::= \"validate\" ContractPredicate NL\n",
-            "SchemaFieldWhere ::= \"where\" ContractPredicate\n",
-            "SchemaDecl    ::= \"schema\" Name\n",
-            "SchemaField   ::= Name \":\" TypeText\n",
-            "SchemaFieldType ::= TypeText\n",
-            "SchemaDecode  ::= \"decode\" MemberPath \"from\" Expr \"at\" Expr\n",
-            "SchemaEncode  ::= \"encode\" MemberPath \"from\" Expr\n",
-            "SchemaValidate ::= \"validate\" MemberPath \"from\" Expr \"at\" Expr\n",
-            "HoleName      ::= \"_\" identifier-continue+\n",
-            "LetPattern    ::= \"_\"\n",
+            "item          ::= module_value_decl | function_decl | test_decl | type_decl | effect_decl | handler_decl | schema_decl | public_alias\n",
+            "int_literal    ::= DecimalLiteral\n",
+            "number_token  ::= DecimalFloatLiteral | HexadecimalFloatLiteral\n",
+            "module_header  ::= \"mod\" ModuleHeaderPath NL\n",
+            "use_decl       ::= \"use\" module_path use_alias? import_source? NL\n",
+            "use_alias      ::= \"as\" alias_name\n",
+            "alias_name     ::= Identifier\n",
+            "import_source  ::= \"from\" PackageString\n",
+            "module_path    ::= Name (\"::\" Name)*\n",
+            "public_alias   ::= \"pub\" (\"fn\" | \"type\" | \"schema\") Name \"=\" MemberPath NL\n",
+            "module_value_decl ::= \"pub\"? \"let\" LowerName \":\" TypeText \"=\" expr NL\n",
+            "function_decl      ::= \"pub\"? \"fn\" Name FunctionSignature\n",
+            "FunctionSignature ::= function_binder_list | function_binder_list\n",
+            "function_binder_list ::= \"<\" ordinary_identifier_text (\",\" row_tail)? \">\"\n",
+            "ordinary_identifier_text    ::= ordinary identifier\n",
+            "row_tail  ::= \"effect\" Name\n",
+            "test_decl      ::= \"test\" Name\n",
+            "type_decl      ::= \"pub\"? \"type\" Name\n",
+            "effect_decl    ::= \"pub\"? \"effect\" Name\n",
+            "handler_decl   ::= \"pub\"? \"handler\" Name\n",
+            "effect_operation ::= Name \"(\" \")\"\n",
+            "effects_clause       ::= \"effects\" \"[\" \"]\"\n",
+            "perform_expr       ::= \"perform\" MemberPath\n",
+            "handler_operation_clause ::= Name \"(\" \")\"\n",
+            "handle_expr        ::= single_handle | expression_handle | block_handle\n",
+            "single_handle  ::= \"handle\" expr \"with\" handler_application\n",
+            "expression_handle ::= \"handle\" expr \"with\" NL+ handler_entries \"end\"\n",
+            "block_handle   ::= \"handle\" NL+ predicate_body_2 \"with\" NL+ handler_entries \"end\"\n",
+            "handler_application ::= MemberPath \"(\" \")\"\n",
+            "handler_entries ::= handler_application (\",\" NL+ handler_application)* \",\"? NL+\n",
+            "predicate_body_2          ::= (defer_statement | expr)*\n",
+            "defer_statement ::= \"defer\" expr NL | \"defer\" NL predicate_body_2 \"end\"\n",
+            "expr          ::= primary_expr\n",
+            "binary_op      ::= \"+\"\n",
+            "prefix_expr    ::= primary_expr\n",
+            "primary_expr   ::= Name\n",
+            "begin_expr     ::= \"begin\" NL predicate_body_2 \"end\"\n",
+            "if_expr            ::= \"if\" expr NL branch_body else_if_tail* final_else? \"end\"\n",
+            "else_if_tail        ::= \"else\" \"if\" expr NL branch_body\n",
+            "final_else          ::= \"else\" NL branch_body\n",
+            "branch_body    ::= branch_body_line+\n",
+            "branch_body_line    ::= expr branch_line_end\n",
+            "branch_line_end ::= NL | lookahead(\"end\")\n",
+            "pattern       ::= \"_\"\n",
+            "type_params_opt ::= \"<\" Name \">\"\n",
+            "variant_refinement_type ::= variant_alternative (\"|\" variant_alternative)*\n",
+            "variant_alternative ::= named_adt_base variant_type_arguments? \"::\" UpperName\n",
+            "named_adt_base ::= (Name \"::\")* UpperName\n",
+            "named_type_arguments ::= \"<\" TypeText \">\"\n",
+            "variant_type_arguments ::= \"<\" TypeText \">\"\n",
+            "type_path ::= Name (\"::\" Name)*\n",
+            "return_clause        ::= \"->\" TypeText\n",
+            "result_binding_opt ::= Name \":\"\n",
+            "type_variant   ::= UpperName\n",
+            "constructor_pattern ::= ConstructorName\n",
+            "contract      ::= \"require\" ContractPredicate NL\n",
+            "schema_validation_opt ::= \"validate\" ContractPredicate NL\n",
+            "schema_field_where_opt ::= \"where\" ContractPredicate\n",
+            "schema_decl    ::= \"schema\" Name\n",
+            "schema_field   ::= Name \":\" TypeText\n",
+            "schema_field_type_tokens ::= TypeText\n",
+            "schema_decode_expr  ::= \"decode\" MemberPath \"from\" expr \"at\" expr\n",
+            "schema_encode_expr  ::= \"encode\" MemberPath \"from\" expr\n",
+            "schema_validate_expr ::= \"validate\" MemberPath \"from\" expr \"at\" expr\n",
+            "underscore_token      ::= \"_\" identifier-continue+\n",
+            "let_pattern    ::= \"_\"\n",
             "PackageString ::= String\n",
         )
     };
 }
 
-const MINI_GRAMMAR: &str = mini_grammar!("Module        ::= Item*\n");
+const MINI_GRAMMAR: &str = mini_grammar!("source_file        ::= item*\n");
 
 type DescriptorMutation = fn(&mut Vec<Descriptor>);
 
 #[test]
 fn grammar_parser_groups_continuation_lines() {
-    let grammar = parse_grammar("Expr ::= A\n      | B\nName ::= Ident\n").unwrap();
-    assert_eq!(grammar[0].name, "Expr");
-    assert_eq!(grammar[0].lines, ["Expr ::= A", "      | B"]);
+    let grammar = parse_grammar("expr ::= A\n      | B\nName ::= Ident\n").unwrap();
+    assert_eq!(grammar[0].name, "expr");
+    assert_eq!(grammar[0].lines, ["expr ::= A", "      | B"]);
 }
 
 #[test]
@@ -141,7 +140,7 @@ fn descriptor_rejections_cover_invalid_metadata_and_relations() {
             descriptors[0].grammar = &["Missing"]
         }),
         ("duplicate normalized grammar", |descriptors| {
-            descriptors[0].grammar = &["Module", "Module"]
+            descriptors[0].grammar = &["source_file", "source_file"]
         }),
         ("empty example display name", |descriptors| {
             descriptors[0].examples = &[ExampleSelection {
@@ -188,7 +187,7 @@ fn descriptor_rejections_cover_invalid_metadata_and_relations() {
         );
     }
 
-    assert!(parse_grammar("Module ::= Item\nModule ::= Other\n").is_err());
+    assert!(parse_grammar("source_file ::= item\nsource_file ::= Other\n").is_err());
 }
 
 #[test]
@@ -238,7 +237,7 @@ fn example_rejections_cover_manifest_selection_boundary() {
         display_name: "missing case",
         files: &["main.veln"],
     }];
-    assert!(validate_examples(&repo, &descriptors).is_err());
+    assert!(example_authority::validate_examples(&repo, &descriptors).is_err());
 
     let mut descriptors = topic_descriptors();
     descriptors[0].examples = &[ExampleSelection {
@@ -246,7 +245,7 @@ fn example_rejections_cover_manifest_selection_boundary() {
         display_name: "not selected",
         files: &["unselected.veln"],
     }];
-    assert!(validate_examples(&repo, &descriptors).is_err());
+    assert!(example_authority::validate_examples(&repo, &descriptors).is_err());
 }
 
 #[test]
@@ -309,7 +308,7 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
-        .expect("language-reference package must live under tools")
+        .expect("language-reference package must live under crates")
         .to_path_buf()
 }
 
@@ -333,5 +332,23 @@ fn selected_examples(
     examples
 }
 
-mod freshness;
+#[path = "tests/generation.rs"]
+mod generation;
+#[path = "tests/rendering.rs"]
 mod rendering;
+
+#[path = "tests/example_authority.rs"]
+mod example_authority;
+
+#[test]
+fn published_examples_are_executable_case_inputs() {
+    let repo = repo_root();
+    let descriptors = topic_descriptors();
+    let published = validate_examples(&repo, &descriptors).unwrap();
+    let selected = example_authority::validate_examples(&repo, &descriptors).unwrap();
+    for (case, files) in published {
+        for (file, source) in files {
+            assert_eq!(selected[&case][&file], source);
+        }
+    }
+}

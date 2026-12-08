@@ -92,9 +92,9 @@ fn search_docs_discovers_cleanup_region_forms() {
 
         let document = read_doc(&mut server, first["uri"].as_str().unwrap());
         let text = document["structuredContent"]["text"].as_str().unwrap();
-        assert!(text.contains("BeginExpr"));
-        assert!(text.contains("DeferStatement"));
-        assert!(text.contains("BranchBody"));
+        assert!(text.contains("begin_expr"));
+        assert!(text.contains("defer_statement"));
+        assert!(text.contains("branch_body"));
         assert!(text.contains("Locals do not escape to siblings"));
         assert!(text.contains("inner"));
         assert!(text.contains("static, tooling, and executable surface"));
@@ -247,7 +247,7 @@ fn read_doc_matches_resource_reads_and_rejects_unknown_uris_as_tool_errors() {
         assert_listed_doc_tool_equals_resource(&mut server, &resource);
     }
 
-    let digest = veln_repo_language_reference::checked_catalog_digest();
+    let digest = veln_language_reference::checked_catalog_digest();
     let wrong_digest = "0000000000000000000000000000000000000000000000000000000000000000";
     let rejection_cases = [
         (
@@ -441,12 +441,12 @@ fn assert_read_doc_resource_not_found(server: &mut Server, case: &str, uri: &str
 
 fn install_unicode_search_topic(server: &mut Server) {
     server.language_resources = LanguageResources::for_test(
-        vec![veln_repo_language_reference::RenderedResource {
+        vec![veln_language_reference::RenderedResource {
             uri: "veln-doc:///language/snapshot/test/index".to_string(),
             name: "language-index".to_string(),
             title: "Veln Language Reference".to_string(),
             description: None,
-            mime_type: veln_repo_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
+            mime_type: veln_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
             text: "# Veln Language Reference\n".to_string(),
         }],
         vec![LanguageTopic {

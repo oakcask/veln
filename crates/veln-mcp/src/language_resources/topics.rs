@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use veln_repo_language_reference::RenderedResource;
+use veln_language_reference::RenderedResource;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct LanguageTopic {
@@ -29,7 +29,7 @@ pub(super) fn language_topics(
 }
 
 fn checked_language_catalog() -> Result<Value, String> {
-    serde_json::from_str(veln_repo_language_reference::checked_catalog_bytes())
+    serde_json::from_str(veln_language_reference::checked_catalog_bytes())
         .map_err(|error| format!("parse checked language-reference catalog: {error}"))
 }
 

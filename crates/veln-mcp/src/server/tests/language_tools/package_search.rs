@@ -359,12 +359,12 @@ fn search_docs_all_orders_equal_rank_language_stdlib_and_package_candidates_by_u
     );
     let mut server = initialized_server_with_embedded_resources(&workspace);
     server.language_resources.replace_test_language_resources(
-        vec![veln_repo_language_reference::RenderedResource {
+        vec![veln_language_reference::RenderedResource {
             uri: "veln-doc:///language/snapshot/test/index".to_string(),
             name: "language-index".to_string(),
             title: "Veln Language Reference".to_string(),
             description: None,
-            mime_type: veln_repo_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
+            mime_type: veln_language_reference::LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE,
             text: "# Veln Language Reference\n".to_string(),
         }],
         vec![LanguageTopic {

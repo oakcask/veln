@@ -1,26 +1,31 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 use veln_source::SourceFile;
 use veln_syntax::{PUBLIC_FIXED_SPELLING_TOKENS, PUBLIC_KEYWORDS, PUBLIC_PUNCTUATION, lex};
 
+#[path = "descriptors.rs"]
 mod descriptors;
+#[path = "examples.rs"]
 mod examples;
+#[path = "grammar.rs"]
 mod grammar;
+#[cfg(not(test))]
+#[path = "markdown.rs"]
 mod markdown;
+#[cfg(test)]
+use crate::markdown;
 
-pub use descriptors::{Descriptor, ExampleSelection};
+use descriptors::Descriptor;
+#[cfg(test)]
+use descriptors::ExampleSelection;
 pub use examples::{ExampleSource, RepositoryExampleSource};
 pub use grammar::{GrammarSource, SwiplGrammarSource};
-pub use markdown::{
-    LANGUAGE_REFERENCE_MARKDOWN_MEDIA_TYPE, LANGUAGE_REFERENCE_RESOURCE_BYTE_LIMIT,
-    RenderedLanguageReference, RenderedResource, render_checked_language_reference,
-    render_language_reference, rendered_language_reference_digest,
-};
+#[cfg(test)]
+use markdown::LANGUAGE_REFERENCE_RESOURCE_BYTE_LIMIT;
+use markdown::{render_language_reference, rendered_language_reference_digest};
 
 use descriptors::topic_descriptors;
 #[cfg(test)]
@@ -28,13 +33,20 @@ use examples::validate_examples;
 use grammar::{GrammarProduction, parse_grammar};
 
 pub const SCHEMA_VERSION: u64 = 1;
-pub const GENERATOR_CONTRACT_VERSION: u64 = 1;
-pub const DIGEST_DOMAIN: &[u8] = b"veln-language-reference/v1\0";
-pub const RENDERED_DIGEST_DOMAIN: &[u8] = b"veln-language-reference-markdown/v1\0";
-pub const CHECKED_ARTIFACT: &str = include_str!("../generated/language-reference-catalog-v1.json");
-pub const CHECKED_DIGEST: &str = include_str!("../generated/language-reference-catalog-v1.sha256");
-pub const CHECKED_RENDERED_DIGEST: &str =
-    include_str!("../generated/language-reference-markdown-v1.sha256");
+pub const GENERATOR_CONTRACT_VERSION: u64 = 2;
+#[cfg(not(test))]
+#[path = "digest.rs"]
+mod digest;
+#[cfg(test)]
+use crate::digest;
+#[cfg(test)]
+use crate::{
+    CHECKED_ARTIFACT, checked_catalog_bytes, checked_catalog_digest, checked_rendered_digest,
+    render_checked_language_reference, verify_checked_digest,
+};
+use digest::catalog_digest;
+#[cfg(not(test))]
+use digest::{RENDERED_DIGEST_DOMAIN, hex_lower};
 #[cfg(test)]
 const SPEC_CONTRACT: &str =
     include_str!("../../../examples/specification/language-reference/catalog-contract-v1.json");
@@ -44,20 +56,6 @@ pub struct GeneratedCatalog {
     pub bytes: String,
     pub digest: String,
     pub rendered_digest: String,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct FreshnessMismatch {
-    pub artifact_matches: bool,
-    pub digest_matches: bool,
-    pub generated_digest: String,
-    pub checked_digest: String,
-}
-
-pub struct FreshnessBaseline<'a> {
-    pub artifact: &'a str,
-    pub digest: &'a str,
-    pub rendered_digest: &'a str,
 }
 
 pub fn generate_checked_catalog(repo_root: &Path) -> Result<GeneratedCatalog, String> {
@@ -128,146 +126,6 @@ pub fn generate_catalog_with_sources(
         digest,
         rendered_digest,
     })
-}
-
-pub fn checked_catalog_bytes() -> &'static str {
-    CHECKED_ARTIFACT
-}
-
-pub fn checked_catalog_digest() -> &'static str {
-    CHECKED_DIGEST.trim()
-}
-
-pub fn checked_rendered_digest() -> &'static str {
-    CHECKED_RENDERED_DIGEST.trim()
-}
-
-pub fn verify_checked_digest() -> Result<(), String> {
-    let expected = catalog_digest(CHECKED_ARTIFACT.as_bytes());
-    if expected != checked_catalog_digest() {
-        return Err(format!(
-            "regenerate the language-reference catalog digest; checked digest is {}, generated digest is {}",
-            checked_catalog_digest(),
-            expected
-        ));
-    }
-    let rendered = render_language_reference(CHECKED_ARTIFACT, checked_catalog_digest())?;
-    let expected_rendered = rendered_language_reference_digest(&rendered);
-    if expected_rendered != checked_rendered_digest() {
-        return Err(format!(
-            "regenerate the language-reference Markdown digest; checked digest is {}, generated digest is {}",
-            checked_rendered_digest(),
-            expected_rendered
-        ));
-    }
-    Ok(())
-}
-
-pub fn verify_freshness(repo_root: &Path) -> Result<(), FreshnessMismatch> {
-    verify_freshness_against(
-        repo_root,
-        &SwiplGrammarSource,
-        &topic_descriptors(),
-        PUBLIC_KEYWORDS,
-        PUBLIC_PUNCTUATION,
-        CHECKED_ARTIFACT,
-        checked_catalog_digest(),
-    )
-}
-
-pub fn verify_freshness_against(
-    repo_root: &Path,
-    grammar_source: &impl GrammarSource,
-    descriptors: &[Descriptor],
-    keywords: &[veln_syntax::PublicToken],
-    punctuation: &[veln_syntax::PublicToken],
-    checked_artifact: &str,
-    checked_digest: &str,
-) -> Result<(), FreshnessMismatch> {
-    verify_freshness_against_sources(
-        repo_root,
-        grammar_source,
-        &RepositoryExampleSource,
-        descriptors,
-        keywords,
-        punctuation,
-        FreshnessBaseline {
-            artifact: checked_artifact,
-            digest: checked_digest,
-            rendered_digest: checked_rendered_digest(),
-        },
-    )
-}
-
-pub fn verify_freshness_against_sources(
-    repo_root: &Path,
-    grammar_source: &impl GrammarSource,
-    example_source: &impl ExampleSource,
-    descriptors: &[Descriptor],
-    keywords: &[veln_syntax::PublicToken],
-    punctuation: &[veln_syntax::PublicToken],
-    baseline: FreshnessBaseline<'_>,
-) -> Result<(), FreshnessMismatch> {
-    let generated = generate_catalog_with_sources(
-        repo_root,
-        grammar_source,
-        example_source,
-        descriptors,
-        keywords,
-        punctuation,
-    )
-    .map_err(|message| FreshnessMismatch {
-        artifact_matches: false,
-        digest_matches: false,
-        generated_digest: message,
-        checked_digest: baseline.digest.to_string(),
-    })?;
-    let artifact_matches = generated.bytes == baseline.artifact;
-    let digest_matches = generated.digest == baseline.digest;
-    if let Err(message) = render_language_reference(&generated.bytes, &generated.digest) {
-        return Err(FreshnessMismatch {
-            artifact_matches,
-            digest_matches: false,
-            generated_digest: message,
-            checked_digest: baseline.digest.to_string(),
-        });
-    }
-    let rendered_matches = generated.rendered_digest == baseline.rendered_digest;
-    if artifact_matches && digest_matches && rendered_matches {
-        Ok(())
-    } else {
-        Err(FreshnessMismatch {
-            artifact_matches,
-            digest_matches: digest_matches && rendered_matches,
-            generated_digest: format!("{}/{}", generated.digest, generated.rendered_digest),
-            checked_digest: format!("{}/{}", baseline.digest, baseline.rendered_digest),
-        })
-    }
-}
-
-pub fn write_checked_outputs(repo_root: &Path, generated: &GeneratedCatalog) -> Result<(), String> {
-    let output_dir = repo_root.join("tools/veln-repo-language-reference/generated");
-    fs::create_dir_all(&output_dir).map_err(|error| {
-        format!(
-            "create the language-reference generated output directory before writing checked artifacts: {error}"
-        )
-    })?;
-    fs::write(
-        output_dir.join("language-reference-catalog-v1.json"),
-        &generated.bytes,
-    )
-    .map_err(|error| format!("write the checked language-reference catalog: {error}"))?;
-    fs::write(
-        output_dir.join("language-reference-catalog-v1.sha256"),
-        format!("{}\n", generated.digest),
-    )
-    .map_err(|error| format!("write the checked language-reference digest: {error}"))?;
-    fs::write(
-        output_dir.join("language-reference-markdown-v1.sha256"),
-        format!("{}\n", generated.rendered_digest),
-    )
-    .map_err(|error| format!("write the checked language-reference Markdown digest: {error}"))?;
-    Ok(())
 }
 
 fn catalog_value(
@@ -507,24 +365,6 @@ fn validate_token_projection(
     Ok(())
 }
 
-fn catalog_digest(bytes: &[u8]) -> String {
-    let mut digest = Sha256::new();
-    digest.update(DIGEST_DOMAIN);
-    digest.update((bytes.len() as u64).to_be_bytes());
-    digest.update(bytes);
-    hex_lower(&digest.finalize())
-}
-
-fn hex_lower(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push(HEX[(byte >> 4) as usize] as char);
-        out.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    out
-}
-
 fn canonical_json(value: &Value) -> Result<String, String> {
     let mut out = serde_json::to_string(value)
         .map_err(|error| format!("serialize canonical schema-v1 catalog JSON: {error}"))?;
@@ -636,6 +476,7 @@ fn valid_identifier(id: &str) -> bool {
         && id.chars().last().is_some_and(|ch| ch.is_ascii_lowercase())
 }
 
+#[cfg(test)]
 fn slash_path(path: &Path) -> String {
     path.components()
         .map(|component| component.as_os_str().to_string_lossy())
@@ -656,4 +497,5 @@ fn repository_relative(path: &Path) -> bool {
 }
 
 #[cfg(test)]
+#[path = "tests.rs"]
 mod tests;

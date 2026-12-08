@@ -5,27 +5,7 @@ use std::path::{Path, PathBuf};
 use veln_project::Project;
 use veln_repo_toolchain_case::CaseManifest;
 
-use crate::{Descriptor, normalize_source_text, slash_path};
-
-pub trait ExampleSource {
-    fn selected_examples(
-        &self,
-        repo_root: &Path,
-        descriptors: &[Descriptor],
-    ) -> Result<BTreeMap<String, BTreeMap<String, String>>, String>;
-}
-
-pub struct RepositoryExampleSource;
-
-impl ExampleSource for RepositoryExampleSource {
-    fn selected_examples(
-        &self,
-        repo_root: &Path,
-        descriptors: &[Descriptor],
-    ) -> Result<BTreeMap<String, BTreeMap<String, String>>, String> {
-        validate_examples(repo_root, descriptors)
-    }
-}
+use super::super::{Descriptor, normalize_source_text, slash_path};
 
 pub(crate) fn validate_examples(
     repo_root: &Path,

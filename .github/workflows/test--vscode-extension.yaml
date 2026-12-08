@@ -9,18 +9,19 @@ on:
       - .github/actions/cargo-dependencies/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
       - rust-toolchain.toml
+      - examples/specification/**
       - scripts/agent-run
       - scripts/ci-run
       - crates/**
       - tools/veln-repo-editor-assets/**
-      - tools/veln-repo-language-reference/**
       - tools/veln-repo-mcp-standard-library-docs/**
       - tools/veln-repo-toolchain-case/**
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
-      - docs/specification/source-surface-executable.pl
       - editors/vscode/**
   pull_request:
     paths:
@@ -28,18 +29,19 @@ on:
       - .github/actions/cargo-dependencies/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/source-surface-executable.pl
+      - docs/specification/source-surface-grammar-export.pl
       - rust-toolchain.toml
+      - examples/specification/**
       - scripts/agent-run
       - scripts/ci-run
       - crates/**
       - tools/veln-repo-editor-assets/**
-      - tools/veln-repo-language-reference/**
       - tools/veln-repo-mcp-standard-library-docs/**
       - tools/veln-repo-toolchain-case/**
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
-      - docs/specification/source-surface-executable.pl
       - editors/vscode/**
 
 permissions:

@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use veln_language_reference::RenderedResource;
 use veln_language_service::{
     NavigationLocation, NavigationSource, PackageDocResult, RenderedPackageDocResource,
 };
-use veln_repo_language_reference::RenderedResource;
 
 pub(super) const VELN_SOURCE_MEDIA_TYPE: &str = "text/x-veln; charset=utf-8";
 
