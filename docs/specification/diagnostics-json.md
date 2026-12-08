@@ -477,17 +477,28 @@ independently evaluated argument effects remain subject to the
 [ordinary effect rules](effects.md#effect-labels).
 
 A row-only argument call has the same public diagnostic boundary during
-sibling monotype completion. For `noisy(xs, invoke(callback))`, an accepted
-outer instance requiring `stdio` still reports `effect.missing_public` when
-the public caller declares only the inner call's solved `random` effect.
-Annotating `xs` does not suppress or introduce that diagnostic. The row-argument
+sibling monotype completion. For `noisy(xs, invoke(id(callback)))`, where
+`let id = identity` retains an ordinary scheme, the accepted call requires both
+the outer callee's `stdio` effect and the invoked callback's `random` effect.
+A public caller declaring only `stdio` reports `effect.missing_public` with
+`details.effect = "random"` and a primary message identifying the undeclared
+`random` effect. Annotating `xs` or supplying complete explicit type arguments
+to `id` does not suppress or introduce that diagnostic. The row-argument
 [`human`](../../examples/specification/check/generic-row-argument-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-row-argument-effects-json/)
 companions check the public-declaration primary span, `details.inferred_effects`
 containing both effects, and the private wrapper call in a related
 `effect_provenance` note and structured provenance. Their
 [`declared control`](../../examples/specification/check/generic-row-argument-effects-declared/)
-receives no diagnostic when both effects are declared. Rejected row constraints
+receives no diagnostic when both effects are declared. The same boundary
+applies without an outer call or incomplete local: transporting a callback into
+`invoke` does not hide its invocation effects. A row-only callee that only
+returns the callback does not require those callback effects, but calling an
+effectful transport function still requires that function's own effects. The
+[`nominal callback example`](../../examples/specification/check/generic-row-callback-nominal-json/)
+checks `details.effect = "main::Ask"` when the transported callback performs
+`Ask::get`, with the public-declaration primary span and wrapper-call related
+note. Declaring `Ask` accepts that call. Rejected row constraints
 or non-row arguments follow the [effect rejection rules](effects.md#effect-labels);
 they do not publish tentative completion or rejected callee effects.
 

@@ -700,9 +700,16 @@ while sibling arguments complete monomorphic locals. For example, let
 receive a callback with effects `[random]`. After `let xs = []`,
 `noisy(xs, invoke(callback))` selects `T = Int` for
 `noisy<T>(xs: Vec<Int>, value: T) -> T`, just as it does with an explicit
-`Vec<Int>` annotation on `xs`. If the inner call returns a callback containing
-`...E`, that returned type contains the solved `[random]` effects before it
-constrains the outer instance. Direct declarations and local callable aliases
+`Vec<Int>` annotation on `xs`. With `let id = identity`, the separate ordinary
+instance `id(callback)` supplies the same complete `fn() -> Int effects [random]`
+argument to `invoke`. Supplying that complete type explicitly to `id` has the
+same result. This composition also works without an outer call or incomplete
+sibling local. If the inner call returns a callback containing `...E`, that
+returned type contains the solved `[random]` effects before it constrains the
+outer instance or is stored in a local. An enclosing declaration's rigid row
+remains rigid through the ordinary instance; transporting its callback does not
+turn that row into an empty effect set or relax an incompatible upper bound.
+Direct declarations and local callable aliases
 follow the same rule, for inferred, explicit ordinary-type, and monomorphic
 outer calls. An incompatible row constraint or non-row argument rejects the
 call without publishing a partial result or tentative local completion. A later
