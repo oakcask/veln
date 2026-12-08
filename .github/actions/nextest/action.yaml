@@ -61,14 +61,14 @@ runs:
         cargo llvm-cov report --lcov --output-path target/coverage/lcov.info
     - name: Upload nextest JUnit report
       if: always()
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: nextest-junit-${{ inputs.suite }}-${{ inputs.shard }}-of-${{ inputs.shard-count }}
         path: target/nextest/ci/junit.xml
         if-no-files-found: error
     - name: Upload Rust shard coverage report
       if: inputs.report-coverage == 'true'
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: nextest-coverage-${{ inputs.suite }}-${{ inputs.shard }}
         path: target/coverage/lcov.info
