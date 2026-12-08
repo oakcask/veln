@@ -401,11 +401,18 @@ It does not add omitted-argument joint inference, joint pending locals, joint
 monotype function-value selection, or artifact-only consumption. Those limits also apply
 when the declared effect binder is unused. An omitted ordinary list reports
 `type.explicit_type_arguments` at the callee, rather than treating an unused
-binder as permission for a monomorphic call. The checked omitted-call
+binder as permission for a monomorphic call. This rejection preserves the same
+local state as other rejected joint calls: tentative completion from nested
+argument calls is discarded, and a later valid explicit call can complete the
+local with a different type. Independent argument diagnostics and evaluation
+effects remain observable. The checked omitted-call
 [`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
 examples corroborate this boundary and the separation of rejected invocation
-effects from argument-evaluation effects.
+effects from argument-evaluation effects. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint.rs)
+also check omitted-call recovery through declarations, public aliases, and
+transparent local aliases, including nested argument completion.
 
 The checked [`joint-call source`](../../examples/specification/check/generic-explicit-joint-calls/),
 [`human diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-human/),

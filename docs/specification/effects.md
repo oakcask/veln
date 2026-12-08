@@ -134,8 +134,9 @@ The checked
 and [`boundary diagnostics`](../../examples/specification/check/generic-joint-local-explicit-aliases-json/)
 corroborate pure alias creation, row preservation, and rejection-state behavior.
 
-Calling a joint scheme alias without its ordinary type list is also a rejection,
-even when its ordinary and row binders do not appear in the value signature.
+Calling a joint declaration, public scheme alias, or transparent local alias
+without its ordinary type list is a rejection, even when its ordinary and row
+binders do not appear in the value signature.
 The rejected call does not add the declaration's concrete effects to a private
 wrapper's inferred signature. Independently evaluated arguments still contribute
 their effects. For example, if the declaration requires `stdio` and the argument
@@ -146,8 +147,9 @@ import aliases, and source-loaded dependency exports follow the same rule,
 including through transparent local aliases.
 The omitted-call [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
-examples check public effect requirements through private wrappers and dependency
-re-exports. The [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint.rs)
+examples check public effect requirements through private wrappers for direct
+declarations and dependency re-exports, with accepted explicit calls as controls.
+The [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint.rs)
 also check resolution routes and later accepted instances after rejection.
 
 For an ordinary-only scheme, calling an alias or invoking a monotype selected
@@ -171,15 +173,17 @@ as well as alias calls.
 A [public scheme alias](types.md#public-generic-function-scheme-aliases) or
 re-export chain also retains the terminal declaration's concrete invocation
 effects, including when a private terminal function omits its own `effects`
-clause and those effects are inferred from its body. Creating the alias or
-selecting its monomorphic function value does not invoke that body. Accepted
-explicit and inferred calls through bare imports or qualified paths require
-those effects. The same requirement reaches a public caller through an inferred
-private wrapper, including when the wrapper first creates a transparent local
+clause and those effects are inferred from its body. Creating the alias does
+not invoke that body. For an ordinary-only scheme, selecting a monomorphic
+function value is also inert. Accepted explicit and inferred calls through bare
+imports or qualified paths require those effects. The same requirement reaches
+a public caller through an inferred private wrapper, including when the wrapper first creates a transparent local
 alias or selects a monomorphic function value. Re-exporting an effectful
 function does not make it compatible with a pure expected function type. This
-boundary requires source-loaded ordinary schemes without effect-row binders;
-it adds no joint type/row inference. The
+inferred-call and monotype-selection boundary requires a source-loaded
+ordinary-only scheme. Joint schemes instead require complete explicit ordinary
+arguments under the joint-call rules above; they do not add omitted-argument
+type/row inference. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases.rs)
 check private-wrapper inference and effect compatibility. The checked
 [`execution example`](../../examples/specification/run/generic-public-scheme-aliases/)
