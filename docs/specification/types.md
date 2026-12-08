@@ -879,6 +879,24 @@ Assigning that result to `String` fails at the later use. Resolving the local's
 ambiguity does not hide independent errors in the block or turn the call's
 result into an unknown type.
 
+A non-tail initializer in that block can itself use an earlier incomplete
+monomorphic local. For `first<T>(left: T, right: T) -> T`, this completes `xs`
+and gives `result` the type `Vec<Int>`:
+
+```veln
+let xs = []
+let result = first(identity([42]), begin
+	let fixed: Vec<Int> = xs
+	[42]
+end)
+```
+
+Direct references to `identity` and transparent local scheme aliases have the
+same outcome.
+Completing the captured local does not make an independently unresolved sibling
+call valid. Its known result shape remains separate from acceptance, and
+rejection of the enclosing call still discards tentative local completion.
+
 The completed expression also participates in existing private monomorphic
 signature inference. A private wrapper returning a completed call infers that
 call's result type, including when an argument was initially unresolved.
@@ -1033,6 +1051,34 @@ The checked [`human`](../../examples/specification/check/generic-inferred-provis
 and [`JSON`](../../examples/specification/check/generic-inferred-provisional-bounds-json/)
 examples retain fixed-context failure spans and related provenance, without
 new failures on later aliases or independent instances.
+
+### Nested inference work
+
+Nested ordinary-call inference has deterministic work guards for direct
+references and transparent local scheme aliases. The workload nests the
+`step` record-and-hint composition above, with an independent `?`-propagated
+hint at every level. The recursive `items` expression appears either as a
+block's tail or in a non-tail initializer whose local is then returned.
+A third form makes that initializer use an earlier incomplete collection local;
+a sibling argument supplies a `Vec<Int>` annotation that completes the local.
+Pre-annotated collection locals provide controls for this third form.
+
+| Recursive expression | Measured depths | Maximum adjacent query ratio | Query limit at largest depth |
+| --- | --- | --- | --- |
+| Block tail | 6, 8, 10, 12 | 2.5 | Fewer than 10,000 |
+| Non-tail initializer | 4, 6, 8, 10 | 3 | Fewer than 12,000 |
+| Initializer with sibling local completion, or its pre-annotated control | 4, 5, 6, 7, 8 | 2.5 | Fewer than 14,000 |
+
+Each input must finish analysis without diagnostics. The metric counts entries
+to the shared ordinary-instance inference query, including collection and
+contextual retry passes, across semantic analysis. It does not count source
+statements or use elapsed time as a pass condition. The adjacent ratios and
+largest-depth limits jointly detect repeated expansion of independent nested
+arguments when another argument completes a local. These bounds apply to the
+named workloads, not to arbitrary programs or wall-clock latency. The
+[`nested completion tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases/nested_inference.rs)
+check all forms for both declaration references and local scheme aliases and
+report parsing, lowering, and analysis times for investigation.
 
 ## Inference rules
 
