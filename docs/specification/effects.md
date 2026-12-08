@@ -157,6 +157,21 @@ examples check both public boundaries and wrapper-call provenance. The
 [`execution example`](../../examples/specification/run/generic-same-call-completion/)
 declares the required effect and observes each initializer's body exactly once.
 
+A row-only call used as an argument supplies its solved result type during
+that same completion. For example, `noisy(xs, invoke(callback))` after
+`let xs = []` retains both `noisy`'s concrete invocation effects and the effects
+of evaluating `invoke(callback)`. Annotating `xs` does not change this boundary.
+A row in the argument call's returned callback is also substituted before that
+value reaches the outer call. A rejected argument call supplies neither a
+partial row/result nor tentative local completion or callee effects; independent
+argument-evaluation effects remain. These are separate declaration instances,
+not joint ordinary-type/effect-row inference. The row-argument
+[`human`](../../examples/specification/check/generic-row-argument-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-row-argument-effects-json/)
+examples check the missing public effect and wrapper-call provenance; the
+[`declared control`](../../examples/specification/check/generic-row-argument-effects-declared/)
+accepts the same call with both effects declared.
+
 A performed operation supplies its declared result type during the same
 completion. For example, if `Supply::supply() -> Int`, then
 `noisy(xs, perform Supply::supply())` selects `T = Int` for

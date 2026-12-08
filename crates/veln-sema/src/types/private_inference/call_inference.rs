@@ -1,6 +1,10 @@
 use super::*;
 use crate::adt::descriptors::AdtPayloadField;
 use crate::aggregate_type_join::ConstructorTypeArgConstraints;
+use crate::effect_rows::{
+    call_bound_effect_row, instantiate_effect_rows_in_type, mask_call_bound_effect_row,
+    solve_call_bound_effect_row,
+};
 
 pub(crate) fn infer_private_signature_call_type(
     callee: &Expr,
@@ -18,16 +22,12 @@ pub(crate) fn infer_private_signature_call_type(
     // callable. Read the callable's result (which may itself be a function),
     // not the result of invoking a transported callback.
     if let [name] = segments.as_slice()
-        && let Some(binding) = context
+        && let Some(index) = context
             .bindings
             .iter()
-            .rev()
-            .find(|binding| binding.name == *name)
+            .rposition(|binding| binding.name == *name)
     {
-        if let Some(scheme) = binding.generic_scheme.clone() {
-            return infer_private_ordinary_call(&scheme, args, expected, context);
-        }
-        return infer_private_lexical_call(binding.ty.clone(), args, context);
+        return infer_private_binding_call(index, args, expected, context);
     }
     if let Some(constructor) = private_payload_constructor(segments, expected, context) {
         return infer_private_constructor_call(constructor, args, expected, context);
@@ -43,20 +43,53 @@ pub(crate) fn infer_private_signature_call_type(
     infer_private_prelude_call(segments, args, expected, context).unwrap_or(Type::Unknown)
 }
 
+// Keep lexical callable cloning out of the recursive declared-call frame.
+fn infer_private_binding_call(
+    index: usize,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    let binding = &context.bindings[index];
+    if let Some(scheme) = binding.generic_scheme.clone() {
+        return infer_private_ordinary_call(&scheme, args, expected, context);
+    }
+    infer_private_lexical_call(
+        binding.ty.clone(),
+        binding.call_bound_effect_row.clone(),
+        args,
+        context,
+    )
+}
+
 fn infer_private_lexical_call(
     callable: Type,
+    declared_row: Option<String>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
     let before = *context.failures;
-    context.bindings.begin_inference_transaction();
     let result = if let Type::Function {
         params,
         variadic,
         return_type,
-        ..
+        effects,
     } = callable
     {
+        let row = declared_row.or_else(|| {
+            call_bound_effect_row(&params, variadic.as_deref(), &return_type, &effects)
+        });
+        if let Some(row) = row {
+            return infer_private_row_call(
+                &params,
+                variadic.as_deref(),
+                &return_type,
+                &row,
+                args,
+                context,
+            );
+        }
+        context.bindings.begin_inference_transaction();
         if args.len() < params.len() || (variadic.is_none() && args.len() != params.len()) {
             *context.failures += 1;
         }
@@ -69,6 +102,7 @@ fn infer_private_lexical_call(
         }
         *return_type
     } else {
+        context.bindings.begin_inference_transaction();
         *context.failures += 1;
         for arg in args {
             context.infer_outcome(arg, None);
@@ -101,6 +135,32 @@ fn infer_private_declared_signature_call(
             &signature, args, expected, context,
         ));
     }
+    Some(infer_private_known_signature_call(signature, args, context))
+}
+
+fn infer_private_known_signature_call(
+    signature: FunctionSignature,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    // Ordinary type inference deliberately excludes joint type/row binders.
+    if signature.type_parameters.is_empty()
+        && let Some(row) = call_bound_effect_row(
+            &signature.params,
+            signature.variadic.as_ref(),
+            &signature.return_type,
+            &signature.effects,
+        )
+    {
+        return infer_private_row_call(
+            &signature.params,
+            signature.variadic.as_ref(),
+            &signature.return_type,
+            &row,
+            args,
+            context,
+        );
+    }
     let arity_matches = args.len() >= signature.params.len()
         && (signature.variadic.is_some() || args.len() == signature.params.len());
     if !arity_matches {
@@ -118,7 +178,57 @@ fn infer_private_declared_signature_call(
             context.infer_outcome(arg, None);
         }
     }
-    Some(signature.return_type)
+    signature.return_type
+}
+
+// A row-bearing callable uses the same admission order as body checking and
+// the read-only effect query. Mask only the call-bound row while gathering real
+// argument evidence, solve across all arguments, then check substituted types.
+// Completion belongs to the whole call, never to a tentative argument probe.
+fn infer_private_row_call(
+    params: &[Type],
+    variadic: Option<&Type>,
+    return_type: &Type,
+    row: &str,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    let before = *context.failures;
+    context.bindings.begin_inference_transaction();
+    let mut accepted =
+        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
+    let mut comparisons = Vec::with_capacity(args.len());
+    for (index, arg) in args.iter().enumerate() {
+        let Some(param) = params.get(index).or(variadic) else {
+            context.infer_outcome(arg, None);
+            continue;
+        };
+        let masked = mask_call_bound_effect_row(param, row);
+        let outcome = context.infer_expected_outcome(arg, &masked);
+        accepted &= outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown;
+        comparisons.push((param, outcome.ty));
+    }
+    let substitutions = solve_call_bound_effect_row(
+        Some(row),
+        comparisons.iter().map(|(param, actual)| (*param, actual)),
+    );
+    accepted &= *context.failures == before
+        && comparisons.iter().all(|(param, actual)| {
+            crate::type_relations::is_assignable_with_registry(
+                &instantiate_effect_rows_in_type(param, &substitutions),
+                actual,
+                context.adts,
+            )
+        });
+    if accepted {
+        context.bindings.commit_inference_transaction();
+        instantiate_effect_rows_in_type(return_type, &substitutions)
+    } else {
+        context.bindings.rollback_inference_transaction();
+        *context.failures += 1;
+        context.accepted = false;
+        Type::Unknown
+    }
 }
 
 fn infer_private_prelude_call(

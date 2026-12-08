@@ -155,6 +155,7 @@ fn callable_argument_comparisons<'a>(
         let actuals = infer_checked_effect_call_arguments(
             params,
             variadic,
+            row,
             arguments,
             context.current_module,
             context.current_package,
@@ -179,12 +180,9 @@ fn callable_argument_comparisons<'a>(
     } else {
         for (index, arg) in arguments.iter().enumerate() {
             let param = params.get(index).or(variadic)?;
-            let Some(actual) = type_for_effect_call_argument(arg, param, context) else {
-                if row.is_some() {
-                    return None;
-                }
-                continue;
-            };
+            // Missing argument evidence is rejection, not permission to omit
+            // that parameter from the acceptance check (even without a row).
+            let actual = type_for_effect_call_argument(arg, param, context)?;
             comparisons.push((param, actual));
         }
     }

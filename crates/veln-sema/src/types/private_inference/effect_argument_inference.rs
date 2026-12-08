@@ -117,6 +117,7 @@ pub(crate) fn infer_checked_effect_call_instance(
 pub(crate) fn infer_checked_effect_call_arguments(
     params: &[Type],
     variadic: Option<&Type>,
+    row: Option<&str>,
     args: &[&Expr],
     current_module: Option<&str>,
     current_package: Option<&str>,
@@ -147,7 +148,8 @@ pub(crate) fn infer_checked_effect_call_arguments(
         .enumerate()
         .map(|(index, arg)| {
             let param = params.get(index).or(variadic)?;
-            let outcome = context.infer_outcome(arg, Some(param));
+            let masked = row.map(|row| crate::effect_rows::mask_call_bound_effect_row(param, row));
+            let outcome = context.infer_outcome(arg, Some(masked.as_ref().unwrap_or(param)));
             (outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown)
                 .then_some(outcome.ty)
         })

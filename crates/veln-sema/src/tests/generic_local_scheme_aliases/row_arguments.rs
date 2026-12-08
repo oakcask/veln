@@ -1,0 +1,232 @@
+use super::*;
+
+const ROW_CALL: &str = concat!(
+    "fn callback() -> Int effects [random]\n 1\nend\n",
+    "fn invoke<effect E>(callback: fn() -> Int effects [...E]) -> Int effects [...E]\n callback()\nend\n",
+);
+
+const CALL_FORMS: [(&str, &str); 6] = [
+    ("<T>", "noisy"),
+    ("<T>", "f"),
+    ("<T>", "noisy<Int>"),
+    ("<T>", "f<Int>"),
+    ("", "noisy"),
+    ("", "f"),
+];
+
+// An annotation chooses the read-only query instead of the shared completion
+// checker. Both must agree with body checking on acceptance, types, and effects.
+#[test]
+fn generic_local_scheme_aliases_keep_row_argument_effects_during_completion() {
+    for (binders, callee) in CALL_FORMS {
+        for inner in ["invoke", "run"] {
+            for annotation in ["", ": Vec<Int>"] {
+                for effects in ["random", "random, stdio"] {
+                    let value = if binders.is_empty() { "Int" } else { "T" };
+                    let source = format!(
+                        "{ROW_CALL}fn noisy{binders}(xs: Vec<Int>, n: {value}) -> {value} effects [stdio]\n n\nend\nfn wrapper() -> ()\n let f = noisy\n let run = invoke\n let xs{annotation} = []\n let n = {callee}(xs, {inner}(callback))\n ()\nend\npub fn entry() -> () effects [{effects}]\n wrapper()\nend\n"
+                    );
+                    let (module, diagnostics) = analyze(&source);
+                    assert_eq!(
+                        wrapper_effects(&module),
+                        ["random", "stdio"],
+                        "{source}\n{diagnostics:#?}"
+                    );
+                    if effects == "random" {
+                        assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+                        assert_eq!(diagnostics[0].id, "effect.missing_public");
+                        assert_eq!(
+                            diagnostics[0].message,
+                            "public function uses undeclared effect `stdio`"
+                        );
+                        assert!(!diagnostics[0].related.is_empty());
+                    } else {
+                        assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+                    }
+                    assert_outer_instance(&module, binders, callee, Type::int(), &source);
+                }
+            }
+        }
+    }
+}
+
+fn assert_outer_instance(
+    module: &SurfaceModule,
+    binders: &str,
+    callee: &str,
+    result: Type,
+    source: &str,
+) {
+    let env = TypeEnvironment::from_module(module);
+    let owner = env.function("noisy").unwrap();
+    let checked = facts(module, "wrapper");
+    if !binders.is_empty() && !callee.starts_with("noisy<") {
+        assert_eq!(checked.generic.len(), 1, "{source}");
+        let instance = checked.generic.values().next().unwrap();
+        assert_eq!(instance.target_name, owner.target_name, "{source}");
+        assert_eq!(
+            instance.params,
+            [Type::vec(Type::int()), result.clone()],
+            "{source}"
+        );
+        assert_eq!(instance.result, result, "{source}");
+    } else {
+        assert!(checked.generic.is_empty(), "{source}");
+        let (node_id, params, return_type) = if binders.is_empty() {
+            (
+                owner.node_id,
+                owner.params.clone(),
+                owner.return_type.clone(),
+            )
+        } else {
+            let caller = module
+                .functions
+                .iter()
+                .find(|f| f.name.as_deref() == Some("wrapper"))
+                .unwrap();
+            let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[3].kind else {
+                panic!()
+            };
+            let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
+                panic!()
+            };
+            let signature =
+                crate::call_resolution::generic::type_signature(callee, caller, &env).unwrap();
+            (
+                signature.origin.node_id,
+                signature.params,
+                signature.return_type,
+            )
+        };
+        assert_eq!(node_id, owner.node_id, "{source}");
+        assert_eq!(params, [Type::vec(Type::int()), result.clone()], "{source}");
+        assert_eq!(return_type, result, "{source}");
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_substitute_rows_in_argument_results() {
+    for (binders, callee) in CALL_FORMS {
+        let result_source = "fn() -> Int effects [random]";
+        let callee = callee.replace("<Int>", &format!("<{result_source}>"));
+        let value = if binders.is_empty() {
+            result_source
+        } else {
+            "T"
+        };
+        for inner in ["relay", "run"] {
+            for annotation in ["", ": Vec<Int>"] {
+                let source = format!(
+                    "fn callback() -> Int effects [random]\n 1\nend\nfn relay<effect E>(callback: fn() -> Int effects [...E]) -> fn() -> Int effects [...E]\n callback\nend\nfn noisy{binders}(xs: Vec<Int>, n: {value}) -> {value} effects [stdio]\n n\nend\nfn wrapper() -> ()\n let f = noisy\n let run = relay\n let xs{annotation} = []\n let n = {callee}(xs, {inner}(callback))\n n()\n ()\nend\npub fn entry() -> () effects [random, stdio]\n wrapper()\nend\n"
+                );
+                let (module, diagnostics) = analyze(&source);
+                assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+                assert_eq!(wrapper_effects(&module), ["random", "stdio"], "{source}");
+                let result = Type::function(vec![], Type::int(), vec!["random".into()]);
+                assert_outer_instance(&module, binders, &callee, result, &source);
+            }
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_reject_rows_without_publishing_completion_or_effects() {
+    for (binders, callee) in CALL_FORMS {
+        let callee = callee.replace("<Int>", "<fn() -> Int effects [net]>");
+        let value = if binders.is_empty() {
+            "fn() -> Int effects [net]"
+        } else {
+            "T"
+        };
+        for inner in ["constrained", "run"] {
+            for (consumer, flag) in [("accepts_stdio", "true"), ("accepts_net", "1")] {
+                for annotation in ["", ": Vec<Int>"] {
+                    let recovery = if annotation.is_empty() {
+                        "String"
+                    } else {
+                        "Int"
+                    };
+                    let source = format!(
+                        "{IDENTITY}fn callback() -> Int effects [net]\n 1\nend\nfn observed() -> () effects [random]\n ()\nend\nfn accepts_stdio(callback: fn() -> Int effects [stdio]) -> ()\n ()\nend\nfn accepts_net(callback: fn() -> Int effects [net]) -> ()\n ()\nend\nfn constrained<effect E>(xs: Vec<Int>, produce: fn() -> Int effects [...E], consume: fn(fn() -> Int effects [...E]) -> (), flag: Bool) -> fn() -> Int effects [...E] effects [time, ...E]\n produce\nend\nfn noisy{binders}(xs: Vec<Int>, n: {value}) -> {value} effects [stdio]\n n\nend\nfn wrapper() -> ()\n let f = noisy\n let run = constrained\n let id = identity\n let xs{annotation} = []\n let ys = xs\n let bad = {callee}(xs, {inner}(ys, callback, {consumer}, begin\n observed()\n {flag}\n end))\n let fixed: Vec<{recovery}> = ys\n let good = id(xs)\n let other = id(true)\n ()\nend\npub fn entry() -> () effects [random]\n wrapper()\nend\n"
+                    );
+                    let (module, diagnostics) = analyze(&source);
+                    assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+                    assert_eq!(diagnostics[0].id, "type.mismatch", "{source}");
+                    assert_eq!(wrapper_effects(&module), ["random"], "{source}");
+                    let checked = facts(&module, "wrapper");
+                    assert_eq!(checked.generic.len(), 2, "{source}");
+                    let mut results = checked
+                        .generic
+                        .values()
+                        .map(|instance| {
+                            assert_eq!(instance.target_name, "identity", "{source}");
+                            instance.result.render()
+                        })
+                        .collect::<Vec<_>>();
+                    results.sort();
+                    assert_eq!(
+                        results,
+                        ["Bool".into(), format!("Vec<{recovery}>")],
+                        "{source}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_row_calls_complete_their_own_siblings() {
+    for callee in ["constrained", "run"] {
+        for annotation in ["", ": Vec<Int>"] {
+            let source = format!(
+                "{ROW_CALL}fn accepts_random(callback: fn() -> Int effects [random]) -> ()\n ()\nend\nfn constrained<effect E>(xs: Vec<Int>, produce: fn() -> Int effects [...E], consume: fn(fn() -> Int effects [...E]) -> ()) -> fn() -> Int effects [...E] effects [stdio, ...E]\n produce\nend\nfn wrapper() -> ()\n let run = constrained\n let xs{annotation} = []\n let n = {callee}(xs, callback, accepts_random)\n n()\n ()\nend\npub fn entry() -> () effects [random, stdio]\n wrapper()\nend\n"
+            );
+            let (module, diagnostics) = analyze(&source);
+            assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+            assert_eq!(wrapper_effects(&module), ["random", "stdio"], "{source}");
+        }
+    }
+}
+
+#[test]
+fn generic_local_scheme_aliases_row_completion_has_bounded_work() {
+    for inner in ["invoke", "run"] {
+        let mut measurements = Vec::new();
+        for count in [16, 32, 64] {
+            let mut body = String::new();
+            for _ in 0..count {
+                body.push_str(&format!(
+                    " begin\n let xs = []\n let n = f(xs, {inner}(callback))\n ()\n end\n"
+                ));
+            }
+            let source = SourceFile::new(
+                "main.veln",
+                format!(
+                    "{ROW_CALL}fn noisy<T>(xs: Vec<Int>, n: T) -> T effects [stdio]\n n\nend\nfn wrapper() -> ()\n let f = noisy\n let run = invoke\n{body} ()\nend\npub fn entry() -> () effects [random, stdio]\n wrapper()\nend\n"
+                ),
+            );
+            let started = std::time::Instant::now();
+            let parsed = parse(&source);
+            assert!(parsed.diagnostics.is_empty());
+            let parse_time = started.elapsed();
+            let started = std::time::Instant::now();
+            let module = lower_surface_ast(&parsed.tree);
+            let lower_time = started.elapsed();
+            crate::aggregate_type_join::reset_work();
+            let started = std::time::Instant::now();
+            let (diagnostics, clones) =
+                crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
+            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+            let work = clones + crate::aggregate_type_join::take_work();
+            eprintln!(
+                "row completion {inner} count={count}: parse={parse_time:?}, lower={lower_time:?}, analyze={:?}, work={work}",
+                started.elapsed()
+            );
+            measurements.push(work);
+        }
+        for pair in measurements.windows(2) {
+            assert!(pair[1] <= pair[0] * 3, "{inner}: {measurements:?}");
+        }
+    }
+}
