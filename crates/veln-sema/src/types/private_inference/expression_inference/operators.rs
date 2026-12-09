@@ -162,36 +162,33 @@ fn reject_private_operator_operand(
 }
 
 impl PrivateSignatureInferContext<'_, '_> {
-    // Only immediate fixed types are consulted here. In particular, an
-    // unselected ordinary result binder cannot acquire a default Int bound,
-    // and no argument/body subtree or lexical snapshot is replayed.
+    // Conclusive result shapes do not need argument or prefix exploration.
+    // Non-immediate operands fall through to the shared lexical query below.
     fn fixed_numeric_operand_type(&self, expr: &Expr) -> Option<Type> {
-        let ty = match &expr.kind {
+        match &expr.kind {
             ExprKind::Call { callee, .. } => {
-                return call_inference::private_fixed_numeric_call_result(callee, self);
+                call_inference::private_fixed_numeric_call_result(callee, self)
             }
             ExprKind::NamePath { segments, .. } => {
                 if let [name] = segments.as_slice()
                     && let Some(index) = self.bindings.visible_index(name)
                 {
                     return call_inference::private_fixed_numeric_type(&self.bindings[index].ty);
-                } else {
-                    let environment = self.effect_declarations?.value_environment;
-                    let crate::types::ModuleValueLookup::Available(value) = environment
-                        .module_value_path_in_owner(
-                            segments,
-                            self.current_module,
-                            self.current_package,
-                        )
-                    else {
-                        return None;
-                    };
-                    return call_inference::private_fixed_numeric_type(&value.ty);
                 }
+                let environment = self.effect_declarations?.value_environment;
+                let crate::types::ModuleValueLookup::Available(value) = environment
+                    .module_value_path_in_owner(
+                        segments,
+                        self.current_module,
+                        self.current_package,
+                    )
+                else {
+                    return None;
+                };
+                call_inference::private_fixed_numeric_type(&value.ty)
             }
-            _ => infer_private_leaf_type(expr)?,
-        };
-        call_inference::private_fixed_numeric_type(&ty)
+            _ => infer_private_leaf_type(expr),
+        }
     }
 
     fn numeric_operand_context(
@@ -200,25 +197,33 @@ impl PrivateSignatureInferContext<'_, '_> {
         operands: &[&Expr],
     ) -> Option<Type> {
         crate::operator_rules::numeric_operand_type(expected, operands, |expr| {
-            // Shape-only mode prevents recursive discovery, not application of
-            // already-known expected/literal context. Prefix admission still
-            // needs that context to complete or reject nested ordinary calls.
-            if self.numeric_shape_only {
-                return self.fixed_numeric_operand_type(expr);
+            // Every structural operand uses lexical inference, including its
+            // source-order prefix admission. Memoize only this disposable
+            // query's result shape, keyed by the referenced lexical inputs.
+            // Re-entering an operand with Float context still performs a real
+            // admission/completion check; it never consumes this shape cache.
+            if let Some(ty) = self.fixed_numeric_operand_type(expr) {
+                return Some(ty);
             }
-            // This query selects context only. No admission, completion, or
-            // shape-cache evidence from it may escape into the real check.
+            let query = independent_shapes::prepare_numeric(expr, self);
+            if let Some(ty) = query.cached() {
+                return Some(ty);
+            }
             let failures = *self.failures;
             let accepted = self.accepted;
-            let shapes = self.independent_shapes.take();
-            self.numeric_shape_only = true;
+            let shapes = (!self.numeric_shape_only)
+                .then(|| std::mem::replace(&mut self.independent_shapes, Some(Default::default())));
+            let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
             self.bindings.begin_inference_transaction();
             let outcome = self.infer_outcome(expr, None);
             self.bindings.rollback_inference_transaction();
-            self.numeric_shape_only = false;
-            self.independent_shapes = shapes;
+            self.numeric_shape_only = numeric_shape_only;
+            if let Some(shapes) = shapes {
+                self.independent_shapes = shapes;
+            }
             *self.failures = failures;
             self.accepted = accepted;
+            query.retain(self, &outcome.ty);
             Some(outcome.ty)
         })
     }

@@ -27,6 +27,16 @@ pub(crate) fn infer_private_signature_call_type(
             });
     }
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
+        // Unsupported callees (including method syntax) reject the invocation,
+        // even when a surrounding block later has a concrete recovery tail.
+        // Visit independent operands, but publish no speculative completion.
+        context.bindings.begin_inference_transaction();
+        context.infer_outcome(callee, None);
+        for arg in args {
+            context.infer_outcome(arg, None);
+        }
+        context.bindings.rollback_inference_transaction();
+        context.accepted = false;
         return Type::Unknown;
     };
     // A lexical value shadows every declaration/prelude, even when it is not
@@ -260,28 +270,19 @@ fn private_declared_call_signature<'a>(
     segments: &[String],
     context: &'a PrivateSignatureInferContext<'_, '_>,
 ) -> Option<&'a FunctionSignature> {
-    let signatures = context.signatures_by_path?;
-    match segments {
-        [name] => signatures.get(&(
-            context.current_package.map(str::to_string),
-            context.current_module.map(str::to_string),
-            name.clone(),
-        )),
-        [_, .., name] => imported_use_for_path_in_owner(
-            context.uses,
-            &segments[..segments.len() - 1],
-            context.current_module,
-            context.current_package,
-        )
-        .and_then(|use_decl| {
-            signatures.get(&(
-                use_decl.resolved_target().package,
-                Some(use_decl.name.clone()),
-                name.clone(),
-            ))
-        }),
-        _ => None,
+    if let Some(declarations) = context.effect_declarations {
+        // The effect boundary carries the same owner and companion access as
+        // body checking. A failed resolution is conclusive, not a reason to
+        // fall back to an unfiltered private signature/return map.
+        return declarations.functions.declared_function(segments);
     }
+    private_call_site_declared_signature(
+        segments,
+        context.current_module,
+        context.current_package,
+        context.uses,
+        context.signatures_by_path?,
+    )
 }
 
 fn infer_private_constructor_call(
@@ -541,6 +542,12 @@ fn private_declared_call_return<'a>(
     segments: &[String],
     context: &'a PrivateSignatureInferContext<'_, '_>,
 ) -> Option<&'a Type> {
+    if context.effect_declarations.is_some() || context.signatures_by_path.is_some() {
+        return private_declared_call_signature(segments, context)
+            .map(|signature| &signature.return_type);
+    }
+    // Early private-slot discovery has only return shapes, not declarations.
+    // Effect admission never uses this recovery-only map.
     match segments {
         [name] => context.returns_by_path.get(&(
             context.current_package.map(str::to_string),

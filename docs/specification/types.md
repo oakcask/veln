@@ -412,8 +412,8 @@ callable shape. An unannotated transparent scheme alias remains valid and
 inert. These argument failures prevent acceptance of an enclosing monomorphic,
 explicit generic, or ordinary-inferred generic call. Rejection includes failed
 ordinary-only monotype selection, an unavailable record field, invalid `?`
-propagation, a non-Unit deferred result, an unresolved value or named call in an
-initializer, and a rejected `let` decomposition pattern. Deferred statements
+propagation, a non-Unit deferred result, an unresolved value or callee in an
+initializer, an unsupported call form, and a rejected `let` decomposition pattern. Deferred statements
 also retain rejection from their bodies, even when the deferred result is Unit.
 Literal patterns, including literals nested in records or constructors, are
 unsupported in `let` statements. Existing impossible, redundant, and
@@ -480,13 +480,19 @@ example, `fix<Float>(xs, head([]) + 1.0)` can complete `xs` before a later
 also uses the parameter context without a literal. A comparison's fixed
 `Float` operand, such as a monomorphic call returning `Float`, supplies the
 same operand context even when the comparison itself expects `Bool`.
+An independently known numeric result keeps that role through enclosing
+expression forms; it need not be an immediately written literal or call.
 Conversely, a prefix
 containing `identity(1) + 1.0` rejects that selected `Float` call argument and
 supplies no tentative completion to subsequent statements. The contextual-prefix
 [`JSON`](../../examples/specification/check/generic-joint-public-contextual-prefix-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-contextual-prefix-human/)
 examples check both directions, explicit and monomorphic controls, retained
-argument effects, and later completion with another type. A legal replacement
+argument effects, and later completion with another type. The structured-peer
+[`JSON`](../../examples/specification/check/generic-joint-public-structured-peers-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-structured-peers-human/)
+examples check the same context and rollback rules through enclosing expressions.
+A legal replacement
 of a binding already captured by `defer` does not reject that prefix or erase
 its numeric context. The
 [source-order capture rules](name-resolution.md#value-calls-and-shadowing)

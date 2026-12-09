@@ -89,6 +89,47 @@ fn numeric_contextual_prefix_admission_matches_body_facts_and_effects() {
     }
 }
 
+// The fixed peer is recursively composed, not necessarily an immediate leaf
+// or call. Both comparisons and the enclosing sum must be order independent.
+#[test]
+fn numeric_structured_peers_preserve_admission_completion_and_effects() {
+    for peer in [
+        "-1.0",
+        "(begin\n 1.0\nend)",
+        "(if true\n 1.0\nelse\n 2.0\nend)",
+        "(1 + (2 * -1.0))",
+        "-empty_float([])",
+        "(begin\n empty_float([])\nend)",
+        "(if true\n empty_float([])\nelse\n -empty_float([])\nend)",
+        "(empty_float([]) + (1 + empty_float([])))",
+        "(begin\n let known = -empty_float([])\n known\nend)",
+        "(begin\n let known = empty_float\n known([])\nend)",
+        "(match true\n true => -1.0\n false => 2.0\nend)",
+        "(begin\n let ys = []\n fix<Float>(ys, 0.0)\n head(ys)\nend)",
+        "(begin\n let chosen = identity\n chosen<Float>(1.0)\nend)",
+    ] {
+        for invalid in [false, true] {
+            for comparison_reverse in [false, true] {
+                let head = if invalid { "identity(1)" } else { "head([])" };
+                let comparison = if comparison_reverse {
+                    format!("{peer} > {head}")
+                } else {
+                    format!("{head} < {peer}")
+                };
+                let prefix = format!("if {comparison}\n 1.0\n else\n 2.0\n end");
+                for explicit in [false, true] {
+                    for reverse in [false, true] {
+                        for later in [false, true] {
+                            let source = prefix_source(&prefix, invalid, explicit, reverse, later);
+                            assert_prefix_evidence(&source, invalid, explicit, later);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn assert_prefix_evidence(source: &str, invalid: bool, explicit: bool, later: bool) {
     let accepted = !invalid && explicit;
     let (module, diagnostics) = analyze(source);
@@ -184,13 +225,19 @@ fn assert_prefix_instances(module: &SurfaceModule, source: &str, accepted: bool,
         accepted,
         "{source}"
     );
-    assert!(
-        !checked
-            .generic
-            .values()
-            .any(|i| i.target_name == "identity"),
+    let selected = checked
+        .generic
+        .values()
+        .filter(|i| i.target_name == "identity")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        selected.len(),
+        usize::from(accepted && source.contains("let chosen = identity")),
         "{source}"
     );
+    for instance in selected {
+        assert_eq!(instance.result, Type::float());
+    }
     let keeps = checked
         .generic
         .values()
@@ -227,6 +274,10 @@ fn numeric_contextual_prefix_queries_have_bounded_work() {
             "fixed",
             "if head([]) < empty_float([])\n 1.0\n else\n 2.0\n end",
         ),
+        (
+            "structured",
+            "if head([]) < (begin\n if true\n -empty_float([]) + 1\n else\n 2.0\n end\n end)\n 1.0\n else\n 2.0\n end",
+        ),
     ] {
         let measurements = [16, 32, 64].map(|depth| {
             let mut expression = "head(xs)".to_owned();
@@ -261,5 +312,38 @@ fn numeric_contextual_prefix_queries_have_bounded_work() {
             // Use the existing prefix workload's growth cap, not a timing limit.
             assert!(pair[1] <= pair[0] * 5, "{measurements:?}");
         }
+    }
+}
+
+#[test]
+fn numeric_recursive_peer_queries_have_bounded_work() {
+    let measurements = [16, 32, 64].map(|depth| {
+        let mut peer = "-empty_float([])".to_owned();
+        for _ in 0..depth {
+            peer = format!("(if head([]) < {peer}\n 1.0\n else\n 2.0\n end)");
+        }
+        let prefix = format!("if head([]) < {peer}\n 1.0\n else\n 2.0\n end");
+        let source = prefix_source(&prefix, false, false, false, true);
+        let started = std::time::Instant::now();
+        let parsed = parse(&SourceFile::new("main.veln", &source));
+        assert!(parsed.diagnostics.is_empty());
+        let parse_time = started.elapsed();
+        let started = std::time::Instant::now();
+        let module = lower_surface_ast(&parsed.tree);
+        let lower_time = started.elapsed();
+        crate::aggregate_type_join::reset_work();
+        crate::aggregate_type_join::reset_bounded_frames();
+        let started = std::time::Instant::now();
+        let (diagnostics, clones) = crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
+        let analyze_time = started.elapsed();
+        let work = clones + crate::aggregate_type_join::take_work() + crate::aggregate_type_join::take_bounded_frames();
+        eprintln!("numeric recursive peer depth={depth}: parse={parse_time:?}, lower={lower_time:?}, analyze={analyze_time:?}, work={work}");
+        assert_prefix_diagnostics(&source, &diagnostics, false, false, true, 1);
+        super::argument_admission::assert_effects(&module, &["fs"], &source);
+        assert_prefix_instances(&module, &source, false, true);
+        work
+    });
+    for pair in measurements.windows(2) {
+        assert!(pair[1] <= pair[0] * 5, "{measurements:?}");
     }
 }

@@ -1,0 +1,207 @@
+use library
+use second
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn argument() -> Int effects [fs]
+ 1
+end
+fn callback(x: Int) -> () effects [random]
+ ()
+end
+fn identity<T>(x: T) -> T
+ x
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+ xs
+end
+pub fn kept = keep
+fn wrapper_bare_mono() -> ()
+ sink<Int>(begin
+ touch()
+ 1
+ end)
+ ()
+end
+pub fn caller_bare_mono() -> ()
+ wrapper_bare_mono()
+end
+fn wrapper_qualified_mono() -> ()
+ sink<Int>(begin
+ library::touch()
+ 1
+ end)
+ ()
+end
+pub fn caller_qualified_mono() -> ()
+ wrapper_qualified_mono()
+end
+fn wrapper_bare_generic() -> ()
+ sink<Int>(begin
+ library_id(1)
+ 1
+ end)
+ ()
+end
+pub fn caller_bare_generic() -> ()
+ wrapper_bare_generic()
+end
+fn wrapper_qualified_generic() -> ()
+ sink<Int>(begin
+ library::library_id(1)
+ 1
+ end)
+ ()
+end
+pub fn caller_qualified_generic() -> ()
+ wrapper_qualified_generic()
+end
+fn wrapper_private() -> ()
+ let xs = []
+ let record = {cb: callback}
+
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ library::hidden(argument())
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn caller_private() -> ()
+ wrapper_private()
+end
+fn wrapper_missing() -> ()
+ let xs = []
+ let record = {cb: callback}
+
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ missing(argument())
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn caller_missing() -> ()
+ wrapper_missing()
+end
+fn wrapper_ambiguous() -> ()
+ let xs = []
+ let record = {cb: callback}
+
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ clash(argument())
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn caller_ambiguous() -> ()
+ wrapper_ambiguous()
+end
+fn wrapper_shadow() -> ()
+ let xs = []
+ let record = {cb: callback}
+ let touch = 0
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ touch(argument())
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn caller_shadow() -> ()
+ wrapper_shadow()
+end
+fn wrapper_method() -> ()
+ let xs = []
+ let record = {cb: callback}
+
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ record.cb(argument())
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn caller_method() -> ()
+ wrapper_method()
+end
+fn wrapper_method_initializer() -> ()
+ let xs = []
+ let record = {cb: callback}
+
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ let ignored = record.cb(argument())
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn caller_method_initializer() -> ()
+ wrapper_method_initializer()
+end
+fn wrapper_missing_control() -> ()
+ let xs = []
+ let record = {cb: callback}
+
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ missing(argument())
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn caller_missing_control() -> ()
+ wrapper_missing_control()
+end
+fn wrapper_named_control() -> ()
+ let xs = []
+ let record = {cb: callback}
+
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ callback(argument())
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn caller_named_control() -> ()
+ wrapper_named_control()
+end
+fn wrapper_partial() -> ()
+ sink<Int>(begin
+ touch()
+ 1
+ end)
+ ()
+end
+pub fn caller_partial() -> () effects [random]
+ wrapper_partial()
+end
+fn wrapper_all() -> ()
+ sink<Int>(begin
+ library::touch()
+ 1
+ end)
+ ()
+end
+pub fn caller_all() -> () effects [random, net]
+ wrapper_all()
+end

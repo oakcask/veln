@@ -126,6 +126,19 @@ examples corroborate these distinctions. The
 also check monomorphic and ordinary-generic consumers and later independent
 local completion after rejection.
 
+Argument admission uses the existing
+[value-call resolution rules](name-resolution.md#value-calls-and-shadowing).
+Bare and qualified imports that select the same visible declaration retain the
+same invocation effects, including through a module alias. An inaccessible,
+ambiguous, missing, or unsupported callee remains rejected in a non-tail
+statement or initializer. Its independent operand-evaluation effects remain
+required, but the rejected enclosing call publishes neither invocation effects
+nor tentative completion. The call-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-call-admission-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-call-admission-human/)
+examples contrast those refusals with accepted named calls, and observe later
+completion with another type.
+
 Accepted calls inside a `match` arm retain their invocation effects under that
 arm's scoped refinements. This includes a stable scrutinee, its transparent
 aliases, stable record fields, and residual catch-all bindings. The facts do
@@ -246,6 +259,11 @@ consumer. The contextual-prefix
 and [`human`](../../examples/specification/check/generic-joint-public-contextual-prefix-human/)
 examples distinguish these outcomes from accepted explicit-instance controls
 and retain independent argument-evaluation effects in each rejected case.
+The structured-peer
+[`JSON`](../../examples/specification/check/generic-joint-public-structured-peers-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-structured-peers-human/)
+examples observe the same effects when the known numeric result is nested
+inside other expression forms.
 
 Legal lexical bindings do not remove invocation effects. Constructor payload
 locals, including nested record and constructor patterns, retain their types

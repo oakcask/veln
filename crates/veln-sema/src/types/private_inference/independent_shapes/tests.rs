@@ -103,6 +103,7 @@ fn with_query(
         retry_generic_arguments: false,
         independent_shapes: Some(Default::default()),
         numeric_shape_only: false,
+        numeric_shapes: Default::default(),
         effect_declarations: None,
         accepted: true,
         in_defer: false,

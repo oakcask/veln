@@ -1,0 +1,3 @@
+pub fn clash(x: Int) -> Float effects [process]
+ 1.0
+end

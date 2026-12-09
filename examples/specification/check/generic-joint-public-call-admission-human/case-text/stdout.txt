@@ -1,0 +1,74 @@
+aliased.veln:13:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: aliased.veln:14:2: Call to `wrapper` requires this effect.
+main.veln:27:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:28:2: Call to `wrapper_bare_mono` requires this effect.
+main.veln:27:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:28:2: Call to `wrapper_bare_mono` requires this effect.
+main.veln:37:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:38:2: Call to `wrapper_qualified_mono` requires this effect.
+main.veln:37:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:38:2: Call to `wrapper_qualified_mono` requires this effect.
+main.veln:47:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:48:2: Call to `wrapper_bare_generic` requires this effect.
+main.veln:47:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:48:2: Call to `wrapper_bare_generic` requires this effect.
+main.veln:57:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:58:2: Call to `wrapper_qualified_generic` requires this effect.
+main.veln:57:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:58:2: Call to `wrapper_qualified_generic` requires this effect.
+main.veln:66:2: error[name.unresolved]: unresolved call_target `library::hidden`
+main.veln:73:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:74:2: Call to `wrapper_private` requires this effect.
+main.veln:73:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:74:2: Call to `wrapper_private` requires this effect.
+main.veln:82:2: error[name.unresolved]: unresolved call_target `missing`
+main.veln:89:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:90:2: Call to `wrapper_missing` requires this effect.
+main.veln:89:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:90:2: Call to `wrapper_missing` requires this effect.
+main.veln:98:2: error[name.ambiguous]: ambiguous call_target `clash`
+  note: main.veln:1:1: Imported module `library` exports `clash`; use `library::clash` to select it.
+  note: main.veln:2:1: Imported module `second` exports `clash`; use `second::clash` to select it.
+main.veln:105:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:106:2: Call to `wrapper_ambiguous` requires this effect.
+main.veln:105:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:106:2: Call to `wrapper_ambiguous` requires this effect.
+main.veln:114:2: error[name.unresolved]: unresolved call_target `touch`
+main.veln:121:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:122:2: Call to `wrapper_shadow` requires this effect.
+main.veln:121:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:122:2: Call to `wrapper_shadow` requires this effect.
+main.veln:130:9: error[type.method_call]: method call syntax is not supported
+  note: main.veln:130:2: Use a named function call with the receiver as an explicit argument.
+main.veln:137:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:138:2: Call to `wrapper_method` requires this effect.
+main.veln:137:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:138:2: Call to `wrapper_method` requires this effect.
+main.veln:146:23: error[type.method_call]: method call syntax is not supported
+  note: main.veln:146:16: Use a named function call with the receiver as an explicit argument.
+main.veln:153:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:154:2: Call to `wrapper_method_initializer` requires this effect.
+main.veln:153:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:154:2: Call to `wrapper_method_initializer` requires this effect.
+main.veln:162:2: error[name.unresolved]: unresolved call_target `missing`
+main.veln:169:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:170:2: Call to `wrapper_missing_control` requires this effect.
+main.veln:169:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:170:2: Call to `wrapper_missing_control` requires this effect.
+main.veln:181:15: error[type.mismatch]: expected `Vec<String>`, but found `Vec<Int>`
+  note: main.veln:16:1: Nested type comparison failed at named argument 0 (expected type accepts actual type).
+  note: main.veln:16:1: Callee parameter type declared here.
+  note: main.veln:181:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:16:8: Effect row `E` declared here.
+  note: main.veln:16:9: Type parameter `T` declared here.
+main.veln:182:27: error[type.mismatch]: expected `Vec<String>`, but found `Vec<Int>`
+  note: main.veln:182:2: Nested type comparison failed at named argument 0 (expected type accepts actual type).
+  note: main.veln:182:2: Type annotation declared here.
+main.veln:185:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:186:2: Call to `wrapper_named_control` requires this effect.
+main.veln:185:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:186:2: Call to `wrapper_named_control` requires this effect.
+main.veln:185:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:186:2: Call to `wrapper_named_control` requires this effect.
+main.veln:195:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:196:2: Call to `wrapper_partial` requires this effect.

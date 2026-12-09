@@ -16,6 +16,8 @@ pub(super) struct Inputs {
     captures: Vec<Capture>,
     expected: Option<Type>,
     admitted: bool,
+    retry_generic_arguments: bool,
+    numeric_shape_only: bool,
     in_defer: bool,
     defer_capture_boundary: Option<usize>,
     refinement_scope: Option<usize>,
@@ -106,12 +108,7 @@ impl ShapeQuery {
             // Only retain queries leaving all captures and aliases unchanged.
             // Completing queries run normally on every visit; their caller
             // still decides whether to commit or roll back tentative types.
-            if inputs.refinement_scope != context.bindings.match_refinements.scope()
-                || !inputs
-                    .captures
-                    .iter()
-                    .all(|capture| capture.is_current(context.bindings))
-            {
+            if !inputs.is_current(context) {
                 return;
             }
             context
@@ -137,22 +134,19 @@ pub(super) fn prepare(
     if context.retry_generic_arguments
         || !matches!(
             expr.kind,
-            ExprKind::Call { .. } | ExprKind::Begin { .. } | ExprKind::BranchBody { .. }
+            ExprKind::Call { .. }
+                | ExprKind::Begin { .. }
+                | ExprKind::BranchBody { .. }
+                | ExprKind::Prefix { .. }
+                | ExprKind::Binary { .. }
+                | ExprKind::If { .. }
+                | ExprKind::Match { .. }
         )
     {
         return None;
     }
     let shapes = context.independent_shapes.as_ref()?;
-    let inputs = Inputs {
-        captures: aliases_and_bindings::referenced_binding_indices([expr], context.bindings)
-            .map(|index| Capture::read(index, context.bindings))
-            .collect(),
-        expected: expected.cloned(),
-        admitted: context.expected_is_admitted,
-        in_defer: context.in_defer,
-        defer_capture_boundary: context.bindings.defer_capture_boundary(),
-        refinement_scope: context.bindings.match_refinements.scope(),
-    };
+    let inputs = Inputs::read(expr, expected, context);
     if let Some(shape) = shapes.get(&expr.node_id)
         && shape.inputs == inputs
     {
@@ -166,3 +160,86 @@ pub(super) fn prepare(
 
 #[cfg(test)]
 mod tests;
+
+impl Inputs {
+    fn read(
+        expr: &Expr,
+        expected: Option<&Type>,
+        context: &PrivateSignatureInferContext<'_, '_>,
+    ) -> Self {
+        Self {
+            captures: aliases_and_bindings::referenced_binding_indices([expr], context.bindings)
+                .map(|index| Capture::read(index, context.bindings))
+                .collect(),
+            expected: expected.cloned(),
+            admitted: context.expected_is_admitted,
+            retry_generic_arguments: context.retry_generic_arguments,
+            numeric_shape_only: context.numeric_shape_only,
+            in_defer: context.in_defer,
+            defer_capture_boundary: context.bindings.defer_capture_boundary(),
+            refinement_scope: context.bindings.match_refinements.scope(),
+        }
+    }
+
+    fn is_current(&self, context: &PrivateSignatureInferContext<'_, '_>) -> bool {
+        self.refinement_scope == context.bindings.match_refinements.scope()
+            && self
+                .captures
+                .iter()
+                .all(|capture| capture.is_current(context.bindings))
+    }
+}
+
+// Numeric discovery always discards tentative completion and admission. It may
+// therefore retain a result shape after rolling back type writes, unlike the
+// ordinary argument cache above. Keep distinct lexical inputs for a node: a
+// later completion may legitimately change its shape. No acceptance evidence
+// from these entries is ever consumed by real argument checking.
+pub(super) type NumericShapes = BTreeMap<veln_ast::NodeId, Vec<(Inputs, Type)>>;
+
+pub(super) enum NumericShapeQuery {
+    Cached(Type),
+    Pending {
+        node: veln_ast::NodeId,
+        inputs: Inputs,
+    },
+}
+
+impl NumericShapeQuery {
+    pub(super) fn cached(&self) -> Option<Type> {
+        match self {
+            Self::Cached(ty) => Some(ty.clone()),
+            Self::Pending { .. } => None,
+        }
+    }
+
+    pub(super) fn retain(self, context: &mut PrivateSignatureInferContext<'_, '_>, ty: &Type) {
+        if let Self::Pending { node, inputs } = self {
+            // Defer references, unlike tentative monotype completion, can
+            // survive a type rollback. Never skip such an observable write.
+            if inputs.is_current(context) {
+                context
+                    .numeric_shapes
+                    .entry(node)
+                    .or_default()
+                    .push((inputs, ty.clone()));
+            }
+        }
+    }
+}
+
+pub(super) fn prepare_numeric(
+    expr: &Expr,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> Box<NumericShapeQuery> {
+    let inputs = Inputs::read(expr, None, context);
+    if let Some(entries) = context.numeric_shapes.get(&expr.node_id)
+        && let Some((_, ty)) = entries.iter().find(|(previous, _)| previous == &inputs)
+    {
+        return Box::new(NumericShapeQuery::Cached(ty.clone()));
+    }
+    Box::new(NumericShapeQuery::Pending {
+        node: expr.node_id,
+        inputs,
+    })
+}

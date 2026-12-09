@@ -465,7 +465,15 @@ contextual-prefix
 and [`JSON`](../../examples/specification/check/generic-joint-public-contextual-prefix-json/)
 examples check these primary spans, related instantiation context, and the
 [public-effect distinctions](effects.md#effect-labels), including expected-only
-negation and fixed-`Float` comparison operands.
+negation and fixed-`Float` comparison operands. The structured-peer
+[`human`](../../examples/specification/check/generic-joint-public-structured-peers-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-structured-peers-json/)
+examples check the same spans and related context for nested numeric results.
+The call-admission
+[`human`](../../examples/specification/check/generic-joint-public-call-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-call-admission-json/)
+examples also retain existing name-resolution and unsupported-method diagnostics,
+with public-boundary effect provenance and later independent completion.
 
 Active match refinements of immutable fields and module values also apply to
 numeric operand-block prefixes, including reads through transparent aliases.

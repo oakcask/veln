@@ -129,6 +129,13 @@ impl<'a> EffectFunctionResolver<'a> {
         self.resolve(&path, self.companion_access_targets)
     }
 
+    pub(in crate::types) fn declared_function(
+        self,
+        segments: &[String],
+    ) -> Option<&'a FunctionSignature> {
+        self.resolve(segments, self.companion_access_targets)
+    }
+
     fn resolve(
         self,
         segments: &[String],
