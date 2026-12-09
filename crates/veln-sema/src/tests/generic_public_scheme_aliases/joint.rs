@@ -437,3 +437,5 @@ mod numeric_field_refinements;
 mod numeric_defer_snapshot;
 
 mod nested_type_arguments;
+
+mod numeric_contextual_prefix;

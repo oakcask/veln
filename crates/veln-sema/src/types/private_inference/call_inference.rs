@@ -569,29 +569,7 @@ fn infer_private_explicit_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Type> {
-    let explicit = &context.signatures_by_path?.explicit_calls;
-    let local = callee
-        .callee_name_path()
-        .and_then(|segments| match segments {
-            [name] => context
-                .bindings
-                .iter()
-                .rev()
-                .find(|binding| binding.name == *name),
-            _ => None,
-        });
-    let instance = if let Some(binding) = local {
-        explicit.scheme_instance(
-            callee,
-            binding.generic_scheme.as_deref()?,
-            context.current_module,
-            context.current_package,
-        )?
-    } else {
-        explicit
-            .get(callee, context.current_module, context.current_package)?
-            .clone()
-    };
+    let instance = private_explicit_call_type(callee, context)?.into_owned();
     // A shape query still advances valid argument completion in its scratch
     // lexical state: this call may precede another use in a block. Keep the
     // fixed result separately so value/row rejection cannot erase its shape.
@@ -603,6 +581,82 @@ fn infer_private_explicit_call(
     }
     infer_private_monomorphic_arguments(&instance.params, None, args, context);
     Some(instance.result)
+}
+
+// Fixed results can supply numeric context without probing argument trees.
+// This shares lexical shadowing and explicit-list resolution with real calls;
+// it does not certify admission or select an omitted result binder.
+pub(super) fn private_fixed_numeric_call_result(
+    callee: &Expr,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> Option<Type> {
+    if matches!(callee.kind, ExprKind::TypeApply { .. }) {
+        return private_explicit_call_type(callee, context)
+            .and_then(|instance| private_fixed_numeric_type(&instance.result));
+    }
+    let ExprKind::NamePath { segments, .. } = &callee.kind else {
+        return None;
+    };
+    if let [name] = segments.as_slice()
+        && let Some(index) = context.bindings.visible_index(name)
+    {
+        let binding = &context.bindings[index];
+        if let Some(scheme) = &binding.generic_scheme {
+            return context
+                .signatures_by_path?
+                .explicit_calls
+                .supports_inference(scheme)
+                .then(|| private_fixed_numeric_type(&scheme.return_type))
+                .flatten();
+        }
+        return match &binding.ty {
+            Type::Function { return_type, .. } => private_fixed_numeric_type(return_type),
+            _ => None,
+        };
+    }
+    if let Some(signature) = private_declared_call_signature(segments, context) {
+        return (signature.type_parameters.is_empty()
+            || context
+                .signatures_by_path?
+                .explicit_calls
+                .supports_inference(signature))
+        .then(|| private_fixed_numeric_type(&signature.return_type))
+        .flatten();
+    }
+    private_declared_call_return(segments, context).and_then(private_fixed_numeric_type)
+}
+
+pub(super) fn private_fixed_numeric_type(ty: &Type) -> Option<Type> {
+    (ty == &Type::float() || ty == &Type::int()).then(|| ty.clone())
+}
+
+fn private_explicit_call_type<'a>(
+    callee: &Expr,
+    context: &'a PrivateSignatureInferContext<'_, '_>,
+) -> Option<std::borrow::Cow<'a, crate::call_resolution::generic::ExplicitCallType>> {
+    let explicit = &context.signatures_by_path?.explicit_calls;
+    let local = callee
+        .callee_name_path()
+        .and_then(|segments| match segments {
+            [name] => context
+                .bindings
+                .iter()
+                .rev()
+                .find(|binding| binding.name == *name),
+            _ => None,
+        });
+    if let Some(binding) = local {
+        Some(std::borrow::Cow::Owned(explicit.scheme_instance(
+            callee,
+            binding.generic_scheme.as_deref()?,
+            context.current_module,
+            context.current_package,
+        )?))
+    } else {
+        explicit
+            .get(callee, context.current_module, context.current_package)
+            .map(std::borrow::Cow::Borrowed)
+    }
 }
 
 // Argument admission owns the transaction independently of fixed-result shape

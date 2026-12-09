@@ -1,0 +1,207 @@
+# Check-only compiler evidence: head is a recursive type-inference stub.
+fn fix<T>(xs: Vec<T>, ignored: Float) -> ()
+ ()
+end
+fn head<T>(xs: Vec<T>) -> T
+ head<T>(xs)
+end
+fn empty_float(xs: Vec<Float>) -> Float
+ 1.0
+end
+fn identity<T>(x: T) -> T
+ x
+end
+fn noisy<T>(x: T) -> T effects [random]
+ x
+end
+fn argument() -> Int effects [fs]
+ 1
+end
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T>
+ xs
+end
+pub fn kept = keep
+fn complete(xs: Vec<Int>) -> () effects [db]
+ ()
+end
+fn minimal() -> ()
+ let xs = []
+ let before = kept<Bool>([true])
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, head([]) + 1.0)
+   head(xs)
+  end) + noisy(argument())
+  0
+ end)
+ ()
+end
+pub fn call_minimal() -> ()
+ minimal()
+end
+fn omitted() -> ()
+ let xs = []
+ let before = kept<Bool>([true])
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, head([]) + 1.0)
+   head(xs)
+  end) + noisy(argument())
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn call_omitted() -> ()
+ omitted()
+end
+fn expected_only() -> ()
+ let xs = []
+ let before = kept<Bool>([true])
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, -head([]))
+   head(xs)
+  end) + noisy(argument())
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn call_expected_only() -> ()
+ expected_only()
+end
+fn explicit_inner() -> ()
+ let xs = []
+ let before = kept<Bool>([true])
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, head<Float>([]) + 1.0)
+   head(xs)
+  end) + noisy(argument())
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn call_explicit_inner() -> ()
+ explicit_inner()
+end
+fn monomorphic_inner() -> ()
+ let xs = []
+ let before = kept<Bool>([true])
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, empty_float([]) + 1.0)
+   head(xs)
+  end) + noisy(argument())
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn call_monomorphic_inner() -> ()
+ monomorphic_inner()
+end
+fn invalid_omitted() -> ()
+ let xs = []
+ let before = kept<Bool>([true])
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, identity(1) + 1.0)
+   complete(xs)
+   head(xs)
+  end) + noisy(argument())
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn call_invalid_omitted() -> ()
+ invalid_omitted()
+end
+fn invalid_literal() -> ()
+ let xs = []
+ let before = kept<Bool>([true])
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, 1)
+   complete(xs)
+   head(xs)
+  end) + noisy(argument())
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn call_invalid_literal() -> ()
+ invalid_literal()
+end
+fn accepted() -> ()
+ let xs = []
+ let before = kept<Bool>([true])
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, head([]) + 1.0)
+   head(xs)
+  end) + noisy<Int>(argument())
+  0
+ end)
+ kept<Float>(xs)
+ let fixed: Vec<Float> = xs
+ ()
+end
+pub fn call_accepted() -> () effects [fs, net, random]
+ accepted()
+end
+fn fixed_comparison() -> ()
+ let xs = []
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, if head([]) < empty_float([])
+    1.0
+   else
+    2.0
+   end)
+   head(xs)
+  end) + noisy(argument())
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn call_fixed_comparison() -> ()
+ fixed_comparison()
+end
+fn invalid_comparison() -> ()
+ let xs = []
+ sink<Int>(begin
+  let value = (begin
+   fix<Float>(xs, if identity(1) < empty_float([])
+    1.0
+   else
+    2.0
+   end)
+   complete(xs)
+   head(xs)
+  end) + noisy(argument())
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn call_invalid_comparison() -> ()
+ invalid_comparison()
+end

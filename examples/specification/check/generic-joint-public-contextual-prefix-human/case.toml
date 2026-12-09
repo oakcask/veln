@@ -1,0 +1,13 @@
+# Compiler/human contract: nested known Float context selects omitted ordinary
+# calls in block prefixes. Show the failing argument and original binder/result
+# context, retain argument effects, and allow another type after rollback.
+# The complete explicit outer control must introduce no diagnostics.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

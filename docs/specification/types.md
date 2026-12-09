@@ -472,7 +472,21 @@ count is wrong. A wrong ordinary type-argument count or unresolved explicit type
 does not establish a fixed numeric shape. A transparent scheme created inside
 an operand block retains the valid explicit list's substitution; its declaration
 binder is not an unselected numeric type. Block-prefix statements supply their
-normal source-order local completion to the tail's shape. A legal replacement
+normal source-order local completion to the tail's shape. This includes nested
+numeric operators: an expected `Float` parameter or a neighboring `Float`
+literal still constrains an omitted ordinary call inside the prefix. For
+example, `fix<Float>(xs, head([]) + 1.0)` can complete `xs` before a later
+`head(xs)` supplies the enclosing operator's shape; `fix<Float>(xs, -head([]))`
+also uses the parameter context without a literal. A comparison's fixed
+`Float` operand, such as a monomorphic call returning `Float`, supplies the
+same operand context even when the comparison itself expects `Bool`.
+Conversely, a prefix
+containing `identity(1) + 1.0` rejects that selected `Float` call argument and
+supplies no tentative completion to subsequent statements. The contextual-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-contextual-prefix-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-contextual-prefix-human/)
+examples check both directions, explicit and monomorphic controls, retained
+argument effects, and later completion with another type. A legal replacement
 of a binding already captured by `defer` does not reject that prefix or erase
 its numeric context. The
 [source-order capture rules](name-resolution.md#value-calls-and-shadowing)
