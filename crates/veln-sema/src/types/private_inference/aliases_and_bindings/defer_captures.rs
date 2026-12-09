@@ -7,6 +7,7 @@ use std::rc::Rc;
 // instances. New declarations (including replacements) get separate cells.
 #[derive(Default)]
 pub(super) struct DeferCaptures {
+    pub(super) revision: Rc<Cell<usize>>,
     captured: Vec<Rc<Cell<Option<usize>>>>,
     boundaries: Vec<usize>,
     let_sites: Rc<RefCell<LetSites>>,
@@ -19,10 +20,11 @@ struct LetSites {
 }
 
 // One body's numeric operator probes share lexical capture facts, but never
-// monotype completion. Keys are source binding indices, not subset indices.
+// monotype completion. Keys are declaration identities, never remapped subset indices.
 #[derive(Default)]
 pub(crate) struct NumericShapeCaptures {
-    captured: BTreeMap<usize, Rc<Cell<Option<usize>>>>,
+    captured: BTreeMap<crate::semantic_model::BindingIdentity, Rc<Cell<Option<usize>>>>,
+    revision: Rc<Cell<usize>>,
 }
 
 impl DeferCaptures {
@@ -30,20 +32,28 @@ impl DeferCaptures {
     // operand must still authorize a later operand's legal shadow, and its
     // source position must not authorize an earlier duplicate on retry.
     pub(super) fn from_snapshot(
-        captured: Vec<(usize, Option<usize>)>,
+        captured: Vec<(crate::semantic_model::BindingIdentity, Option<usize>)>,
         boundaries: Vec<usize>,
         context: &mut NumericShapeCaptures,
     ) -> Self {
         Self {
+            revision: context.revision.clone(),
             captured: captured
                 .into_iter()
                 .map(|(index, at)| {
-                    Rc::clone(
-                        context
-                            .captured
-                            .entry(index)
-                            .or_insert_with(|| Rc::new(Cell::new(at))),
-                    )
+                    let cell = context
+                        .captured
+                        .entry(index)
+                        .or_insert_with(|| Rc::new(Cell::new(None)));
+                    let merged = match (cell.get(), at) {
+                        (Some(a), Some(b)) => Some(a.min(b)),
+                        (a, b) => a.or(b),
+                    };
+                    if merged != cell.get() {
+                        cell.set(merged);
+                        context.revision.set(context.revision.get() + 1);
+                    }
+                    cell.clone()
                 })
                 .collect(),
             boundaries,
@@ -62,6 +72,7 @@ impl DeferCaptures {
     // The subset indices are sorted by lexical binding index, not by name.
     pub(super) fn capture(&self, indices: &[usize]) -> Self {
         Self {
+            revision: self.revision.clone(),
             captured: indices
                 .iter()
                 .map(|&index| Rc::clone(&self.captured[index]))
@@ -115,6 +126,8 @@ impl PrivateBindings {
     // before source-order checking reaches it. Ordinary scoped fallback shares
     // those cells; only the stable leaf's disposable snapshot detaches them.
     pub(crate) fn detach_numeric_shape_captures(&mut self) {
+        self.numeric_revision += 1;
+        self.defer_captures.revision = Default::default();
         self.defer_captures.captured = self
             .defer_captures
             .captured
@@ -135,10 +148,12 @@ impl PrivateBindings {
     }
 
     pub(crate) fn begin_defer_capture(&mut self) {
+        self.numeric_revision += 1;
         self.defer_captures.boundaries.push(self.len());
     }
 
     pub(crate) fn end_defer_capture(&mut self) {
+        self.numeric_revision += 1;
         self.defer_captures
             .boundaries
             .pop()
@@ -210,11 +225,15 @@ impl PrivateBindings {
             && index < boundary
         {
             let captured = &self.defer_captures.captured[index];
-            captured.set(Some(
-                captured.get().map_or(expr.span.start.offset, |previous| {
-                    previous.min(expr.span.start.offset)
-                }),
-            ));
+            let next = Some(captured.get().map_or(expr.span.start.offset, |previous| {
+                previous.min(expr.span.start.offset)
+            }));
+            if next != captured.get() {
+                captured.set(next);
+                self.defer_captures
+                    .revision
+                    .set(self.defer_captures.revision.get() + 1);
+            }
         }
     }
 }

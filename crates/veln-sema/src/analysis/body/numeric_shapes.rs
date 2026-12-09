@@ -69,11 +69,10 @@ impl FunctionChecker<'_> {
         let ordered = self
             .lexical_numeric_shapes
             .needs_ordered_discovery(operands);
-        let mut fallback_captures = crate::types::NumericShapeCaptures::default();
-        let mut ordered_captures = ordered.then(|| self.lexical_numeric_shapes.ordered_captures());
-        let captures = ordered_captures
-            .as_deref_mut()
-            .unwrap_or(&mut fallback_captures);
+        // The whole arithmetic region shares first-reference cells. A fresh
+        // subset must not forget captures made by an overlapping prefix.
+        let mut captures = self.lexical_numeric_shapes.ordered_captures();
+        let captures = &mut *captures;
         crate::operator_rules::numeric_operand_type(
             expected_result.map(|expected| &expected.ty),
             operands,

@@ -1673,9 +1673,11 @@ inputs. For example, after `let values = []`, arithmetic using
 `vec_len(values)` can have type `Int` while the vector's element type remains
 unknown. A later `let fixed: Vec<String> = values` completes that element as
 `String`; an independent function can instead complete it as `Int`. This also
-applies when the arithmetic is inside `defer`, or includes an annotated module
-value as another operand. Without a constraining later use, the incomplete
-vector still reports `type.local_inference_incomplete`. Discovering the numeric
+applies when the arithmetic is inside `defer`, includes an annotated module
+value as another operand, or reads different transparent aliases of the same
+incomplete vector. Independent incomplete vectors remain independently
+constrainable even when they occur in the same arithmetic expression. Without a
+constraining later use, the incomplete vector still reports `type.local_inference_incomplete`. Discovering the numeric
 shape cannot commit speculative completion. Conversely, a constraining use in
 an evaluated operand block supplies its normal completion to later operands.
 The checked
@@ -4168,10 +4170,16 @@ case covers that boundary. Schema predicates do not accept `%`.
   initially incomplete locals completed by later annotations, or unresolved
   branch results. Module values include bare, imported, qualified, and
   import-alias spellings. Local controls run inside and outside `defer`.
+  The [`changing-capture tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context/fallback/changing_captures.rs)
+  use the same sizes with a different pending local in each term, either
+  independent empty vectors or transparent aliases of one pending vector.
+  Thus the reference set changes across overlapping prefixes in both cases;
+  alias equivalence also survives capture-subset remapping.
   Each doubling permits at most four times the previous work plus 64, both in
   aggregate and separately for reference walks, capture construction,
   scoped-fact construction, and private-inference visits. The aggregate includes
-  query preparation before cache lookup, as in the fixed-input checks above.
+  query preparation before cache lookup, as in the fixed-input checks above,
+  including name-ID summaries, input validation, and alias-state comparisons.
   Fixed lexical controls retain the twice-previous-work-plus-64 bound. Successful
   inputs require no diagnostics; unresolved branches retain one diagnostic per
   unresolved occurrence. These fallback bounds exclude repeated cubic discovery
@@ -4180,16 +4188,24 @@ case covers that boundary. Schema predicates do not accept `%`.
   The same tests check later completion with different element types, incomplete
   locals without a constraining use, completion between evaluated siblings,
   checked-core and typed-IR results, and registration-time deferred capture types.
+  Both changing-capture families lower their largest successful inputs to core
+  and IR. Separate later `Int` and `String` constraints must not be fixed by
+  numeric shape discovery. Deferred captures retain their registration-time
+  incomplete types.
   [`Cache transition tests`](../../crates/veln-sema/src/types/private_inference/independent_shapes/tests/numeric_cache.rs)
   check that completion, rollback, replaced or newly visible bindings, capture
   writes, and changed arm-local facts do not reuse an incompatible result shape.
+  They also check reference-subset and group renumbering, direct type writes,
+  capture updates through sibling snapshots, and hidden alias writes that must
+  not become read-only argument evidence.
   Shape reuse does not replace ordinary argument admission or invocation effects.
   The
   [`dependency-storage test`](../../crates/veln-sema/src/types/private_inference/aliases_and_bindings/reference_dependencies.rs)
   compares `N = 32, 64, 128, 256` distinct referenced names. It counts retained
-  direct names and shared name summaries once per allocation; each size retains
-  at most `2 * N + 136` names, and each doubling retains at most twice the
-  preceding count. This bounds that dependency storage, not all inference state.
+  interned names and bounded shared name summaries once per allocation. Each size
+  retains at most `2 * N + 136` names, and each doubling retains at most twice the
+  preceding count. This bounds retained owned names, not compact name-ID sets,
+  capture projections, or all inference state.
 - Atomic state argument inference:
   `crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs`.
 - Refined-match coverage scaling:

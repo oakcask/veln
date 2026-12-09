@@ -483,7 +483,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         if *self.failures == failure_count
             && let Some(shape) = shape
         {
-            shape.retain(self, &outcome);
+            shape.retain(expr, self, &outcome);
         }
         self.expected_is_admitted = previous_admitted;
         self.accepted = previous_accepted && outcome.accepted;

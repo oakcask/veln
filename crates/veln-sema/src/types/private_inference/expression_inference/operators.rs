@@ -299,7 +299,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             }
             *self.failures = failures;
             self.accepted = accepted;
-            query.retain(self, &outcome.ty);
+            query.retain(expr, self, &outcome.ty);
             Some(outcome.ty)
         })
     }

@@ -28,6 +28,27 @@ fn numeric_sibling_probes_share_new_capture_identity_but_not_completion() {
     }
 }
 
+#[test]
+fn changing_numeric_alias_captures_preserve_rejected_joint_call_rollback() {
+    for explicit in [false, true] {
+        for deferred in [false, true] {
+            let source = source("x", explicit, deferred, true)
+                .replace("let xs = []", "let xs = []\n let ys = xs\n let zs = ys")
+                .replace("fix<Float>(xs,", "fix<Float>(zs,")
+                .replace(
+                    "head(xs)",
+                    "(if true\n head(xs)\nelse\n head(ys)\nend) + head(zs)",
+                );
+            let element = if explicit { "Float" } else { "String" };
+            let source = source.replace(
+                &format!("let fixed: Vec<{element}> = xs"),
+                &format!("let fixed: Vec<{element}> = xs\n let middle: Vec<{element}> = ys\n let last: Vec<{element}> = zs"),
+            );
+            assert_snapshot(&source, explicit, true);
+        }
+    }
+}
+
 fn assert_snapshot(source: &str, explicit: bool, later: bool) {
     let (module, diagnostics) = analyze(source);
     let errors = diagnostics

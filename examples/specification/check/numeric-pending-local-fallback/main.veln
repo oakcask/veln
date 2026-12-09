@@ -24,3 +24,41 @@ fn deferred() -> ()
   let fixed: Vec<Int> = values
   ()
 end
+
+fn aliases() -> ()
+  let left = []
+  let middle = left
+  let right = middle
+  let sum = (if true
+    vec_len(left)
+  else
+    vec_len(middle)
+  end) + (if true
+    vec_len(middle)
+  else
+    vec_len(right)
+  end)
+  let fixed: Vec<String> = right
+  let same: Vec<String> = left
+  ()
+end
+
+fn distinct_deferred() -> ()
+  let left = []
+  let right = []
+  defer
+    let sum = (if true
+      vec_len(left)
+    else
+      vec_len(left)
+    end) + (if true
+      vec_len(right)
+    else
+      vec_len(right)
+    end)
+    ()
+  end
+  let first: Vec<Int> = left
+  let second: Vec<String> = right
+  ()
+end

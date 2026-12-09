@@ -342,3 +342,5 @@ fn numeric_fallback_keeps_completion_between_evaluated_siblings() {
     let caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
     assert_lowered_type(&caller.body[1], &Type::float());
 }
+
+mod changing_captures;

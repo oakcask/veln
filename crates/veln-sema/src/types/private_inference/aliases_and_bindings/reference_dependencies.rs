@@ -2,19 +2,20 @@ use super::*;
 
 // Dependencies are syntax-only; lexical lookup is always performed anew.
 // Share small materialized sets across overlapping same-input prefixes, but
-// retain a graph for high-cardinality inputs. Copying every growing prefix's
+// retain compact name-ID sets for high-cardinality inputs. Copying every growing prefix's
 // full set would retain quadratic numbers of owned names.
 #[derive(Default)]
 pub(in crate::types::private_inference) struct ReferenceDependencies {
     nodes: std::cell::RefCell<BTreeMap<veln_ast::NodeId, std::rc::Rc<Dependencies>>>,
+    names: std::cell::RefCell<BTreeMap<std::rc::Rc<str>, usize>>,
+    ordered_names: std::cell::RefCell<Vec<std::rc::Rc<str>>>,
 }
 
 const MAX_SHARED_NAMES: usize = 16;
 
 struct Dependencies {
-    direct: Vec<String>,
-    children: Vec<std::rc::Rc<Dependencies>>,
     shared: Option<std::rc::Rc<BTreeSet<String>>>,
+    bits: std::rc::Rc<Vec<u64>>,
 }
 
 impl ReferenceDependencies {
@@ -26,30 +27,24 @@ impl ReferenceDependencies {
         if let Some(names) = &node.shared {
             return names.clone();
         }
+        // Compact name IDs avoid walking the entire dependency graph again
+        // when a growing prefix no longer has a small materialized summary.
+        // No prefix retains an unbounded set of owned name strings.
         let mut names = BTreeSet::new();
-        Self::collect(&node, &mut names);
-        std::rc::Rc::new(names)
-    }
-
-    fn collect(node: &Dependencies, names: &mut BTreeSet<String>) {
-        #[cfg(test)]
-        crate::operator_rules::record_numeric_reference_work();
-        if let Some(shared) = &node.shared {
-            for name in shared.iter() {
+        let ordered = self.ordered_names.borrow();
+        for (word_index, &word) in node.bits.iter().enumerate() {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_reference_work();
+            let mut remaining = word;
+            while remaining != 0 {
+                let bit = remaining.trailing_zeros() as usize;
                 #[cfg(test)]
                 crate::operator_rules::record_numeric_reference_work();
-                names.insert(name.clone());
-            }
-        } else {
-            for name in &node.direct {
-                #[cfg(test)]
-                crate::operator_rules::record_numeric_reference_work();
-                names.insert(name.clone());
-            }
-            for child in &node.children {
-                Self::collect(child, names);
+                names.insert(ordered[word_index * 64 + bit].to_string());
+                remaining &= remaining - 1;
             }
         }
+        std::rc::Rc::new(names)
     }
 
     fn node(&self, expr: &Expr) -> std::rc::Rc<Dependencies> {
@@ -63,23 +58,70 @@ impl ReferenceDependencies {
             .map(|name| {
                 #[cfg(test)]
                 crate::operator_rules::record_numeric_reference_work();
-                name.to_owned()
+                let mut names = self.names.borrow_mut();
+                if let Some((name, _)) = names.get_key_value(name) {
+                    return name.clone();
+                }
+                let name: std::rc::Rc<str> = name.into();
+                let id = names.len();
+                names.insert(name.clone(), id);
+                self.ordered_names.borrow_mut().push(name.clone());
+                name
             })
             .collect::<Vec<_>>();
         let mut children = Vec::new();
         expr.for_each_child(&mut |child| children.push(self.node(child)));
         let shared = Self::shared_names(&direct, &children);
-        let node = std::rc::Rc::new(Dependencies {
-            direct,
-            children,
-            shared,
-        });
+        let mut bits = children
+            .iter()
+            .max_by_key(|child| child.bits.len())
+            .map_or_else(|| std::rc::Rc::new(Vec::new()), |child| child.bits.clone());
+        for child in &children {
+            if std::rc::Rc::ptr_eq(&bits, &child.bits) {
+                continue;
+            }
+            for (index, &word) in child.bits.iter().enumerate() {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_reference_work();
+                if bits[index] | word != bits[index] {
+                    #[cfg(test)]
+                    if std::rc::Rc::strong_count(&bits) > 1 {
+                        for _ in 0..bits.len() {
+                            crate::operator_rules::record_numeric_reference_work();
+                        }
+                    }
+                    std::rc::Rc::make_mut(&mut bits)[index] |= word;
+                }
+            }
+        }
+        for name in &direct {
+            let id = self.names.borrow()[name];
+            let (word, bit) = (id / 64, 1u64 << (id % 64));
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_reference_work();
+            if bits.get(word).is_none_or(|value| value & bit == 0) {
+                #[cfg(test)]
+                if std::rc::Rc::strong_count(&bits) > 1 {
+                    for _ in 0..bits.len() {
+                        crate::operator_rules::record_numeric_reference_work();
+                    }
+                }
+                #[cfg(test)]
+                for _ in bits.len()..word + 1 {
+                    crate::operator_rules::record_numeric_reference_work();
+                }
+                let bits = std::rc::Rc::make_mut(&mut bits);
+                bits.resize(bits.len().max(word + 1), 0);
+                bits[word] |= bit;
+            }
+        }
+        let node = std::rc::Rc::new(Dependencies { shared, bits });
         self.nodes.borrow_mut().insert(expr.node_id, node.clone());
         node
     }
 
     fn shared_names(
-        direct: &[String],
+        direct: &[std::rc::Rc<str>],
         children: &[std::rc::Rc<Dependencies>],
     ) -> Option<std::rc::Rc<BTreeSet<String>>> {
         // A large child already proves this union is large. Do not flatten it
@@ -269,9 +311,8 @@ mod tests {
     fn retained_name_count(dependencies: &ReferenceDependencies) -> usize {
         let nodes = dependencies.nodes.borrow();
         let mut allocations = std::collections::HashSet::new();
-        let mut retained = 0;
+        let mut retained = dependencies.ordered_names.borrow().len();
         for node in nodes.values() {
-            retained += node.direct.len();
             if let Some(names) = &node.shared {
                 assert!(names.len() <= MAX_SHARED_NAMES);
                 if allocations.insert(std::rc::Rc::as_ptr(names)) {

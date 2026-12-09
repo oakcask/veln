@@ -12,6 +12,7 @@ type ScopeKey = (Option<usize>, PlaceKey, Type);
 // share one fact per place; never rewrite every binding in an alias class.
 #[derive(Default)]
 pub(in crate::types) struct MatchRefinements {
+    numeric_revision: usize,
     names: BTreeMap<String, Vec<usize>>,
     places: Vec<usize>,
     fields: BTreeMap<(usize, String), usize>,
@@ -34,6 +35,10 @@ enum PlaceOrigin {
 }
 
 impl MatchRefinements {
+    pub(super) fn numeric_revision(&self) -> usize {
+        self.numeric_revision
+    }
+
     // Scope tokens are local to one graph. Numeric subset queries rebuild that
     // graph, so cross-query reuse compares the actual scoped facts as well.
     pub(in crate::types) fn numeric_shape_facts(&self) -> Vec<(PlaceKey, Type)> {
@@ -107,6 +112,7 @@ impl MatchRefinements {
             #[cfg(test)]
             crate::operator_rules::record_numeric_fact_work();
             if self.is_field_backed(self.binding_place(source)) {
+                target.numeric_revision += 1;
                 target
                     .field_backed_roots
                     .insert(target.binding_place(local));
@@ -149,6 +155,7 @@ impl MatchRefinements {
             crate::operator_rules::record_numeric_fact_work();
             self.link(index, place);
             if field_backed {
+                self.numeric_revision += 1;
                 self.field_backed_roots.insert(place);
             }
         }
@@ -223,6 +230,7 @@ impl MatchRefinements {
     }
 
     pub(in crate::types) fn push(&mut self, binding: &Binding) {
+        self.numeric_revision += 1;
         let index = self.places.len();
         self.names
             .entry(binding.name.clone())
@@ -234,6 +242,9 @@ impl MatchRefinements {
     }
 
     pub(in crate::types) fn truncate(&mut self, bindings: &[Binding], len: usize) {
+        if len != self.places.len() {
+            self.numeric_revision += 1;
+        }
         for binding in bindings[len..].iter().rev() {
             let positions = self
                 .names
@@ -282,6 +293,9 @@ impl MatchRefinements {
     }
 
     pub(in crate::types) fn link(&mut self, index: usize, place: usize) {
+        if self.places[index] != place {
+            self.numeric_revision += 1;
+        }
         self.places[index] = place;
     }
 
@@ -302,6 +316,7 @@ impl MatchRefinements {
         if let Some(&place) = self.module_places.get(&identity) {
             return place;
         }
+        self.numeric_revision += 1;
         let place = self.next_place;
         self.next_place += 1;
         self.origins
@@ -346,6 +361,9 @@ impl MatchRefinements {
     ) {
         if segments.len() > 1 {
             let place = self.intern_module_value(value.identity(), &value.ty);
+            if self.module_paths.get(segments) != Some(&place) {
+                self.numeric_revision += 1;
+            }
             self.module_paths.insert(segments.to_vec(), place);
         }
     }
@@ -379,6 +397,7 @@ impl MatchRefinements {
             .fields
             .entry((base, field.to_string()))
             .or_insert_with(|| {
+                self.numeric_revision += 1;
                 let id = self.next_place;
                 self.next_place += 1;
                 self.origins
@@ -444,6 +463,7 @@ impl MatchRefinements {
     }
 
     pub(in crate::types) fn push_refinement(&mut self, place: usize, ty: Type) {
+        self.numeric_revision += 1;
         let key = (self.scope(), self.place_key(place), ty.clone());
         let next = self.scopes.len();
         let scope = *self.scopes.entry(key).or_insert(next);
@@ -460,6 +480,9 @@ impl MatchRefinements {
     }
 
     pub(in crate::types) fn restore(&mut self, count: usize) {
+        if self.frames.len() > count {
+            self.numeric_revision += 1;
+        }
         while self.frames.len() > count {
             let (place, _) = self.frames.pop().expect("private match refinement frame");
             let facts = self

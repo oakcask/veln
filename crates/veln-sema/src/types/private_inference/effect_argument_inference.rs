@@ -118,13 +118,6 @@ pub(crate) fn infer_effect_numeric_operand_shape(
 pub(crate) struct NumericShapeCache {
     independent: IndependentArgumentShapes,
     numeric: independent_shapes::NumericShapes,
-    inputs: Option<NumericShapeCacheInputs>,
-}
-
-#[derive(PartialEq)]
-struct NumericShapeCacheInputs {
-    lexical: independent_shapes::Inputs,
-    facts: Vec<(PlaceKey, Type)>,
 }
 
 // All numeric-mode queries use the same lexical inference, including schemes,
@@ -190,23 +183,15 @@ impl NumericShapeCache {
         expr: &Expr,
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) -> Type {
-        let inputs = NumericShapeCacheInputs {
-            lexical: independent_shapes::Inputs::read(expr, None, context),
-            facts: context.bindings.match_refinements.numeric_shape_facts(),
-        };
-        // Subsets remap indices and intern their own refinement scopes. Never use
-        // a coincident scope token or a changed capture layout as cross-query proof.
-        if self.inputs.as_ref() != Some(&inputs) {
-            context.independent_shapes = Some(Default::default());
-            context.numeric_shapes = Default::default();
-            self.inputs = Some(inputs);
-        }
+        // Both caches validate each node's projected lexical inputs, including
+        // actual refinement facts. An unrelated root capture disappearing must
+        // not discard compatible evidence for an overlapping prefix.
         let query = independent_shapes::prepare_numeric(expr, context);
         let ty = if let Some(ty) = query.cached() {
             ty
         } else {
             let ty = context.infer_outcome(expr, None).ty;
-            query.retain(context, &ty);
+            query.retain(expr, context, &ty);
             ty
         };
         self.independent = context.independent_shapes.take().unwrap_or_default();

@@ -74,39 +74,180 @@ fn numeric_boundary_cache_tracks_absent_and_replaced_names_and_capture_writes() 
 
 #[test]
 fn numeric_boundary_cache_compares_facts_not_subset_local_scope_tokens() {
-    with_query(
-        "x.value",
-        PrivateBindings::without_builtin(vec![Binding::new(
-            "x".into(),
-            Type::Record(vec![("value".into(), Type::named("State", vec![]))]),
-        )]),
-        |expr, context| {
-            let mut cache = None;
-            let place = context
-                .bindings
-                .match_refinements
-                .stable_place(expr)
-                .unwrap();
-            assert_eq!(
-                probe(expr, context, &mut cache),
-                Type::named("State", vec![])
-            );
-            for variant in ["Ready", "Closed", "Ready"] {
-                let ty = Type::variant_refinement("State", vec![], vec![variant.into()]);
-                context
+    for text in ["x.value", "begin\n x.value\nend"] {
+        with_query(
+            text,
+            PrivateBindings::without_builtin(vec![Binding::new(
+                "x".into(),
+                Type::Record(vec![("value".into(), Type::named("State", vec![]))]),
+            )]),
+            |expr, context| {
+                let mut cache = None;
+                let read = match &expr.kind {
+                    ExprKind::Begin { body, .. } => match &body[0].kind {
+                        BodyLineKind::Expr { expr } => expr,
+                        _ => unreachable!(),
+                    },
+                    _ => expr,
+                };
+                let place = context
                     .bindings
                     .match_refinements
-                    .push_refinement(place, ty.clone());
-                // Fresh subsets intern scope zero for different arm facts.
-                let subset = referenced_private_bindings(expr, context.bindings);
-                assert_eq!(subset.match_refinements.scope(), Some(0));
-                assert_eq!(probe(expr, context, &mut cache), ty);
-                context.bindings.match_refinements.restore(0);
+                    .stable_place(read)
+                    .unwrap();
                 assert_eq!(
                     probe(expr, context, &mut cache),
                     Type::named("State", vec![])
                 );
-            }
-        },
-    );
+                for variant in ["Ready", "Closed", "Ready"] {
+                    let ty = Type::variant_refinement("State", vec![], vec![variant.into()]);
+                    context
+                        .bindings
+                        .match_refinements
+                        .push_refinement(place, ty.clone());
+                    // Fresh subsets intern scope zero for different arm facts.
+                    let subset = referenced_private_bindings(expr, context.bindings);
+                    assert_eq!(subset.match_refinements.scope(), Some(0));
+                    assert_eq!(probe(expr, context, &mut cache), ty);
+                    context.bindings.match_refinements.restore(0);
+                    assert_eq!(
+                        probe(expr, context, &mut cache),
+                        Type::named("State", vec![])
+                    );
+                }
+            },
+        );
+    }
+}
+
+#[test]
+fn numeric_boundary_cache_rechecks_remapped_subtrees_alias_groups_and_replacements() {
+    let mut bindings = PrivateBindings::without_builtin(vec![
+        Binding::new("x".into(), Type::Unknown),
+        Binding::new("y".into(), Type::Unknown),
+        Binding::new("z".into(), Type::int()),
+    ]);
+    bindings.link_monotype_alias(1, Some(0));
+    with_query("x + (y + z)", bindings, |root, context| {
+        let ExprKind::Binary { right, .. } = &root.kind else {
+            panic!()
+        };
+        let mut cache = None;
+        for _ in 0..2 {
+            assert_eq!(probe(root, context, &mut cache), Type::int());
+            // y moves from index 1 in the whole expression to index 0; the
+            // captured alias group loses x and is renumbered at the same time.
+            assert_eq!(probe(right, context, &mut cache), Type::int());
+        }
+        context.bindings.begin_inference_transaction();
+        context.bindings.set_inferred_type(1, Type::float());
+        assert_eq!(probe(right, context, &mut cache), Type::float());
+        assert_eq!(probe(root, context, &mut cache), Type::float());
+        context.bindings.rollback_inference_transaction();
+        assert_eq!(probe(right, context, &mut cache), Type::int());
+        assert_eq!(probe(root, context, &mut cache), Type::int());
+        // The old y still exists, but a fresh innermost declaration is visible.
+        context
+            .bindings
+            .push(Binding::new("y".into(), Type::float()));
+        assert_eq!(probe(right, context, &mut cache), Type::float());
+        context.bindings.truncate(3);
+        assert_eq!(probe(right, context, &mut cache), Type::int());
+    });
+}
+
+#[test]
+fn numeric_input_preparation_rechecks_direct_writes_and_shared_capture_positions() {
+    let bindings = PrivateBindings::without_builtin(vec![Binding::new("x".into(), Type::int())]);
+    with_query("begin\n x\nend", bindings, |expr, context| {
+        context.numeric_shape_only = true;
+        let initial = NumericInputs::read(expr, context);
+        assert!(std::rc::Rc::ptr_eq(
+            &initial,
+            &NumericInputs::read(expr, context)
+        ));
+        // Direct mutation uses DerefMut, not set_inferred_type.
+        context.bindings[0].ty = Type::float();
+        assert!(initial != NumericInputs::read(expr, context));
+        context.bindings.begin_defer_capture();
+        let before_capture = NumericInputs::read(expr, context);
+        let subset = referenced_private_bindings(expr, context.bindings);
+        let ExprKind::Begin { body, .. } = &expr.kind else {
+            panic!()
+        };
+        let BodyLineKind::Expr { expr: read } = &body[0].kind else {
+            panic!()
+        };
+        subset.record_defer_reference(read);
+        assert!(before_capture != NumericInputs::read(expr, context));
+        assert_eq!(
+            context.bindings.defer_capture_position(0),
+            Some(read.span.start.offset)
+        );
+        context.bindings.end_defer_capture();
+    });
+}
+
+#[test]
+fn numeric_independent_evidence_does_not_skip_hidden_alias_writes() {
+    let mut bindings = PrivateBindings::without_builtin(vec![
+        Binding::new("x".into(), Type::vec(Type::Unknown)),
+        Binding::new("hidden".into(), Type::Unknown),
+    ]);
+    bindings.link_monotype_alias(1, Some(0));
+    with_query("begin\n x\nend", bindings, |expr, context| {
+        context.numeric_shape_only = true;
+        for _ in 0..2 {
+            let query = prepare(expr, None, context).unwrap();
+            assert!(query.cached().is_none());
+            let outcome = PrivateExprInference::successful(Type::vec(Type::Unknown));
+            context.bindings.begin_inference_transaction();
+            // The referenced x stays unchanged; only an unreferenced member
+            // receives a completion write. That still forbids independent reuse.
+            context
+                .bindings
+                .set_inferred_type(0, Type::vec(Type::Unknown));
+            assert_eq!(context.bindings[1].ty, Type::vec(Type::Unknown));
+            query.retain(expr, context, &outcome);
+            context.bindings.rollback_inference_transaction();
+            assert_eq!(context.bindings[1].ty, Type::Unknown);
+        }
+    });
+}
+
+#[test]
+fn numeric_snapshot_import_merges_earlier_capture_positions_and_invalidates_siblings() {
+    let binding = Binding::new("x".into(), Type::int());
+    let mut captures = NumericShapeCaptures::default();
+    let source = veln_source::SourceFile::new("main.veln", "fn fixture() -> ()\n ()\nend\n");
+    let module = veln_ast::lower_surface_ast(&veln_syntax::parse(&source).tree);
+    let snapshot = |at, captures: &mut NumericShapeCaptures| {
+        PrivateBindings::for_numeric_shape(
+            &module.functions[0],
+            vec![(0, binding.clone(), at)],
+            vec![1],
+            captures,
+        )
+    };
+    let first = snapshot(None, &mut captures);
+    with_query("x", first, |expr, context| {
+        let initial = NumericInputs::read(expr, context);
+        for at in [Some(80), Some(20), None] {
+            let sibling = snapshot(at, &mut captures);
+            assert_eq!(
+                sibling.defer_capture_position(0),
+                Some(if at == Some(80) { 80 } else { 20 })
+            );
+        }
+        assert_eq!(context.bindings.defer_capture_position(0), Some(20));
+        assert!(initial != NumericInputs::read(expr, context));
+        let replacement = Binding::new("x".into(), Type::int());
+        let replacement = PrivateBindings::for_numeric_shape(
+            &module.functions[0],
+            vec![(0, replacement, None)],
+            vec![1],
+            &mut captures,
+        );
+        assert_eq!(replacement.defer_capture_position(0), None);
+    });
 }

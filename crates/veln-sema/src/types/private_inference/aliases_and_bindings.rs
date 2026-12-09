@@ -15,8 +15,9 @@ pub(crate) use reference_dependencies::{
 
 mod match_refinements;
 use match_refinements::MatchRefinements;
-pub(in crate::types) use match_refinements::PlaceKey;
+pub(in crate::types) use match_refinements::{PlaceKey, PlaceRootKey};
 
+#[derive(PartialEq, Eq)]
 pub(super) struct PrivateReturnContext {
     pub(super) owner: Option<FunctionKey>,
     pub(super) annotation: String,
@@ -35,6 +36,9 @@ pub(crate) struct NumericShapePlace<'a> {
 }
 
 pub(crate) struct PrivateBindings {
+    numeric_session: crate::semantic_model::BindingIdentity,
+    numeric_revision: usize,
+    type_write_revision: usize,
     // Caller scope survives lexical subsets; it is not the invoked scheme owner.
     caller: Option<FunctionKey>,
     caller_type_parameters: Option<std::rc::Rc<TypeParameterIdentityContext<'static>>>,
@@ -49,6 +53,24 @@ pub(crate) struct PrivateBindings {
 }
 
 impl PrivateBindings {
+    pub(super) fn type_write_revision(&self) -> usize {
+        self.type_write_revision
+    }
+    pub(super) fn has_builtin_callsite(&self) -> bool {
+        self.has_builtin_callsite
+    }
+
+    pub(super) fn numeric_input_stamp(
+        &self,
+    ) -> (crate::semantic_model::BindingIdentity, usize, usize, usize) {
+        (
+            self.numeric_session.clone(),
+            self.numeric_revision,
+            self.match_refinements.numeric_revision(),
+            self.defer_captures.revision.get(),
+        )
+    }
+
     pub(crate) fn caller_type_parameters(
         &self,
     ) -> Option<std::rc::Rc<TypeParameterIdentityContext<'static>>> {
@@ -60,6 +82,7 @@ impl PrivateBindings {
     }
 
     pub(in crate::types) fn set_monomorphic_caller(&mut self, caller: FunctionKey) {
+        self.numeric_revision += 1;
         self.caller = Some(caller);
         self.caller_type_parameters = None;
     }
@@ -68,6 +91,9 @@ impl PrivateBindings {
         let defer_captures = DeferCaptures::default();
         defer_captures.prepare_body(&function.body);
         Self {
+            numeric_session: Default::default(),
+            numeric_revision: 0,
+            type_write_revision: 0,
             caller: function_key(function),
             caller_type_parameters: (!function.type_binders.is_empty())
                 .then(|| std::rc::Rc::new(TypeParameterIdentityContext::for_function(function))),
@@ -101,7 +127,10 @@ impl PrivateBindings {
     ) -> Self {
         let (values, captured) = values
             .into_iter()
-            .map(|(index, binding, at)| (binding, (index, at)))
+            .map(|(_index, binding, at)| {
+                let identity = binding.identity.clone();
+                (binding, (identity, at))
+            })
             .unzip::<_, _, Vec<_>, Vec<_>>();
         let mut bindings = Self::without_builtin(values);
         bindings.defer_captures =
@@ -130,6 +159,9 @@ impl PrivateBindings {
 
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
         let mut bindings = Self {
+            numeric_session: Default::default(),
+            numeric_revision: 0,
+            type_write_revision: 0,
             caller: None,
             caller_type_parameters: None,
             return_context: None,
@@ -159,6 +191,7 @@ impl PrivateBindings {
     }
 
     pub(crate) fn push(&mut self, mut binding: Binding) {
+        self.numeric_revision += 1;
         self.match_refinements.push(&binding);
         binding.stable_place = Some(self.match_refinements.binding_place(self.values.len()));
         self.values.push(binding);
@@ -176,6 +209,10 @@ impl PrivateBindings {
     }
 
     pub(crate) fn truncate(&mut self, len: usize) {
+        if len == self.values.len() {
+            return;
+        }
+        self.numeric_revision += 1;
         self.match_refinements.truncate(&self.values, len);
         for index in (len..self.values.len()).rev() {
             if let Some(group) = self.values[index].transparent_alias_group {
@@ -197,6 +234,7 @@ impl PrivateBindings {
     // value is a new monotype and must never complete its declaration scheme.
     pub(crate) fn link_monotype_alias(&mut self, index: usize, source: Option<usize>) {
         let Some(source) = source else { return };
+        self.numeric_revision += 1;
         if self.values[source].generic_scheme.is_some() {
             return;
         }
@@ -279,6 +317,8 @@ impl PrivateBindings {
             self.inference_changes
                 .push((index, self.values[index].ty.clone()));
         }
+        self.numeric_revision += 1;
+        self.type_write_revision += 1;
         self.values[index].ty = ty;
     }
 
@@ -305,7 +345,11 @@ impl PrivateBindings {
             .pop()
             .expect("private binding inference transaction");
         let changes = self.inference_changes.split_off(start);
+        if !changes.is_empty() {
+            self.numeric_revision += 1;
+        }
         for (index, ty) in changes.into_iter().rev() {
+            self.type_write_revision += 1;
             self.values[index].ty = ty;
         }
     }
@@ -321,6 +365,9 @@ impl Deref for PrivateBindings {
 
 impl DerefMut for PrivateBindings {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        // Direct mutable binding access must invalidate prepared inputs too.
+        self.numeric_revision += 1;
+        self.type_write_revision += 1;
         &mut self.values
     }
 }
