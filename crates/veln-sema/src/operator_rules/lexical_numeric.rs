@@ -198,8 +198,15 @@ pub(crate) fn capture_independent_numeric_leaf(
         ExprKind::Call { .. }
         | ExprKind::Begin { .. }
         | ExprKind::BranchBody { .. }
+        | ExprKind::If { .. }
+        | ExprKind::Match { .. }
         | ExprKind::Prefix { .. }
         | ExprKind::Binary { .. } => {
+            // Branches use the same scoped proof as blocks, including every
+            // condition/scrutinee, arm pattern and body (not only the result
+            // expressions). Fresh arm bindings/refinements live in the query's
+            // detached snapshot; collisions with outer names or nested cleanup
+            // registration still require source-ordered discovery.
             !crate::types::numeric_shape_requires_scoped_discovery(expr, &mut local)
         }
         _ => false,

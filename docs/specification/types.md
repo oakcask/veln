@@ -4098,7 +4098,10 @@ case covers that boundary. Schema predicates do not accept `%`.
   doubling permits at most twice the previous work plus 64, both in aggregate
   and separately for reference walks, capture construction, scoped-fact
   construction, and private-inference visits. All these chains require no
-  diagnostics.
+  diagnostics. Fixed `if` and `match` operands have the same bounds at 16, 32,
+  64, 128, and 256 terms, with record-field and literal-only results, inside and
+  outside `defer`. Additional controls wrap field-result branches in `begin`.
+  Literal-only branches require no lexical captures or scoped-place facts.
   The aggregate metric also counts query starts, syntax and lexical shape
   probes, dependency-name insertion and copying, and alias-member construction.
   Preparation work counts even before a retained shape is found. Elapsed time
@@ -4107,12 +4110,16 @@ case covers that boundary. Schema predicates do not accept `%`.
   initially incomplete binding a fixed numeric input. It also checks mixed-mode
   lowering, retained `Int` locals, and independent generic instances and
   invocation effects across deferred capture and shadowing. Field-read,
-  monomorphic-call, block, and remainder controls contrast a reference before a
-  same-spelled replacement with one after it: shape discovery must not make an
+  monomorphic-call, block, remainder, and branch controls contrast a reference
+  before a same-spelled replacement with one after it: shape discovery must not make an
   otherwise duplicate binding legal by capturing a later reference early.
   Separate guard checks distinguish capture-independent structured leaves from
   blocks with an outer-name collision or a nested cleanup registration; a fixed
-  result type alone does not establish capture independence.
+  result type alone does not establish capture independence. Branch controls
+  include conditions, scrutinees, arm-local bindings and refinement restoration.
+  The checked [`deferred branch example`](../../examples/specification/check/numeric-deferred-branch-shapes/)
+  covers fixed field and literal results, condition and pattern inputs, arm-local
+  refinements, and an independently typed replacement after cleanup capture.
 - Atomic state argument inference:
   `crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs`.
 - Refined-match coverage scaling:

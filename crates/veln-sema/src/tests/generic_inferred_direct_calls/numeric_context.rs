@@ -482,7 +482,7 @@ fn structured_numeric_source(leaf: &str, terms: usize) -> String {
             "refined-call" => "mono(x.state)".to_owned(),
             "block" => "begin\n let y = x.value\n y\nend".to_owned(),
             "remainder" => "(x.value % 2)".to_owned(),
-            _ => unreachable!(),
+            _ => branches::numeric_branch_leaf(leaf),
         })
         .collect::<Vec<_>>()
         .join(" + ");
@@ -523,11 +523,16 @@ fn measure_structured_numeric_work(leaf: &str, terms: usize) -> [usize; 5] {
         started.elapsed()
     );
     assert!(work.references >= terms, "reference walks must be observed");
-    assert!(
-        work.captures >= terms,
-        "snapshot construction must be observed"
-    );
-    assert!(work.facts >= terms, "scoped place facts must be observed");
+    if leaf.contains("literal") {
+        assert_eq!(work.captures, 0, "literal branches have no lexical inputs");
+        assert_eq!(work.facts, 0, "literal branches have no scoped places");
+    } else {
+        assert!(
+            work.captures >= terms,
+            "snapshot construction must be observed"
+        );
+        assert!(work.facts >= terms, "scoped place facts must be observed");
+    }
     assert!(
         work.private_visits >= terms,
         "private inference must be observed"
@@ -655,3 +660,5 @@ fn deferred_numeric_shape_capture_guard_distinguishes_scoped_work() {
         );
     }
 }
+
+mod branches;
