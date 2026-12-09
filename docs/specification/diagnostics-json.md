@@ -147,7 +147,8 @@ holds when ordinary type inference for the consumer fails, an explicit type
 argument is unresolved, or its value-argument count is wrong. A supplied argument
 corresponding to a known fixed parameter still receives that parameter's result
 constraint. An extra argument has no parameter context; unresolved ordinary
-binders and rejected substitutions do not provide one under the [inference rules](types.md#inference-rules).
+binders and rejected substitutions do not provide one under the
+[inference rules](types.md#inference-rules).
 Related entries retain the nested call's explicit instantiation and original
 ordinary and effect-row binders.
 The [effect rules](effects.md#effect-labels) determine whether a public caller
@@ -278,6 +279,22 @@ argument mismatch, not a fresh generic instantiation. The checked
 [`human`](../../examples/specification/check/generic-monotype-function-values-human/)
 and [`JSON`](../../examples/specification/check/generic-monotype-function-values-json/)
 cases fix primary spans, expected-type messages, and related-note locations.
+
+An otherwise type-compatible selection that changes the caller's rigid
+instance within its recursive group instead reports
+`type.polymorphic_recursion` at the function reference. Its
+`generic_declaration` related note identifies the original declaration.
+The recursive-admission
+[`human`](../../examples/specification/check/generic-joint-public-recursive-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-recursive-admission-json/)
+examples contrast this reference span with an explicit recursive call's
+changing type-argument span. They also observe the
+[effect separation](effects.md#effect-labels): rejecting a selection inside an
+argument block preserves independent effects and later valid completion, but
+adds no missing-effect diagnostic for the rejected enclosing invocation.
+A recursive target rejected before parameter checking does not impose its
+fixed parameter on the nested argument call; that independently accepted call
+retains its own effect requirements.
 
 An expected callable with a remaining effect-row tail is not a complete
 monotype selection context, even when all ordinary types are fixed. This

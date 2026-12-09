@@ -1583,9 +1583,10 @@ A value-argument count mismatch preserves context for the supplied fixed prefix;
 an extra argument has no parameter context. Parentheses and a `begin` argument
 preserve known parameter context. A wrong ordinary-type-list length exits
 before parameter checking. An explicit annotation that cannot supply a recovery
-type does so too, for example an unparseable annotation or an unavailable
-refinement identity in a source function. On these exits, arguments are checked
-independently, without consumer parameter context.
+type does so too, for example an invalid type application such as
+`Vec<Int, String>` or an unavailable refinement identity in a source function.
+On these exits, arguments are checked independently, without consumer parameter
+context.
 An unresolved call-bound row or a rejected row solution does not provide
 independently known context. The [effect rules](effects.md#effect-labels)
 define which invocation and argument-evaluation effects survive rejection.
@@ -4085,9 +4086,10 @@ case covers that boundary. Schema predicates do not accept `%`.
   to one local, or distinct locals at depths 64, 128, and 256. Each doubling
   permits at most twice the previous aggregate work plus 32.
   Structured-operand chains use 32, 64, 128, and 256 terms. They cover repeated
-  and distinct record fields, monomorphic calls, blocks with local bindings,
-  remainder expressions, and calls under a match refinement. Each doubling
-  permits at most twice the previous work plus 64, both in aggregate and
+  and distinct record fields both in ordinary bodies and inside `defer`,
+  monomorphic calls, blocks with local bindings, remainder expressions, and
+  calls under a match refinement. Each doubling permits at most twice the
+  previous work plus 64, both in aggregate and
   separately for reference walks, capture construction, scoped-fact
   construction, and private-inference visits. All these chains require no
   diagnostics.
@@ -4098,7 +4100,10 @@ case covers that boundary. Schema predicates do not accept `%`.
   The same module checks that speculative completion does not make an
   initially incomplete binding a fixed numeric input. It also checks mixed-mode
   lowering, retained `Int` locals, and independent generic instances and
-  invocation effects across deferred capture and shadowing.
+  invocation effects across deferred capture and shadowing. A field-read
+  control contrasts a reference before a same-spelled replacement with one
+  after it: shape discovery must not make an otherwise duplicate binding
+  legal by capturing a later reference early.
 - Atomic state argument inference:
   `crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs`.
 - Refined-match coverage scaling:

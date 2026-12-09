@@ -97,10 +97,10 @@ context, including when ordinary inference fails, an explicit ordinary type
 argument is unresolved, or the value-argument count is wrong. Only supplied
 arguments with a corresponding parameter receive that context. Unresolved
 ordinary binders, rejected ordinary solutions, unsolved call-bound rows, and
-rejected row solutions do not supply known context. If the result constraint rejects the
-nested joint call, neither its invocation effects nor the rejected consumer's
-invocation effects become required; legitimate argument-evaluation effects remain
-required. Rejection does not complete an incomplete local from tentative
+rejected row solutions do not supply known context. If the result constraint
+rejects the nested joint call, neither its invocation effects nor the rejected
+consumer's invocation effects become required; legitimate argument-evaluation
+effects remain required. Rejection does not complete an incomplete local from tentative
 constraints, so a later valid call can use a different ordinary type. The
 [`result-context semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/result_contexts.rs)
 corroborate both accepted discarded calls and rejection under tail, annotation,
@@ -109,6 +109,17 @@ parameter, and block-result contexts. The checked result-context
 and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
 examples observe the same effect separation through private wrappers, including
 accepted-call controls.
+
+A call rejected before parameter checking instead checks its arguments
+independently, without consumer parameter context. Under the
+[inference rules](types.md#inference-rules), this includes a wrong
+ordinary-type-list length or an explicit annotation with no recovery type.
+An independently accepted nested call still contributes its invocation effects;
+the rejected consumer contributes none. The unresolved-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
+examples contrast these exits with an unresolved ordinary type name that still
+allows a fixed parameter to reject the nested call.
 
 An unsupported joint consumer with an omitted ordinary list checks arguments
 independently under the [inference rules](types.md#inference-rules); it does not
@@ -140,6 +151,18 @@ row and concrete effects normally. The function-selection
 [`JSON`](../../examples/specification/check/generic-joint-public-function-selection-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-function-selection-human/)
 examples contrast both paths, including later valid instances after rejection.
+
+Type compatibility alone also does not admit a function reference or call
+that changes the caller's rigid instance within a recursive group. The
+[recursive instance rules](types.md#generic-declarations-as-monomorphic-function-values)
+apply through declarations and transparent local and public aliases. Rejection
+inside an argument preserves independent evaluation effects but not the
+enclosing invocation's effects or tentative local completion. A recursive
+target rejected before parameter checking checks its arguments independently,
+so an accepted nested call retains its own effects. The recursive-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-recursive-admission-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-recursive-admission-human/)
+examples observe both boundaries through private wrappers.
 
 Rejection inside an argument also prevents the enclosing invocation from
 contributing its effects. Neither a recovery result type nor a valid block tail
