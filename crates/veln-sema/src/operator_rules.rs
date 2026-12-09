@@ -6,7 +6,12 @@ pub(crate) use lexical_numeric::LexicalNumericShapes;
 pub(crate) use numeric_syntax::NumericSyntaxShapes;
 #[cfg(test)]
 pub(crate) use numeric_syntax::{
+    record_capture_work as record_numeric_capture_work,
+    record_fact_work as record_numeric_fact_work,
+    record_private_work as record_numeric_private_work,
+    record_reference_work as record_numeric_reference_work,
     record_work as record_numeric_shape_work, take_work as take_numeric_shape_work,
+    take_work_details as take_numeric_shape_work_details,
 };
 
 pub(crate) fn shift_operator_text(op: BinaryOp) -> Option<&'static str> {

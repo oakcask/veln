@@ -1,0 +1,38 @@
+callback.veln:15:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: callback.veln:16:2: Call to `wrapper` requires this effect.
+direct.veln:11:15: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: direct.veln:3:1: Function `identity` declares 1 ordinary type parameter(s).
+minimal.veln:21:41: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: minimal.veln:7:1: Function `identity` declares 1 ordinary type parameter(s).
+minimal.veln:26:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: minimal.veln:27:2: Call to `wrapper` requires this effect.
+mismatch.veln:21:29: error[type.mismatch]: generic function cannot satisfy `fn(Int) -> String`
+  note: mismatch.veln:7:1: Function `identity` declares 1 ordinary type parameter(s).
+  note: mismatch.veln:7:13: Type parameter `T` declared here.
+  note: mismatch.veln:21:2: Expected function type `fn(Int) -> String` fixed here.
+  note: mismatch.veln:19:2: Explicit type arguments fix this call's parameter types here.
+  note: mismatch.veln:3:11: Effect row `E` declared here.
+  note: mismatch.veln:3:12: Type parameter `T` declared here.
+mismatch.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: mismatch.veln:30:2: Call to `wrapper` requires this effect.
+mismatch.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: mismatch.veln:30:2: Call to `wrapper` requires this effect.
+rigid.veln:21:41: error[type.generic_ambiguity]: generic function value requires a complete monomorphic function type
+  note: rigid.veln:7:1: Function `identity` declares 1 ordinary type parameter(s).
+rigid.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: rigid.veln:30:2: Call to `wrapper` requires this effect.
+rigid.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: rigid.veln:30:2: Call to `wrapper` requires this effect.
+selected.veln:25:15: error[type.mismatch]: expected `Vec<String>`, but found `Vec<Int>`
+  note: selected.veln:10:1: Nested type comparison failed at named argument 0 (expected type accepts actual type).
+  note: selected.veln:10:1: Callee parameter type declared here.
+  note: selected.veln:25:2: Explicit type arguments fix this call's parameter types here.
+  note: selected.veln:10:8: Effect row `E` declared here.
+  note: selected.veln:10:9: Type parameter `T` declared here.
+selected.veln:26:27: error[type.mismatch]: expected `Vec<String>`, but found `Vec<Int>`
+  note: selected.veln:26:2: Nested type comparison failed at named argument 0 (expected type accepts actual type).
+  note: selected.veln:26:2: Type annotation declared here.
+selected.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: selected.veln:30:2: Call to `wrapper` requires this effect.
+selected.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: selected.veln:30:2: Call to `wrapper` requires this effect.

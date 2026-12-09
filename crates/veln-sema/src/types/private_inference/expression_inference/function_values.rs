@@ -150,11 +150,14 @@ fn private_function_value_type(
         return PrivateExprInference::successful(Type::Unknown);
     };
     if signatures.explicit_calls.supports_inference(function) {
-        return crate::call_resolution::generic::function_value_inference_type(
-            function, expected, adts,
-        )
-        .map(PrivateExprInference::successful)
-        .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
+        return crate::call_resolution::generic::function_value_evidence(function, expected, adts)
+            .map(|evidence| PrivateExprInference {
+                ty: evidence.ty,
+                may_contribute: true,
+                accepted: evidence.selected,
+                needs_constructor_context: false,
+            })
+            .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
     }
     let ty = function.ty();
     if !signatures.explicit_calls.supports_scheme(function) {

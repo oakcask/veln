@@ -106,11 +106,17 @@ fn type_for_contextual_effect_argument(
         // A known scheme either selects here or awaits a complete
         // context. Private inference cannot add independent evidence;
         // do not copy visible bindings just to repeat that selection.
-        return crate::call_resolution::generic::function_value_inference_type(
+        let evidence = crate::call_resolution::generic::function_value_evidence(
             function,
             Some(expected),
             context.adts,
-        );
+        )?;
+        if !evidence.selected
+            && let Some(incomplete) = context.incomplete_argument
+        {
+            incomplete.set(true);
+        }
+        return Some(evidence.ty);
     }
     function_type_for_expr(expr, context)
         .filter(|ty| {

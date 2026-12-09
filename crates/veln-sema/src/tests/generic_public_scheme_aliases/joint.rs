@@ -441,3 +441,5 @@ mod nested_type_arguments;
 mod numeric_contextual_prefix;
 
 mod call_admission;
+
+mod function_value_selection;

@@ -97,3 +97,49 @@ pub(crate) fn record_work() {
 pub(crate) fn take_work() -> usize {
     WORK.replace(0)
 }
+
+// Categorize real work before cache lookup as well as work on a miss. Keep the
+// original aggregate counter so existing workload caps cannot silently weaken.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct NumericShapeWork {
+    pub(crate) references: usize,
+    pub(crate) captures: usize,
+    pub(crate) facts: usize,
+    pub(crate) private_visits: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    static DETAILS: std::cell::Cell<NumericShapeWork> = const {
+        std::cell::Cell::new(NumericShapeWork {
+            references: 0, captures: 0, facts: 0, private_visits: 0,
+        })
+    };
+}
+
+#[cfg(test)]
+pub(crate) fn take_work_details() -> NumericShapeWork {
+    DETAILS.replace(NumericShapeWork::default())
+}
+
+#[cfg(test)]
+macro_rules! work_counter {
+    ($name:ident, $field:ident) => {
+        pub(crate) fn $name() {
+            record_work();
+            DETAILS.update(|mut work| {
+                work.$field += 1;
+                work
+            });
+        }
+    };
+}
+#[cfg(test)]
+work_counter!(record_reference_work, references);
+#[cfg(test)]
+work_counter!(record_capture_work, captures);
+#[cfg(test)]
+work_counter!(record_fact_work, facts);
+#[cfg(test)]
+work_counter!(record_private_work, private_visits);

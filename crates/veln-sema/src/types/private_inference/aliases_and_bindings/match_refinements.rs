@@ -68,6 +68,8 @@ impl MatchRefinements {
     pub(in crate::types) fn capture_into(&self, indices: &[usize], target: &mut Self) {
         let mut places = BTreeMap::new();
         for (local, &source) in indices.iter().enumerate() {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_fact_work();
             let place = self.binding_place(source);
             let captured = *places
                 .entry(place)
@@ -75,6 +77,8 @@ impl MatchRefinements {
             target.link(local, captured);
         }
         for (local, &source) in indices.iter().enumerate() {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_fact_work();
             let place = self.binding_place(source);
             if let Some(captured) = self.capture_field_place(place, &places, target) {
                 target.link(local, captured);
@@ -82,6 +86,8 @@ impl MatchRefinements {
             }
         }
         for (local, &source) in indices.iter().enumerate() {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_fact_work();
             if self.is_field_backed(self.binding_place(source)) {
                 target
                     .field_backed_roots
@@ -89,6 +95,8 @@ impl MatchRefinements {
             }
         }
         for (&place, facts) in &self.active {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_fact_work();
             let captured = places
                 .get(&place)
                 .copied()
@@ -109,16 +117,22 @@ impl MatchRefinements {
         let bindings = bindings
             .into_iter()
             .map(|(index, place, field_backed)| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_fact_work();
                 (index, self.numeric_shape_place(place), field_backed)
             })
             .collect::<Vec<_>>();
         for (index, place, field_backed) in bindings {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_fact_work();
             self.link(index, place);
             if field_backed {
                 self.field_backed_roots.insert(place);
             }
         }
         for (place, fact) in refinements {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_fact_work();
             let place = self.numeric_shape_place(place);
             self.push_refinement(place, fact);
         }
@@ -130,6 +144,8 @@ impl MatchRefinements {
             NumericShapeRoot::ModuleValue(identity, ty) => self.intern_module_value(identity, ty),
         };
         for field in place.fields {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_fact_work();
             root = self.field_place(root, &field);
         }
         root
@@ -154,10 +170,14 @@ impl MatchRefinements {
         let PlaceOrigin::Field(parent, field) = &self.origins[place] else {
             return None;
         };
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_fact_work();
         let mut parent = *parent;
         let mut fields = vec![field];
         let mut ancestor = None;
         loop {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_fact_work();
             if let Some(&root) = places.get(&parent) {
                 ancestor = Some((root, fields.len()));
             }

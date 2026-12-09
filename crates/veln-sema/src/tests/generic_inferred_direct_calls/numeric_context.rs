@@ -431,3 +431,140 @@ fn lexical_numeric_defer_capture_and_shadow_keep_independent_primitive_instances
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
     assert!(lowered.core.is_some() && lowered.ir.is_some());
 }
+
+// A stable structured leaf still uses lexical inference, but only once per
+// arithmetic region. Count the preparation *before* cache lookup, including
+// reference walks, scoped capture/fact construction, and private inference.
+// A private-visit or binding-clone-only counter missed the original regression.
+#[test]
+fn structured_numeric_chains_have_linear_shape_discovery_work() {
+    for leaf in [
+        "field",
+        "distinct-field",
+        "call",
+        "block",
+        "remainder",
+        "refined-call",
+    ] {
+        let measurements = [32, 64, 128, 256].map(|terms| {
+            let declarations = if leaf == "distinct-field" {
+                (0..terms)
+                    .map(|i| format!(" let x{i} = {{value: 1}}\n"))
+                    .collect::<String>()
+            } else {
+                " let x = {value: 1}\n".to_owned()
+            };
+            let expression = (0..terms)
+                .map(|i| match leaf {
+                    "field" => "x.value".to_owned(),
+                    "distinct-field" => format!("x{i}.value"),
+                    "call" => "mono(x.value)".to_owned(),
+                    "refined-call" => "mono(x.state)".to_owned(),
+                    "block" => "begin\n let y = x.value\n y\nend".to_owned(),
+                    "remainder" => "(x.value % 2)".to_owned(),
+                    _ => unreachable!(),
+                })
+                .collect::<Vec<_>>()
+                .join(" + ");
+            let source = if leaf == "refined-call" {
+                format!(
+                    "pub type State\n Ready\n Closed\nend\n\
+                     fn mono(x: State::Ready) -> Int\n 1\nend\n\
+                     fn value(state: State) -> Int\n let x = {{state: state}}\n\
+                     match x.state\n Ready => {expression}\n Closed => 0\nend\nend\n"
+                )
+            } else {
+                format!(
+                    "fn mono(x: Int) -> Int\n x\nend\n\
+                     fn value() -> Int\n{declarations} {expression}\nend\n"
+                )
+            };
+            let parsed = parse(&SourceFile::new("main.veln", source));
+            assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+            let module = lower_surface_ast(&parsed.tree);
+            crate::operator_rules::take_numeric_shape_work();
+            crate::operator_rules::take_numeric_shape_work_details();
+            let started = std::time::Instant::now();
+            let diagnostics = analyze_surface_module(&module);
+            let total = crate::operator_rules::take_numeric_shape_work();
+            let work = crate::operator_rules::take_numeric_shape_work_details();
+            assert!(diagnostics.is_empty(), "{leaf}: {diagnostics:#?}");
+            eprintln!(
+                "structured leaf={leaf} terms={terms}: analyze={:?}, total={total}, {work:?}",
+                started.elapsed()
+            );
+            assert!(work.references >= terms, "reference walks must be observed");
+            assert!(
+                work.captures >= terms,
+                "snapshot construction must be observed"
+            );
+            assert!(work.facts >= terms, "scoped place facts must be observed");
+            assert!(
+                work.private_visits >= terms,
+                "private inference must be observed"
+            );
+            [
+                total,
+                work.references,
+                work.captures,
+                work.facts,
+                work.private_visits,
+            ]
+        });
+        for pair in measurements.windows(2) {
+            for category in 0..pair[0].len() {
+                assert!(
+                    pair[1][category] <= pair[0][category] * 2 + 64,
+                    "leaf={leaf}, category={category}: {measurements:?}"
+                );
+            }
+        }
+    }
+}
+
+// A speculative query can complete an input and then roll it back while the
+// outer arithmetic region remains alive. It must not make a leaf that was
+// pending at region entry eligible for retained shape evidence.
+#[test]
+fn structured_numeric_regions_do_not_adopt_speculative_inputs() {
+    let parsed = parse(&SourceFile::new(
+        "main.veln",
+        "fn value() -> Int\n x.value + x.value\nend\n",
+    ));
+    assert!(parsed.diagnostics.is_empty());
+    let module = lower_surface_ast(&parsed.tree);
+    let veln_ast::BodyLineKind::Expr { expr } = &module.functions[0].body[0].kind else {
+        panic!()
+    };
+    let mut shapes = crate::operator_rules::LexicalNumericShapes::default();
+    let mut bound = Type::Record(vec![("value".into(), Type::Unknown)]);
+    shapes.enter(expr, |_| Some(bound.clone()));
+    bound = Type::Record(vec![("value".into(), Type::float())]);
+    let mut probes = 0;
+    assert_eq!(
+        shapes.shape_with_stable_leaves(expr, |_| {
+            probes += 1;
+            bound.record_field("value").cloned()
+        }),
+        None
+    );
+    assert_eq!(
+        probes, 0,
+        "pending entry inputs must not launch retained probes"
+    );
+
+    // A new region after committed completion can discover and compose both
+    // fields once. Repeated overlapping queries then do no leaf preparation.
+    shapes = Default::default();
+    shapes.enter(expr, |_| Some(bound.clone()));
+    for _ in 0..3 {
+        assert_eq!(
+            shapes.shape_with_stable_leaves(expr, |_| {
+                probes += 1;
+                bound.record_field("value").cloned()
+            }),
+            Some(Type::float())
+        );
+    }
+    assert_eq!(probes, 2);
+}

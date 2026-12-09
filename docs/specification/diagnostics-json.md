@@ -135,9 +135,11 @@ The checked [`joint human`](../../examples/specification/check/generic-explicit-
 and [`joint JSON`](../../examples/specification/check/generic-explicit-joint-calls-json/)
 examples cover these facts and related locations.
 
-When a nested explicit joint call's result conflicts with a known consumer
-parameter, `type.mismatch` spans the nested call, not the consumer or an enclosing
-`begin` block. Its details retain `constraint: "call_result"` and
+For monomorphic consumers, ordinary-only generic consumers, and joint consumers
+with a complete explicit ordinary list, a nested explicit joint call's result
+is constrained by known consumer parameters. When that result conflicts with a
+known parameter, `type.mismatch` spans the nested call, not the consumer or an
+enclosing `begin` block. Its details retain `constraint: "call_result"` and
 `expected_type_source: "declared_parameter"`, even if the consumer is rejected.
 The result is unchanged by a pure or effectful consumer, or by wrapping the
 argument in parentheses or a `begin` block. This diagnostic boundary also
@@ -164,6 +166,20 @@ known prefix of a joint scheme consumer with invalid arity. The scheme-arity
 and [`human`](../../examples/specification/check/generic-joint-public-scheme-arity-human/)
 examples corroborate the nested call span and binder notes alongside the outer
 arity diagnostic, without using the rejected consumer's row solution.
+
+An unsupported joint consumer with an omitted ordinary list is outside this
+parameter-context guarantee, even for a fixed parameter type. It reports
+`type.explicit_type_arguments` and checks its arguments independently under the
+[inference rules](types.md#inference-rules). The omitted-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-omitted-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-omitted-consumer-human/)
+examples report no nested `call_result` mismatch: the accepted inner call's
+`stdio` remains required, but the rejected consumer's `net` does not. The
+explicit-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-explicit-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-explicit-consumer-human/)
+controls report the nested `call_result` mismatch with binder notes and neither
+invocation's missing-effect diagnostic.
 
 A monomorphic indirect call does not instantiate ordinary type binders. If its
 parameter retains one declaration's rigid `T`, an argument with a different

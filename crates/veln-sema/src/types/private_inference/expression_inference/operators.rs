@@ -162,6 +162,44 @@ fn reject_private_operator_operand(
 }
 
 impl PrivateSignatureInferContext<'_, '_> {
+    pub(super) fn stable_numeric_leaf_shape(&self, expr: &Expr) -> Option<Type> {
+        if self.in_defer || self.bindings.defer_capture_boundary().is_some() {
+            return None;
+        }
+        if let ExprKind::NamePath { segments, .. } = &expr.kind
+            && let [name] = segments.as_slice()
+            && let Some(index) = self.bindings.visible_index(name)
+        {
+            return call_inference::private_fixed_numeric_type(&self.bindings[index].ty);
+        }
+        // Precomputation must not advance first-defer-capture positions, even
+        // when a type transaction would roll back. Use the same scoped facts
+        // and owner as ordinary inference, but a disposable binding snapshot.
+        let mut bindings = referenced_private_bindings(expr, self.bindings);
+        bindings.detach_numeric_shape_captures();
+        let mut failures = 0;
+        let mut query = PrivateSignatureInferContext {
+            current_module: self.current_module,
+            current_package: self.current_package,
+            uses: self.uses,
+            type_parameters: self.type_parameters,
+            bindings: &mut bindings,
+            signatures_by_path: self.signatures_by_path,
+            returns_by_path: self.returns_by_path,
+            adts: self.adts,
+            failures: &mut failures,
+            expected_is_admitted: false,
+            retry_generic_arguments: self.retry_generic_arguments,
+            independent_shapes: Some(Default::default()),
+            numeric_shapes: Default::default(),
+            effect_declarations: self.effect_declarations,
+            accepted: true,
+            in_defer: self.in_defer,
+            numeric_shape_only: true,
+        };
+        Some(query.infer_outcome(expr, None).ty)
+    }
+
     // Conclusive result shapes do not need argument or prefix exploration.
     // Non-immediate operands fall through to the shared lexical query below.
     fn fixed_numeric_operand_type(&self, expr: &Expr) -> Option<Type> {
@@ -202,7 +240,11 @@ impl PrivateSignatureInferContext<'_, '_> {
             // query's result shape, keyed by the referenced lexical inputs.
             // Re-entering an operand with Float context still performs a real
             // admission/completion check; it never consumes this shape cache.
-            if let Some(ty) = self.numeric_shapes.lexical.shape(expr) {
+            if let Some(ty) = self
+                .numeric_shapes
+                .lexical
+                .shape_with_stable_leaves(expr, |leaf| self.stable_numeric_leaf_shape(leaf))
+            {
                 return Some(ty);
             }
             if let Some(ty) =

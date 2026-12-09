@@ -1,0 +1,12 @@
+# Compiler/CLI contract: a complete explicit joint consumer supplies its fixed
+# String parameter as nested result context. A call_result mismatch rejects both
+# invocations, so neither inner stdio nor outer net becomes required.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

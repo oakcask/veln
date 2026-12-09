@@ -1,0 +1,15 @@
+fn inner<T, effect E>(x: T) -> T effects [stdio]
+ x
+end
+pub fn renamed = inner
+fn outer<T, effect E>(x: String) -> Int effects [net]
+ 0
+end
+pub fn rejected = outer
+fn wrapper() -> ()
+ let bad = rejected<Int>(renamed<Int>(1))
+ ()
+end
+pub fn main() -> ()
+ wrapper()
+end

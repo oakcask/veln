@@ -32,6 +32,28 @@ impl FunctionChecker<'_> {
         previous
     }
 
+    fn stable_numeric_leaf_shape(&self, leaf: &Expr) -> Option<Type> {
+        if !self.defer_blocks.is_empty() {
+            return None;
+        }
+        let local = |name: &str| {
+            self.visible_binding_index(name)
+                .map(|index| self.binding_type(index))
+        };
+        if let ExprKind::NamePath { segments, .. } = &leaf.kind
+            && let [name] = segments.as_slice()
+        {
+            return local(name);
+        }
+        Some(self.environment.numeric_operand_shape(
+            leaf,
+            self.function,
+            &self.type_parameter_context,
+            self.numeric_shape_bindings(leaf, &mut Default::default()),
+            !self.defer_blocks.is_empty(),
+        ))
+    }
+
     pub(super) fn numeric_operand_type(
         &self,
         expected_result: Option<&ExpectedType>,
@@ -42,7 +64,10 @@ impl FunctionChecker<'_> {
             expected_result.map(|expected| &expected.ty),
             operands,
             |expr| {
-                if let Some(ty) = self.lexical_numeric_shapes.shape(expr) {
+                if let Some(ty) = self
+                    .lexical_numeric_shapes
+                    .shape_with_stable_leaves(expr, |leaf| self.stable_numeric_leaf_shape(leaf))
+                {
                     return Some(ty);
                 }
                 if let Some(ty) = self.environment.numeric_syntax_shape(expr, self.function) {
@@ -79,7 +104,7 @@ impl FunctionChecker<'_> {
                 .iter()
                 .map(|&index| {
                     #[cfg(test)]
-                    crate::operator_rules::record_numeric_shape_work();
+                    crate::operator_rules::record_numeric_capture_work();
                     let mut binding = self.bindings[index].clone();
                     binding.ty = self.binding_type(index);
                     let captured = self
@@ -109,6 +134,8 @@ impl FunctionChecker<'_> {
             .iter()
             .enumerate()
             .filter_map(|(local, &index)| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_fact_work();
                 let binding = &self.bindings[index];
                 let place = binding.stable_place.or_else(|| {
                     self.stable_place_keys
@@ -124,6 +151,8 @@ impl FunctionChecker<'_> {
         let captured_places = binding_places
             .iter()
             .filter_map(|&(place, local)| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_fact_work();
                 // A module-backed lexical alias also captures its owner even
                 // when no qualified path is written in this operand.
                 let path = self.numeric_shape_place(place, &places, &modules, true)?;
@@ -141,6 +170,8 @@ impl FunctionChecker<'_> {
             .stable_place_refinements
             .iter()
             .filter_map(|(&place, facts)| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_fact_work();
                 let path = self.numeric_shape_place(place, &places, &modules, false)?;
                 Some((path, facts.last()?.clone()))
             })
@@ -153,6 +184,8 @@ impl FunctionChecker<'_> {
         expr: &Expr,
         modules: &mut BTreeSet<crate::types::ModuleValueIdentity>,
     ) {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_reference_work();
         if let ExprKind::NamePath { segments, .. } = &expr.kind
             && let Some(identity) = self.qualified_module_value_identity(segments)
         {
@@ -171,6 +204,8 @@ impl FunctionChecker<'_> {
         let mut fields = Vec::new();
         let mut ancestor = None;
         loop {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_fact_work();
             if let Some(&local) = captured.get(&place) {
                 ancestor = Some((NumericShapeRoot::Binding(local), fields.len()));
             }

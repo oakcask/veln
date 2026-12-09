@@ -8,7 +8,9 @@ pub(crate) use defer_captures::NumericShapeCaptures;
 
 mod reference_dependencies;
 pub(super) use reference_dependencies::ReferenceDependencies;
-pub(crate) use reference_dependencies::referenced_binding_names;
+pub(crate) use reference_dependencies::{
+    numeric_shape_requires_scoped_discovery, referenced_binding_names,
+};
 
 mod match_refinements;
 use match_refinements::MatchRefinements;
@@ -388,7 +390,7 @@ pub(crate) fn capture_private_bindings<'e>(
             .iter()
             .map(|&index| {
                 #[cfg(test)]
-                crate::operator_rules::record_numeric_shape_work();
+                crate::operator_rules::record_numeric_capture_work();
                 bindings[index].clone()
             })
             .collect(),

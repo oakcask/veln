@@ -716,7 +716,20 @@ the declaration body or perform its invocation effects. Calling it uses the
 selected declaration's concrete effects; an effectful declaration cannot fill
 a pure callback type.
 
-This selection boundary requires a complete expected function type.
+This selection boundary requires a complete expected function type. A remaining
+effect-row tail, including an enclosing rigid tail, does not provide that
+complete selection context. A binder-free shape may still contribute to sibling
+inference, but it is not a selected function value. If an annotated initializer
+cannot select the reference, a valid block tail does not admit the enclosing
+call: tentative local completion and invocation effects are discarded. An
+independent argument's evaluation effects and a later valid instance remain.
+Selecting a complete monotype first, such as `let f: fn(Int) -> Int = identity`,
+allows that value to be passed to a row-polymorphic callback parameter without
+selecting the scheme again. The function-selection
+[`JSON`](../../examples/specification/check/generic-joint-public-function-selection-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-function-selection-human/)
+examples contrast rigid-row refusal, concrete incompatibility, and complete
+selection, including the different effects and later local types.
 An unannotated transparent local binding instead follows the
 [scheme alias rules](#local-generic-function-scheme-aliases). Selection does not add
 higher-rank callback types, standalone `identity<Int>` values, new
@@ -1540,13 +1553,15 @@ A non-tail expression statement discards its result and does not receive the
 enclosing function's return type as an expected type. Its calls still select
 independent instances and contribute their invocation and argument-evaluation
 effects. Tail expressions, local annotations, and call parameters retain their
-expected-type constraints. A known parameter type still constrains a nested
-argument call when the outer consumer is rejected, whether that consumer is
-pure or effectful. This also applies when ordinary type inference fails:
-fixed parameter structure remains known, but unresolved ordinary binders and
-rejected ordinary solutions do not. A value-argument count mismatch preserves
-context for the supplied fixed prefix; an extra argument has no parameter
-context. Parentheses and a `begin` argument preserve that context.
+expected-type constraints. For monomorphic consumers, ordinary-only generic
+consumers, and joint consumers with a complete explicit ordinary list, a known
+parameter type still constrains a nested argument call when the outer consumer
+is rejected, whether that consumer is pure or effectful. This also applies when
+ordinary type inference fails: fixed parameter structure remains known, but
+unresolved ordinary binders and rejected ordinary solutions do not. A
+value-argument count mismatch preserves context for the supplied fixed prefix;
+an extra argument has no parameter context. Parentheses and a `begin` argument
+preserve that context.
 An unresolved call-bound row or a rejected row solution does not provide
 independently known context. The [effect rules](effects.md#effect-labels)
 define which invocation and argument-evaluation effects survive rejection.
@@ -1557,6 +1572,20 @@ discarded joint-call results. The checked result-context
 and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
 examples contrast rejected nested calls with accepted calls through private
 wrappers.
+
+A joint consumer with an omitted ordinary list is outside this parameter-context
+guarantee. The call reports `type.explicit_type_arguments` and checks its
+arguments independently, without guaranteeing consumer parameter context even
+for a fixed parameter type. For example, with a fixed `String` parameter,
+`rejected(renamed<Int>(1))` does not constrain the nested call's result to
+`String`. Writing `rejected<Int>(renamed<Int>(1))` supplies that context and
+reports the nested call's `Int`/`String` result mismatch. The omitted-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-omitted-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-omitted-consumer-human/)
+examples contrast this unsupported boundary with the explicit-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-explicit-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-explicit-consumer-human/)
+examples.
 
 A `begin` expression checks its body in a nested lexical type environment. Its
 final expression supplies the `begin` type and receives the enclosing expected

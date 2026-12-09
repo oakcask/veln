@@ -574,27 +574,68 @@ pub(super) fn effect_operator_operand_type(
     lexical: Option<&crate::operator_rules::LexicalNumericShapes>,
 ) -> Option<Type> {
     crate::operator_rules::operator_operand_type(expr, expected, |operand| {
-        if let Some(ty) = lexical.and_then(|shapes| shapes.shape(operand)) {
+        if let Some(ty) = lexical.and_then(|shapes| {
+            shapes.shape_with_stable_leaves(operand, |leaf| {
+                effect_stable_numeric_leaf_shape(leaf, context)
+            })
+        }) {
             return Some(ty);
         }
-        Some(infer_effect_numeric_operand_shape(
-            operand,
-            context.current_module,
-            context.current_package,
-            context.uses,
-            context.bindings,
-            context.argument_types.get_or_init(|| {
-                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
-            }),
-            context.adts,
-            EffectArgumentDeclarations {
-                in_defer: context.in_defer,
-                value_environment: context.value_environment,
-                functions: EffectFunctionResolver::new(context),
-                effects: context.user_effects,
-                handlers: context.handlers,
-                companion_access_targets: context.companion_effect_access_targets,
-            },
-        ))
+        Some(effect_numeric_operand_shape(operand, context))
     })
+}
+
+// Shape only: callers still perform ordinary argument admission and effects.
+pub(super) fn effect_numeric_operand_shape(
+    operand: &Expr,
+    context: &ExprEffectContext<'_>,
+) -> Type {
+    infer_effect_numeric_operand_shape(
+        operand,
+        context.current_module,
+        context.current_package,
+        context.uses,
+        context.bindings,
+        context.argument_types.get_or_init(|| {
+            CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+        }),
+        context.adts,
+        EffectArgumentDeclarations {
+            in_defer: context.in_defer,
+            value_environment: context.value_environment,
+            functions: EffectFunctionResolver::new(context),
+            effects: context.user_effects,
+            handlers: context.handlers,
+            companion_access_targets: context.companion_effect_access_targets,
+        },
+    )
+}
+
+// A stable leaf query uses a detached snapshot, not admission state. The
+// ordinary fallback retains source-order sharing of defer capture positions.
+pub(super) fn effect_stable_numeric_leaf_shape(
+    leaf: &Expr,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    if context.in_defer || context.bindings.defer_capture_boundary().is_some() {
+        return None;
+    }
+    let local = |name: &str| {
+        context
+            .bindings
+            .visible_index(name)
+            .map(|index| context.bindings[index].ty.clone())
+    };
+    if let ExprKind::NamePath { segments, .. } = &leaf.kind
+        && let [name] = segments.as_slice()
+    {
+        return local(name);
+    }
+    let mut bindings = referenced_private_bindings(leaf, context.bindings);
+    bindings.detach_numeric_shape_captures();
+    let isolated = ExprEffectContext {
+        bindings: &bindings,
+        ..*context
+    };
+    Some(effect_numeric_operand_shape(leaf, &isolated))
 }

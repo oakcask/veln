@@ -127,7 +127,7 @@ fn infer_private_expr_with_context(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     #[cfg(test)]
-    crate::operator_rules::record_numeric_shape_work();
+    crate::operator_rules::record_numeric_private_work();
     context.bindings.record_defer_reference(expr);
     if let Some(ty) = infer_private_leaf_type(expr) {
         return PrivateExprInference::successful(ty);

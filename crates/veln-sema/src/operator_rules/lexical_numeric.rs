@@ -4,11 +4,13 @@ use std::collections::HashMap;
 
 // A recursive arithmetic check owns this table. Do not carry it across a call,
 // lexical region or retry: those can complete or replace a referenced binding.
-// Only closed primitive leaves contribute shapes; ordinary checking still visits
-// every operand, including its admission and defer capture writes.
+// Closed primitive leaves are cheap to index eagerly. Structured leaves are
+// queried lazily and retained only with fixed lexical inputs. Real checking
+// still visits every operand, including admission and defer capture writes.
 #[derive(Default)]
 pub(crate) struct LexicalNumericShapes {
     shapes: HashMap<veln_ast::NodeId, Option<Type>>,
+    structured: std::cell::RefCell<HashMap<veln_ast::NodeId, Option<Type>>>,
 }
 
 impl LexicalNumericShapes {
@@ -28,7 +30,75 @@ impl LexicalNumericShapes {
     }
 
     pub(crate) fn shape(&self, expr: &Expr) -> Option<Type> {
-        self.shapes.get(&expr.node_id).and_then(Clone::clone)
+        self.shapes
+            .get(&expr.node_id)
+            .and_then(Clone::clone)
+            .or_else(|| {
+                self.structured
+                    .borrow()
+                    .get(&expr.node_id)
+                    .and_then(Clone::clone)
+            })
+    }
+
+    // Only query structured leaves when operator mode actually needs them.
+    // Eager discovery would re-enter generic subtrees even under a conclusive
+    // Float context. Fixed lexical inputs let a result compose once across
+    // overlapping arithmetic prefixes, without rebuilding prefix captures.
+    pub(crate) fn shape_with_stable_leaves(
+        &self,
+        expr: &Expr,
+        mut leaf: impl FnMut(&Expr) -> Option<Type>,
+    ) -> Option<Type> {
+        self.structured_shape(expr, &mut leaf)
+    }
+
+    fn structured_shape(
+        &self,
+        expr: &Expr,
+        leaf: &mut impl FnMut(&Expr) -> Option<Type>,
+    ) -> Option<Type> {
+        #[cfg(test)]
+        record_numeric_shape_work();
+        if let Some(ty) = self.shape(expr) {
+            return Some(ty);
+        }
+        // Nested lexical/call regions own fresh tables. Never retain entries
+        // for their internal nodes under this region's binding snapshot.
+        self.shapes.get(&expr.node_id)?;
+        let ty = match &expr.kind {
+            ExprKind::Prefix {
+                op: veln_ast::PrefixOp::Negate,
+                expr,
+            } => self.structured_shape(expr, leaf),
+            ExprKind::Binary {
+                op: BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide,
+                left,
+                right,
+            } => match (
+                self.structured_shape(left, leaf),
+                self.structured_shape(right, leaf),
+            ) {
+                (Some(left), Some(right)) => {
+                    Some(if left == Type::float() || right == Type::float() {
+                        Type::float()
+                    } else {
+                        Type::int()
+                    })
+                }
+                _ => None,
+            },
+            _ if self.structured.borrow().contains_key(&expr.node_id) => {
+                leaf(expr).filter(|ty| *ty == Type::int() || *ty == Type::float())
+            }
+            _ => None,
+        };
+        if let Some(ty) = &ty {
+            self.structured
+                .borrow_mut()
+                .insert(expr.node_id, Some(ty.clone()));
+        }
+        ty
     }
 
     fn collect(
@@ -63,9 +133,15 @@ impl LexicalNumericShapes {
                 }
                 _ => None,
             },
-            // No descent through boundaries with binding, completion or call
-            // effects. A nested arithmetic check opens a fresh region there.
-            _ => None,
+            // Freeze eligibility at region entry, not after a speculative
+            // probe has completed a formerly unknown input. Its transaction
+            // may roll back while this region is still checking siblings.
+            _ => {
+                if stable_numeric_inputs(expr, &mut *local) {
+                    self.structured.get_mut().insert(expr.node_id, None);
+                }
+                None
+            }
         };
         self.shapes.insert(expr.node_id, ty.clone());
         ty
@@ -83,4 +159,21 @@ fn is_arithmetic(expr: &Expr) -> bool {
             ..
         }
     )
+}
+
+// A region may reuse an independent shape only while all external monotypes
+// are already fixed. Include pattern-collision names as well as reads. Empty
+// records can still become dictionaries, so hole-free alone is not sufficient.
+// Owners and scoped facts are supplied by each caller's isolated query; this
+// predicate must not turn a NodeId into an environment-wide cache key.
+fn stable_numeric_inputs(expr: &Expr, mut local: impl FnMut(&str) -> Option<Type>) -> bool {
+    if crate::types::numeric_shape_requires_scoped_discovery(expr, &mut |name| {
+        local(name).is_some()
+    }) {
+        return false;
+    }
+    crate::types::referenced_binding_names([expr])
+        .into_iter()
+        .filter_map(&mut local)
+        .all(|ty| !crate::types::monotype_needs_context(&ty))
 }

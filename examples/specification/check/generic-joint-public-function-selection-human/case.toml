@@ -1,0 +1,10 @@
+# Compiler diagnostics: distinguish recovery shape from selected function-value evidence.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

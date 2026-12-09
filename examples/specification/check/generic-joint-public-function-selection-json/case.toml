@@ -1,0 +1,305 @@
+# Compiler diagnostics: distinguish recovery shape from selected function-value evidence.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 14
+
+[[json_assert]]
+path = "summary.by_kind"
+equals = {"effect": 8, "type": 6}
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "callback.veln"
+line = 15
+column = 1
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[diagnostics]]
+id = "type.generic_ambiguity"
+message = "generic function value requires a complete monomorphic function type"
+[diagnostics.span]
+file = "direct.veln"
+line = 11
+column = 15
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[diagnostics]]
+id = "type.generic_ambiguity"
+message = "generic function value requires a complete monomorphic function type"
+[diagnostics.span]
+file = "minimal.veln"
+line = 21
+column = 41
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "minimal.veln"
+line = 26
+column = 1
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["fs"]
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "generic function cannot satisfy `fn(Int) -> String`"
+[diagnostics.span]
+file = "mismatch.veln"
+line = 21
+column = 29
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.4.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.4.related.1.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.4.related.2.kind"
+equals = "generic_function_context"
+
+[[json_assert]]
+path = "diagnostics.4.related.2.message"
+equals = "Expected function type `fn(Int) -> String` fixed here."
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "mismatch.veln"
+line = 29
+column = 1
+
+[[json_assert]]
+path = "diagnostics.5.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "mismatch.veln"
+line = 29
+column = 1
+
+[[json_assert]]
+path = "diagnostics.6.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[diagnostics]]
+id = "type.generic_ambiguity"
+message = "generic function value requires a complete monomorphic function type"
+[diagnostics.span]
+file = "rigid.veln"
+line = 21
+column = 41
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.message"
+equals = "Function `identity` declares 1 ordinary type parameter(s)."
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "rigid.veln"
+line = 29
+column = 1
+
+[[json_assert]]
+path = "diagnostics.8.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "rigid.veln"
+line = 29
+column = 1
+
+[[json_assert]]
+path = "diagnostics.9.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.9.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.9.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Vec<String>`, but found `Vec<Int>`"
+[diagnostics.span]
+file = "selected.veln"
+line = 25
+column = 15
+
+[[json_assert]]
+path = "diagnostics.10.details.expected_type"
+equals = "Vec<String>"
+
+[[json_assert]]
+path = "diagnostics.10.details.actual_type"
+equals = "Vec<Int>"
+
+[[json_assert]]
+path = "diagnostics.10.details.expected_type_source"
+equals = "declared_parameter"
+
+[[json_assert]]
+path = "diagnostics.10.details.constraint"
+equals = "call_argument"
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Vec<String>`, but found `Vec<Int>`"
+[diagnostics.span]
+file = "selected.veln"
+line = 26
+column = 27
+
+[[json_assert]]
+path = "diagnostics.11.details.expected_type"
+equals = "Vec<String>"
+
+[[json_assert]]
+path = "diagnostics.11.details.actual_type"
+equals = "Vec<Int>"
+
+[[json_assert]]
+path = "diagnostics.11.details.expected_type_source"
+equals = "local_annotation"
+
+[[json_assert]]
+path = "diagnostics.11.details.constraint"
+equals = "assignable"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "selected.veln"
+line = 29
+column = 1
+
+[[json_assert]]
+path = "diagnostics.12.details.inferred_effects"
+equals = ["net", "fs"]
+
+[[json_assert]]
+path = "diagnostics.12.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.12.related.0.message"
+equals = "Call to `wrapper` requires this effect."
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "selected.veln"
+line = 29
+column = 1
+
+[[json_assert]]
+path = "diagnostics.13.details.inferred_effects"
+equals = ["net", "fs"]
+
+[[json_assert]]
+path = "diagnostics.13.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.13.related.0.message"
+equals = "Call to `wrapper` requires this effect."

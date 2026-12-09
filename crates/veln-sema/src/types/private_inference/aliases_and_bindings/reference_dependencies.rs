@@ -17,10 +17,10 @@ impl ReferenceDependencies {
     pub(in crate::types::private_inference) fn names(&self, expr: &Expr) -> BTreeSet<String> {
         fn collect(node: &Dependencies, names: &mut BTreeSet<String>) {
             #[cfg(test)]
-            crate::operator_rules::record_numeric_shape_work();
+            crate::operator_rules::record_numeric_reference_work();
             for name in &node.direct {
                 #[cfg(test)]
-                crate::operator_rules::record_numeric_shape_work();
+                crate::operator_rules::record_numeric_reference_work();
                 names.insert(name.clone());
             }
             for child in &node.children {
@@ -34,7 +34,7 @@ impl ReferenceDependencies {
 
     fn node(&self, expr: &Expr) -> std::rc::Rc<Dependencies> {
         #[cfg(test)]
-        crate::operator_rules::record_numeric_shape_work();
+        crate::operator_rules::record_numeric_reference_work();
         if let Some(node) = self.nodes.borrow().get(&expr.node_id) {
             return node.clone();
         }
@@ -42,7 +42,7 @@ impl ReferenceDependencies {
             .into_iter()
             .map(|name| {
                 #[cfg(test)]
-                crate::operator_rules::record_numeric_shape_work();
+                crate::operator_rules::record_numeric_reference_work();
                 name.to_owned()
             })
             .collect();
@@ -59,10 +59,10 @@ pub(crate) fn referenced_binding_names<'e>(
 ) -> BTreeSet<&'e str> {
     fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
         #[cfg(test)]
-        crate::operator_rules::record_numeric_shape_work();
+        crate::operator_rules::record_numeric_reference_work();
         for name in direct_referenced_binding_names(expr) {
             #[cfg(test)]
-            crate::operator_rules::record_numeric_shape_work();
+            crate::operator_rules::record_numeric_reference_work();
             result.insert(name);
         }
         expr.for_each_child(&mut |child| names(child, result));
@@ -74,7 +74,7 @@ pub(crate) fn referenced_binding_names<'e>(
     result
 }
 
-fn direct_referenced_binding_names(expr: &Expr) -> BTreeSet<&str> {
+fn direct_declared_binding_names(expr: &Expr) -> BTreeSet<&str> {
     fn pattern_names<'a>(pattern: &'a Pattern, result: &mut BTreeSet<&'a str>) {
         match &pattern.kind {
             PatternKind::Binding(name) => {
@@ -113,13 +113,43 @@ fn direct_referenced_binding_names(expr: &Expr) -> BTreeSet<&str> {
                 pattern_names(&arm.pattern, result);
             }
         }
-        if let ExprKind::NamePath { segments, .. } = &expr.kind
-            && let [name] = segments.as_slice()
-        {
-            result.insert(name);
-        }
     }
     let mut referenced = BTreeSet::new();
     names(expr, &mut referenced);
     referenced
+}
+
+fn direct_referenced_binding_names(expr: &Expr) -> BTreeSet<&str> {
+    let mut names = direct_declared_binding_names(expr);
+    if let ExprKind::NamePath { segments, .. } = &expr.kind
+        && let [name] = segments.as_slice()
+    {
+        names.insert(name);
+    }
+    names
+}
+
+// A deferred reference elsewhere in a region may authorize a later shadow.
+// Even a completed outer type is insufficient to freeze that leaf's lexical
+// interpretation. Leave collision-sensitive blocks on the scoped fallback.
+pub(crate) fn numeric_shape_requires_scoped_discovery(
+    expr: &Expr,
+    local: &mut impl FnMut(&str) -> bool,
+) -> bool {
+    #[cfg(test)]
+    crate::operator_rules::record_numeric_reference_work();
+    if let ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } = &expr.kind
+        && body
+            .iter()
+            .any(|line| matches!(line.kind, BodyLineKind::Defer { .. }))
+    {
+        return true;
+    }
+    let mut collision = direct_declared_binding_names(expr)
+        .into_iter()
+        .any(&mut *local);
+    expr.for_each_child(&mut |child| {
+        collision |= numeric_shape_requires_scoped_discovery(child, local);
+    });
+    collision
 }

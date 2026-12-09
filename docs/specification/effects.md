@@ -87,13 +87,15 @@ support this boundary.
 
 [Discarding a non-tail call result](types.md#inference-rules) does not discard
 its invocation effects. An accepted explicit joint call still contributes its
-substituted row and concrete effects through private wrappers. Conversely, a
-known parameter type remains a result constraint on a nested argument call,
-whether the outer consumer is pure or effectful and whether the argument is
-bare, parenthesized, or returned from a block. Rejecting the consumer does not
-remove this independently known context, including when ordinary inference
-fails or the value-argument count is wrong. Only supplied arguments with a
-corresponding parameter receive that context. Unresolved ordinary binders,
+substituted row and concrete effects through private wrappers. Conversely,
+for monomorphic consumers, ordinary-only generic consumers, and joint consumers
+with a complete explicit ordinary list, a known parameter type remains a result
+constraint on a nested argument call. This holds whether the outer consumer is
+pure or effectful and whether the argument is bare, parenthesized, or returned
+from a block. Rejecting the consumer does not remove this independently known
+context, including when ordinary inference fails or the value-argument count
+is wrong. Only supplied arguments with a corresponding parameter receive that
+context. Unresolved ordinary binders,
 rejected ordinary solutions, unsolved call-bound rows, and rejected row
 solutions do not supply known context. If the result constraint rejects the
 nested joint call, neither its invocation effects nor the rejected consumer's
@@ -107,6 +109,23 @@ parameter, and block-result contexts. The checked result-context
 and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
 examples observe the same effect separation through private wrappers, including
 accepted-call controls.
+
+An unsupported joint consumer with an omitted ordinary list checks arguments
+independently under the [inference rules](types.md#inference-rules); it does not
+guarantee consumer parameter context, even for a fixed parameter type. An
+accepted nested call can therefore retain its invocation effects as legitimate
+argument-evaluation effects while the rejected consumer contributes none.
+The omitted-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-omitted-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-omitted-consumer-human/)
+examples require the accepted inner call's `stdio`, but not the rejected outer
+call's `net`. In the explicit-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-explicit-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-explicit-consumer-human/)
+controls, a complete ordinary list supplies the fixed `String` parameter
+context. That context rejects the inner `Int` result, so neither invocation
+contributes its effects. This distinction does not discard independent
+argument-evaluation effects when an explicit call is rejected.
 
 Rejection inside an argument also prevents the enclosing invocation from
 contributing its effects. Neither a recovery result type nor a valid block tail

@@ -170,6 +170,7 @@ pub(super) fn visit_effect_expr(
         handled_effects,
         track_handled_effects,
         visit,
+        &mut Default::default(),
     );
     let validate_completed = bindings.inference_transaction_has_changes();
     if complete_effect_expression_bindings(
@@ -235,10 +236,16 @@ fn visit_nested_effect_regions(
     handled_effects: &mut ActiveHandledEffects,
     track_handled_effects: bool,
     visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
+    lexical: &mut crate::operator_rules::LexicalNumericShapes,
 ) {
     if !region_nodes.contains(&expr.node_id) {
         return;
     }
+    let previous = lexical.enter(expr, |name| {
+        bindings
+            .visible_index(name)
+            .map(|index| bindings[index].ty.clone())
+    });
     match &expr.kind {
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             let binding_count = bindings.len();
@@ -269,6 +276,7 @@ fn visit_nested_effect_regions(
                 handled_effects,
                 track_handled_effects,
                 visit,
+                lexical,
             );
         }
         ExprKind::Match { scrutinee, arms } => {
@@ -291,6 +299,7 @@ fn visit_nested_effect_regions(
                         handled_effects,
                         track_handled_effects,
                         visit,
+                        lexical,
                     );
                 },
             );
@@ -298,7 +307,8 @@ fn visit_nested_effect_regions(
         _ => {
             let expr_context =
                 context.expression_context(current_module, current_package, bindings);
-            let operand = effect_operator_operand_type(expr, expected, &expr_context, None);
+            let operand =
+                effect_operator_operand_type(expr, expected, &expr_context, Some(lexical));
             let call = effect_region_call_context(expr, expected, &expr_context);
             if let Some(call) = &call {
                 // Share admitted completion with the expression collector,
@@ -318,6 +328,7 @@ fn visit_nested_effect_regions(
                     handled_effects,
                     track_handled_effects,
                     visit,
+                    lexical,
                 );
                 false
             };
@@ -329,6 +340,9 @@ fn visit_nested_effect_regions(
                 &mut visit_child,
             );
         }
+    }
+    if let Some(previous) = previous {
+        *lexical = *previous;
     }
 }
 
@@ -347,6 +361,7 @@ fn visit_handler_effect_regions(
     handled_effects: &mut ActiveHandledEffects,
     track_handled_effects: bool,
     visit: &mut impl FnMut(&Expr, &ExprEffectContext<'_>, &ActiveHandledEffects, Option<&Type>),
+    lexical: &mut crate::operator_rules::LexicalNumericShapes,
 ) {
     let handled_effect_count = handled_effects.len();
     for entry in entries {
@@ -367,6 +382,7 @@ fn visit_handler_effect_regions(
                 handled_effects,
                 track_handled_effects,
                 visit,
+                lexical,
             );
         }
         if track_handled_effects {
@@ -390,6 +406,7 @@ fn visit_handler_effect_regions(
         handled_effects,
         track_handled_effects,
         visit,
+        lexical,
     );
     handled_effects.truncate(handled_effect_count);
 }

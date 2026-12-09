@@ -1,0 +1,4 @@
+main.veln:10:12: error[type.explicit_type_arguments]: this function requires explicit ordinary type arguments
+  note: main.veln:5:1: Function `outer` declares 1 ordinary type parameter(s).
+main.veln:13:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:14:2: Call to `wrapper` requires this effect.

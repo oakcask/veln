@@ -111,6 +111,25 @@ impl DeferCaptures {
 }
 
 impl PrivateBindings {
+    // Independent numeric-leaf discovery must not publish a first capture
+    // before source-order checking reaches it. Ordinary scoped fallback shares
+    // those cells; only the stable leaf's disposable snapshot detaches them.
+    pub(crate) fn detach_numeric_shape_captures(&mut self) {
+        self.defer_captures.captured = self
+            .defer_captures
+            .captured
+            .iter()
+            .map(|at| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_capture_work();
+                Rc::new(Cell::new(at.get()))
+            })
+            .collect();
+        // The queried expression indexes its own bodies on entry. Do not copy
+        // the enclosing function's unrelated statement index per leaf.
+        self.defer_captures.let_sites = Default::default();
+    }
+
     pub(crate) fn prepare_defer_body(&self, body: &[BodyLine]) {
         self.defer_captures.prepare_body(body);
     }

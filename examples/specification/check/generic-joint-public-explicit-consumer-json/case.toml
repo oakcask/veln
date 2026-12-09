@@ -1,0 +1,123 @@
+# Compiler/CLI contract: a complete explicit joint consumer supplies its fixed
+# String parameter as nested result context. A call_result mismatch rejects both
+# invocations, so neither inner stdio nor outer net becomes required.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `String`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 10
+column = 26
+
+[[json_assert]]
+path = "diagnostics.0.details.constraint"
+equals = "call_result"
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type_source"
+equals = "declared_parameter"
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.0.details.actual_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.0.span.end.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 41
+
+[[json_assert]]
+path = "diagnostics.0.related"
+length = 6
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.column"
+equals = 26
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.column"
+equals = 9
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.2.span.start.column"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.related.3.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.0.related.3.span.start.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.related.3.span.start.column"
+equals = 12
+
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.4.span.start.line"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.0.related.4.span.start.column"
+equals = 9
+
+[[json_assert]]
+path = "diagnostics.0.related.5.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.5.span.start.line"
+equals = 5
+
+[[json_assert]]
+path = "diagnostics.0.related.5.span.start.column"
+equals = 10

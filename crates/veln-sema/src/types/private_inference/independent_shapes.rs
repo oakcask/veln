@@ -46,7 +46,7 @@ struct Capture {
 impl Capture {
     fn read(index: usize, bindings: &PrivateBindings) -> Self {
         #[cfg(test)]
-        crate::operator_rules::record_numeric_shape_work();
+        crate::operator_rules::record_numeric_capture_work();
         let binding = &bindings[index];
         Self {
             index,
@@ -65,7 +65,7 @@ impl Capture {
                         .iter()
                         .map(|&index| {
                             #[cfg(test)]
-                            crate::operator_rules::record_numeric_shape_work();
+                            crate::operator_rules::record_numeric_capture_work();
                             (index, bindings[index].ty.clone())
                         })
                         .collect()
