@@ -135,6 +135,24 @@ The checked [`joint human`](../../examples/specification/check/generic-explicit-
 and [`joint JSON`](../../examples/specification/check/generic-explicit-joint-calls-json/)
 examples cover these facts and related locations.
 
+A result annotation that rejects an otherwise compatible explicit joint call
+reports the same `type.mismatch` at the call, with `constraint: "call_result"`.
+For example, `let bad: String = kept<Float>(xs)` reports expected `String` and
+actual `Vec<Float>` when `kept` returns `Vec<T>`. Related notes identify the
+explicit instantiation and the original effect-row and ordinary binders, even
+through a public or transparent local alias. Under the
+[type rollback rules](types.md#explicit-types-with-an-inferred-effect-row), the
+rejected call cannot cause extra mismatches at a later `Vec<Int>` use of the
+previously incomplete `xs`, or at an omitted ordinary sibling call using its
+subsequent `Int` shape. Independent invocation and argument effects can still
+report `effect.missing_public`, with the private wrapper call in related
+context; the rejected call's effects cannot. The result-rejection
+[`human`](../../examples/specification/check/generic-joint-public-rejected-results-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-rejected-results-json/)
+examples corroborate the primary mismatch, binder notes, absence of derivative
+mismatches, and retained effect provenance in both operand orders and separate
+statements.
+
 For monomorphic consumers, ordinary-only generic consumers, and joint consumers
 with a complete explicit ordinary list, a nested explicit joint call's result
 is constrained by known consumer parameters. When that result conflicts with a
@@ -499,6 +517,21 @@ schema-only width type in an ordinary local annotation, including nested
 `Vec<UInt8>`, retains `schema.exact_width_primitive`. Wildcard bindings do not
 suppress these failures. Argument checking does not repeat an annotation
 diagnostic already emitted for the owning source.
+
+Conversely, a valid function-type annotation whose nominal effect resolves to
+the callback's declared effect does not produce a type or refinement diagnostic.
+An imported effect label remains an effect label, not a qualified type path.
+The [nominal annotation rules](effects.md#effect-labels) preserve an accepted
+enclosing invocation's effects through private wrappers. If a public caller
+declares only the callback's nominal effect but omits the enclosing invocation's
+`stdio`, `effect.missing_public` spans that public declaration. Its
+`details.inferred_effects` includes both the nominal owner-qualified effect and
+`stdio`; an `effect_provenance` note identifies the wrapper call. Declaring both
+effects adds no diagnostic. The nominal-annotation
+[`human`](../../examples/specification/check/generic-joint-public-nominal-annotations-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-nominal-annotations-json/)
+examples corroborate these outcomes for local and imported nominal effects,
+including calls through public and transparent local schemes.
 
 The deferred-computation diagnostics in the table also apply when the `defer`
 surrounds the call, rather than appearing inside its argument. A forbidden `?`

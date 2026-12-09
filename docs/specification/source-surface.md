@@ -517,6 +517,16 @@ paths, type arguments, final segments, alternative order, duplicates, and
 source spans. Encoding and decoding the lowered AST through its wire format
 preserves that structure and those spans.
 
+Function-type effect clauses retain effect labels and row tails, not nominal
+type paths or variant refinements. For example, in
+`fn(api::Input) -> api::Output effects [signals::Ask, ...E]`, `api::Input` and
+`api::Output` remain type paths; `signals::Ask` and `E` do not become type paths
+or refinement alternatives. This distinction also applies to local annotations
+inside expression blocks. The
+[`block-annotation parser tests`](../../crates/veln-syntax/src/tests/deferred_cleanup.rs)
+corroborate that structural separation. The [effect rules](effects.md#effect-labels)
+own resolution of the retained effect labels in the caller's context.
+
 For each named or positional ADT payload field, the syntax tree and lowered
 AST preserve whether the source used a named field or a positional field and
 preserve a type span that selects only the written type text. The complete
