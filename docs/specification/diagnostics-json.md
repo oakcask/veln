@@ -270,6 +270,16 @@ rules apply when an import path or module import alias selects a declaration in
 another module or source-loaded dependency package. Related declaration and binder spans
 refer to that declaration's source file, not a caller-local namesake.
 
+A type-changing recursive call in a numeric operand's block prefix retains this
+same diagnostic through public and transparent local scheme aliases. The
+[type rules](types.md#explicit-types-with-an-inferred-effect-row) discard its
+tentative local completion; it must not cause extra `type.mismatch` diagnostics
+at a later compatible annotation or inferred operand call. The recursive-prefix
+[`human`](../../examples/specification/check/generic-joint-public-numeric-recursive-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-numeric-recursive-json/)
+examples check the changing type-argument spans and original declaration notes
+without mismatches from discarded completion, in both operand orders.
+
 For [generic monotype function-value selection](types.md#generic-declarations-as-monomorphic-function-values),
 `type.mismatch` reports that the generic function cannot satisfy the expected
 function type at the declaration reference. An undetermined ordinary binder

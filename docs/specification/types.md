@@ -517,6 +517,21 @@ completion to later statements. A value-arity error still rejects the enclosing
 argument even when checked lowering reports that error later. Shape discovery
 alone does not commit completion or admit a call. A rejected enclosing invocation still
 rolls completion back, without erasing earlier accepted facts.
+
+Numeric shape discovery uses the enclosing function's rigid binder scope and
+[recursive-group restrictions](#explicit-generic-direct-calls), including through
+public and transparent local scheme aliases. For a recursive declaration with
+binder `T`, a rejected `local<Float>(xs)` cannot complete `let xs = []` as
+`Vec<Float>`. A later `let fixed: Vec<Int> = xs` can still complete that local,
+so a following `head(xs)` supplies an `Int` operand shape. Calling the same
+recursive declaration with its unchanged rigid argument, as in
+`local<T>(values)`, remains valid. The alias spelling and operand order do not
+change these outcomes. The recursive-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-recursive-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-recursive-human/)
+examples corroborate rejection without leaked completion and the unchanged-rigid
+control.
+
 The numeric-shape
 [`JSON`](../../examples/specification/check/generic-joint-public-numeric-shapes-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-numeric-shapes-human/)
@@ -4201,7 +4216,12 @@ case covers that boundary. Schema predicates do not accept `%`.
   writes, and changed arm-local facts do not reuse an incompatible result shape.
   They also check reference-subset and group renumbering, direct type writes,
   capture updates through sibling snapshots, and hidden alias writes that must
-  not become read-only argument evidence.
+  not become read-only argument evidence. Numeric snapshots and lexical subsets
+  retain the enclosing function's caller identity, ordinary binder scope, and
+  return context; a changed caller invalidates shape reuse. The
+  [`recursive-prefix semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_recursive_prefix.rs)
+  compare cold and reused queries and direct, public, and transparent local
+  spellings under the same recursive-group restriction.
   Shape reuse does not replace ordinary argument admission or invocation effects.
   The
   [`dependency-storage test`](../../crates/veln-sema/src/types/private_inference/aliases_and_bindings/reference_dependencies.rs)

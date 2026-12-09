@@ -319,6 +319,12 @@ examples observe these requirements through private wrappers, alongside accepted
 explicit-call controls. The
 [`numeric-shape semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_shape_evidence.rs)
 also check retained call instances and independent later completion.
+A type-changing recursive prefix follows the same effect separation under the
+[recursive-group type rules](types.md#explicit-generic-direct-calls), including
+through public and transparent local schemes. The
+[`recursive-prefix semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_recursive_prefix.rs)
+check preserved argument-evaluation and accepted sibling-invocation effects in
+both operand orders, without a checked instance for the rejected recursive call.
 These requirements also apply to `if` and `match` numeric peers inside
 `defer`, including a match that obtains its numeric result from a fresh pattern
 binding. A branch's known `Float` result can reject an omitted ordinary sibling
