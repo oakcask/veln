@@ -384,7 +384,33 @@ require public effects, with the private-wrapper call in related context.
 Argument admission does not reissue these diagnostics. A rejected enclosing
 call does not complete an outer local; a later valid instance can
 complete it with a different type and require that later callee's effects.
-Conversely, accepted module-data reads and top-level `match` literal
+
+Semantic annotation failures retain their original diagnostics even when the
+annotation parses and its recovered type or the block tail fits the argument.
+An `Int::Bogus` annotation reports `type.variant_refinement_base` at the
+annotation, with the non-ADT provider explanation in a related note. A
+schema-only width type in an ordinary local annotation, including nested
+`Vec<UInt8>`, retains `schema.exact_width_primitive`. Wildcard bindings do not
+suppress these failures. Argument checking does not repeat an annotation
+diagnostic already emitted for the owning source.
+
+The deferred-computation diagnostics in the table also apply when the `defer`
+surrounds the call, rather than appearing inside its argument. A forbidden `?`
+or nested registration retains its primary span and repair hint in related
+notes, without an extra mismatch merely because the block tail has a usable
+type. The rejected invocation contributes no missing-public-effect diagnostic
+and commits no provisional local completion. Independent argument effects and
+a later valid call remain observable. Conversely, legal numeric operand
+widening and refined or inline `Result` propagation retain the accepted
+invocation's public-effect requirements. Through a private wrapper, any
+`effect.missing_public` spans the public caller and relates the wrapper call. The
+context-admission
+[`human`](../../examples/specification/check/generic-joint-public-admission-contexts-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-admission-contexts-json/)
+examples corroborate these outcomes for declaration, public-alias, and local-alias
+calls; the JSON example also checks the schema-only annotation failure.
+
+Accepted module-data reads and top-level `match` literal
 patterns admitted by the [type recovery rules](types.md#explicit-types-with-an-inferred-effect-row)
 retain invocation-effect requirements. An unavailable module value instead
 reports `name.unresolved` at its reference; its declared annotation does not
