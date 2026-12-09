@@ -14,7 +14,7 @@ impl FunctionChecker<'_> {
             _ => unreachable!(),
         };
         if let Some(previous) = previous {
-            self.lexical_numeric_shapes = previous;
+            self.lexical_numeric_shapes = *previous;
         }
         ty
     }
@@ -22,7 +22,7 @@ impl FunctionChecker<'_> {
     fn enter_lexical_numeric_region(
         &mut self,
         expr: &Expr,
-    ) -> Option<crate::operator_rules::LexicalNumericShapes> {
+    ) -> Option<Box<crate::operator_rules::LexicalNumericShapes>> {
         let mut shapes = std::mem::take(&mut self.lexical_numeric_shapes);
         let previous = shapes.enter(expr, |name| {
             self.visible_binding_index(name)

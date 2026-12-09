@@ -434,7 +434,7 @@ impl PrivateSignatureInferContext<'_, '_> {
     fn enter_lexical_numeric_region(
         &mut self,
         expr: &Expr,
-    ) -> Option<crate::operator_rules::LexicalNumericShapes> {
+    ) -> Option<Box<crate::operator_rules::LexicalNumericShapes>> {
         let mut lexical = std::mem::take(&mut self.numeric_shapes.lexical);
         let previous = lexical.enter(expr, |name| {
             self.bindings
@@ -481,7 +481,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         self.expected_is_admitted = previous_admitted;
         self.accepted = previous_accepted && outcome.accepted;
         if let Some(previous) = previous_lexical {
-            self.numeric_shapes.lexical = previous;
+            self.numeric_shapes.lexical = *previous;
         }
         outcome
     }

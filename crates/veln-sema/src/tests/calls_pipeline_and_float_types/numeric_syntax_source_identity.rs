@@ -49,9 +49,10 @@ fn sources(same_path: bool, same_package: bool, rejected: bool) -> Vec<SurfaceMo
 
 type Instances = Vec<(veln_ast::NodeId, String, Vec<Type>, Type)>;
 
-fn evidence(
-    module: &SurfaceModule,
-) -> BTreeMap<(Option<String>, Option<String>), (Vec<String>, Instances)> {
+type SourceOwner = (Option<String>, Option<String>);
+type SourceEvidence = BTreeMap<SourceOwner, (Vec<String>, Instances)>;
+
+fn evidence(module: &SurfaceModule) -> SourceEvidence {
     let environment = TypeEnvironment::from_module(module);
     let mut interner = crate::analysis::VariantDiagnosticInterner::default();
     module
@@ -109,55 +110,14 @@ fn numeric_syntax_source_identity_matches_same_named_dependency_sources() {
 fn assert_independent_sources(same_path: bool, same_package: bool) {
     for rejected in [false, true] {
         let sources = sources(same_path, same_package, rejected);
-        // Deliberately aligned ASTs: the cached operand IDs collide despite
-        // denoting different syntax in independently lowered sources.
-        let operand_ids = sources
-            .iter()
-            .map(|module| {
-                let caller = module.functions.last().unwrap();
-                let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[0].kind else {
-                    panic!()
-                };
-                let veln_ast::ExprKind::Binary { left, .. } = &expr.kind else {
-                    panic!()
-                };
-                left.node_id
-            })
-            .collect::<Vec<_>>();
-        assert!(operand_ids.windows(2).all(|pair| pair[0] == pair[1]));
+        assert_operand_ids_collide(&sources);
 
         let mut expected = BTreeMap::new();
         let mut expected_diagnostics = Vec::new();
         for (index, source) in sources.iter().enumerate() {
             let facts = evidence(source);
             let (diagnostics, instances) = facts.values().next().unwrap();
-            assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
-            if rejected && index != 0 {
-                assert!(
-                    diagnostics.iter().any(|d| d.contains("type.mismatch")),
-                    "fixed Int cannot satisfy Float mode: {diagnostics:#?}"
-                );
-                assert!(
-                    instances.is_empty(),
-                    "rejected call must not publish an instance"
-                );
-            } else {
-                assert!(
-                    diagnostics
-                        .iter()
-                        .all(|d| d.contains("effect.missing_public")),
-                    "{diagnostics:#?}"
-                );
-                assert_eq!(instances.len(), 1);
-                assert_eq!(
-                    instances[0].3,
-                    if index == 0 {
-                        Type::int()
-                    } else {
-                        Type::float()
-                    }
-                );
-            }
+            assert_source_outcome(diagnostics, instances, rejected && index != 0, index == 0);
             expected.extend(facts);
             expected_diagnostics.extend(diagnostic_facts(analyze_surface_module(source)));
         }
@@ -178,6 +138,56 @@ fn assert_independent_sources(same_path: bool, same_package: bool) {
                 "pipeline order={order:?}, rejected={rejected}"
             );
         }
+    }
+}
+
+fn assert_operand_ids_collide(sources: &[SurfaceModule]) {
+    // Deliberately aligned ASTs: the cached operand IDs collide despite
+    // denoting different syntax in independently lowered sources.
+    let operand_ids = sources
+        .iter()
+        .map(|module| {
+            let caller = module.functions.last().unwrap();
+            let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[0].kind else {
+                panic!()
+            };
+            let veln_ast::ExprKind::Binary { left, .. } = &expr.kind else {
+                panic!()
+            };
+            left.node_id
+        })
+        .collect::<Vec<_>>();
+    assert!(operand_ids.windows(2).all(|pair| pair[0] == pair[1]));
+}
+
+fn assert_source_outcome(
+    diagnostics: &[String],
+    instances: &Instances,
+    rejected: bool,
+    integer: bool,
+) {
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    if rejected {
+        assert!(
+            diagnostics.iter().any(|d| d.contains("type.mismatch")),
+            "fixed Int cannot satisfy Float mode: {diagnostics:#?}"
+        );
+        assert!(
+            instances.is_empty(),
+            "rejected call must not publish an instance"
+        );
+    } else {
+        assert!(
+            diagnostics
+                .iter()
+                .all(|d| d.contains("effect.missing_public")),
+            "{diagnostics:#?}"
+        );
+        assert_eq!(instances.len(), 1);
+        assert_eq!(
+            instances[0].3,
+            if integer { Type::int() } else { Type::float() }
+        );
     }
 }
 

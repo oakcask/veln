@@ -8,8 +8,7 @@ use std::collections::HashMap;
 // every operand, including its admission and defer capture writes.
 #[derive(Default)]
 pub(crate) struct LexicalNumericShapes {
-    // Keep saved region tables off recursive checker frames.
-    shapes: Box<HashMap<veln_ast::NodeId, Option<Type>>>,
+    shapes: HashMap<veln_ast::NodeId, Option<Type>>,
 }
 
 impl LexicalNumericShapes {
@@ -17,11 +16,13 @@ impl LexicalNumericShapes {
         &mut self,
         expr: &Expr,
         mut local: impl FnMut(&str) -> Option<Type>,
-    ) -> Option<Self> {
+    ) -> Option<Box<Self>> {
         if self.shapes.contains_key(&expr.node_id) || !is_arithmetic(expr) {
             return None;
         }
-        let previous = std::mem::take(self);
+        // Only a saved region needs indirection: recursive checker frames must
+        // retain a small rollback handle rather than a complete table header.
+        let previous = Box::new(std::mem::take(self));
         self.collect(expr, &mut local);
         Some(previous)
     }
