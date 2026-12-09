@@ -92,13 +92,7 @@ fn cyclic_rejections_do_not_complete_locals_or_private_slots() {
         assert!(parsed.diagnostics.is_empty());
         let module = veln_ast::lower_surface_ast(&parsed.tree);
         let env = TypeEnvironment::from_module(&module);
-        for name in ["wrapper", "relay"] {
-            assert_eq!(env.function(name).unwrap().return_type, Type::Unknown);
-        }
-        assert_eq!(
-            env.function("relay").unwrap().params.as_slice(),
-            &[Type::Unknown]
-        );
+        assert_cyclic_private_slots_unpublished(&env);
         for name in ["wrapper", "caller"] {
             let function = module
                 .functions
@@ -119,16 +113,30 @@ fn cyclic_rejections_do_not_complete_locals_or_private_slots() {
                     assert!(checker.checked_call_types.is_empty());
                 }
             }
-            if name == "wrapper" {
-                assert_eq!(checker.checked_call_types.generic.len(), 1);
-                let later = checker.checked_call_types.generic.values().next().unwrap();
-                assert_eq!(later.result, Type::vec(Type::string()));
-            } else {
-                let value = checker.visible_binding_index("value").unwrap();
-                assert_eq!(checker.binding_type(value), Type::Unknown);
-            }
+            assert_cyclic_function_final_state(&checker, name);
             assert!(!checker.inferred_effects.iter().any(|e| e.effect == "net"));
         }
+    }
+}
+
+fn assert_cyclic_private_slots_unpublished(env: &TypeEnvironment) {
+    for name in ["wrapper", "relay"] {
+        assert_eq!(env.function(name).unwrap().return_type, Type::Unknown);
+    }
+    assert_eq!(
+        env.function("relay").unwrap().params.as_slice(),
+        &[Type::Unknown]
+    );
+}
+
+fn assert_cyclic_function_final_state(checker: &FunctionChecker<'_>, name: &str) {
+    if name == "wrapper" {
+        assert_eq!(checker.checked_call_types.generic.len(), 1);
+        let later = checker.checked_call_types.generic.values().next().unwrap();
+        assert_eq!(later.result, Type::vec(Type::string()));
+    } else {
+        let value = checker.visible_binding_index("value").unwrap();
+        assert_eq!(checker.binding_type(value), Type::Unknown);
     }
 }
 

@@ -83,22 +83,38 @@ pub(super) fn infer(
             break;
         }
 
-        let previous_types = seeds
-            .iter()
-            .map(|seed| PrivateTypeSeed::from_signature(seed.index, &functions[seed.index]))
-            .collect::<Vec<_>>();
-        // Invalidate inferred results AND call-site parameter constraints. A
-        // caller can have propagated the same rejected result into another
-        // private function, even when the original wrapper is never called
-        // with an expected type. Written types and the new effect facts remain.
-        for seed in &seeds {
-            seed.restore(functions);
-        }
-        infer_private_types(module, functions, &declarations.adts, explicit_calls);
-        if previous_types.iter().all(|seed| seed.matches(functions)) {
+        if !reinfer_private_types(
+            module,
+            functions,
+            &declarations.adts,
+            explicit_calls,
+            &seeds,
+        ) {
             break;
         }
     }
+}
+
+fn reinfer_private_types(
+    module: &SurfaceModule,
+    functions: &mut [FunctionSignature],
+    adts: &AdtRegistry,
+    explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    seeds: &[PrivateTypeSeed],
+) -> bool {
+    let previous_types = seeds
+        .iter()
+        .map(|seed| PrivateTypeSeed::from_signature(seed.index, &functions[seed.index]))
+        .collect::<Vec<_>>();
+    // Invalidate inferred results AND call-site parameter constraints. A
+    // caller can have propagated the same rejected result into another
+    // private function, even when the original wrapper is never called
+    // with an expected type. Written types and the new effect facts remain.
+    for seed in seeds {
+        seed.restore(functions);
+    }
+    infer_private_types(module, functions, adts, explicit_calls);
+    !previous_types.iter().all(|seed| seed.matches(functions))
 }
 
 fn infer_private_types(
