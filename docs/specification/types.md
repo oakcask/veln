@@ -3952,6 +3952,16 @@ same-spelled replacement does not change that operand's type or freeze the
 replacement's independent type. Discovering an operand's shape does not skip
 its ordinary checks, invocation effects, or registration-time capture.
 
+These rules also apply to `if` and `match` numeric operands inside `defer`.
+Their conditions, scrutinees, patterns, and bodies retain the normal
+[source-order capture rules](name-resolution.md#value-calls-and-shadowing).
+Arm-local bindings and refinements can determine an arm's numeric result, but
+they do not escape the arm. Discovering that result does not make a duplicate
+binding legal or permit nested cleanup registration. The checked
+[`deferred branch example`](../../examples/specification/check/numeric-deferred-branch-shapes/)
+illustrates field and literal results, fresh pattern bindings, arm refinements,
+and an independently typed replacement after capture.
+
 Numeric operand context belongs to the source and lexical bindings being
 checked. Loading an unrelated source in the same analysis does not change its
 selected generic instances or diagnostics. This remains true for distinct
@@ -4111,8 +4121,8 @@ case covers that boundary. Schema predicates do not accept `%`.
   lowering, retained `Int` locals, and independent generic instances and
   invocation effects across deferred capture and shadowing. Field-read,
   monomorphic-call, block, remainder, and branch controls contrast a reference
-  before a same-spelled replacement with one after it: shape discovery must not make an
-  otherwise duplicate binding legal by capturing a later reference early.
+  before a same-spelled replacement with one after it: shape discovery must not
+  make an otherwise duplicate binding legal by capturing a later reference early.
   Separate guard checks distinguish capture-independent structured leaves from
   blocks with an outer-name collision or a nested cleanup registration; a fixed
   result type alone does not establish capture independence. Branch controls

@@ -872,7 +872,12 @@ before it can be replaced again. These source-order rules also apply across
 numeric operands: a deferred reference in the left operand can permit a later
 replacement in the right operand, without exposing operand-local bindings
 outside their scopes. Rejecting tentative type completion does not erase the
-reference or move its capture earlier in the source. The
+reference or move its capture earlier in the source. An `if` or `match`
+operand follows the same rule, including references in conditions and
+scrutinees: discovering a numeric result in a later operand cannot authorize
+an earlier duplicate declaration. A match pattern cannot shadow an outer
+binding, even after that binding has been captured. The
+[`branch capture tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context/branches.rs),
 [`binding-admission tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/binding_admission.rs)
 and [`numeric capture tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_defer_snapshot.rs)
 corroborate declaration identity, capture order, and sibling-operand visibility.

@@ -319,6 +319,13 @@ examples observe these requirements through private wrappers, alongside accepted
 explicit-call controls. The
 [`numeric-shape semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_shape_evidence.rs)
 also check retained call instances and independent later completion.
+These requirements also apply to `if` and `match` numeric peers inside
+`defer`, including a match that obtains its numeric result from a fresh pattern
+binding. A branch's known `Float` result can reject an omitted ordinary sibling
+call without admitting that call or its enclosing consumer. Independent
+argument-evaluation effects remain, and a later accepted call can complete the
+same local with another type. An accepted explicit-instance sibling retains
+its invocation effects.
 
 Known numeric context also applies inside a block prefix's nested arithmetic,
 negation, or comparison under the
