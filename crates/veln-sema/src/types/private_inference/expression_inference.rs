@@ -2,7 +2,11 @@ use super::*;
 use crate::types::TypeParameterIdentityContext;
 
 mod function_values;
+mod operators;
+
 use function_values::infer_private_signature_name_type;
+pub(crate) use operators::infer_private_binary_type;
+use operators::infer_private_prefix_type;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn infer_private_signature_expr_type(
@@ -345,167 +349,6 @@ fn infer_private_declared_arguments(
     }
 }
 
-fn infer_private_prefix_type(
-    op: veln_ast::PrefixOp,
-    expr: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    let operand_context = match op {
-        veln_ast::PrefixOp::Not => Some(Type::bool()),
-        veln_ast::PrefixOp::BitwiseNot => Some(Type::int()),
-        veln_ast::PrefixOp::Negate => context.numeric_operand_context(expected, &[expr]),
-    };
-    let operand_expected =
-        crate::operator_rules::operand_expected_type(expr, operand_context.as_ref());
-    let outcome = context.infer_outcome(expr, operand_expected);
-    let operand_type = match op {
-        veln_ast::PrefixOp::Not => Type::bool(),
-        veln_ast::PrefixOp::Negate => {
-            if expected.is_some_and(|expected| expected == &Type::float())
-                || outcome.ty == Type::float()
-            {
-                Type::float()
-            } else {
-                Type::int()
-            }
-        }
-        veln_ast::PrefixOp::BitwiseNot => Type::int(),
-    };
-    reject_private_operator_operand(&outcome, &operand_type, context);
-    operand_type
-}
-
-pub(crate) fn infer_private_binary_type(
-    op: veln_ast::BinaryOp,
-    left: &Expr,
-    right: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    if op == veln_ast::BinaryOp::PipeGreater {
-        return infer_private_pipeline_type(left, right, expected, context);
-    }
-
-    context.accepted &= !(op == veln_ast::BinaryOp::Remainder
-        && crate::operator_rules::is_literal_zero(right))
-        && crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
-    let operand_context = private_binary_operand_context(op, left, right, expected, context);
-    if let Some(operand) = operand_context {
-        infer_private_contextual_binary(op, left, right, &operand, context)
-    } else {
-        infer_private_uncontextualized_binary(op, left, right, context)
-    }
-}
-
-fn private_binary_operand_context(
-    op: veln_ast::BinaryOp,
-    left: &Expr,
-    right: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
-    match op {
-        veln_ast::BinaryOp::Add
-        | veln_ast::BinaryOp::Subtract
-        | veln_ast::BinaryOp::Multiply
-        | veln_ast::BinaryOp::Divide => context.numeric_operand_context(expected, &[left, right]),
-        veln_ast::BinaryOp::Less
-        | veln_ast::BinaryOp::LessEqual
-        | veln_ast::BinaryOp::Greater
-        | veln_ast::BinaryOp::GreaterEqual => context.numeric_operand_context(None, &[left, right]),
-        veln_ast::BinaryOp::Or | veln_ast::BinaryOp::And => Some(Type::bool()),
-        veln_ast::BinaryOp::Equal | veln_ast::BinaryOp::NotEqual => Some(Type::Unknown),
-        _ => Some(Type::int()),
-    }
-}
-
-// Keep the recursive operand frame separate from mode selection and fallback
-// result construction. Deep generic/operator trees need only one outcome live.
-fn infer_private_contextual_binary(
-    op: veln_ast::BinaryOp,
-    left: &Expr,
-    right: &Expr,
-    operand: &Type,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    for expr in [left, right] {
-        let expected = crate::operator_rules::operand_expected_type(expr, Some(operand));
-        let outcome = context.infer_outcome(expr, expected);
-        reject_private_operator_operand(&outcome, operand, context);
-    }
-    private_binary_result_type(op, operand)
-}
-
-fn infer_private_uncontextualized_binary(
-    op: veln_ast::BinaryOp,
-    left: &Expr,
-    right: &Expr,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    let left = context.infer_outcome(left, None);
-    let right = context.infer_outcome(right, None);
-    let operand = if left.ty == Type::float() || right.ty == Type::float() {
-        Type::float()
-    } else {
-        Type::int()
-    };
-    reject_private_operator_operand(&left, &operand, context);
-    reject_private_operator_operand(&right, &operand, context);
-    private_binary_result_type(op, &operand)
-}
-
-fn private_binary_result_type(op: veln_ast::BinaryOp, operand: &Type) -> Type {
-    match op {
-        veln_ast::BinaryOp::Equal
-        | veln_ast::BinaryOp::NotEqual
-        | veln_ast::BinaryOp::Less
-        | veln_ast::BinaryOp::LessEqual
-        | veln_ast::BinaryOp::Greater
-        | veln_ast::BinaryOp::GreaterEqual
-        | veln_ast::BinaryOp::Or
-        | veln_ast::BinaryOp::And => Type::bool(),
-        _ => operand.clone(),
-    }
-}
-
-fn infer_private_pipeline_type(
-    left: &Expr,
-    right: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
-    let ExprKind::Call { callee, args } = &right.kind else {
-        context.infer_outcome(left, None);
-        context.infer_outcome(right, expected);
-        *context.failures += 1;
-        return Type::Unknown;
-    };
-    if !matches!(callee.kind, ExprKind::NamePath { .. }) {
-        context.infer_outcome(left, None);
-        context.infer_outcome(right, expected);
-        *context.failures += 1;
-        return Type::Unknown;
-    }
-    let mut piped_args = Vec::with_capacity(args.len() + 1);
-    piped_args.push(left.clone());
-    piped_args.extend(args.iter().cloned());
-    infer_private_signature_call_type(callee, &piped_args, expected, context)
-}
-
-fn reject_private_operator_operand(
-    outcome: &PrivateExprInference,
-    expected: &Type,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) {
-    if outcome.may_contribute
-        && !crate::operator_rules::permits_numeric_widening(expected, &outcome.ty)
-        && !crate::type_relations::is_assignable_with_registry(expected, &outcome.ty, context.adts)
-    {
-        *context.failures += 1;
-    }
-}
-
 pub(crate) fn item_type_unknown_as_none(ty: &Type) -> Option<&Type> {
     (ty != &Type::Unknown).then_some(ty)
 }
@@ -530,32 +373,6 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
 }
 
 impl PrivateSignatureInferContext<'_, '_> {
-    fn numeric_operand_context(
-        &mut self,
-        expected: Option<&Type>,
-        operands: &[&Expr],
-    ) -> Option<Type> {
-        if self.numeric_shape_only {
-            return None;
-        }
-        crate::operator_rules::numeric_operand_type(expected, operands, |expr| {
-            // This query selects context only. No admission, completion, or
-            // shape-cache evidence from it may escape into the real check.
-            let failures = *self.failures;
-            let accepted = self.accepted;
-            let shapes = self.independent_shapes.take();
-            self.numeric_shape_only = true;
-            self.bindings.begin_inference_transaction();
-            let outcome = self.infer_outcome(expr, None);
-            self.bindings.rollback_inference_transaction();
-            self.numeric_shape_only = false;
-            self.independent_shapes = shapes;
-            *self.failures = failures;
-            self.accepted = accepted;
-            Some(outcome.ty)
-        })
-    }
-
     pub(crate) fn projection_local_context(
         &self,
         name: &str,

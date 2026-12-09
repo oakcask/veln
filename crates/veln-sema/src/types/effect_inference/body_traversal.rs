@@ -513,15 +513,11 @@ fn visit_effect_region_children(
             visit(value, call_params.and_then(|params| params.first()));
         }
         ExprKind::Perform { args, .. } => {
-            for (index, arg) in args.iter().enumerate() {
-                visit(arg, call_params.and_then(|params| params.get(index)));
-            }
+            visit_effect_region_arguments(args, call_params, 0, &mut visit);
         }
         ExprKind::Call { callee, args } => {
             visit(callee, None);
-            for (index, argument) in args.iter().enumerate() {
-                visit(argument, call_params.and_then(|params| params.get(index)));
-            }
+            visit_effect_region_arguments(args, call_params, 0, &mut visit);
         }
         ExprKind::Binary {
             op: veln_ast::BinaryOp::PipeGreater,
@@ -535,12 +531,7 @@ fn visit_effect_region_children(
             };
             visit(left, call_params.and_then(|params| params.first()));
             visit(callee, None);
-            for (index, argument) in args.iter().enumerate() {
-                visit(
-                    argument,
-                    call_params.and_then(|params| params.get(index + 1)),
-                );
-            }
+            visit_effect_region_arguments(args, call_params, 1, &mut visit);
         }
         ExprKind::Binary { left, right, .. } => {
             visit(
@@ -566,6 +557,21 @@ fn visit_effect_region_children(
         _ => {
             any_private_constraint_child(expr, expected, &mut visit);
         }
+    }
+}
+
+// A pipeline has already visited parameter zero; all other calls start there.
+fn visit_effect_region_arguments(
+    args: &[Expr],
+    call_params: Option<&[Type]>,
+    offset: usize,
+    visit: &mut impl FnMut(&Expr, Option<&Type>) -> bool,
+) {
+    for (index, argument) in args.iter().enumerate() {
+        visit(
+            argument,
+            call_params.and_then(|params| params.get(index + offset)),
+        );
     }
 }
 

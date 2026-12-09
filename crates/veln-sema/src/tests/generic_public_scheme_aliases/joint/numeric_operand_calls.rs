@@ -66,54 +66,54 @@ fn fixed_operand_instances_keep_numeric_widening_and_invocation_effects() {
                          kept<String>(xs)\n let fixed: Vec<String> = xs\n ()\nend\n\
                          pub fn caller() -> ()\n wrapper()\nend\n"
                     );
-                    let (module, diagnostics) = analyze(&source);
-                    assert!(
-                        diagnostics.iter().all(|d| d.id == "effect.missing_public"),
-                        "{source}\n{diagnostics:#?}"
-                    );
-                    assert_eq!(diagnostics.len(), 4, "{source}\n{diagnostics:#?}");
-                    super::argument_admission::assert_effects(
-                        &module,
-                        &["db", "fs", "net", "stdio"],
-                        &source,
-                    );
-                    let checked = facts(&module, "wrapper");
-                    if !binder.is_empty() {
-                        // Ordinary-only explicit declaration calls may use the
-                        // signature index instead of a retained checked instance.
-                        if let Some(instance) = checked
-                            .generic
-                            .values()
-                            .find(|i| i.target_name == "produce")
-                        {
-                            assert_eq!(instance.params.as_slice(), &[Type::int()]);
-                            assert_eq!(instance.result, Type::int());
-                        } else {
-                            assert_eq!(binder, "<T>");
-                        }
-                    }
-                    assert!(checked.generic.values().any(|i| i.target_name == "consume"));
-                    let keep = checked
-                        .generic
-                        .values()
-                        .find(|i| i.target_name == "keep")
-                        .unwrap();
-                    assert_eq!(keep.params.as_slice(), &[Type::vec(Type::string())]);
-                    let (declared, diagnostics) = analyze(&source.replace(
-                        "pub fn caller() -> ()",
-                        "pub fn caller() -> () effects [db, fs, net, stdio]",
-                    ));
-                    assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
-                    let lowered = lower_checked_surface_module(&declared);
-                    assert!(
-                        lowered.diagnostics.is_empty(),
-                        "{source}\n{:#?}",
-                        lowered.diagnostics
-                    );
+                    assert_fixed_operand_admission(&source, binder);
                 }
             }
         }
     }
+}
+
+fn assert_fixed_operand_admission(source: &str, binder: &str) {
+    let (module, diagnostics) = analyze(source);
+    assert!(
+        diagnostics.iter().all(|d| d.id == "effect.missing_public"),
+        "{source}\n{diagnostics:#?}"
+    );
+    assert_eq!(diagnostics.len(), 4, "{source}\n{diagnostics:#?}");
+    super::argument_admission::assert_effects(&module, &["db", "fs", "net", "stdio"], source);
+    let checked = facts(&module, "wrapper");
+    if !binder.is_empty() {
+        // Ordinary-only explicit declaration calls may use the
+        // signature index instead of a retained checked instance.
+        if let Some(instance) = checked
+            .generic
+            .values()
+            .find(|i| i.target_name == "produce")
+        {
+            assert_eq!(instance.params.as_slice(), &[Type::int()]);
+            assert_eq!(instance.result, Type::int());
+        } else {
+            assert_eq!(binder, "<T>");
+        }
+    }
+    assert!(checked.generic.values().any(|i| i.target_name == "consume"));
+    let keep = checked
+        .generic
+        .values()
+        .find(|i| i.target_name == "keep")
+        .unwrap();
+    assert_eq!(keep.params.as_slice(), &[Type::vec(Type::string())]);
+    let (declared, diagnostics) = analyze(&source.replace(
+        "pub fn caller() -> ()",
+        "pub fn caller() -> () effects [db, fs, net, stdio]",
+    ));
+    assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+    let lowered = lower_checked_surface_module(&declared);
+    assert!(
+        lowered.diagnostics.is_empty(),
+        "{source}\n{:#?}",
+        lowered.diagnostics
+    );
 }
 
 #[test]
