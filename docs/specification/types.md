@@ -1668,6 +1668,20 @@ For a direct generic call initializer, the [pending-instance boundary](#inferred
 uses this same local completion flow and incompleteness diagnostic, with
 additional initializing-call and unresolved-binder provenance.
 
+A known numeric result does not by itself complete unknown parts of its
+inputs. For example, after `let values = []`, arithmetic using
+`vec_len(values)` can have type `Int` while the vector's element type remains
+unknown. A later `let fixed: Vec<String> = values` completes that element as
+`String`; an independent function can instead complete it as `Int`. This also
+applies when the arithmetic is inside `defer`, or includes an annotated module
+value as another operand. Without a constraining later use, the incomplete
+vector still reports `type.local_inference_incomplete`. Discovering the numeric
+shape cannot commit speculative completion. Conversely, a constraining use in
+an evaluated operand block supplies its normal completion to later operands.
+The checked
+[`pending-local arithmetic example`](../../examples/specification/check/numeric-pending-local-fallback/)
+corroborates later completion in ordinary and deferred bodies.
+
 An unannotated immutable parameter or local and its unannotated transparent
 aliases share compatible type information inferred for any group member. A
 concrete group fact fills corresponding `unknown` positions recursively,
@@ -4148,6 +4162,34 @@ case covers that boundary. Schema predicates do not accept `%`.
   The checked [`deferred branch example`](../../examples/specification/check/numeric-deferred-branch-shapes/)
   covers fixed field and literal results, condition and pattern inputs, arm-local
   refinements, and an independently typed replacement after cleanup capture.
+- Numeric shape-discovery fallback:
+  [`fallback semantic tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context/fallback.rs)
+  compare addition chains of 16, 32, 64, and 128 terms using module values,
+  initially incomplete locals completed by later annotations, or unresolved
+  branch results. Module values include bare, imported, qualified, and
+  import-alias spellings. Local controls run inside and outside `defer`.
+  Each doubling permits at most four times the previous work plus 64, both in
+  aggregate and separately for reference walks, capture construction,
+  scoped-fact construction, and private-inference visits. The aggregate includes
+  query preparation before cache lookup, as in the fixed-input checks above.
+  Fixed lexical controls retain the twice-previous-work-plus-64 bound. Successful
+  inputs require no diagnostics; unresolved branches retain one diagnostic per
+  unresolved occurrence. These fallback bounds exclude repeated cubic discovery
+  for these workloads; they do not claim general linear analysis or a wall-clock
+  threshold.
+  The same tests check later completion with different element types, incomplete
+  locals without a constraining use, completion between evaluated siblings,
+  checked-core and typed-IR results, and registration-time deferred capture types.
+  [`Cache transition tests`](../../crates/veln-sema/src/types/private_inference/independent_shapes/tests/numeric_cache.rs)
+  check that completion, rollback, replaced or newly visible bindings, capture
+  writes, and changed arm-local facts do not reuse an incompatible result shape.
+  Shape reuse does not replace ordinary argument admission or invocation effects.
+  The
+  [`dependency-storage test`](../../crates/veln-sema/src/types/private_inference/aliases_and_bindings/reference_dependencies.rs)
+  compares `N = 32, 64, 128, 256` distinct referenced names. It counts retained
+  direct names and shared name summaries once per allocation; each size retains
+  at most `2 * N + 136` names, and each doubling retains at most twice the
+  preceding count. This bounds that dependency storage, not all inference state.
 - Atomic state argument inference:
   `crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs`.
 - Refined-match coverage scaling:
