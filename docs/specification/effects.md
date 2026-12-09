@@ -202,11 +202,22 @@ These effect distinctions also apply when the `Float` operand comes from legal
 scheme created inside an operand block. A wrong value-argument count does not
 erase a valid explicit result shape, but the rejected producer contributes no
 invocation effects. Source-order local completion from a block prefix can
-establish the tail's numeric context; discovering that context does not commit
-completion or invocation effects. If the enclosing call is rejected, a later
-valid call can complete the local with another type. Earlier accepted calls
-retain their effects. A rejected prefix call cannot supply tentative completion
-that changes the sibling operand's acceptance or effects. The numeric-shape
+establish the tail's numeric context. Active match refinements of immutable
+fields and module values apply to those prefix calls, including reads through
+transparent aliases. The refinements remain local to the arm. Discovering that
+context does not commit completion or invocation effects. If the enclosing call
+is rejected, a later valid call can complete the local with another type.
+Earlier accepted calls retain their effects. A rejected prefix call cannot
+supply tentative completion that changes the sibling operand's acceptance or
+effects. This also applies to monomorphic declarations and local callables,
+including calls with a wrong value-argument count. Neither the rejected prefix
+nor its rejected consumer contributes invocation effects. Independent argument
+evaluation and a later accepted prefix call still contribute their own effects.
+The scoped-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-scoped-prefixes-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-scoped-prefixes-human/)
+examples distinguish these outcomes from accepted explicit-call controls. The
+numeric-shape
 [`JSON`](../../examples/specification/check/generic-joint-public-numeric-shapes-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-numeric-shapes-human/)
 examples observe these requirements through private wrappers, alongside accepted

@@ -150,6 +150,15 @@ remain accepted, as in `identity<Vec<Option<Int>>>([])`. The
 function calls can instantiate these types; parsing a type application alone
 does not make its target callable.
 
+For nested named types in explicit call type arguments, parsing and lowering
+retain each type path's argument count, written spelling, and exact application
+span. Adjacent closers in `>>` or `>>>` do not merge those spans. For example,
+within `channel::Item<Option<Vec<Int>>>`, the `Vec` application's span covers
+only `Vec<Int>`, not its parents' closing angles. The AST wire form preserves
+these facts across encoding and decoding. The
+[`nested-type AST tests`](../../crates/veln-ast/src/tests/nested_generic_type_paths.rs)
+check these structural boundaries.
+
 Parser preservation and formatter stability are checked in
 [`calls_and_generics.rs`](../../crates/veln-syntax/src/tests/calls_and_generics.rs).
 The checked

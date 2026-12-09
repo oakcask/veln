@@ -61,9 +61,9 @@ unchanged. The
 corroborate bounded record selection, independent instances, and rejection-state
 preservation through this boundary.
 
-Joint local aliases retain both ordinary and effect-row binders, but do not
-extend this ordinary inference or monotype-selection boundary. Their calls fix
-every ordinary type explicitly and infer only the effect row under the
+Joint local and public aliases retain both ordinary and effect-row binders, but
+do not extend this ordinary inference or monotype-selection boundary. Their calls
+fix every ordinary type explicitly and infer only the effect row under the
 [explicit joint-call rules](../../../specification/types.md#explicit-types-with-an-inferred-effect-row).
 Scheme retention therefore does not imply omitted-argument joint inference or
 pending joint-result completion.

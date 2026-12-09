@@ -449,6 +449,22 @@ examples check these outcomes, original binder and enclosing instantiation
 notes, and the retained public-effect diagnostics from independent evaluation
 and accepted calls.
 
+Active match refinements of immutable fields and module values also apply to
+numeric operand-block prefixes, including reads through transparent aliases.
+A prefix call that accepts the refined value can establish the sibling's
+`Float` context. An incompatible omitted ordinary call then reports its argument
+mismatch, not a spurious mismatch at the refined field. A rejected monomorphic
+prefix instead retains its own argument diagnostic or
+`core.call_arity_mismatch`; its tentative completion does not constrain the
+sibling. A later accepted prefix call can still complete the local at another
+type. The scoped-prefix
+[`human`](../../examples/specification/check/generic-joint-public-scoped-prefixes-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-scoped-prefixes-json/)
+examples check the argument spans, original binder and enclosing instantiation
+notes, and private-wrapper provenance for independent public-effect requirements.
+Rejected prefixes and enclosing invocations add no missing-public-effect
+diagnostic for their own invocation effects.
+
 Accepted module-data reads and top-level `match` literal
 patterns admitted by the [type recovery rules](types.md#explicit-types-with-an-inferred-effect-row)
 retain invocation-effect requirements. An unavailable module value instead
