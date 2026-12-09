@@ -1,0 +1,13 @@
+# Compiler/diagnostic-rendering contract: type-changing recursive prefixes are
+# rejected through transparent schemes in either operand order, without leaking
+# Float completion into the later Vec<Int> annotation or ordinary inferred call.
+# The unchanged rigid call remains valid; related notes name the original owner.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

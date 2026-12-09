@@ -1,0 +1,4 @@
+main.veln:16:9: error[type.polymorphic_recursion]: recursive type argument `Float` changes the rigid instance
+  note: main.veln:11:1: Function `recursive` declares 1 ordinary type parameter(s).
+main.veln:22:15: error[type.polymorphic_recursion]: recursive type argument `Float` changes the rigid instance
+  note: main.veln:11:1: Function `recursive` declares 1 ordinary type parameter(s).

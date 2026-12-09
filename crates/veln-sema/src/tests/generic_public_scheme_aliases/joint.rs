@@ -445,3 +445,5 @@ mod call_admission;
 mod function_value_selection;
 
 mod recursive_admission;
+
+mod numeric_recursive_prefix;

@@ -87,36 +87,27 @@ impl PrivateBindings {
         self.caller_type_parameters = None;
     }
 
+    // Both full-body inference and numeric snapshots need the lexical caller's
+    // scope. Keep this separate from preparing body-wide defer captures: a
+    // numeric query imports only its referenced subset, not the whole body.
+    fn initialize_function_context(&mut self, function: &Function) {
+        self.caller = function_key(function);
+        self.caller_type_parameters = (!function.type_binders.is_empty())
+            .then(|| std::rc::Rc::new(TypeParameterIdentityContext::for_function(function)));
+        self.return_context = function.return_type.as_deref().map(|annotation| {
+            std::sync::Arc::new(PrivateReturnContext {
+                owner: function_key(function),
+                annotation: annotation.to_owned(),
+            })
+        });
+        self.has_builtin_callsite = function.callsite.is_some();
+    }
+
     pub(crate) fn for_function(function: &Function) -> Self {
-        let defer_captures = DeferCaptures::default();
-        defer_captures.prepare_body(&function.body);
-        Self {
-            numeric_session: Default::default(),
-            numeric_revision: 0,
-            type_write_revision: 0,
-            caller: function_key(function),
-            caller_type_parameters: (!function.type_binders.is_empty())
-                .then(|| std::rc::Rc::new(TypeParameterIdentityContext::for_function(function))),
-            return_context: function.return_type.as_deref().map(|annotation| {
-                std::sync::Arc::new(PrivateReturnContext {
-                    owner: function.name.as_ref().map(|name| {
-                        (
-                            function.package_name.clone(),
-                            function.module_name.clone(),
-                            name.clone(),
-                        )
-                    }),
-                    annotation: annotation.to_owned(),
-                })
-            }),
-            values: Vec::new(),
-            defer_captures,
-            match_refinements: MatchRefinements::default(),
-            alias_members: BTreeMap::new(),
-            has_builtin_callsite: function.callsite.is_some(),
-            inference_transactions: Vec::new(),
-            inference_changes: Vec::new(),
-        }
+        let mut bindings = Self::without_builtin(Vec::new());
+        bindings.initialize_function_context(function);
+        bindings.defer_captures.prepare_body(&function.body);
+        bindings
     }
 
     pub(crate) fn for_numeric_shape(
@@ -135,13 +126,7 @@ impl PrivateBindings {
         let mut bindings = Self::without_builtin(values);
         bindings.defer_captures =
             DeferCaptures::from_snapshot(captured, defer_boundaries, captures);
-        bindings.return_context = function.return_type.as_deref().map(|annotation| {
-            std::sync::Arc::new(PrivateReturnContext {
-                owner: function_key(function),
-                annotation: annotation.to_owned(),
-            })
-        });
-        bindings.has_builtin_callsite = function.callsite.is_some();
+        bindings.initialize_function_context(function);
         bindings
     }
 

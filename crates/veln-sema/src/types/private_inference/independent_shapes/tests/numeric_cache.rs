@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::TypeParameterIdentityContext;
 
 // Exercise body/effect probes with fresh remapped subsets, not cached admission.
 fn probe(
@@ -249,5 +250,85 @@ fn numeric_snapshot_import_merges_earlier_capture_positions_and_invalidates_sibl
             &mut captures,
         );
         assert_eq!(replacement.defer_capture_position(0), None);
+    });
+}
+
+#[test]
+fn numeric_snapshots_and_lexical_subsets_retain_function_caller_context() {
+    let source = veln_source::SourceFile::new(
+        "main.veln",
+        "fn fixture<T, U, effect E>(x: T) -> T\n x\nend\nfn plain() -> ()\n ()\nend\nfn unannotated<V>(x: V)\n x\nend\n",
+    );
+    let parsed = veln_syntax::parse(&source);
+    assert!(parsed.diagnostics.is_empty());
+    let mut module = veln_ast::lower_surface_ast(&parsed.tree);
+    for function in &mut module.functions {
+        function.package_name = Some("test/pkg".into());
+        function.module_name = Some("test/pkg::scope".into());
+        let ordinary = PrivateBindings::for_function(function);
+        let snapshot = PrivateBindings::for_numeric_shape(
+            function,
+            vec![],
+            vec![],
+            &mut NumericShapeCaptures::default(),
+        );
+        let expected = function_key(function);
+        assert!(ordinary.return_context == snapshot.return_context);
+        assert_eq!(
+            ordinary.has_builtin_callsite(),
+            snapshot.has_builtin_callsite()
+        );
+        for bindings in [&ordinary, &snapshot] {
+            assert_eq!(bindings.caller(), expected.as_ref());
+            let parameters = bindings.caller_type_parameters();
+            assert_eq!(parameters.is_some(), !function.type_binders.is_empty());
+            if let Some(parameters) = parameters {
+                let expected_parameters = TypeParameterIdentityContext::for_function(function);
+                assert!(parameters.identity("E").is_none());
+                for (ordinal, binder) in function.type_binders.iter().enumerate() {
+                    assert_eq!(parameters.ordinal(&binder.name), Some(ordinal));
+                    assert_eq!(
+                        parameters.identity(&binder.name),
+                        expected_parameters.identity(&binder.name)
+                    );
+                }
+            }
+            with_query(
+                "1",
+                capture_private_bindings([], bindings),
+                |expr, context| {
+                    assert_eq!(context.bindings.caller(), expected.as_ref());
+                    let subset = referenced_private_bindings(expr, context.bindings);
+                    assert_eq!(subset.caller(), expected.as_ref());
+                    if let Some(parameters) = bindings.caller_type_parameters() {
+                        assert!(std::rc::Rc::ptr_eq(
+                            &parameters,
+                            &subset.caller_type_parameters().unwrap()
+                        ));
+                    }
+                },
+            );
+        }
+    }
+    // Synthetic handler callers have identity but no ordinary binder scope.
+    let mut synthetic = PrivateBindings::for_function(&module.functions[0]);
+    let owner = (
+        Some("test/pkg".into()),
+        Some("test/pkg::scope".into()),
+        "synthetic".into(),
+    );
+    synthetic.set_monomorphic_caller(owner.clone());
+    let subset = capture_private_bindings([], &synthetic);
+    assert_eq!(subset.caller(), Some(&owner));
+    assert!(subset.caller_type_parameters().is_none());
+    assert!(PrivateBindings::without_builtin(vec![]).caller().is_none());
+    with_query("1", synthetic, |expr, context| {
+        let before = NumericInputs::read(expr, context);
+        let stamp = context.bindings.numeric_input_stamp();
+        context
+            .bindings
+            .set_monomorphic_caller((owner.0.clone(), owner.1.clone(), "other".into()));
+        assert!(stamp != context.bindings.numeric_input_stamp());
+        assert!(before != NumericInputs::read(expr, context));
     });
 }
