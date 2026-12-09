@@ -31,29 +31,7 @@ impl FunctionChecker<'_> {
     ) -> LetInitializer {
         let enclosing_annotations_accepted = self.begin_annotation_query();
         let expected = annotation.and_then(|annotation| {
-            let BodyLineKind::Let {
-                annotation_structure,
-                ..
-            } = &line.kind
-            else {
-                unreachable!()
-            };
-            self.diagnostics
-                .extend(super::super::super::check_local_type_effect_labels(
-                    annotation,
-                    &line.span,
-                    &annotation_structure.effect_labels,
-                    self.function,
-                    self.environment,
-                ));
-            self.parse_annotation(
-                annotation,
-                (annotation_refinements, annotation_paths),
-                line.node_id,
-                &line.span,
-                ExpectedTypeSource::LocalAnnotation,
-                "Type annotation declared here.",
-            )
+            self.parse_let_annotation(line, annotation, annotation_refinements, annotation_paths)
         });
         let initializer_diagnostic_count = self.diagnostics.len();
         let (actual, pending_generic_call) = if single_binding && annotation.is_none() {
@@ -90,6 +68,38 @@ impl FunctionChecker<'_> {
             diagnosed_unknown,
             deferred_diagnostic,
             pending_generic_call,
+        )
+    }
+
+    fn parse_let_annotation(
+        &mut self,
+        line: &BodyLine,
+        annotation: &str,
+        annotation_refinements: &[veln_ast::VariantRefinementType],
+        annotation_paths: &[veln_ast::TypePathSegments],
+    ) -> Option<ExpectedType> {
+        let BodyLineKind::Let {
+            annotation_structure,
+            ..
+        } = &line.kind
+        else {
+            unreachable!()
+        };
+        self.diagnostics
+            .extend(super::super::super::check_local_type_effect_labels(
+                annotation,
+                &line.span,
+                &annotation_structure.effect_labels,
+                self.function,
+                self.environment,
+            ));
+        self.parse_annotation(
+            annotation,
+            (annotation_refinements, annotation_paths),
+            line.node_id,
+            &line.span,
+            ExpectedTypeSource::LocalAnnotation,
+            "Type annotation declared here.",
         )
     }
 

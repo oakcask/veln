@@ -1,3 +1,7 @@
+mod effect_labels;
+pub(super) use effect_labels::{canonical_declared_effects, user_effect_signature_for_path};
+pub(crate) use effect_labels::{canonical_user_effect_label, imported_effect_is_visible};
+
 mod body_traversal;
 mod dependency_graph;
 #[cfg(test)]
@@ -11,7 +15,7 @@ mod pipeline_tests;
 mod row_argument_tests;
 
 use body_traversal::{ActiveHandledEffects, visit_effect_expr, visit_function_body_expressions};
-use dependency_graph::effect_dependency_graph;
+use dependency_graph::{EffectDependencyGraph, effect_dependency_graph};
 use handler_bodies::{collect_private_handler_effects, handler_parameter_bindings};
 
 use super::*;
@@ -181,7 +185,7 @@ impl<'a> EffectInference<'a> {
         let adts = prepared_adts.unwrap_or_else(|| Arc::new(AdtRegistry::from_module(module)));
         let function_lookup = EffectFunctionIndex::new(functions);
         let effects_by_function = effect_lookup_map(functions);
-        let mut inference = Self {
+        Self {
             module,
             uses: adts.import_scope(),
             adts: adts.clone(),
@@ -206,13 +210,17 @@ impl<'a> EffectInference<'a> {
             argument_types: std::cell::OnceCell::new(),
             user_effects,
             handlers,
-        };
-        let graph = effect_dependency_graph(module, &inference.function_context());
-        inference.recursive_nodes = graph.recursive_nodes();
-        inference.queue = graph.ordered_nodes.iter().cloned().collect();
-        inference.queued = graph.nodes.clone();
-        inference.graph = graph;
-        inference
+        }
+        .with_dependency_graph()
+    }
+
+    fn with_dependency_graph(mut self) -> Self {
+        let graph = effect_dependency_graph(self.module, &self.function_context());
+        self.recursive_nodes = graph.recursive_nodes();
+        self.queue = graph.ordered_nodes.iter().cloned().collect();
+        self.queued = graph.nodes.clone();
+        self.graph = graph;
+        self
     }
 
     fn run(mut self) {
@@ -472,71 +480,6 @@ fn function_ast_index(module: &SurfaceModule) -> BTreeMap<EffectFunctionKey, &Fu
         .collect()
 }
 
-struct EffectDependencyGraph {
-    nodes: BTreeSet<EffectDependencyNode>,
-    ordered_nodes: Vec<EffectDependencyNode>,
-    dependents: BTreeMap<EffectDependencyNode, BTreeSet<EffectDependencyNode>>,
-}
-
-impl EffectDependencyGraph {
-    fn new() -> Self {
-        Self {
-            nodes: BTreeSet::new(),
-            ordered_nodes: Vec::new(),
-            dependents: BTreeMap::new(),
-        }
-    }
-
-    fn recursive_nodes(&self) -> BTreeSet<EffectDependencyNode> {
-        let positions = self
-            .ordered_nodes
-            .iter()
-            .enumerate()
-            .map(|(index, node)| (node, index))
-            .collect::<BTreeMap<_, _>>();
-        let edges = self
-            .ordered_nodes
-            .iter()
-            .map(|node| {
-                self.dependents
-                    .get(node)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|dependent| positions.get(dependent).copied())
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>();
-        crate::graph::strongly_connected_index_components(&edges)
-            .into_iter()
-            .filter(|members| {
-                members.len() > 1
-                    || members
-                        .first()
-                        .is_some_and(|index| edges[*index].contains(index))
-            })
-            .flatten()
-            .map(|index| self.ordered_nodes[index].clone())
-            .collect()
-    }
-
-    fn insert_node(&mut self, node: EffectDependencyNode) {
-        if self.nodes.insert(node.clone()) {
-            self.ordered_nodes.push(node);
-        }
-    }
-
-    fn insert_dependency(
-        &mut self,
-        dependency: EffectDependencyNode,
-        dependent: EffectDependencyNode,
-    ) {
-        self.dependents
-            .entry(dependency)
-            .or_default()
-            .insert(dependent);
-    }
-}
-
 fn declared_function_effects(
     module: &SurfaceModule,
     effects: &[EffectSignature],
@@ -556,7 +499,7 @@ fn declared_function_effects(
             );
             Some((
                 key,
-                super::signature_collection::canonical_declared_effects(
+                canonical_declared_effects(
                     function.effects.clone().unwrap_or_default(),
                     &uses,
                     &quarantined_uses,
@@ -617,108 +560,4 @@ fn function_effect_dependencies(
         collect_expr_effect_dependencies(expr, expr_context, &mut dependencies);
     });
     dependencies
-}
-
-pub(crate) fn canonical_user_effect_label(
-    segments: &[String],
-    uses: &[UseDecl],
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    effects: &[EffectSignature],
-    companion_effect_access_targets: &BTreeMap<String, CompanionAccessTarget>,
-) -> Option<String> {
-    user_effect_signature_for_path(
-        segments,
-        uses,
-        current_module,
-        current_package,
-        effects,
-        companion_effect_access_targets,
-    )
-    .map(|effect| effect.qualified_name.clone())
-}
-
-pub(super) fn user_effect_signature_for_path<'a>(
-    segments: &[String],
-    uses: &[UseDecl],
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    effects: &'a [EffectSignature],
-    companion_effect_access_targets: &BTreeMap<String, CompanionAccessTarget>,
-) -> Option<&'a EffectSignature> {
-    match segments {
-        [name] => effects.iter().find(|effect| {
-            effect.name == *name
-                && effect.module_name.as_deref() == current_module
-                && effect.package_name.as_deref() == current_package
-        }),
-        [_, .., name] => {
-            let use_decl = imported_use_for_path_in_owner(
-                uses,
-                &segments[..segments.len() - 1],
-                current_module,
-                current_package,
-            )?;
-            effects.iter().find(|effect| {
-                effect.name == *name
-                    && effect.module_name.as_deref() == Some(use_decl.name.as_str())
-                    && effect.package_name == use_decl.resolved_target().package
-                    && imported_effect_is_visible(
-                        use_decl,
-                        current_module,
-                        use_decl.name.as_str(),
-                        effect.visibility,
-                        companion_effect_access_targets,
-                    )
-            })
-        }
-        _ => None,
-    }
-}
-
-pub(super) fn quarantined_public_user_effect_label(
-    segments: &[String],
-    quarantined_uses: &[UseDecl],
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    effects: &[EffectSignature],
-) -> Option<String> {
-    let [_, .., name] = segments else {
-        return None;
-    };
-    let use_decl = imported_use_for_path_in_owner(
-        quarantined_uses,
-        &segments[..segments.len() - 1],
-        current_module,
-        current_package,
-    )?;
-    let mut matches = effects.iter().filter(|effect| {
-        effect.name == *name
-            && effect.module_name.as_deref() == Some(use_decl.name.as_str())
-            && effect.package_name == use_decl.resolved_target().package
-            && effect.visibility == Visibility::Public
-    });
-    let first = matches.next()?;
-    matches
-        .next()
-        .is_none()
-        .then(|| first.qualified_name.clone())
-}
-
-pub(crate) fn imported_effect_is_visible(
-    use_decl: &UseDecl,
-    current_module: Option<&str>,
-    target_module: &str,
-    visibility: Visibility,
-    companion_effect_access_targets: &BTreeMap<String, CompanionAccessTarget>,
-) -> bool {
-    visibility == Visibility::Public
-        || (use_decl.package.is_none()
-            && current_module.is_some_and(|current_module| {
-                (use_decl.importing_package.as_deref() == Some(veln_stdlib::PACKAGE_NAME)
-                    && target_module.starts_with("std::"))
-                    || companion_effect_access_targets
-                        .get(current_module)
-                        .is_some_and(|access| access.target_module == target_module)
-            }))
 }

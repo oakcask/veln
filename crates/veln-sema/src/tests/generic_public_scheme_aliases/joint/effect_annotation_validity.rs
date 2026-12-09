@@ -67,20 +67,7 @@ fn joint_pure_annotations_validate_effect_labels_and_row_scope() {
                     },
                     "{source}"
                 );
-                let checked = facts(&module, "wrapper");
-                let instances = checked
-                    .generic
-                    .values()
-                    .filter(|i| i.target_name.ends_with("consume"))
-                    .collect::<Vec<_>>();
-                assert_eq!(instances.len(), usize::from(id.is_none()), "{source}");
-                let later = checked
-                    .generic
-                    .values()
-                    .find(|i| i.target_name.ends_with("keep"))
-                    .unwrap();
-                assert_eq!(later.params.as_slice(), &[Type::string()]);
-                assert_eq!(later.result, Type::string());
+                assert_annotation_instances(&module, &source, id.is_none());
             }
         }
     }
@@ -110,4 +97,21 @@ fn local_effect_annotations_accept_the_enclosing_rigid_row() {
         "fn pure() -> Int\n 1\nend\nfn consume<T, effect E>(x: T) -> T\n x\nend\npub fn sink = consume\nfn wrapper<effect R>() -> Int effects [...R]\n sink<Int>(begin\n let cb: fn() -> Int effects [...R] = pure\n cb()\n end)\nend\n",
     );
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+}
+
+fn assert_annotation_instances(module: &SurfaceModule, source: &str, accepted: bool) {
+    let checked = facts(module, "wrapper");
+    let instances = checked
+        .generic
+        .values()
+        .filter(|i| i.target_name.ends_with("consume"))
+        .collect::<Vec<_>>();
+    assert_eq!(instances.len(), usize::from(accepted), "{source}");
+    let later = checked
+        .generic
+        .values()
+        .find(|i| i.target_name.ends_with("keep"))
+        .unwrap();
+    assert_eq!(later.params.as_slice(), &[Type::string()]);
+    assert_eq!(later.result, Type::string());
 }

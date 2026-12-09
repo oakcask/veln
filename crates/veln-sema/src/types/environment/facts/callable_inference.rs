@@ -45,21 +45,7 @@ pub(super) fn infer(
     inference_adts: Option<Arc<AdtRegistry>>,
     explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) {
-    let omitted = omitted_private_slots_that_can_change(module, functions);
-    let seeds = functions
-        .iter()
-        .enumerate()
-        .filter_map(|(index, signature)| {
-            let key = (
-                signature.package_name.clone(),
-                signature.module_name.clone(),
-                signature.name.clone(),
-            );
-            omitted
-                .contains_key(&key)
-                .then(|| PrivateTypeSeed::from_signature(index, signature))
-        })
-        .collect::<Vec<_>>();
+    let seeds = private_type_seeds(module, functions);
     infer_private_types(module, functions, &declarations.adts, explicit_calls);
     append_schema_helpers(module, functions, &declarations.adts);
     let declaration_count = functions.len();
@@ -123,4 +109,25 @@ fn infer_private_types(
     infer_private_function_call_site_signature_types(module, functions, adts, explicit_calls);
     infer_private_function_body_return_types(module, functions, adts, explicit_calls);
     infer_private_prelude_callback_return_types(module, functions, adts);
+}
+
+fn private_type_seeds(
+    module: &SurfaceModule,
+    functions: &[FunctionSignature],
+) -> Vec<PrivateTypeSeed> {
+    let omitted = omitted_private_slots_that_can_change(module, functions);
+    functions
+        .iter()
+        .enumerate()
+        .filter_map(|(index, signature)| {
+            let key = (
+                signature.package_name.clone(),
+                signature.module_name.clone(),
+                signature.name.clone(),
+            );
+            omitted
+                .contains_key(&key)
+                .then(|| PrivateTypeSeed::from_signature(index, signature))
+        })
+        .collect()
 }

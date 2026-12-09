@@ -10,8 +10,7 @@ use crate::type_syntax::parse_type_or_unknown;
 use crate::types::TypeParameterIdentityContext;
 use crate::types::type_case_recovery::recover_type_case;
 
-use super::effect_call_resolution::push_unique_effect;
-use super::effect_inference::{canonical_user_effect_label, quarantined_public_user_effect_label};
+pub(super) use super::effect_inference::canonical_declared_effects;
 use super::signatures::{CompanionAccessTarget, EffectOperationSignature, EffectSignature};
 use super::symbols::imported_use_for_path_in_owner;
 
@@ -525,47 +524,6 @@ fn canonical_type_name_without_descriptor(
         }
         _ => Some(name.to_string()),
     }
-}
-
-pub(super) fn canonical_declared_effects(
-    declared: Vec<String>,
-    uses: &[UseDecl],
-    quarantined_uses: &[UseDecl],
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    effects: &[EffectSignature],
-    companion_effect_access_targets: &BTreeMap<String, CompanionAccessTarget>,
-) -> Vec<String> {
-    let mut canonical = Vec::new();
-    for effect in declared {
-        if effect.starts_with("...") {
-            push_unique_effect(&mut canonical, &effect);
-            continue;
-        }
-        let segments = effect.split("::").map(str::to_string).collect::<Vec<_>>();
-        let label = canonical_user_effect_label(
-            &segments,
-            uses,
-            current_module,
-            current_package,
-            effects,
-            companion_effect_access_targets,
-        )
-        .unwrap_or(effect);
-        if quarantined_public_user_effect_label(
-            &segments,
-            quarantined_uses,
-            current_module,
-            current_package,
-            effects,
-        )
-        .is_some()
-        {
-            continue;
-        }
-        push_unique_effect(&mut canonical, &label);
-    }
-    canonical
 }
 
 pub(super) fn effect_signatures(module: &SurfaceModule) -> Vec<EffectSignature> {
