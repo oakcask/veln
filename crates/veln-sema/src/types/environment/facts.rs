@@ -90,6 +90,7 @@ struct DeclarationFacts {
 }
 
 struct CallableFacts {
+    explicit_calls: Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     local_annotation_acceptance: Arc<LocalAnnotationAcceptance>,
     functions: Vec<FunctionSignature>,
     handlers: Vec<HandlerSignature>,
@@ -517,6 +518,7 @@ fn declared_callable_facts(
         functions,
         handlers,
         local_annotation_acceptance: Arc::default(),
+        explicit_calls: Arc::default(),
     }
 }
 
@@ -589,6 +591,7 @@ fn callable_facts(
         functions,
         handlers,
         local_annotation_acceptance: explicit_calls.local_annotations.clone(),
+        explicit_calls,
     }
 }
 

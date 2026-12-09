@@ -52,6 +52,18 @@ impl PrivateBindings {
         }
     }
 
+    pub(crate) fn for_numeric_shape(function: &Function, values: Vec<Binding>) -> Self {
+        let mut bindings = Self::without_builtin(values);
+        bindings.return_context = function.return_type.as_deref().map(|annotation| {
+            std::sync::Arc::new(PrivateReturnContext {
+                owner: function_key(function),
+                annotation: annotation.to_owned(),
+            })
+        });
+        bindings.has_builtin_callsite = function.callsite.is_some();
+        bindings
+    }
+
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
         let mut bindings = Self {
             return_context: None,
@@ -378,6 +390,14 @@ pub(super) fn referenced_binding_indices<'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
     bindings: &PrivateBindings,
 ) -> impl Iterator<Item = usize> {
+    referenced_binding_names(exprs)
+        .into_iter()
+        .filter_map(|name| bindings.visible_index(name))
+}
+
+pub(crate) fn referenced_binding_names<'e>(
+    exprs: impl IntoIterator<Item = &'e Expr>,
+) -> BTreeSet<&'e str> {
     fn pattern_names<'a>(pattern: &'a Pattern, result: &mut BTreeSet<&'a str>) {
         match &pattern.kind {
             PatternKind::Binding(name) => {
@@ -428,8 +448,6 @@ pub(super) fn referenced_binding_indices<'e>(
         names(expr, &mut referenced);
     }
     referenced
-        .into_iter()
-        .filter_map(|name| bindings.visible_index(name))
 }
 
 pub(crate) fn collect_pattern_bindings(

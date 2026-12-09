@@ -6,7 +6,7 @@ use super::*;
 // an invalid initializer or its dependents are available. Never recheck argument
 // bodies or rebuild a TypeEnvironment in an individual argument query.
 pub(crate) struct EffectModuleValues<'a> {
-    module: &'a SurfaceModule,
+    module: Option<&'a SurfaceModule>,
     declarations: &'a TypeEnvironment,
     checked: std::cell::OnceCell<TypeEnvironment>,
 }
@@ -17,7 +17,16 @@ impl<'a> EffectModuleValues<'a> {
         declarations: &'a TypeEnvironment,
     ) -> Self {
         Self {
-            module,
+            module: Some(module),
+            declarations,
+            checked: std::cell::OnceCell::new(),
+        }
+    }
+
+    // Body checking already validated module data before checking functions.
+    pub(in crate::types) fn from_checked(declarations: &'a TypeEnvironment) -> Self {
+        Self {
+            module: None,
             declarations,
             checked: std::cell::OnceCell::new(),
         }
@@ -32,13 +41,16 @@ impl<'a> EffectModuleValues<'a> {
         let declared =
             self.declarations
                 .module_value_path_in_owner(segments, current_module, current_package);
-        if matches!(declared, ModuleValueLookup::Missing) || self.module.module_values.is_empty() {
+        let Some(module) = self.module else {
+            return declared;
+        };
+        if matches!(declared, ModuleValueLookup::Missing) || module.module_values.is_empty() {
             return declared;
         }
         let checked = self.checked.get_or_init(|| {
             let mut environment = self.declarations.clone();
             crate::analysis::check_module_values(
-                self.module,
+                module,
                 &mut environment,
                 &mut crate::analysis::VariantDiagnosticInterner::default(),
             );

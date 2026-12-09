@@ -467,7 +467,18 @@ numeric recovery result does not admit that invocation or an enclosing call.
 An independently known `Float` result shape still supplies operator context to
 the other operand even when its producing invocation is rejected. The other
 operand must satisfy that context before its invocation effects can contribute.
-The numeric-operand
+A complete explicit ordinary list fixes the shape even when the value-argument
+count is wrong. A transparent scheme created inside an operand block retains
+that list's substitution; its declaration binder is not an unselected numeric
+type. Block-prefix statements supply their normal source-order local completion
+to the tail's shape. This shape discovery alone does not commit that completion
+or admit a call. A rejected enclosing invocation still rolls it back, without
+erasing earlier accepted facts.
+The numeric-shape
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-shapes-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-shapes-human/)
+examples check these boundaries, including a propagated `Float` peer and later
+completion with another element type. The numeric-operand
 [`JSON`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-human/)
 examples distinguish these accepted fixed instances from contextual argument

@@ -496,6 +496,8 @@ mod standard_subset;
 
 #[derive(Clone)]
 pub(crate) struct TypeEnvironment {
+    explicit_calls: Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    numeric_shape_types: Arc<std::sync::OnceLock<numeric_shapes::NumericShapeTypes>>,
     pub(crate) local_annotation_acceptance: Arc<LocalAnnotationAcceptance>,
     module_values: Vec<ModuleValueSignature>,
     module_values_by_identity: HashMap<ModuleValueIdentity, ModuleValueIndex>,
@@ -647,3 +649,5 @@ pub(crate) use type_parameters::{
     reset_function_type_parameter_provenance_work, reset_type_parameter_context_work,
     take_function_type_parameter_provenance_work, take_type_parameter_context_work,
 };
+
+mod numeric_shapes;

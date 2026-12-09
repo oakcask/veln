@@ -626,38 +626,37 @@ fn infer_private_explicit_call(
             .get(callee, context.current_module, context.current_package)?
             .clone()
     };
-    if context.numeric_shape_only {
-        // The written ordinary list fixes this result independently of whether
-        // value arguments or row bounds admit its invocation. Mode selection
-        // must not lose a Float shape because an argument is rejected.
-        return Some(instance.result);
-    }
+    // A shape query still advances valid argument completion in its scratch
+    // lexical state: this call may precede another use in a block. Keep the
+    // fixed result separately so value/row rejection cannot erase its shape.
+    let independent_result = context.numeric_shape_only.then(|| instance.result.clone());
     if let Some(row) = &instance.call_bound_row {
-        return Some(infer_private_row_call(
-            &instance.params,
-            None,
-            &instance.result,
-            row,
-            args,
-            context,
-        ));
+        let result =
+            infer_private_row_call(&instance.params, None, &instance.result, row, args, context);
+        return Some(independent_result.unwrap_or(result));
     }
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
-    if args.len() != instance.params.len() {
+    let mut accepted = args.len() == instance.params.len();
+    if !accepted {
         *context.failures += 1;
     }
     for (index, arg) in args.iter().enumerate() {
-        if let Some(param) = instance.params.get(index) {
-            context.infer_expected_outcome(arg, param);
+        let outcome = if let Some(param) = instance.params.get(index) {
+            context.infer_expected_outcome(arg, param)
         } else {
-            context.infer_outcome(arg, None);
-        }
+            context.infer_outcome(arg, None)
+        };
+        accepted &= outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown;
     }
-    if *context.failures == failures {
+    // A refusal already diagnosed by name/type-application validation may not
+    // increment this query's failure counter. It still rejects the whole call
+    // and cannot complete a preceding operand's scratch monotype.
+    if accepted && *context.failures == failures {
         context.bindings.commit_inference_transaction();
     } else {
         context.bindings.rollback_inference_transaction();
+        context.accepted = false;
     }
     Some(instance.result)
 }

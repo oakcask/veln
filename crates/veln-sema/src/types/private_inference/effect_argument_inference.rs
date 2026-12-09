@@ -64,7 +64,6 @@ pub(crate) fn infer_checked_effect_argument_type(
         adts,
         retry_generic_arguments,
         effect_declarations,
-        false,
     );
     (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(
         crate::call_resolution::generic::InstanceArgument {
@@ -88,21 +87,54 @@ pub(crate) fn infer_effect_numeric_operand_shape(
     adts: &AdtRegistry,
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Type {
-    infer_effect_argument(
+    infer_numeric_operand_shape(
         expr,
         None,
         current_module,
         current_package,
         uses,
-        bindings,
+        referenced_private_bindings(expr, bindings),
         argument_types,
         adts,
-        false,
-        effect_declarations,
-        true,
+        Some(effect_declarations),
     )
-    .0
-    .ty
+}
+
+// All numeric-mode queries use the same lexical inference, including schemes,
+// propagation and preceding statements. Only the shape escapes; bindings,
+// admission and caches belong exclusively to this disposable query.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_numeric_operand_shape(
+    expr: &Expr,
+    type_parameters: Option<&crate::types::TypeParameterIdentityContext<'_>>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    mut bindings: PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    effect_declarations: Option<EffectArgumentDeclarations<'_>>,
+) -> Type {
+    let mut failures = 0;
+    let mut context = PrivateSignatureInferContext {
+        current_module,
+        current_package,
+        uses,
+        type_parameters,
+        bindings: &mut bindings,
+        signatures_by_path: Some(&argument_types.signatures),
+        returns_by_path: &argument_types.returns,
+        adts,
+        failures: &mut failures,
+        expected_is_admitted: false,
+        retry_generic_arguments: false,
+        independent_shapes: None,
+        numeric_shape_only: true,
+        effect_declarations: effect_declarations.as_ref(),
+        accepted: true,
+        in_defer: effect_declarations.is_some_and(|d| d.in_defer),
+    };
+    context.infer_outcome(expr, None).ty
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -117,7 +149,6 @@ fn infer_effect_argument(
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
     effect_declarations: EffectArgumentDeclarations<'_>,
-    numeric_shape_only: bool,
 ) -> (PrivateExprInference, usize) {
     let mut bindings = referenced_private_bindings(expr, bindings);
     let mut failures = 0;
@@ -135,7 +166,7 @@ fn infer_effect_argument(
         Some(&effect_declarations),
         false,
         retry_generic_arguments,
-        numeric_shape_only,
+        false,
     );
     (outcome, failures)
 }

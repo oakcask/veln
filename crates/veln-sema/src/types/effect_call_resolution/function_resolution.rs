@@ -89,6 +89,24 @@ pub(crate) struct EffectFunctionResolver<'a> {
 }
 
 impl<'a> EffectFunctionResolver<'a> {
+    pub(in crate::types) fn for_shape_query(
+        functions: &'a [FunctionSignature],
+        index: &'a EffectFunctionIndex,
+        uses: &'a [UseDecl],
+        current_module: Option<&'a str>,
+        current_package: Option<&'a str>,
+        companion_access_targets: &'a BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            functions,
+            index,
+            uses,
+            current_module,
+            current_package,
+            companion_access_targets,
+        }
+    }
+
     pub(in crate::types) fn new(context: &ExprEffectContext<'a>) -> Self {
         Self {
             functions: context.functions,

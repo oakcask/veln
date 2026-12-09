@@ -638,3 +638,5 @@ pub(crate) use work_counters::{
 };
 
 use binding_facts::transparent_alias_presented_type;
+
+mod numeric_shapes;

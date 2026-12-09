@@ -427,3 +427,5 @@ mod numeric_result_admission;
 mod defer_context;
 
 mod annotation_admission;
+
+mod numeric_shape_evidence;

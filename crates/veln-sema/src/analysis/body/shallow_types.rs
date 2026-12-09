@@ -19,18 +19,6 @@ impl std::ops::DerefMut for ShallowTypeQuery {
 }
 
 impl<'a> FunctionChecker<'a> {
-    pub(super) fn numeric_operand_type(
-        &self,
-        expected_result: Option<&ExpectedType>,
-        operands: &[&Expr],
-    ) -> Option<Type> {
-        crate::operator_rules::numeric_operand_type(
-            expected_result.map(|expected| &expected.ty),
-            operands,
-            |expr| self.shallow_expr_type(expr),
-        )
-    }
-
     fn shallow_generic_function(&self, callee: &Expr) -> Option<&FunctionSignature> {
         if !matches!(callee.kind, ExprKind::NamePath { .. }) {
             return None;
