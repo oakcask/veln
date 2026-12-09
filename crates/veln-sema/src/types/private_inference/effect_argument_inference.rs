@@ -181,28 +181,38 @@ pub(crate) fn infer_numeric_operand_shape(
     let Some(cache) = cache else {
         return context.infer_outcome(expr, None).ty;
     };
-    let inputs = NumericShapeCacheInputs {
-        lexical: independent_shapes::Inputs::read(expr, None, &context),
-        facts: context.bindings.match_refinements.numeric_shape_facts(),
-    };
-    // Subsets remap indices and intern their own refinement scopes. Never use
-    // a coincident scope token or a changed capture layout as cross-query proof.
-    if cache.inputs.as_ref() != Some(&inputs) {
-        context.independent_shapes = Some(Default::default());
-        context.numeric_shapes = Default::default();
-        cache.inputs = Some(inputs);
+    cache.infer_and_retain(expr, &mut context)
+}
+
+impl NumericShapeCache {
+    fn infer_and_retain(
+        &mut self,
+        expr: &Expr,
+        context: &mut PrivateSignatureInferContext<'_, '_>,
+    ) -> Type {
+        let inputs = NumericShapeCacheInputs {
+            lexical: independent_shapes::Inputs::read(expr, None, context),
+            facts: context.bindings.match_refinements.numeric_shape_facts(),
+        };
+        // Subsets remap indices and intern their own refinement scopes. Never use
+        // a coincident scope token or a changed capture layout as cross-query proof.
+        if self.inputs.as_ref() != Some(&inputs) {
+            context.independent_shapes = Some(Default::default());
+            context.numeric_shapes = Default::default();
+            self.inputs = Some(inputs);
+        }
+        let query = independent_shapes::prepare_numeric(expr, context);
+        let ty = if let Some(ty) = query.cached() {
+            ty
+        } else {
+            let ty = context.infer_outcome(expr, None).ty;
+            query.retain(context, &ty);
+            ty
+        };
+        self.independent = context.independent_shapes.take().unwrap_or_default();
+        self.numeric = std::mem::take(&mut context.numeric_shapes);
+        ty
     }
-    let query = independent_shapes::prepare_numeric(expr, &context);
-    let ty = if let Some(ty) = query.cached() {
-        ty
-    } else {
-        let ty = context.infer_outcome(expr, None).ty;
-        query.retain(&mut context, &ty);
-        ty
-    };
-    cache.independent = context.independent_shapes.take().unwrap_or_default();
-    cache.numeric = std::mem::take(&mut context.numeric_shapes);
-    ty
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -251,29 +251,34 @@ mod tests {
             for i in 0..terms {
                 assert!(names.contains(&format!("x{i}")));
             }
-            let nodes = dependencies.nodes.borrow();
-            let mut allocations = std::collections::HashSet::new();
-            let mut retained = 0;
-            for node in nodes.values() {
-                retained += node.direct.len();
-                if let Some(names) = &node.shared {
-                    assert!(names.len() <= MAX_SHARED_NAMES);
-                    if allocations.insert(std::rc::Rc::as_ptr(names)) {
-                        retained += names.len();
-                    }
-                }
-            }
+            let retained = retained_name_count(&dependencies);
             // N leaf names plus N singleton summaries and only the first
             // bounded-size prefix summaries; no N*(N+1)/2 retained strings.
             assert!(retained <= 2 * terms + MAX_SHARED_NAMES * (MAX_SHARED_NAMES + 1) / 2);
             eprintln!(
                 "distinct dependencies terms={terms}: nodes={}, retained_names={retained}",
-                nodes.len()
+                dependencies.nodes.borrow().len()
             );
             retained
         });
         for pair in measurements.windows(2) {
             assert!(pair[1] <= 2 * pair[0]);
         }
+    }
+    // Count shared summaries once per allocation, not once per prefix owner.
+    fn retained_name_count(dependencies: &ReferenceDependencies) -> usize {
+        let nodes = dependencies.nodes.borrow();
+        let mut allocations = std::collections::HashSet::new();
+        let mut retained = 0;
+        for node in nodes.values() {
+            retained += node.direct.len();
+            if let Some(names) = &node.shared {
+                assert!(names.len() <= MAX_SHARED_NAMES);
+                if allocations.insert(std::rc::Rc::as_ptr(names)) {
+                    retained += names.len();
+                }
+            }
+        }
+        retained
     }
 }

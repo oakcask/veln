@@ -229,81 +229,91 @@ fn pending_fallback_preserves_later_completion_and_deferred_capture_types() {
             let caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
             let typed = ir.functions.iter().find(|f| f.name == "caller").unwrap();
             let vector = crate::type_lowering::core_type(&Type::vec(element));
-            // Completion constrains later reads, not the earlier empty literal.
-            for name in ["fixed"] {
-                let core_value = caller
-                    .body
-                    .iter()
-                    .find_map(|s| match &s.kind {
-                        CoreStmtKind::Let {
-                            name: binding,
-                            ty,
-                            expr,
-                        } if binding == name => Some((ty, &expr.ty)),
-                        _ => None,
-                    })
-                    .expect("completed core binding");
-                let ir_value = typed
-                    .body
-                    .iter()
-                    .find_map(|s| match &s.kind {
-                        veln_ir::IrStmtKind::Let {
-                            name: binding,
-                            ty,
-                            value,
-                        } if binding == name => Some((ty, &value.ty)),
-                        _ => None,
-                    })
-                    .expect("completed IR binding");
-                assert_eq!(core_value, (&vector, &vector), "{name}");
-                assert_eq!(ir_value, core_value, "{name}");
-            }
-            let (core_sum_body, ir_sum_body): (&[veln_core::CoreStmt], &[veln_ir::IrStmt]) =
-                if deferred {
-                    let block = caller
-                        .body
-                        .iter()
-                        .find_map(|s| match &s.kind {
-                            CoreStmtKind::Defer(block) => Some(block),
-                            _ => None,
-                        })
-                        .unwrap();
-                    let typed_block = typed
-                        .body
-                        .iter()
-                        .find_map(|s| match &s.kind {
-                            veln_ir::IrStmtKind::Defer(block) => Some(block),
-                            _ => None,
-                        })
-                        .unwrap();
-                    assert_eq!(block.captures.len(), 1);
-                    assert_eq!(block.captures[0].name, "x");
-                    assert_eq!(
-                        block.captures[0].ty,
-                        crate::type_lowering::core_type(&Type::vec(Type::Unknown))
-                    );
-                    assert_eq!(typed_block.captures.len(), 1);
-                    assert_eq!(typed_block.captures[0].name, "x");
-                    assert_eq!(typed_block.captures[0].ty, block.captures[0].ty);
-                    (&block.body, &typed_block.body)
-                } else {
-                    (&caller.body, &typed.body)
-                };
-            let core_sum = core_sum_body
-                .iter()
-                .find(|s| matches!(&s.kind, CoreStmtKind::Let { name, .. } if name == "sum"))
-                .unwrap();
-            assert_lowered_type(core_sum, &Type::int());
-            let ir_sum = ir_sum_body
-                .iter()
-                .find_map(|s| match &s.kind {
-                    veln_ir::IrStmtKind::Let { name, value, .. } if name == "sum" => Some(value),
-                    _ => None,
-                })
-                .unwrap();
-            assert_eq!(ir_sum.ty, crate::type_lowering::core_type(&Type::int()));
+            assert_completed_binding(&caller.body, &typed.body, &vector);
+            let (core_body, ir_body) = numeric_bodies(&caller.body, &typed.body, deferred);
+            assert_numeric_sum(core_body, ir_body);
         }
     }
+}
+
+// Completion constrains later reads, not the earlier empty literal.
+fn assert_completed_binding(
+    core: &[veln_core::CoreStmt],
+    ir: &[veln_ir::IrStmt],
+    vector: &veln_core::CoreType,
+) {
+    let core_value = core
+        .iter()
+        .find_map(|s| match &s.kind {
+            CoreStmtKind::Let { name, ty, expr } if name == "fixed" => Some((ty, &expr.ty)),
+            _ => None,
+        })
+        .expect("completed core binding");
+    let ir_value = ir
+        .iter()
+        .find_map(|s| match &s.kind {
+            veln_ir::IrStmtKind::Let { name, ty, value } if name == "fixed" => {
+                Some((ty, &value.ty))
+            }
+            _ => None,
+        })
+        .expect("completed IR binding");
+    assert_eq!(core_value, (vector, vector));
+    assert_eq!(ir_value, core_value);
+}
+
+fn numeric_bodies<'a>(
+    core: &'a [veln_core::CoreStmt],
+    ir: &'a [veln_ir::IrStmt],
+    deferred: bool,
+) -> (&'a [veln_core::CoreStmt], &'a [veln_ir::IrStmt]) {
+    if !deferred {
+        return (core, ir);
+    }
+    let block = core
+        .iter()
+        .find_map(|s| match &s.kind {
+            CoreStmtKind::Defer(block) => Some(block),
+            _ => None,
+        })
+        .expect("core cleanup");
+    let typed_block = ir
+        .iter()
+        .find_map(|s| match &s.kind {
+            veln_ir::IrStmtKind::Defer(block) => Some(block),
+            _ => None,
+        })
+        .expect("IR cleanup");
+    assert_registration_capture(block, typed_block);
+    (&block.body, &typed_block.body)
+}
+
+fn assert_registration_capture(core: &veln_core::CoreDeferredBlock, ir: &veln_ir::IrDeferredBlock) {
+    assert_eq!(core.captures.len(), 1);
+    assert_eq!(core.captures[0].name, "x");
+    assert_eq!(
+        core.captures[0].ty,
+        crate::type_lowering::core_type(&Type::vec(Type::Unknown))
+    );
+    assert_eq!(ir.captures.len(), 1);
+    assert_eq!(ir.captures[0].name, "x");
+    assert_eq!(ir.captures[0].ty, core.captures[0].ty);
+}
+
+fn assert_numeric_sum(core: &[veln_core::CoreStmt], ir: &[veln_ir::IrStmt]) {
+    let core_sum = core
+        .iter()
+        .find(|s| matches!(&s.kind, CoreStmtKind::Let { name, .. } if name == "sum"))
+        .expect("core arithmetic binding");
+    assert_lowered_type(core_sum, &Type::int());
+    let ir_sum = ir
+        .iter()
+        .find_map(|s| match &s.kind {
+            veln_ir::IrStmtKind::Let { name, value, .. } if name == "sum" => Some(value),
+            _ => None,
+        })
+        .expect("IR arithmetic binding");
+    assert_eq!(ir_sum.ty, crate::type_lowering::core_type(&Type::int()));
 }
 
 #[test]
