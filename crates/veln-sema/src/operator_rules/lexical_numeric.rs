@@ -233,24 +233,50 @@ impl LexicalNumericShapes {
                 }
                 _ => None,
             },
-            // Freeze eligibility at region entry, not after a speculative
-            // probe has completed a formerly unknown input. Its transaction
-            // may roll back while this region is still checking siblings.
             _ => {
-                let scoped =
-                    crate::types::numeric_shape_requires_scoped_discovery(expr, &mut |name| {
-                        local(name).is_some()
-                    });
-                if fixed_numeric_inputs(expr, &mut *local) {
-                    leaf_eligibility = Some(scoped);
-                    if !scoped {
-                        self.structured.get_mut().insert(expr.node_id, None);
-                    }
-                }
+                leaf_eligibility = self.collect_structured_leaf(expr, local);
                 None
             }
         };
-        let ordered = match &expr.kind {
+        let ordered = self.composed_ordered_eligibility(expr, &ty, leaf_eligibility);
+        self.shapes.insert(
+            expr.node_id,
+            IndexedShape {
+                ty: ty.clone(),
+                ordered,
+            },
+        );
+        ty
+    }
+
+    // Freeze leaf eligibility at region entry, not after a speculative probe
+    // completes a formerly unknown input: that completion may still roll back.
+    fn collect_structured_leaf(
+        &mut self,
+        expr: &Expr,
+        local: &mut impl FnMut(&str) -> Option<Type>,
+    ) -> Option<bool> {
+        let scoped = crate::types::numeric_shape_requires_scoped_discovery(expr, &mut |name| {
+            local(name).is_some()
+        });
+        if !fixed_numeric_inputs(expr, &mut *local) {
+            return None;
+        }
+        if !scoped {
+            self.structured.get_mut().insert(expr.node_id, None);
+        }
+        Some(scoped)
+    }
+
+    // An arithmetic parent needs ordered discovery if either eligible child
+    // needs it; an ineligible child keeps the entire prefix on the fallback.
+    fn composed_ordered_eligibility(
+        &self,
+        expr: &Expr,
+        ty: &Option<Type>,
+        leaf_eligibility: Option<bool>,
+    ) -> Option<bool> {
+        match &expr.kind {
             ExprKind::IntLiteral(_) | ExprKind::FloatLiteral { .. } | ExprKind::NamePath { .. }
                 if ty.is_some() =>
             {
@@ -278,15 +304,7 @@ impl LexicalNumericShapes {
                 )
                 .map(|(left, right)| left || right),
             _ => leaf_eligibility,
-        };
-        self.shapes.insert(
-            expr.node_id,
-            IndexedShape {
-                ty: ty.clone(),
-                ordered,
-            },
-        );
-        ty
+        }
     }
 }
 
