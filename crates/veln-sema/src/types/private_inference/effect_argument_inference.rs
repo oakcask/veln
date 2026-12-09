@@ -89,7 +89,10 @@ pub(crate) fn infer_effect_numeric_operand_shape(
     adts: &AdtRegistry,
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Type {
-    if let Some(ty) = argument_types.numeric_syntax.shape(expr) {
+    if let Some(ty) = argument_types
+        .numeric_syntax
+        .shape(expr, current_module, current_package)
+    {
         return ty;
     }
     infer_numeric_operand_shape(

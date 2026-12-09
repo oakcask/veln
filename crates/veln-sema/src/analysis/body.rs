@@ -129,6 +129,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     binding_inference_transactions: Vec<BindingInferenceTransaction>,
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
+    lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
     // Name resolution may already have reported an invalid explicit type, or
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
@@ -536,6 +537,7 @@ impl<'a> FunctionChecker<'a> {
             bindings: Vec::new(),
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
+            lexical_numeric_shapes: Default::default(),
             rejected_call_applications: 0,
             annotations_accepted: true,
             binding_inference_changes: Vec::new(),

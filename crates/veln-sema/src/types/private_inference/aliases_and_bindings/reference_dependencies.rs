@@ -1,31 +1,56 @@
 use super::*;
 
-// Node dependencies depend only on immutable syntax. Resolve the retained names
-// against the current lexical bindings on every cache probe; never cache binding
-// indices, completion, scheme identity, refinement or defer state here.
+// Store direct names and shared child links, not a copy of every descendant
+// set at every ancestor. A probe materializes only its requested root's names.
+// The table is query-local; lexical inputs are resolved anew by the caller.
 #[derive(Default)]
 pub(in crate::types::private_inference) struct ReferenceDependencies {
-    names: std::cell::RefCell<BTreeMap<veln_ast::NodeId, std::rc::Rc<BTreeSet<String>>>>,
+    nodes: std::cell::RefCell<BTreeMap<veln_ast::NodeId, std::rc::Rc<Dependencies>>>,
+}
+
+struct Dependencies {
+    direct: Vec<String>,
+    children: Vec<std::rc::Rc<Dependencies>>,
 }
 
 impl ReferenceDependencies {
-    pub(in crate::types::private_inference) fn names(
-        &self,
-        expr: &Expr,
-    ) -> std::rc::Rc<BTreeSet<String>> {
+    pub(in crate::types::private_inference) fn names(&self, expr: &Expr) -> BTreeSet<String> {
+        fn collect(node: &Dependencies, names: &mut BTreeSet<String>) {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_shape_work();
+            for name in &node.direct {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_shape_work();
+                names.insert(name.clone());
+            }
+            for child in &node.children {
+                collect(child, names);
+            }
+        }
+        let mut names = BTreeSet::new();
+        collect(&self.node(expr), &mut names);
+        names
+    }
+
+    fn node(&self, expr: &Expr) -> std::rc::Rc<Dependencies> {
         #[cfg(test)]
         crate::operator_rules::record_numeric_shape_work();
-        if let Some(names) = self.names.borrow().get(&expr.node_id) {
-            return names.clone();
+        if let Some(node) = self.nodes.borrow().get(&expr.node_id) {
+            return node.clone();
         }
-        let mut names = direct_referenced_binding_names(expr)
+        let direct = direct_referenced_binding_names(expr)
             .into_iter()
-            .map(str::to_owned)
-            .collect::<BTreeSet<_>>();
-        expr.for_each_child(&mut |child| names.extend(self.names(child).iter().cloned()));
-        let names = std::rc::Rc::new(names);
-        self.names.borrow_mut().insert(expr.node_id, names.clone());
-        names
+            .map(|name| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_shape_work();
+                name.to_owned()
+            })
+            .collect();
+        let mut children = Vec::new();
+        expr.for_each_child(&mut |child| children.push(self.node(child)));
+        let node = std::rc::Rc::new(Dependencies { direct, children });
+        self.nodes.borrow_mut().insert(expr.node_id, node.clone());
+        node
     }
 }
 
@@ -35,7 +60,11 @@ pub(crate) fn referenced_binding_names<'e>(
     fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
         #[cfg(test)]
         crate::operator_rules::record_numeric_shape_work();
-        result.extend(direct_referenced_binding_names(expr));
+        for name in direct_referenced_binding_names(expr) {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_shape_work();
+            result.insert(name);
+        }
         expr.for_each_child(&mut |child| names(child, result));
     }
     let mut result = BTreeSet::new();

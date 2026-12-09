@@ -2,6 +2,36 @@ use super::*;
 use crate::types::{NumericShapePlace, NumericShapeRoot};
 
 impl FunctionChecker<'_> {
+    pub(super) fn infer_numeric_operator(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> Type {
+        let previous = self.enter_lexical_numeric_region(expr);
+        let ty = match &expr.kind {
+            ExprKind::Prefix { op, expr } => self.infer_prefix(*op, expr, expected),
+            ExprKind::Binary { op, left, right } => self.infer_binary(*op, left, right, expected),
+            _ => unreachable!(),
+        };
+        if let Some(previous) = previous {
+            self.lexical_numeric_shapes = previous;
+        }
+        ty
+    }
+
+    fn enter_lexical_numeric_region(
+        &mut self,
+        expr: &Expr,
+    ) -> Option<crate::operator_rules::LexicalNumericShapes> {
+        let mut shapes = std::mem::take(&mut self.lexical_numeric_shapes);
+        let previous = shapes.enter(expr, |name| {
+            self.visible_binding_index(name)
+                .map(|index| self.binding_type(index))
+        });
+        self.lexical_numeric_shapes = shapes;
+        previous
+    }
+
     pub(super) fn numeric_operand_type(
         &self,
         expected_result: Option<&ExpectedType>,
@@ -12,7 +42,10 @@ impl FunctionChecker<'_> {
             expected_result.map(|expected| &expected.ty),
             operands,
             |expr| {
-                if let Some(ty) = self.environment.numeric_syntax_shape(expr) {
+                if let Some(ty) = self.lexical_numeric_shapes.shape(expr) {
+                    return Some(ty);
+                }
+                if let Some(ty) = self.environment.numeric_syntax_shape(expr, self.function) {
                     return Some(ty);
                 }
                 Some(self.environment.numeric_operand_shape(
@@ -45,6 +78,8 @@ impl FunctionChecker<'_> {
             indices
                 .iter()
                 .map(|&index| {
+                    #[cfg(test)]
+                    crate::operator_rules::record_numeric_shape_work();
                     let mut binding = self.bindings[index].clone();
                     binding.ty = self.binding_type(index);
                     let captured = self

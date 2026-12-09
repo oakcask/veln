@@ -12,11 +12,12 @@ pub(super) struct NumericShapeTypes {
 }
 
 impl TypeEnvironment {
-    pub(crate) fn numeric_syntax_shape(&self, expr: &Expr) -> Option<Type> {
-        self.numeric_shape_types()
-            .arguments
-            .numeric_syntax
-            .shape(expr)
+    pub(crate) fn numeric_syntax_shape(&self, expr: &Expr, function: &Function) -> Option<Type> {
+        self.numeric_shape_types().arguments.numeric_syntax.shape(
+            expr,
+            function.module_name.as_deref(),
+            function.package_name.as_deref(),
+        )
     }
 
     fn numeric_shape_types(&self) -> &NumericShapeTypes {

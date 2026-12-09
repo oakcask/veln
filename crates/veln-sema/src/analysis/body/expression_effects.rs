@@ -179,8 +179,9 @@ impl<'a> FunctionChecker<'a> {
             ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
                 self.infer_begin_body(body, expected)
             }
-            ExprKind::Prefix { op, expr } => self.infer_prefix(*op, expr, expected),
-            ExprKind::Binary { op, left, right } => self.infer_binary(*op, left, right, expected),
+            ExprKind::Prefix { .. } | ExprKind::Binary { .. } => {
+                self.infer_numeric_operator(expr, expected)
+            }
             ExprKind::Missing
             | ExprKind::Hole { .. }
             | ExprKind::NamePath { .. }

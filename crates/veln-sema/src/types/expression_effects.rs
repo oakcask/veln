@@ -167,7 +167,12 @@ pub(super) fn collect_expr_effects(
     context: &ExprEffectContext<'_>,
     inferred: &mut Vec<String>,
 ) {
-    ExprEffectCollector { context, inferred }.collect(expr, expected);
+    ExprEffectCollector {
+        context,
+        inferred,
+        lexical_numeric_shapes: Default::default(),
+    }
+    .collect(expr, expected);
 }
 
 pub(super) fn effect_call_context(
@@ -177,6 +182,7 @@ pub(super) fn effect_call_context(
     context: &ExprEffectContext<'_>,
 ) -> Option<EffectCallContext> {
     ExprEffectCollector {
+        lexical_numeric_shapes: Default::default(),
         context,
         inferred: &mut Vec::new(),
     }
@@ -186,10 +192,24 @@ pub(super) fn effect_call_context(
 struct ExprEffectCollector<'context, 'data, 'output> {
     context: &'context ExprEffectContext<'data>,
     inferred: &'output mut Vec<String>,
+    lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
 }
 
 impl ExprEffectCollector<'_, '_, '_> {
     fn collect(&mut self, expr: &Expr, expected: Option<&Type>) {
+        let previous = self.lexical_numeric_shapes.enter(expr, |name| {
+            self.context
+                .bindings
+                .visible_index(name)
+                .map(|index| self.context.bindings[index].ty.clone())
+        });
+        self.collect_in_numeric_region(expr, expected);
+        if let Some(previous) = previous {
+            self.lexical_numeric_shapes = previous;
+        }
+    }
+
+    fn collect_in_numeric_region(&mut self, expr: &Expr, expected: Option<&Type>) {
         self.context.bindings.record_defer_reference(expr);
         match &expr.kind {
             ExprKind::Call { callee, args } => {
@@ -211,7 +231,12 @@ impl ExprEffectCollector<'_, '_, '_> {
             }
             ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
             ExprKind::Binary { left, right, .. } => {
-                let operand = effect_operator_operand_type(expr, expected, self.context);
+                let operand = effect_operator_operand_type(
+                    expr,
+                    expected,
+                    self.context,
+                    Some(&self.lexical_numeric_shapes),
+                );
                 self.collect(
                     left,
                     crate::operator_rules::operand_expected_type(left, operand.as_ref()),
@@ -222,7 +247,12 @@ impl ExprEffectCollector<'_, '_, '_> {
                 );
             }
             ExprKind::Prefix { expr: inner, .. } => {
-                let operand = effect_operator_operand_type(expr, expected, self.context);
+                let operand = effect_operator_operand_type(
+                    expr,
+                    expected,
+                    self.context,
+                    Some(&self.lexical_numeric_shapes),
+                );
                 self.collect(
                     inner,
                     crate::operator_rules::operand_expected_type(inner, operand.as_ref()),
@@ -258,6 +288,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         };
         let scrutinee_expected = input.as_ref().and_then(|input| input.params.first());
         ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         }
@@ -295,6 +326,7 @@ impl ExprEffectCollector<'_, '_, '_> {
                 ..context.clone()
             };
             ExprEffectCollector {
+                lexical_numeric_shapes: Default::default(),
                 context: &arm_context,
                 inferred: self.inferred,
             }
@@ -314,6 +346,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             ..self.context.clone()
         };
         ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         }
@@ -340,6 +373,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             ..self.context.clone()
         };
         let mut collector = ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         };
@@ -540,6 +574,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             ..self.context.clone()
         };
         let mut collector = ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         };
@@ -569,6 +604,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             ..self.context.clone()
         };
         ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         }
@@ -607,6 +643,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             ..self.context.clone()
         };
         let mut collector = ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         };

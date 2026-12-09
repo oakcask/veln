@@ -298,7 +298,7 @@ fn visit_nested_effect_regions(
         _ => {
             let expr_context =
                 context.expression_context(current_module, current_package, bindings);
-            let operand = effect_operator_operand_type(expr, expected, &expr_context);
+            let operand = effect_operator_operand_type(expr, expected, &expr_context, None);
             let call = effect_region_call_context(expr, expected, &expr_context);
             if let Some(call) = &call {
                 // Share admitted completion with the expression collector,

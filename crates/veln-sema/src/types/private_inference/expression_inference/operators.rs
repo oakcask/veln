@@ -202,7 +202,14 @@ impl PrivateSignatureInferContext<'_, '_> {
             // query's result shape, keyed by the referenced lexical inputs.
             // Re-entering an operand with Float context still performs a real
             // admission/completion check; it never consumes this shape cache.
-            if let Some(ty) = self.numeric_shapes.syntax.shape(expr) {
+            if let Some(ty) = self.numeric_shapes.lexical.shape(expr) {
+                return Some(ty);
+            }
+            if let Some(ty) =
+                self.numeric_shapes
+                    .syntax
+                    .shape(expr, self.current_module, self.current_package)
+            {
                 return Some(ty);
             }
             if let Some(ty) = self.fixed_numeric_operand_type(expr) {

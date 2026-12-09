@@ -386,7 +386,11 @@ pub(crate) fn capture_private_bindings<'e>(
     let mut captured = PrivateBindings::without_builtin(
         indices
             .iter()
-            .map(|&index| bindings[index].clone())
+            .map(|&index| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_shape_work();
+                bindings[index].clone()
+            })
             .collect(),
     );
     captured.has_builtin_callsite = bindings.has_builtin_callsite;

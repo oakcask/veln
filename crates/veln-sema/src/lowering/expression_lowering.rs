@@ -396,6 +396,32 @@ impl<'a> CoreLowerer<'a> {
                 .shallow_expr_type(base)
                 .and_then(|ty| ty.record_field(field).cloned()),
             ExprKind::Call { callee, args } => self.shallow_call_type(callee, args),
+            ExprKind::Prefix {
+                op: veln_ast::PrefixOp::Negate,
+                expr,
+            } => self
+                .shallow_expr_type(expr)
+                .filter(|ty| *ty == CoreType::int() || *ty == CoreType::float()),
+            ExprKind::Binary {
+                op: BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide,
+                left,
+                right,
+            } => {
+                let left = self.shallow_expr_type(left)?;
+                let right = self.shallow_expr_type(right)?;
+                if [left.clone(), right.clone()]
+                    .iter()
+                    .all(|ty| *ty == CoreType::int() || *ty == CoreType::float())
+                {
+                    Some(if left == CoreType::float() || right == CoreType::float() {
+                        CoreType::float()
+                    } else {
+                        CoreType::int()
+                    })
+                } else {
+                    None
+                }
+            }
             _ => None,
         }
     }

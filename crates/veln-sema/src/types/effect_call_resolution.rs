@@ -571,8 +571,12 @@ pub(super) fn effect_operator_operand_type(
     expr: &Expr,
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
+    lexical: Option<&crate::operator_rules::LexicalNumericShapes>,
 ) -> Option<Type> {
     crate::operator_rules::operator_operand_type(expr, expected, |operand| {
+        if let Some(ty) = lexical.and_then(|shapes| shapes.shape(operand)) {
+            return Some(ty);
+        }
         Some(infer_effect_numeric_operand_shape(
             operand,
             context.current_module,

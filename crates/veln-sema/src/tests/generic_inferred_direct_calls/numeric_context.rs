@@ -301,3 +301,133 @@ fn literal_numeric_chains_have_linear_shape_discovery_work() {
         assert!(pair[1] <= pair[0] * 2 + 32, "{measurements:?}");
     }
 }
+
+// Count visits, dependency name insertion/copy and lexical capture construction.
+// Both repeated and distinct local names must avoid overlapping scratch queries.
+#[test]
+fn lexical_numeric_chains_have_linear_shape_discovery_work() {
+    for distinct in [false, true] {
+        let measurements = [64, 128, 256].map(|depth| {
+            let names = (0..=depth).map(|i| if distinct { format!("x{i}") } else { "x".to_owned() }).collect::<Vec<_>>();
+            let declarations = if distinct {
+                names.iter().map(|name| format!(" let {name} = 1\n")).collect::<String>()
+            } else { " let x = 1\n".to_owned() };
+            let source = format!("fn wrapper() -> ()\n{declarations} let value = {}\n ()\nend\n", names.join(" + "));
+            let parsed = parse(&SourceFile::new("main.veln", source));
+            assert!(parsed.diagnostics.is_empty());
+            let module = lower_surface_ast(&parsed.tree);
+            crate::operator_rules::take_numeric_shape_work();
+            let started = std::time::Instant::now();
+            let diagnostics = analyze_surface_module(&module);
+            let work = crate::operator_rules::take_numeric_shape_work();
+            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+            eprintln!("lexical numeric distinct={distinct} depth={depth}: analyze={:?}, shape_work={work}", started.elapsed());
+            assert!(work > depth, "counter must cover actual analysis");
+            work
+        });
+        for pair in measurements.windows(2) {
+            assert!(
+                pair[1] <= pair[0] * 2 + 32,
+                "distinct={distinct}: {measurements:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mixed_lexical_numeric_modes_keep_closed_locals_and_lowered_float_operands() {
+    let (module, diagnostics) = analyze(
+        "fn caller(small: Int, large: Float) -> ()\n \
+         let value = -small * large / 2\n let unchanged: Int = small\n ()\nend\n",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    let core_caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
+    let ir_caller = ir.functions.iter().find(|f| f.name == "caller").unwrap();
+    for (name, expected) in [("value", Type::float()), ("unchanged", Type::int())] {
+        let core_value = core_caller
+            .body
+            .iter()
+            .find_map(|stmt| match &stmt.kind {
+                CoreStmtKind::Let {
+                    name: binding,
+                    expr,
+                    ..
+                } if binding == name => Some(expr),
+                _ => None,
+            })
+            .unwrap();
+        let ir_value = ir_caller
+            .body
+            .iter()
+            .find_map(|stmt| match &stmt.kind {
+                veln_ir::IrStmtKind::Let {
+                    name: binding,
+                    value,
+                    ..
+                } if binding == name => Some(value),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(core_value.ty, crate::type_lowering::core_type(&expected));
+        assert_eq!(ir_value.ty, core_value.ty);
+        if name == "value" {
+            let CoreExprKind::Call { args, .. } = &core_value.kind else {
+                panic!()
+            };
+            assert_eq!(args[0].ty, core_value.ty);
+            // Literal Int stays Int in core; the numeric call boundary widens it.
+            assert_eq!(args[1].ty, crate::type_lowering::core_type(&Type::int()));
+        }
+    }
+}
+
+#[test]
+fn lexical_numeric_defer_capture_and_shadow_keep_independent_primitive_instances() {
+    let source = "fn witness<T>(x: T) -> T effects [net]\n x\nend\n\
+         pub fn caller() -> () effects [net]\n let x = 1\n defer\n \
+         let captured = witness(x + -x)\n ()\nend\n \
+         let x = 1.5\n let current = witness(x + -x)\n ()\nend\n";
+    let (module, diagnostics) = analyze(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let (_, missing_effect) = analyze(&source.replace(
+        "pub fn caller() -> () effects [net]",
+        "pub fn caller() -> ()",
+    ));
+    assert_eq!(missing_effect.len(), 1, "{missing_effect:#?}");
+    assert_eq!(missing_effect[0].id, "effect.missing_public");
+    let environment = TypeEnvironment::from_module(&module);
+    let caller = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("caller"))
+        .unwrap();
+    let facts = crate::analysis::check_function_body_with_facts(
+        caller,
+        &environment,
+        &mut crate::analysis::VariantDiagnosticInterner::default(),
+    );
+    assert!(facts.diagnostics.is_empty(), "{:#?}", facts.diagnostics);
+    let instances = facts
+        .checked_call_types
+        .generic
+        .values()
+        .collect::<Vec<_>>();
+    assert_eq!(instances.len(), 2);
+    assert!(
+        instances
+            .iter()
+            .any(|instance| instance.result == Type::float())
+    );
+    assert!(
+        instances
+            .iter()
+            .any(|instance| instance.result == Type::int())
+    );
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    assert!(lowered.core.is_some() && lowered.ir.is_some());
+}

@@ -431,6 +431,20 @@ impl PrivateSignatureInferContext<'_, '_> {
         self.infer_query(expr, Some(expected), true, false)
     }
 
+    fn enter_lexical_numeric_region(
+        &mut self,
+        expr: &Expr,
+    ) -> Option<crate::operator_rules::LexicalNumericShapes> {
+        let mut lexical = std::mem::take(&mut self.numeric_shapes.lexical);
+        let previous = lexical.enter(expr, |name| {
+            self.bindings
+                .visible_index(name)
+                .map(|index| self.bindings[index].ty.clone())
+        });
+        self.numeric_shapes.lexical = lexical;
+        previous
+    }
+
     // Isolate per-expression acceptance and expected-context flags without
     // rebuilding the whole declaration environment on every recursive query.
     fn infer_query(
@@ -440,6 +454,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         admitted: bool,
         defer_constructor: bool,
     ) -> PrivateExprInference {
+        let previous_lexical = self.enter_lexical_numeric_region(expr);
         let failure_count = *self.failures;
         let previous_admitted = std::mem::replace(&mut self.expected_is_admitted, admitted);
         let previous_accepted = std::mem::replace(&mut self.accepted, true);
@@ -465,6 +480,9 @@ impl PrivateSignatureInferContext<'_, '_> {
         self.type_parameters = previous_parameters;
         self.expected_is_admitted = previous_admitted;
         self.accepted = previous_accepted && outcome.accepted;
+        if let Some(previous) = previous_lexical {
+            self.numeric_shapes.lexical = previous;
+        }
         outcome
     }
 

@@ -300,3 +300,58 @@ fn cached_shape_inputs_distinguish_earlier_and_later_capture_positions() {
         },
     );
 }
+
+#[test]
+fn lexical_numeric_regions_recheck_replaced_binding_types_and_written_context() {
+    with_query(
+        "x + -y",
+        PrivateBindings::without_builtin(vec![
+            Binding::new("x".into(), Type::int()),
+            Binding::new("y".into(), Type::float()),
+        ]),
+        |expr, context| {
+            for (x, y, result) in [
+                (Type::int(), Type::float(), Type::float()),
+                (Type::int(), Type::int(), Type::int()),
+                (Type::float(), Type::int(), Type::float()),
+            ] {
+                context.bindings[0].ty = x;
+                context.bindings[1].ty = y;
+                let outcome = context.infer_outcome(expr, None);
+                assert!(outcome.accepted && outcome.may_contribute);
+                assert_eq!(outcome.ty, result);
+            }
+            context.bindings[0].ty = Type::int();
+            // Widening the operator does not complete or rewrite a closed local.
+            assert_eq!(context.infer(expr, Some(&Type::float())), Type::float());
+            assert_eq!(context.bindings[0].ty, Type::int());
+            assert_eq!(context.infer(expr, None), Type::int());
+        },
+    );
+}
+
+#[test]
+fn lexical_numeric_regions_do_not_skip_defer_reference_writes() {
+    with_query(
+        "x + -x",
+        PrivateBindings::without_builtin(vec![Binding::new("x".into(), Type::int())]),
+        |expr, context| {
+            assert_eq!(context.infer(expr, None), Type::int());
+            assert!(!context.bindings.is_defer_captured(0));
+            context.bindings.begin_defer_capture();
+            assert_eq!(context.infer(expr, None), Type::int());
+            assert!(context.bindings.is_defer_captured(0));
+            context.bindings.end_defer_capture();
+            // Replacing a declaration must not inherit an earlier capture.
+            context.bindings.truncate(0);
+            context
+                .bindings
+                .push(Binding::new("x".into(), Type::float()));
+            context.bindings.begin_defer_capture();
+            assert!(!context.bindings.is_defer_captured(0));
+            assert_eq!(context.infer(expr, None), Type::float());
+            assert!(context.bindings.is_defer_captured(0));
+            context.bindings.end_defer_capture();
+        },
+    );
+}

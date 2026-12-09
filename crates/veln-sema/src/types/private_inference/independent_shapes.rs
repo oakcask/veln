@@ -45,6 +45,8 @@ struct Capture {
 
 impl Capture {
     fn read(index: usize, bindings: &PrivateBindings) -> Self {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_shape_work();
         let binding = &bindings[index];
         Self {
             index,
@@ -61,7 +63,11 @@ impl Capture {
                     bindings
                         .alias_group_members(group)
                         .iter()
-                        .map(|&index| (index, bindings[index].ty.clone()))
+                        .map(|&index| {
+                            #[cfg(test)]
+                            crate::operator_rules::record_numeric_shape_work();
+                            (index, bindings[index].ty.clone())
+                        })
                         .collect()
                 }),
             scheme: binding
@@ -145,6 +151,11 @@ pub(super) fn prepare(
     {
         return None;
     }
+    // Closed arithmetic has no completion to memoize. Check its operands
+    // normally instead of rebuilding descendant capture sets at every node.
+    if context.numeric_shapes.lexical.shape(expr).is_some() {
+        return None;
+    }
     let shapes = context.independent_shapes.as_ref()?;
     let inputs = Inputs::read(expr, expected, context);
     if let Some(shape) = shapes.get(&expr.node_id)
@@ -204,6 +215,7 @@ impl Inputs {
 pub(super) struct NumericShapes {
     outcomes: BTreeMap<veln_ast::NodeId, Vec<(Inputs, Type)>>,
     pub(super) syntax: crate::operator_rules::NumericSyntaxShapes,
+    pub(super) lexical: crate::operator_rules::LexicalNumericShapes,
     dependencies: aliases_and_bindings::ReferenceDependencies,
 }
 

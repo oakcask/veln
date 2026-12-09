@@ -2,13 +2,25 @@ use super::*;
 use crate::semantic_model::Type;
 use std::collections::HashMap;
 use std::sync::Mutex;
+use veln_source::SourcePath;
 
 // Only literal arithmetic has a context-independent numeric shape. All calls,
 // places and lexical regions still need the ordinary scoped query. These facts
 // select operator mode; they never certify admission or replace operand checks.
 #[derive(Default)]
 pub(crate) struct NumericSyntaxShapes {
-    shapes: Mutex<HashMap<veln_ast::NodeId, Option<NumericKind>>>,
+    shapes: Mutex<HashMap<SourceOwner, HashMap<veln_ast::NodeId, Option<NumericKind>>>>,
+}
+
+// NodeIds restart in every lowered source. Package-relative paths may also be
+// identical across dependencies, so a path alone is not a source identity.
+// These caches belong to one immutable analysis environment (or one scoped
+// inference query); the owner and path select the source within that lifetime.
+#[derive(PartialEq, Eq, Hash)]
+struct SourceOwner {
+    package: Option<String>,
+    module: Option<String>,
+    path: SourcePath,
 }
 
 #[derive(Clone, Copy)]
@@ -18,17 +30,32 @@ enum NumericKind {
 }
 
 impl NumericSyntaxShapes {
-    pub(crate) fn shape(&self, expr: &Expr) -> Option<Type> {
-        self.kind(expr).map(|kind| match kind {
+    pub(crate) fn shape(
+        &self,
+        expr: &Expr,
+        current_module: Option<&str>,
+        current_package: Option<&str>,
+    ) -> Option<Type> {
+        let owner = SourceOwner {
+            package: current_package.map(str::to_owned),
+            module: current_module.map(str::to_owned),
+            path: expr.span.file.clone(),
+        };
+        let mut sources = self.shapes.lock().unwrap();
+        let shapes = sources.entry(owner).or_default();
+        Self::kind(expr, shapes).map(|kind| match kind {
             NumericKind::Int => Type::int(),
             NumericKind::Float => Type::float(),
         })
     }
 
-    fn kind(&self, expr: &Expr) -> Option<NumericKind> {
+    fn kind(
+        expr: &Expr,
+        shapes: &mut HashMap<veln_ast::NodeId, Option<NumericKind>>,
+    ) -> Option<NumericKind> {
         #[cfg(test)]
         record_work();
-        if let Some(kind) = self.shapes.lock().unwrap().get(&expr.node_id) {
+        if let Some(kind) = shapes.get(&expr.node_id) {
             return *kind;
         }
         let kind = match &expr.kind {
@@ -37,12 +64,12 @@ impl NumericSyntaxShapes {
             ExprKind::Prefix {
                 op: veln_ast::PrefixOp::Negate,
                 expr,
-            } => self.kind(expr),
+            } => Self::kind(expr, shapes),
             ExprKind::Binary {
                 op: BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide,
                 left,
                 right,
-            } => match (self.kind(left), self.kind(right)) {
+            } => match (Self::kind(left, shapes), Self::kind(right, shapes)) {
                 (Some(NumericKind::Float), Some(_)) | (Some(_), Some(NumericKind::Float)) => {
                     Some(NumericKind::Float)
                 }
@@ -51,7 +78,7 @@ impl NumericSyntaxShapes {
             },
             _ => None,
         };
-        self.shapes.lock().unwrap().insert(expr.node_id, kind);
+        shapes.insert(expr.node_id, kind);
         kind
     }
 }

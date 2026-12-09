@@ -1,0 +1,6 @@
+use main as first from "numeric/first"
+use main as second from "numeric/second"
+fn caller() -> ()
+ first::check(0.0)
+ second::check(0.0)
+end
