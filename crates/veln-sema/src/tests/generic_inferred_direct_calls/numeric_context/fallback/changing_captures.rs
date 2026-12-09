@@ -85,63 +85,76 @@ fn changing_pending_captures_preserve_completion_and_checked_lowering() {
                 let caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
                 let typed = ir.functions.iter().find(|f| f.name == "caller").unwrap();
                 let vector = crate::type_lowering::core_type(&Type::vec(element));
-                let core_fixed = caller
-                    .body
-                    .iter()
-                    .filter_map(|s| match &s.kind {
-                        CoreStmtKind::Let { name, ty, expr } if name.starts_with("fixed") => {
-                            Some((ty, &expr.ty))
-                        }
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>();
-                let ir_fixed = typed
-                    .body
-                    .iter()
-                    .filter_map(|s| match &s.kind {
-                        veln_ir::IrStmtKind::Let { name, ty, value }
-                            if name.starts_with("fixed") =>
-                        {
-                            Some((ty, &value.ty))
-                        }
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>();
-                assert_eq!(core_fixed.len(), terms);
-                assert!(core_fixed.iter().all(|pair| *pair == (&vector, &vector)));
-                assert_eq!(ir_fixed, core_fixed);
+                assert_completed_vectors(&caller.body, &typed.body, &vector, terms);
                 if deferred {
-                    let block = caller
-                        .body
-                        .iter()
-                        .find_map(|s| match &s.kind {
-                            CoreStmtKind::Defer(block) => Some(block),
-                            _ => None,
-                        })
-                        .unwrap();
-                    let ir_block = typed
-                        .body
-                        .iter()
-                        .find_map(|s| match &s.kind {
-                            veln_ir::IrStmtKind::Defer(block) => Some(block),
-                            _ => None,
-                        })
-                        .unwrap();
-                    assert_eq!(block.captures.len(), terms);
-                    assert_eq!(ir_block.captures.len(), terms);
-                    let pending = crate::type_lowering::core_type(&Type::vec(Type::Unknown));
-                    for (capture, typed_capture) in block.captures.iter().zip(&ir_block.captures) {
-                        assert_eq!(capture.ty, pending);
-                        assert_eq!(typed_capture.ty, pending);
-                        assert_eq!(capture.name, typed_capture.name);
-                    }
-                    assert_numeric_sum(&block.body, &ir_block.body);
+                    assert_deferred_vectors(caller, typed, terms);
                 } else {
                     assert_numeric_sum(&caller.body, &typed.body);
                 }
             }
         }
     }
+}
+
+fn assert_completed_vectors(
+    core: &[veln_core::CoreStmt],
+    ir: &[veln_ir::IrStmt],
+    vector: &veln_core::CoreType,
+    terms: usize,
+) {
+    let core_fixed = core
+        .iter()
+        .filter_map(|s| match &s.kind {
+            CoreStmtKind::Let { name, ty, expr } if name.starts_with("fixed") => {
+                Some((ty, &expr.ty))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let ir_fixed = ir
+        .iter()
+        .filter_map(|s| match &s.kind {
+            veln_ir::IrStmtKind::Let { name, ty, value } if name.starts_with("fixed") => {
+                Some((ty, &value.ty))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(core_fixed.len(), terms);
+    assert!(core_fixed.iter().all(|pair| *pair == (vector, vector)));
+    assert_eq!(ir_fixed, core_fixed);
+}
+
+fn assert_deferred_vectors(
+    caller: &veln_core::CoreFunction,
+    typed: &veln_ir::IrFunction,
+    terms: usize,
+) {
+    let block = caller
+        .body
+        .iter()
+        .find_map(|s| match &s.kind {
+            CoreStmtKind::Defer(block) => Some(block),
+            _ => None,
+        })
+        .unwrap();
+    let ir_block = typed
+        .body
+        .iter()
+        .find_map(|s| match &s.kind {
+            veln_ir::IrStmtKind::Defer(block) => Some(block),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(block.captures.len(), terms);
+    assert_eq!(ir_block.captures.len(), terms);
+    let pending = crate::type_lowering::core_type(&Type::vec(Type::Unknown));
+    for (capture, typed_capture) in block.captures.iter().zip(&ir_block.captures) {
+        assert_eq!(capture.ty, pending);
+        assert_eq!(typed_capture.ty, pending);
+        assert_eq!(capture.name, typed_capture.name);
+    }
+    assert_numeric_sum(&block.body, &ir_block.body);
 }
 
 #[test]

@@ -105,105 +105,11 @@ impl NumericInputs {
     }
 
     fn read_current(expr: &Expr, context: &PrivateSignatureInferContext<'_, '_>) -> Self {
-        let names = context.numeric_shapes.dependencies.names(expr);
+        let indices = referenced_indices(expr, context);
         let bindings = &*context.bindings;
-        let indices = names
-            .iter()
-            .map(|name| {
-                #[cfg(test)]
-                crate::operator_rules::record_numeric_reference_work();
-                bindings.visible_index(name)
-            })
-            .collect::<Vec<_>>();
-        let mut roots = HashMap::new();
-        let places = indices
-            .iter()
-            .enumerate()
-            .map(|(ordinal, index)| {
-                let key = index.map(|index| bindings.match_refinements.binding_key(index));
-                if let Some((root, _)) = &key {
-                    #[cfg(test)]
-                    crate::operator_rules::record_numeric_fact_work();
-                    roots.entry(root.clone()).or_insert(ordinal);
-                }
-                key
-            })
-            .collect::<Vec<_>>();
-        let normalize = |(root, fields): PlaceKey| {
-            #[cfg(test)]
-            for _ in 0..=fields.len() {
-                crate::operator_rules::record_numeric_fact_work();
-            }
-            let root = match root {
-                PlaceRootKey::Binding(_) => NumericRoot::Capture(*roots.get(&root)?),
-                PlaceRootKey::ModuleValue(identity) => NumericRoot::Module(identity),
-            };
-            Some((root, fields))
-        };
-        let mut groups = BTreeMap::new();
-        let mut states = context.numeric_shapes.captures.borrow_mut();
-        let captures = indices
-            .into_iter()
-            .zip(places)
-            .enumerate()
-            .map(|(ordinal, (index, place))| {
-                let index = index?;
-                #[cfg(test)]
-                crate::operator_rules::record_numeric_capture_work();
-                let binding = &bindings[index];
-                let state = NumericCapture {
-                    identity: binding.identity.clone(),
-                    ty: binding.ty.clone(),
-                    feasible: bindings
-                        .match_refinements
-                        .feasible_type(bindings.match_refinements.binding_place(index), bindings)
-                        .cloned(),
-                    field_backed: bindings
-                        .match_refinements
-                        .is_field_backed(bindings.match_refinements.binding_place(index)),
-                    defer_capture_position: bindings.defer_capture_position(index),
-                    outside_defer: bindings
-                        .defer_capture_boundary()
-                        .is_some_and(|boundary| index < boundary),
-                    scheme: binding
-                        .generic_scheme
-                        .as_ref()
-                        .map(|s| (s.node_id, s.target_name.clone())),
-                    call_bound_effect_row: binding.call_bound_effect_row.clone(),
-                    private_function_value: binding.private_function_value.clone(),
-                };
-                let state = match states.entry(binding.identity.clone()) {
-                    std::collections::btree_map::Entry::Occupied(mut entry) => {
-                        if entry.get().as_ref() != &state {
-                            entry.insert(Rc::new(state));
-                        }
-                        entry.get().clone()
-                    }
-                    std::collections::btree_map::Entry::Vacant(entry) => {
-                        entry.insert(Rc::new(state)).clone()
-                    }
-                };
-                Some(NumericCaptureInput {
-                    state: state.clone(),
-                    alias: binding
-                        .transparent_alias_group
-                        .map(|group| *groups.entry(group).or_insert(ordinal)),
-                    place: normalize(place.expect("visible binding place"))
-                        .expect("referenced root"),
-                })
-            })
-            .collect();
-        let mut facts = bindings
-            .match_refinements
-            .numeric_shape_facts()
-            .into_iter()
-            .filter_map(|(place, ty)| Some((normalize(place)?, ty)))
-            .collect::<Vec<_>>();
-        facts.sort_by(|a, b| {
-            #[cfg(test)]
-            crate::operator_rules::record_numeric_fact_work();
-            a.0.cmp(&b.0)
-        });
+        let (places, roots) = reference_places(&indices, bindings);
+        let captures = capture_inputs(indices, places, &roots, context);
+        let facts = refinement_facts(bindings, &roots);
         Self {
             captures,
             facts,
@@ -215,6 +121,147 @@ impl NumericInputs {
             caller: bindings.caller().cloned(),
             return_context: bindings.return_context.clone(),
             builtin_callsite: bindings.has_builtin_callsite(),
+        }
+    }
+}
+
+type ReferencedRoots = HashMap<PlaceRootKey, usize>;
+
+fn referenced_indices(
+    expr: &Expr,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> Vec<Option<usize>> {
+    context
+        .numeric_shapes
+        .dependencies
+        .names(expr)
+        .iter()
+        .map(|name| {
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_reference_work();
+            context.bindings.visible_index(name)
+        })
+        .collect()
+}
+
+fn reference_places(
+    indices: &[Option<usize>],
+    bindings: &PrivateBindings,
+) -> (Vec<Option<PlaceKey>>, ReferencedRoots) {
+    let mut roots = HashMap::new();
+    let places = indices
+        .iter()
+        .enumerate()
+        .map(|(ordinal, index)| {
+            let key = index.map(|index| bindings.match_refinements.binding_key(index));
+            if let Some((root, _)) = &key {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_fact_work();
+                roots.entry(root.clone()).or_insert(ordinal);
+            }
+            key
+        })
+        .collect();
+    (places, roots)
+}
+
+fn normalize_place(roots: &ReferencedRoots, (root, fields): PlaceKey) -> Option<NumericPlace> {
+    #[cfg(test)]
+    for _ in 0..=fields.len() {
+        crate::operator_rules::record_numeric_fact_work();
+    }
+    let root = match root {
+        PlaceRootKey::Binding(_) => NumericRoot::Capture(*roots.get(&root)?),
+        PlaceRootKey::ModuleValue(identity) => NumericRoot::Module(identity),
+    };
+    Some((root, fields))
+}
+
+fn capture_inputs(
+    indices: Vec<Option<usize>>,
+    places: Vec<Option<PlaceKey>>,
+    roots: &ReferencedRoots,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> Vec<Option<NumericCaptureInput>> {
+    let mut groups = BTreeMap::new();
+    let mut states = context.numeric_shapes.captures.borrow_mut();
+    indices
+        .into_iter()
+        .zip(places)
+        .enumerate()
+        .map(|(ordinal, (index, place))| {
+            let index = index?;
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_capture_work();
+            let binding = &context.bindings[index];
+            let state = NumericCapture::read(index, context.bindings).intern(&mut states);
+            Some(NumericCaptureInput {
+                state: state.clone(),
+                alias: binding
+                    .transparent_alias_group
+                    .map(|group| *groups.entry(group).or_insert(ordinal)),
+                place: normalize_place(roots, place.expect("visible binding place"))
+                    .expect("referenced root"),
+            })
+        })
+        .collect()
+}
+
+fn refinement_facts(
+    bindings: &PrivateBindings,
+    roots: &ReferencedRoots,
+) -> Vec<(NumericPlace, Type)> {
+    let mut facts = bindings
+        .match_refinements
+        .numeric_shape_facts()
+        .into_iter()
+        .filter_map(|(place, ty)| Some((normalize_place(roots, place)?, ty)))
+        .collect::<Vec<_>>();
+    facts.sort_by(|a, b| {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_fact_work();
+        a.0.cmp(&b.0)
+    });
+    facts
+}
+
+impl NumericCapture {
+    fn read(index: usize, bindings: &PrivateBindings) -> Self {
+        let binding = &bindings[index];
+        Self {
+            identity: binding.identity.clone(),
+            ty: binding.ty.clone(),
+            feasible: bindings
+                .match_refinements
+                .feasible_type(bindings.match_refinements.binding_place(index), bindings)
+                .cloned(),
+            field_backed: bindings
+                .match_refinements
+                .is_field_backed(bindings.match_refinements.binding_place(index)),
+            defer_capture_position: bindings.defer_capture_position(index),
+            outside_defer: bindings
+                .defer_capture_boundary()
+                .is_some_and(|boundary| index < boundary),
+            scheme: binding
+                .generic_scheme
+                .as_ref()
+                .map(|s| (s.node_id, s.target_name.clone())),
+            call_bound_effect_row: binding.call_bound_effect_row.clone(),
+            private_function_value: binding.private_function_value.clone(),
+        }
+    }
+
+    fn intern(self, states: &mut BTreeMap<BindingIdentity, Rc<Self>>) -> Rc<Self> {
+        match states.entry(self.identity.clone()) {
+            std::collections::btree_map::Entry::Occupied(mut entry) => {
+                if entry.get().as_ref() != &self {
+                    entry.insert(Rc::new(self));
+                }
+                entry.get().clone()
+            }
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(Rc::new(self)).clone()
+            }
         }
     }
 }

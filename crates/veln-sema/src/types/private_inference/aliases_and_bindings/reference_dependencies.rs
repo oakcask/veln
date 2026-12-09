@@ -53,7 +53,14 @@ impl ReferenceDependencies {
         if let Some(node) = self.nodes.borrow().get(&expr.node_id) {
             return node.clone();
         }
-        let direct = direct_referenced_binding_names(expr)
+        let direct = self.intern_direct_names(expr);
+        let mut children = Vec::new();
+        expr.for_each_child(&mut |child| children.push(self.node(child)));
+        self.assemble_node(expr, &direct, &children)
+    }
+
+    fn intern_direct_names(&self, expr: &Expr) -> Vec<std::rc::Rc<str>> {
+        direct_referenced_binding_names(expr)
             .into_iter()
             .map(|name| {
                 #[cfg(test)]
@@ -68,15 +75,15 @@ impl ReferenceDependencies {
                 self.ordered_names.borrow_mut().push(name.clone());
                 name
             })
-            .collect::<Vec<_>>();
-        let mut children = Vec::new();
-        expr.for_each_child(&mut |child| children.push(self.node(child)));
-        let shared = Self::shared_names(&direct, &children);
+            .collect()
+    }
+
+    fn merged_child_bits(children: &[std::rc::Rc<Dependencies>]) -> std::rc::Rc<Vec<u64>> {
         let mut bits = children
             .iter()
             .max_by_key(|child| child.bits.len())
             .map_or_else(|| std::rc::Rc::new(Vec::new()), |child| child.bits.clone());
-        for child in &children {
+        for child in children {
             if std::rc::Rc::ptr_eq(&bits, &child.bits) {
                 continue;
             }
@@ -94,14 +101,18 @@ impl ReferenceDependencies {
                 }
             }
         }
-        for name in &direct {
+        bits
+    }
+
+    fn insert_direct_names(&self, bits: &mut std::rc::Rc<Vec<u64>>, direct: &[std::rc::Rc<str>]) {
+        for name in direct {
             let id = self.names.borrow()[name];
             let (word, bit) = (id / 64, 1u64 << (id % 64));
             #[cfg(test)]
             crate::operator_rules::record_numeric_reference_work();
             if bits.get(word).is_none_or(|value| value & bit == 0) {
                 #[cfg(test)]
-                if std::rc::Rc::strong_count(&bits) > 1 {
+                if std::rc::Rc::strong_count(bits) > 1 {
                     for _ in 0..bits.len() {
                         crate::operator_rules::record_numeric_reference_work();
                     }
@@ -110,11 +121,22 @@ impl ReferenceDependencies {
                 for _ in bits.len()..word + 1 {
                     crate::operator_rules::record_numeric_reference_work();
                 }
-                let bits = std::rc::Rc::make_mut(&mut bits);
+                let bits = std::rc::Rc::make_mut(bits);
                 bits.resize(bits.len().max(word + 1), 0);
                 bits[word] |= bit;
             }
         }
+    }
+
+    fn assemble_node(
+        &self,
+        expr: &Expr,
+        direct: &[std::rc::Rc<str>],
+        children: &[std::rc::Rc<Dependencies>],
+    ) -> std::rc::Rc<Dependencies> {
+        let shared = Self::shared_names(direct, children);
+        let mut bits = Self::merged_child_bits(children);
+        self.insert_direct_names(&mut bits, direct);
         let node = std::rc::Rc::new(Dependencies { shared, bits });
         self.nodes.borrow_mut().insert(expr.node_id, node.clone());
         node
