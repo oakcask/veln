@@ -46,32 +46,7 @@ fn assert_annotation_queries(
     accepted: bool,
     nominal: bool,
 ) {
-    let source = format!(
-        "fn consume{}(value: Int) -> () effects [net]\n ()\nend\n\
-                 fn argument() -> () effects [fs]\n ()\nend\n\
-                 fn wrapper() -> ()\n consume{}(begin\n argument()\n let _: {annotation} = {initializer}\n 0\n end)\nend\n",
-        if joint { "<T, effect E>" } else { "" },
-        if joint { "<Int>" } else { "" },
-    );
-    let source = if nominal {
-        format!(
-            "effect Ask\n value() -> Int\nend\neffect Other\n value() -> Int\nend\nfn ask() -> Int effects [Ask]\n 1\nend\n{source}"
-        )
-    } else {
-        source
-    };
-    let source_file = SourceFile::new("main.veln", &source);
-    let parsed = veln_syntax::parse(&source_file);
-    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
-    let module = if nominal {
-        veln_ast::lower_surface_ast_with_module_identity(
-            &parsed.tree,
-            "main".into(),
-            source_file.span(veln_source::TextRange::at(0)),
-        )
-    } else {
-        lower_surface_ast(&parsed.tree)
-    };
+    let (source, module) = annotation_query_fixture(joint, annotation, initializer, nominal);
     let environment = TypeEnvironment::from_module(&module);
     assert_inferred_annotation_effects(&environment, accepted, &source);
     let functions = environment
@@ -111,6 +86,41 @@ fn assert_annotation_queries(
         handlers: &[],
     };
     assert_expression_annotation_queries(&module, &context, accepted, &source);
+}
+
+fn annotation_query_fixture(
+    joint: bool,
+    annotation: &str,
+    initializer: &str,
+    nominal: bool,
+) -> (String, veln_ast::SurfaceModule) {
+    let source = format!(
+        "fn consume{}(value: Int) -> () effects [net]\n ()\nend\n\
+                 fn argument() -> () effects [fs]\n ()\nend\n\
+                 fn wrapper() -> ()\n consume{}(begin\n argument()\n let _: {annotation} = {initializer}\n 0\n end)\nend\n",
+        if joint { "<T, effect E>" } else { "" },
+        if joint { "<Int>" } else { "" },
+    );
+    let source = if nominal {
+        format!(
+            "effect Ask\n value() -> Int\nend\neffect Other\n value() -> Int\nend\nfn ask() -> Int effects [Ask]\n 1\nend\n{source}"
+        )
+    } else {
+        source
+    };
+    let source_file = SourceFile::new("main.veln", &source);
+    let parsed = veln_syntax::parse(&source_file);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = if nominal {
+        veln_ast::lower_surface_ast_with_module_identity(
+            &parsed.tree,
+            "main".into(),
+            source_file.span(veln_source::TextRange::at(0)),
+        )
+    } else {
+        lower_surface_ast(&parsed.tree)
+    };
+    (source, module)
 }
 
 fn assert_expression_annotation_queries(
