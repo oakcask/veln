@@ -345,6 +345,45 @@ impl ExplicitCallTypes {
         }
     }
 
+    // Direct declaration admission is independent of argument recovery and
+    // recursive syntax traversal; local schemes retain their own arguments.
+    fn record_direct_instance(
+        &mut self,
+        expr: &Expr,
+        caller: &Function,
+        environment: &TypeEnvironment,
+        signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
+        arguments: &[Type],
+    ) {
+        if let Some(declaration) = explicit_function(expr, caller, environment)
+            && let Some(function) = signatures.get(&(
+                declaration.package_name.as_deref(),
+                declaration.module_name.as_deref(),
+                declaration.name.as_str(),
+            ))
+            && accepts_complete_explicit_instance(function, arguments.len(), environment)
+        {
+            let mut instance = explicit_instance(function, arguments, environment);
+            let caller_key = caller.name.as_ref().map(|name| {
+                (
+                    caller.package_name.clone(),
+                    caller.module_name.clone(),
+                    name.clone(),
+                )
+            });
+            instance.recursive_instance_accepted =
+                self.recursive_arguments_accepted(caller_key.as_ref(), function, arguments);
+            self.calls.insert(
+                ExplicitCallSite::new(
+                    expr,
+                    caller.module_name.as_deref(),
+                    caller.package_name.as_deref(),
+                ),
+                instance,
+            );
+        }
+    }
+
     fn expr(
         &mut self,
         expr: &Expr,
@@ -373,35 +412,9 @@ impl ExplicitCallTypes {
                 caller.package_name.as_deref(),
             ));
         }
-        if let Some(arguments) = &arguments
-            && let Some(declaration) = explicit_function(expr, caller, environment)
-            && let Some(function) = signatures.get(&(
-                declaration.package_name.as_deref(),
-                declaration.module_name.as_deref(),
-                declaration.name.as_str(),
-            ))
-            && accepts_complete_explicit_instance(function, arguments.len(), environment)
-        {
-            let mut instance = explicit_instance(function, arguments, environment);
-            let caller_key = caller.name.as_ref().map(|name| {
-                (
-                    caller.package_name.clone(),
-                    caller.module_name.clone(),
-                    name.clone(),
-                )
-            });
-            instance.recursive_instance_accepted =
-                self.recursive_arguments_accepted(caller_key.as_ref(), function, arguments);
-            self.calls.insert(
-                ExplicitCallSite::new(
-                    expr,
-                    caller.module_name.as_deref(),
-                    caller.package_name.as_deref(),
-                ),
-                instance,
-            );
+        if let Some(arguments) = &arguments {
+            self.record_direct_instance(expr, caller, environment, signatures, arguments);
         }
-
         // Local schemes need resolved arguments even without a complete direct
         // declaration instance. Move the parsed vector only after borrowing it.
         if let Some(arguments) = arguments {

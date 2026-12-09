@@ -25,6 +25,41 @@ fn callee(caller: &Function) -> &Expr {
     callee
 }
 
+// Vary supplied signatures independently from the environment snapshot.
+fn indexed_signature(environment: &TypeEnvironment, case: &str) -> FunctionSignature {
+    let mut signature = environment.function("identity").unwrap().clone();
+    signature.target_name = "fresh_identity".to_string();
+    match case {
+        "no_binders" => signature.type_parameters.clear(),
+        "variadic" => signature.variadic = Some(Type::int()),
+        "unknown_parameter" => signature.params = vec![Type::Unknown].into(),
+        "unknown_result" => signature.return_type = Type::Unknown,
+        _ => {}
+    }
+    signature
+}
+
+fn assert_complete_instance(
+    case: &str,
+    caller: &Function,
+    query: (crate::semantic_model::TypeArgs, Type),
+    indexed: &ExplicitCallType,
+) {
+    let context = TypeParameterIdentityContext::for_function(caller);
+    let expected = if case == "caller_owned" {
+        Type::resolved_named("R", context.identity("R").unwrap(), vec![])
+    } else {
+        Type::int()
+    };
+    let (params, result) = query;
+    assert_eq!(params.as_slice(), std::slice::from_ref(&expected), "{case}");
+    assert_eq!(result, expected, "{case}");
+    assert_eq!(indexed.params, params, "{case}");
+    assert_eq!(indexed.result, result, "{case}");
+    assert_eq!(indexed.target_name, "fresh_identity");
+    assert!(indexed.call_bound_row.is_none());
+}
+
 #[test]
 fn explicit_index_and_silent_query_admit_only_complete_fixed_arity_instances() {
     for (case, call, accepted) in [
@@ -40,37 +75,14 @@ fn explicit_index_and_silent_query_admit_only_complete_fixed_arity_instances() {
         let (module, environment) = fixture(call);
         let caller = &module.functions[1];
         let callee = callee(caller);
-        // The pre-inference index must use its supplied signature, not replace
-        // it with the environment's independently resolved declaration snapshot.
-        let mut signature = environment.function("identity").unwrap().clone();
-        signature.target_name = "fresh_identity".to_string();
-        match case {
-            "no_binders" => signature.type_parameters.clear(),
-            "variadic" => signature.variadic = Some(Type::int()),
-            "unknown_parameter" => signature.params = vec![Type::Unknown].into(),
-            "unknown_result" => signature.return_type = Type::Unknown,
-            _ => {}
-        }
+        let signature = indexed_signature(&environment, case);
         let query = instance_types(&signature, callee, caller, &environment);
         let index = ExplicitCallTypes::from_signatures(&module, &[signature], &environment);
         let indexed = index.get(callee, None, None);
         assert_eq!(query.is_some(), accepted, "{case}: silent query");
         assert_eq!(indexed.is_some(), accepted, "{case}: index");
         if accepted {
-            let context = TypeParameterIdentityContext::for_function(caller);
-            let expected = if case == "caller_owned" {
-                Type::resolved_named("R", context.identity("R").unwrap(), vec![])
-            } else {
-                Type::int()
-            };
-            let (params, result) = query.unwrap();
-            let indexed = indexed.unwrap();
-            assert_eq!(params.as_slice(), std::slice::from_ref(&expected), "{case}");
-            assert_eq!(result, expected, "{case}");
-            assert_eq!(indexed.params, params, "{case}");
-            assert_eq!(indexed.result, result, "{case}");
-            assert_eq!(indexed.target_name, "fresh_identity");
-            assert!(indexed.call_bound_row.is_none());
+            assert_complete_instance(case, caller, query.unwrap(), indexed.unwrap());
         }
     }
 }
@@ -99,42 +111,57 @@ fn explicit_local_scheme_arguments_survive_missing_direct_declaration_instances(
     }
 }
 
+fn recursive_fixture(accepted: bool) -> (SurfaceModule, TypeEnvironment) {
+    let parsed = veln_syntax::parse(&SourceFile::new(
+        "main.veln",
+        format!(
+            "fn recursive<T>(value: T) -> T\n recursive<{}>({})\nend\n",
+            if accepted { "T" } else { "Int" },
+            if accepted { "value" } else { "1" }
+        ),
+    ));
+    assert!(parsed.diagnostics.is_empty());
+    let module = lower_surface_ast(&parsed.tree);
+    let environment = TypeEnvironment::from_module(&module);
+    (module, environment)
+}
+
+fn recursive_argument(signature: &FunctionSignature, accepted: bool) -> Type {
+    if accepted {
+        Type::resolved_named("T", signature.type_parameters[0].identity.clone(), vec![])
+    } else {
+        Type::int()
+    }
+}
+
 #[test]
-fn recursive_rejection_preserves_query_shapes_without_certifying_selection() {
+fn recursive_rejection_preserves_explicit_query_shapes() {
     for accepted in [false, true] {
-        let parsed = veln_syntax::parse(&SourceFile::new(
-            "main.veln",
-            format!(
-                "fn recursive<T>(value: T) -> T\n recursive<{}>({})\nend\n",
-                if accepted { "T" } else { "Int" },
-                if accepted { "value" } else { "1" }
-            ),
-        ));
-        assert!(parsed.diagnostics.is_empty());
-        let module = lower_surface_ast(&parsed.tree);
-        let environment = TypeEnvironment::from_module(&module);
-        let caller = &module.functions[0];
+        let (module, environment) = recursive_fixture(accepted);
         let signature = environment.function("recursive").unwrap();
         let index = ExplicitCallTypes::new(&module, std::slice::from_ref(signature), &environment);
-        let key = (None, None, "recursive".to_owned());
-        let expected_argument = if accepted {
-            Type::resolved_named("T", signature.type_parameters[0].identity.clone(), vec![])
-        } else {
-            Type::int()
-        };
-        let instance = index.get(callee(caller), None, None).unwrap();
+        let instance = index.get(callee(&module.functions[0]), None, None).unwrap();
+        let argument = recursive_argument(signature, accepted);
         assert_eq!(instance.recursive_instance_accepted, accepted);
-        assert_eq!(
-            instance.params.as_slice(),
-            std::slice::from_ref(&expected_argument)
-        );
-        assert_eq!(instance.result, expected_argument);
+        assert_eq!(instance.params.as_slice(), std::slice::from_ref(&argument));
+        assert_eq!(instance.result, argument);
+    }
+}
+
+#[test]
+fn recursive_rejection_does_not_certify_function_value_selection() {
+    for accepted in [false, true] {
+        let (module, environment) = recursive_fixture(accepted);
+        let signature = environment.function("recursive").unwrap();
+        let index = ExplicitCallTypes::new(&module, std::slice::from_ref(signature), &environment);
+        let argument = recursive_argument(signature, accepted);
         let expected = Type::Function {
-            params: vec![expected_argument.clone()].into(),
+            params: vec![argument.clone()].into(),
             variadic: None,
-            return_type: Box::new(expected_argument),
+            return_type: Box::new(argument),
             effects: vec![],
         };
+        let key = (None, None, "recursive".to_owned());
         let evidence =
             function_value_evidence(signature, Some(&expected), &environment.adts, |arguments| {
                 index.recursive_arguments_accepted(Some(&key), signature, arguments)
@@ -142,10 +169,21 @@ fn recursive_rejection_preserves_query_shapes_without_certifying_selection() {
             .unwrap();
         assert_eq!(evidence.ty, expected);
         assert_eq!(evidence.selected, accepted);
+    }
+}
+
+#[test]
+fn recursive_rejection_preserves_inference_shape_without_admitting_completion() {
+    for accepted in [false, true] {
+        let (module, environment) = recursive_fixture(accepted);
+        let signature = environment.function("recursive").unwrap();
+        let index = ExplicitCallTypes::new(&module, std::slice::from_ref(signature), &environment);
+        let instance = index.get(callee(&module.functions[0]), None, None).unwrap();
         let mut progress = infer_instance(signature, None, &environment.adts, true, |_, _, _| {
             Some(instance.params[0].clone())
         })
         .unwrap();
+        let key = (None, None, "recursive".to_owned());
         index.restrict_recursive_progress(Some(&key), signature, &mut progress);
         assert_eq!(progress.complete, accepted);
         assert!(!progress.result_only_pending);
