@@ -92,6 +92,42 @@ fn numeric_contextual_prefix_admission_matches_body_facts_and_effects() {
 fn assert_prefix_evidence(source: &str, invalid: bool, explicit: bool, later: bool) {
     let accepted = !invalid && explicit;
     let (module, diagnostics) = analyze(source);
+    let effects: &[&str] = if invalid {
+        &["db", "fs", "random"]
+    } else if accepted {
+        &["fs", "net", "random"]
+    } else {
+        &["fs"]
+    };
+    assert_prefix_diagnostics(
+        source,
+        &diagnostics,
+        invalid,
+        accepted,
+        later,
+        effects.len(),
+    );
+    super::argument_admission::assert_effects(&module, effects, source);
+    assert_prefix_instances(&module, source, accepted, later);
+    if accepted {
+        let declared = source.replace(
+            "pub fn caller() -> ()",
+            "pub fn caller() -> () effects [fs, net, random]",
+        );
+        let (module, diagnostics) = analyze(&declared);
+        assert!(diagnostics.is_empty(), "{declared}\n{diagnostics:#?}");
+        assert!(lower_checked_surface_module(&module).diagnostics.is_empty());
+    }
+}
+
+fn assert_prefix_diagnostics(
+    source: &str,
+    diagnostics: &[Diagnostic],
+    invalid: bool,
+    accepted: bool,
+    later: bool,
+    effect_count: usize,
+) {
     let incomplete = diagnostics
         .iter()
         .filter(|d| d.id == "type.local_inference_incomplete")
@@ -127,21 +163,15 @@ fn assert_prefix_evidence(source: &str, invalid: bool, explicit: bool, later: bo
         assert!(format!("{:?}", error.details).contains("call_argument"));
         assert_eq!(error.message, "expected `Float`, but found `Int`");
     }
-    let effects: &[&str] = if invalid {
-        &["db", "fs", "random"]
-    } else if accepted {
-        &["fs", "net", "random"]
-    } else {
-        &["fs"]
-    };
-    super::argument_admission::assert_effects(&module, effects, source);
     assert_eq!(
         diagnostics.len(),
-        errors.len() + incomplete.len() + effects.len(),
+        errors.len() + incomplete.len() + effect_count,
         "{source}\n{diagnostics:#?}"
     );
+}
 
-    let checked = facts(&module, "wrapper");
+fn assert_prefix_instances(module: &SurfaceModule, source: &str, accepted: bool, later: bool) {
+    let checked = facts(module, "wrapper");
     // Complete ordinary lists resolve statically. The rejected enclosing
     // joint call discards speculative nested facts, including an accepted
     // omitted noisy<Int> in the invalid-prefix case; its random effect remains.
@@ -186,15 +216,6 @@ fn assert_prefix_evidence(source: &str, invalid: bool, explicit: bool, later: bo
             1,
             "{source}"
         );
-    }
-    if accepted {
-        let declared = source.replace(
-            "pub fn caller() -> ()",
-            "pub fn caller() -> () effects [fs, net, random]",
-        );
-        let (module, diagnostics) = analyze(&declared);
-        assert!(diagnostics.is_empty(), "{declared}\n{diagnostics:#?}");
-        assert!(lower_checked_surface_module(&module).diagnostics.is_empty());
     }
 }
 
