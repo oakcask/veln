@@ -36,46 +36,8 @@ fn recursive_prefix_rejection_cannot_complete_numeric_operand_locals() {
                     usize::from(!accepted),
                     "{source}\n{diagnostics:#?}"
                 );
-                if !accepted {
-                    assert_eq!(diagnostics[0].id, "type.polymorphic_recursion");
-                    let span = diagnostics[0].span.as_ref().unwrap();
-                    let call_start = source.find(&format!("{reference}<Float>")).unwrap();
-                    assert!(
-                        span.start.offset >= call_start
-                            && span.end.offset <= call_start + format!("{reference}<Float>").len()
-                    );
-                    assert!(source[span.start.offset..span.end.offset].contains("Float"));
-                }
-                let checked = facts(&module, "recursive");
-                assert!(checked.row_calls.is_empty(), "{source}");
-                assert!(checked.generic_values.is_empty(), "{source}");
-                assert_eq!(
-                    checked
-                        .generic
-                        .values()
-                        .filter(|i| i.target_name == "recursive")
-                        .count(),
-                    usize::from(accepted),
-                    "{source}"
-                );
-                let head = checked
-                    .generic
-                    .values()
-                    .find(|i| i.target_name == "head")
-                    .unwrap();
-                assert_eq!(
-                    head.params.as_slice(),
-                    &[Type::vec(Type::int())],
-                    "{source}"
-                );
-                assert_eq!(head.result, Type::int(), "{source}");
-                let noisy = checked
-                    .generic
-                    .values()
-                    .find(|i| i.target_name == "noisy")
-                    .unwrap();
-                assert_eq!(noisy.params.as_slice(), &[Type::int()], "{source}");
-                assert_eq!(noisy.result, Type::int(), "{source}");
+                assert_recursive_prefix_diagnostics(&source, &diagnostics, reference, accepted);
+                assert_recursive_prefix_instances(&module, &source, accepted);
                 let mut effects = TypeEnvironment::from_module(&module)
                     .function("recursive")
                     .unwrap()
@@ -95,6 +57,48 @@ fn recursive_prefix_rejection_cannot_complete_numeric_operand_locals() {
     }
 }
 
+fn assert_recursive_prefix_diagnostics(
+    source: &str,
+    diagnostics: &[Diagnostic],
+    reference: &str,
+    accepted: bool,
+) {
+    if !accepted {
+        assert_eq!(diagnostics[0].id, "type.polymorphic_recursion");
+        let span = diagnostics[0].span.as_ref().unwrap();
+        let call_start = source.find(&format!("{reference}<Float>")).unwrap();
+        assert!(
+            span.start.offset >= call_start
+                && span.end.offset <= call_start + format!("{reference}<Float>").len()
+        );
+        assert!(source[span.start.offset..span.end.offset].contains("Float"));
+    }
+}
+
+fn assert_recursive_prefix_instances(module: &SurfaceModule, source: &str, accepted: bool) {
+    let checked = facts(module, "recursive");
+    assert!(checked.row_calls.is_empty(), "{source}");
+    assert!(checked.generic_values.is_empty(), "{source}");
+    assert_eq!(
+        checked
+            .generic
+            .values()
+            .filter(|i| i.target_name == "recursive")
+            .count(),
+        usize::from(accepted),
+        "{source}"
+    );
+    for (target, parameter) in [("head", Type::vec(Type::int())), ("noisy", Type::int())] {
+        let instance = checked
+            .generic
+            .values()
+            .find(|i| i.target_name == target)
+            .unwrap();
+        assert_eq!(instance.params.as_slice(), &[parameter], "{source}");
+        assert_eq!(instance.result, Type::int(), "{source}");
+    }
+}
+
 #[test]
 fn recursive_numeric_snapshots_agree_with_cold_and_reused_shape_queries() {
     let source = "fn head<A>(xs: Vec<A>) -> A\n head<A>(xs)\nend\n\
@@ -103,7 +107,7 @@ fn recursive_numeric_snapshots_agree_with_cold_and_reused_shape_queries() {
         local<Float>(xs)\n let fixed: Vec<Int> = xs\n head(xs)\n end\n ()\nend\n";
     // The Unit result is not independently Float-shaped evidence. Only an
     // incorrectly admitted argument could complete xs before the Int annotation.
-    let (module, diagnostics) = analyze(&source);
+    let (module, diagnostics) = analyze(source);
     assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
     assert_eq!(diagnostics[0].id, "type.polymorphic_recursion");
     let function = module

@@ -272,44 +272,58 @@ fn numeric_snapshots_and_lexical_subsets_retain_function_caller_context() {
             vec![],
             &mut NumericShapeCaptures::default(),
         );
-        let expected = function_key(function);
         assert!(ordinary.return_context == snapshot.return_context);
         assert_eq!(
             ordinary.has_builtin_callsite(),
             snapshot.has_builtin_callsite()
         );
         for bindings in [&ordinary, &snapshot] {
-            assert_eq!(bindings.caller(), expected.as_ref());
-            let parameters = bindings.caller_type_parameters();
-            assert_eq!(parameters.is_some(), !function.type_binders.is_empty());
-            if let Some(parameters) = parameters {
-                let expected_parameters = TypeParameterIdentityContext::for_function(function);
-                assert!(parameters.identity("E").is_none());
-                for (ordinal, binder) in function.type_binders.iter().enumerate() {
-                    assert_eq!(parameters.ordinal(&binder.name), Some(ordinal));
-                    assert_eq!(
-                        parameters.identity(&binder.name),
-                        expected_parameters.identity(&binder.name)
-                    );
-                }
-            }
-            with_query(
-                "1",
-                capture_private_bindings([], bindings),
-                |expr, context| {
-                    assert_eq!(context.bindings.caller(), expected.as_ref());
-                    let subset = referenced_private_bindings(expr, context.bindings);
-                    assert_eq!(subset.caller(), expected.as_ref());
-                    if let Some(parameters) = bindings.caller_type_parameters() {
-                        assert!(std::rc::Rc::ptr_eq(
-                            &parameters,
-                            &subset.caller_type_parameters().unwrap()
-                        ));
-                    }
-                },
+            assert_numeric_caller_parameters(function, bindings);
+            assert_numeric_subset_caller_context(function, bindings);
+        }
+    }
+}
+
+fn assert_numeric_caller_parameters(function: &veln_ast::Function, bindings: &PrivateBindings) {
+    assert_eq!(bindings.caller(), function_key(function).as_ref());
+    let parameters = bindings.caller_type_parameters();
+    assert_eq!(parameters.is_some(), !function.type_binders.is_empty());
+    if let Some(parameters) = parameters {
+        let expected_parameters = TypeParameterIdentityContext::for_function(function);
+        assert!(parameters.identity("E").is_none());
+        for (ordinal, binder) in function.type_binders.iter().enumerate() {
+            assert_eq!(parameters.ordinal(&binder.name), Some(ordinal));
+            assert_eq!(
+                parameters.identity(&binder.name),
+                expected_parameters.identity(&binder.name)
             );
         }
     }
+}
+
+fn assert_numeric_subset_caller_context(function: &veln_ast::Function, bindings: &PrivateBindings) {
+    let expected = function_key(function);
+    with_query(
+        "1",
+        capture_private_bindings([], bindings),
+        |expr, context| {
+            assert_eq!(context.bindings.caller(), expected.as_ref());
+            let subset = referenced_private_bindings(expr, context.bindings);
+            assert_eq!(subset.caller(), expected.as_ref());
+            if let Some(parameters) = bindings.caller_type_parameters() {
+                assert!(std::rc::Rc::ptr_eq(
+                    &parameters,
+                    &subset.caller_type_parameters().unwrap()
+                ));
+            }
+        },
+    );
+}
+
+#[test]
+fn synthetic_numeric_caller_changes_invalidate_shape_inputs() {
+    let source = veln_source::SourceFile::new("main.veln", "fn fixture<T>(x: T) -> T\n x\nend\n");
+    let module = veln_ast::lower_surface_ast(&veln_syntax::parse(&source).tree);
     // Synthetic handler callers have identity but no ordinary binder scope.
     let mut synthetic = PrivateBindings::for_function(&module.functions[0]);
     let owner = (
