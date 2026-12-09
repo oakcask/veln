@@ -468,12 +468,14 @@ An independently known `Float` result shape still supplies operator context to
 the other operand even when its producing invocation is rejected. The other
 operand must satisfy that context before its invocation effects can contribute.
 A complete explicit ordinary list fixes the shape even when the value-argument
-count is wrong. A transparent scheme created inside an operand block retains
-that list's substitution; its declaration binder is not an unselected numeric
-type. Block-prefix statements supply their normal source-order local completion
-to the tail's shape. This shape discovery alone does not commit that completion
-or admit a call. A rejected enclosing invocation still rolls it back, without
-erasing earlier accepted facts.
+count is wrong. A wrong ordinary type-argument count or unresolved explicit type
+does not establish a fixed numeric shape. A transparent scheme created inside
+an operand block retains the valid explicit list's substitution; its declaration
+binder is not an unselected numeric type. Block-prefix statements supply their
+normal source-order local completion to the tail's shape. A rejected prefix
+call supplies no tentative completion to later statements. Shape discovery alone
+does not commit completion or admit a call. A rejected enclosing invocation still
+rolls completion back, without erasing earlier accepted facts.
 The numeric-shape
 [`JSON`](../../examples/specification/check/generic-joint-public-numeric-shapes-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-numeric-shapes-human/)

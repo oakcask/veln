@@ -433,6 +433,22 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-numeric-ope
 examples check the mismatch spans, ordered inference and instantiation notes,
 and accepted and rejected invocation-effect requirements.
 
+The sibling's `Float` context can also come from a legally propagated
+`Result<Float, String>` success value or source-order local completion in an operand
+block. An incompatible omitted ordinary call reports `type.mismatch` at its
+argument with `constraint: "call_argument"`. A producer with
+a complete valid ordinary type list but missing or extra value arguments
+reports `core.call_arity_mismatch` without suppressing that sibling mismatch.
+A valid explicit `Float` call through a transparent scheme created inside an
+operand block retains its `Float` result without a `call_result` mismatch. A rejected
+prefix call retains its original diagnostic, but cannot supply tentative local
+completion that causes a sibling argument mismatch. The numeric-shape
+[`human`](../../examples/specification/check/generic-joint-public-numeric-shapes-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-numeric-shapes-json/)
+examples check these outcomes, original binder and enclosing instantiation
+notes, and the retained public-effect diagnostics from independent evaluation
+and accepted calls.
+
 Accepted module-data reads and top-level `match` literal
 patterns admitted by the [type recovery rules](types.md#explicit-types-with-an-inferred-effect-row)
 retain invocation-effect requirements. An unavailable module value instead

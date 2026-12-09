@@ -197,6 +197,23 @@ examples observe these distinctions through private wrappers. The
 [`numeric-operand semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_operand_calls.rs)
 also check preservation of inferred callback rows.
 
+These effect distinctions also apply when the `Float` operand comes from legal
+`Result` propagation with `?` or from an explicit call through a transparent
+scheme created inside an operand block. A wrong value-argument count does not
+erase a valid explicit result shape, but the rejected producer contributes no
+invocation effects. Source-order local completion from a block prefix can
+establish the tail's numeric context; discovering that context does not commit
+completion or invocation effects. If the enclosing call is rejected, a later
+valid call can complete the local with another type. Earlier accepted calls
+retain their effects. A rejected prefix call cannot supply tentative completion
+that changes the sibling operand's acceptance or effects. The numeric-shape
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-shapes-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-shapes-human/)
+examples observe these requirements through private wrappers, alongside accepted
+explicit-call controls. The
+[`numeric-shape semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_shape_evidence.rs)
+also check retained call instances and independent later completion.
+
 Legal lexical bindings do not remove invocation effects. Constructor payload
 locals, including nested record and constructor patterns, retain their types
 for subsequent argument reads. A legal replacement of a `defer`-captured
