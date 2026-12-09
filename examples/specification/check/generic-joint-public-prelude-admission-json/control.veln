@@ -1,0 +1,21 @@
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn identity<T>(x: T) -> T
+ x
+end
+fn argument() -> Int effects [fs]
+ 1
+end
+pub fn caller() -> () effects [net, fs]
+ let xs = []
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ int_to_string(argument())
+ prelude::int_to_string(argument())
+ 1
+ end)
+ let fixed: Vec<Int> = xs
+ ()
+end

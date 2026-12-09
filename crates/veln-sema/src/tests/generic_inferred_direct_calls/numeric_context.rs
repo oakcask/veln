@@ -271,3 +271,33 @@ fn pipe_numeric_results_still_reject_a_written_int_context() {
         );
     }
 }
+
+// Count the real discovery work, not just type clones: query starts, private
+// inference visits, reference discovery visits and syntax-shape probes. Literal
+// arithmetic must not re-enter a fresh lexical query for every enclosing node.
+#[test]
+fn literal_numeric_chains_have_linear_shape_discovery_work() {
+    let measurements = [64, 128, 256].map(|depth| {
+        let source = format!(
+            "fn wrapper() -> ()\n let value = 1{}\n ()\nend\n",
+            " + 1".repeat(depth)
+        );
+        let parsed = parse(&SourceFile::new("main.veln", source));
+        assert!(parsed.diagnostics.is_empty());
+        let module = lower_surface_ast(&parsed.tree);
+        crate::operator_rules::take_numeric_shape_work();
+        let started = std::time::Instant::now();
+        let diagnostics = analyze_surface_module(&module);
+        let work = crate::operator_rules::take_numeric_shape_work();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        eprintln!(
+            "literal numeric depth={depth}: analyze={:?}, shape_work={work}",
+            started.elapsed()
+        );
+        assert!(work > depth, "counter must cover the actual analysis");
+        work
+    });
+    for pair in measurements.windows(2) {
+        assert!(pair[1] <= pair[0] * 2 + 32, "{measurements:?}");
+    }
+}

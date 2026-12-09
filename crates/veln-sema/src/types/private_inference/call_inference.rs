@@ -248,6 +248,15 @@ fn infer_private_prelude_call(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Type> {
+    // Missing declarations may use compiler prelude signatures. An ambiguous
+    // source name is instead a conclusive refusal, including in shape queries.
+    if matches!(
+        private_declared_call_lookup(segments, context),
+        crate::types::signatures::FunctionLookup::Ambiguous
+    ) {
+        context.accepted = false;
+        return Some(Type::Unknown);
+    }
     let (params, return_type) = match segments {
         [name] => crate::prelude::prelude_signature(name, expected)?,
         _ => {
@@ -271,18 +280,25 @@ fn private_declared_call_signature<'a>(
     segments: &[String],
     context: &'a PrivateSignatureInferContext<'_, '_>,
 ) -> Option<&'a FunctionSignature> {
+    private_declared_call_lookup(segments, context).found()
+}
+
+fn private_declared_call_lookup<'a>(
+    segments: &[String],
+    context: &'a PrivateSignatureInferContext<'_, '_>,
+) -> crate::types::signatures::FunctionLookup<'a> {
     if let Some(declarations) = context.effect_declarations {
-        // The effect boundary carries the same owner and companion access as
-        // body checking. A failed resolution is conclusive, not a reason to
-        // fall back to an unfiltered private signature/return map.
-        return declarations.functions.declared_function(segments);
+        return declarations.functions.lookup(segments);
     }
-    private_call_site_declared_signature(
+    let Some(signatures) = context.signatures_by_path else {
+        return crate::types::signatures::FunctionLookup::Missing;
+    };
+    call_site_resolution::private_call_site_function_lookup(
         segments,
         context.current_module,
         context.current_package,
         context.uses,
-        context.signatures_by_path?,
+        signatures,
     )
 }
 

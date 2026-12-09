@@ -12,6 +12,9 @@ impl FunctionChecker<'_> {
             expected_result.map(|expected| &expected.ty),
             operands,
             |expr| {
+                if let Some(ty) = self.environment.numeric_syntax_shape(expr) {
+                    return Some(ty);
+                }
                 Some(self.environment.numeric_operand_shape(
                     expr,
                     self.function,

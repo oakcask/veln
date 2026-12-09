@@ -1,0 +1,3 @@
+pub fn int_to_string(x: Int) -> String
+ "text"
+end

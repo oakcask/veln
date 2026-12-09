@@ -18,6 +18,7 @@ pub(crate) struct EffectArgumentDeclarations<'a> {
 pub(crate) struct CheckedEffectArgumentTypes {
     signatures: FunctionSignatureMap,
     returns: FunctionReturnMap,
+    pub(in crate::types) numeric_syntax: crate::operator_rules::NumericSyntaxShapes,
 }
 
 impl CheckedEffectArgumentTypes {
@@ -30,6 +31,7 @@ impl CheckedEffectArgumentTypes {
         Self {
             signatures: signatures_by_path(functions, explicit_calls),
             returns: returns_by_path(functions),
+            numeric_syntax: Default::default(),
         }
     }
 
@@ -87,6 +89,9 @@ pub(crate) fn infer_effect_numeric_operand_shape(
     adts: &AdtRegistry,
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Type {
+    if let Some(ty) = argument_types.numeric_syntax.shape(expr) {
+        return ty;
+    }
     infer_numeric_operand_shape(
         expr,
         None,
@@ -115,6 +120,8 @@ pub(crate) fn infer_numeric_operand_shape(
     adts: &AdtRegistry,
     effect_declarations: Option<EffectArgumentDeclarations<'_>>,
 ) -> Type {
+    #[cfg(test)]
+    crate::operator_rules::record_numeric_shape_work();
     let mut failures = 0;
     let mut context = PrivateSignatureInferContext {
         current_module,

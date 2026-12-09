@@ -1,0 +1,12 @@
+# Compiler admission contract: an ambiguous prelude spelling cannot commit
+# a rejected outer joint instance; independent fs and later db effects survive.
+# The other modules are valid prelude and shadowing admission controls.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

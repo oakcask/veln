@@ -12,6 +12,20 @@ pub(super) struct NumericShapeTypes {
 }
 
 impl TypeEnvironment {
+    pub(crate) fn numeric_syntax_shape(&self, expr: &Expr) -> Option<Type> {
+        self.numeric_shape_types()
+            .arguments
+            .numeric_syntax
+            .shape(expr)
+    }
+
+    fn numeric_shape_types(&self) -> &NumericShapeTypes {
+        self.numeric_shape_types.get_or_init(|| NumericShapeTypes {
+            arguments: CheckedEffectArgumentTypes::new(&self.functions, &self.explicit_calls),
+            functions: EffectFunctionIndex::new(&self.functions),
+        })
+    }
+
     pub(crate) fn numeric_operand_shape(
         &self,
         expr: &Expr,
@@ -22,10 +36,7 @@ impl TypeEnvironment {
     ) -> Type {
         // Declaration maps are immutable after environment publication. Build
         // them at most once, not per operand or per function body.
-        let types = self.numeric_shape_types.get_or_init(|| NumericShapeTypes {
-            arguments: CheckedEffectArgumentTypes::new(&self.functions, &self.explicit_calls),
-            functions: EffectFunctionIndex::new(&self.functions),
-        });
+        let types = self.numeric_shape_types();
         let uses = self.resolution_uses_in_owner(
             function.module_name.as_deref(),
             function.package_name.as_deref(),

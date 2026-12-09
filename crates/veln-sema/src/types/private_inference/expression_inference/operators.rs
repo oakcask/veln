@@ -202,9 +202,14 @@ impl PrivateSignatureInferContext<'_, '_> {
             // query's result shape, keyed by the referenced lexical inputs.
             // Re-entering an operand with Float context still performs a real
             // admission/completion check; it never consumes this shape cache.
+            if let Some(ty) = self.numeric_shapes.syntax.shape(expr) {
+                return Some(ty);
+            }
             if let Some(ty) = self.fixed_numeric_operand_type(expr) {
                 return Some(ty);
             }
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_shape_work();
             let query = independent_shapes::prepare_numeric(expr, self);
             if let Some(ty) = query.cached() {
                 return Some(ty);

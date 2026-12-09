@@ -168,7 +168,12 @@ impl Inputs {
         context: &PrivateSignatureInferContext<'_, '_>,
     ) -> Self {
         Self {
-            captures: aliases_and_bindings::referenced_binding_indices([expr], context.bindings)
+            captures: context
+                .numeric_shapes
+                .dependencies
+                .names(expr)
+                .iter()
+                .filter_map(|name| context.bindings.visible_index(name))
                 .map(|index| Capture::read(index, context.bindings))
                 .collect(),
             expected: expected.cloned(),
@@ -195,7 +200,12 @@ impl Inputs {
 // ordinary argument cache above. Keep distinct lexical inputs for a node: a
 // later completion may legitimately change its shape. No acceptance evidence
 // from these entries is ever consumed by real argument checking.
-pub(super) type NumericShapes = BTreeMap<veln_ast::NodeId, Vec<(Inputs, Type)>>;
+#[derive(Default)]
+pub(super) struct NumericShapes {
+    outcomes: BTreeMap<veln_ast::NodeId, Vec<(Inputs, Type)>>,
+    pub(super) syntax: crate::operator_rules::NumericSyntaxShapes,
+    dependencies: aliases_and_bindings::ReferenceDependencies,
+}
 
 pub(super) enum NumericShapeQuery {
     Cached(Type),
@@ -220,6 +230,7 @@ impl NumericShapeQuery {
             if inputs.is_current(context) {
                 context
                     .numeric_shapes
+                    .outcomes
                     .entry(node)
                     .or_default()
                     .push((inputs, ty.clone()));
@@ -233,7 +244,7 @@ pub(super) fn prepare_numeric(
     context: &PrivateSignatureInferContext<'_, '_>,
 ) -> Box<NumericShapeQuery> {
     let inputs = Inputs::read(expr, None, context);
-    if let Some(entries) = context.numeric_shapes.get(&expr.node_id)
+    if let Some(entries) = context.numeric_shapes.outcomes.get(&expr.node_id)
         && let Some((_, ty)) = entries.iter().find(|(previous, _)| previous == &inputs)
     {
         return Box::new(NumericShapeQuery::Cached(ty.clone()));

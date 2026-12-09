@@ -1,5 +1,6 @@
 use super::argument_admission::assert_effects;
 use super::*;
+use veln_diagnostics::JsonValue;
 
 const DECLARATIONS: &str = "fn consume<T, effect E>(x: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
     fn argument() -> Int effects [fs]\n 1\nend\n\
@@ -179,6 +180,7 @@ fn refused_imports_do_not_fall_back_to_a_private_return_shape() {
             ("", "library::missing(argument())", false),
             ("let touch = 0", "touch(argument())", false),
             ("", "touch(argument())", true),
+            ("", "int_to_string(argument())", true),
         ] {
             let imports = if ambiguous {
                 "use libraryPACKAGE\nuse secondPACKAGE"
@@ -188,12 +190,13 @@ fn refused_imports_do_not_fall_back_to_a_private_return_shape() {
             let body = format!(
                 " let xs = []\n {setup}\n sink<Int>(begin\n identity<Vec<Int>>(xs)\n {call}\n 1\n end)\n kept<String>(xs)\n let fixed: Vec<String> = xs"
             );
-            let mut module = imported_project(dependency, imports, &body, api);
+            let api = format!("{api}pub fn int_to_string(x: Int) -> String\n \"text\"\nend\n");
+            let mut module = imported_project(dependency, imports, &body, &api);
             if ambiguous {
                 extend_surface_module(
                     &mut module,
                     package_owned_module(
-                        "pub fn touch(x: Int) -> Float effects [process]\n 1.0\nend\n",
+                        "pub fn touch(x: Int) -> Float effects [process]\n 1.0\nend\npub fn int_to_string(x: Int) -> String\n \"text\"\nend\n",
                         if dependency {
                             "dependency/pkg"
                         } else {
@@ -210,7 +213,20 @@ fn refused_imports_do_not_fall_back_to_a_private_return_shape() {
                 .filter(|d| d.id != "effect.missing_public")
                 .collect::<Vec<_>>();
             assert_eq!(errors.len(), 1, "{body}\n{diagnostics:#?}");
-            assert_ne!(errors[0].id, "type.mismatch", "{diagnostics:#?}");
+            if ambiguous {
+                assert_eq!(errors[0].id, "name.ambiguous");
+                let span = errors[0].span.as_ref().unwrap();
+                assert_eq!(span.file.as_str(), "app.veln");
+                assert!(errors[0].related.len() >= 2);
+                assert!(
+                    errors[0]
+                        .related
+                        .iter()
+                        .all(|note| matches!(note, JsonValue::Object(fields) if fields.iter().any(|(key, value)| key == "kind" && value == &JsonValue::string("import_candidate"))))
+                );
+            } else {
+                assert_ne!(errors[0].id, "type.mismatch", "{diagnostics:#?}");
+            }
             let checked = facts(&module, "wrapper");
             assert!(
                 !checked
@@ -318,5 +334,51 @@ fn unsupported_callees_keep_base_effects_and_independent_argument_diagnostics() 
             .find(|i| i.target_name == "keep")
             .unwrap();
         assert_eq!(keep.params, [Type::vec(Type::string())]);
+    }
+}
+
+#[test]
+fn legitimate_prelude_and_shadowed_calls_still_admit_the_outer_instance() {
+    for (declarations, setup, call, effects) in [
+        ("", "", "int_to_string(argument())", vec!["fs", "net"]),
+        (
+            "",
+            "",
+            "prelude::int_to_string(argument())",
+            vec!["fs", "net"],
+        ),
+        (
+            "fn int_to_string(x: Int) -> String effects [random]\n \"local\"\nend\n",
+            "",
+            "int_to_string(argument())",
+            vec!["fs", "net", "random"],
+        ),
+        (
+            "fn convert(x: Int) -> String effects [random]\n \"local\"\nend\n",
+            "let int_to_string = convert",
+            "int_to_string(argument())",
+            vec!["fs", "net", "random"],
+        ),
+    ] {
+        let source = format!(
+            "{DECLARATIONS}{declarations}fn wrapper() -> ()\n let xs = []\n {setup}\n sink<Int>(begin\n identity<Vec<Int>>(xs)\n {call}\n 1\n end)\n let fixed: Vec<Int> = xs\n ()\nend\npub fn caller() -> ()\n wrapper()\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        assert!(
+            diagnostics.iter().all(|d| d.id == "effect.missing_public"),
+            "{source}\n{diagnostics:#?}"
+        );
+        assert_effects(&module, &effects, &source);
+        let checked = facts(&module, "wrapper");
+        assert!(
+            checked.generic.values().any(|i| i.target_name == "consume"),
+            "{source}"
+        );
+        let consume = checked
+            .generic
+            .values()
+            .find(|i| i.target_name == "consume")
+            .unwrap();
+        assert_eq!(consume.params, [Type::int()]);
     }
 }

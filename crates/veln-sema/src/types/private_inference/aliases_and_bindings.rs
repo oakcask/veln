@@ -431,9 +431,49 @@ pub(super) fn referenced_binding_indices<'e>(
         .filter_map(|name| bindings.visible_index(name))
 }
 
+// Node dependencies depend only on immutable syntax. Resolve the retained names
+// against the current lexical bindings on every cache probe; never cache binding
+// indices, completion, scheme identity, refinement or defer state here.
+#[derive(Default)]
+pub(super) struct ReferenceDependencies {
+    names: std::cell::RefCell<BTreeMap<veln_ast::NodeId, std::rc::Rc<BTreeSet<String>>>>,
+}
+
+impl ReferenceDependencies {
+    pub(super) fn names(&self, expr: &Expr) -> std::rc::Rc<BTreeSet<String>> {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_shape_work();
+        if let Some(names) = self.names.borrow().get(&expr.node_id) {
+            return names.clone();
+        }
+        let mut names = direct_referenced_binding_names(expr)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<BTreeSet<_>>();
+        expr.for_each_child(&mut |child| names.extend(self.names(child).iter().cloned()));
+        let names = std::rc::Rc::new(names);
+        self.names.borrow_mut().insert(expr.node_id, names.clone());
+        names
+    }
+}
+
 pub(crate) fn referenced_binding_names<'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
 ) -> BTreeSet<&'e str> {
+    fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_shape_work();
+        result.extend(direct_referenced_binding_names(expr));
+        expr.for_each_child(&mut |child| names(child, result));
+    }
+    let mut result = BTreeSet::new();
+    for expr in exprs {
+        names(expr, &mut result);
+    }
+    result
+}
+
+fn direct_referenced_binding_names(expr: &Expr) -> BTreeSet<&str> {
     fn pattern_names<'a>(pattern: &'a Pattern, result: &mut BTreeSet<&'a str>) {
         match &pattern.kind {
             PatternKind::Binding(name) => {
@@ -477,12 +517,9 @@ pub(crate) fn referenced_binding_names<'e>(
         {
             result.insert(name);
         }
-        expr.for_each_child(&mut |child| names(child, result));
     }
     let mut referenced = BTreeSet::new();
-    for expr in exprs {
-        names(expr, &mut referenced);
-    }
+    names(expr, &mut referenced);
     referenced
 }
 

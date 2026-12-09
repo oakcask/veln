@@ -1,5 +1,11 @@
 // Operator-specific rules shared by body diagnostics and non-diagnostic queries.
 use veln_ast::{BinaryOp, Expr, ExprKind};
+mod numeric_syntax;
+pub(crate) use numeric_syntax::NumericSyntaxShapes;
+#[cfg(test)]
+pub(crate) use numeric_syntax::{
+    record_work as record_numeric_shape_work, take_work as take_numeric_shape_work,
+};
 
 pub(crate) fn shift_operator_text(op: BinaryOp) -> Option<&'static str> {
     match op {
