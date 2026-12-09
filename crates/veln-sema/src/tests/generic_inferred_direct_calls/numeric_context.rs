@@ -441,6 +441,8 @@ fn structured_numeric_chains_have_linear_shape_discovery_work() {
     for leaf in [
         "field",
         "distinct-field",
+        "deferred-field",
+        "deferred-distinct-field",
         "call",
         "block",
         "remainder",
@@ -460,6 +462,8 @@ fn structured_numeric_chains_have_linear_shape_discovery_work() {
 }
 
 fn structured_numeric_source(leaf: &str, terms: usize) -> String {
+    let deferred = leaf.starts_with("deferred-");
+    let leaf = leaf.strip_prefix("deferred-").unwrap_or(leaf);
     let declarations = if leaf == "distinct-field" {
         (0..terms)
             .map(|i| format!(" let x{i} = {{value: 1}}\n"))
@@ -485,6 +489,10 @@ fn structured_numeric_source(leaf: &str, terms: usize) -> String {
              fn mono(x: State::Ready) -> Int\n 1\nend\n\
              fn value(state: State) -> Int\n let x = {{state: state}}\n\
              match x.state\n Ready => {expression}\n Closed => 0\nend\nend\n"
+        )
+    } else if deferred {
+        format!(
+            "fn value() -> ()\n{declarations} defer\n let sum = {expression}\n ()\nend\n ()\nend\n"
         )
     } else {
         format!(
@@ -574,4 +582,29 @@ fn structured_numeric_regions_do_not_adopt_speculative_inputs() {
         );
     }
     assert_eq!(probes, 2);
+}
+
+#[test]
+fn deferred_field_shape_discovery_does_not_capture_a_later_reference_early() {
+    for reference_first in [false, true] {
+        let shadow = "begin\n let x = {value: 1.5}\n x.value\nend";
+        let expression = if reference_first {
+            format!("x.value + ({shadow}) + x.value")
+        } else {
+            format!("({shadow}) + x.value + x.value")
+        };
+        let source = format!(
+            "fn caller() -> ()\n let x = {{value: 1}}\n defer\n\
+             let sum = {expression}\n ()\nend\n\
+             let x = {{value: 2.5}}\n let current: Float = x.value + x.value\n ()\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        if reference_first {
+            assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+            assert!(lower_checked_surface_module(&module).diagnostics.is_empty());
+        } else {
+            assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+            assert_eq!(diagnostics[0].id, "name.duplicate");
+        }
+    }
 }

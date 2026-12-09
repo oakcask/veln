@@ -160,6 +160,48 @@ impl TypeEnvironment {
             .as_ref()
     }
 
+    pub(crate) fn recursive_generic_callers(
+        &self,
+        module: &SurfaceModule,
+    ) -> HashMap<
+        crate::semantic_model::FunctionKey,
+        crate::types::call_query_facts::RecursiveGenericCaller,
+    > {
+        use crate::types::call_query_facts::RecursiveGenericCaller;
+        // Reuse the graph's declaration owners, including synthetic operation
+        // callers. There is no need to lower or rescan handler bodies here.
+        let mut callers = self
+            .recursive_groups
+            .iter()
+            .map(|(owner, &group)| {
+                (
+                    (owner.0.clone(), owner.1.clone(), owner.2.clone()),
+                    RecursiveGenericCaller {
+                        group,
+                        parameters: Vec::new(),
+                    },
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        if callers.is_empty() {
+            return callers;
+        }
+        for caller in &module.functions {
+            let key = (
+                caller.package_name.clone(),
+                caller.module_name.clone(),
+                caller.name.clone().unwrap_or_default(),
+            );
+            if let Some(context) = callers.get_mut(&key) {
+                context.parameters = TypeParameterIdentityContext::function_parameters(caller)
+                    .into_iter()
+                    .map(|parameter| parameter.identity)
+                    .collect();
+            }
+        }
+        callers
+    }
+
     pub(crate) fn same_recursive_group(
         &self,
         caller: &Function,

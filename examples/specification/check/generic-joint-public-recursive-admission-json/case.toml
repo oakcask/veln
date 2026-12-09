@@ -1,0 +1,101 @@
+# Compiler/CLI contract: recursion rejection participates in joint argument
+# admission, effects and local rollback, not merely diagnostic reporting.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 6
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+[diagnostics.span]
+file = "main.veln"
+line = 19
+column = 48
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 27
+column = 1
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 27
+column = 1
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 57
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 15
+
+[[json_assert]]
+path = "diagnostics.1.details.effect"
+equals = "fs"
+
+[[json_assert]]
+path = "diagnostics.2.details.effect"
+equals = "db"
+
+# Early recursive-target rejection checks nested arguments independently.
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+[diagnostics.span]
+file = "main.veln"
+line = 40
+column = 12
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 43
+column = 1
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 43
+column = 1
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 39
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["stdio", "fs"]

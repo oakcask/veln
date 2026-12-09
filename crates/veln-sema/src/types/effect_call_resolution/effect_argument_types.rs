@@ -110,6 +110,13 @@ fn type_for_contextual_effect_argument(
             function,
             Some(expected),
             context.adts,
+            |arguments| {
+                context.explicit_calls.recursive_arguments_accepted(
+                    context.bindings.caller(),
+                    function,
+                    arguments,
+                )
+            },
         )?;
         if !evidence.selected
             && let Some(incomplete) = context.incomplete_argument
@@ -413,7 +420,7 @@ fn infer_effect_call_instance(
     // Use the same bounded sibling completion and context-change retries as
     // type inference. In particular an aggregate of scheme references is
     // pending evidence, not an aggregate of rigid declaration types.
-    let progress = crate::call_resolution::generic::infer_instance_with_evidence(
+    let mut progress = crate::call_resolution::generic::infer_instance_with_evidence(
         signature,
         expected,
         context.adts,
@@ -426,6 +433,11 @@ fn infer_effect_call_instance(
             actual
         },
     )?;
+    context.explicit_calls.restrict_recursive_progress(
+        context.bindings.caller(),
+        signature,
+        &mut progress,
+    );
     // Result-only holes can still complete later, without changing concrete
     // invocation effects. A failed query under a complete argument context,
     // however, is rejection rather than evidence for a pending result.
@@ -458,6 +470,11 @@ fn type_for_explicit_effect_call(
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
+    if !instance.recursive_instance_accepted
+        && let Some(incomplete) = context.incomplete_argument
+    {
+        incomplete.set(true);
+    }
     if args.len() != instance.params.len() {
         return None;
     }

@@ -328,26 +328,27 @@ impl FunctionChecker<'_> {
         {
             let caller =
                 crate::types::TypeParameterIdentityContext::function_parameters(self.function);
-            for (index, argument) in arguments.iter().enumerate() {
-                let same = caller.get(index).is_some_and(|parameter| matches!(argument,
-                    Type::Named { identity, args, .. } if args.is_empty() && identity.as_ref() == parameter.identity));
-                if !same {
-                    let span = type_arg_paths
-                        .and_then(|paths| paths.get(index))
-                        .and_then(|paths| paths.first())
-                        .map(|path| &path.application_span)
-                        .unwrap_or(&callee.span);
-                    self.generic_call_failure(
-                        span,
-                        function,
-                        "type.polymorphic_recursion",
-                        format!(
-                            "recursive type argument `{}` changes the rigid instance",
-                            argument.render()
-                        ),
-                    );
-                    return false;
-                }
+            let identities = caller
+                .into_iter()
+                .map(|parameter| parameter.identity)
+                .collect::<Vec<_>>();
+            if let Some(index) = generic::changing_recursive_argument(arguments, &identities) {
+                let argument = &arguments[index];
+                let span = type_arg_paths
+                    .and_then(|paths| paths.get(index))
+                    .and_then(|paths| paths.first())
+                    .map(|path| &path.application_span)
+                    .unwrap_or(&callee.span);
+                self.generic_call_failure(
+                    span,
+                    function,
+                    "type.polymorphic_recursion",
+                    format!(
+                        "recursive type argument `{}` changes the rigid instance",
+                        argument.render()
+                    ),
+                );
+                return false;
             }
         }
         true

@@ -707,7 +707,19 @@ the expected type. Incompatible structure, concrete effects, or unresolved
 binders reject the reference. No binder receives a default type. A failed
 selection does not alter another local's inference or a later valid selection.
 The declaration is still checked once with rigid binders, and a selection in a
-recursive group must preserve the caller's unchanged rigid instance.
+recursive group must preserve the caller's unchanged rigid instance. Type
+compatibility alone does not admit a type-changing recursive selection or call.
+When such a rejected expression occurs in an argument block, the enclosing
+call publishes neither invocation effects nor tentative local completion;
+independent argument effects and a later valid instance remain. The recursive
+admission [`JSON`](../../examples/specification/check/generic-joint-public-recursive-admission-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-recursive-admission-human/)
+examples corroborate recursion rejection, discarded Int completion, and later
+String completion with only the legitimate evaluation and invocation effects.
+A recursive target rejected before parameter checking instead checks its
+arguments independently, without inventing consumer parameter context. An
+independently valid nested call retains its own invocation effects, as the
+same examples also show.
 
 The result is an ordinary monomorphic function value, not a stored scheme.
 An alias of `ints` above still accepts only `Int`, and aliasing a monomorphic
@@ -1557,11 +1569,23 @@ expected-type constraints. For monomorphic consumers, ordinary-only generic
 consumers, and joint consumers with a complete explicit ordinary list, a known
 parameter type still constrains a nested argument call when the outer consumer
 is rejected, whether that consumer is pure or effectful. This also applies when
-ordinary type inference fails: fixed parameter structure remains known, but
-unresolved ordinary binders and rejected ordinary solutions do not. A
-value-argument count mismatch preserves context for the supplied fixed prefix;
+ordinary type inference fails or an explicit type argument is unresolved:
+fixed parameter structure remains known, but unresolved ordinary binders and
+rejected ordinary solutions do not. For example, an unresolved `Missing` in
+`outer<Missing>(renamed<Int>(1))` does not erase `outer`'s fixed `String`
+parameter when that parameter does not mention the ordinary binder. The inner
+call still fails its result constraint, and neither invocation contributes
+effects. The unresolved-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
+examples also retain an independently evaluated argument's `fs` effect.
+A value-argument count mismatch preserves context for the supplied fixed prefix;
 an extra argument has no parameter context. Parentheses and a `begin` argument
-preserve that context.
+preserve known parameter context. A wrong ordinary-type-list length exits
+before parameter checking. An explicit annotation that cannot supply a recovery
+type does so too, for example an unparseable annotation or an unavailable
+refinement identity in a source function. On these exits, arguments are checked
+independently, without consumer parameter context.
 An unresolved call-bound row or a rejected row solution does not provide
 independently known context. The [effect rules](effects.md#effect-labels)
 define which invocation and argument-evaluation effects survive rejection.

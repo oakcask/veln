@@ -1,0 +1,24 @@
+fn inner<T, effect E>(x: T) -> T effects [stdio]
+ x
+end
+pub fn renamed = inner
+fn outer<T>(x: String) -> Int effects [net]
+ 0
+end
+pub fn rejected = outer
+fn argument() -> Int effects [fs]
+ 1
+end
+fn wrapper() -> ()
+ let bad = rejected<Missing>(renamed<Int>(argument()))
+ ()
+end
+pub fn main() -> ()
+ wrapper()
+end
+pub fn wrong_list() -> ()
+ rejected<Int, Bool>(renamed<Int>(1))
+ rejected<Vec<Int, String>>(renamed<Int>(1))
+ rejected<Absent<Int>::Yes>(renamed<Int>(1))
+ ()
+end

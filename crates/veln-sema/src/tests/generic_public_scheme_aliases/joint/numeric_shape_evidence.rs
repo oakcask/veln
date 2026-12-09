@@ -500,3 +500,49 @@ fn rejected_prefix_calls_cannot_supply_tentative_numeric_shapes() {
         }
     }
 }
+
+// The retained place shape only selects numeric mode. Rejection still discards
+// invocation/completion while a deferred reference keeps its lexical identity.
+#[test]
+fn deferred_field_shapes_preserve_joint_admission_and_pending_rollback() {
+    for explicit in [false, true] {
+        let noisy = if explicit { "noisy<Int>" } else { "noisy" };
+        let later = if explicit { "Int" } else { "String" };
+        let source = format!(
+            "{CONTEXT}fn wrapper() -> ()\n let x = {{value: 1.5}}\n let xs = []\n\
+             defer\n sink<Int>(begin\n let value = x.value + {noisy}(argument()) + x.value\n\
+             identity<Vec<Int>>(xs)\n 0\nend)\n ()\nend\n\
+             let x = {{value: 1}}\n let current: Int = x.value + x.value\n\
+             kept<{later}>(xs)\n let fixed: Vec<{later}> = xs\n ()\nend\n\
+             pub fn caller() -> ()\n wrapper()\nend\n"
+        );
+        // This helper checks the later String instance; use the successful
+        // control's own Int completion separately below.
+        if !explicit {
+            assert_numeric_evidence(&source, &["call_argument"], &["db", "fs"], false);
+        } else {
+            let (module, diagnostics) = analyze(&source);
+            super::argument_admission::assert_effects(
+                &module,
+                &["db", "fs", "net", "random"],
+                &source,
+            );
+            assert_eq!(diagnostics.len(), 4, "{diagnostics:#?}");
+            let checked = facts(&module, "wrapper");
+            assert!(checked.generic.values().any(|i| i.target_name == "consume"));
+            let keep = checked
+                .generic
+                .values()
+                .find(|i| i.target_name == "keep")
+                .unwrap();
+            assert_eq!(keep.params.as_slice(), &[Type::vec(Type::int())]);
+            let declared = source.replace(
+                "pub fn caller() -> ()",
+                "pub fn caller() -> () effects [db, fs, net, random]",
+            );
+            let (module, diagnostics) = analyze(&declared);
+            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+            assert!(lower_checked_surface_module(&module).diagnostics.is_empty());
+        }
+    }
+}

@@ -80,7 +80,7 @@ pub(crate) fn function_value_inference_type(
     expected: Option<&Type>,
     adts: &AdtRegistry,
 ) -> Option<Type> {
-    function_value_evidence(function, expected, adts).map(|evidence| evidence.ty)
+    function_value_evidence(function, expected, adts, |_| true).map(|evidence| evidence.ty)
 }
 
 // A shape can contribute constraints before a complete monotype is known, but
@@ -95,14 +95,15 @@ pub(crate) fn function_value_evidence(
     function: &FunctionSignature,
     expected: Option<&Type>,
     adts: &AdtRegistry,
+    admit: impl FnOnce(&[Type]) -> bool,
 ) -> Option<FunctionValueEvidence> {
     if let Some(expected) = expected.filter(|expected| complete_function_context(expected)) {
-        return function_value_instance(function, expected, adts)
-            .ok()
-            .map(|(_, instance)| FunctionValueEvidence {
+        return function_value_instance(function, expected, adts).ok().map(
+            |(arguments, instance)| FunctionValueEvidence {
                 ty: instance.ty,
-                selected: true,
-            });
+                selected: admit(&arguments),
+            },
+        );
     }
     let (params, result) = instantiate(
         function,

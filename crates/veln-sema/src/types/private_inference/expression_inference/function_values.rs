@@ -16,7 +16,14 @@ pub(super) fn infer_private_signature_name_type(
         && let Some(index) = bindings.visible_index(name)
     {
         if let Some(function) = &bindings[index].generic_scheme {
-            return private_function_value_type(function, expected, signatures, adts, true);
+            return private_function_value_type(
+                function,
+                expected,
+                signatures,
+                adts,
+                true,
+                bindings.caller(),
+            );
         }
         return PrivateExprInference::successful(infer_private_local_name_type(
             index,
@@ -79,6 +86,7 @@ pub(super) fn infer_private_signature_name_type(
         uses,
         signatures,
         adts,
+        bindings.caller(),
     )
 }
 
@@ -122,6 +130,7 @@ fn private_name_value_type(
     uses: &[UseDecl],
     signatures: Option<&FunctionSignatureMap>,
     adts: &AdtRegistry,
+    caller: Option<&FunctionKey>,
 ) -> PrivateExprInference {
     // A name denotes the callable value, not the result of invoking it.
     // Lexical bindings have already taken precedence in the name reader.
@@ -135,7 +144,9 @@ fn private_name_value_type(
                 signatures,
             )
         })
-        .map(|function| private_function_value_type(function, expected, signatures, adts, false))
+        .map(|function| {
+            private_function_value_type(function, expected, signatures, adts, false, caller)
+        })
         .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown))
 }
 
@@ -145,19 +156,29 @@ fn private_function_value_type(
     signatures: Option<&FunctionSignatureMap>,
     adts: &AdtRegistry,
     local_scheme: bool,
+    caller: Option<&FunctionKey>,
 ) -> PrivateExprInference {
     let Some(signatures) = signatures else {
         return PrivateExprInference::successful(Type::Unknown);
     };
     if signatures.explicit_calls.supports_inference(function) {
-        return crate::call_resolution::generic::function_value_evidence(function, expected, adts)
-            .map(|evidence| PrivateExprInference {
-                ty: evidence.ty,
-                may_contribute: true,
-                accepted: evidence.selected,
-                needs_constructor_context: false,
-            })
-            .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
+        return crate::call_resolution::generic::function_value_evidence(
+            function,
+            expected,
+            adts,
+            |arguments| {
+                signatures
+                    .explicit_calls
+                    .recursive_arguments_accepted(caller, function, arguments)
+            },
+        )
+        .map(|evidence| PrivateExprInference {
+            ty: evidence.ty,
+            may_contribute: true,
+            accepted: evidence.selected,
+            needs_constructor_context: false,
+        })
+        .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
     }
     let ty = function.ty();
     if !signatures.explicit_calls.supports_scheme(function) {

@@ -201,11 +201,12 @@ pub(crate) fn infer_checked_effect_call_instance(
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Option<crate::call_resolution::generic::InstanceProgress> {
     let mut failures = 0;
+    let type_parameters = bindings.caller_type_parameters();
     let mut context = PrivateSignatureInferContext {
         current_module,
         current_package,
         uses,
-        type_parameters: None,
+        type_parameters: type_parameters.as_deref(),
         bindings,
         signatures_by_path: Some(&argument_types.signatures),
         returns_by_path: &argument_types.returns,
@@ -242,11 +243,12 @@ pub(crate) fn infer_checked_effect_call_arguments(
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Option<Vec<Type>> {
     let mut failures = 0;
+    let type_parameters = bindings.caller_type_parameters();
     let mut context = PrivateSignatureInferContext {
         current_module,
         current_package,
         uses,
-        type_parameters: None,
+        type_parameters: type_parameters.as_deref(),
         bindings,
         signatures_by_path: Some(&argument_types.signatures),
         returns_by_path: &argument_types.returns,

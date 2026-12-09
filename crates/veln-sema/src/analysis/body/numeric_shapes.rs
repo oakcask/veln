@@ -33,7 +33,9 @@ impl FunctionChecker<'_> {
     }
 
     fn stable_numeric_leaf_shape(&self, leaf: &Expr) -> Option<Type> {
-        if !self.defer_blocks.is_empty() {
+        if !self.defer_blocks.is_empty()
+            && !crate::operator_rules::capture_independent_numeric_leaf(leaf)
+        {
             return None;
         }
         let local = |name: &str| {
@@ -45,6 +47,8 @@ impl FunctionChecker<'_> {
         {
             return local(name);
         }
+        // This snapshot has its own capture cells. Shape discovery must not
+        // advance the real checker's first reference, even for a fixed place.
         Some(self.environment.numeric_operand_shape(
             leaf,
             self.function,

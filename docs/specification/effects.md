@@ -93,11 +93,11 @@ with a complete explicit ordinary list, a known parameter type remains a result
 constraint on a nested argument call. This holds whether the outer consumer is
 pure or effectful and whether the argument is bare, parenthesized, or returned
 from a block. Rejecting the consumer does not remove this independently known
-context, including when ordinary inference fails or the value-argument count
-is wrong. Only supplied arguments with a corresponding parameter receive that
-context. Unresolved ordinary binders,
-rejected ordinary solutions, unsolved call-bound rows, and rejected row
-solutions do not supply known context. If the result constraint rejects the
+context, including when ordinary inference fails, an explicit ordinary type
+argument is unresolved, or the value-argument count is wrong. Only supplied
+arguments with a corresponding parameter receive that context. Unresolved
+ordinary binders, rejected ordinary solutions, unsolved call-bound rows, and
+rejected row solutions do not supply known context. If the result constraint rejects the
 nested joint call, neither its invocation effects nor the rejected consumer's
 invocation effects become required; legitimate argument-evaluation effects remain
 required. Rejection does not complete an incomplete local from tentative

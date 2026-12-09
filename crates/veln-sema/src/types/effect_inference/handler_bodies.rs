@@ -82,6 +82,16 @@ fn handler_operation_bindings(
     operation: &EffectOperationSignature,
 ) -> PrivateBindings {
     let mut bindings = handler_parameter_bindings(declaration, handler);
+    // Match the synthetic caller used by recursive grouping and body checking,
+    // without rebuilding its AST or changing this traversal's capture state.
+    bindings.set_monomorphic_caller((
+        declaration.package_name.clone(),
+        declaration.module_name.clone(),
+        crate::types::signatures::synthetic_handler_clause_function_name(
+            declaration.name.as_deref().unwrap_or("missing"),
+            &operation.name,
+        ),
+    ));
     bindings.extend(
         clause
             .params

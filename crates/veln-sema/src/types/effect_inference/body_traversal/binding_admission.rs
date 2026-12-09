@@ -12,13 +12,14 @@ pub(super) fn visit_effect_initializer(
     mut visit: impl FnMut(&Expr, Option<&Type>, &mut PrivateBindings),
 ) {
     let (current_module, current_package) = location;
+    let type_parameters = bindings.caller_type_parameters();
     let mut ty = canonicalize_private_annotation_type(
         parse_type_or_unknown(annotation.as_deref()),
         context.uses,
         current_module,
         current_package,
         context.adts,
-        None,
+        type_parameters.as_deref(),
     );
     canonicalize_binding_effects(&mut ty, current_module, current_package, context);
     let alias_source = matches!(pattern.kind, PatternKind::Binding(_))

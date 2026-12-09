@@ -143,11 +143,11 @@ enclosing `begin` block. Its details retain `constraint: "call_result"` and
 `expected_type_source: "declared_parameter"`, even if the consumer is rejected.
 The result is unchanged by a pure or effectful consumer, or by wrapping the
 argument in parentheses or a `begin` block. This diagnostic boundary also
-holds when ordinary type inference for the consumer fails or its value-argument
-count is wrong. A supplied argument corresponding to a known fixed parameter
-still receives that parameter's result constraint. An extra argument has no
-parameter context; unresolved ordinary binders and rejected substitutions do
-not provide one under the [inference rules](types.md#inference-rules).
+holds when ordinary type inference for the consumer fails, an explicit type
+argument is unresolved, or its value-argument count is wrong. A supplied argument
+corresponding to a known fixed parameter still receives that parameter's result
+constraint. An extra argument has no parameter context; unresolved ordinary
+binders and rejected substitutions do not provide one under the [inference rules](types.md#inference-rules).
 Related entries retain the nested call's explicit instantiation and original
 ordinary and effect-row binders.
 The [effect rules](effects.md#effect-labels) determine whether a public caller
@@ -166,6 +166,16 @@ known prefix of a joint scheme consumer with invalid arity. The scheme-arity
 and [`human`](../../examples/specification/check/generic-joint-public-scheme-arity-human/)
 examples corroborate the nested call span and binder notes alongside the outer
 arity diagnostic, without using the rejected consumer's row solution.
+The unresolved-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
+examples show `name.unresolved` at the outer explicit type alongside the inner
+call's result mismatch and binder notes. Only the independent argument's `fs`
+effect causes a public-effect diagnostic, not the rejected invocations' `stdio`
+or `net`. They contrast a wrong ordinary-type-list length and an invalid type
+annotation or unavailable refinement base, which exit before parameter checking:
+there is no nested result mismatch, and the independently valid nested call
+still requires its invocation effect.
 
 An unsupported joint consumer with an omitted ordinary list is outside this
 parameter-context guarantee, even for a fixed parameter type. It reports

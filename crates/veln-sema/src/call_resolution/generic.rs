@@ -165,30 +165,31 @@ pub(crate) fn explicit_arguments(
     let ExprKind::TypeApply {
         type_args,
         type_arg_paths,
+        type_arg_refinements,
         ..
     } = &callee.kind
     else {
         return None;
     };
     let context = TypeParameterIdentityContext::for_function(caller);
-    if !type_arg_paths.iter().flatten().all(|path| {
-        let name = path.segments.join("::");
-        (path.segments.len() == 1
-            && path.type_argument_count == 0
-            && context.identity(&name).is_some())
-            || environment.annotation_type_path_is_resolved_in_owner(
-                &name,
-                path.type_argument_count,
-                caller.module_name.as_deref(),
-                caller.package_name.as_deref(),
-            )
-    }) {
-        return None;
-    }
     type_args
         .iter()
-        .map(|argument| {
+        .zip(type_arg_paths)
+        .zip(type_arg_refinements)
+        .map(|((argument, paths), refinements)| {
             let ty = parse_type_annotation(argument).ok()?;
+            // Refinement bases are separate from ordinary type paths. A parsed
+            // recovery shape must not be indexed as an accepted substitution.
+            if !environment.annotation_is_accepted(
+                &ty,
+                refinements,
+                paths,
+                caller.module_name.as_deref(),
+                caller.package_name.as_deref(),
+                &context,
+            ) {
+                return None;
+            }
             Some(
                 environment.canonicalize_type_annotation_in_owner_with_context(
                     ty,
@@ -362,6 +363,7 @@ fn explicit_instance_with_row(
             params,
             result,
             call_bound_row: None,
+            recursive_instance_accepted: true,
         };
     }
     let call_bound_row = Some(EXPLICIT_CALL_ROW.to_string());
@@ -389,7 +391,23 @@ fn explicit_instance_with_row(
             &substitutions,
         ),
         call_bound_row,
+        recursive_instance_accepted: true,
     }
+}
+
+// Report the first changing ordinary argument. Both diagnostic-producing body
+// checks and read-only admission use declaration-owned rigid identities.
+pub(crate) fn changing_recursive_argument(
+    arguments: &[Type],
+    caller_identities: &[String],
+) -> Option<usize> {
+    arguments.iter().enumerate().find_map(|(index, argument)| {
+        (!caller_identities.get(index).is_some_and(|parameter| {
+            matches!(argument,
+            Type::Named { identity, args, .. } if args.is_empty() && identity.as_ref() == parameter)
+        }))
+        .then_some(index)
+    })
 }
 
 #[cfg(test)]

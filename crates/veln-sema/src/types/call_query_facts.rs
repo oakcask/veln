@@ -15,11 +15,25 @@ use crate::semantic_model::{Type, TypeArgs};
 pub(crate) struct ExplicitCallTypes {
     pub(crate) calls: HashMap<ExplicitCallSite, ExplicitCallType>,
     pub(crate) arguments: HashMap<ExplicitCallSite, Vec<Type>>,
+    // A recoverable list can retain fixed parameter context even when an
+    // ordinary type name is unresolved. This is not resolved type/instance
+    // admission evidence.
+    pub(crate) recoverable_arguments: std::collections::HashSet<ExplicitCallSite>,
     // The same immutable owner-validation snapshot feeds private type queries
     // and both effect collectors. Recovery types never stand in for this fact.
     pub(crate) local_annotations: std::sync::Arc<LocalAnnotationAcceptance>,
     pub(crate) inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
+    // Immutable caller/group identity shared by selection and call admission.
+    pub(crate) recursive_callers:
+        HashMap<crate::semantic_model::FunctionKey, RecursiveGenericCaller>,
     pub(crate) joint_schemes: HashMap<crate::semantic_model::FunctionKey, String>,
+}
+
+// The declaration owner, not an alias spelling, selects a recursive group.
+#[derive(Clone)]
+pub(crate) struct RecursiveGenericCaller {
+    pub(crate) group: usize,
+    pub(crate) parameters: Vec<String>,
 }
 
 // Source paths are package-relative, not globally unique. Use caller ownership
@@ -49,6 +63,8 @@ pub(crate) struct ExplicitCallType {
     pub(crate) params: TypeArgs,
     pub(crate) result: Type,
     pub(crate) call_bound_row: Option<String>,
+    // False preserves the instance shape, not invocation or completion evidence.
+    pub(crate) recursive_instance_accepted: bool,
 }
 
 // Owner and source occurrence identify the annotation, not its recovered type

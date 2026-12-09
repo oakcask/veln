@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::TypeParameterIdentityContext;
 use crate::types::symbols::imported_function_is_visible;
 use std::ops::{Deref, DerefMut};
 
@@ -34,6 +35,9 @@ pub(crate) struct NumericShapePlace<'a> {
 }
 
 pub(crate) struct PrivateBindings {
+    // Caller scope survives lexical subsets; it is not the invoked scheme owner.
+    caller: Option<FunctionKey>,
+    caller_type_parameters: Option<std::sync::Arc<TypeParameterIdentityContext<'static>>>,
     pub(super) return_context: Option<std::sync::Arc<PrivateReturnContext>>,
     pub(in crate::types) match_refinements: MatchRefinements,
     values: Vec<Binding>,
@@ -45,10 +49,28 @@ pub(crate) struct PrivateBindings {
 }
 
 impl PrivateBindings {
+    pub(crate) fn caller_type_parameters(
+        &self,
+    ) -> Option<std::sync::Arc<TypeParameterIdentityContext<'static>>> {
+        self.caller_type_parameters.clone()
+    }
+
+    pub(crate) fn caller(&self) -> Option<&FunctionKey> {
+        self.caller.as_ref()
+    }
+
+    pub(in crate::types) fn set_monomorphic_caller(&mut self, caller: FunctionKey) {
+        self.caller = Some(caller);
+        self.caller_type_parameters = None;
+    }
+
     pub(crate) fn for_function(function: &Function) -> Self {
         let defer_captures = DeferCaptures::default();
         defer_captures.prepare_body(&function.body);
         Self {
+            caller: function_key(function),
+            caller_type_parameters: (!function.type_binders.is_empty())
+                .then(|| std::sync::Arc::new(TypeParameterIdentityContext::for_function(function))),
             return_context: function.return_type.as_deref().map(|annotation| {
                 std::sync::Arc::new(PrivateReturnContext {
                     owner: function.name.as_ref().map(|name| {
@@ -108,6 +130,8 @@ impl PrivateBindings {
 
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
         let mut bindings = Self {
+            caller: None,
+            caller_type_parameters: None,
             return_context: None,
             match_refinements: MatchRefinements::from_bindings(&values),
             defer_captures: DeferCaptures::default(),
@@ -398,6 +422,8 @@ pub(crate) fn capture_private_bindings<'e>(
     captured.has_builtin_callsite = bindings.has_builtin_callsite;
     captured.defer_captures = bindings.defer_captures.capture(&indices);
     captured.return_context = bindings.return_context.clone();
+    captured.caller = bindings.caller.clone();
+    captured.caller_type_parameters = bindings.caller_type_parameters.clone();
     bindings
         .match_refinements
         .capture_into(&indices, &mut captured.match_refinements);

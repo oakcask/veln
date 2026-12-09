@@ -45,6 +45,50 @@ fn inferred_declarations(
         .collect()
 }
 
+// Mirror the body's annotation reader, not resolved-substitution acceptance.
+// Synthetic dependency-owned bodies have already validated annotation owners.
+fn explicit_arguments_recoverable(
+    expr: &Expr,
+    caller: &Function,
+    environment: &TypeEnvironment,
+    type_parameters: &TypeParameterIdentityContext<'_>,
+    annotation_owner_prevalidated: bool,
+) -> bool {
+    let ExprKind::TypeApply {
+        type_args,
+        type_arg_paths,
+        type_arg_refinements,
+        ..
+    } = &expr.kind
+    else {
+        return false;
+    };
+    type_args
+        .iter()
+        .zip(type_arg_paths)
+        .zip(type_arg_refinements)
+        .all(|((argument, paths), refinements)| {
+            let Ok(ty) = parse_type_annotation(argument) else {
+                return false;
+            };
+            if annotation_owner_prevalidated {
+                return true;
+            }
+            !crate::analysis::annotation_has_unavailable_refinement_identity_with_context(
+                refinements,
+                paths,
+                caller.module_name.as_deref(),
+                environment,
+                type_parameters,
+            ) && environment
+                .recovered_variant_refinement_annotation_error(paths, caller.module_name.as_deref())
+                .is_none()
+                && environment
+                    .variant_refinement_annotation_error(&ty, caller.module_name.as_deref())
+                    .is_none()
+        })
+}
+
 impl ExplicitCallTypes {
     pub(crate) fn new(
         module: &veln_ast::SurfaceModule,
@@ -82,6 +126,7 @@ impl ExplicitCallTypes {
             .collect::<HashMap<_, _>>();
         let mut index = Self {
             inferred_declarations: inferred_declarations(functions, environment),
+            recursive_callers: environment.recursive_generic_callers(module),
             joint_schemes: joint_scheme_binders(functions, environment),
             ..Self::default()
         };
@@ -93,6 +138,7 @@ impl ExplicitCallTypes {
                 environment,
                 &signatures,
                 &type_parameters,
+                false,
             );
         }
         for handler in &module.handlers {
@@ -115,6 +161,7 @@ impl ExplicitCallTypes {
                             environment,
                             &signatures,
                             &type_parameters,
+                            caller.package_name.is_some(),
                         );
                     }
                 }
@@ -132,6 +179,16 @@ impl ExplicitCallTypes {
         self.local_annotations.get(span, module, package)
     }
 
+    pub(crate) fn has_recoverable_arguments(
+        &self,
+        callee: &Expr,
+        module: Option<&str>,
+        package: Option<&str>,
+    ) -> bool {
+        self.recoverable_arguments
+            .contains(&ExplicitCallSite::new(callee, module, package))
+    }
+
     pub(crate) fn supports_inference(&self, function: &FunctionSignature) -> bool {
         self.inferred_declarations.contains(&(
             function.package_name.clone(),
@@ -142,6 +199,39 @@ impl ExplicitCallTypes {
 
     pub(crate) fn supports_scheme(&self, function: &FunctionSignature) -> bool {
         self.supports_inference(function) || self.joint_binder(function).is_some()
+    }
+
+    pub(crate) fn recursive_arguments_accepted(
+        &self,
+        caller: Option<&crate::semantic_model::FunctionKey>,
+        function: &FunctionSignature,
+        arguments: &[Type],
+    ) -> bool {
+        let Some(caller) = caller.and_then(|caller| self.recursive_callers.get(caller)) else {
+            return true;
+        };
+        let declaration = function.declaration();
+        let callee = self.recursive_callers.get(&(
+            declaration.package_name.clone(),
+            declaration.module_name.clone(),
+            declaration.name.clone(),
+        ));
+        !callee.is_some_and(|callee| callee.group == caller.group)
+            || changing_recursive_argument(arguments, &caller.parameters).is_none()
+    }
+
+    pub(crate) fn restrict_recursive_progress(
+        &self,
+        caller: Option<&crate::semantic_model::FunctionKey>,
+        function: &FunctionSignature,
+        progress: &mut InstanceProgress,
+    ) {
+        if !self.recursive_arguments_accepted(caller, function, &progress.ordinary_arguments) {
+            // Keep the instantiated shape as constraint evidence, but neither
+            // a complete nor a result-only pending instance was admitted.
+            progress.complete = false;
+            progress.result_only_pending = false;
+        }
     }
 
     fn joint_binder(&self, function: &FunctionSignature) -> Option<&str> {
@@ -173,6 +263,7 @@ impl ExplicitCallTypes {
         function: &FunctionSignature,
         module: Option<&str>,
         package: Option<&str>,
+        caller: Option<&crate::semantic_model::FunctionKey>,
     ) -> Option<ExplicitCallType> {
         if !self.supports_scheme(function) {
             return None;
@@ -183,11 +274,11 @@ impl ExplicitCallTypes {
         if arguments.len() != function.type_parameters.len() {
             return None;
         }
-        Some(explicit_instance_with_row(
-            function,
-            arguments,
-            self.joint_binder(function),
-        ))
+        let mut instance =
+            explicit_instance_with_row(function, arguments, self.joint_binder(function));
+        instance.recursive_instance_accepted =
+            self.recursive_arguments_accepted(caller, function, arguments);
+        Some(instance)
     }
 
     fn body(
@@ -197,6 +288,7 @@ impl ExplicitCallTypes {
         environment: &TypeEnvironment,
         signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
         type_parameters: &TypeParameterIdentityContext<'_>,
+        annotation_owner_prevalidated: bool,
     ) {
         for line in body {
             match &line.kind {
@@ -224,14 +316,31 @@ impl ExplicitCallTypes {
                             accepted,
                         );
                     }
-                    self.expr(expr, caller, environment, signatures, type_parameters)
+                    self.expr(
+                        expr,
+                        caller,
+                        environment,
+                        signatures,
+                        type_parameters,
+                        annotation_owner_prevalidated,
+                    )
                 }
-                veln_ast::BodyLineKind::Expr { expr } => {
-                    self.expr(expr, caller, environment, signatures, type_parameters)
-                }
-                veln_ast::BodyLineKind::Defer { body, .. } => {
-                    self.body(body, caller, environment, signatures, type_parameters)
-                }
+                veln_ast::BodyLineKind::Expr { expr } => self.expr(
+                    expr,
+                    caller,
+                    environment,
+                    signatures,
+                    type_parameters,
+                    annotation_owner_prevalidated,
+                ),
+                veln_ast::BodyLineKind::Defer { body, .. } => self.body(
+                    body,
+                    caller,
+                    environment,
+                    signatures,
+                    type_parameters,
+                    annotation_owner_prevalidated,
+                ),
             }
         }
     }
@@ -243,8 +352,27 @@ impl ExplicitCallTypes {
         environment: &TypeEnvironment,
         signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
         type_parameters: &TypeParameterIdentityContext<'_>,
+        annotation_owner_prevalidated: bool,
     ) {
         let arguments = explicit_arguments(expr, caller, environment);
+        if explicit_arguments_recoverable(
+            expr,
+            caller,
+            environment,
+            type_parameters,
+            annotation_owner_prevalidated,
+        ) {
+            // Body recovery parses annotations before checking parameters. A
+            // missing ordinary name may retain a recovery type; an invalid annotation
+            // or unavailable refinement instead checks arguments independently.
+            // Record that distinction once, matching the synthetic body's
+            // prevalidation policy, without publishing resolved substitutions.
+            self.recoverable_arguments.insert(ExplicitCallSite::new(
+                expr,
+                caller.module_name.as_deref(),
+                caller.package_name.as_deref(),
+            ));
+        }
         if let Some(arguments) = &arguments
             && let Some(declaration) = explicit_function(expr, caller, environment)
             && let Some(function) = signatures.get(&(
@@ -254,13 +382,23 @@ impl ExplicitCallTypes {
             ))
             && accepts_complete_explicit_instance(function, arguments.len(), environment)
         {
+            let mut instance = explicit_instance(function, arguments, environment);
+            let caller_key = caller.name.as_ref().map(|name| {
+                (
+                    caller.package_name.clone(),
+                    caller.module_name.clone(),
+                    name.clone(),
+                )
+            });
+            instance.recursive_instance_accepted =
+                self.recursive_arguments_accepted(caller_key.as_ref(), function, arguments);
             self.calls.insert(
                 ExplicitCallSite::new(
                     expr,
                     caller.module_name.as_deref(),
                     caller.package_name.as_deref(),
                 ),
-                explicit_instance(function, arguments, environment),
+                instance,
             );
         }
 
@@ -278,11 +416,23 @@ impl ExplicitCallTypes {
         }
 
         match &expr.kind {
-            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
-                self.body(body, caller, environment, signatures, type_parameters)
-            }
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => self.body(
+                body,
+                caller,
+                environment,
+                signatures,
+                type_parameters,
+                annotation_owner_prevalidated,
+            ),
             _ => expr.for_each_child(&mut |child| {
-                self.expr(child, caller, environment, signatures, type_parameters)
+                self.expr(
+                    child,
+                    caller,
+                    environment,
+                    signatures,
+                    type_parameters,
+                    annotation_owner_prevalidated,
+                )
             }),
         }
     }

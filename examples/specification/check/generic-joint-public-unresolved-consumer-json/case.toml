@@ -1,0 +1,134 @@
+# Compiler/CLI contract: failure before indexing an explicit consumer preserves
+# independent fixed parameter context, but no rejected invocation effects.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 7
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved type `Missing`"
+[diagnostics.span]
+file = "main.veln"
+line = 13
+column = 21
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `String`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 13
+column = 30
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 16
+column = 1
+
+[[json_assert]]
+path = "diagnostics.1.details.constraint"
+equals = "call_result"
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type_source"
+equals = "declared_parameter"
+
+[[json_assert]]
+path = "diagnostics.1.span.end.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.1.span.end.column"
+equals = 54
+
+[[json_assert]]
+path = "diagnostics.1.related"
+length = 5
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.2.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related.3.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.1.related.3.span.start.column"
+equals = 12
+
+[[json_assert]]
+path = "diagnostics.1.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.4.span.start.line"
+equals = 5
+
+# Contrast: an invalid ordinary-list length exits before parameter checking.
+# The nested call is independently valid and still requires stdio.
+[[diagnostics]]
+id = "type.type_argument_count"
+message = "expected 1 type argument(s), but found 2"
+[diagnostics.span]
+file = "main.veln"
+line = 20
+column = 2
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 19
+column = 1
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["fs"]
+
+[[json_assert]]
+path = "diagnostics.5.details.inferred_effects"
+equals = ["stdio"]
+
+[[diagnostics]]
+id = "type.invalid_annotation"
+[diagnostics.span]
+file = "main.veln"
+line = 21
+column = 11
+
+[[diagnostics]]
+id = "name.unresolved"
+[diagnostics.span]
+file = "main.veln"
+line = 22
+column = 11

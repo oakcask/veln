@@ -30,11 +30,9 @@ pub(in crate::types) fn instantiate_call_effect_rows(
         // invocation effects nor tentative bindings. Only the original fixed
         // structure is independent evidence; a rejected ordinary solution is
         // not. Erase declaration-owned binders before traversing arguments.
-        let unknowns = vec![Type::Unknown; signature.type_parameters.len()];
-        let (params, _) = crate::call_resolution::generic::instantiate(signature, &unknowns);
         return Some((
             Vec::new(),
-            independent_argument_context(&params, None, None, args.len()),
+            rejected_scheme_argument_context(signature, args.len()),
         ));
     }
     instantiate_callable_effect_rows(
@@ -155,6 +153,24 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
         instantiate_effect_rows(effects, &row_substitutions),
         call_context,
     ))
+}
+
+// A rejected ordinary solution (or a failure before an explicit instance is
+// indexed) does not erase fixed parameter structure. Recover it from the visible
+// scheme, erasing ordinary binders and masking its unaccepted call-bound row.
+pub(in crate::types) fn rejected_scheme_argument_context(
+    signature: &FunctionSignature,
+    count: usize,
+) -> EffectCallContext {
+    let unknowns = vec![Type::Unknown; signature.type_parameters.len()];
+    let (params, result) = crate::call_resolution::generic::instantiate(signature, &unknowns);
+    let row = call_bound_effect_row(
+        &params,
+        signature.variadic.as_ref(),
+        &result,
+        &signature.effects,
+    );
+    independent_argument_context(&params, None, row.as_deref(), count)
 }
 
 // Admission controls invocation effects and tentative completions, not

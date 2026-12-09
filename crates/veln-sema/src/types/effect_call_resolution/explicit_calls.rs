@@ -8,6 +8,11 @@ pub(in crate::types) fn instantiate_explicit_call_effects(
     context: &ExprEffectContext<'_>,
     expected: Option<&Type>,
 ) -> Option<(Vec<String>, EffectCallContext)> {
+    if !instance.recursive_instance_accepted {
+        // The body rejects this target before parameter checking and checks
+        // arguments independently. Do not invent fixed parameter context here.
+        return None;
+    }
     // Signature effects can grow during private effect inference. Use the current
     // declaration, never an effect snapshot from the pre-inference type index.
     let rows = instance
@@ -55,6 +60,7 @@ pub(in crate::types) fn explicit_effect_instance(
             binding.generic_scheme.as_deref()?,
             context.current_module,
             context.current_package,
+            context.bindings.caller(),
         );
     }
     context

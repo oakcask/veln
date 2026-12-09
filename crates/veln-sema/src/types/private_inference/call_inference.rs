@@ -345,13 +345,22 @@ fn infer_private_explicit_call(
     // lexical state: this call may precede another use in a block. Keep the
     // fixed result separately so value/row rejection cannot erase its shape.
     let independent_result = context.numeric_shape_only.then(|| instance.result.clone());
-    if let Some(row) = &instance.call_bound_row {
+    if !instance.recursive_instance_accepted {
+        context.bindings.begin_inference_transaction();
+    }
+    let result = if let Some(row) = &instance.call_bound_row {
         let result =
             infer_private_row_call(&instance.params, None, &instance.result, row, args, context);
-        return Some(independent_result.unwrap_or(result));
+        independent_result.unwrap_or(result)
+    } else {
+        infer_private_monomorphic_arguments(&instance.params, None, args, context);
+        instance.result
+    };
+    if !instance.recursive_instance_accepted {
+        context.bindings.rollback_inference_transaction();
+        context.accepted = false;
     }
-    infer_private_monomorphic_arguments(&instance.params, None, args, context);
-    Some(instance.result)
+    Some(result)
 }
 
 // Fixed results can supply numeric context without probing argument trees.
@@ -422,6 +431,7 @@ fn private_explicit_call_type<'a>(
             binding.generic_scheme.as_deref()?,
             context.current_module,
             context.current_package,
+            context.bindings.caller(),
         )?))
     } else {
         explicit

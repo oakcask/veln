@@ -88,7 +88,7 @@ fn explicit_local_scheme_arguments_survive_missing_direct_declaration_instances(
         let signature = environment.function("identity").unwrap();
         let index = ExplicitCallTypes::new(&module, std::slice::from_ref(signature), &environment);
         assert!(index.get(callee, None, None).is_none());
-        let instance = index.scheme_instance(callee, signature, None, None);
+        let instance = index.scheme_instance(callee, signature, None, None, None);
         assert_eq!(instance.is_some(), accepted, "{call}");
         if let Some(instance) = instance {
             assert_eq!(instance.params.as_slice(), &[Type::int()]);
@@ -96,5 +96,86 @@ fn explicit_local_scheme_arguments_survive_missing_direct_declaration_instances(
             assert_eq!(instance.target_name, signature.target_name);
             assert!(instance.call_bound_row.is_none());
         }
+    }
+}
+
+#[test]
+fn recursive_rejection_preserves_query_shapes_without_certifying_selection() {
+    for accepted in [false, true] {
+        let parsed = veln_syntax::parse(&SourceFile::new(
+            "main.veln",
+            format!(
+                "fn recursive<T>(value: T) -> T\n recursive<{}>({})\nend\n",
+                if accepted { "T" } else { "Int" },
+                if accepted { "value" } else { "1" }
+            ),
+        ));
+        assert!(parsed.diagnostics.is_empty());
+        let module = lower_surface_ast(&parsed.tree);
+        let environment = TypeEnvironment::from_module(&module);
+        let caller = &module.functions[0];
+        let signature = environment.function("recursive").unwrap();
+        let index = ExplicitCallTypes::new(&module, std::slice::from_ref(signature), &environment);
+        let key = (None, None, "recursive".to_owned());
+        let expected_argument = if accepted {
+            Type::resolved_named("T", signature.type_parameters[0].identity.clone(), vec![])
+        } else {
+            Type::int()
+        };
+        let instance = index.get(callee(caller), None, None).unwrap();
+        assert_eq!(instance.recursive_instance_accepted, accepted);
+        assert_eq!(
+            instance.params.as_slice(),
+            std::slice::from_ref(&expected_argument)
+        );
+        assert_eq!(instance.result, expected_argument);
+        let expected = Type::Function {
+            params: vec![expected_argument.clone()].into(),
+            variadic: None,
+            return_type: Box::new(expected_argument),
+            effects: vec![],
+        };
+        let evidence =
+            function_value_evidence(signature, Some(&expected), &environment.adts, |arguments| {
+                index.recursive_arguments_accepted(Some(&key), signature, arguments)
+            })
+            .unwrap();
+        assert_eq!(evidence.ty, expected);
+        assert_eq!(evidence.selected, accepted);
+        let mut progress = infer_instance(signature, None, &environment.adts, true, |_, _, _| {
+            Some(instance.params[0].clone())
+        })
+        .unwrap();
+        index.restrict_recursive_progress(Some(&key), signature, &mut progress);
+        assert_eq!(progress.complete, accepted);
+        assert!(!progress.result_only_pending);
+        assert_eq!(progress.instance.params, instance.params);
+        assert_eq!(progress.instance.result, instance.result);
+    }
+}
+
+#[test]
+fn explicit_recovery_context_is_not_annotation_acceptance() {
+    for (argument, recoverable) in [
+        ("Int", true),
+        ("Missing", true),
+        ("Vec<Int, String>", false),
+        ("Absent<Int>::Yes", false),
+    ] {
+        let (module, environment) = fixture(&format!("identity<{argument}>(1)"));
+        let caller = &module.functions[1];
+        let callee = callee(caller);
+        let signature = environment.function("identity").unwrap();
+        let index = ExplicitCallTypes::new(&module, std::slice::from_ref(signature), &environment);
+        assert_eq!(
+            index.has_recoverable_arguments(callee, None, None),
+            recoverable,
+            "{argument}: {callee:#?}"
+        );
+        assert_eq!(
+            index.get(callee, None, None).is_some(),
+            argument == "Int",
+            "{argument}: {callee:#?}"
+        );
     }
 }

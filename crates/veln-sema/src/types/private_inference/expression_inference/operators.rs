@@ -163,7 +163,9 @@ fn reject_private_operator_operand(
 
 impl PrivateSignatureInferContext<'_, '_> {
     pub(super) fn stable_numeric_leaf_shape(&self, expr: &Expr) -> Option<Type> {
-        if self.in_defer || self.bindings.defer_capture_boundary().is_some() {
+        if (self.in_defer || self.bindings.defer_capture_boundary().is_some())
+            && !crate::operator_rules::capture_independent_numeric_leaf(expr)
+        {
             return None;
         }
         if let ExprKind::NamePath { segments, .. } = &expr.kind

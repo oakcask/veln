@@ -428,3 +428,7 @@ fn json_string_field_is(value: &JsonValue, field: &str, expected: &str) -> bool 
 }
 
 mod consumer_dispatch;
+
+mod unresolved_explicit;
+
+mod synthetic_unresolved;

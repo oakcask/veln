@@ -177,3 +177,20 @@ fn stable_numeric_inputs(expr: &Expr, mut local: impl FnMut(&str) -> Option<Type
         .filter_map(&mut local)
         .all(|ty| !crate::types::monotype_needs_context(&ty))
 }
+
+// A place read cannot declare a name, register cleanup, or make a shadow legal
+// by observing another operand's first capture. Its fixed shape may therefore
+// be discovered in a detached snapshot even inside defer. Calls and lexical
+// regions still use the source-ordered fallback there: their interpretation can
+// depend on capture facts established by preceding operands. Eligibility for
+// *fixed* inputs is separately frozen by collect at arithmetic-region entry.
+// This predicate does not authorize admission or replace real reference writes.
+pub(crate) fn capture_independent_numeric_leaf(expr: &Expr) -> bool {
+    #[cfg(test)]
+    record_numeric_reference_work();
+    match &expr.kind {
+        ExprKind::NamePath { .. } => true,
+        ExprKind::FieldAccess { base, .. } => capture_independent_numeric_leaf(base),
+        _ => false,
+    }
+}

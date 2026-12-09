@@ -443,3 +443,5 @@ mod numeric_contextual_prefix;
 mod call_admission;
 
 mod function_value_selection;
+
+mod recursive_admission;

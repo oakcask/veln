@@ -2,7 +2,7 @@
 use veln_ast::{BinaryOp, Expr, ExprKind};
 mod lexical_numeric;
 mod numeric_syntax;
-pub(crate) use lexical_numeric::LexicalNumericShapes;
+pub(crate) use lexical_numeric::{LexicalNumericShapes, capture_independent_numeric_leaf};
 pub(crate) use numeric_syntax::NumericSyntaxShapes;
 #[cfg(test)]
 pub(crate) use numeric_syntax::{

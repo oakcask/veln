@@ -69,9 +69,16 @@ pub(in super::super) fn infer_private_ordinary_instance(
     if owns_shapes {
         context.independent_shapes = None;
     }
-    if let Some(progress) = instance
+    if let Some(mut progress) = instance
         && *context.failures == before
     {
+        if let Some(signatures) = context.signatures_by_path {
+            signatures.explicit_calls.restrict_recursive_progress(
+                context.bindings.caller(),
+                signature,
+                &mut progress,
+            );
+        }
         if progress.complete && (retry || local_completion.iter().any(|needed| *needed)) {
             context.bindings.commit_inference_transaction();
         } else {

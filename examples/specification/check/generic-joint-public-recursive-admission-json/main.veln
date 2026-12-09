@@ -1,0 +1,45 @@
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn identity<T>(x: T) -> T
+ x
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+ xs
+end
+pub fn kept = keep
+fn argument() -> () effects [fs]
+ ()
+end
+fn recursive<T>(x: T) -> T
+ let xs = []
+ sink<Int>(begin
+ argument()
+ let f: fn(Int) -> Int effects [net, fs, db] = recursive
+ identity<Vec<Int>>(xs)
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ x
+end
+pub fn caller() -> Int
+ recursive<Int>(1)
+end
+
+fn inner<U, effect E>(x: U) -> U effects [stdio]
+ x
+end
+pub fn renamed = inner
+fn read_argument() -> Int effects [fs]
+ 1
+end
+pub fn published = fixed_recursive
+fn fixed_recursive<T>(text: String) -> ()
+ published<Int>(renamed<Int>(read_argument()))
+ ()
+end
+pub fn fixed_caller() -> ()
+ fixed_recursive<Bool>("ok")
+end

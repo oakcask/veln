@@ -96,11 +96,12 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
     numeric_shape_only: bool,
 ) -> PrivateExprInference {
     let before = *failures;
+    let type_parameters = bindings.caller_type_parameters();
     let mut context = PrivateSignatureInferContext {
         current_module,
         current_package,
         uses,
-        type_parameters: None,
+        type_parameters: type_parameters.as_deref(),
         bindings,
         signatures_by_path,
         returns_by_path,
@@ -115,6 +116,11 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         numeric_shape_only,
         effect_declarations,
     };
+    // The initial expression needs the same lexical numeric region as a
+    // recursive query. Without it, mode discovery rebuilds an overlapping
+    // prefix before the first real operand has entered its region. This
+    // context is disposable, so its region is dropped with the query.
+    let _region = context.enter_lexical_numeric_region(expr);
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
     outcome.accepted &=
         context.accepted && *context.failures == before && !outcome.needs_constructor_context;
@@ -458,7 +464,9 @@ impl PrivateSignatureInferContext<'_, '_> {
         let failure_count = *self.failures;
         let previous_admitted = std::mem::replace(&mut self.expected_is_admitted, admitted);
         let previous_accepted = std::mem::replace(&mut self.accepted, true);
-        let previous_parameters = self.type_parameters.take();
+        // Nested expressions stay in the caller's rigid binder scope. Clearing
+        // this context turns a legal fn(T) annotation into a different nominal
+        // T and makes read-only admission disagree with body checking.
         // Pending initializer admission is distinct from an ordinary query and
         // must never consume or publish an ordinary shape-cache result.
         let shape = (!defer_constructor)
@@ -477,7 +485,6 @@ impl PrivateSignatureInferContext<'_, '_> {
         {
             shape.retain(self, &outcome);
         }
-        self.type_parameters = previous_parameters;
         self.expected_is_admitted = previous_admitted;
         self.accepted = previous_accepted && outcome.accepted;
         if let Some(previous) = previous_lexical {
