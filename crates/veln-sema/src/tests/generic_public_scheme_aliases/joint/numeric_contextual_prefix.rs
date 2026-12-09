@@ -318,12 +318,7 @@ fn numeric_contextual_prefix_queries_have_bounded_work() {
 #[test]
 fn numeric_recursive_peer_queries_have_bounded_work() {
     let measurements = [16, 32, 64].map(|depth| {
-        let mut peer = "-empty_float([])".to_owned();
-        for _ in 0..depth {
-            peer = format!("(if head([]) < {peer}\n 1.0\n else\n 2.0\n end)");
-        }
-        let prefix = format!("if head([]) < {peer}\n 1.0\n else\n 2.0\n end");
-        let source = prefix_source(&prefix, false, false, false, true);
+        let source = recursive_peer_source(depth);
         let started = std::time::Instant::now();
         let parsed = parse(&SourceFile::new("main.veln", &source));
         assert!(parsed.diagnostics.is_empty());
@@ -346,4 +341,13 @@ fn numeric_recursive_peer_queries_have_bounded_work() {
     for pair in measurements.windows(2) {
         assert!(pair[1] <= pair[0] * 5, "{measurements:?}");
     }
+}
+
+fn recursive_peer_source(depth: usize) -> String {
+    let mut peer = "-empty_float([])".to_owned();
+    for _ in 0..depth {
+        peer = format!("(if head([]) < {peer}\n 1.0\n else\n 2.0\n end)");
+    }
+    let prefix = format!("if head([]) < {peer}\n 1.0\n else\n 2.0\n end");
+    prefix_source(&prefix, false, false, false, true)
 }

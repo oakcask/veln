@@ -212,7 +212,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             let failures = *self.failures;
             let accepted = self.accepted;
             let shapes = (!self.numeric_shape_only)
-                .then(|| std::mem::replace(&mut self.independent_shapes, Some(Default::default())));
+                .then(|| self.independent_shapes.replace(Default::default()));
             let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
             self.bindings.begin_inference_transaction();
             let outcome = self.infer_outcome(expr, None);
