@@ -410,6 +410,29 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-admission-c
 examples corroborate these outcomes for declaration, public-alias, and local-alias
 calls; the JSON example also checks the schema-only annotation failure.
 
+A numeric operand context can reject an omitted ordinary generic call before
+operator widening applies. For `identity<T>(value: T) -> T`, the operand call
+in `identity(1) + 1.0` reports `type.mismatch` at `1`, with expected `Float`,
+actual `Int`, and `constraint: "call_argument"`. Related notes identify the
+original type binder, the contributing argument, and the expected result
+context. When this expression occurs inside an explicit joint call's argument,
+notes for that enclosing instantiation and its original binders follow. A
+rejected call with an independently known `Float` shape can still give the
+sibling operand the same context; an incompatible sibling call reports its own
+argument mismatch. No extra operator-result mismatch replaces these failures.
+
+A valid fixed explicit `Int` instance, including one returned from a `begin`
+block, instead widens at the numeric operator without a mismatch. Under the
+[effect rules](effects.md#effect-labels), its invocation effects can require
+`effect.missing_public`; a rejected contextual invocation and its rejected
+consumer do not. Independent argument evaluation and later valid calls retain
+their public-effect diagnostics, with the private-wrapper call in related
+context. The numeric-operand
+[`human`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-json/)
+examples check the mismatch spans, ordered inference and instantiation notes,
+and accepted and rejected invocation-effect requirements.
+
 Accepted module-data reads and top-level `match` literal
 patterns admitted by the [type recovery rules](types.md#explicit-types-with-an-inferred-effect-row)
 retain invocation-effect requirements. An unavailable module value instead

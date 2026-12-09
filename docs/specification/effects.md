@@ -179,6 +179,24 @@ and [`human`](../../examples/specification/check/generic-joint-public-admission-
 examples distinguish these outcomes through private wrappers for declarations,
 public aliases, and transparent local aliases.
 
+The [numeric operand rules](types.md#explicit-types-with-an-inferred-effect-row)
+distinguish a fixed explicit instance from an omitted ordinary call selected by
+the operator's context. Widening a valid explicit `Int` result at a `Float`
+operator retains the call's concrete effects and inferred callback row. A
+`begin` block returning that fixed instance preserves the same effects. In
+contrast, if a `Float` operand context selects an ordinary generic instance
+whose argument is incompatible, neither that invocation nor an enclosing
+consumer contributes invocation effects. Independent argument evaluation and
+later valid calls still contribute their effects. An independently known
+`Float` shape supplies context to the sibling operand even when its producing
+call is rejected; it does not authorize either invocation's effects. The
+numeric-operand
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-human/)
+examples observe these distinctions through private wrappers. The
+[`numeric-operand semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_operand_calls.rs)
+also check preservation of inferred callback rows.
+
 Legal lexical bindings do not remove invocation effects. Constructor payload
 locals, including nested record and constructor patterns, retain their types
 for subsequent argument reads. A legal replacement of a `defer`-captured
