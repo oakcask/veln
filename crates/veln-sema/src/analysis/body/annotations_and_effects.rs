@@ -30,22 +30,13 @@ impl<'a> FunctionChecker<'a> {
             });
 
         self.check_variadic_parameter_shape(param, variadic_count, private_omitted_parameter);
-        let binding_type = if self.declaration_types_are_quarantined {
-            Type::Unknown
-        } else {
-            declared_type
-                .as_ref()
-                .map(|expected| {
-                    if param.is_variadic {
-                        Type::list(expected.ty.clone())
-                    } else {
-                        expected.ty.clone()
-                    }
-                })
-                .or_else(|| signature.and_then(|signature| signature.params.get(index).cloned()))
-                .or(inferred_private_param.filter(|ty| !ty.contains_unknown()))
-                .unwrap_or(Type::Unknown)
-        };
+        let binding_type = self.parameter_binding_type(
+            param,
+            index,
+            signature,
+            declared_type.as_ref(),
+            inferred_private_param,
+        );
         let type_origin = (declared_type.is_some()
             && matches!(binding_type, Type::Function { .. }))
         .then(|| TypeOrigin {
@@ -63,6 +54,31 @@ impl<'a> FunctionChecker<'a> {
             param.name_span.clone(),
             "parameter",
         );
+    }
+
+    fn parameter_binding_type(
+        &self,
+        param: &veln_ast::Param,
+        index: usize,
+        signature: Option<&FunctionSignature>,
+        declared_type: Option<&ExpectedType>,
+        inferred_private_param: Option<Type>,
+    ) -> Type {
+        if self.declaration_types_are_quarantined {
+            Type::Unknown
+        } else {
+            declared_type
+                .map(|expected| {
+                    if param.is_variadic {
+                        Type::list(expected.ty.clone())
+                    } else {
+                        expected.ty.clone()
+                    }
+                })
+                .or_else(|| signature.and_then(|signature| signature.params.get(index).cloned()))
+                .or(inferred_private_param.filter(|ty| !ty.contains_unknown()))
+                .unwrap_or(Type::Unknown)
+        }
     }
 
     pub(super) fn check_variadic_parameter_shape(

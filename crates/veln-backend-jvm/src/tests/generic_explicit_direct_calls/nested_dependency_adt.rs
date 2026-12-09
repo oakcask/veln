@@ -82,10 +82,7 @@ fn joint_public_nested_dependency_adt_let_instances_keep_owner_types_and_callbac
             let ir =
                 veln_ir::lower_checked_core(&core).expect("accepted let initializer must lower");
             assert_nested_let_ir(&ir, &nested, &callback, &owner);
-            let program = generate_classfiles_with_entry(&ir, "main");
-            let methods = class_methods(program.class("VelnProgram.class").unwrap());
-            let owner = ir.functions.iter().find(|f| f.name == owner).unwrap();
-            assert_shared_object_method(&methods, owner, 2);
+            assert_nested_let_shared_body(&ir, &owner);
         }
     }
 }
@@ -197,4 +194,11 @@ fn checked_nested_let(project: Project, payload: &str, alias: &str) -> veln_core
     let core = lowered.core.unwrap();
     assert_eq!(core.readiness, veln_core::CoreReadiness::Complete);
     core
+}
+
+fn assert_nested_let_shared_body(ir: &veln_ir::TypedProgram, owner: &str) {
+    let program = generate_classfiles_with_entry(ir, "main");
+    let methods = class_methods(program.class("VelnProgram.class").unwrap());
+    let owner = ir.functions.iter().find(|f| f.name == owner).unwrap();
+    assert_shared_object_method(&methods, owner, 2);
 }

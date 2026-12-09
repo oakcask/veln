@@ -80,20 +80,7 @@ fn assert_snapshot(source: &str, explicit: bool, later: bool) {
         );
     }
     if explicit {
-        let declared = source.replace(
-            "pub fn caller() -> ()",
-            "pub fn caller() -> () effects [fs, net, random]",
-        );
-        let (module, diagnostics) = analyze(&declared);
-        assert!(diagnostics.is_empty(), "{declared}\n{diagnostics:#?}");
-        let lowered = lower_checked_surface_module(&module);
-        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-        let core = lowered.core.unwrap();
-        let wrapper = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
-        // Explicit ordinary direct calls use signature queries,
-        // not retained generic facts. Inspect their checked core.
-        assert_eq!(count_int_noisy(&wrapper.body), 1);
-        assert!(lowered.ir.is_some());
+        assert_explicit_noisy_core(source);
     }
     if later {
         let keep = checked
@@ -111,6 +98,24 @@ fn assert_snapshot(source: &str, explicit: bool, later: bool) {
             "{source}"
         );
     }
+}
+
+// Lower the accepted control independently of rejection/recovery diagnostics.
+fn assert_explicit_noisy_core(source: &str) {
+    let declared = source.replace(
+        "pub fn caller() -> ()",
+        "pub fn caller() -> () effects [fs, net, random]",
+    );
+    let (module, diagnostics) = analyze(&declared);
+    assert!(diagnostics.is_empty(), "{declared}\n{diagnostics:#?}");
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let wrapper = core.functions.iter().find(|f| f.name == "wrapper").unwrap();
+    // Explicit ordinary direct calls use signature queries,
+    // not retained generic facts. Inspect their checked core.
+    assert_eq!(count_int_noisy(&wrapper.body), 1);
+    assert!(lowered.ir.is_some());
 }
 
 fn source(shadow: &str, explicit: bool, deferred: bool, later: bool) -> String {
