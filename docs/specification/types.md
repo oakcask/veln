@@ -1597,8 +1597,8 @@ source-loaded dependency owners.
 pub effect Ask
 	value() -> Int
 end
-fn ask() -> Int effects [Ask]
-	1
+fn ask() -> Int
+	perform Ask::value()
 end
 fn consume<T, effect E>(value: T) -> T effects [stdio]
 	value
@@ -1625,6 +1625,17 @@ inference or generalization of the wrapper. Incompatible or inaccessible
 annotations still reject the argument under the
 [explicit joint-call rules](#explicit-types-with-an-inferred-effect-row); a
 rejected invocation cannot supply a tentative result or local completion.
+This rule does not depend on whether the callback declares its effects or
+infers them from its body, or on declaration order. If a callback annotation
+permits `Other` but its initializer requires `Ask`, the rejected call cannot
+infer `Int` for the wrapper, complete an unused caller local with `Int`, or
+supply that type to another private function's omitted parameter. Independent
+caller expectations can still constrain an omitted private slot; they do not
+make the rejected body valid. The private-publication
+[`JSON`](../../examples/specification/check/generic-joint-public-private-effect-publication-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-private-effect-publication-human/)
+examples retain the callback mismatch and incomplete inference without a
+caller mismatch derived from the rejected result.
 The checked
 [`private-result example`](../../examples/specification/check/generic-joint-public-nominal-private-results/)
 and

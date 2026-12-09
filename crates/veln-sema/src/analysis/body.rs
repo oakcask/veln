@@ -646,3 +646,7 @@ pub(crate) use work_counters::{
 use binding_facts::transparent_alias_presented_type;
 
 mod numeric_shapes;
+
+#[cfg(test)]
+#[path = "../tests/generic_public_scheme_aliases/joint/private_effect_locals.rs"]
+mod private_effect_locals;

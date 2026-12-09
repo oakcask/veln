@@ -180,14 +180,7 @@ pub(crate) fn explicit_arguments(
             let ty = parse_type_annotation(argument).ok()?;
             // Refinement bases are separate from ordinary type paths. A parsed
             // recovery shape must not be indexed as an accepted substitution.
-            if !environment.annotation_is_accepted(
-                &ty,
-                refinements,
-                paths,
-                caller.module_name.as_deref(),
-                caller.package_name.as_deref(),
-                &context,
-            ) {
+            if !environment.annotation_is_accepted(&ty, refinements, paths, caller, &context) {
                 return None;
             }
             Some(

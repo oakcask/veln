@@ -183,12 +183,16 @@ fn collect_invalid_body_line_names(
     match line {
         SyntaxBodyLine::Let {
             pattern,
-            annotation_paths,
+            annotation_structure,
             expr,
             ..
         } => {
             collect_invalid_pattern_names(pattern, invalid, enclosing.clone());
-            collect_invalid_type_path_names(annotation_paths, invalid, enclosing.clone());
+            collect_invalid_type_path_names(
+                &annotation_structure.paths,
+                invalid,
+                enclosing.clone(),
+            );
             collect_invalid_expr_names(expr, invalid, enclosing.clone());
         }
         SyntaxBodyLine::Expr { expr, .. } => {

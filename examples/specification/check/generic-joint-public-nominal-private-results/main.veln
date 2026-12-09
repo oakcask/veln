@@ -3,8 +3,8 @@ use api as chosen
 pub effect Ask
  value() -> Int
 end
-fn ask() -> Int effects [Ask]
- 1
+fn ask() -> Int
+ perform Ask::value()
 end
 fn consume<T, effect E>(x: T) -> T effects [stdio]
  x

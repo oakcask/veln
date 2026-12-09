@@ -227,6 +227,40 @@ fn check_function_type_effect_labels(
     diagnostics
 }
 
+struct TypeEffectAnnotation<'a> {
+    text: &'a str,
+    span: &'a SourceSpan,
+    labels: &'a [(String, SourceSpan)],
+}
+
+impl TypeEffectAnnotation<'_> {
+    fn effect_span(&self, effect: &str) -> Option<SourceSpan> {
+        if let Some((_, span)) = self.labels.iter().find(|(label, _)| label == effect) {
+            return Some(span.clone());
+        }
+        type_effect_span(self.text, self.span, effect)
+    }
+}
+
+pub(crate) fn check_local_type_effect_labels(
+    annotation: &str,
+    annotation_span: &SourceSpan,
+    labels: &[(String, SourceSpan)],
+    function: &Function,
+    environment: &TypeEnvironment,
+) -> Vec<Diagnostic> {
+    check_type_effect_annotation(
+        &TypeEffectAnnotation {
+            text: annotation,
+            span: annotation_span,
+            labels,
+        },
+        function,
+        environment,
+        "local_type",
+    )
+}
+
 pub(crate) fn check_type_effect_labels(
     annotation: &str,
     annotation_span: &SourceSpan,
@@ -234,20 +268,32 @@ pub(crate) fn check_type_effect_labels(
     environment: &TypeEnvironment,
     boundary: &'static str,
 ) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
-    diagnostics.extend(check_annotation_effect_rows(
-        annotation,
-        annotation_span,
+    check_type_effect_annotation(
+        &TypeEffectAnnotation {
+            text: annotation,
+            span: annotation_span,
+            labels: &[],
+        },
         function,
+        environment,
         boundary,
-    ));
-    let Ok(ty) = parse_type_annotation(annotation) else {
+    )
+}
+
+fn check_type_effect_annotation(
+    annotation: &TypeEffectAnnotation<'_>,
+    function: &Function,
+    environment: &TypeEnvironment,
+    boundary: &'static str,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    diagnostics.extend(check_annotation_effect_rows(annotation, function, boundary));
+    let Ok(ty) = parse_type_annotation(annotation.text) else {
         return diagnostics;
     };
     collect_unknown_type_effects(
         &ty,
         annotation,
-        annotation_span,
         function,
         environment,
         boundary,
@@ -257,24 +303,23 @@ pub(crate) fn check_type_effect_labels(
 }
 
 fn check_annotation_effect_rows(
-    annotation: &str,
-    annotation_span: &SourceSpan,
+    annotation: &TypeEffectAnnotation<'_>,
     function: &Function,
     boundary: &'static str,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let mut search_from = 0;
-    while let Some(relative_effects) = annotation[search_from..].find("effects") {
+    while let Some(relative_effects) = annotation.text[search_from..].find("effects") {
         let effects_offset = search_from + relative_effects;
-        let Some(open_relative) = annotation[effects_offset..].find('[') else {
+        let Some(open_relative) = annotation.text[effects_offset..].find('[') else {
             break;
         };
         let open = effects_offset + open_relative;
-        let Some(close_relative) = annotation[open..].find(']') else {
+        let Some(close_relative) = annotation.text[open..].find(']') else {
             break;
         };
         let close = open + close_relative;
-        let entries = annotation[open + 1..close]
+        let entries = annotation.text[open + 1..close]
             .split(',')
             .map(str::trim)
             .collect::<Vec<_>>();
@@ -289,7 +334,7 @@ fn check_annotation_effect_rows(
                     "effect.row_multiple",
                     "effect set has more than one row tail".to_string(),
                     row,
-                    type_effect_span(annotation, annotation_span, entry),
+                    annotation.effect_span(entry),
                     boundary,
                 ));
             }
@@ -299,7 +344,7 @@ fn check_annotation_effect_rows(
                     "effect.row_non_final",
                     "effect row tail must be the final effect".to_string(),
                     row,
-                    type_effect_span(annotation, annotation_span, entry),
+                    annotation.effect_span(entry),
                     boundary,
                 ));
             }
@@ -313,7 +358,7 @@ fn check_annotation_effect_rows(
                     "effect.row_unbound",
                     format!("effect row variable `{row}` is not bound"),
                     row,
-                    type_effect_span(annotation, annotation_span, entry),
+                    annotation.effect_span(entry),
                     boundary,
                 ));
             }
@@ -326,8 +371,7 @@ fn check_annotation_effect_rows(
 
 fn collect_unknown_type_effects(
     ty: &Type,
-    annotation: &str,
-    annotation_span: &SourceSpan,
+    annotation: &TypeEffectAnnotation<'_>,
     function: &Function,
     environment: &TypeEnvironment,
     boundary: &'static str,
@@ -364,25 +408,19 @@ fn collect_unknown_type_effects(
                         effect,
                         signature,
                         access,
-                        type_effect_span(annotation, annotation_span, effect)
-                            .unwrap_or_else(|| annotation_span.clone()),
+                        annotation
+                            .effect_span(effect)
+                            .unwrap_or_else(|| annotation.span.clone()),
                     )),
-                    UserEffectPathResolution::Missing => {
-                        diagnostics.push(unknown_type_effect_diagnostic(
-                            function,
-                            effect,
-                            annotation,
-                            annotation_span,
-                            boundary,
-                        ))
-                    }
+                    UserEffectPathResolution::Missing => diagnostics.push(
+                        unknown_type_effect_diagnostic(function, effect, annotation, boundary),
+                    ),
                 }
             }
             for param in params {
                 collect_unknown_type_effects(
                     param,
                     annotation,
-                    annotation_span,
                     function,
                     environment,
                     boundary,
@@ -393,7 +431,6 @@ fn collect_unknown_type_effects(
                 collect_unknown_type_effects(
                     variadic,
                     annotation,
-                    annotation_span,
                     function,
                     environment,
                     boundary,
@@ -403,7 +440,6 @@ fn collect_unknown_type_effects(
             collect_unknown_type_effects(
                 return_type,
                 annotation,
-                annotation_span,
                 function,
                 environment,
                 boundary,
@@ -415,7 +451,6 @@ fn collect_unknown_type_effects(
                 collect_unknown_type_effects(
                     arg,
                     annotation,
-                    annotation_span,
                     function,
                     environment,
                     boundary,
@@ -428,7 +463,6 @@ fn collect_unknown_type_effects(
                 collect_unknown_type_effects(
                     field,
                     annotation,
-                    annotation_span,
                     function,
                     environment,
                     boundary,
@@ -443,8 +477,7 @@ fn collect_unknown_type_effects(
 fn unknown_type_effect_diagnostic(
     function: &Function,
     effect: &str,
-    annotation: &str,
-    annotation_span: &SourceSpan,
+    annotation: &TypeEffectAnnotation<'_>,
     boundary: &'static str,
 ) -> Diagnostic {
     Diagnostic::new(
@@ -452,7 +485,7 @@ fn unknown_type_effect_diagnostic(
         Severity::Error,
         DiagnosticKind::Effect,
         format!("function type effect `{effect}` is not known"),
-        type_effect_span(annotation, annotation_span, effect),
+        annotation.effect_span(effect),
         JsonValue::object([
             ("phase", JsonValue::string("effect")),
             (

@@ -84,11 +84,15 @@ fn prepare_body(body: &mut [BodyLine], source: &str) {
         match line {
             BodyLine::Let {
                 annotation,
-                annotation_refinements,
+                annotation_structure,
                 expr,
                 ..
             } => {
-                prepare_optional_type(annotation, annotation_refinements, source);
+                prepare_optional_type(
+                    annotation,
+                    &annotation_structure.variant_refinements,
+                    source,
+                );
                 prepare_expr(expr, source);
             }
             BodyLine::Expr { expr, .. } => prepare_expr(expr, source),

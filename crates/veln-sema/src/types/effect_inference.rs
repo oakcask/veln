@@ -40,6 +40,7 @@ struct FunctionEffectContext<'a> {
     user_effects: &'a [EffectSignature],
     handlers: &'a [HandlerSignature],
     effects_by_function: &'a EffectsByFunction,
+    declared_function_effects: &'a BTreeMap<EffectFunctionKey, Vec<String>>,
     companion_access_targets: &'a BTreeMap<String, String>,
     companion_effect_access_targets: &'a BTreeMap<String, CompanionAccessTarget>,
 }
@@ -85,6 +86,7 @@ struct HandlerEffectContext<'a> {
     explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     argument_types: &'a std::cell::OnceCell<CheckedEffectArgumentTypes>,
     effects_by_function: &'a EffectsByFunction,
+    declared_function_effects: &'a BTreeMap<EffectFunctionKey, Vec<String>>,
     handlers: &'a [HandlerSignature],
     companion_access_targets: &'a BTreeMap<String, String>,
     companion_effect_access_targets: &'a BTreeMap<String, CompanionAccessTarget>,
@@ -104,6 +106,7 @@ impl HandlerEffectContext<'_> {
             user_effects: self.user_effects,
             handlers: self.handlers,
             effects_by_function: self.effects_by_function,
+            declared_function_effects: self.declared_function_effects,
             companion_access_targets: self.companion_access_targets,
             companion_effect_access_targets: self.companion_effect_access_targets,
         }
@@ -154,6 +157,7 @@ struct EffectInference<'a> {
     companion_effect_access_targets: BTreeMap<String, CompanionAccessTarget>,
     clause_companion_access_targets: BTreeMap<String, String>,
     effects_by_function: EffectsByFunction,
+    declared_function_effects: BTreeMap<EffectFunctionKey, Vec<String>>,
     handler_index: BTreeMap<EffectFunctionKey, usize>,
     function_index: BTreeMap<EffectFunctionKey, usize>,
     aliases_by_declaration: BTreeMap<EffectFunctionKey, Vec<usize>>,
@@ -161,6 +165,7 @@ struct EffectInference<'a> {
     queue: VecDeque<EffectDependencyNode>,
     queued: BTreeSet<EffectDependencyNode>,
     evaluated: BTreeSet<EffectDependencyNode>,
+    recursive_nodes: BTreeSet<EffectDependencyNode>,
 }
 
 impl<'a> EffectInference<'a> {
@@ -179,12 +184,13 @@ impl<'a> EffectInference<'a> {
         let mut inference = Self {
             module,
             uses: adts.import_scope(),
-            adts,
+            adts: adts.clone(),
             value_environment: EffectModuleValues::new(module, value_environment),
             companion_access_targets: companion_function_access_targets(module),
             companion_effect_access_targets: companion_access_target_infos(module),
             clause_companion_access_targets: companion_access_targets_for_signatures(functions),
             effects_by_function,
+            declared_function_effects: declared_function_effects(module, user_effects, &adts),
             handler_index: handler_signature_index(handlers),
             function_index: function_signature_index(functions),
             aliases_by_declaration: alias_declaration_index(functions),
@@ -192,6 +198,7 @@ impl<'a> EffectInference<'a> {
             queue: VecDeque::new(),
             queued: BTreeSet::new(),
             evaluated: BTreeSet::new(),
+            recursive_nodes: BTreeSet::new(),
             graph: EffectDependencyGraph::new(),
             functions,
             function_lookup,
@@ -201,6 +208,7 @@ impl<'a> EffectInference<'a> {
             handlers,
         };
         let graph = effect_dependency_graph(module, &inference.function_context());
+        inference.recursive_nodes = graph.recursive_nodes();
         inference.queue = graph.ordered_nodes.iter().cloned().collect();
         inference.queued = graph.nodes.clone();
         inference.graph = graph;
@@ -240,7 +248,23 @@ impl<'a> EffectInference<'a> {
 
     fn evaluate_function(&mut self, function_key: &EffectFunctionKey) -> Option<bool> {
         let function = self.function_ast_by_key.get(function_key).copied()?;
-        let inferred = collect_function_body_effects(function, &self.function_context());
+        let mut inferred = collect_function_body_effects(function, &self.function_context());
+        if self
+            .recursive_nodes
+            .contains(&EffectDependencyNode::Function(function_key.clone()))
+        {
+            // Keep the existing conservative growing solution inside recursive
+            // effect components. Removing a callback's bound-conflicting
+            // effect can enable the same call that produces it, so recursive
+            // recovery must not oscillate between acceptance and rejection.
+            if let Some(previous) = self.effects_by_function.get(function_key) {
+                let mut retained = previous.effects.clone();
+                for effect in inferred {
+                    push_unique_effect(&mut retained, &effect);
+                }
+                inferred = retained;
+            }
+        }
         let changed = self
             .effects_by_function
             .get(function_key)
@@ -267,6 +291,7 @@ impl<'a> EffectInference<'a> {
                 explicit_calls: self.explicit_calls,
                 argument_types: &self.argument_types,
                 effects_by_function: &self.effects_by_function,
+                declared_function_effects: &self.declared_function_effects,
                 handlers: self.handlers,
                 companion_access_targets: &self.clause_companion_access_targets,
                 companion_effect_access_targets: &self.companion_effect_access_targets,
@@ -292,6 +317,7 @@ impl<'a> EffectInference<'a> {
             user_effects: self.user_effects,
             handlers: self.handlers,
             effects_by_function: &self.effects_by_function,
+            declared_function_effects: &self.declared_function_effects,
             companion_access_targets: &self.companion_access_targets,
             companion_effect_access_targets: &self.companion_effect_access_targets,
         }
@@ -461,6 +487,38 @@ impl EffectDependencyGraph {
         }
     }
 
+    fn recursive_nodes(&self) -> BTreeSet<EffectDependencyNode> {
+        let positions = self
+            .ordered_nodes
+            .iter()
+            .enumerate()
+            .map(|(index, node)| (node, index))
+            .collect::<BTreeMap<_, _>>();
+        let edges = self
+            .ordered_nodes
+            .iter()
+            .map(|node| {
+                self.dependents
+                    .get(node)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|dependent| positions.get(dependent).copied())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        crate::graph::strongly_connected_index_components(&edges)
+            .into_iter()
+            .filter(|members| {
+                members.len() > 1
+                    || members
+                        .first()
+                        .is_some_and(|index| edges[*index].contains(index))
+            })
+            .flatten()
+            .map(|index| self.ordered_nodes[index].clone())
+            .collect()
+    }
+
     fn insert_node(&mut self, node: EffectDependencyNode) {
         if self.nodes.insert(node.clone()) {
             self.ordered_nodes.push(node);
@@ -479,21 +537,57 @@ impl EffectDependencyGraph {
     }
 }
 
+fn declared_function_effects(
+    module: &SurfaceModule,
+    effects: &[EffectSignature],
+    adts: &AdtRegistry,
+) -> BTreeMap<EffectFunctionKey, Vec<String>> {
+    let quarantined_uses = crate::name_recovery::quarantined_use_decls(module);
+    let access = companion_access_target_infos(module);
+    let uses = adts.import_scope();
+    module
+        .functions
+        .iter()
+        .filter_map(|function| {
+            let key = (
+                function.package_name.clone(),
+                function.module_name.clone(),
+                function.name.clone()?,
+            );
+            Some((
+                key,
+                super::signature_collection::canonical_declared_effects(
+                    function.effects.clone().unwrap_or_default(),
+                    &uses,
+                    &quarantined_uses,
+                    function.module_name.as_deref(),
+                    function.package_name.as_deref(),
+                    effects,
+                    &access,
+                ),
+            ))
+        })
+        .collect()
+}
+
 fn collect_function_body_effects(
     function: &Function,
     context: &FunctionEffectContext<'_>,
 ) -> Vec<String> {
     #[cfg(test)]
     effect_inference_counters::record_function_body_collection();
-    let function_key = (
+    // Start from written effects, not the previous inferred union. Argument
+    // admission can change when a callback's effects become known; retaining
+    // the old union would keep invocation effects from a rejected call forever.
+    let key = (
         function.package_name.clone(),
         function.module_name.clone(),
         function.name.clone().unwrap_or_default(),
     );
     let mut inferred = context
-        .effects_by_function
-        .get(&function_key)
-        .map(|fact| fact.effects.clone())
+        .declared_function_effects
+        .get(&key)
+        .cloned()
         .unwrap_or_default();
     visit_function_body_expressions(
         function,

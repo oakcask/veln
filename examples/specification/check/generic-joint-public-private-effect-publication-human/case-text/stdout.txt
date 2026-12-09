@@ -1,0 +1,18 @@
+main.veln:14:41: error[type.mismatch]: expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [main::Ask]`
+  note: main.veln:14:3: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: main.veln:14:3: Type annotation declared here.
+  note: main.veln:13:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:11: Effect row `E` declared here.
+  note: main.veln:7:12: Type parameter `T` declared here.
+main.veln:12:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: main.veln:12:1: Add a return type annotation.
+main.veln:21:41: error[type.mismatch]: expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [main::Ask]`
+  note: main.veln:21:3: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: main.veln:21:3: Type annotation declared here.
+  note: main.veln:20:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:11: Effect row `E` declared here.
+  note: main.veln:7:12: Type parameter `T` declared here.
+main.veln:18:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: main.veln:18:1: Add a return type annotation.
+main.veln:27:6: error[type.local_inference_incomplete]: omitted local binding `unresolved` has no concrete inferred type
+  note: main.veln:27:6: Add a type annotation or a later same-function use that fixes the type.

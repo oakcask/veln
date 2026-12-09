@@ -36,8 +36,8 @@ fn surface_wire_preserves_interleaved_source_and_generated_origin_paths() {
 #[test]
 fn surface_wire_rejects_the_previous_layout_header() {
     let mut encoded = encode_surface_module(&lower_source("fn main() -> ()\n  ()\nend\n"));
-    assert_eq!(&encoded[..9], b"VLNAST31\n");
-    encoded.splice(..9, b"VLNAST30\n".iter().copied());
+    assert_eq!(&encoded[..9], b"VLNAST32\n");
+    encoded.splice(..9, b"VLNAST31\n".iter().copied());
 
     let error =
         decode_surface_module(&encoded).expect_err("previous wire layout should be rejected");
@@ -633,5 +633,47 @@ fn surface_wire_preserves_direct_conditional_body_and_explicit_inner_scope() {
     assert_eq!(body.len(), 3);
     assert!(
         matches!(&body[2].kind, BodyLineKind::Expr { expr } if matches!(expr.kind, ExprKind::Begin { .. }))
+    );
+}
+
+#[test]
+fn surface_wire_preserves_local_effect_label_spans_before_text_normalization() {
+    let source = SourceFile::new(
+        "main.veln",
+        "fn main() -> ()\n let cb: fn()->Int effects [ ghost :: Absent ] = pure\n defer\n let nested: fn()->Int effects [...Missing] = pure\n ()\n end\n ()\nend\n",
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    let decoded = decode_surface_module(&encode_surface_module(&module)).unwrap();
+    let body = &decoded.functions[0].body;
+    let BodyLineKind::Let {
+        annotation_structure,
+        ..
+    } = &body[0].kind
+    else {
+        panic!()
+    };
+    let (label, span) = &annotation_structure.effect_labels[0];
+    assert_eq!(label, "ghost::Absent");
+    assert_eq!(
+        &source.text()[span.start.offset..span.end.offset],
+        "ghost :: Absent"
+    );
+    let BodyLineKind::Defer { body, .. } = &body[1].kind else {
+        panic!()
+    };
+    let BodyLineKind::Let {
+        annotation_structure,
+        ..
+    } = &body[0].kind
+    else {
+        panic!()
+    };
+    let (label, span) = &annotation_structure.effect_labels[0];
+    assert_eq!(label, "...Missing");
+    assert_eq!(
+        &source.text()[span.start.offset..span.end.offset],
+        "...Missing"
     );
 }

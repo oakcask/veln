@@ -253,3 +253,49 @@ pub(super) fn is_type_path_segment(token: &Token) -> bool {
         TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole
     )
 }
+
+// Effect entries are not ordinary type paths. Retain their token spans before
+// normalizing type text so local diagnostics also work across whitespace and
+// line boundaries.
+pub(super) fn annotation_effect_spans(
+    source: &SourceFile,
+    tokens: &[Token],
+) -> Vec<(String, SourceSpan)> {
+    let mut entries = Vec::new();
+    let mut cursor = 0;
+    while cursor < tokens.len() {
+        if tokens[cursor].kind != TokenKind::Effects
+            || tokens
+                .get(cursor + 1)
+                .is_none_or(|t| t.kind != TokenKind::LBracket)
+        {
+            cursor += 1;
+            continue;
+        }
+        cursor += 2;
+        while cursor < tokens.len() && tokens[cursor].kind != TokenKind::RBracket {
+            let start = cursor;
+            while cursor < tokens.len()
+                && !matches!(tokens[cursor].kind, TokenKind::Comma | TokenKind::RBracket)
+            {
+                cursor += 1;
+            }
+            if cursor > start {
+                entries.push((
+                    tokens[start..cursor]
+                        .iter()
+                        .map(|t| t.text.as_str())
+                        .collect(),
+                    source.span(tokens[start].range.cover(tokens[cursor - 1].range)),
+                ));
+            }
+            if tokens
+                .get(cursor)
+                .is_some_and(|t| t.kind == TokenKind::Comma)
+            {
+                cursor += 1;
+            }
+        }
+    }
+    entries
+}

@@ -1,3 +1,4 @@
+mod callable_inference;
 mod functions;
 mod initialization;
 
@@ -554,39 +555,15 @@ fn callable_facts(
         &functions,
         validation_environment,
     ));
-    infer_private_function_body_return_types(
+    callable_inference::infer(
         module,
         &mut functions,
-        &declarations.adts,
-        &explicit_calls,
-    );
-    infer_private_function_call_site_signature_types(
-        module,
-        &mut functions,
-        &declarations.adts,
-        &explicit_calls,
-    );
-    infer_private_function_body_return_types(
-        module,
-        &mut functions,
-        &declarations.adts,
-        &explicit_calls,
-    );
-    infer_private_prelude_callback_return_types(module, &mut functions, &declarations.adts);
-    append_schema_helpers(module, &mut functions, &declarations.adts);
-    let declaration_count = functions.len();
-    functions.extend(function_alias_signatures(module, &functions));
-    infer_function_and_private_handler_effects(
-        module,
-        &mut functions,
-        &declarations.effects,
         &mut handlers,
-        inference_adts,
+        declarations,
         validation_environment,
+        inference_adts,
         &explicit_calls,
     );
-    // Final publication rebuilds aliases from the inferred declarations.
-    functions.truncate(declaration_count);
     CallableFacts {
         functions,
         handlers,

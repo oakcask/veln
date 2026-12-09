@@ -260,7 +260,7 @@ A valid local function-type annotation preserves nominal effect identity in its
 module, package, import, and companion-access context. Adding that annotation to
 a callback binding does not suppress an enclosing accepted invocation's effects.
 For example, `let cb: fn() -> Int effects [Ask] = ask` has the same effect
-identity as the unannotated binding when `ask` declares that `Ask`. This rule
+identity as the unannotated binding when `ask` declares or infers that `Ask`. This rule
 also applies to imported effects and source-loaded dependency owners. The
 [private inference rules](types.md#inference-rules) also apply when the callback
 is annotated. A public
@@ -273,7 +273,18 @@ examples observe missing `stdio` through public and imported transparent schemes
 with fully declared controls. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/nominal_annotations.rs)
 also check dependency ownership and rejection of incompatible or inaccessible
-annotations.
+annotations. Annotation validity is separate from initializer assignability:
+a pure callback may widen to a visible nominal effect set, but an unknown or
+inaccessible label still reports `effect.unknown`, and a row without an
+enclosing binder reports `effect.row_unbound`. These failures span the written
+effect path or row tail, including whitespace within a qualified path. They do
+not admit the enclosing invocation's effects or its provisional local
+completion. Independent argument effects, name diagnostics, and later valid
+instances remain observable. The effect-annotation
+[`JSON`](../../examples/specification/check/generic-joint-public-effect-annotation-errors-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-effect-annotation-errors-human/)
+examples check this distinction using pure initializers and a visible-label
+widening control.
 
 Legal operator widening and supported refined or inline `Result` propagation
 retain the enclosing invocation's effects. Semantic annotation rejection and

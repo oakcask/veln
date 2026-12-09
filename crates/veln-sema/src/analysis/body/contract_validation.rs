@@ -489,8 +489,7 @@ impl<'a> FunctionChecker<'a> {
                         ty,
                         refinements,
                         paths,
-                        self.function.module_name.as_deref(),
-                        self.function.package_name.as_deref(),
+                        self.function,
                         &self.type_parameter_context,
                     )
                 })

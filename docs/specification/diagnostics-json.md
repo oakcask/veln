@@ -533,6 +533,29 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-nominal-ann
 examples corroborate these outcomes for local and imported nominal effects,
 including calls through public and transparent local schemes.
 
+Local function-type annotations validate effect labels even when a pure
+initializer is assignable to their written effect set. Unknown or inaccessible
+labels report `effect.unknown` at the effect path. An unbound row reports
+`effect.row_unbound` at the complete `...Name` tail. Both identify
+`boundary: "local_type"`. They preserve independent argument diagnostics but
+add no missing-public-effect diagnostic for the rejected invocation. The
+annotation-error
+[`human`](../../examples/specification/check/generic-joint-public-effect-annotation-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-effect-annotation-errors-json/)
+examples check the original source spans and later independent completion.
+
+Callback effect inference does not change the rejection diagnostics. An
+inferred `Ask` callback assigned to a binding permitting only `Other` retains
+`type.mismatch` at the initializer, with the annotation and original generic
+binders in related notes. An omitted private wrapper result retains
+`type.private_inference_incomplete`; an unused caller local without another
+constraint retains `type.local_inference_incomplete`. No additional mismatch
+may derive only from that rejected invocation's tentative result. The
+private-publication
+[`human`](../../examples/specification/check/generic-joint-public-private-effect-publication-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-private-effect-publication-json/)
+examples check these failures alongside valid inferred-effect controls.
+
 The deferred-computation diagnostics in the table also apply when the `defer`
 surrounds the call, rather than appearing inside its argument. A forbidden `?`
 or nested registration retains its primary span and repair hint in related

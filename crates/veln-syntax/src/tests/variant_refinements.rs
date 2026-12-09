@@ -83,19 +83,24 @@ fn parses_variant_refinements_across_nested_type_forms() {
         "Ok"
     );
     let BodyLine::Let {
-        annotation_refinements,
+        annotation_structure,
         ..
     } = &function.body[0]
     else {
         panic!("expected annotated let");
     };
-    assert_eq!(annotation_refinements[0].alternatives.len(), 2);
     assert_eq!(
-        annotation_refinements[0].alternatives[0].variant,
+        annotation_structure.variant_refinements[0]
+            .alternatives
+            .len(),
+        2
+    );
+    assert_eq!(
+        annotation_structure.variant_refinements[0].alternatives[0].variant,
         "Connected"
     );
     assert_eq!(
-        annotation_refinements[0].alternatives[1].variant,
+        annotation_structure.variant_refinements[0].alternatives[1].variant,
         "Connected"
     );
 }

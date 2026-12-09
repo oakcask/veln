@@ -31,6 +31,21 @@ impl FunctionChecker<'_> {
     ) -> LetInitializer {
         let enclosing_annotations_accepted = self.begin_annotation_query();
         let expected = annotation.and_then(|annotation| {
+            let BodyLineKind::Let {
+                annotation_structure,
+                ..
+            } = &line.kind
+            else {
+                unreachable!()
+            };
+            self.diagnostics
+                .extend(super::super::super::check_local_type_effect_labels(
+                    annotation,
+                    &line.span,
+                    &annotation_structure.effect_labels,
+                    self.function,
+                    self.environment,
+                ));
             self.parse_annotation(
                 annotation,
                 (annotation_refinements, annotation_paths),

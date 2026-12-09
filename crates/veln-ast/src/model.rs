@@ -407,6 +407,7 @@ pub struct Param {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypeAnnotationStructure {
+    pub effect_labels: Vec<(String, SourceSpan)>,
     pub paths: Vec<TypePathSegments>,
     pub variant_refinements: Vec<VariantRefinementType>,
 }

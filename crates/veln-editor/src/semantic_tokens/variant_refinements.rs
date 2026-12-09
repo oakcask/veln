@@ -73,11 +73,11 @@ fn collect_body(body: &[BodyLine], classifications: &mut BTreeMap<usize, Semanti
     for line in body {
         match line {
             BodyLine::Let {
-                annotation_refinements,
+                annotation_structure,
                 expr,
                 ..
             } => {
-                collect_refinements(annotation_refinements, classifications);
+                collect_refinements(&annotation_structure.variant_refinements, classifications);
                 collect_expr(expr, classifications);
             }
             BodyLine::Expr { expr, .. } => collect_expr(expr, classifications),

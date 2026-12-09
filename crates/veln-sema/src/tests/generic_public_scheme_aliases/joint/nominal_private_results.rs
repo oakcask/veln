@@ -27,7 +27,7 @@ fn joint_nominal_annotations_infer_private_results_without_expected_types() {
     }
 }
 
-fn assert_inferred_private_result(module: &SurfaceModule, source: &str) {
+pub(super) fn assert_inferred_private_result(module: &SurfaceModule, source: &str) {
     let env = TypeEnvironment::from_module(module);
     assert_eq!(
         env.function("wrapper").unwrap().return_type,

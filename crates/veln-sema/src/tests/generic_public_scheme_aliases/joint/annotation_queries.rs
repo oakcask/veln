@@ -36,6 +36,21 @@ fn joint_annotation_acceptance_reaches_private_and_expression_effect_queries() {
 fn nominal_annotation_queries_agree_on_admission_and_invocation_effects() {
     for joint in [false, true] {
         assert_annotation_queries(joint, "fn() -> Int effects [Ask]", "ask", true, true);
+        for (label, accepted) in [
+            ("Ask", true),
+            ("ghost::Absent", false),
+            ("...Unbound", false),
+            ("selected::Hidden", false),
+            ("selected::Visible", true),
+        ] {
+            assert_annotation_queries(
+                joint,
+                &format!("fn() -> Int effects [{label}]"),
+                "pure",
+                accepted,
+                true,
+            );
+        }
     }
 }
 
@@ -103,7 +118,7 @@ fn annotation_query_fixture(
     );
     let source = if nominal {
         format!(
-            "effect Ask\n value() -> Int\nend\neffect Other\n value() -> Int\nend\nfn ask() -> Int effects [Ask]\n 1\nend\n{source}"
+            "use api as selected\nfn pure() -> Int\n 1\nend\neffect Ask\n value() -> Int\nend\neffect Other\n value() -> Int\nend\nfn ask() -> Int effects [Ask]\n 1\nend\n{source}"
         )
     } else {
         source
@@ -111,7 +126,7 @@ fn annotation_query_fixture(
     let source_file = SourceFile::new("main.veln", &source);
     let parsed = veln_syntax::parse(&source_file);
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
-    let module = if nominal {
+    let mut module = if nominal {
         veln_ast::lower_surface_ast_with_module_identity(
             &parsed.tree,
             "main".into(),
@@ -120,6 +135,21 @@ fn annotation_query_fixture(
     } else {
         lower_surface_ast(&parsed.tree)
     };
+    if annotation.contains("selected::") {
+        // Resolve the same written qualifier in the owner that checks the
+        // local annotation, independently of initializer assignability.
+        let imported = SourceFile::new(
+            "api.veln",
+            "effect Hidden\n value() -> Int\nend\npub effect Visible\n value() -> Int\nend\n",
+        );
+        let parsed = veln_syntax::parse(&imported);
+        let api = veln_ast::lower_surface_ast_with_module_identity(
+            &parsed.tree,
+            "api".into(),
+            imported.span(veln_source::TextRange::at(0)),
+        );
+        module.effects.extend(api.effects);
+    }
     (source, module)
 }
 

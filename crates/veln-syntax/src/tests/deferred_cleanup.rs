@@ -194,19 +194,19 @@ fn block_function_annotations_do_not_classify_effect_labels_as_type_paths() {
         panic!()
     };
     let BodyLine::Let {
-        annotation_paths,
-        annotation_refinements,
+        annotation_structure,
         ..
     } = &body[0]
     else {
         panic!()
     };
     assert_eq!(
-        annotation_paths
+        annotation_structure
+            .paths
             .iter()
             .map(|p| p.segments.join("::"))
             .collect::<Vec<_>>(),
         ["api::Input", "api::Output"]
     );
-    assert!(annotation_refinements.is_empty());
+    assert!(annotation_structure.variant_refinements.is_empty());
 }

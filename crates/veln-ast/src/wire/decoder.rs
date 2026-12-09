@@ -663,6 +663,7 @@ impl<'a> Reader<'a> {
                 annotation_structure: Box::new(TypeAnnotationStructure {
                     paths: self.vec(Self::type_path_segments)?,
                     variant_refinements: self.vec(Self::variant_refinement)?,
+                    effect_labels: self.vec(|reader| Ok((reader.string()?, reader.span()?)))?,
                 }),
                 expr: self.expr()?,
             },

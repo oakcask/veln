@@ -62,8 +62,7 @@ impl<'a> ExprParser<'a> {
     fn parse_cleanup_let_line(&mut self, start: TextRange) -> BodyLine {
         self.bump();
         let pattern = self.parse_pattern();
-        let (annotation, annotation_paths, annotation_refinements) =
-            self.parse_cleanup_let_annotation();
+        let (annotation, annotation_structure) = self.parse_cleanup_let_annotation();
         self.expect_expr_token(
             TokenKind::Equal,
             "parse.let_statement",
@@ -75,30 +74,26 @@ impl<'a> ExprParser<'a> {
         BodyLine::Let {
             pattern,
             annotation,
-            annotation_paths: annotation_paths.into_boxed_slice(),
-            annotation_refinements: annotation_refinements.into_boxed_slice(),
+            annotation_structure,
             expr,
             span: self.source.span(start.cover(end)),
         }
     }
 
-    fn parse_cleanup_let_annotation(
-        &mut self,
-    ) -> (
-        Option<String>,
-        Vec<TypePathSegments>,
-        Vec<VariantRefinementType>,
-    ) {
+    fn parse_cleanup_let_annotation(&mut self) -> (Option<String>, Box<LocalTypeAnnotation>) {
         if self.eat(TokenKind::Colon).is_none() {
-            return (None, Vec::new(), Vec::new());
+            return (None, Box::default());
         }
         let tokens = self.collect_cleanup_type_annotation_tokens();
         let refinements = self.validate_cleanup_variant_refinements(&tokens);
         let parts = tokens.iter().map(|token| token.text.clone()).collect();
         (
             Some(normalize_type_text(parts)),
-            cleanup_type_paths(self.source, &tokens),
-            refinements,
+            Box::new(LocalTypeAnnotation {
+                paths: cleanup_type_paths(self.source, &tokens),
+                variant_refinements: refinements,
+                effect_labels: super::type_paths::annotation_effect_spans(self.source, &tokens),
+            }),
         )
     }
 

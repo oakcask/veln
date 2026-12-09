@@ -496,6 +496,13 @@ impl Writer {
                     &annotation_structure.variant_refinements,
                     Self::variant_refinement,
                 );
+                self.vec(
+                    &annotation_structure.effect_labels,
+                    |writer, (label, span)| {
+                        writer.string(label);
+                        writer.span(span);
+                    },
+                );
                 self.expr(expr);
             }
             BodyLineKind::Expr { expr } => {

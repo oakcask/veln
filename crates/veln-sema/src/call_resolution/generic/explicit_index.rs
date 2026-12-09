@@ -385,8 +385,7 @@ impl ExplicitCallTypes {
                                 &ty,
                                 &annotation_structure.variant_refinements,
                                 &annotation_structure.paths,
-                                caller.module_name.as_deref(),
-                                caller.package_name.as_deref(),
+                                caller,
                                 type_parameters,
                             )
                         });

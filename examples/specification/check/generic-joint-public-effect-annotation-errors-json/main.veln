@@ -1,0 +1,50 @@
+use api as selected
+
+fn pure() -> Int
+ 1
+end
+fn consume<T, effect E>(value: T) -> T effects [net]
+ value
+end
+pub fn sink = consume
+fn identity<T>(value: T) -> T
+ value
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+ xs
+end
+pub fn retained = keep
+fn argument() -> () effects [fs]
+ ()
+end
+
+pub fn caller() -> () effects [fs, db]
+ let local = ((sink))
+ let xs = []
+ consume<Int>(begin
+  argument()
+  absent
+  let cb: fn()->Int effects [ ghost :: Absent ] = pure
+  identity<Vec<Int>>(xs)
+  1
+ end)
+ sink<Int>(begin
+  let cb: fn() -> Int effects [selected::Hidden] = pure
+  1
+ end)
+ local<Int>(begin
+  let cb: fn() -> Int effects [...Unbound] = pure
+  1
+ end)
+ retained<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+
+# Widening a pure callback to a visible nominal effect is legal.
+pub fn accepted() -> Int effects [net]
+ sink<Int>(begin
+  let cb: fn() -> Int effects [selected::Visible] = pure
+  1
+ end)
+end
