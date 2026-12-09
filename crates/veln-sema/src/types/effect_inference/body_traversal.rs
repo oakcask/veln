@@ -298,6 +298,7 @@ fn visit_nested_effect_regions(
         _ => {
             let expr_context =
                 context.expression_context(current_module, current_package, bindings);
+            let operand = effect_operator_operand_type(expr, expected, &expr_context);
             let call = effect_region_call_context(expr, expected, &expr_context);
             if let Some(call) = &call {
                 // Share admitted completion with the expression collector,
@@ -324,6 +325,7 @@ fn visit_nested_effect_regions(
                 expr,
                 expected,
                 call.as_ref().map(|call| call.params.as_slice()),
+                operand.as_ref(),
                 &mut visit_child,
             );
         }
@@ -503,6 +505,7 @@ fn visit_effect_region_children(
     expr: &Expr,
     expected: Option<&Type>,
     call_params: Option<&[Type]>,
+    operand: Option<&Type>,
     mut visit: impl FnMut(&Expr, Option<&Type>) -> bool,
 ) {
     match &expr.kind {
@@ -539,7 +542,23 @@ fn visit_effect_region_children(
                 );
             }
         }
-        ExprKind::TypeApply { .. } | ExprKind::Binary { .. } => {
+        ExprKind::Binary { left, right, .. } => {
+            visit(
+                left,
+                crate::operator_rules::operand_expected_type(left, operand),
+            );
+            visit(
+                right,
+                crate::operator_rules::operand_expected_type(right, operand),
+            );
+        }
+        ExprKind::Prefix { expr: inner, .. } => {
+            visit(
+                inner,
+                crate::operator_rules::operand_expected_type(inner, operand),
+            );
+        }
+        ExprKind::TypeApply { .. } => {
             expr.for_each_child(&mut |child| {
                 visit(child, None);
             });

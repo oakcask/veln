@@ -579,6 +579,7 @@ pub(crate) fn private_prelude_callback_call_references_slot(
             expected_is_admitted: false,
             retry_generic_arguments: true,
             independent_shapes: None,
+            numeric_shape_only: false,
             effect_declarations: None,
             accepted: true,
             in_defer: false,

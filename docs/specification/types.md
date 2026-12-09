@@ -456,8 +456,23 @@ later completion of an outer local with a different type.
 
 Admission uses the same operator and propagation rules as body checking.
 A legal numeric operator's `Int`-to-`Float` operand widening does not reject an
-argument; it does not permit ordinary `Float` assignments from `Int`. A base,
-singleton, or complete-union `Result` operand retains its success type through
+argument; it does not permit ordinary `Float` assignments from `Int`.
+A fully explicit call such as `renamed<Int>(1) + 1.0` retains its `Int`
+instance and invocation effects; only the operator widens its result. An
+intervening `begin` block does not change that fixed instance; its other
+statements retain their own contexts. In contrast, an omitted ordinary call such as `identity(1) + 1.0` receives the
+operator's `Float` result context when selecting its instance. If that context
+fixes a bare result binder to `Float`, the `Int` argument is incompatible. A
+numeric recovery result does not admit that invocation or an enclosing call.
+An independently known `Float` result shape still supplies operator context to
+the other operand even when its producing invocation is rejected. The other
+operand must satisfy that context before its invocation effects can contribute.
+The numeric-operand
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-human/)
+examples distinguish these accepted fixed instances from contextual argument
+rejection, including preserved argument effects and later local completion.
+A base, singleton, or complete-union `Result` operand retains its success type through
 `?`, including a refined success payload. Inline constructors receive the
 surrounding success context and the enclosing propagation error context.
 Conversely, parsing an annotation does not certify its semantic validity:

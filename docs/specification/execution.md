@@ -354,6 +354,12 @@ The [`context-admission JVM example`](../../examples/specification/run/generic-j
 also checks accepted numeric widening, refined and inline `Result` propagation,
 and legal deferred calls through the same shared body. Argument and body markers
 detect replay or omission independently of the returned values.
+An explicit `Int` instance used as a `Float` operator operand still calls the
+same owning body with its `Int` parameter and result representation. Numeric
+widening occurs at the operator boundary, not by selecting a `Float` instance.
+The [`numeric-operand JVM example`](../../examples/specification/run/generic-joint-public-numeric-operand-calls/)
+observes single, left-to-right evaluation through public and transparent local
+aliases for arithmetic, comparison, and unary negation.
 This boundary requires declaration sources;
 artifact-only linkage, omitted-argument joint inference, and joint monotype
 function-value selection remain unsupported.

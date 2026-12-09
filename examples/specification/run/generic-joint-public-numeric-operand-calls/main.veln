@@ -1,0 +1,52 @@
+# Backend contract: a joint public scheme and its transparent local alias keep
+# their fixed Int instances while operators widen results to Float. Markers
+# detect duplicated, missing, or reordered operand evaluation, not stdio API values.
+fn produce<T, effect E>(marker: String, value: T) -> T effects [stdio]
+ stdio::println(marker)
+ value
+end
+pub fn renamed = produce
+fn float_operand(marker: String) -> Float effects [stdio]
+ stdio::println(marker)
+ 0.5
+end
+pub fn main() -> () effects [stdio]
+ let local = renamed
+ let left: Float = renamed<Int>("left-int", 2) + float_operand("right-float")
+ if left == 2.5
+  stdio::println("left-ok")
+ else
+  stdio::println("left-bad")
+ end
+ let right: Float = float_operand("left-float") + local<Int>("right-int", 3)
+ if right == 3.5
+  stdio::println("right-ok")
+ else
+  stdio::println("right-bad")
+ end
+ let comparison: Bool = renamed<Int>("compare-int", 2) < float_operand("compare-float")
+ if not comparison
+  stdio::println("comparison-ok")
+ else
+  stdio::println("comparison-bad")
+ end
+ let negative: Float = -local<Int>("negate-int", 4)
+ if negative == -4.0
+  stdio::println("negative-ok")
+ else
+  stdio::println("negative-bad")
+ end
+ block_wrapped_operand()
+end
+# Backend contract: an existing block tail preserves the fixed Int instance.
+fn block_wrapped_operand() -> () effects [stdio]
+ let local = renamed
+ let value: Float = (begin
+  local<Int>("block-int", 5)
+ end) + float_operand("block-float")
+ if value == 5.5
+  stdio::println("block-ok")
+ else
+  stdio::println("block-bad")
+ end
+end

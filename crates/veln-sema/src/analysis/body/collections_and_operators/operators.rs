@@ -289,7 +289,9 @@ impl<'a> FunctionChecker<'a> {
             declaration_span: None,
             origin_message: "Builtin operator parameter type inferred here.",
         };
-        let actual = self.infer_expr(arg, Some(&expected));
+        let context = crate::operator_rules::operand_expected_type(arg, Some(&expected.ty))
+            .map(|_| &expected);
+        let actual = self.infer_expr(arg, context);
         self.check_numeric_operator_assignable(arg, &expected.ty, &actual, &expected);
         return_type
     }
@@ -312,7 +314,9 @@ impl<'a> FunctionChecker<'a> {
                 declaration_span: None,
                 origin_message: "Builtin operator parameter type inferred here.",
             };
-            let actual = self.infer_expr(arg, Some(&expected));
+            let context = crate::operator_rules::operand_expected_type(arg, Some(&expected.ty))
+                .map(|_| &expected);
+            let actual = self.infer_expr(arg, context);
             self.check_numeric_operator_assignable(arg, &expected.ty, &actual, &expected);
         }
         return_type

@@ -626,6 +626,12 @@ fn infer_private_explicit_call(
             .get(callee, context.current_module, context.current_package)?
             .clone()
     };
+    if context.numeric_shape_only {
+        // The written ordinary list fixes this result independently of whether
+        // value arguments or row bounds admit its invocation. Mode selection
+        // must not lose a Float shape because an argument is rejected.
+        return Some(instance.result);
+    }
     if let Some(row) = &instance.call_bound_row {
         return Some(infer_private_row_call(
             &instance.params,

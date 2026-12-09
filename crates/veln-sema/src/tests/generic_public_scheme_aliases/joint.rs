@@ -421,6 +421,7 @@ mod producer_regressions;
 
 mod binding_admission;
 
+mod numeric_operand_calls;
 mod numeric_result_admission;
 
 mod defer_context;

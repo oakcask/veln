@@ -210,10 +210,23 @@ impl ExprEffectCollector<'_, '_, '_> {
                 self.collect_handle(expr, body, entries, expected)
             }
             ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
-            // A comparison's Boolean result is not its operands' context.
             ExprKind::Binary { left, right, .. } => {
-                self.collect(left, None);
-                self.collect(right, None);
+                let operand = effect_operator_operand_type(expr, expected, self.context);
+                self.collect(
+                    left,
+                    crate::operator_rules::operand_expected_type(left, operand.as_ref()),
+                );
+                self.collect(
+                    right,
+                    crate::operator_rules::operand_expected_type(right, operand.as_ref()),
+                );
+            }
+            ExprKind::Prefix { expr: inner, .. } => {
+                let operand = effect_operator_operand_type(expr, expected, self.context);
+                self.collect(
+                    inner,
+                    crate::operator_rules::operand_expected_type(inner, operand.as_ref()),
+                );
             }
             ExprKind::Match { scrutinee, arms } => {
                 self.collect_match(expr, scrutinee, arms, expected)

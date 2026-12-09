@@ -211,6 +211,7 @@ pub(super) fn infer_private_body_type(
         expected_is_admitted: false,
         retry_generic_arguments: true,
         independent_shapes: None,
+        numeric_shape_only: false,
         effect_declarations: None,
         accepted: true,
         in_defer: false,

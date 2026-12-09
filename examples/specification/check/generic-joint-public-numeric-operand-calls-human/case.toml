@@ -1,0 +1,14 @@
+# Also pin block-tail explicit acceptance/stdio and both rejected Float-shape
+# argument spans, inference notes, and fs/db effects without net/time/random.
+# CLI diagnostic contract: show the omitted call's Float argument mismatch with
+# inference and enclosing-instance notes, and distinguish retained evaluation/
+# later invocation effects from the rejected outer invocation's net effect.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

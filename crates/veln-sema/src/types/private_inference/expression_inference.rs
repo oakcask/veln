@@ -70,6 +70,7 @@ pub(super) fn infer_private_signature_expr_type_with_failures(
         None,
         false,
         true,
+        false,
     )
 }
 
@@ -88,6 +89,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
     effect_declarations: Option<&EffectArgumentDeclarations<'_>>,
     expected_is_admitted: bool,
     retry_generic_arguments: bool,
+    numeric_shape_only: bool,
 ) -> PrivateExprInference {
     let before = *failures;
     let mut context = PrivateSignatureInferContext {
@@ -105,6 +107,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         independent_shapes: None,
         accepted: true,
         in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
+        numeric_shape_only,
         effect_declarations,
     };
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
@@ -348,7 +351,14 @@ fn infer_private_prefix_type(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
-    let outcome = context.infer_outcome(expr, None);
+    let operand_context = match op {
+        veln_ast::PrefixOp::Not => Some(Type::bool()),
+        veln_ast::PrefixOp::BitwiseNot => Some(Type::int()),
+        veln_ast::PrefixOp::Negate => context.numeric_operand_context(expected, &[expr]),
+    };
+    let operand_expected =
+        crate::operator_rules::operand_expected_type(expr, operand_context.as_ref());
+    let outcome = context.infer_outcome(expr, operand_expected);
     let operand_type = match op {
         veln_ast::PrefixOp::Not => Type::bool(),
         veln_ast::PrefixOp::Negate => {
@@ -380,39 +390,83 @@ pub(crate) fn infer_private_binary_type(
     context.accepted &= !(op == veln_ast::BinaryOp::Remainder
         && crate::operator_rules::is_literal_zero(right))
         && crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
+    let operand_context = private_binary_operand_context(op, left, right, expected, context);
+    if let Some(operand) = operand_context {
+        infer_private_contextual_binary(op, left, right, &operand, context)
+    } else {
+        infer_private_uncontextualized_binary(op, left, right, context)
+    }
+}
+
+fn private_binary_operand_context(
+    op: veln_ast::BinaryOp,
+    left: &Expr,
+    right: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Type> {
+    match op {
+        veln_ast::BinaryOp::Add
+        | veln_ast::BinaryOp::Subtract
+        | veln_ast::BinaryOp::Multiply
+        | veln_ast::BinaryOp::Divide => context.numeric_operand_context(expected, &[left, right]),
+        veln_ast::BinaryOp::Less
+        | veln_ast::BinaryOp::LessEqual
+        | veln_ast::BinaryOp::Greater
+        | veln_ast::BinaryOp::GreaterEqual => context.numeric_operand_context(None, &[left, right]),
+        veln_ast::BinaryOp::Or | veln_ast::BinaryOp::And => Some(Type::bool()),
+        veln_ast::BinaryOp::Equal | veln_ast::BinaryOp::NotEqual => Some(Type::Unknown),
+        _ => Some(Type::int()),
+    }
+}
+
+// Keep the recursive operand frame separate from mode selection and fallback
+// result construction. Deep generic/operator trees need only one outcome live.
+fn infer_private_contextual_binary(
+    op: veln_ast::BinaryOp,
+    left: &Expr,
+    right: &Expr,
+    operand: &Type,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    for expr in [left, right] {
+        let expected = crate::operator_rules::operand_expected_type(expr, Some(operand));
+        let outcome = context.infer_outcome(expr, expected);
+        reject_private_operator_operand(&outcome, operand, context);
+    }
+    private_binary_result_type(op, operand)
+}
+
+fn infer_private_uncontextualized_binary(
+    op: veln_ast::BinaryOp,
+    left: &Expr,
+    right: &Expr,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
     let left = context.infer_outcome(left, None);
     let right = context.infer_outcome(right, None);
-    let numeric_type = if expected.is_some_and(|expected| expected == &Type::float())
-        || left.ty == Type::float()
-        || right.ty == Type::float()
-    {
+    let operand = if left.ty == Type::float() || right.ty == Type::float() {
         Type::float()
     } else {
         Type::int()
     };
-    let (operand_type, result_type) = match op {
-        veln_ast::BinaryOp::Equal | veln_ast::BinaryOp::NotEqual => (Type::Unknown, Type::bool()),
-        veln_ast::BinaryOp::Less
+    reject_private_operator_operand(&left, &operand, context);
+    reject_private_operator_operand(&right, &operand, context);
+    private_binary_result_type(op, &operand)
+}
+
+fn private_binary_result_type(op: veln_ast::BinaryOp, operand: &Type) -> Type {
+    match op {
+        veln_ast::BinaryOp::Equal
+        | veln_ast::BinaryOp::NotEqual
+        | veln_ast::BinaryOp::Less
         | veln_ast::BinaryOp::LessEqual
         | veln_ast::BinaryOp::Greater
-        | veln_ast::BinaryOp::GreaterEqual => (numeric_type, Type::bool()),
-        veln_ast::BinaryOp::Or | veln_ast::BinaryOp::And => (Type::bool(), Type::bool()),
-        veln_ast::BinaryOp::BitwiseOr
-        | veln_ast::BinaryOp::BitwiseXor
-        | veln_ast::BinaryOp::BitwiseAnd
-        | veln_ast::BinaryOp::ShiftLeft
-        | veln_ast::BinaryOp::ShiftRight
-        | veln_ast::BinaryOp::ShiftRightLogical => (Type::int(), Type::int()),
-        veln_ast::BinaryOp::Add
-        | veln_ast::BinaryOp::Subtract
-        | veln_ast::BinaryOp::Multiply
-        | veln_ast::BinaryOp::Divide => (numeric_type.clone(), numeric_type),
-        veln_ast::BinaryOp::Remainder => (Type::int(), Type::int()),
-        veln_ast::BinaryOp::PipeGreater => unreachable!("pipeline returned before operand checks"),
-    };
-    reject_private_operator_operand(&left, &operand_type, context);
-    reject_private_operator_operand(&right, &operand_type, context);
-    result_type
+        | veln_ast::BinaryOp::GreaterEqual
+        | veln_ast::BinaryOp::Or
+        | veln_ast::BinaryOp::And => Type::bool(),
+        _ => operand.clone(),
+    }
 }
 
 fn infer_private_pipeline_type(
@@ -472,9 +526,36 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(crate) effect_declarations: Option<&'a EffectArgumentDeclarations<'a>>,
     pub(super) accepted: bool,
     pub(super) in_defer: bool,
+    pub(super) numeric_shape_only: bool,
 }
 
 impl PrivateSignatureInferContext<'_, '_> {
+    fn numeric_operand_context(
+        &mut self,
+        expected: Option<&Type>,
+        operands: &[&Expr],
+    ) -> Option<Type> {
+        if self.numeric_shape_only {
+            return None;
+        }
+        crate::operator_rules::numeric_operand_type(expected, operands, |expr| {
+            // This query selects context only. No admission, completion, or
+            // shape-cache evidence from it may escape into the real check.
+            let failures = *self.failures;
+            let accepted = self.accepted;
+            let shapes = self.independent_shapes.take();
+            self.numeric_shape_only = true;
+            self.bindings.begin_inference_transaction();
+            let outcome = self.infer_outcome(expr, None);
+            self.bindings.rollback_inference_transaction();
+            self.numeric_shape_only = false;
+            self.independent_shapes = shapes;
+            *self.failures = failures;
+            self.accepted = accepted;
+            Some(outcome.ty)
+        })
+    }
+
     pub(crate) fn projection_local_context(
         &self,
         name: &str,

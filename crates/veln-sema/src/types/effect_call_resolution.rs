@@ -564,3 +564,33 @@ pub(super) fn push_unique_effect(effects: &mut Vec<String>, effect: &str) {
 
 // Only effects change during inference. Keep every identity collision in source
 // order so visibility filtering retains the original first-match behavior.
+
+// Both expression and lexical-region effect traversals use the body's operand
+// context. These read-only shape queries select context, not invocation effects.
+pub(super) fn effect_operator_operand_type(
+    expr: &Expr,
+    expected: Option<&Type>,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    crate::operator_rules::operator_operand_type(expr, expected, |operand| {
+        Some(infer_effect_numeric_operand_shape(
+            operand,
+            context.current_module,
+            context.current_package,
+            context.uses,
+            context.bindings,
+            context.argument_types.get_or_init(|| {
+                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+            }),
+            context.adts,
+            EffectArgumentDeclarations {
+                in_defer: context.in_defer,
+                value_environment: context.value_environment,
+                functions: EffectFunctionResolver::new(context),
+                effects: context.user_effects,
+                handlers: context.handlers,
+                companion_access_targets: context.companion_effect_access_targets,
+            },
+        ))
+    })
+}

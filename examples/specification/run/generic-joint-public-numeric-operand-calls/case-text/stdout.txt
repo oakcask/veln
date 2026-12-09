@@ -1,0 +1,14 @@
+left-int
+right-float
+left-ok
+left-float
+right-int
+right-ok
+compare-int
+compare-float
+comparison-ok
+negate-int
+negative-ok
+block-int
+block-float
+block-ok

@@ -53,11 +53,77 @@ pub(crate) fn infer_checked_effect_argument_type(
     retry_generic_arguments: bool,
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Option<crate::call_resolution::generic::InstanceArgument> {
+    let (outcome, failures) = infer_effect_argument(
+        expr,
+        Some(expected),
+        current_module,
+        current_package,
+        uses,
+        bindings,
+        argument_types,
+        adts,
+        retry_generic_arguments,
+        effect_declarations,
+        false,
+    );
+    (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(
+        crate::call_resolution::generic::InstanceArgument {
+            ty: outcome.ty,
+            accepted: outcome.accepted,
+        },
+    )
+}
+
+// Operator mode needs independent shape even from a rejected invocation. No
+// acceptance, completion, failure counter, or query cache escapes this copy of
+// just the expression's referenced lexical bindings.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_effect_numeric_operand_shape(
+    expr: &Expr,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+) -> Type {
+    infer_effect_argument(
+        expr,
+        None,
+        current_module,
+        current_package,
+        uses,
+        bindings,
+        argument_types,
+        adts,
+        false,
+        effect_declarations,
+        true,
+    )
+    .0
+    .ty
+}
+
+#[allow(clippy::too_many_arguments)]
+fn infer_effect_argument(
+    expr: &Expr,
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+    numeric_shape_only: bool,
+) -> (PrivateExprInference, usize) {
     let mut bindings = referenced_private_bindings(expr, bindings);
     let mut failures = 0;
     let outcome = infer_private_signature_expr_type_with_expected_kind(
         expr,
-        Some(expected),
+        expected,
         current_module,
         current_package,
         uses,
@@ -69,13 +135,9 @@ pub(crate) fn infer_checked_effect_argument_type(
         Some(&effect_declarations),
         false,
         retry_generic_arguments,
+        numeric_shape_only,
     );
-    (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(
-        crate::call_resolution::generic::InstanceArgument {
-            ty: outcome.ty,
-            accepted: outcome.accepted,
-        },
-    )
+    (outcome, failures)
 }
 
 // Reuse the private checker's argument acceptance and journal rather than
@@ -110,6 +172,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         expected_is_admitted: false,
         retry_generic_arguments,
         independent_shapes: None,
+        numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
         in_defer: effect_declarations.in_defer,
@@ -149,6 +212,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
         expected_is_admitted: false,
         retry_generic_arguments,
         independent_shapes: None,
+        numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
         in_defer: effect_declarations.in_defer,
@@ -234,6 +298,7 @@ pub(crate) fn complete_effect_expression_bindings(
         Some(&effect_declarations),
         false,
         true,
+        false,
     );
     if failures == 0
         && outcome.accepted
