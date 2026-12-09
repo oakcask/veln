@@ -433,8 +433,12 @@ apply through nested blocks and branches. A normal Unit result does not permit
 nested registration or result propagation from a deferred computation. A new
 monomorphic local must complete before its declaring block ends; later uses
 inside that block can complete `[]` or `None`, but a normal block tail cannot
-hide a local that remains unresolved. This check does not require an enclosing
-scope's still-pending locals or retained schemes to become monotypes. Duplicate
+hide a local that remains unresolved. Uses in nested blocks and independent
+sibling call arguments can supply that completion while the declaring block
+is still open. A successful enclosing call retains the compatible completion;
+a rejected enclosing call discards it. Merely leaving a nested block does not
+require still-pending locals from an enclosing scope to complete. Retained
+function schemes do not require monomorphic completion either. Duplicate
 record fields also reject an argument even when their value types agree.
 Each field retains its legitimate evaluation effects. In all these cases,
 rejection preserves the same transaction boundary described above, including
@@ -1464,7 +1468,9 @@ operand. Postfix `?` anywhere in the deferred computation reports
 `defer` inside it reports `defer.nested`, including within a nested `begin`,
 conditional, or match expression. These restrictions prevent a
 deferred block from replacing the cleanup region's value or transferring
-result propagation out of the block.
+result propagation out of the block. Statements following the `defer` statement
+are checked in their enclosing context; a later `?` follows the normal
+[result-propagation rules](#result-propagation).
 
 Typed holes use the same concrete expected-type flow as other subexpressions.
 When a hole appears under a concrete return, call argument, record field, `if`

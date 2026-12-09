@@ -341,6 +341,11 @@ completion. The diagnostics retain these boundaries:
 | Propagating `1?` | `type.mismatch` at the propagation expression, expecting `Result<unknown, unknown>` rather than `Int` | Enclosing explicit instantiation and its original binders. |
 | Decomposing `{present: 0}` with `let {missing: value}` | `type.field_missing` at the missing pattern field | No field-access base note. |
 | Returning `42` from a deferred block | `defer.non_unit` at the non-Unit result | `repair_hint` at the deferred body; the hint remains a related note in human output. |
+| Registering another `defer` inside a deferred computation, including through a nested block or branch | `defer.nested` at the nested registration | `repair_hint` identifying where to move the registration. |
+| Using `?` inside a deferred computation | `defer.propagation` at the propagation expression | `repair_hint` to handle the result inside the deferred computation. |
+| Leaving `let pending = []` unresolved when its block ends | `type.local_inference_incomplete` at the local binding | `repair_hint` to add an annotation or a constraining use. |
+| Leaving `let pending = None` unresolved when its block ends | `type.inference_ambiguous` at the constructor | No related context for this ambiguous constructor. |
+| Repeating a record literal field name | One `name.duplicate` at each repeated field name | `duplicate_origin` at the first field with that name. |
 | Using a literal in a `let` pattern, including inside a record or constructor | `pattern.refutable_let` at the offending literal | `let_pattern` with the supported pattern forms. |
 | Reading an unresolved value in an initializer | `name.unresolved` at the reference, with `details.namespace: "value"` | No additional binder or instantiation notes for the failed lookup. |
 | Calling an unresolved named target in an initializer | `name.unresolved` at the callee, with `details.namespace: "call_target"` | No additional binder or instantiation notes for the failed lookup. |
@@ -355,12 +360,8 @@ later valid instances can still require `effect.missing_public` through the
 private wrapper. With an otherwise compatible block tail, a non-Unit deferred
 result, unsupported `let` literal, or unresolved initializer retains its original
 diagnostic without an additional type error from the recovery result.
-Deferred-context violations retain `defer.nested` or `defer.propagation` at the
-forbidden operation. A local still unresolved at block exit retains its
-incompleteness or constructor-ambiguity diagnostic. Duplicate record fields
-retain one `name.duplicate` for each repeated field, with the first field as
-related context. Argument admission does not reissue these diagnostics. A
-rejected enclosing call does not complete an outer local; a later valid instance can
+Argument admission does not reissue these diagnostics. A rejected enclosing
+call does not complete an outer local; a later valid instance can
 complete it with a different type and require that later callee's effects.
 Conversely, accepted module-data reads and top-level `match` literal
 patterns admitted by the [type recovery rules](types.md#explicit-types-with-an-inferred-effect-row)
