@@ -58,55 +58,60 @@ pub(super) fn infer_private_schema_type(
                 PrivateExprInference::successful(ty)
             })
         }
-        ExprKind::Try { expr: inner, .. } => {
-            let inner_type = context.infer(inner, None);
-            // Keep the recovered Result value type, but never use propagation
-            // from a deferred computation as argument-admission evidence.
-            context.accepted &= !context.in_defer;
-            Some(match adt::result_parts(&inner_type) {
-                Some((value, error)) => {
-                    let enclosing_return = context.bindings.return_context.as_ref().map(|ret| {
-                        ret.owner
-                            .as_ref()
-                            .and_then(|owner| context.signatures_by_path?.get(owner))
-                            .map(|signature| std::borrow::Cow::Borrowed(&signature.return_type))
-                            .unwrap_or_else(|| {
-                                std::borrow::Cow::Owned(canonicalize_private_annotation_type(
-                                    parse_type_or_unknown(Some(&ret.annotation)),
-                                    context.uses,
-                                    context.current_module,
-                                    context.current_package,
-                                    context.adts,
-                                    context.type_parameters,
-                                ))
-                            })
-                    });
-                    let accepted = enclosing_return
-                        .as_deref()
-                        .and_then(adt::result_parts)
-                        .is_none_or(|(_, expected_error)| {
-                            crate::type_relations::is_assignable_with_registry(
-                                expected_error,
-                                error,
-                                context.adts,
-                            )
-                        });
-                    // The success type is useful recovery even when the error
-                    // cannot propagate through the enclosing Result return.
-                    PrivateExprInference {
-                        ty: value.clone(),
-                        may_contribute: true,
-                        accepted,
-                        needs_constructor_context: false,
-                    }
-                }
-                None if inner_type == Type::Unknown => {
-                    PrivateExprInference::successful(Type::Unknown)
-                }
-                None => PrivateExprInference::rejected(Type::Unknown),
-            })
-        }
+        ExprKind::Try { expr: inner, .. } => Some(infer_private_try(inner, context)),
         _ => None,
+    }
+}
+
+// Result propagation retains its recovery success type independently of whether
+// the enclosing return and defer context accept that propagation.
+fn infer_private_try(
+    inner: &Expr,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let inner_type = context.infer(inner, None);
+    // Keep the recovered Result value type, but never use propagation
+    // from a deferred computation as argument-admission evidence.
+    context.accepted &= !context.in_defer;
+    match adt::result_parts(&inner_type) {
+        Some((value, error)) => {
+            let enclosing_return = context.bindings.return_context.as_ref().map(|ret| {
+                ret.owner
+                    .as_ref()
+                    .and_then(|owner| context.signatures_by_path?.get(owner))
+                    .map(|signature| std::borrow::Cow::Borrowed(&signature.return_type))
+                    .unwrap_or_else(|| {
+                        std::borrow::Cow::Owned(canonicalize_private_annotation_type(
+                            parse_type_or_unknown(Some(&ret.annotation)),
+                            context.uses,
+                            context.current_module,
+                            context.current_package,
+                            context.adts,
+                            context.type_parameters,
+                        ))
+                    })
+            });
+            let accepted = enclosing_return
+                .as_deref()
+                .and_then(adt::result_parts)
+                .is_none_or(|(_, expected_error)| {
+                    crate::type_relations::is_assignable_with_registry(
+                        expected_error,
+                        error,
+                        context.adts,
+                    )
+                });
+            // The success type is useful recovery even when the error
+            // cannot propagate through the enclosing Result return.
+            PrivateExprInference {
+                ty: value.clone(),
+                may_contribute: true,
+                accepted,
+                needs_constructor_context: false,
+            }
+        }
+        None if inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown),
+        None => PrivateExprInference::rejected(Type::Unknown),
     }
 }
 
