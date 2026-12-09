@@ -88,12 +88,19 @@ impl Writer {
             ExprKind::TypeApply {
                 callee,
                 type_args,
+                type_arg_effect_labels,
                 type_arg_paths,
                 type_arg_refinements,
             } => {
                 self.u8(8);
                 self.expr(callee);
                 self.vec(type_args, |writer, value| writer.string(value));
+                self.vec(type_arg_effect_labels, |writer, labels| {
+                    writer.vec(labels, |writer, (label, span)| {
+                        writer.string(label);
+                        writer.span(span);
+                    });
+                });
                 self.vec(type_arg_paths, |writer, paths| {
                     writer.vec(paths, Self::type_path_segments);
                 });

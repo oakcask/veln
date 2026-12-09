@@ -63,7 +63,8 @@ mod schema_validation;
 mod schema_variant_refinement_decode;
 
 pub(crate) use effects::{
-    check_declared_effect_labels, check_local_type_effect_labels, check_type_effect_labels,
+    check_declared_effect_labels, check_explicit_type_effect_labels,
+    check_local_type_effect_labels, check_type_effect_labels,
 };
 pub(in crate::analysis) use module_boundaries::duplicate_name_diagnostic;
 pub(crate) use module_boundaries::{

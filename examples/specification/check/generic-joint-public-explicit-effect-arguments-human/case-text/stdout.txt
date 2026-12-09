@@ -1,0 +1,21 @@
+main.veln:10:31: error[effect.unknown]: function type effect `ghost::Absent` is not known
+main.veln:15:31: error[effect.unknown]: function type effect `selected::Hidden` is not known
+main.veln:20:31: error[effect.row_unbound]: effect row variable `Unbound` is not bound
+main.veln:25:28: error[effect.unknown]: function type effect `ghost::Absent` is not known
+main.veln:30:28: error[effect.unknown]: function type effect `selected::Hidden` is not known
+main.veln:35:28: error[effect.row_unbound]: effect row variable `Unbound` is not bound
+main.veln:41:29: error[effect.unknown]: function type effect `ghost::Absent` is not known
+main.veln:47:29: error[effect.unknown]: function type effect `selected::Hidden` is not known
+main.veln:53:29: error[effect.row_unbound]: effect row variable `Unbound` is not bound
+main.veln:57:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:58:2: Call to `consume` requires this effect.
+main.veln:62:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:63:2: Call to `consume` requires this effect.
+main.veln:67:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:68:2: Call to `consume` requires this effect.
+main.veln:72:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:73:2: Call to `consume` requires this effect.
+main.veln:77:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:79:2: Call to `consume` requires this effect.
+main.veln:83:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:85:2: Call to `consume` requires this effect.

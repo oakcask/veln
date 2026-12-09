@@ -1,0 +1,47 @@
+use api as selected
+fn pure() -> Int
+ 1
+end
+fn consume<T, effect E>(value: T) -> T effects [stdio]
+ value
+end
+pub fn sink = consume
+pub fn consume_builtin_declared() -> () effects [stdio]
+ consume<fn() -> Int effects [stdio]>(pure)
+ ()
+end
+
+pub fn consume_visible_declared() -> () effects [stdio]
+ consume<fn() -> Int effects [selected::Visible]>(pure)
+ ()
+end
+
+pub fn sink_builtin_declared() -> () effects [stdio]
+ sink<fn() -> Int effects [stdio]>(pure)
+ ()
+end
+
+pub fn sink_visible_declared() -> () effects [stdio]
+ sink<fn() -> Int effects [selected::Visible]>(pure)
+ ()
+end
+
+pub fn local_builtin_declared() -> () effects [stdio]
+ let local = ((sink))
+ local<fn() -> Int effects [stdio]>(pure)
+ ()
+end
+
+pub fn local_visible_declared() -> () effects [stdio]
+ let local = ((sink))
+ local<fn() -> Int effects [selected::Visible]>(pure)
+ ()
+end
+
+fn rigid<effect R>() -> () effects [stdio, ...R]
+ let local = ((sink))
+ consume<fn() -> Int effects [...R]>(pure)
+ sink<fn() -> Int effects [...R]>(pure)
+ local<fn() -> Int effects [...R]>(pure)
+ ()
+end

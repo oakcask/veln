@@ -142,7 +142,7 @@ impl EffectDependencyGraph {
         }
     }
 
-    pub(super) fn recursive_nodes(&self) -> BTreeSet<EffectDependencyNode> {
+    pub(super) fn components(&self) -> Vec<Vec<EffectDependencyNode>> {
         let positions = self
             .ordered_nodes
             .iter()
@@ -163,14 +163,12 @@ impl EffectDependencyGraph {
             .collect::<Vec<_>>();
         crate::graph::strongly_connected_index_components(&edges)
             .into_iter()
-            .filter(|members| {
-                members.len() > 1
-                    || members
-                        .first()
-                        .is_some_and(|index| edges[*index].contains(index))
+            .map(|members| {
+                members
+                    .into_iter()
+                    .map(|index| self.ordered_nodes[index].clone())
+                    .collect()
             })
-            .flatten()
-            .map(|index| self.ordered_nodes[index].clone())
             .collect()
     }
 

@@ -3,6 +3,7 @@ use super::*;
 struct ParsedTypeArgumentList {
     arguments: Vec<String>,
     argument_spans: Vec<SourceSpan>,
+    effect_labels: Vec<Vec<(String, SourceSpan)>>,
     paths: Vec<Vec<TypePathSegments>>,
     refinements: Vec<Vec<VariantRefinementType>>,
     surplus_closers: usize,
@@ -193,6 +194,7 @@ impl<'a> ExprParser<'a> {
         let ParsedTypeArgumentList {
             arguments: type_args,
             argument_spans: type_arg_spans,
+            effect_labels: type_arg_effect_labels,
             paths: type_arg_paths,
             refinements: type_arg_refinements,
             surplus_closers,
@@ -204,6 +206,7 @@ impl<'a> ExprParser<'a> {
                 callee: Box::new(expr),
                 type_args,
                 type_arg_spans,
+                type_arg_effect_labels,
                 type_arg_paths,
                 type_arg_refinements,
                 surplus_closers,
@@ -376,9 +379,14 @@ impl<'a> ExprParser<'a> {
             .iter()
             .map(|tokens| super::type_paths::type_paths_from_tokens(self.source, tokens))
             .collect();
+        let effect_labels = argument_tokens
+            .iter()
+            .map(|tokens| super::type_paths::annotation_effect_spans(self.source, tokens))
+            .collect();
         ParsedTypeArgumentList {
             arguments,
             argument_spans,
+            effect_labels,
             paths,
             refinements,
             surplus_closers,

@@ -35,6 +35,43 @@ impl CheckedEffectArgumentTypes {
         }
     }
 
+    pub(in crate::types) fn observe_effect_arguments(
+        &mut self,
+        observations: ArcEffectArgumentObservations,
+    ) {
+        self.signatures.effect_observations = Some(observations);
+    }
+
+    pub(in crate::types) fn observe_effect_argument(
+        &self,
+        expr: &Expr,
+        expected: Option<&Type>,
+        actual: &Type,
+        module: Option<&str>,
+        package: Option<&str>,
+    ) {
+        if matches!(expected, Some(Type::Function { .. }))
+            && matches!(actual, Type::Function { .. })
+            && let Some(observations) = &self.signatures.effect_observations
+        {
+            observations
+                .lock()
+                .unwrap()
+                .record(expr, expected, actual, module, package);
+        }
+    }
+
+    pub(in crate::types) fn stop_observing_effect_arguments(&mut self) {
+        self.signatures.effect_observations = None;
+    }
+
+    pub(in crate::types) fn update_call_facts(
+        &mut self,
+        calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    ) {
+        self.signatures.cyclic_effect_arguments = calls.cyclic_effect_arguments.clone();
+    }
+
     pub(crate) fn update_effects(&mut self, key: &FunctionKey, effects: &[String]) {
         if let Some(signature) = self.signatures.get_mut(key) {
             signature.effects = effects.to_vec();

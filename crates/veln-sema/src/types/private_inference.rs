@@ -59,9 +59,14 @@ fn valid_value_binding_name(name: &str) -> bool {
 }
 
 type FunctionAstMap<'a> = BTreeMap<FunctionKey, &'a Function>;
+type ArcEffectArgumentObservations =
+    std::sync::Arc<std::sync::Mutex<super::call_query_facts::EffectArgumentObservations>>;
+
 #[derive(Clone, Default)]
 pub(crate) struct FunctionSignatureMap {
     signatures: BTreeMap<FunctionKey, FunctionSignature>,
+    effect_observations: Option<ArcEffectArgumentObservations>,
+    cyclic_effect_arguments: std::sync::Arc<super::call_query_facts::CyclicEffectArguments>,
     explicit_calls: std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 }
 

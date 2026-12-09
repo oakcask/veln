@@ -134,6 +134,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
     rejected_call_applications: usize,
+    cyclic_argument_replay: Option<veln_ast::NodeId>,
     // Semantic annotation refusals may already have diagnostics from an owner
     // validation phase. Keep them observable to enclosing call transactions.
     annotations_accepted: bool,
@@ -539,6 +540,7 @@ impl<'a> FunctionChecker<'a> {
             retry_generic_arguments: true,
             lexical_numeric_shapes: Default::default(),
             rejected_call_applications: 0,
+            cyclic_argument_replay: None,
             annotations_accepted: true,
             binding_inference_changes: Vec::new(),
             binding_positions: HashMap::new(),

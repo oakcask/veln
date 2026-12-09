@@ -27,10 +27,40 @@ fn effect_call_argument_evidence(
     let mut context = context.clone();
     context.incomplete_argument = Some(&incomplete);
     let ty = query_effect_call_argument(expr, expected, &context)?;
+    let ty = contextual_effect_argument_type(expr, expected, ty, &context);
     Some(crate::call_resolution::generic::InstanceArgument {
         ty,
         accepted: !incomplete.get(),
     })
+}
+
+#[inline(never)]
+fn contextual_effect_argument_type(
+    expr: &Expr,
+    expected: &Type,
+    ty: Type,
+    context: &ExprEffectContext<'_>,
+) -> Type {
+    if let Some(arguments) = context.argument_types.get() {
+        arguments.observe_effect_argument(
+            expr,
+            Some(expected),
+            &ty,
+            context.current_module,
+            context.current_package,
+        );
+    }
+    context
+        .explicit_calls
+        .cyclic_effect_argument(
+            expr,
+            Some(expected),
+            &ty,
+            context.current_module,
+            context.current_package,
+        )
+        .cloned()
+        .unwrap_or(ty)
 }
 
 fn query_effect_call_argument(

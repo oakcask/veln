@@ -261,6 +261,25 @@ pub(crate) fn check_local_type_effect_labels(
     )
 }
 
+pub(crate) fn check_explicit_type_effect_labels(
+    annotation: &str,
+    annotation_span: &SourceSpan,
+    labels: &[(String, SourceSpan)],
+    function: &Function,
+    environment: &TypeEnvironment,
+) -> Vec<Diagnostic> {
+    check_type_effect_annotation(
+        &TypeEffectAnnotation {
+            text: annotation,
+            span: annotation_span,
+            labels,
+        },
+        function,
+        environment,
+        "explicit_type_argument",
+    )
+}
+
 pub(crate) fn check_type_effect_labels(
     annotation: &str,
     annotation_span: &SourceSpan,

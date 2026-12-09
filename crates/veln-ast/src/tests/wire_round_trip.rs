@@ -36,8 +36,8 @@ fn surface_wire_preserves_interleaved_source_and_generated_origin_paths() {
 #[test]
 fn surface_wire_rejects_the_previous_layout_header() {
     let mut encoded = encode_surface_module(&lower_source("fn main() -> ()\n  ()\nend\n"));
-    assert_eq!(&encoded[..9], b"VLNAST32\n");
-    encoded.splice(..9, b"VLNAST31\n".iter().copied());
+    assert_eq!(&encoded[..9], b"VLNAST33\n");
+    encoded.splice(..9, b"VLNAST32\n".iter().copied());
 
     let error =
         decode_surface_module(&encoded).expect_err("previous wire layout should be rejected");
@@ -675,5 +675,47 @@ fn surface_wire_preserves_local_effect_label_spans_before_text_normalization() {
     assert_eq!(
         &source.text()[span.start.offset..span.end.offset],
         "...Missing"
+    );
+}
+
+#[test]
+fn surface_wire_preserves_explicit_type_argument_effect_entry_spans() {
+    let source = "fn main() -> ()\n take<{ nested: Vec<fn() -> Int effects [api :: Label, ...R]> }, fn() -> () effects [fs]>(value)\nend\n";
+    let module = lower_source(source);
+    let encoded = encode_surface_module(&module);
+    let decoded = decode_surface_module(&encoded).expect("effect entries should decode");
+    assert_eq!(encode_surface_module(&decoded), encoded);
+    let BodyLineKind::Expr { expr } = &decoded.functions[0].body[0].kind else {
+        panic!()
+    };
+    let ExprKind::Call { callee, .. } = &expr.kind else {
+        panic!()
+    };
+    let ExprKind::TypeApply {
+        type_arg_effect_labels,
+        type_arg_paths,
+        ..
+    } = &callee.kind
+    else {
+        panic!()
+    };
+    assert_eq!(type_arg_effect_labels.len(), 2);
+    for (labels, expected) in type_arg_effect_labels.iter().zip([
+        vec![("api::Label", "api :: Label"), ("...R", "...R")],
+        vec![("fs", "fs")],
+    ]) {
+        assert_eq!(labels.len(), expected.len());
+        for ((label, span), (canonical, written)) in labels.iter().zip(expected) {
+            assert_eq!(label, canonical);
+            assert_eq!(&source[span.start.offset..span.end.offset], written);
+            assert_eq!(span.start.line, 2);
+        }
+    }
+    // Effect labels remain separate from ordinary type name resolution.
+    assert!(
+        type_arg_paths
+            .iter()
+            .flatten()
+            .all(|path| !matches!(path.segments.join("::").as_str(), "api::Label" | "fs" | "R"))
     );
 }

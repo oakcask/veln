@@ -682,18 +682,20 @@ bits. A rejected literal carries its invalid-syntax, overflow, or underflow
 result so diagnostic recovery can cross the public lowering boundary without
 inventing a value. Contract and `satisfy` predicate-token records retain the
 optional conversion result for each Float token. The AST wire form serializes
-the spellings and tagged results. The current wire header is `VLNAST32`, and
+the spellings and tagged results. The current wire header is `VLNAST33`, and
 the decoder rejects the preceding layout. Conditional AST nodes and their wire
 form also preserve whether a final `else` was written, along with the written
 branch bodies and source spans. Direct bodies have a distinct `BranchBody`
 node in syntax and surface AST, including body-line and block spans; explicit
 `Begin` nodes remain distinct. Wire round trips retain this distinction. An omitted branch is not a synthetic
 source child. AST round-trip tests cover these structural distinctions as well
-as Float spelling and conversion results. Local `let` annotation metadata also
-retains each function-type effect label or row tail with its original source
-span, before type-text normalization. Both ordinary and deferred body lines
-preserve this metadata through lowering and wire round trips, so diagnostics
-can identify the written label rather than an offset into normalized text.
+as Float spelling and conversion results. Local `let` annotations and explicit
+ordinary type arguments also retain each nested function-type effect label or
+row tail with its original source span, before type-text normalization. This
+metadata is separate from ordinary type paths: effect labels do not become
+type names. Ordinary and deferred body lines and type-applied callees preserve
+these entries through lowering and wire round trips, so diagnostics identify
+the written label rather than an offset into normalized text.
 
 ## Integer Bitwise Tokens
 

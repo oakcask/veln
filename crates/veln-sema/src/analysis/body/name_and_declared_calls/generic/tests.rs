@@ -78,3 +78,92 @@ fn assert_accepted_instance_published(checker: &FunctionChecker<'_>) {
     assert!(effects.is_empty());
     assert_eq!(params, &[Type::vec(Type::string())]);
 }
+
+#[test]
+fn cyclic_rejections_do_not_complete_locals_or_private_slots() {
+    for callee in ["consume", "sink", "local"] {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            format!(
+                "pub effect Other\n value() -> Int\nend\nfn consume<T, effect E>(x: T) -> T effects [net]\n x\nend\npub fn sink = consume\nfn keep<T, effect E>(x: T) -> T\n x\nend\nfn identity<T>(x: T) -> T\n x\nend\nfn callback() -> Int\n let ignored = wrapper()\n 1\nend\nfn wrapper()\n let local = ((sink))\n let xs = []\n let rejected = {callee}<Int>(begin\n identity<Vec<Int>>(xs)\n let cb: fn() -> Int effects [Other] = callback\n cb()\n end)\n let later: Vec<String> = keep<Vec<String>>(xs)\n rejected\nend\nfn relay(value)\n value\nend\npub fn caller() -> () effects [Other]\n let value = relay(wrapper())\n ()\nend\n"
+            ),
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty());
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let env = TypeEnvironment::from_module(&module);
+        for name in ["wrapper", "relay"] {
+            assert_eq!(env.function(name).unwrap().return_type, Type::Unknown);
+        }
+        assert_eq!(
+            env.function("relay").unwrap().params.as_slice(),
+            &[Type::Unknown]
+        );
+        for name in ["wrapper", "caller"] {
+            let function = module
+                .functions
+                .iter()
+                .find(|f| f.name.as_deref() == Some(name))
+                .unwrap();
+            let mut interner = VariantDiagnosticInterner::default();
+            let mut checker =
+                FunctionChecker::for_source_declaration(function, &env, &mut interner);
+            checker.check_function_annotations();
+            for (index, line) in function.body.iter().enumerate() {
+                checker.check_body_line(index, line);
+                if name == "wrapper" && index == 2 {
+                    let xs = checker.visible_binding_index("xs").unwrap();
+                    assert_eq!(checker.binding_type(xs), Type::vec(Type::Unknown));
+                    let rejected = checker.visible_binding_index("rejected").unwrap();
+                    assert_eq!(checker.binding_type(rejected), Type::Unknown);
+                    assert!(checker.checked_call_types.is_empty());
+                }
+            }
+            if name == "wrapper" {
+                assert_eq!(checker.checked_call_types.generic.len(), 1);
+                let later = checker.checked_call_types.generic.values().next().unwrap();
+                assert_eq!(later.result, Type::vec(Type::string()));
+            } else {
+                let value = checker.visible_binding_index("value").unwrap();
+                assert_eq!(checker.binding_type(value), Type::Unknown);
+            }
+            assert!(!checker.inferred_effects.iter().any(|e| e.effect == "net"));
+        }
+    }
+}
+
+#[test]
+fn invalid_explicit_effect_annotations_rollback_argument_completion() {
+    for callee in ["consume", "sink", "local"] {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            format!(
+                "fn pure() -> Int\n 1\nend\nfn consume<T, effect E>(x: T) -> T effects [net]\n x\nend\npub fn sink = consume\nfn keep<T, effect E>(x: T) -> T\n x\nend\nfn identity<T>(x: T) -> T\n x\nend\nfn evaluate() -> () effects [fs]\n ()\nend\nfn caller() -> ()\n let local = ((sink))\n let xs = []\n {callee}<fn() -> Int effects [ghost::Absent]>(begin\n evaluate()\n identity<Vec<Int>>(xs)\n pure\n end)\n let later: Vec<String> = keep<Vec<String>>(xs)\n ()\nend\n"
+            ),
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty());
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let env = TypeEnvironment::from_module(&module);
+        let function = module
+            .functions
+            .iter()
+            .find(|f| f.name.as_deref() == Some("caller"))
+            .unwrap();
+        let mut interner = VariantDiagnosticInterner::default();
+        let mut checker = FunctionChecker::for_source_declaration(function, &env, &mut interner);
+        checker.check_function_annotations();
+        for (index, line) in function.body.iter().enumerate() {
+            checker.check_body_line(index, line);
+            if index == 2 {
+                let xs = checker.visible_binding_index("xs").unwrap();
+                assert_eq!(checker.binding_type(xs), Type::vec(Type::Unknown));
+                assert!(checker.checked_call_types.is_empty());
+            }
+        }
+        assert_eq!(checker.diagnostics.len(), 1, "{:#?}", checker.diagnostics);
+        assert_eq!(checker.diagnostics[0].id, "effect.unknown");
+        assert_eq!(checker.checked_call_types.generic.len(), 1);
+        assert!(checker.inferred_effects.iter().all(|e| e.effect == "fs"));
+    }
+}

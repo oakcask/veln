@@ -1,0 +1,42 @@
+main.veln:17:41: error[type.mismatch]: expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [net, main::Other]`
+  note: main.veln:17:3: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: main.veln:17:3: Type annotation declared here.
+  note: main.veln:16:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:4:11: Effect row `E` declared here.
+  note: main.veln:4:12: Type parameter `T` declared here.
+main.veln:14:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: main.veln:14:1: Add a return type annotation.
+main.veln:31:41: error[type.mismatch]: expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [net, main::Other]`
+  note: main.veln:31:3: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: main.veln:31:3: Type annotation declared here.
+  note: main.veln:30:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:4:11: Effect row `E` declared here.
+  note: main.veln:4:12: Type parameter `T` declared here.
+main.veln:28:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: main.veln:28:1: Add a return type annotation.
+main.veln:45:41: error[type.mismatch]: expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [net, main::Other]`
+  note: main.veln:45:3: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: main.veln:45:3: Type annotation declared here.
+  note: main.veln:44:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:4:11: Effect row `E` declared here.
+  note: main.veln:4:12: Type parameter `T` declared here.
+main.veln:42:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: main.veln:42:1: Add a return type annotation.
+main.veln:73:41: error[type.mismatch]: expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [net, main::Other]`
+  note: main.veln:73:3: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: main.veln:73:3: Type annotation declared here.
+  note: main.veln:71:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:4:11: Effect row `E` declared here.
+  note: main.veln:4:12: Type parameter `T` declared here.
+main.veln:70:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: main.veln:70:1: Add a return type annotation.
+main.veln:77:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:78:14: Call to `wrapper_written` requires this effect.
+main.veln:87:41: error[type.mismatch]: expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [fs, main::Other]`
+  note: main.veln:87:3: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: main.veln:87:3: Type annotation declared here.
+  note: main.veln:85:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:4:11: Effect row `E` declared here.
+  note: main.veln:4:12: Type parameter `T` declared here.
+main.veln:84:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: main.veln:84:1: Add a return type annotation.

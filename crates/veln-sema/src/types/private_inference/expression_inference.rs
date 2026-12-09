@@ -513,6 +513,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             Some(outcome) => outcome,
             None => infer_private_expr_with_context(expr, expected, self),
         };
+        self.apply_cyclic_effect_argument(expr, expected, &mut outcome);
         outcome.accepted &= self.accepted
             && *self.failures == failure_count
             && (defer_constructor || !outcome.needs_constructor_context);
@@ -528,6 +529,43 @@ impl PrivateSignatureInferContext<'_, '_> {
             self.numeric_shapes.lexical = *previous;
         }
         outcome
+    }
+
+    // Keep witness recording off the recursive query frame: generated numeric
+    // expressions need no observation buffers or lock guards on their stack.
+    #[inline(never)]
+    fn apply_cyclic_effect_argument(
+        &self,
+        expr: &Expr,
+        expected: Option<&Type>,
+        outcome: &mut PrivateExprInference,
+    ) {
+        if !self.numeric_shape_only
+            && let Some(signatures) = self.signatures_by_path
+        {
+            if matches!(expected, Some(Type::Function { .. }))
+                && matches!(outcome.ty, Type::Function { .. })
+                && let Some(observations) = &signatures.effect_observations
+            {
+                observations.lock().unwrap().record(
+                    expr,
+                    expected,
+                    &outcome.ty,
+                    self.current_module,
+                    self.current_package,
+                );
+            }
+            if let Some(witness) = crate::types::call_query_facts::cyclic_effect_argument(
+                &signatures.cyclic_effect_arguments,
+                expr,
+                expected,
+                &outcome.ty,
+                self.current_module,
+                self.current_package,
+            ) {
+                outcome.ty = witness.clone();
+            }
+        }
     }
 
     pub(super) fn infer_expected_outcome(

@@ -550,7 +550,7 @@ fn callable_facts(
         validation_environment,
         &mut handlers,
     );
-    let explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(
+    let mut explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(
         module,
         &functions,
         validation_environment,
@@ -562,7 +562,7 @@ fn callable_facts(
         declarations,
         validation_environment,
         inference_adts,
-        &explicit_calls,
+        &mut explicit_calls,
     );
     CallableFacts {
         functions,

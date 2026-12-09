@@ -43,7 +43,7 @@ pub(super) fn infer(
     declarations: &DeclarationFacts,
     validation_environment: &TypeEnvironment,
     inference_adts: Option<Arc<AdtRegistry>>,
-    explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    explicit_calls: &mut Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) {
     let seeds = private_type_seeds(module, functions);
     infer_private_types(module, functions, &declarations.adts, explicit_calls);
@@ -58,8 +58,9 @@ pub(super) fn infer(
                 .map(|f| f.effects.clone())
                 .collect::<Vec<_>>()
         });
+        let previous_call_facts = explicit_calls.clone();
         functions.extend(function_alias_signatures(module, functions));
-        infer_function_and_private_handler_effects(
+        *explicit_calls = infer_function_and_private_handler_effects(
             module,
             functions,
             &declarations.effects,
@@ -73,10 +74,11 @@ pub(super) fn infer(
         let Some(previous_effects) = previous_effects else {
             break;
         };
-        if functions
-            .iter()
-            .zip(previous_effects)
-            .all(|(f, effects)| f.effects == effects)
+        if Arc::ptr_eq(&previous_call_facts, explicit_calls)
+            && functions
+                .iter()
+                .zip(previous_effects)
+                .all(|(f, effects)| f.effects == effects)
         {
             break;
         }

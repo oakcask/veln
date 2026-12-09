@@ -474,6 +474,7 @@ fn source_function_publication_key(function: &Function) -> FunctionPublicationKe
     )
 }
 
+mod cyclic_admission;
 mod effect_handlers;
 mod facts;
 mod recursive_groups;

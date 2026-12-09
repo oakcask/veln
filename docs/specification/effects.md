@@ -287,9 +287,24 @@ and [`human`](../../examples/specification/check/generic-joint-public-effect-ann
 examples check this distinction using pure initializers and a visible-label
 widening control.
 
-For an acyclic call chain, declaring a callback's required effects explicitly
-or inferring the same effects from its body gives the same call-admission and
-invocation-effect outcomes. Declaration order does not change this outcome.
+These validity rules also apply to function types nested in explicit ordinary
+type arguments, including callback parameters, records, and generic type
+arguments. Labels resolve in the caller's package, module, import-access, and
+row-binder scope, not in the aliased declaration's owner. A legal enclosing
+rigid row remains rigid; an unbound row does not become the callee's binder.
+An invalid annotation rejects the instance and diagnoses the original effect
+entry even if its value argument is pure. It does not silently discard the
+instance while reporting a successful check. The explicit-annotation
+[`JSON`](../../examples/specification/check/generic-joint-public-explicit-effect-arguments-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-explicit-effect-arguments-human/)
+examples contrast unknown, inaccessible, and unbound entries with valid
+widening and the callee's independent public-effect requirement. The
+[`accepted example`](../../examples/specification/check/generic-joint-public-explicit-effect-arguments/)
+uses visible labels and an enclosing rigid row.
+
+Declaring a callback's required effects explicitly or inferring the same
+effects from its body gives the same call-admission and invocation-effect
+outcomes. Declaration order does not change this outcome.
 If those effects reject the enclosing invocation, its tentative effects do not
 become requirements of private wrappers or their public callers. Written
 effects and independent argument-evaluation effects remain required. The
@@ -298,6 +313,22 @@ invocation from determining omitted private types. The private-publication
 [`JSON`](../../examples/specification/check/generic-joint-public-private-effect-publication-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-private-effect-publication-human/)
 examples contrast rejection with accepted inferred-effect controls.
+
+This rejection rule also applies when the callback calls back into the wrapper
+containing the invocation. A callback bound cannot justify accepting a call
+only because rejecting that same call removes the conflicting effect. Such a
+cycle retains the argument mismatch and any incomplete-inference diagnostics,
+but the rejected invocation contributes no effect requirement to the wrapper,
+callback, or downstream public caller. The mismatch's comparison evidence is
+not a published function effect. A separate accepted call, written effect, or
+argument evaluation still contributes its own effects, including the same
+label. Valid recursive callbacks remain accepted. A temporary mismatch during
+inference does not by itself establish a recursive rejection; independent
+instances and comparisons that become valid remain available. The cyclic
+recovery [`JSON`](../../examples/specification/check/generic-joint-public-cyclic-effect-recovery-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-cyclic-effect-recovery-human/)
+examples distinguish rejected invocation effects from written and independent
+effects, with a valid recursive control.
 
 Legal operator widening and supported refined or inline `Result` propagation
 retain the enclosing invocation's effects. Semantic annotation rejection and
@@ -1720,16 +1751,6 @@ inference, hidden frame counts are zero.
 
 ## Limits
 
-Invalid recursive callback cycles use conservative effect recovery. If a
-callback calls back into the wrapper containing the rejected invocation, the
-recovered function signatures can retain that invocation's concrete effects.
-A public caller can therefore report `effect.missing_public` in addition to
-the argument and incomplete-inference diagnostics. Precise subtraction of
-rejected invocation effects is not guaranteed for this already-invalid cycle.
-The rejected call still has no accepted checked instance; adding the retained
-effect to a public declaration does not make the call well typed. This limit
-does not apply to the acyclic callback-dependent inference described above.
-
 Effect inference is conservative at source boundaries: compiler-known calls and
 reachable helpers contribute only the coarse labels listed above, while unknown
 or user-defined effects remain in exported signatures and are rejected at
@@ -1744,13 +1765,12 @@ sections.
 
 - Effect inference and handlers: `crates/veln-sema/src/effects.rs` and
   `crates/veln-sema/src/effect_rows.rs`.
-- Callback-dependent private inference and recursive diagnostic recovery:
+- Callback-dependent private inference and recursive rejection:
   [`private-publication semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_publication.rs)
-  check declared and inferred callbacks in both declaration orders, rejected
-  invocation effects in acyclic wrappers, and rejection without an accepted
-  instance in a recursive callback cycle.
+  check declared and inferred callbacks, declaration-order independence,
+  invocation-effect removal, collateral-comparison recovery, and valid cycles.
   [`effect_inference.rs`](../../crates/veln-sema/src/types/effect_inference.rs)
-  implements conservative effect retention for recursive components.
+  separates recursive comparison evidence from published effects.
 - Context-free structural function effect inference:
   `crates/veln-sema/src/aggregate_type_join.rs` and
   `crates/veln-sema/src/tests/bounded_function_inference.rs`.

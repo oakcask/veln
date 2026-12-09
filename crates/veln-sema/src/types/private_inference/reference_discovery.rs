@@ -248,6 +248,8 @@ pub(crate) fn signatures_by_path(
     explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) -> FunctionSignatureMap {
     FunctionSignatureMap {
+        effect_observations: None,
+        cyclic_effect_arguments: explicit_calls.cyclic_effect_arguments.clone(),
         explicit_calls: explicit_calls.clone(),
         signatures: functions
             .iter()

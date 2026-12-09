@@ -378,6 +378,13 @@ bound. A call-bound row with no lower bound becomes empty, including a row
 that occurs only in the result. Rows inside a written ordinary type argument
 remain rigid; they do not become the callee's row, even with the same spelling.
 
+Function-type effects nested in an ordinary type argument obey the caller's
+[effect-label and row-scope rules](effects.md#effect-labels). Unknown or
+inaccessible labels and unbound rows reject the written argument at its effect
+entry, even when a pure value could otherwise widen to that function type.
+Direct declarations, public schemes, and transparent local schemes use the
+same validation and rejection rules.
+
 Each call has an independent instance. The accepted parameter types, result
 and callback rows, and owning declaration survive checked core and typed IR
 lowering. The same-module, visible cross-module, and source-dependency import
@@ -393,6 +400,13 @@ locals, including through argument-block aliases and nested accepted calls.
 Independent argument diagnostics and legitimate argument-evaluation effects
 remain observable. The rejected callee contributes no invocation effects; a
 later valid instance can complete the same local with another type.
+
+The same preservation rule applies to recursive callback dependencies.
+[Recursive rejection evidence](effects.md#effect-labels) can retain a callback
+comparison failure without publishing the rejected invocation's effects or
+tentative private-type constraints. Independent written types, accepted calls,
+and argument evaluation remain evidence; a recovered signature shape alone
+does not certify the rejected body or an accepted checked instance.
 
 A recovery type does not make a rejected argument valid. A `match` argument
 must check each arm against the substituted parameter type; an incompatible

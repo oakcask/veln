@@ -13,6 +13,7 @@ use crate::semantic_model::{Type, TypeArgs};
 // inference and shared immutably after publication.
 #[derive(Clone, Default)]
 pub(crate) struct ExplicitCallTypes {
+    pub(crate) cyclic_effect_arguments: std::sync::Arc<CyclicEffectArguments>,
     pub(crate) calls: HashMap<ExplicitCallSite, ExplicitCallType>,
     pub(crate) arguments: HashMap<ExplicitCallSite, Vec<Type>>,
     // Recovery keeps individually canonicalized written arguments (including
@@ -48,7 +49,7 @@ pub(crate) struct RecursiveGenericCaller {
 
 // Source paths are package-relative, not globally unique. Use caller ownership
 // for both insertion and lookup; a callee target cannot distinguish instances.
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct ExplicitCallSite {
     package: Option<String>,
     module: Option<String>,
@@ -125,4 +126,100 @@ impl LocalAnnotationAcceptance {
             .get(&AnnotationSite::new(span, module, package))
             .copied()
     }
+}
+
+// A comparison witness is scoped to one source occurrence AND its expected
+// type. It is not a function signature or an invocation-effect requirement.
+#[derive(Clone)]
+pub(crate) struct CyclicEffectArgument {
+    pub(crate) expected: Type,
+    pub(crate) actual: Type,
+}
+
+pub(crate) type CyclicEffectArguments = HashMap<ExplicitCallSite, Vec<CyclicEffectArgument>>;
+
+#[derive(Clone, Default)]
+pub(crate) struct EffectArgumentObservations {
+    pub(crate) arguments: CyclicEffectArguments,
+}
+
+impl EffectArgumentObservations {
+    pub(crate) fn record(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&Type>,
+        actual: &Type,
+        module: Option<&str>,
+        package: Option<&str>,
+    ) {
+        let Some(expected @ Type::Function { .. }) = expected else {
+            return;
+        };
+        if !matches!(actual, Type::Function { .. }) {
+            return;
+        }
+        let observations = self
+            .arguments
+            .entry(ExplicitCallSite::new(expr, module, package))
+            .or_default();
+        if !observations
+            .iter()
+            .any(|o| o.expected == *expected && o.actual == *actual)
+        {
+            observations.push(CyclicEffectArgument {
+                expected: expected.clone(),
+                actual: actual.clone(),
+            });
+        }
+    }
+}
+
+impl ExplicitCallTypes {
+    pub(crate) fn cyclic_effect_argument(
+        &self,
+        expr: &Expr,
+        expected: Option<&Type>,
+        actual: &Type,
+        module: Option<&str>,
+        package: Option<&str>,
+    ) -> Option<&Type> {
+        cyclic_effect_argument(
+            &self.cyclic_effect_arguments,
+            expr,
+            expected,
+            actual,
+            module,
+            package,
+        )
+    }
+}
+
+// Effect inference changes only the outer callable effect set. Never merge
+// evidence from different private-type snapshots into one comparison witness.
+pub(crate) fn same_callable_shape(left: &Type, right: &Type) -> bool {
+    matches!((left, right), (
+        Type::Function { params: lp, variadic: lv, return_type: lr, .. },
+        Type::Function { params: rp, variadic: rv, return_type: rr, .. },
+    ) if lp == rp && lv == rv && lr == rr)
+}
+
+pub(crate) fn cyclic_effect_argument<'a>(
+    arguments: &'a CyclicEffectArguments,
+    expr: &Expr,
+    expected: Option<&Type>,
+    actual: &Type,
+    module: Option<&str>,
+    package: Option<&str>,
+) -> Option<&'a Type> {
+    if arguments.is_empty() {
+        return None;
+    }
+    let expected = expected?;
+    arguments
+        .get(&ExplicitCallSite::new(expr, module, package))?
+        .iter()
+        .find(|witness| {
+            witness.expected == *expected && same_callable_shape(actual, &witness.actual)
+        })
+        .map(|witness| &witness.actual)
 }

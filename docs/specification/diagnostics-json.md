@@ -533,16 +533,23 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-nominal-ann
 examples corroborate these outcomes for local and imported nominal effects,
 including calls through public and transparent local schemes.
 
-Local function-type annotations validate effect labels even when a pure
-initializer is assignable to their written effect set. Unknown or inaccessible
-labels report `effect.unknown` at the effect path. An unbound row reports
-`effect.row_unbound` at the complete `...Name` tail. Both identify
-`boundary: "local_type"`. They preserve independent argument diagnostics but
-add no missing-public-effect diagnostic for the rejected invocation. The
+Function-type annotations validate effect labels even when a pure value is
+assignable to their written effect set. Unknown or inaccessible labels report
+`effect.unknown` at the effect path. An unbound row reports
+`effect.row_unbound` at the complete `...Name` tail. Local annotations identify
+`boundary: "local_type"`; function types nested in explicit ordinary type
+arguments identify `boundary: "explicit_type_argument"`. Both preserve
+independent argument diagnostics but add no missing-public-effect diagnostic
+for the rejected invocation. Invalid explicit annotations make `check` report
+an error, not a successful check with an unavailable checked instance. Valid
+explicit annotations still require the callee's invocation effects. The
 annotation-error
 [`human`](../../examples/specification/check/generic-joint-public-effect-annotation-errors-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-public-effect-annotation-errors-json/)
 examples check the original source spans and later independent completion.
+The explicit-argument [`human`](../../examples/specification/check/generic-joint-public-explicit-effect-arguments-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-explicit-effect-arguments-json/)
+examples also check this distinction at explicit effect-entry spans.
 
 Callback effect inference does not change the rejection diagnostics. An
 inferred `Ask` callback assigned to a binding permitting only `Other` retains
@@ -555,6 +562,14 @@ private-publication
 [`human`](../../examples/specification/check/generic-joint-public-private-effect-publication-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-public-private-effect-publication-json/)
 examples check these failures alongside valid inferred-effect controls.
+
+A recursive callback dependency retains that mismatch and its annotation and
+binder notes without adding `effect.missing_public` for effects supplied only
+by the rejected invocation. Written effects and independently evaluated
+arguments remain required. The cyclic-recovery
+[`human`](../../examples/specification/check/generic-joint-public-cyclic-effect-recovery-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-cyclic-effect-recovery-json/)
+examples check both outcomes.
 
 The deferred-computation diagnostics in the table also apply when the `defer`
 surrounds the call, rather than appearing inside its argument. A forbidden `?`

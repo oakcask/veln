@@ -1,0 +1,94 @@
+pub effect Other
+ value() -> Int
+end
+fn consume<T, effect E>(value: T) -> T effects [net]
+ value
+end
+pub fn sink = consume
+fn evaluate() -> () effects [fs]
+ ()
+end
+fn callback_consume() -> Int
+ wrapper_consume()
+end
+fn wrapper_consume()
+ let local = ((sink))
+ consume<Int>(begin
+  let cb: fn() -> Int effects [Other] = callback_consume
+  cb()
+ end)
+end
+pub fn caller_consume() -> () effects [Other]
+ let value = wrapper_consume()
+ ()
+end
+fn callback_sink() -> Int
+ wrapper_sink()
+end
+fn wrapper_sink()
+ let local = ((sink))
+ sink<Int>(begin
+  let cb: fn() -> Int effects [Other] = callback_sink
+  cb()
+ end)
+end
+pub fn caller_sink() -> () effects [Other]
+ let value = wrapper_sink()
+ ()
+end
+fn callback_local() -> Int
+ wrapper_local()
+end
+fn wrapper_local()
+ let local = ((sink))
+ local<Int>(begin
+  let cb: fn() -> Int effects [Other] = callback_local
+  cb()
+ end)
+end
+pub fn caller_local() -> () effects [Other]
+ let value = wrapper_local()
+ ()
+end
+fn callback_valid() -> Int
+ wrapper_valid()
+end
+fn wrapper_valid()
+ sink<Int>(begin
+
+  let cb: fn() -> Int effects [Other, net] = callback_valid
+  cb()
+ end)
+end
+pub fn caller_valid() -> () effects [Other, net]
+ let value = wrapper_valid()
+ ()
+end
+fn callback_written() -> Int
+ wrapper_written()
+end
+fn wrapper_written() effects [net]
+ sink<Int>(begin
+
+  let cb: fn() -> Int effects [Other] = callback_written
+  cb()
+ end)
+end
+pub fn caller_written() -> () effects [Other]
+ let value = wrapper_written()
+ ()
+end
+fn callback_argument() -> Int
+ wrapper_argument()
+end
+fn wrapper_argument()
+ sink<Int>(begin
+  evaluate()
+  let cb: fn() -> Int effects [Other] = callback_argument
+  cb()
+ end)
+end
+pub fn caller_argument() -> () effects [Other, fs]
+ let value = wrapper_argument()
+ ()
+end

@@ -452,7 +452,9 @@ fn effect_inference_updates_shared_function_and_handler_dependents() {
         counters.handler_operation_clause_evaluations > 0,
         "{counters:#?}"
     );
-    assert!(counters.changed_reevaluations > 0, "{counters:#?}");
+    // Dependencies settle before their acyclic users, without repeated scans.
+    assert_eq!(counters.changed_reevaluations, 0, "{counters:#?}");
+    assert_eq!(counters.function_body_collections, 4, "{counters:#?}");
 }
 
 #[test]
@@ -760,7 +762,7 @@ fn effect_argument_signature_copy_work_grows_linearly_across_calls() {
 }
 
 #[test]
-fn effect_argument_signatures_follow_later_worklist_updates() {
+fn effect_argument_signatures_follow_recursive_dependency_updates() {
     let source = SourceFile::new(
         "main.veln",
         concat!(
@@ -771,7 +773,7 @@ fn effect_argument_signatures_follow_later_worklist_updates() {
             "fn consume(value: Int) -> Int\n  value\nend\n",
             "fn invoke<effect E>(callback: fn() -> () effects [...E], count: Int) -> () effects [...E]\n",
             "  callback()\nend\n",
-            "fn later() -> ()\n  stdio::println(\"later\")\nend\n",
+            "fn later() -> ()\n  if false\n    main()\n  end\n  stdio::println(\"later\")\nend\n",
         ),
     );
     let parsed = parse(&source);
@@ -841,4 +843,47 @@ fn effect_function_lookup_work_is_linear_for_same_leaf_module_calls() {
 
     let work = [16, 32, 64].map(measure);
     assert_eq!(work[2] - work[1], 2 * (work[1] - work[0]), "{work:?}");
+}
+
+#[test]
+fn recursive_effect_components_revisit_only_changed_dependencies() {
+    for count in [16, 32, 64] {
+        let mut source = String::new();
+        for index in 0..count {
+            source.push_str(&format!(
+                "fn cycle_{index}() -> ()\n cycle_{}()\n {}\nend\n",
+                (index + 1) % count,
+                if index + 1 == count {
+                    "stdio::println(\"cycle\")"
+                } else {
+                    "()"
+                }
+            ));
+        }
+        let parsed = parse(&SourceFile::new("main.veln", source));
+        assert!(parsed.diagnostics.is_empty());
+        let module = lower_surface_ast(&parsed.tree);
+        crate::types::effect_inference_counters::reset();
+        let started = std::time::Instant::now();
+        let environment = crate::types::TypeEnvironment::from_module(&module);
+        let counters = crate::types::effect_inference_counters::snapshot();
+        for index in 0..count {
+            assert_eq!(
+                environment
+                    .function(&format!("cycle_{index}"))
+                    .unwrap()
+                    .effects,
+                ["stdio"]
+            );
+        }
+        assert!(
+            counters.function_body_collections <= 4 * count,
+            "{counters:?}"
+        );
+        assert_eq!(counters.dependency_discovery_scans, count);
+        eprintln!(
+            "effect cycle size={count}: analyze={:?}, counters={counters:?}",
+            started.elapsed()
+        );
+    }
 }

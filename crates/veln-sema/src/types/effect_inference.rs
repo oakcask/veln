@@ -3,6 +3,7 @@ pub(super) use effect_labels::{canonical_declared_effects, user_effect_signature
 pub(crate) use effect_labels::{canonical_user_effect_label, imported_effect_is_visible};
 
 mod body_traversal;
+mod cyclic_admission;
 mod dependency_graph;
 #[cfg(test)]
 mod dependency_tests;
@@ -125,7 +126,7 @@ pub(super) fn infer_function_and_private_handler_effects(
     prepared_adts: Option<Arc<AdtRegistry>>,
     value_environment: &TypeEnvironment,
     explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
-) {
+) -> Arc<crate::call_resolution::generic::ExplicitCallTypes> {
     EffectInference::new(
         module,
         functions,
@@ -135,7 +136,7 @@ pub(super) fn infer_function_and_private_handler_effects(
         value_environment,
         explicit_calls,
     )
-    .run();
+    .run()
 }
 
 pub(super) type EffectsByFunction = BTreeMap<EffectFunctionKey, FunctionEffectFact>;
@@ -152,7 +153,7 @@ struct EffectInference<'a> {
     value_environment: EffectModuleValues<'a>,
     functions: &'a mut [FunctionSignature],
     function_lookup: EffectFunctionIndex,
-    explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    explicit_calls: Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     argument_types: std::cell::OnceCell<CheckedEffectArgumentTypes>,
     user_effects: &'a [EffectSignature],
     handlers: &'a mut [HandlerSignature],
@@ -166,10 +167,6 @@ struct EffectInference<'a> {
     function_index: BTreeMap<EffectFunctionKey, usize>,
     aliases_by_declaration: BTreeMap<EffectFunctionKey, Vec<usize>>,
     function_ast_by_key: BTreeMap<EffectFunctionKey, &'a Function>,
-    queue: VecDeque<EffectDependencyNode>,
-    queued: BTreeSet<EffectDependencyNode>,
-    evaluated: BTreeSet<EffectDependencyNode>,
-    recursive_nodes: BTreeSet<EffectDependencyNode>,
 }
 
 impl<'a> EffectInference<'a> {
@@ -199,14 +196,10 @@ impl<'a> EffectInference<'a> {
             function_index: function_signature_index(functions),
             aliases_by_declaration: alias_declaration_index(functions),
             function_ast_by_key: function_ast_index(module),
-            queue: VecDeque::new(),
-            queued: BTreeSet::new(),
-            evaluated: BTreeSet::new(),
-            recursive_nodes: BTreeSet::new(),
             graph: EffectDependencyGraph::new(),
             functions,
             function_lookup,
-            explicit_calls,
+            explicit_calls: explicit_calls.clone(),
             argument_types: std::cell::OnceCell::new(),
             user_effects,
             handlers,
@@ -216,25 +209,28 @@ impl<'a> EffectInference<'a> {
 
     fn with_dependency_graph(mut self) -> Self {
         let graph = effect_dependency_graph(self.module, &self.function_context());
-        self.recursive_nodes = graph.recursive_nodes();
-        self.queue = graph.ordered_nodes.iter().cloned().collect();
-        self.queued = graph.nodes.clone();
         self.graph = graph;
         self
     }
 
-    fn run(mut self) {
-        while let Some(node) = self.queue.pop_front() {
-            self.queued.remove(&node);
-            let is_reevaluation = self.evaluated.contains(&node);
-            let Some(changed) = self.evaluate_node(&node, is_reevaluation) else {
-                continue;
-            };
-            self.evaluated.insert(node.clone());
-            if changed {
-                self.enqueue_dependents(&node);
+    fn run(mut self) -> Arc<crate::call_resolution::generic::ExplicitCallTypes> {
+        // Edges point from dependencies to their users. Process components in
+        // that order so a provisional failure in an upstream component cannot
+        // be mistaken for a negative feedback cycle in a downstream one.
+        for component in self.graph.components() {
+            let recursive = component.len() > 1
+                || self
+                    .graph
+                    .dependents
+                    .get(&component[0])
+                    .is_some_and(|nodes| nodes.contains(&component[0]));
+            if recursive {
+                self.solve_recursive_component(&component);
+            } else {
+                self.evaluate_node(&component[0], false);
             }
         }
+        self.explicit_calls
     }
 
     fn evaluate_node(
@@ -256,28 +252,11 @@ impl<'a> EffectInference<'a> {
 
     fn evaluate_function(&mut self, function_key: &EffectFunctionKey) -> Option<bool> {
         let function = self.function_ast_by_key.get(function_key).copied()?;
-        let mut inferred = collect_function_body_effects(function, &self.function_context());
-        if self
-            .recursive_nodes
-            .contains(&EffectDependencyNode::Function(function_key.clone()))
-        {
-            // Keep the existing conservative growing solution inside recursive
-            // effect components. Removing a callback's bound-conflicting
-            // effect can enable the same call that produces it, so recursive
-            // recovery must not oscillate between acceptance and rejection.
-            if let Some(previous) = self.effects_by_function.get(function_key) {
-                let mut retained = previous.effects.clone();
-                for effect in inferred {
-                    push_unique_effect(&mut retained, &effect);
-                }
-                inferred = retained;
-            }
-        }
-        let changed = self
+        let inferred = collect_function_body_effects(function, &self.function_context());
+        let changed = !self
             .effects_by_function
             .get(function_key)
-            .map(|fact| &fact.effects)
-            != Some(&inferred);
+            .is_some_and(|fact| same_effect_set(&fact.effects, &inferred));
         if changed {
             self.update_function_effects(function_key, inferred);
         }
@@ -296,7 +275,7 @@ impl<'a> EffectInference<'a> {
                 user_effects: self.user_effects,
                 functions: self.functions,
                 function_lookup: &self.function_lookup,
-                explicit_calls: self.explicit_calls,
+                explicit_calls: &self.explicit_calls,
                 argument_types: &self.argument_types,
                 effects_by_function: &self.effects_by_function,
                 declared_function_effects: &self.declared_function_effects,
@@ -305,7 +284,7 @@ impl<'a> EffectInference<'a> {
                 companion_effect_access_targets: &self.companion_effect_access_targets,
             },
         );
-        let changed = self.handlers[index].effects != inferred;
+        let changed = !same_effect_set(&self.handlers[index].effects, &inferred);
         if changed {
             self.handlers[index].effects = inferred;
         }
@@ -320,7 +299,7 @@ impl<'a> EffectInference<'a> {
             value_environment: &self.value_environment,
             functions: self.functions,
             function_lookup: &self.function_lookup,
-            explicit_calls: self.explicit_calls,
+            explicit_calls: &self.explicit_calls,
             argument_types: &self.argument_types,
             user_effects: self.user_effects,
             handlers: self.handlers,
@@ -374,17 +353,6 @@ impl<'a> EffectInference<'a> {
             );
             if let Some(argument_types) = self.argument_types.get_mut() {
                 argument_types.update_effects(&key, &inferred);
-            }
-        }
-    }
-
-    fn enqueue_dependents(&mut self, node: &EffectDependencyNode) {
-        let Some(dependents) = self.graph.dependents.get(node) else {
-            return;
-        };
-        for dependent in dependents {
-            if self.queued.insert(dependent.clone()) {
-                self.queue.push_back(dependent.clone());
             }
         }
     }
@@ -560,4 +528,10 @@ fn function_effect_dependencies(
         collect_expr_effect_dependencies(expr, expr_context, &mut dependencies);
     });
     dependencies
+}
+
+// Effect order is presentation, not a new fixed-point state. Retain the first
+// stable presentation instead of oscillating on a permutation around a cycle.
+fn same_effect_set(left: &[String], right: &[String]) -> bool {
+    left == right || (left.len() == right.len() && left.iter().all(|effect| right.contains(effect)))
 }

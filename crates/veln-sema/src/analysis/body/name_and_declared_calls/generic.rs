@@ -283,6 +283,7 @@ impl FunctionChecker<'_> {
         let ExprKind::TypeApply {
             type_args,
             type_arg_paths,
+            type_arg_effect_labels,
             type_arg_refinements,
             ..
         } = &callee.kind
@@ -290,15 +291,24 @@ impl FunctionChecker<'_> {
             return None;
         };
         let mut arguments = Vec::new();
-        for ((argument, paths), refinements) in type_args
+        for (((argument, paths), refinements), labels) in type_args
             .iter()
             .zip(type_arg_paths)
             .zip(type_arg_refinements)
+            .zip(type_arg_effect_labels)
         {
             let span = paths
                 .first()
                 .map(|path| &path.application_span)
                 .unwrap_or(&callee.span);
+            self.diagnostics
+                .extend(super::super::super::check_explicit_type_effect_labels(
+                    argument,
+                    span,
+                    labels,
+                    self.function,
+                    self.environment,
+                ));
             let parsed = self.parse_annotation(
                 argument,
                 (refinements, paths),
