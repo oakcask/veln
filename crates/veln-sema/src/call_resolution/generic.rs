@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 mod explicit_index;
 mod function_values;
-pub(crate) use explicit_index::{ExplicitCallType, ExplicitCallTypes};
+pub(crate) use crate::types::call_query_facts::{ExplicitCallType, ExplicitCallTypes};
 mod inference;
 pub(crate) use function_values::*;
 pub(crate) use inference::*;

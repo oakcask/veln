@@ -1,55 +1,5 @@
 use super::*;
 
-// Owner and source occurrence identify the annotation, not its recovered type
-// or any diagnostic emitted for it. Absence means this snapshot has no fact.
-#[derive(Clone, Default)]
-pub(crate) struct LocalAnnotationAcceptance {
-    annotations: HashMap<AnnotationSite, bool>,
-}
-
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct AnnotationSite {
-    package: Option<String>,
-    module: Option<String>,
-    file: SourcePath,
-    offset: usize,
-}
-
-impl AnnotationSite {
-    fn new(span: &SourceSpan, module: Option<&str>, package: Option<&str>) -> Self {
-        Self {
-            package: package.map(str::to_owned),
-            module: module.map(str::to_owned),
-            file: span.file.clone(),
-            offset: span.start.offset,
-        }
-    }
-}
-
-impl LocalAnnotationAcceptance {
-    pub(crate) fn insert(
-        &mut self,
-        span: &SourceSpan,
-        module: Option<&str>,
-        package: Option<&str>,
-        accepted: bool,
-    ) {
-        self.annotations
-            .insert(AnnotationSite::new(span, module, package), accepted);
-    }
-
-    pub(crate) fn get(
-        &self,
-        span: &SourceSpan,
-        module: Option<&str>,
-        package: Option<&str>,
-    ) -> Option<bool> {
-        self.annotations
-            .get(&AnnotationSite::new(span, module, package))
-            .copied()
-    }
-}
-
 impl TypeEnvironment {
     // Acceptance is independent of the canonical recovery type. In particular,
     // a rejected refinement can recover to an ordinary nominal type or Unknown,

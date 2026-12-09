@@ -1,46 +1,6 @@
 use super::*;
 
-// Immutable declaration/owner facts available before private signature and effect
-// inference. Building this index does not recursively construct a TypeEnvironment.
-#[derive(Clone, Default)]
-pub(crate) struct ExplicitCallTypes {
-    calls: HashMap<ExplicitCallSite, ExplicitCallType>,
-    arguments: HashMap<ExplicitCallSite, Vec<Type>>,
-    // The same immutable owner-validation snapshot feeds private type queries
-    // and both effect collectors. Recovery types never stand in for this fact.
-    pub(crate) local_annotations: std::sync::Arc<crate::types::LocalAnnotationAcceptance>,
-    inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
-    joint_schemes: HashMap<crate::semantic_model::FunctionKey, String>,
-}
-
-// Source paths are package-relative, not globally unique. Use caller ownership
-// for both insertion and lookup; a callee target cannot distinguish instances.
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct ExplicitCallSite {
-    package: Option<String>,
-    module: Option<String>,
-    file: veln_source::SourcePath,
-    offset: usize,
-}
-
-impl ExplicitCallSite {
-    fn new(callee: &Expr, module: Option<&str>, package: Option<&str>) -> Self {
-        Self {
-            package: package.map(str::to_owned),
-            module: module.map(str::to_owned),
-            file: callee.span.file.clone(),
-            offset: callee.span.start.offset,
-        }
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct ExplicitCallType {
-    pub(crate) target_name: String,
-    pub(crate) params: TypeArgs,
-    pub(crate) result: Type,
-    pub(crate) call_bound_row: Option<String>,
-}
+use crate::types::call_query_facts::ExplicitCallSite;
 
 fn joint_scheme_binders(
     functions: &[FunctionSignature],

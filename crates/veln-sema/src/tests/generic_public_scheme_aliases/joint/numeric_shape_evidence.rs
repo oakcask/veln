@@ -250,83 +250,89 @@ fn numeric_shape_prefix_completion_is_scoped_and_source_ordered() {
                              {body}\n kept<{later}>(xs)\n let fixed: Vec<{later}> = xs\n ()\nend\n\
                              pub fn caller() -> ()\n wrapper()\nend\n"
                         );
-                        let (module, diagnostics) = analyze(&source);
-                        let mismatches = diagnostics
-                            .iter()
-                            .filter(|d| d.id == "type.mismatch")
-                            .collect::<Vec<_>>();
-                        assert_eq!(
-                            mismatches.len(),
-                            usize::from(!accepted),
-                            "{source}\n{diagnostics:#?}"
-                        );
-                        if !accepted {
-                            assert!(
-                                format!("{:?}", mismatches[0].details).contains("call_argument"),
-                                "{diagnostics:#?}"
-                            );
-                            assert_eq!(
-                                &source[mismatches[0].span.as_ref().unwrap().start.offset
-                                    ..mismatches[0].span.as_ref().unwrap().end.offset],
-                                "argument()"
-                            );
-                        }
-                        let effects: &[&str] = if accepted && nested {
-                            &["db", "fs", "net", "random"]
-                        } else if accepted {
-                            &["db", "fs", "random"]
-                        } else {
-                            &["db", "fs"]
-                        };
-                        super::argument_admission::assert_effects(&module, effects, &source);
-                        assert_eq!(
-                            diagnostics.len(),
-                            effects.len() + mismatches.len(),
-                            "{source}\n{diagnostics:#?}"
-                        );
-                        let checked = facts(&module, "wrapper");
-                        assert_eq!(
-                            checked
-                                .generic
-                                .values()
-                                .filter(|i| i.target_name == "keep")
-                                .count(),
-                            2,
-                            "{source}"
-                        );
-                        assert!(
-                            checked.generic.values().any(|i| i.target_name == "keep"
-                                && i.params.as_slice() == [Type::vec(Type::string())]),
-                            "{source}"
-                        );
-                        assert!(
-                            checked.generic.values().any(|i| i.target_name == "keep"
-                                && i.params.as_slice()
-                                    == [Type::vec(if later == "String" {
-                                        Type::string()
-                                    } else if later == "Float" {
-                                        Type::float()
-                                    } else {
-                                        Type::int()
-                                    })]),
-                            "{source}"
-                        );
-                        assert_eq!(
-                            checked.generic.values().any(|i| i.target_name == "consume"),
-                            accepted && nested,
-                            "{source}"
-                        );
-                        if accepted {
-                            let declared = source.replace(
-                                "pub fn caller() -> ()",
-                                &format!("pub fn caller() -> () effects [{}]", effects.join(", ")),
-                            );
-                            assert!(analyze(&declared).1.is_empty(), "{declared}");
-                        }
+                        assert_numeric_prefix_admission(&source, accepted, nested, later);
                     }
                 }
             }
         }
+    }
+}
+
+fn assert_numeric_prefix_admission(source: &str, accepted: bool, nested: bool, later: &str) {
+    let (module, diagnostics) = analyze(source);
+    let mismatches = diagnostics
+        .iter()
+        .filter(|d| d.id == "type.mismatch")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        mismatches.len(),
+        usize::from(!accepted),
+        "{source}\n{diagnostics:#?}"
+    );
+    if !accepted {
+        assert!(
+            format!("{:?}", mismatches[0].details).contains("call_argument"),
+            "{diagnostics:#?}"
+        );
+        assert_eq!(
+            &source[mismatches[0].span.as_ref().unwrap().start.offset
+                ..mismatches[0].span.as_ref().unwrap().end.offset],
+            "argument()"
+        );
+    }
+    let effects: &[&str] = if accepted && nested {
+        &["db", "fs", "net", "random"]
+    } else if accepted {
+        &["db", "fs", "random"]
+    } else {
+        &["db", "fs"]
+    };
+    super::argument_admission::assert_effects(&module, effects, source);
+    assert_eq!(
+        diagnostics.len(),
+        effects.len() + mismatches.len(),
+        "{source}\n{diagnostics:#?}"
+    );
+    let checked = facts(&module, "wrapper");
+    assert_eq!(
+        checked
+            .generic
+            .values()
+            .filter(|i| i.target_name == "keep")
+            .count(),
+        2,
+        "{source}"
+    );
+    assert!(
+        checked
+            .generic
+            .values()
+            .any(|i| i.target_name == "keep" && i.params.as_slice() == [Type::vec(Type::string())]),
+        "{source}"
+    );
+    assert!(
+        checked.generic.values().any(|i| i.target_name == "keep"
+            && i.params.as_slice()
+                == [Type::vec(if later == "String" {
+                    Type::string()
+                } else if later == "Float" {
+                    Type::float()
+                } else {
+                    Type::int()
+                })]),
+        "{source}"
+    );
+    assert_eq!(
+        checked.generic.values().any(|i| i.target_name == "consume"),
+        accepted && nested,
+        "{source}"
+    );
+    if accepted {
+        let declared = source.replace(
+            "pub fn caller() -> ()",
+            &format!("pub fn caller() -> () effects [{}]", effects.join(", ")),
+        );
+        assert!(analyze(&declared).1.is_empty(), "{declared}");
     }
 }
 

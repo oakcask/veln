@@ -491,12 +491,11 @@ mod annotation_validation;
 mod quarantined_imports;
 mod refinement_case_recovery;
 mod refinements;
-pub(crate) use annotation_validation::LocalAnnotationAcceptance;
 mod standard_subset;
 
 #[derive(Clone)]
 pub(crate) struct TypeEnvironment {
-    explicit_calls: Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    explicit_calls: Arc<crate::types::call_query_facts::ExplicitCallTypes>,
     numeric_shape_types: Arc<std::sync::OnceLock<numeric_shapes::NumericShapeTypes>>,
     pub(crate) local_annotation_acceptance: Arc<LocalAnnotationAcceptance>,
     module_values: Vec<ModuleValueSignature>,

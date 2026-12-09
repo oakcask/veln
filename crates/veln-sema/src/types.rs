@@ -1,3 +1,5 @@
+pub(crate) mod call_query_facts;
+pub(crate) use call_query_facts::LocalAnnotationAcceptance;
 mod effect_call_resolution;
 mod effect_inference;
 pub(crate) mod environment;

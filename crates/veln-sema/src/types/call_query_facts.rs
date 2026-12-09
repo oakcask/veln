@@ -1,0 +1,102 @@
+use std::collections::HashMap;
+
+use veln_ast::Expr;
+use veln_source::{SourcePath, SourceSpan};
+
+use crate::semantic_model::{Type, TypeArgs};
+
+// Shared query snapshots belong to the type facts, not to the resolution
+// routines that build them. Consumers retain these facts without depending on
+// a resolver or constructing another TypeEnvironment.
+
+// Declaration and owner facts are built before private signature and effect
+// inference and shared immutably after publication.
+#[derive(Clone, Default)]
+pub(crate) struct ExplicitCallTypes {
+    pub(crate) calls: HashMap<ExplicitCallSite, ExplicitCallType>,
+    pub(crate) arguments: HashMap<ExplicitCallSite, Vec<Type>>,
+    // The same immutable owner-validation snapshot feeds private type queries
+    // and both effect collectors. Recovery types never stand in for this fact.
+    pub(crate) local_annotations: std::sync::Arc<LocalAnnotationAcceptance>,
+    pub(crate) inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
+    pub(crate) joint_schemes: HashMap<crate::semantic_model::FunctionKey, String>,
+}
+
+// Source paths are package-relative, not globally unique. Use caller ownership
+// for both insertion and lookup; a callee target cannot distinguish instances.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ExplicitCallSite {
+    package: Option<String>,
+    module: Option<String>,
+    file: veln_source::SourcePath,
+    offset: usize,
+}
+
+impl ExplicitCallSite {
+    pub(crate) fn new(callee: &Expr, module: Option<&str>, package: Option<&str>) -> Self {
+        Self {
+            package: package.map(str::to_owned),
+            module: module.map(str::to_owned),
+            file: callee.span.file.clone(),
+            offset: callee.span.start.offset,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct ExplicitCallType {
+    pub(crate) target_name: String,
+    pub(crate) params: TypeArgs,
+    pub(crate) result: Type,
+    pub(crate) call_bound_row: Option<String>,
+}
+
+// Owner and source occurrence identify the annotation, not its recovered type
+// or any diagnostic emitted for it. Absence means this snapshot has no fact.
+#[derive(Clone, Default)]
+pub(crate) struct LocalAnnotationAcceptance {
+    annotations: HashMap<AnnotationSite, bool>,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct AnnotationSite {
+    package: Option<String>,
+    module: Option<String>,
+    file: SourcePath,
+    offset: usize,
+}
+
+impl AnnotationSite {
+    fn new(span: &SourceSpan, module: Option<&str>, package: Option<&str>) -> Self {
+        Self {
+            package: package.map(str::to_owned),
+            module: module.map(str::to_owned),
+            file: span.file.clone(),
+            offset: span.start.offset,
+        }
+    }
+}
+
+impl LocalAnnotationAcceptance {
+    pub(crate) fn insert(
+        &mut self,
+        span: &SourceSpan,
+        module: Option<&str>,
+        package: Option<&str>,
+        accepted: bool,
+    ) {
+        self.annotations
+            .insert(AnnotationSite::new(span, module, package), accepted);
+    }
+
+    pub(crate) fn get(
+        &self,
+        span: &SourceSpan,
+        module: Option<&str>,
+        package: Option<&str>,
+    ) -> Option<bool> {
+        self.annotations
+            .get(&AnnotationSite::new(span, module, package))
+            .copied()
+    }
+}

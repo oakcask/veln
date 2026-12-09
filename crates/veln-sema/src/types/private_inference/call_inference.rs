@@ -635,14 +635,25 @@ fn infer_private_explicit_call(
             infer_private_row_call(&instance.params, None, &instance.result, row, args, context);
         return Some(independent_result.unwrap_or(result));
     }
+    infer_private_explicit_arguments(&instance.params, args, context);
+    Some(instance.result)
+}
+
+// Argument admission owns the transaction independently of fixed-result shape
+// discovery. A rejected argument must not complete a preceding scratch local.
+fn infer_private_explicit_arguments(
+    params: &[Type],
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
-    let mut accepted = args.len() == instance.params.len();
+    let mut accepted = args.len() == params.len();
     if !accepted {
         *context.failures += 1;
     }
     for (index, arg) in args.iter().enumerate() {
-        let outcome = if let Some(param) = instance.params.get(index) {
+        let outcome = if let Some(param) = params.get(index) {
             context.infer_expected_outcome(arg, param)
         } else {
             context.infer_outcome(arg, None)
@@ -658,5 +669,4 @@ fn infer_private_explicit_call(
         context.bindings.rollback_inference_transaction();
         context.accepted = false;
     }
-    Some(instance.result)
 }
