@@ -93,7 +93,10 @@ fn joint_propagation_keeps_refined_success_payload_and_nominal_identity() {
             };
             assert_eq!(identity, "State");
             assert_eq!(variants.as_ref(), &["Ready".to_owned()]);
-            assert_eq!(instance.params, [instance.result.clone()]);
+            assert_eq!(
+                instance.params.as_slice(),
+                std::slice::from_ref(&instance.result)
+            );
         }
     }
 }

@@ -315,27 +315,8 @@ fn infer_private_let_line(
 ) -> (PrivateExprInference, bool) {
     let (alias_source, refinement_source) = private_let_alias_sources(pattern, expr, context);
     let failures_before = *context.failures;
-    let annotation_type = annotation.map(|annotation| {
-        let parsed = crate::type_syntax::parse_type_annotation(annotation);
-        // Prior semantic validation survives even when canonicalization yields
-        // a useful recovery type and no diagnostic is emitted by this query.
-        let accepted = context.signatures_by_path.and_then(|signatures| {
-            signatures.explicit_calls.local_annotation_accepted(
-                &line.span,
-                context.current_module,
-                context.current_package,
-            )
-        });
-        context.accepted &= parsed.is_ok() && accepted.unwrap_or(true);
-        canonicalize_private_annotation_type(
-            parsed.unwrap_or(Type::Unknown),
-            context.uses,
-            context.current_module,
-            context.current_package,
-            context.adts,
-            context.type_parameters,
-        )
-    });
+    let annotation_type =
+        annotation.map(|annotation| infer_private_local_annotation(line, annotation, context));
     let scheme = (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
         .then(|| {
             private_transparent_generic_scheme(
@@ -402,6 +383,32 @@ fn infer_private_let_line(
     (
         PrivateExprInference::successful(Type::unit()),
         may_contribute,
+    )
+}
+
+fn infer_private_local_annotation(
+    line: &BodyLine,
+    annotation: &str,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    let parsed = crate::type_syntax::parse_type_annotation(annotation);
+    // Prior semantic validation survives even when canonicalization yields
+    // a useful recovery type and no diagnostic is emitted by this query.
+    let accepted = context.signatures_by_path.and_then(|signatures| {
+        signatures.explicit_calls.local_annotation_accepted(
+            &line.span,
+            context.current_module,
+            context.current_package,
+        )
+    });
+    context.accepted &= parsed.is_ok() && accepted.unwrap_or(true);
+    canonicalize_private_annotation_type(
+        parsed.unwrap_or(Type::Unknown),
+        context.uses,
+        context.current_module,
+        context.current_package,
+        context.adts,
+        context.type_parameters,
     )
 }
 

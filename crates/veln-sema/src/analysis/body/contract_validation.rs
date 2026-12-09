@@ -469,6 +469,34 @@ impl<'a> FunctionChecker<'a> {
         accepted
     }
 
+    fn local_annotation_is_accepted(
+        &self,
+        parsed: Option<&Type>,
+        refinements: &[veln_ast::VariantRefinementType],
+        paths: &[veln_ast::TypePathSegments],
+        origin_span: &SourceSpan,
+    ) -> bool {
+        self.environment
+            .local_annotation_acceptance
+            .get(
+                origin_span,
+                self.function.module_name.as_deref(),
+                self.function.package_name.as_deref(),
+            )
+            .unwrap_or_else(|| {
+                parsed.is_some_and(|ty| {
+                    self.environment.annotation_is_accepted(
+                        ty,
+                        refinements,
+                        paths,
+                        self.function.module_name.as_deref(),
+                        self.function.package_name.as_deref(),
+                        &self.type_parameter_context,
+                    )
+                })
+            })
+    }
+
     pub(super) fn parse_annotation(
         &mut self,
         annotation: &str,
@@ -483,27 +511,12 @@ impl<'a> FunctionChecker<'a> {
     ) -> Option<ExpectedType> {
         let (refinements, paths) = structure;
         let parsed = parse_type_annotation(annotation);
-        let accepted = self
-            .environment
-            .local_annotation_acceptance
-            .get(
-                origin_span,
-                self.function.module_name.as_deref(),
-                self.function.package_name.as_deref(),
-            )
-            .unwrap_or_else(|| {
-                parsed.as_ref().is_ok_and(|ty| {
-                    self.environment.annotation_is_accepted(
-                        ty,
-                        refinements,
-                        paths,
-                        self.function.module_name.as_deref(),
-                        self.function.package_name.as_deref(),
-                        &self.type_parameter_context,
-                    )
-                })
-            });
-        self.annotations_accepted &= accepted;
+        self.annotations_accepted &= self.local_annotation_is_accepted(
+            parsed.as_ref().ok(),
+            refinements,
+            paths,
+            origin_span,
+        );
         let invalid_refinement = !self.annotation_owner_prevalidated
             && super::super::annotation_has_unavailable_refinement_identity_with_context(
                 refinements,

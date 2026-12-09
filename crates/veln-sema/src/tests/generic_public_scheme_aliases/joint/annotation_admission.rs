@@ -51,73 +51,86 @@ fn annotation_case(statement: &str, diagnostic: Option<&str>) {
             } else {
                 assert_effects(&module, expected, &source);
             }
-            let primary = diagnostics
-                .iter()
-                .filter(|d| d.id != "effect.missing_public")
-                .collect::<Vec<_>>();
-            assert_eq!(
-                primary.len(),
-                usize::from(diagnostic.is_some()),
-                "{owned}/{source}\n{diagnostics:#?}"
-            );
-            if let Some(id) = diagnostic {
-                assert_eq!(primary[0].id, id, "{source}\n{diagnostics:#?}");
-                let span = primary[0].span.as_ref().unwrap();
-                assert!(
-                    source
-                        .lines()
-                        .nth(span.start.line - 1)
-                        .unwrap()
-                        .contains("let "),
-                    "{primary:#?}"
-                );
-            }
-            let mut missing = diagnostics
-                .iter()
-                .filter(|d| d.id == "effect.missing_public")
-                .map(|d| {
-                    expected
-                        .iter()
-                        .find(|label| d.message.contains(&format!("`{label}`")))
-                        .copied()
-                        .unwrap_or("unexpected")
-                })
-                .collect::<Vec<_>>();
-            missing.sort();
-            assert_eq!(missing, expected, "{source}\n{diagnostics:#?}");
-            let checked = facts(&module, "wrapper");
-            assert_eq!(
-                checked
-                    .generic
-                    .values()
-                    .filter(|i| i.target_name.ends_with("consume"))
-                    .count(),
-                usize::from(diagnostic.is_none()),
-                "{source}"
-            );
-            if let Some(consume) = checked
-                .generic
-                .values()
-                .find(|instance| instance.target_name.ends_with("consume"))
-            {
-                assert_eq!(consume.params.as_slice(), &[Type::int()], "{source}");
-                assert_eq!(consume.result, Type::unit(), "{source}");
-            }
-            let keep = checked
-                .generic
-                .values()
-                .find(|i| i.target_name.ends_with("keep"))
-                .unwrap();
-            assert_eq!(
-                keep.params.as_slice(),
-                &[Type::vec(Type::string())],
-                "{source}"
-            );
-            assert_eq!(keep.result, Type::vec(Type::string()), "{source}");
-            assert!(checked.row_calls.is_empty());
-            assert!(checked.generic_values.is_empty());
+            assert_annotation_diagnostics(&source, &diagnostics, diagnostic, expected);
+            assert_annotation_instances(&module, &source, diagnostic.is_none());
         }
     }
+}
+
+fn assert_annotation_diagnostics(
+    source: &str,
+    diagnostics: &[Diagnostic],
+    diagnostic: Option<&str>,
+    expected: &[&str],
+) {
+    let primary = diagnostics
+        .iter()
+        .filter(|d| d.id != "effect.missing_public")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        primary.len(),
+        usize::from(diagnostic.is_some()),
+        "{source}\n{diagnostics:#?}"
+    );
+    if let Some(id) = diagnostic {
+        assert_eq!(primary[0].id, id, "{source}\n{diagnostics:#?}");
+        let span = primary[0].span.as_ref().unwrap();
+        assert!(
+            source
+                .lines()
+                .nth(span.start.line - 1)
+                .unwrap()
+                .contains("let "),
+            "{primary:#?}"
+        );
+    }
+    let mut missing = diagnostics
+        .iter()
+        .filter(|d| d.id == "effect.missing_public")
+        .map(|d| {
+            expected
+                .iter()
+                .find(|label| d.message.contains(&format!("`{label}`")))
+                .copied()
+                .unwrap_or("unexpected")
+        })
+        .collect::<Vec<_>>();
+    missing.sort();
+    assert_eq!(missing, expected, "{source}\n{diagnostics:#?}");
+}
+
+fn assert_annotation_instances(module: &SurfaceModule, source: &str, accepted: bool) {
+    let checked = facts(module, "wrapper");
+    assert_eq!(
+        checked
+            .generic
+            .values()
+            .filter(|i| i.target_name.ends_with("consume"))
+            .count(),
+        usize::from(accepted),
+        "{source}"
+    );
+    if let Some(consume) = checked
+        .generic
+        .values()
+        .find(|instance| instance.target_name.ends_with("consume"))
+    {
+        assert_eq!(consume.params.as_slice(), &[Type::int()], "{source}");
+        assert_eq!(consume.result, Type::unit(), "{source}");
+    }
+    let keep = checked
+        .generic
+        .values()
+        .find(|i| i.target_name.ends_with("keep"))
+        .unwrap();
+    assert_eq!(
+        keep.params.as_slice(),
+        &[Type::vec(Type::string())],
+        "{source}"
+    );
+    assert_eq!(keep.result, Type::vec(Type::string()), "{source}");
+    assert!(checked.row_calls.is_empty());
+    assert!(checked.generic_values.is_empty());
 }
 
 #[test]

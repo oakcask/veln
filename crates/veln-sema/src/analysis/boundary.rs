@@ -49,6 +49,7 @@ use veln_literals::parse_integer_literal;
 mod effects;
 mod module_boundaries;
 mod names_and_aliases;
+mod reserved_bits_diagnostics;
 pub(crate) mod schema_composition;
 mod schema_dispatch;
 mod schema_dispatch_helpers;
@@ -86,6 +87,7 @@ pub(crate) use schema_validation::{
 
 use module_boundaries::*;
 use names_and_aliases::*;
+use reserved_bits_diagnostics::*;
 use schema_composition::*;
 use schema_dispatch::*;
 use schema_dispatch_helpers::*;

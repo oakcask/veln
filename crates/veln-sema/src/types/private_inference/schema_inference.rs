@@ -64,13 +64,7 @@ pub(super) fn infer_private_schema_type(
     }
 }
 
-// Result propagation retains its recovery success type independently of whether
-// the enclosing return and defer context accept that propagation.
-fn infer_private_try(
-    inner: &Expr,
-    expected: Option<&Type>,
-    context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> PrivateExprInference {
+fn enclosing_result_error(context: &PrivateSignatureInferContext<'_, '_>) -> Option<Type> {
     let enclosing_return = context.bindings.return_context.as_ref().map(|ret| {
         ret.owner
             .as_ref()
@@ -87,10 +81,20 @@ fn infer_private_try(
                 ))
             })
     });
-    let expected_error = enclosing_return
+    enclosing_return
         .as_deref()
         .and_then(adt::propagation_result_parts)
-        .map(|(_, error)| error.clone());
+        .map(|(_, error)| error.clone())
+}
+
+// Result propagation retains its recovery success type independently of whether
+// the enclosing return and defer context accept that propagation.
+fn infer_private_try(
+    inner: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let expected_error = enclosing_result_error(context);
     // As in body checking, supply both the surrounding value context and the
     // enclosing error context to inline constructors, including Ok(1)?.
     let inner_expected = adt::result_type(

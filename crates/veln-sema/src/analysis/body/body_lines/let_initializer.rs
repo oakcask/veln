@@ -47,11 +47,8 @@ impl FunctionChecker<'_> {
         } else {
             (self.infer_expr(expr, expected.as_ref()), None)
         };
-        let diagnosed_unknown = actual.contains_unknown()
-            && (self.diagnostics[initializer_diagnostic_count..]
-                .iter()
-                .any(|diagnostic| diagnostic.id == "name.callsite_requires_modifier")
-                || self.expr_is_diagnosed_unknown_reference(expr));
+        let diagnosed_unknown =
+            self.let_initializer_is_diagnosed_unknown(expr, &actual, initializer_diagnostic_count);
         let deferred_diagnostic = annotation
             .is_none()
             .then(|| {
@@ -79,6 +76,19 @@ impl FunctionChecker<'_> {
             deferred_diagnostic,
             pending_generic_call,
         )
+    }
+
+    fn let_initializer_is_diagnosed_unknown(
+        &self,
+        expr: &Expr,
+        actual: &Type,
+        diagnostic_start: usize,
+    ) -> bool {
+        actual.contains_unknown()
+            && (self.diagnostics[diagnostic_start..]
+                .iter()
+                .any(|diagnostic| diagnostic.id == "name.callsite_requires_modifier")
+                || self.expr_is_diagnosed_unknown_reference(expr))
     }
 
     fn infer_unannotated_local_initializer(
