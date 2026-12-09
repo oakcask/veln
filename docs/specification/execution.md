@@ -333,7 +333,15 @@ alias chain, nominally distinct ADTs, and ordered argument/body effects. The
 checks one Object method per original declaration and no alias-specific body.
 A joint public scheme also uses the original shared body. Its complete
 ordinary arguments and inferred row survive checked core and typed IR,
-including callback parameter and result effects. A non-tail expression statement
+including callback parameter and result effects. When an accepted instance
+[determines an omitted private result](types.md#inference-rules), the wrapper
+signature and its caller's unannotated local retain that concrete result type
+in checked core and typed IR. A valid nominal callback annotation does not
+require a wrapper result annotation or a caller expected type for this
+preservation. The
+[`private-result lowering tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/nominal_private_results.rs)
+check those type facts for local, imported, and source-dependency aliases.
+A non-tail expression statement
 discards the returned value, not execution of the call: arguments and the owning
 body still run once in source order, with their required effects. Discarding an
 `Int` or `String` result in a function returning `()` does not constrain that

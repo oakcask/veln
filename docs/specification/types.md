@@ -1586,6 +1586,52 @@ Expected types flow into holes and subexpressions from:
 - `match` arm results, `if` branch results, and constructor payload bindings
 - record pattern field bindings in `match` arms and `let` statements
 
+A concrete result from an accepted explicit generic call can determine an
+omitted private return type and an unannotated caller local. Neither position
+requires an expected type from another use. A valid callback annotation inside
+the argument does not prevent that inference. Its effect labels use the
+[nominal identity rules](effects.md#effect-labels), including imported and
+source-loaded dependency owners.
+
+```veln
+pub effect Ask
+	value() -> Int
+end
+fn ask() -> Int effects [Ask]
+	1
+end
+fn consume<T, effect E>(value: T) -> T effects [stdio]
+	value
+end
+pub fn sink = consume
+
+fn wrapper()
+	sink<Int>(begin
+		let cb: fn() -> Int effects [Ask] = ask
+		cb()
+	end)
+end
+pub fn caller() -> () effects [Ask, stdio]
+	let value = wrapper()
+	()
+end
+```
+
+Here `wrapper` returns `Int`, and `value` has type `Int` even though it is unused.
+The private wrapper still requires both `Ask` from invoking `cb` and `stdio`
+from invoking `consume`. A transparent local alias of `sink` follows the same
+rules. These are concrete monomorphic facts, not omitted-argument joint
+inference or generalization of the wrapper. Incompatible or inaccessible
+annotations still reject the argument under the
+[explicit joint-call rules](#explicit-types-with-an-inferred-effect-row); a
+rejected invocation cannot supply a tentative result or local completion.
+The checked
+[`private-result example`](../../examples/specification/check/generic-joint-public-nominal-private-results/)
+and
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/nominal_private_results.rs)
+corroborate inference without an outer expected type, including private
+parameter constraints from calls and returned callbacks.
+
 A module immutable value expression has its written annotation type. A module
 value is not callable, and explicit type arguments at the call site do not make
 it callable. When name resolution selects an available module value, the call
