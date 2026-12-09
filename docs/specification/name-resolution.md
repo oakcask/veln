@@ -631,8 +631,11 @@ explicit module aliases that select the same declaration retain its package
 and module owner. An exact test companion keeps its target-specific private
 access in these positions; an unrelated companion gains no such access.
 A failed lookup does not use an inaccessible declaration's result type to
-admit the enclosing argument. A visible non-callable local still shadows an
-imported function, even when that function's return type would fit.
+admit the enclosing argument. An ambiguous bare name remains rejected even
+when it has a compiler prelude signature. The checker does not select that
+signature as a fallback to admit the enclosing argument. A visible non-callable
+local still shadows an imported function, even when that function's return
+type would fit.
 
 A later valid block tail cannot restore a missing, ambiguous, inaccessible,
 or unsupported call. In particular, calling a record field as
@@ -646,7 +649,12 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-call-admiss
 examples and the
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/call_admission.rs)
 corroborate these lookup boundaries, including package ownership and exact
-companion access in the semantic tests.
+companion access in the semantic tests. The prelude-admission
+[`human`](../../examples/specification/check/generic-joint-public-prelude-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-prelude-admission-json/)
+examples corroborate ambiguous written imports conflicting with the implicit
+prelude, alongside legal bare and qualified prelude calls and same-module and
+lexical shadowing.
 
 A public function whose variant-refinement visibility check fails anywhere in
 a parameter or result can retain an all-`unknown` signature for same-module

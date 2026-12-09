@@ -139,6 +139,18 @@ and [`human`](../../examples/specification/check/generic-joint-public-call-admis
 examples contrast those refusals with accepted named calls, and observe later
 completion with another type.
 
+An ambiguous bare call that shares a prelude helper's spelling is still a
+rejected invocation; the helper's signature cannot restore the enclosing
+call's invocation effects or tentative completion. For example, if an ambiguous
+`int_to_string(argument())` occurs in a joint argument block, an independent
+`argument()` requiring `fs` still contributes `fs`. A rejected enclosing
+consumer requiring `net` contributes no `net`, and a later valid call requiring
+`db` still contributes `db`. The prelude-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-prelude-admission-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-prelude-admission-human/)
+examples observe this separation through a private wrapper. Legal prelude
+lookup and local shadowing retain accepted invocation effects.
+
 Accepted calls inside a `match` arm retain their invocation effects under that
 arm's scoped refinements. This includes a stable scrutinee, its transparent
 aliases, stable record fields, and residual catch-all bindings. The facts do

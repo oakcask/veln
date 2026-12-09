@@ -373,6 +373,18 @@ notes, and public-effect provenance. The
 also check nested operand diagnostics and effects from evaluating a method's
 base expression.
 
+When written imports and the implicit prelude provide the same bare call
+name, `name.ambiguous` retains one `import_candidate` note for each candidate,
+including `std::prelude` with its `prelude::` spelling. A matching prelude
+signature does not suppress the ambiguity or admit the enclosing invocation.
+Independent argument effects and a later accepted call still appear in
+`details.inferred_effects`; rejected invocation effects do not. The
+prelude-admission
+[`human`](../../examples/specification/check/generic-joint-public-prelude-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-prelude-admission-json/)
+examples corroborate the bare-name primary span, all three candidate notes,
+and private-wrapper effect provenance.
+
 Impossible, redundant, and non-exhaustive matches inside arguments retain
 `type.match_impossible_variant`, `type.match_redundant_arm`, and
 `type.match_non_exhaustive`, respectively, with their existing spans and related

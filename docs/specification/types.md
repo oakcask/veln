@@ -3998,6 +3998,13 @@ case covers that boundary. Schema predicates do not accept `%`.
 - Type inference and compatibility: `crates/veln-sema/src/types.rs` and
   `crates/veln-sema/src/type_annotation_parser.rs`.
 - Effect-row typing: `crates/veln-sema/src/effect_rows.rs`.
+- Literal-only numeric shape-discovery scaling:
+  `literal_numeric_chains_have_linear_shape_discovery_work` in
+  [`numeric-context tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context.rs).
+  The non-generic addition-chain workload uses lengths 64, 128, and 256. It
+  requires no diagnostics and counts query starts, private-inference visits,
+  reference-discovery visits, and syntax-shape probes. Each doubling permits at
+  most twice the previous work plus 32; elapsed time is not a pass condition.
 - Atomic state argument inference:
   `crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs`.
 - Refined-match coverage scaling:
