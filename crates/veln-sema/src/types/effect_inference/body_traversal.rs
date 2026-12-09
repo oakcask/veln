@@ -116,12 +116,16 @@ fn visit_effect_body_expressions(
                 bindings.begin_defer_capture();
                 let binding_count = bindings.len();
                 record_scoped_binding_count(bindings);
+                let deferred_context = FunctionEffectContext {
+                    in_defer: true,
+                    ..*context
+                };
                 visit_effect_body_expressions(
                     body,
                     None,
                     current_module,
                     current_package,
-                    context,
+                    &deferred_context,
                     bindings,
                     handled_effects,
                     track_handled_effects,
@@ -181,6 +185,7 @@ pub(super) fn visit_effect_expr(
         context.adts,
         validate_completed,
         EffectArgumentDeclarations {
+            in_defer: context.in_defer,
             value_environment: context.value_environment,
             functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
                 &context.expression_context(

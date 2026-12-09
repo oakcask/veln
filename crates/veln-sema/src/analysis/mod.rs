@@ -83,7 +83,8 @@ pub(crate) use body::{
 };
 pub(crate) use body::{VariantDiagnosticInterner, check_function_body_with_facts};
 pub(crate) use boundary::{
-    check_declared_effect_labels, check_duplicate_constructor_names, check_duplicate_effect_names,
+    annotation_has_schema_primitive, check_declared_effect_labels,
+    check_duplicate_constructor_names, check_duplicate_effect_names,
     check_duplicate_function_names, check_duplicate_schema_names, check_duplicate_type_names,
     check_duplicate_use_aliases, check_module_boundary, check_public_aliases,
     check_public_function_boundary, check_reserved_prelude_aliases, check_schema_field_primitives,

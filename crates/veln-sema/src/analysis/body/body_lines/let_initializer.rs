@@ -29,6 +29,7 @@ impl FunctionChecker<'_> {
         annotation_paths: &[veln_ast::TypePathSegments],
         expr: &Expr,
     ) -> LetInitializer {
+        let enclosing_annotations_accepted = self.begin_annotation_query();
         let expected = annotation.and_then(|annotation| {
             self.parse_annotation(
                 annotation,
@@ -64,7 +65,9 @@ impl FunctionChecker<'_> {
         if let Some(expected) = &expected {
             self.check_assignable(expr, &expected.ty, &actual, expected, "assignable");
         }
-        let initializer_failed = self.diagnostics.len() != initializer_diagnostic_count;
+        let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
+        let initializer_failed =
+            self.diagnostics.len() != initializer_diagnostic_count || !annotations_accepted;
         let binding_type = expected
             .as_ref()
             .map_or_else(|| actual.clone(), |expected| expected.ty.clone());

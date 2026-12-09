@@ -52,6 +52,19 @@ pub(super) fn push_schema_type_reference_diagnostics(
     }
 }
 
+// Share the schema-only position rule with non-diagnostic annotation queries.
+// AST type paths omit some compiler-known primitive spellings, so checking only
+// those paths would miss a nested UInt8 even though it has a parsed type shape.
+pub(crate) fn annotation_has_schema_primitive(ty: &Type) -> bool {
+    let mut primitives = Vec::new();
+    collect_exact_width_schema_primitive_references(ty, &mut primitives);
+    if !primitives.is_empty() {
+        return true;
+    }
+    collect_lowercase_schema_primitive_references(ty, &mut primitives);
+    !primitives.is_empty()
+}
+
 pub(super) fn collect_schema_type_references<'a>(
     module: &'a SurfaceModule,
     current_module: Option<&str>,

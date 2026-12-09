@@ -1,0 +1,11 @@
+# Compiler/CLI contract: distinguish accepted invocation effects from rejected
+# instances while preserving independent argument effects and later completion.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

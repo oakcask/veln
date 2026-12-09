@@ -350,6 +350,10 @@ also executes the owning body for module-data and literal-pattern match
 arguments, with results discarded through private wrappers. The corresponding
 [`check example`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
 requires their inferred invocation effects at the public boundary.
+The [`context-admission JVM example`](../../examples/specification/run/generic-joint-public-admission-contexts/)
+also checks accepted numeric widening, refined and inline `Result` propagation,
+and legal deferred calls through the same shared body. Argument and body markers
+detect replay or omission independently of the returned values.
 This boundary requires declaration sources;
 artifact-only linkage, omitted-argument joint inference, and joint monotype
 function-value selection remain unsupported.

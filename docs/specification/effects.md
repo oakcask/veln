@@ -168,6 +168,17 @@ and [`human`](../../examples/specification/check/generic-joint-public-admission-
 examples corroborate the original failures, retained argument effects, and
 later independent local completion, alongside accepted controls.
 
+Legal operator widening and supported refined or inline `Result` propagation
+retain the enclosing invocation's effects. Semantic annotation rejection and
+violations of an outer deferred computation's restrictions do not retain those
+effects or provisional local completion. They still retain independent
+argument-evaluation effects and effects from a later valid call. The
+context-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-contexts-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-contexts-human/)
+examples distinguish these outcomes through private wrappers for declarations,
+public aliases, and transparent local aliases.
+
 Legal lexical bindings do not remove invocation effects. Constructor payload
 locals, including nested record and constructor patterns, retain their types
 for subsequent argument reads. A legal replacement of a `defer`-captured

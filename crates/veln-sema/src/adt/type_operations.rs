@@ -273,6 +273,31 @@ pub(crate) fn result_parts(ty: &Type) -> Option<(&Type, &Type)> {
     }
 }
 
+// Propagation accepts the implemented finite Result refinements without
+// erasing the success payload (which may itself carry a nominal refinement).
+pub(crate) fn propagation_result_parts(ty: &Type) -> Option<(&Type, &Type)> {
+    if let Some(parts) = result_parts(ty) {
+        return Some(parts);
+    }
+    match ty {
+        Type::VariantRefinement {
+            identity,
+            args,
+            variants,
+            ..
+        } if identity == Type::COMPILER_RESULT_IDENTITY
+            && args.len() == 2
+            && !variants.is_empty()
+            && variants
+                .iter()
+                .all(|variant| matches!(variant.as_str(), "Ok" | "Err")) =>
+        {
+            Some((&args[0], &args[1]))
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn core_result_parts(ty: &CoreType) -> Option<(&CoreType, &CoreType)> {
     named_parts2(ty, "Result")
 }

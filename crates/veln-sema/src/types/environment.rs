@@ -487,13 +487,16 @@ pub(crate) fn reset_recovery_fact_declaration_visits() {
 pub(crate) fn take_recovery_fact_declaration_visits() -> usize {
     facts::take_recovery_fact_declaration_visits()
 }
+mod annotation_validation;
 mod quarantined_imports;
 mod refinement_case_recovery;
 mod refinements;
+pub(crate) use annotation_validation::LocalAnnotationAcceptance;
 mod standard_subset;
 
 #[derive(Clone)]
 pub(crate) struct TypeEnvironment {
+    pub(crate) local_annotation_acceptance: Arc<LocalAnnotationAcceptance>,
     module_values: Vec<ModuleValueSignature>,
     module_values_by_identity: HashMap<ModuleValueIdentity, ModuleValueIndex>,
     bare_module_value_exports: HashMap<String, BTreeMap<ModuleValueTarget, ModuleValueIdentity>>,

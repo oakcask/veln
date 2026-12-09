@@ -237,10 +237,12 @@ impl FunctionChecker<'_> {
         let context = call_argument_expected(parameter, &call.origin, None);
         let diagnostics_before = self.diagnostics.len();
         let unresolved_before = self.unresolved_type_applications;
+        let enclosing_annotations_accepted = self.begin_annotation_query();
         let effects_before = self.inferred_effects.len();
         self.begin_binding_inference_transaction();
         let checked_before = std::mem::take(&mut self.checked_call_types);
         let actual = self.check_ordinary_argument_type(arg, parameter, &context);
+        let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
         let diagnostics = &self.diagnostics[diagnostics_before..];
         let incomplete = ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
         inference.contribute_checked_argument(
@@ -260,7 +262,8 @@ impl FunctionChecker<'_> {
             inference.actuals[index] = Some((
                 actual,
                 self.diagnostics.len() == diagnostics_before
-                    && self.unresolved_type_applications == unresolved_before,
+                    && self.unresolved_type_applications == unresolved_before
+                    && annotations_accepted,
             ));
         }
         self.finish_ordinary_checked_calls(checked_before, !incomplete);

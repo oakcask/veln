@@ -104,7 +104,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         retry_generic_arguments,
         independent_shapes: None,
         accepted: true,
-        in_defer: false,
+        in_defer: effect_declarations.is_some_and(|declarations| declarations.in_defer),
         effect_declarations,
     };
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
@@ -128,7 +128,7 @@ fn infer_private_expr_with_context(
     if let Some(outcome) = infer_private_value_type(expr, expected, context) {
         return outcome;
     }
-    if let Some(outcome) = infer_private_schema_type(expr, context) {
+    if let Some(outcome) = infer_private_schema_type(expr, expected, context) {
         return outcome;
     }
     match &expr.kind {
@@ -445,6 +445,7 @@ fn reject_private_operator_operand(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
     if outcome.may_contribute
+        && !crate::operator_rules::permits_numeric_widening(expected, &outcome.ty)
         && !crate::type_relations::is_assignable_with_registry(expected, &outcome.ty, context.adts)
     {
         *context.failures += 1;

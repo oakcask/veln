@@ -5,6 +5,8 @@ use crate::types::effect_call_resolution::EffectModuleValues;
 // private-signature inference keeps its existing recovery behavior.
 #[derive(Clone, Copy)]
 pub(crate) struct EffectArgumentDeclarations<'a> {
+    // The caller's lexical cleanup scope, not the invoked callback's scope.
+    pub(crate) in_defer: bool,
     pub(crate) value_environment: &'a EffectModuleValues<'a>,
     pub(crate) functions: crate::types::effect_call_resolution::EffectFunctionResolver<'a>,
     pub(crate) effects: &'a [crate::types::signatures::EffectSignature],
@@ -110,7 +112,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         independent_shapes: None,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
-        in_defer: false,
+        in_defer: effect_declarations.in_defer,
     };
     call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context)
 }
@@ -149,7 +151,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
         independent_shapes: None,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
-        in_defer: false,
+        in_defer: effect_declarations.in_defer,
     };
     args.iter()
         .enumerate()

@@ -27,7 +27,9 @@ pub(super) enum EffectDependencyNode {
     PrivateHandler(EffectFunctionKey),
 }
 
+#[derive(Clone, Copy)]
 struct FunctionEffectContext<'a> {
+    in_defer: bool,
     uses: &'a [UseDecl],
     adts: &'a AdtRegistry,
     value_environment: &'a EffectModuleValues<'a>,
@@ -50,6 +52,7 @@ impl FunctionEffectContext<'_> {
         bindings: &'a PrivateBindings,
     ) -> ExprEffectContext<'a> {
         ExprEffectContext {
+            in_defer: self.in_defer,
             retry_generic_arguments: true,
             incomplete_argument: None,
             uses: self.uses,
@@ -90,6 +93,7 @@ struct HandlerEffectContext<'a> {
 impl HandlerEffectContext<'_> {
     fn function_context(&self) -> FunctionEffectContext<'_> {
         FunctionEffectContext {
+            in_defer: false,
             uses: self.uses,
             adts: self.adts,
             value_environment: self.value_environment,
@@ -277,6 +281,7 @@ impl<'a> EffectInference<'a> {
 
     fn function_context(&self) -> FunctionEffectContext<'_> {
         FunctionEffectContext {
+            in_defer: false,
             uses: &self.uses,
             adts: &self.adts,
             value_environment: &self.value_environment,

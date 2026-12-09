@@ -6,6 +6,7 @@ use crate::effects::{is_stdio_call, prelude_effects, standard_library_effects};
 
 #[derive(Clone)]
 pub(super) struct ExprEffectContext<'a> {
+    pub(super) in_defer: bool,
     pub(super) retry_generic_arguments: bool,
     // Scoped to a single argument query. Partial nested-call shapes remain
     // available to constraints, but cannot prove this argument was accepted.

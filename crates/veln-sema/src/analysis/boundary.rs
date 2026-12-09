@@ -73,6 +73,7 @@ pub(crate) use names_and_aliases::{
 };
 pub(in crate::analysis) use schema_composition::format_neutral_schema_encode_helper_diagnostic;
 pub(crate) use schema_entrypoints::{check_schema_field_primitives, check_schema_type_references};
+pub(crate) use schema_type_references::annotation_has_schema_primitive;
 pub(in crate::analysis) use schema_type_references::{
     exact_width_binary_primitive_name, exact_width_schema_primitive_diagnostic,
     lowercase_schema_primitive_position_diagnostic,

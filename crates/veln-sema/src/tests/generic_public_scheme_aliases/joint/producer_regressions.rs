@@ -3,7 +3,11 @@ use super::*;
 
 // Admission must carry refusal from the producer, independently of its recovery
 // type, and roll back only the rejected invocation's tentative completion.
-fn assert_producer_admission(statement: &str, return_type: &str, diagnostic: Option<&str>) {
+pub(super) fn assert_producer_admission(
+    statement: &str,
+    return_type: &str,
+    diagnostic: Option<&str>,
+) {
     for callee in ["consume", "sink", "local"] {
         let setup = if callee == "local" {
             "let local = sink"

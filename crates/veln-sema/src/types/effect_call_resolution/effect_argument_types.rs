@@ -131,6 +131,7 @@ fn type_for_contextual_effect_argument(
                 context.adts,
                 context.retry_generic_arguments,
                 EffectArgumentDeclarations {
+                    in_defer: context.in_defer,
                     value_environment: context.value_environment,
                     functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
                         context,
@@ -390,6 +391,7 @@ fn infer_effect_call_instance(
             context.adts,
             context.retry_generic_arguments,
             EffectArgumentDeclarations {
+                in_defer: context.in_defer,
                 value_environment: context.value_environment,
                 functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
                     context,
@@ -546,6 +548,7 @@ pub(super) fn callable_argument_comparisons<'a>(
             context.adts,
             context.retry_generic_arguments,
             EffectArgumentDeclarations {
+                in_defer: context.in_defer,
                 value_environment: context.value_environment,
                 functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
                     context,

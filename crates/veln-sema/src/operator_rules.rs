@@ -1,4 +1,4 @@
-// Static literal checks shared by body diagnostics and non-diagnostic queries.
+// Operator-specific rules shared by body diagnostics and non-diagnostic queries.
 use veln_ast::{BinaryOp, Expr, ExprKind};
 
 pub(crate) fn shift_operator_text(op: BinaryOp) -> Option<&'static str> {
@@ -37,4 +37,14 @@ pub(crate) fn is_literal_zero(expr: &Expr) -> bool {
         } => is_literal_zero(expr),
         _ => false,
     }
+}
+
+// This is not ordinary assignment compatibility: only a selected numeric
+// operator may widen an Int operand to Float.
+pub(crate) fn permits_numeric_widening(
+    expected: &crate::semantic_model::Type,
+    actual: &crate::semantic_model::Type,
+) -> bool {
+    expected == &crate::semantic_model::Type::float()
+        && actual == &crate::semantic_model::Type::int()
 }

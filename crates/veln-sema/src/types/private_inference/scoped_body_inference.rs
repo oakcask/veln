@@ -279,7 +279,7 @@ fn infer_private_body_line(
             annotation,
             expr,
             ..
-        } => infer_private_let_line(pattern, annotation.as_deref(), expr, context),
+        } => infer_private_let_line(line, pattern, annotation.as_deref(), expr, context),
         BodyLineKind::Expr { expr } => (context.infer_outcome(expr, expected), true),
         BodyLineKind::Defer { body, .. } => {
             context.bindings.prepare_defer_body(body);
@@ -307,6 +307,7 @@ fn infer_private_body_line(
 }
 
 fn infer_private_let_line(
+    line: &BodyLine,
     pattern: &Pattern,
     annotation: Option<&str>,
     expr: &Expr,
@@ -316,7 +317,16 @@ fn infer_private_let_line(
     let failures_before = *context.failures;
     let annotation_type = annotation.map(|annotation| {
         let parsed = crate::type_syntax::parse_type_annotation(annotation);
-        context.accepted &= parsed.is_ok();
+        // Prior semantic validation survives even when canonicalization yields
+        // a useful recovery type and no diagnostic is emitted by this query.
+        let accepted = context.signatures_by_path.and_then(|signatures| {
+            signatures.explicit_calls.local_annotation_accepted(
+                &line.span,
+                context.current_module,
+                context.current_package,
+            )
+        });
+        context.accepted &= parsed.is_ok() && accepted.unwrap_or(true);
         canonicalize_private_annotation_type(
             parsed.unwrap_or(Type::Unknown),
             context.uses,

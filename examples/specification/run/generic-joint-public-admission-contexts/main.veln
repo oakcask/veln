@@ -1,0 +1,39 @@
+# Compiler/JVM contract: accepted numeric widening and refined/inline Result
+# arguments cross a joint public alias's shared generic body exactly once.
+fn consume<T, effect E>(value: T) -> T effects [stdio]
+	stdio::println("invoke")
+	value
+end
+pub fn sink = consume
+
+fn wrapper() -> Result<(), String> effects [stdio]
+	let local = sink
+	let number = sink<Float>(begin
+		stdio::println("numeric")
+		1 + 1.5
+	end)
+	if number == 2.5
+		stdio::println("float")
+	end
+	let result: Result<Int, String>::Ok = Ok(42)
+	let value = local<Int>(begin
+		stdio::println("refined")
+		result?
+	end)
+	stdio::println(int_to_string(value))
+	let inline = sink<Int>(Ok(43)?)
+	stdio::println(int_to_string(inline))
+	defer
+		local<Int>(begin
+			stdio::println("deferred")
+			44
+		end)
+		()
+	end
+	Ok(())
+end
+
+pub fn main() -> () effects [stdio]
+	wrapper()
+	()
+end

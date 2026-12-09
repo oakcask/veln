@@ -12,6 +12,7 @@ pub(super) fn initial_environment(
     let adts = declarations.adts;
     let type_symbol_index = named_type_symbol_index(&symbols.type_symbols);
     TypeEnvironment {
+        local_annotation_acceptance: callables.local_annotation_acceptance,
         resolution_use_index: Arc::default(),
         recursive_groups: HashMap::new(),
         explicit_generic_declarations: HashMap::new(),

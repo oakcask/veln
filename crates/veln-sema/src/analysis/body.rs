@@ -132,6 +132,9 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // Name resolution may already have reported an invalid explicit type.
     // Such a call still rejects its enclosing argument without a new diagnostic.
     unresolved_type_applications: usize,
+    // Semantic annotation refusals may already have diagnostics from an owner
+    // validation phase. Keep them observable to enclosing call transactions.
+    annotations_accepted: bool,
     binding_inference_changes: Vec<BindingInferenceChange>,
     binding_positions: HashMap<String, Vec<usize>>,
     next_stable_record_root: usize,
@@ -531,6 +534,7 @@ impl<'a> FunctionChecker<'a> {
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
             unresolved_type_applications: 0,
+            annotations_accepted: true,
             binding_inference_changes: Vec::new(),
             binding_positions: HashMap::new(),
             next_stable_record_root: 0,

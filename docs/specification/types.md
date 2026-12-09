@@ -454,6 +454,23 @@ Each field retains its legitimate evaluation effects. In all these cases,
 rejection preserves the same transaction boundary described above, including
 later completion of an outer local with a different type.
 
+Admission uses the same operator and propagation rules as body checking.
+A legal numeric operator's `Int`-to-`Float` operand widening does not reject an
+argument; it does not permit ordinary `Float` assignments from `Int`. A base,
+singleton, or complete-union `Result` operand retains its success type through
+`?`, including a refined success payload. Inline constructors receive the
+surrounding success context and the enclosing propagation error context.
+Conversely, parsing an annotation does not certify its semantic validity:
+invalid refinements and schema-only width types still reject the argument even
+when an earlier phase has already reported the diagnostic. A deferred
+computation's restrictions apply to a call nested inside it, as well as to a
+`defer` inside an argument. Leaving that deferred scope restores the ordinary
+propagation context; a separately declared callback has its own function scope.
+The context-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-contexts-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-contexts-human/)
+examples check accepted invocation effects and rejected-call state preservation.
+
 This joint facility requires a complete explicit ordinary list on a declaration
 call, a [public scheme alias or re-export](#public-generic-function-scheme-aliases),
 or a [transparent local scheme alias](#local-generic-function-scheme-aliases).

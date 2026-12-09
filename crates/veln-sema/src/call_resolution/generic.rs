@@ -305,6 +305,9 @@ fn accepts_complete_explicit_instance(
 pub(crate) struct ExplicitCallTypes {
     calls: HashMap<ExplicitCallSite, ExplicitCallType>,
     arguments: HashMap<ExplicitCallSite, Vec<Type>>,
+    // The same immutable owner-validation snapshot feeds private type queries
+    // and both effect collectors. Recovery types never stand in for this fact.
+    pub(crate) local_annotations: std::sync::Arc<crate::types::LocalAnnotationAcceptance>,
     inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
     joint_schemes: HashMap<crate::semantic_model::FunctionKey, String>,
 }
@@ -494,12 +497,6 @@ impl ExplicitCallTypes {
         functions: &[FunctionSignature],
         environment: &TypeEnvironment,
     ) -> Self {
-        if functions
-            .iter()
-            .all(|function| function.type_parameters.is_empty())
-        {
-            return Self::default();
-        }
         let signatures = functions
             .iter()
             .map(|function| {
@@ -519,7 +516,14 @@ impl ExplicitCallTypes {
             ..Self::default()
         };
         for caller in &module.functions {
-            index.body(&caller.body, caller, environment, &signatures);
+            let type_parameters = TypeParameterIdentityContext::for_function(caller);
+            index.body(
+                &caller.body,
+                caller,
+                environment,
+                &signatures,
+                &type_parameters,
+            );
         }
         for handler in &module.handlers {
             if let Some(effect) = environment.user_effect_path_in_owner(
@@ -534,12 +538,28 @@ impl ExplicitCallTypes {
                         let caller = crate::lowering::lower_handler_clause_function(
                             handler, clause, operation,
                         );
-                        index.body(&caller.body, &caller, environment, &signatures);
+                        let type_parameters = TypeParameterIdentityContext::for_function(&caller);
+                        index.body(
+                            &caller.body,
+                            &caller,
+                            environment,
+                            &signatures,
+                            &type_parameters,
+                        );
                     }
                 }
             }
         }
         index
+    }
+
+    pub(crate) fn local_annotation_accepted(
+        &self,
+        span: &veln_source::SourceSpan,
+        module: Option<&str>,
+        package: Option<&str>,
+    ) -> Option<bool> {
+        self.local_annotations.get(span, module, package)
     }
 
     pub(crate) fn supports_inference(&self, function: &FunctionSignature) -> bool {
@@ -606,15 +626,41 @@ impl ExplicitCallTypes {
         caller: &Function,
         environment: &TypeEnvironment,
         signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
+        type_parameters: &TypeParameterIdentityContext<'_>,
     ) {
         for line in body {
             match &line.kind {
-                veln_ast::BodyLineKind::Let { expr, .. }
-                | veln_ast::BodyLineKind::Expr { expr } => {
-                    self.expr(expr, caller, environment, signatures)
+                veln_ast::BodyLineKind::Let {
+                    annotation,
+                    annotation_structure,
+                    expr,
+                    ..
+                } => {
+                    if let Some(annotation) = annotation {
+                        let accepted = parse_type_annotation(annotation).is_ok_and(|ty| {
+                            environment.annotation_is_accepted(
+                                &ty,
+                                &annotation_structure.variant_refinements,
+                                &annotation_structure.paths,
+                                caller.module_name.as_deref(),
+                                caller.package_name.as_deref(),
+                                type_parameters,
+                            )
+                        });
+                        std::sync::Arc::make_mut(&mut self.local_annotations).insert(
+                            &line.span,
+                            caller.module_name.as_deref(),
+                            caller.package_name.as_deref(),
+                            accepted,
+                        );
+                    }
+                    self.expr(expr, caller, environment, signatures, type_parameters)
+                }
+                veln_ast::BodyLineKind::Expr { expr } => {
+                    self.expr(expr, caller, environment, signatures, type_parameters)
                 }
                 veln_ast::BodyLineKind::Defer { body, .. } => {
-                    self.body(body, caller, environment, signatures)
+                    self.body(body, caller, environment, signatures, type_parameters)
                 }
             }
         }
@@ -626,6 +672,7 @@ impl ExplicitCallTypes {
         caller: &Function,
         environment: &TypeEnvironment,
         signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
+        type_parameters: &TypeParameterIdentityContext<'_>,
     ) {
         let arguments = explicit_arguments(expr, caller, environment);
         if let Some(arguments) = &arguments
@@ -662,11 +709,11 @@ impl ExplicitCallTypes {
 
         match &expr.kind {
             ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
-                self.body(body, caller, environment, signatures)
+                self.body(body, caller, environment, signatures, type_parameters)
             }
-            _ => {
-                expr.for_each_child(&mut |child| self.expr(child, caller, environment, signatures))
-            }
+            _ => expr.for_each_child(&mut |child| {
+                self.expr(child, caller, environment, signatures, type_parameters)
+            }),
         }
     }
 }

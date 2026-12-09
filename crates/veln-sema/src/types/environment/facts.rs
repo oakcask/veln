@@ -90,6 +90,7 @@ struct DeclarationFacts {
 }
 
 struct CallableFacts {
+    local_annotation_acceptance: Arc<LocalAnnotationAcceptance>,
     functions: Vec<FunctionSignature>,
     handlers: Vec<HandlerSignature>,
 }
@@ -515,6 +516,7 @@ fn declared_callable_facts(
     CallableFacts {
         functions,
         handlers,
+        local_annotation_acceptance: Arc::default(),
     }
 }
 
@@ -528,6 +530,7 @@ fn callable_facts(
     let CallableFacts {
         mut functions,
         mut handlers,
+        ..
     } = declared_callable_facts(
         module,
         base,
@@ -585,6 +588,7 @@ fn callable_facts(
     CallableFacts {
         functions,
         handlers,
+        local_annotation_acceptance: explicit_calls.local_annotations.clone(),
     }
 }
 
