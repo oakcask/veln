@@ -236,7 +236,7 @@ impl FunctionChecker<'_> {
         inference.contexts[index] = Some(parameter.clone());
         let context = call_argument_expected(parameter, &call.origin, None);
         let diagnostics_before = self.diagnostics.len();
-        let unresolved_before = self.unresolved_type_applications;
+        let rejected_before = self.rejected_call_applications;
         let enclosing_annotations_accepted = self.begin_annotation_query();
         let effects_before = self.inferred_effects.len();
         self.begin_binding_inference_transaction();
@@ -262,7 +262,7 @@ impl FunctionChecker<'_> {
             inference.actuals[index] = Some((
                 actual,
                 self.diagnostics.len() == diagnostics_before
-                    && self.unresolved_type_applications == unresolved_before
+                    && self.rejected_call_applications == rejected_before
                     && annotations_accepted,
             ));
         }

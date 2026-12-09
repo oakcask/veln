@@ -295,6 +295,7 @@ impl FunctionChecker<'_> {
             StablePlaceKey::Root(_) | StablePlaceKey::ModuleValue(_)
         );
         let place = self.stable_place_keys.len();
+        self.stable_place_origins.push(key.clone());
         self.stable_place_keys.insert(key, place);
         if is_root {
             record_stable_place_root_created();

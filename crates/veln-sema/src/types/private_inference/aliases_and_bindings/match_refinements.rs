@@ -99,6 +99,42 @@ impl MatchRefinements {
         }
     }
 
+    pub(super) fn capture_numeric_shape_places(
+        &mut self,
+        bindings: Vec<(usize, NumericShapePlace<'_>, bool)>,
+        refinements: Vec<(NumericShapePlace<'_>, Type)>,
+    ) {
+        // Resolve every binding before linking: a referenced field alias may
+        // precede its captured ancestor in lexical order.
+        let bindings = bindings
+            .into_iter()
+            .map(|(index, place, field_backed)| {
+                (index, self.numeric_shape_place(place), field_backed)
+            })
+            .collect::<Vec<_>>();
+        for (index, place, field_backed) in bindings {
+            self.link(index, place);
+            if field_backed {
+                self.field_backed_roots.insert(place);
+            }
+        }
+        for (place, fact) in refinements {
+            let place = self.numeric_shape_place(place);
+            self.push_refinement(place, fact);
+        }
+    }
+
+    fn numeric_shape_place(&mut self, place: NumericShapePlace<'_>) -> usize {
+        let mut root = match place.root {
+            NumericShapeRoot::Binding(index) => self.binding_place(index),
+            NumericShapeRoot::ModuleValue(identity, ty) => self.intern_module_value(identity, ty),
+        };
+        for field in place.fields {
+            root = self.field_place(root, &field);
+        }
+        root
+    }
+
     pub(in crate::types) fn is_field_backed(&self, place: usize) -> bool {
         matches!(self.origins[place], PlaceOrigin::Field(_, _))
             || self.field_backed_roots.contains(&place)

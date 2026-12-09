@@ -69,7 +69,7 @@ impl<'a> FunctionChecker<'a> {
         self.stable_place_refinement(*place)
     }
 
-    pub(super) fn qualified_module_value_identity(
+    pub(in crate::analysis::body) fn qualified_module_value_identity(
         &self,
         segments: &[String],
     ) -> Option<crate::types::ModuleValueIdentity> {
@@ -173,7 +173,10 @@ impl<'a> FunctionChecker<'a> {
         place
     }
 
-    pub(super) fn stable_place_feasible_type(&self, place: usize) -> Option<&Type> {
+    pub(in crate::analysis::body) fn stable_place_feasible_type(
+        &self,
+        place: usize,
+    ) -> Option<&Type> {
         match self.stable_place_feasible_types.get(&place)? {
             StablePlaceFeasibleType::Root(ty) => Some(ty),
             StablePlaceFeasibleType::Field { base, field } => self

@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::{NumericShapePlace, NumericShapeRoot};
 
 impl FunctionChecker<'_> {
     pub(super) fn numeric_operand_type(
@@ -10,34 +11,137 @@ impl FunctionChecker<'_> {
             expected_result.map(|expected| &expected.ty),
             operands,
             |expr| {
-                // Capture only referenced lexical names, retaining scheme and
-                // monotype-alias identity. Numeric context uses the same query
-                // as private inference and both effect collectors, not the
-                // deliberately incomplete shallow argument probe.
-                let mut indices = crate::types::referenced_binding_names([expr])
-                    .into_iter()
-                    .filter_map(|name| self.visible_binding_index(name))
-                    .collect::<Vec<_>>();
-                indices.sort_unstable();
-                let bindings = crate::types::PrivateBindings::for_numeric_shape(
-                    self.function,
-                    indices
-                        .into_iter()
-                        .map(|index| {
-                            let mut binding = self.bindings[index].clone();
-                            binding.ty = self.binding_type(index);
-                            binding
-                        })
-                        .collect(),
-                );
                 Some(self.environment.numeric_operand_shape(
                     expr,
                     self.function,
                     &self.type_parameter_context,
-                    bindings,
+                    self.numeric_shape_bindings(expr),
                     !self.defer_blocks.is_empty(),
                 ))
             },
         )
+    }
+
+    fn numeric_shape_bindings(&self, expr: &Expr) -> crate::types::PrivateBindings {
+        // Capture only referenced lexical names, retaining scheme and monotype
+        // identity. Scoped place facts are imported separately from root types:
+        // narrowing a record's declaration would outlive its match arm.
+        let mut indices = crate::types::referenced_binding_names([expr])
+            .into_iter()
+            .filter_map(|name| self.visible_binding_index(name))
+            .collect::<Vec<_>>();
+        indices.sort_unstable();
+        let mut bindings = crate::types::PrivateBindings::for_numeric_shape(
+            self.function,
+            indices
+                .iter()
+                .map(|&index| {
+                    let mut binding = self.bindings[index].clone();
+                    binding.ty = self.binding_type(index);
+                    binding
+                })
+                .collect(),
+        );
+        let binding_places = indices
+            .iter()
+            .enumerate()
+            .filter_map(|(local, &index)| {
+                let binding = &self.bindings[index];
+                let place = binding.stable_place.or_else(|| {
+                    self.stable_place_keys
+                        .get(&StablePlaceKey::Root(binding.stable_record_root?))
+                        .copied()
+                })?;
+                Some((place, local))
+            })
+            .collect::<Vec<_>>();
+        let places = binding_places.iter().copied().collect::<HashMap<_, _>>();
+        let mut modules = BTreeSet::new();
+        self.numeric_shape_module_roots(expr, &mut modules);
+        let captured_places = binding_places
+            .iter()
+            .filter_map(|&(place, local)| {
+                // A module-backed lexical alias also captures its owner even
+                // when no qualified path is written in this operand.
+                let path = self.numeric_shape_place(place, &places, &modules, true)?;
+                Some((
+                    local,
+                    path,
+                    matches!(
+                        self.stable_place_origins[place],
+                        StablePlaceKey::Field { .. }
+                    ),
+                ))
+            })
+            .collect();
+        let facts = self
+            .stable_place_refinements
+            .iter()
+            .filter_map(|(&place, facts)| {
+                let path = self.numeric_shape_place(place, &places, &modules, false)?;
+                Some((path, facts.last()?.clone()))
+            })
+            .collect();
+        bindings.capture_numeric_shape_places(captured_places, facts);
+        bindings
+    }
+
+    fn numeric_shape_module_roots(
+        &self,
+        expr: &Expr,
+        modules: &mut BTreeSet<crate::types::ModuleValueIdentity>,
+    ) {
+        if let ExprKind::NamePath { segments, .. } = &expr.kind
+            && let Some(identity) = self.qualified_module_value_identity(segments)
+        {
+            modules.insert(identity);
+        }
+        expr.for_each_child(&mut |child| self.numeric_shape_module_roots(child, modules));
+    }
+
+    fn numeric_shape_place(
+        &self,
+        mut place: usize,
+        captured: &HashMap<usize, usize>,
+        modules: &BTreeSet<crate::types::ModuleValueIdentity>,
+        binding_path: bool,
+    ) -> Option<NumericShapePlace<'_>> {
+        let mut fields = Vec::new();
+        let mut ancestor = None;
+        loop {
+            if let Some(&local) = captured.get(&place) {
+                ancestor = Some((NumericShapeRoot::Binding(local), fields.len()));
+            }
+            match &self.stable_place_origins[place] {
+                StablePlaceKey::Field { base, field } => {
+                    fields.push(field);
+                    place = *base;
+                }
+                StablePlaceKey::ModuleValue(identity) => {
+                    if binding_path || ancestor.is_some() || modules.contains(identity) {
+                        ancestor = Some((
+                            NumericShapeRoot::ModuleValue(
+                                identity.clone(),
+                                self.stable_place_feasible_type(place)?,
+                            ),
+                            fields.len(),
+                        ));
+                    }
+                    break;
+                }
+                StablePlaceKey::Root(_) => break,
+            }
+        }
+        // The highest captured ancestor cannot itself need remapping later.
+        // Unreferenced roots and their fields never enter the scratch graph.
+        let (root, depth) = ancestor?;
+        Some(NumericShapePlace {
+            root,
+            fields: fields[..depth]
+                .iter()
+                .rev()
+                .map(|field| (*field).clone())
+                .collect(),
+        })
     }
 }

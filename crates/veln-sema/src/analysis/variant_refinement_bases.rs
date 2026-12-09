@@ -231,6 +231,12 @@ fn collect_independent_structural_arity_errors(
     visited_paths: &mut HashMap<PathOccurrence, bool>,
     declaration_type_parameters: &TypeParameterIdentityContext<'_>,
 ) {
+    // Argument recovery can already have reported this exact structural error.
+    // Keep distinct source occurrences and different errors at the same span.
+    let mut reported_errors = errors
+        .iter()
+        .map(|(_, error, span)| (span_occurrence(span), error.clone()))
+        .collect::<HashSet<_>>();
     for path in paths {
         crate::pipeline::record_variant_refinement_recovery_work(1);
         let path_span = joined_span(&path.segment_spans).resolved_or_generated();
@@ -249,7 +255,9 @@ fn collect_independent_structural_arity_errors(
             current_module,
             declaration_type_parameters,
         ) {
-            errors.push((path.written.clone(), error, path.application_span.clone()));
+            if reported_errors.insert((span_occurrence(&path.application_span), error.clone())) {
+                errors.push((path.written.clone(), error, path.application_span.clone()));
+            }
         }
     }
 }

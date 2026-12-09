@@ -139,8 +139,7 @@ fn infer_private_lexical_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
-    let before = *context.failures;
-    let result = if let Type::Function {
+    if let Type::Function {
         params,
         variadic,
         return_type,
@@ -160,17 +159,7 @@ fn infer_private_lexical_call(
                 context,
             );
         }
-        context.bindings.begin_inference_transaction();
-        if args.len() < params.len() || (variadic.is_none() && args.len() != params.len()) {
-            *context.failures += 1;
-        }
-        for (index, arg) in args.iter().enumerate() {
-            if let Some(param) = params.get(index).or(variadic.as_deref()) {
-                context.infer_expected_outcome(arg, param);
-            } else {
-                context.infer_outcome(arg, None);
-            }
-        }
+        infer_private_monomorphic_arguments(&params, variadic.as_deref(), args, context);
         *return_type
     } else {
         context.bindings.begin_inference_transaction();
@@ -178,14 +167,10 @@ fn infer_private_lexical_call(
         for arg in args {
             context.infer_outcome(arg, None);
         }
-        Type::Unknown
-    };
-    if *context.failures == before {
-        context.bindings.commit_inference_transaction();
-    } else {
         context.bindings.rollback_inference_transaction();
+        context.accepted = false;
+        Type::Unknown
     }
-    result
 }
 
 fn infer_private_declared_signature_call(
@@ -237,23 +222,12 @@ fn infer_private_known_signature_call(
             context,
         );
     }
-    let arity_matches = args.len() >= signature.params.len()
-        && (signature.variadic.is_some() || args.len() == signature.params.len());
-    if !arity_matches {
-        *context.failures += 1;
-    }
-    for (arg, param) in args.iter().zip(&signature.params) {
-        context.infer_expected_outcome(arg, param);
-    }
-    if let Some(variadic) = &signature.variadic {
-        for arg in args.iter().skip(signature.params.len()) {
-            context.infer_expected_outcome(arg, variadic);
-        }
-    } else {
-        for arg in args.iter().skip(signature.params.len()) {
-            context.infer_outcome(arg, None);
-        }
-    }
+    infer_private_monomorphic_arguments(
+        &signature.params,
+        signature.variadic.as_ref(),
+        args,
+        context,
+    );
     signature.return_type
 }
 
@@ -278,15 +252,7 @@ fn infer_private_prelude_call(
             (params, result)
         }
     };
-    if args.len() != params.len() {
-        *context.failures += 1;
-    }
-    for (arg, param) in args.iter().zip(params.iter()) {
-        context.infer_expected_outcome(arg, param);
-    }
-    for arg in args.iter().skip(params.len()) {
-        context.infer_outcome(arg, None);
-    }
+    infer_private_monomorphic_arguments(&params, None, args, context);
     Some(return_type)
 }
 
@@ -635,25 +601,27 @@ fn infer_private_explicit_call(
             infer_private_row_call(&instance.params, None, &instance.result, row, args, context);
         return Some(independent_result.unwrap_or(result));
     }
-    infer_private_explicit_arguments(&instance.params, args, context);
+    infer_private_monomorphic_arguments(&instance.params, None, args, context);
     Some(instance.result)
 }
 
 // Argument admission owns the transaction independently of fixed-result shape
 // discovery. A rejected argument must not complete a preceding scratch local.
-fn infer_private_explicit_arguments(
+fn infer_private_monomorphic_arguments(
     params: &[Type],
+    variadic: Option<&Type>,
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) {
     let failures = *context.failures;
     context.bindings.begin_inference_transaction();
-    let mut accepted = args.len() == params.len();
+    let mut accepted =
+        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len());
     if !accepted {
         *context.failures += 1;
     }
     for (index, arg) in args.iter().enumerate() {
-        let outcome = if let Some(param) = params.get(index) {
+        let outcome = if let Some(param) = params.get(index).or(variadic) {
             context.infer_expected_outcome(arg, param)
         } else {
             context.infer_outcome(arg, None)

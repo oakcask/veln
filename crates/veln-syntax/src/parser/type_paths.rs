@@ -4,6 +4,32 @@ pub(super) fn type_paths_from_tokens(
     source: &SourceFile,
     tokens: &[Token],
 ) -> Vec<TypePathSegments> {
+    // Metadata scanning needs individual closing angles, just like the type
+    // argument parser. Otherwise a packed `>>` or `>>>` makes a nested nominal
+    // application look unapplied and silently prevents checked call lowering.
+    let expanded = tokens
+        .iter()
+        .any(|token| closing_angle_count(token.kind) > 1)
+        .then(|| {
+            let mut expanded = Vec::with_capacity(tokens.len());
+            for token in tokens {
+                let count = closing_angle_count(token.kind);
+                if count > 1 {
+                    expanded.extend((0..count).map(|offset| Token {
+                        kind: TokenKind::Greater,
+                        text: ">".to_string(),
+                        range: TextRange::new(
+                            token.range.start + offset,
+                            token.range.start + offset + 1,
+                        ),
+                    }));
+                } else {
+                    expanded.push(token.clone());
+                }
+            }
+            expanded
+        });
+    let tokens = expanded.as_deref().unwrap_or(tokens);
     let mut paths = Vec::new();
     let mut cursor = 0usize;
     while cursor < tokens.len() {

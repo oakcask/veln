@@ -77,6 +77,9 @@ impl FunctionChecker<'_> {
         self.begin_binding_inference_transaction();
         let valid_arity = variadic.is_some_and(|_| args.len() >= params.len())
             || (variadic.is_none() && args.len() == params.len());
+        if !valid_arity {
+            self.rejected_call_applications += 1;
+        }
         let inferred =
             self.infer_call_arguments(args, params, variadic, origin, type_origin, call_bound_row);
         let row_substitutions = solve_call_bound_effect_row(
@@ -140,12 +143,12 @@ impl FunctionChecker<'_> {
             let expected = call_argument_expected(param_type, origin, type_origin);
             let inference_expected = inference_expected_type(&expected, call_bound_row);
             let diagnostics_before = self.diagnostics.len();
-            let unresolved_before = self.unresolved_type_applications;
+            let rejected_before = self.rejected_call_applications;
             let enclosing_annotations_accepted = self.begin_annotation_query();
             let actual = self.infer_expr(arg, Some(&inference_expected));
             let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
             let argument_valid = self.diagnostics.len() == diagnostics_before
-                && self.unresolved_type_applications == unresolved_before
+                && self.rejected_call_applications == rejected_before
                 && annotations_accepted;
             inferred.push((arg, expected, actual, argument_valid));
         }

@@ -14,6 +14,18 @@ pub(super) struct PrivateReturnContext {
     pub(super) annotation: String,
 }
 
+// A numeric probe imports only paths reachable from its referenced roots.
+// Binding indices are local to the captured subset, never body indices.
+pub(crate) enum NumericShapeRoot<'a> {
+    Binding(usize),
+    ModuleValue(crate::types::ModuleValueIdentity, &'a Type),
+}
+
+pub(crate) struct NumericShapePlace<'a> {
+    pub(crate) root: NumericShapeRoot<'a>,
+    pub(crate) fields: Vec<String>,
+}
+
 pub(crate) struct PrivateBindings {
     pub(super) return_context: Option<std::sync::Arc<PrivateReturnContext>>,
     pub(in crate::types) match_refinements: MatchRefinements,
@@ -62,6 +74,18 @@ impl PrivateBindings {
         });
         bindings.has_builtin_callsite = function.callsite.is_some();
         bindings
+    }
+
+    pub(crate) fn capture_numeric_shape_places(
+        &mut self,
+        bindings: Vec<(usize, NumericShapePlace<'_>, bool)>,
+        refinements: Vec<(NumericShapePlace<'_>, Type)>,
+    ) {
+        self.match_refinements
+            .capture_numeric_shape_places(bindings, refinements);
+        for (index, binding) in self.values.iter_mut().enumerate() {
+            binding.stable_place = Some(self.match_refinements.binding_place(index));
+        }
     }
 
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {

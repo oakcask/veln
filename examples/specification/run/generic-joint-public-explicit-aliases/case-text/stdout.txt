@@ -25,4 +25,7 @@ invoked
 invoked
 original
 48
+12
+nested callback
+345
 local nominal

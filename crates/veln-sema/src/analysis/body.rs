@@ -129,9 +129,10 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     binding_inference_transactions: Vec<BindingInferenceTransaction>,
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
-    // Name resolution may already have reported an invalid explicit type.
-    // Such a call still rejects its enclosing argument without a new diagnostic.
-    unresolved_type_applications: usize,
+    // Name resolution may already have reported an invalid explicit type, or
+    // checked lowering may own an arity diagnostic. Such calls still reject
+    // enclosing arguments without emitting another diagnostic here.
+    rejected_call_applications: usize,
     // Semantic annotation refusals may already have diagnostics from an owner
     // validation phase. Keep them observable to enclosing call transactions.
     annotations_accepted: bool,
@@ -142,6 +143,8 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     transparent_alias_groups: Vec<TransparentAliasGroup>,
     transparent_alias_refinement_frames: Vec<usize>,
     stable_place_keys: HashMap<StablePlaceKey, usize>,
+    // Reverse lookup supports referenced-place capture without scanning the graph.
+    stable_place_origins: Vec<StablePlaceKey>,
     stable_place_feasible_types: HashMap<usize, StablePlaceFeasibleType>,
     stable_place_refinements: HashMap<usize, Vec<Type>>,
     stable_place_refinement_frames: Vec<usize>,
@@ -533,7 +536,7 @@ impl<'a> FunctionChecker<'a> {
             bindings: Vec::new(),
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
-            unresolved_type_applications: 0,
+            rejected_call_applications: 0,
             annotations_accepted: true,
             binding_inference_changes: Vec::new(),
             binding_positions: HashMap::new(),
@@ -542,6 +545,7 @@ impl<'a> FunctionChecker<'a> {
             transparent_alias_groups: Vec::new(),
             transparent_alias_refinement_frames: Vec::new(),
             stable_place_keys: HashMap::new(),
+            stable_place_origins: Vec::new(),
             stable_place_feasible_types: HashMap::new(),
             stable_place_refinements: HashMap::new(),
             stable_place_refinement_frames: Vec::new(),

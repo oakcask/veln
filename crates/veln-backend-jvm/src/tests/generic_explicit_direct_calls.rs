@@ -1,5 +1,6 @@
 use super::*;
 
+mod nested_dependency_adt;
 mod owner_linkage;
 
 #[test]

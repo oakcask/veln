@@ -341,8 +341,12 @@ instance to return `()` or fix the scheme for later calls. The checked
 [`joint public JVM example`](../../examples/specification/run/generic-joint-public-explicit-aliases/)
 observes independent type/row instances through dependency exports, nominal
 ADT and callback transport, inert creation, and ordered single argument
-evaluation. It also observes an effectful discarded call through a transparent
-local alias and accepts discarded results through direct declarations and
+evaluation. Dependency-owned ADTs retain their nested arguments across the
+shared body, such as `Item<Vec<Int>>` and `Item<Option<Vec<Int>>>`; matching
+the returned payload observes the same container values. The example checks
+both shapes through re-exports and a transparent local alias. It also observes
+an effectful discarded call through a transparent local alias and accepts
+discarded results through direct declarations and
 dependency re-exports. The method-table test also checks that joint aliases add
 no body or runtime type/row arguments. The
 [`admission-recovery JVM example`](../../examples/specification/run/generic-joint-public-admission-recovery/)

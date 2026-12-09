@@ -472,15 +472,25 @@ count is wrong. A wrong ordinary type-argument count or unresolved explicit type
 does not establish a fixed numeric shape. A transparent scheme created inside
 an operand block retains the valid explicit list's substitution; its declaration
 binder is not an unselected numeric type. Block-prefix statements supply their
-normal source-order local completion to the tail's shape. A rejected prefix
-call supplies no tentative completion to later statements. Shape discovery alone
-does not commit completion or admit a call. A rejected enclosing invocation still
+normal source-order local completion to the tail's shape. Active match
+refinements of immutable fields and module values apply to those prefix calls,
+including reads through transparent aliases. They do not narrow the root's
+written type or remain available after the arm ends. A rejected prefix call,
+including a monomorphic declaration or local callable, supplies no tentative
+completion to later statements. A value-arity error still rejects the enclosing
+argument even when checked lowering reports that error later. Shape discovery
+alone does not commit completion or admit a call. A rejected enclosing invocation still
 rolls completion back, without erasing earlier accepted facts.
 The numeric-shape
 [`JSON`](../../examples/specification/check/generic-joint-public-numeric-shapes-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-numeric-shapes-human/)
 examples check these boundaries, including a propagated `Float` peer and later
-completion with another element type. The numeric-operand
+completion with another element type. The scoped-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-scoped-prefixes-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-scoped-prefixes-human/)
+examples also check field-alias refinements and rejected monomorphic prefixes,
+with independent argument effects and accepted explicit controls. The
+numeric-operand
 [`JSON`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-human/)
 examples distinguish these accepted fixed instances from contextual argument

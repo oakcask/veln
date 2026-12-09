@@ -172,7 +172,7 @@ impl FunctionChecker<'_> {
         // transactions, even when a fixed result supplies a recovery shape
         // and this phase has no new diagnostic to report.
         if !resolved_arguments {
-            self.unresolved_type_applications += 1;
+            self.rejected_call_applications += 1;
         }
         (result, substitutions.filter(|_| resolved_arguments))
     }

@@ -945,6 +945,45 @@ fn nested_base_recovery_preserves_independent_errors_without_derivative_parents(
 }
 
 #[test]
+fn nested_base_recovery_reports_each_structural_arity_occurrence_once() {
+    for argument in ["Vec<Int, String>", "Vec<Int, String> "] {
+        // Packed and separated parent closers describe the same failed base.
+        // Equal arity failures in distinct parameters must not collapse.
+        let source = format!(
+            "type GenericEmpty<A>\nend\n\
+             fn failed(first: GenericEmpty<{argument}>::Missing, second: GenericEmpty<{argument}>::Missing) -> ()\n ()\nend\n"
+        );
+        let diagnostics = diagnostics_for(&source);
+        assert_eq!(diagnostics.len(), 4, "{diagnostics:#?}");
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| d.id == "type.variant_refinement_base")
+                .count(),
+            2,
+            "{diagnostics:#?}"
+        );
+        let arity = diagnostics
+            .iter()
+            .filter(|d| d.id == "type.invalid_annotation")
+            .collect::<Vec<_>>();
+        assert_eq!(arity.len(), 2, "{diagnostics:#?}");
+        for diagnostic in &arity {
+            assert_eq!(
+                diagnostic.message,
+                "invalid type annotation `Vec<Int, String>`: `Vec` expects 1 type argument(s), found 2"
+            );
+            let span = diagnostic.span.as_ref().unwrap();
+            assert_eq!(
+                &source[span.start.offset..span.end.offset],
+                "Vec<Int, String>"
+            );
+        }
+        assert_ne!(arity[0].span, arity[1].span);
+    }
+}
+
+#[test]
 fn nested_recovery_visits_each_source_path_occurrence_once() {
     let diagnostics = diagnostics_for(concat!(
         "type Empty<A>\n",
