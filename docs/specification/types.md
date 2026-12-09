@@ -1676,10 +1676,14 @@ unknown. A later `let fixed: Vec<String> = values` completes that element as
 applies when the arithmetic is inside `defer`, includes an annotated module
 value as another operand, or reads different transparent aliases of the same
 incomplete vector. Independent incomplete vectors remain independently
-constrainable even when they occur in the same arithmetic expression. Without a
-constraining later use, the incomplete vector still reports `type.local_inference_incomplete`. Discovering the numeric
-shape cannot commit speculative completion. Conversely, a constraining use in
-an evaluated operand block supplies its normal completion to later operands.
+constrainable even when they occur in the same arithmetic expression.
+Deferred captures retain the binding types available at registration. A later
+outer annotation can complete the enclosing local without replacing the
+incomplete element type in its earlier capture. Without a constraining later
+use, the incomplete vector still reports `type.local_inference_incomplete`.
+Discovering the numeric shape cannot commit speculative completion. Conversely,
+a constraining use in an evaluated operand block supplies its normal completion
+to later operands.
 The checked
 [`pending-local arithmetic example`](../../examples/specification/check/numeric-pending-local-fallback/)
 corroborates later completion in ordinary and deferred bodies.
