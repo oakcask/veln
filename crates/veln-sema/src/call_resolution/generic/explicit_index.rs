@@ -53,7 +53,7 @@ fn explicit_arguments_recoverable(
     environment: &TypeEnvironment,
     type_parameters: &TypeParameterIdentityContext<'_>,
     annotation_owner_prevalidated: bool,
-) -> bool {
+) -> Option<Vec<Type>> {
     let ExprKind::TypeApply {
         type_args,
         type_arg_paths,
@@ -61,32 +61,90 @@ fn explicit_arguments_recoverable(
         ..
     } = &expr.kind
     else {
-        return false;
+        return None;
     };
     type_args
         .iter()
         .zip(type_arg_paths)
         .zip(type_arg_refinements)
-        .all(|((argument, paths), refinements)| {
-            let Ok(ty) = parse_type_annotation(argument) else {
-                return false;
-            };
-            if annotation_owner_prevalidated {
-                return true;
+        .map(|((argument, paths), refinements)| {
+            let ty = parse_type_annotation(argument).ok()?;
+            if !annotation_owner_prevalidated
+                && (crate::analysis::annotation_has_unavailable_refinement_identity_with_context(
+                    refinements,
+                    paths,
+                    caller.module_name.as_deref(),
+                    environment,
+                    type_parameters,
+                ) || environment
+                    .recovered_variant_refinement_annotation_error(
+                        paths,
+                        caller.module_name.as_deref(),
+                    )
+                    .is_some()
+                    || environment
+                        .variant_refinement_annotation_error(&ty, caller.module_name.as_deref())
+                        .is_some())
+            {
+                return None;
             }
-            !crate::analysis::annotation_has_unavailable_refinement_identity_with_context(
-                refinements,
-                paths,
-                caller.module_name.as_deref(),
-                environment,
-                type_parameters,
-            ) && environment
-                .recovered_variant_refinement_annotation_error(paths, caller.module_name.as_deref())
-                .is_none()
-                && environment
-                    .variant_refinement_annotation_error(&ty, caller.module_name.as_deref())
-                    .is_none()
+            let ty = recover_explicit_annotation_type(&ty, caller, environment, type_parameters);
+            Some(
+                environment.canonicalize_type_annotation_in_owner_with_context(
+                    ty,
+                    caller.module_name.as_deref(),
+                    caller.package_name.as_deref(),
+                    type_parameters,
+                ),
+            )
         })
+        .collect()
+}
+
+// Unresolved names reject an instance, not the surrounding written structure.
+// Preserve known fields/constructors and caller-owned binders without treating
+// a nominal recovery spelling as a resolved type or an inference solution.
+fn recover_explicit_annotation_type(
+    ty: &Type,
+    caller: &Function,
+    environment: &TypeEnvironment,
+    type_parameters: &TypeParameterIdentityContext<'_>,
+) -> Type {
+    if let Type::Named { name, args, .. } | Type::VariantRefinement { name, args, .. } = ty
+        && !(args.is_empty() && type_parameters.identity(name).is_some())
+        && !environment.annotation_type_path_is_resolved_in_owner(
+            name,
+            args.len(),
+            caller.module_name.as_deref(),
+            caller.package_name.as_deref(),
+        )
+    {
+        return Type::Unknown;
+    }
+    ty.map_structure(
+        &mut |child| recover_explicit_annotation_type(child, caller, environment, type_parameters),
+        &mut |alternatives| {
+            alternatives
+                .iter()
+                .map(|(name, args, reason)| {
+                    (
+                        name.clone(),
+                        args.iter()
+                            .map(|arg| {
+                                recover_explicit_annotation_type(
+                                    arg,
+                                    caller,
+                                    environment,
+                                    type_parameters,
+                                )
+                            })
+                            .collect(),
+                        reason.clone(),
+                    )
+                })
+                .collect()
+        },
+    )
 }
 
 impl ExplicitCallTypes {
@@ -179,6 +237,7 @@ impl ExplicitCallTypes {
         self.local_annotations.get(span, module, package)
     }
 
+    #[cfg(test)]
     pub(crate) fn has_recoverable_arguments(
         &self,
         callee: &Expr,
@@ -186,7 +245,28 @@ impl ExplicitCallTypes {
         package: Option<&str>,
     ) -> bool {
         self.recoverable_arguments
-            .contains(&ExplicitCallSite::new(callee, module, package))
+            .contains_key(&ExplicitCallSite::new(callee, module, package))
+    }
+
+    // Parameter checking follows target, annotation and recursive-group gates.
+    // These recovery types never certify a complete ordinary or row instance.
+    pub(crate) fn recovery_arguments(
+        &self,
+        callee: &Expr,
+        function: &FunctionSignature,
+        module: Option<&str>,
+        package: Option<&str>,
+        caller: Option<&crate::semantic_model::FunctionKey>,
+    ) -> Option<&[Type]> {
+        if !self.supports_scheme(function) {
+            return None;
+        }
+        let arguments = self
+            .recoverable_arguments
+            .get(&ExplicitCallSite::new(callee, module, package))?;
+        (arguments.len() == function.type_parameters.len()
+            && self.recursive_arguments_accepted(caller, function, arguments))
+        .then_some(arguments)
     }
 
     pub(crate) fn supports_inference(&self, function: &FunctionSignature) -> bool {
@@ -394,7 +474,7 @@ impl ExplicitCallTypes {
         annotation_owner_prevalidated: bool,
     ) {
         let arguments = explicit_arguments(expr, caller, environment);
-        if explicit_arguments_recoverable(
+        if let Some(recovered) = explicit_arguments_recoverable(
             expr,
             caller,
             environment,
@@ -406,11 +486,14 @@ impl ExplicitCallTypes {
             // or unavailable refinement instead checks arguments independently.
             // Record that distinction once, matching the synthetic body's
             // prevalidation policy, without publishing resolved substitutions.
-            self.recoverable_arguments.insert(ExplicitCallSite::new(
-                expr,
-                caller.module_name.as_deref(),
-                caller.package_name.as_deref(),
-            ));
+            self.recoverable_arguments.insert(
+                ExplicitCallSite::new(
+                    expr,
+                    caller.module_name.as_deref(),
+                    caller.package_name.as_deref(),
+                ),
+                recovered,
+            );
         }
         if let Some(arguments) = &arguments {
             self.record_direct_instance(expr, caller, environment, signatures, arguments);

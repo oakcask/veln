@@ -443,6 +443,9 @@ fn structured_numeric_chains_have_linear_shape_discovery_work() {
         "distinct-field",
         "deferred-field",
         "deferred-distinct-field",
+        "deferred-call",
+        "deferred-block",
+        "deferred-remainder",
         "call",
         "block",
         "remainder",
@@ -492,7 +495,8 @@ fn structured_numeric_source(leaf: &str, terms: usize) -> String {
         )
     } else if deferred {
         format!(
-            "fn value() -> ()\n{declarations} defer\n let sum = {expression}\n ()\nend\n ()\nend\n"
+            "fn mono(x: Int) -> Int\n x\nend\n\
+             fn value() -> ()\n{declarations} defer\n let sum = {expression}\n ()\nend\n ()\nend\n"
         )
     } else {
         format!(
@@ -585,26 +589,69 @@ fn structured_numeric_regions_do_not_adopt_speculative_inputs() {
 }
 
 #[test]
-fn deferred_field_shape_discovery_does_not_capture_a_later_reference_early() {
-    for reference_first in [false, true] {
-        let shadow = "begin\n let x = {value: 1.5}\n x.value\nend";
-        let expression = if reference_first {
-            format!("x.value + ({shadow}) + x.value")
-        } else {
-            format!("({shadow}) + x.value + x.value")
-        };
-        let source = format!(
-            "fn caller() -> ()\n let x = {{value: 1}}\n defer\n\
+fn deferred_structured_shape_discovery_does_not_capture_a_later_reference_early() {
+    for reference in [
+        "x.value",
+        "mono(x.value)",
+        "begin\n let y = x.value\n y\nend",
+        "(x.value % 2)",
+    ] {
+        for reference_first in [false, true] {
+            let shadow = "begin\n let x = {value: 1.5}\n x.value\nend";
+            let expression = if reference_first {
+                format!("{reference} + ({shadow}) + {reference}")
+            } else {
+                format!("({shadow}) + {reference} + {reference}")
+            };
+            let source = format!(
+                "fn mono(x: Int) -> Int\n x\nend\n\
+             fn caller() -> ()\n let x = {{value: 1}}\n defer\n\
              let sum = {expression}\n ()\nend\n\
              let x = {{value: 2.5}}\n let current: Float = x.value + x.value\n ()\nend\n"
-        );
-        let (module, diagnostics) = analyze(&source);
-        if reference_first {
-            assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
-            assert!(lower_checked_surface_module(&module).diagnostics.is_empty());
-        } else {
-            assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
-            assert_eq!(diagnostics[0].id, "name.duplicate");
+            );
+            let (module, diagnostics) = analyze(&source);
+            if reference_first {
+                assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+                assert!(lower_checked_surface_module(&module).diagnostics.is_empty());
+            } else {
+                assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+                assert_eq!(diagnostics[0].id, "name.duplicate");
+            }
         }
+    }
+}
+
+// Capture safety is not a synonym for a fixed result type. An external name
+// collision or nested cleanup must still use ordered discovery, even when the
+// surrounding arithmetic could otherwise retain a structured leaf's shape.
+#[test]
+fn deferred_numeric_shape_capture_guard_distinguishes_scoped_work() {
+    for (leaf, safe) in [
+        ("mono(x.value)", true),
+        ("begin\n let y = x.value\n y\nend", true),
+        ("(x.value % 2)", true),
+        ("mono(begin\n let x = {value: 1}\n x.value\nend)", false),
+        ("begin\n let x = {value: 1}\n x.value\nend", false),
+        ("(begin\n let x = {value: 1}\n x.value\nend % 2)", false),
+        ("begin\n defer\n ()\nend\n x.value\nend", false),
+    ] {
+        let parsed = parse(&SourceFile::new(
+            "main.veln",
+            format!("fn value() -> Int\n {leaf}\nend\n"),
+        ));
+        assert!(
+            parsed.diagnostics.is_empty(),
+            "{leaf}: {:#?}",
+            parsed.diagnostics
+        );
+        let module = lower_surface_ast(&parsed.tree);
+        let veln_ast::BodyLineKind::Expr { expr } = &module.functions[0].body[0].kind else {
+            panic!()
+        };
+        assert_eq!(
+            crate::operator_rules::capture_independent_numeric_leaf(expr, |name| name == "x"),
+            safe,
+            "{leaf}"
+        );
     }
 }

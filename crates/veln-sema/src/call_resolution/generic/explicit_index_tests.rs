@@ -217,3 +217,15 @@ fn explicit_recovery_context_is_not_annotation_acceptance() {
         );
     }
 }
+
+#[test]
+fn explicit_recovery_retains_only_individually_known_written_types() {
+    let (module, environment) = fixture("identity<Missing>(1)");
+    let caller = &module.functions[1];
+    let signature = environment.function("identity").unwrap();
+    let index = ExplicitCallTypes::new(&module, std::slice::from_ref(signature), &environment);
+    assert_eq!(
+        index.recovery_arguments(callee(caller), signature, None, None, None),
+        Some([Type::Unknown].as_slice())
+    );
+}

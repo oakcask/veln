@@ -34,7 +34,9 @@ impl FunctionChecker<'_> {
 
     fn stable_numeric_leaf_shape(&self, leaf: &Expr) -> Option<Type> {
         if !self.defer_blocks.is_empty()
-            && !crate::operator_rules::capture_independent_numeric_leaf(leaf)
+            && !crate::operator_rules::capture_independent_numeric_leaf(leaf, |name| {
+                self.visible_binding_index(name).is_some()
+            })
         {
             return None;
         }

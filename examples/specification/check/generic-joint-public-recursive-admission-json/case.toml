@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 6
+equals = 7
 
 [[diagnostics]]
 id = "type.polymorphic_recursion"
@@ -93,9 +93,23 @@ path = "diagnostics.1.details.inferred_effects"
 equals = ["fs", "db"]
 
 [[json_assert]]
-path = "diagnostics.3.related.0.span.start.line"
+path = "diagnostics.4.related.0.span.start.line"
 equals = 39
 
 [[json_assert]]
-path = "diagnostics.4.details.inferred_effects"
+path = "diagnostics.5.details.inferred_effects"
+equals = ["stdio", "fs"]
+
+# An unresolved ordinary argument does not bypass recursive target rejection or
+# impose the fixed String parameter context on independently checked arguments.
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved type `Missing`"
+[diagnostics.span]
+file = "main.veln"
+line = 40
+column = 12
+
+[[json_assert]]
+path = "diagnostics.6.details.inferred_effects"
 equals = ["stdio", "fs"]

@@ -37,7 +37,7 @@ fn read_argument() -> Int effects [fs]
 end
 pub fn published = fixed_recursive
 fn fixed_recursive<T>(text: String) -> ()
- published<Int>(renamed<Int>(read_argument()))
+ published<Missing>(renamed<Int>(read_argument()))
  ()
 end
 pub fn fixed_caller() -> ()

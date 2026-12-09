@@ -14,7 +14,7 @@ pub(super) use function_resolution::{
 pub(super) use call_context::EffectCallContext;
 pub(super) use callable_effects::{
     instantiate_call_effect_rows, instantiate_local_call_effect_rows,
-    rejected_scheme_argument_context,
+    recovered_explicit_argument_context,
 };
 pub(super) use constructor_context::effect_constructor_call;
 pub(super) use explicit_calls::{explicit_effect_instance, instantiate_explicit_call_effects};
@@ -614,14 +614,17 @@ pub(super) fn effect_numeric_operand_shape(
 
 // A stable leaf query uses a detached snapshot, not admission state. The
 // ordinary fallback retains source-order sharing of defer capture positions.
-// Fixed place reads alone are capture-independent inside a deferred region;
-// their real traversal must still record every source reference.
+// Capture-independent structured leaves also use detached snapshots in defer.
+// Colliding declarations and nested cleanups retain the ordered fallback; real
+// traversal still records every source reference and checks every invocation.
 pub(super) fn effect_stable_numeric_leaf_shape(
     leaf: &Expr,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
     if (context.in_defer || context.bindings.defer_capture_boundary().is_some())
-        && !crate::operator_rules::capture_independent_numeric_leaf(leaf)
+        && !crate::operator_rules::capture_independent_numeric_leaf(leaf, |name| {
+            context.bindings.visible_index(name).is_some()
+        })
     {
         return None;
     }

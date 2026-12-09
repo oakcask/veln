@@ -333,20 +333,20 @@ impl ExprEffectCollector<'_, '_, '_> {
             && !signature.type_parameters.is_empty()
         {
             let Some(instance) = explicit_effect_instance(callee, self.context) else {
-                // Name/visibility resolution already selected this scheme. An
-                // unresolved explicit argument rejects the instance, not the
-                // parameter structure independent of its ordinary/row binders.
-                // A wrong ordinary-list length or unparseable annotation instead
-                // checks arguments independently, matching the body's early exits.
-                return (self.context.explicit_calls.supports_scheme(signature)
-                    && self.context.explicit_calls.has_recoverable_arguments(
-                        callee,
-                        self.context.current_module,
-                        self.context.current_package,
-                    )
-                    && matches!(&callee.kind, ExprKind::TypeApply { type_args, .. }
-                        if type_args.len() == signature.type_parameters.len()))
-                .then(|| rejected_scheme_argument_context(signature, args.len()));
+                // Recover only the parameter-checking path admitted by the
+                // body, preserving individually known written substitutions.
+                let arguments = self.context.explicit_calls.recovery_arguments(
+                    callee,
+                    signature,
+                    self.context.current_module,
+                    self.context.current_package,
+                    self.context.bindings.caller(),
+                )?;
+                return Some(recovered_explicit_argument_context(
+                    signature,
+                    arguments,
+                    args.len(),
+                ));
             };
             if instance.target_name != signature.target_name {
                 return None;

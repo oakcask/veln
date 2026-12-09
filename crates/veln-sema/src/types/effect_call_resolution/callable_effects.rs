@@ -155,15 +155,24 @@ pub(super) fn instantiate_callable_effect_rows_with_row(
     ))
 }
 
-// A rejected ordinary solution (or a failure before an explicit instance is
-// indexed) does not erase fixed parameter structure. Recover it from the visible
-// scheme, erasing ordinary binders and masking its unaccepted call-bound row.
+// A rejected inferred solution supplies no ordinary substitution evidence.
+// Recover fixed structure while erasing its binders and unaccepted row.
 pub(in crate::types) fn rejected_scheme_argument_context(
     signature: &FunctionSignature,
     count: usize,
 ) -> EffectCallContext {
     let unknowns = vec![Type::Unknown; signature.type_parameters.len()];
-    let (params, result) = crate::call_resolution::generic::instantiate(signature, &unknowns);
+    recovered_explicit_argument_context(signature, &unknowns, count)
+}
+
+// Explicit recovery preserves each independently canonicalized written type;
+// unresolved parts stay Unknown, and no row solution or completion is exported.
+pub(in crate::types) fn recovered_explicit_argument_context(
+    signature: &FunctionSignature,
+    arguments: &[Type],
+    count: usize,
+) -> EffectCallContext {
+    let (params, result) = crate::call_resolution::generic::instantiate(signature, arguments);
     let row = call_bound_effect_row(
         &params,
         signature.variadic.as_ref(),

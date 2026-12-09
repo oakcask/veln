@@ -294,28 +294,52 @@ fn inferred_recursive_calls_cannot_admit_a_changing_instance_or_its_completion()
 fn recursive_target_rejection_checks_arguments_independently() {
     for reference in ["recursive", "local", "published"] {
         for joint in [false, true] {
-            let source = format!(
-                "fn inner<T, effect E>(x: T) -> T effects [stdio]\n x\nend\n\
-                 pub fn renamed = inner\nfn argument() -> Int effects [fs]\n 1\nend\n\
-                 pub fn published = recursive\nfn recursive<T{}>(x: String) -> ()\n\
-                 let local = ((published))\n {reference}<Int>(renamed<Int>(argument()))\n ()\nend\n\
-                 pub fn caller() -> ()\n recursive<Bool>(\"ok\")\nend\n",
-                if joint { ", effect R" } else { "" },
-            );
-            let (module, diagnostics) = analyze(&source);
-            let errors = diagnostics
-                .iter()
-                .filter(|d| d.id != "effect.missing_public")
-                .collect::<Vec<_>>();
-            assert_eq!(errors.len(), 1, "{source}\n{diagnostics:#?}");
-            assert_eq!(errors[0].id, "type.polymorphic_recursion");
-            assert_eq!(
-                effects(&module, "recursive"),
-                ["fs", "stdio"],
-                "{source}\n{diagnostics:#?}"
-            );
-            assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
-            assert!(facts(&module, "recursive").generic.is_empty());
+            for explicit in ["Missing", "Int"] {
+                for block in [false, true] {
+                    let argument = if block {
+                        "begin\n identity<Vec<Int>>(xs)\n renamed<Int>(argument())\n end"
+                    } else {
+                        "renamed<Int>(argument())"
+                    };
+                    let source = format!(
+                        "fn inner<T, effect E>(x: T) -> T effects [stdio]\n x\nend\n\
+                         pub fn renamed = inner\nfn argument() -> Int effects [fs]\n 1\nend\n\
+                         fn identity<U>(x: U) -> U\n x\nend\n\
+                         fn keep<U, effect E>(x: Vec<U>) -> Vec<U> effects [db]\n x\nend\n\
+                         pub fn kept = keep\npub fn published = recursive\nfn recursive<T{}>(x: String) -> ()\n\
+                         let local = ((published))\n let xs = []\n {reference}<{explicit}>({argument})\n\
+                         kept<String>(xs)\n let fixed: Vec<String> = xs\n ()\nend\n\
+                         pub fn caller() -> ()\n recursive<Bool>(\"ok\")\nend\n",
+                        if joint { ", effect R" } else { "" },
+                    );
+                    let (module, diagnostics) = analyze(&source);
+                    let errors = diagnostics
+                        .iter()
+                        .filter(|d| d.id != "effect.missing_public")
+                        .collect::<Vec<_>>();
+                    assert_eq!(
+                        errors.len(),
+                        1 + usize::from(explicit == "Missing"),
+                        "{source}\n{diagnostics:#?}"
+                    );
+                    assert!(errors.iter().any(|d| d.id == "type.polymorphic_recursion"));
+                    assert!(
+                        errors
+                            .iter()
+                            .all(|d| d.id == "type.polymorphic_recursion"
+                                || d.id == "name.unresolved")
+                    );
+                    assert_eq!(
+                        effects(&module, "recursive"),
+                        ["db", "fs", "stdio"],
+                        "{source}\n{diagnostics:#?}"
+                    );
+                    let checked = facts(&module, "recursive");
+                    assert_eq!(checked.generic.len(), 1, "{source}\n{diagnostics:#?}");
+                    assert_eq!(checked.generic.values().next().unwrap().target_name, "keep");
+                    assert!(checked.row_calls.is_empty());
+                }
+            }
         }
     }
 }
@@ -341,5 +365,43 @@ fn recursive_handler_operation_uses_its_synthetic_caller_owner_for_admission() {
             effects(&module, "recursive").is_empty(),
             "{source}\n{diagnostics:#?}"
         );
+    }
+}
+
+#[test]
+fn unresolved_recursive_handler_target_keeps_independent_invocation_effects() {
+    for reference in ["recursive", "published", "local"] {
+        for explicit in ["Missing", "Int"] {
+            let source = format!(
+                "{SUPPORT}fn inner<U, effect E>(x: U) -> U effects [stdio]\n x\nend\n\
+                 pub fn renamed = inner\nfn read_argument() -> Int effects [fs]\n 1\nend\n\
+                 effect Jump\n get() -> Bool\nend\nhandler jump() for Jump\n\
+                 get() => begin\n let local = published\n let xs = []\n\
+                 {reference}<{explicit}>(begin\n identity<Vec<Int>>(xs)\n renamed<Int>(read_argument())\n end)\n\
+                 kept<String>(xs)\n let fixed: Vec<String> = xs\n true\n end\nend\n\
+                 pub fn published = recursive\nfn recursive<T>(text: String) -> Bool\n\
+                 handle perform Jump::get() with jump()\nend\n\
+                 pub fn caller() -> Bool\n recursive<Bool>(\"ok\")\nend\n"
+            );
+            let (module, diagnostics) = analyze(&source);
+            let errors = diagnostics
+                .iter()
+                .filter(|d| d.id != "effect.missing_public")
+                .collect::<Vec<_>>();
+            // Handler annotation owners are prevalidated; missing-name reporting
+            // is separate from the synthetic caller's rigid-group admission.
+            assert_eq!(errors.len(), 1, "{source}\n{diagnostics:#?}");
+            assert!(errors.iter().any(|d| d.id == "type.polymorphic_recursion"));
+            assert!(
+                errors
+                    .iter()
+                    .all(|d| d.id == "type.polymorphic_recursion" || d.id == "name.unresolved")
+            );
+            assert_eq!(
+                effects(&module, "recursive"),
+                ["db", "fs", "stdio"],
+                "{source}\n{diagnostics:#?}"
+            );
+        }
     }
 }

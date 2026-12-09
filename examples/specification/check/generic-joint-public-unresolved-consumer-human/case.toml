@@ -1,5 +1,6 @@
 # Compiler/CLI contract: an unresolved ordinary consumer type rejects the outer
-# instance, but its fixed String parameter still rejects the inner joint call.
+# instance, but its independently written String substitution still rejects
+# the inner joint call through the T parameter.
 # Render unresolved-name and call-result provenance; only argument evaluation fs
 # survives. Rejected invocation effects stdio/net must not become public errors.
 command = ["check", "main.veln"]

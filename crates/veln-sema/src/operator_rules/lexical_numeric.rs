@@ -178,19 +178,30 @@ fn stable_numeric_inputs(expr: &Expr, mut local: impl FnMut(&str) -> Option<Type
         .all(|ty| !crate::types::monotype_needs_context(&ty))
 }
 
-// A place read cannot declare a name, register cleanup, or make a shadow legal
-// by observing another operand's first capture. Its fixed shape may therefore
-// be discovered in a detached snapshot even inside defer. Calls and lexical
-// regions still use the source-ordered fallback there: their interpretation can
-// depend on capture facts established by preceding operands. Eligibility for
-// *fixed* inputs is separately frozen by collect at arithmetic-region entry.
-// This predicate does not authorize admission or replace real reference writes.
-pub(crate) fn capture_independent_numeric_leaf(expr: &Expr) -> bool {
+// A detached shape query may read fixed inputs, call them, and check a local
+// block in its own source order. It must not depend on an *external* first
+// capture to legalize a declaration, or register a nested cleanup. Those leaves
+// stay on the source-ordered fallback, even if all their types are fixed.
+//
+// Fixed-input eligibility is separately frozen by collect at region entry.
+// This guard proves capture independence, not invocation admission: real
+// checking still visits every argument and publishes every reference itself.
+pub(crate) fn capture_independent_numeric_leaf(
+    expr: &Expr,
+    mut local: impl FnMut(&str) -> bool,
+) -> bool {
     #[cfg(test)]
     record_numeric_reference_work();
     match &expr.kind {
         ExprKind::NamePath { .. } => true,
-        ExprKind::FieldAccess { base, .. } => capture_independent_numeric_leaf(base),
+        ExprKind::FieldAccess { base, .. } => capture_independent_numeric_leaf(base, local),
+        ExprKind::Call { .. }
+        | ExprKind::Begin { .. }
+        | ExprKind::BranchBody { .. }
+        | ExprKind::Prefix { .. }
+        | ExprKind::Binary { .. } => {
+            !crate::types::numeric_shape_requires_scoped_discovery(expr, &mut local)
+        }
         _ => false,
     }
 }

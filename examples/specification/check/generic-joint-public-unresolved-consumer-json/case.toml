@@ -1,5 +1,5 @@
 # Compiler/CLI contract: failure before indexing an explicit consumer preserves
-# independent fixed parameter context, but no rejected invocation effects.
+# individually known written parameter context, but no rejected invocation effects.
 command = ["check", "--json", "main.veln"]
 exit = 1
 
@@ -19,7 +19,7 @@ message = "unresolved type `Missing`"
 [diagnostics.span]
 file = "main.veln"
 line = 13
-column = 21
+column = 29
 
 [[diagnostics]]
 id = "type.mismatch"
@@ -27,7 +27,7 @@ message = "expected `String`, but found `Int`"
 [diagnostics.span]
 file = "main.veln"
 line = 13
-column = 30
+column = 38
 
 [[diagnostics]]
 id = "effect.missing_public"
@@ -51,11 +51,11 @@ equals = 13
 
 [[json_assert]]
 path = "diagnostics.1.span.end.column"
-equals = 54
+equals = 62
 
 [[json_assert]]
 path = "diagnostics.1.related"
-length = 5
+length = 6
 
 [[json_assert]]
 path = "diagnostics.1.related.0.kind"
@@ -97,7 +97,7 @@ equals = 5
 # The nested call is independently valid and still requires stdio.
 [[diagnostics]]
 id = "type.type_argument_count"
-message = "expected 1 type argument(s), but found 2"
+message = "expected 2 type argument(s), but found 1"
 [diagnostics.span]
 file = "main.veln"
 line = 20
@@ -132,3 +132,11 @@ id = "name.unresolved"
 file = "main.veln"
 line = 22
 column = 11
+
+[[json_assert]]
+path = "diagnostics.1.related.5.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.5.span.start.line"
+equals = 5

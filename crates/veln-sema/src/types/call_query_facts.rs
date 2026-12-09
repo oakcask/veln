@@ -15,10 +15,9 @@ use crate::semantic_model::{Type, TypeArgs};
 pub(crate) struct ExplicitCallTypes {
     pub(crate) calls: HashMap<ExplicitCallSite, ExplicitCallType>,
     pub(crate) arguments: HashMap<ExplicitCallSite, Vec<Type>>,
-    // A recoverable list can retain fixed parameter context even when an
-    // ordinary type name is unresolved. This is not resolved type/instance
-    // admission evidence.
-    pub(crate) recoverable_arguments: std::collections::HashSet<ExplicitCallSite>,
+    // Recovery keeps individually canonicalized written arguments (including
+    // Unknown), separate from fully resolved substitutions and instance admission.
+    pub(crate) recoverable_arguments: HashMap<ExplicitCallSite, Vec<Type>>,
     // The same immutable owner-validation snapshot feeds private type queries
     // and both effect collectors. Recovery types never stand in for this fact.
     pub(crate) local_annotations: std::sync::Arc<LocalAnnotationAcceptance>,

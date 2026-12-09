@@ -340,13 +340,16 @@ fn infer_private_explicit_call(
     args: &[Expr],
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<Type> {
-    let instance = private_explicit_call_type(callee, context)?.into_owned();
+    let Some(instance) = private_explicit_call_type(callee, context).map(|i| i.into_owned()) else {
+        return infer_private_explicit_recovery(callee, args, context);
+    };
     // A shape query still advances valid argument completion in its scratch
     // lexical state: this call may precede another use in a block. Keep the
     // fixed result separately so value/row rejection cannot erase its shape.
     let independent_result = context.numeric_shape_only.then(|| instance.result.clone());
     if !instance.recursive_instance_accepted {
-        context.bindings.begin_inference_transaction();
+        infer_rejected_explicit_arguments(args, None, context);
+        return Some(independent_result.unwrap_or(Type::Unknown));
     }
     let result = if let Some(row) = &instance.call_bound_row {
         let result =
@@ -356,11 +359,70 @@ fn infer_private_explicit_call(
         infer_private_monomorphic_arguments(&instance.params, None, args, context);
         instance.result
     };
-    if !instance.recursive_instance_accepted {
-        context.bindings.rollback_inference_transaction();
-        context.accepted = false;
-    }
     Some(result)
+}
+
+fn infer_private_explicit_recovery(
+    callee: &Expr,
+    args: &[Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Type> {
+    let segments = callee.callee_name_path()?;
+    let signature = if let [name] = segments
+        && let Some(index) = context.bindings.visible_index(name)
+    {
+        context.bindings[index].generic_scheme.as_deref()?
+    } else {
+        private_declared_call_signature(segments, context)?
+    };
+    let explicit = &context.signatures_by_path?.explicit_calls;
+    if !explicit.supports_scheme(signature) {
+        return None;
+    }
+    let recovered = explicit
+        .recovery_arguments(
+            callee,
+            signature,
+            context.current_module,
+            context.current_package,
+            context.bindings.caller(),
+        )
+        .map(|arguments| {
+            let (params, result) =
+                crate::call_resolution::generic::instantiate(signature, arguments);
+            let row = call_bound_effect_row(&params, None, &result, &signature.effects);
+            let params = params
+                .iter()
+                .map(|param| {
+                    row.as_deref().map_or_else(
+                        || param.clone(),
+                        |row| crate::effect_rows::mask_call_bound_effect_row(param, row),
+                    )
+                })
+                .collect::<Vec<_>>();
+            (params, result)
+        });
+    // Target, annotation and recursive rejection precede parameter checking.
+    // Otherwise retain written parameter context, but never its completion.
+    infer_rejected_explicit_arguments(
+        args,
+        recovered.as_ref().map(|(params, _)| params.as_slice()),
+        context,
+    );
+    Some(recovered.map_or(Type::Unknown, |(_, result)| result))
+}
+
+fn infer_rejected_explicit_arguments(
+    args: &[Expr],
+    params: Option<&[Type]>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    context.bindings.begin_inference_transaction();
+    for (index, arg) in args.iter().enumerate() {
+        context.infer_outcome(arg, params.and_then(|params| params.get(index)));
+    }
+    context.bindings.rollback_inference_transaction();
+    context.accepted = false;
 }
 
 // Fixed results can supply numeric context without probing argument trees.

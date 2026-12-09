@@ -1,7 +1,8 @@
 # Compiler/CLI contract: a type-compatible function-value selection that changes
 # a recursive group's rigid instance is still rejected. Its enclosing joint
 # invocation and Int completion roll back; independent fs and later String db
-# remain. Human output retains the recursion's original declaration provenance.
+# remain. An unresolved recursive target still checks its inner invocation
+# independently. Human output retains the original declaration provenance.
 command = ["check", "main.veln"]
 exit = 1
 
