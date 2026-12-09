@@ -203,29 +203,40 @@ fn type_applied_call_signature(
     handle_type: Option<&Type>,
     resolution: CallResolutionContext<'_>,
 ) -> Option<TypeCallSignature> {
+    let canonical_argument = |ty: Type| {
+        let canonical = resolution
+            .environment
+            .canonicalize_type_annotation_in_owner(
+                ty.clone(),
+                resolution.current_module,
+                resolution.current_package,
+            );
+        // Annotation validation owns rejected written arguments. Keep their
+        // recovery type rather than adding an incomplete-local cascade.
+        if canonical.contains_unknown() {
+            ty
+        } else {
+            canonical
+        }
+    };
+    type_applied_concurrency_signature(callee, expected, handle_type, canonical_argument)
+}
+
+// Share compiler-known typed-call shapes with private argument admission. The
+// caller supplies owner-aware canonicalization; neither path invents a scheme.
+pub(crate) fn type_applied_concurrency_signature(
+    callee: &Expr,
+    expected: Option<&Type>,
+    handle_type: Option<&Type>,
+    canonicalize: impl Fn(Type) -> Type,
+) -> Option<TypeCallSignature> {
     let (segments, type_args) = type_applied_name_path(callee)?;
     let origin = concurrency_origin(segments, callee)?;
     if type_args.len() > concurrency_type_arg_limit(segments)? {
         return None;
     }
-    let canonical_argument = |argument: &String| {
-        parse_type_annotation(argument).ok().map(|ty| {
-            let canonical = resolution
-                .environment
-                .canonicalize_type_annotation_in_owner(
-                    ty.clone(),
-                    resolution.current_module,
-                    resolution.current_package,
-                );
-            // Annotation validation owns rejected written arguments. Keep their
-            // recovery type rather than adding an incomplete-local cascade.
-            if canonical.contains_unknown() {
-                ty
-            } else {
-                canonical
-            }
-        })
-    };
+    let canonical_argument =
+        |argument: &String| parse_type_annotation(argument).ok().map(&canonicalize);
     let explicit_item = type_args.first().and_then(canonical_argument);
     let explicit_context = type_args
         .get(1)

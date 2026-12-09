@@ -213,6 +213,7 @@ pub(super) fn infer_private_body_type(
         independent_shapes: None,
         effect_declarations: None,
         accepted: true,
+        in_defer: false,
     };
     infer_private_body_lines(body, expected, &mut context)
 }
@@ -222,6 +223,7 @@ pub(super) fn infer_private_body_lines(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
+    let binding_count = context.bindings.len();
     let mut tail = PrivateExprInference::successful(Type::unit());
     let mut body_may_contribute = true;
     for (index, line) in body.iter().enumerate() {
@@ -255,6 +257,12 @@ pub(super) fn infer_private_body_lines(
         tail = line_tail;
         body_may_contribute &= line_may_contribute;
     }
+    // A normal tail cannot certify a body whose new monotypes never completed.
+    // Wait until all same-scope uses have run; captures belong to the enclosing
+    // scope and retained schemes do not require monomorphic completion.
+    context.accepted &= context.bindings[binding_count..]
+        .iter()
+        .all(|binding| binding.generic_scheme.is_some() || !binding.ty.contains_unknown());
     tail.may_contribute &= body_may_contribute;
     tail.accepted &= context.accepted;
     tail
@@ -274,6 +282,8 @@ fn infer_private_body_line(
         } => infer_private_let_line(pattern, annotation.as_deref(), expr, context),
         BodyLineKind::Expr { expr } => (context.infer_outcome(expr, expected), true),
         BodyLineKind::Defer { body, .. } => {
+            let in_defer = std::mem::replace(&mut context.in_defer, true);
+            context.accepted &= !in_defer;
             let expected_is_admitted = context.expected_is_admitted;
             context.expected_is_admitted = false;
             // Like the body checker, infer the deferred result without an
@@ -287,6 +297,7 @@ fn infer_private_body_line(
                     context.adts,
                 );
             context.expected_is_admitted = expected_is_admitted;
+            context.in_defer = in_defer;
             (PrivateExprInference::successful(Type::unit()), true)
         }
     }

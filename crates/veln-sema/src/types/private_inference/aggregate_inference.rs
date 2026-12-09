@@ -256,6 +256,7 @@ pub(crate) fn infer_private_record_type(
     {
         return expected.clone();
     }
+    context.accepted &= record_fields_are_unique(fields);
     Type::Record(
         fields
             .iter()
@@ -288,4 +289,11 @@ pub(super) fn inferred_private_aggregate_member_type(
     } else {
         ty
     }
+}
+
+// Structural validity is independent of field types and diagnostic recovery.
+// Both private inference and the direct read-only effect query use this fact.
+pub(crate) fn record_fields_are_unique(fields: &[RecordField]) -> bool {
+    let mut names = BTreeSet::new();
+    fields.iter().all(|field| names.insert(field.name.as_str()))
 }

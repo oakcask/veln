@@ -52,6 +52,27 @@ fn read_only_shape_evidence_keeps_its_expected_context() {
     );
 }
 
+#[test]
+fn read_only_shape_evidence_keeps_its_defer_context() {
+    let bindings = PrivateBindings::without_builtin(vec![Binding::new(
+        "result".into(),
+        Type::result(Type::int(), Type::string()),
+    )]);
+    with_query(
+        "begin\n let value = result?\n ()\n end",
+        bindings,
+        |expr, context| {
+            for in_defer in [false, true, false] {
+                context.in_defer = in_defer;
+                context.accepted = true;
+                let outcome = context.infer_outcome(expr, None);
+                assert_eq!(outcome.ty, Type::unit());
+                assert_eq!(outcome.accepted, !in_defer);
+            }
+        },
+    );
+}
+
 fn with_query(
     text: &str,
     mut bindings: PrivateBindings,
@@ -83,6 +104,7 @@ fn with_query(
         independent_shapes: Some(Default::default()),
         effect_declarations: None,
         accepted: true,
+        in_defer: false,
     };
     check(expr, &mut context);
     assert_eq!(failures, 0);

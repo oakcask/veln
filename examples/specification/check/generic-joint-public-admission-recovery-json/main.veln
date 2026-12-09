@@ -236,3 +236,89 @@ end
 pub fn unresolved_call_bad_caller() -> ()
  unresolved_call_bad()
 end
+fn nested_defer_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  defer
+   begin
+    defer
+     ()
+    end
+    ()
+   end
+  end
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn nested_defer_bad_caller() -> ()
+ nested_defer_bad()
+end
+fn deferred_propagation_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  defer
+   let result: Result<Int, String> = Ok(1)
+   let value = result?
+   ()
+  end
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn deferred_propagation_bad_caller() -> ()
+ deferred_propagation_bad()
+end
+fn incomplete_local_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let pending = []
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn incomplete_local_bad_caller() -> ()
+ incomplete_local_bad()
+end
+fn ambiguous_local_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let pending = None
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn ambiguous_local_bad_caller() -> ()
+ ambiguous_local_bad()
+end
+fn duplicate_record_bad() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let value = {a: 1, a: 2}
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn duplicate_record_bad_caller() -> ()
+ duplicate_record_bad()
+end

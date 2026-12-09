@@ -18,18 +18,12 @@ pub(crate) fn infer_private_signature_call_type(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
-        return infer_private_explicit_call(callee, args, context).unwrap_or_else(|| {
-            // Compiler-known typed calls have their own admission path, not
-            // an ordinary scheme instance in this index. Preserve that path,
-            // but never let a lexical or declared scheme use its fallback.
-            let compiler_known = callee.callee_name_path().is_some_and(|segments| {
-                !matches!(segments, [name] if context.bindings.visible_index(name).is_some())
-                    && private_declared_call_signature(segments, context).is_none()
-                    && crate::effects::concurrency_origin(segments, callee).is_some()
+        return infer_private_explicit_call(callee, args, context)
+            .or_else(|| infer_private_compiler_known_call(callee, args, expected, context))
+            .unwrap_or_else(|| {
+                context.accepted = false;
+                Type::Unknown
             });
-            context.accepted &= compiler_known;
-            Type::Unknown
-        });
     }
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
         return Type::Unknown;
@@ -68,6 +62,48 @@ pub(crate) fn infer_private_signature_call_type(
         context.accepted = false;
         Type::Unknown
     })
+}
+
+// Compiler-known typed calls are not scheme instances, but their concrete
+// result is still needed to distinguish complete locals from unresolved ones.
+fn infer_private_compiler_known_call(
+    callee: &Expr,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Type> {
+    let segments = callee.callee_name_path()?;
+    if matches!(segments, [name] if context.bindings.visible_index(name).is_some())
+        || private_declared_call_signature(segments, context).is_some()
+    {
+        return None;
+    }
+    crate::effects::concurrency_origin(segments, callee)?;
+    let handle = args.first().map(|arg| context.infer(arg, None));
+    let signature = crate::call_resolution::type_applied_concurrency_signature(
+        callee,
+        expected,
+        handle.as_ref(),
+        |ty| {
+            canonicalize_private_annotation_type(
+                ty,
+                context.uses,
+                context.current_module,
+                context.current_package,
+                context.adts,
+                context.type_parameters,
+            )
+        },
+    )?;
+    context.accepted &= args.len() == signature.params.len();
+    for (index, arg) in args.iter().enumerate() {
+        if let Some(param) = signature.params.get(index) {
+            context.infer_expected_outcome(arg, param);
+        } else {
+            context.infer_outcome(arg, None);
+        }
+    }
+    Some(signature.return_type)
 }
 
 // Keep lexical callable cloning out of the recursive declared-call frame.

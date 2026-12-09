@@ -214,6 +214,9 @@ fn type_for_effect_record(
     {
         return Some(dictionary.clone());
     }
+    if !record_fields_are_unique(fields) {
+        return None;
+    }
     let expected_fields = match expected {
         Type::Record(fields) => fields.as_slice(),
         Type::Unknown => &[],

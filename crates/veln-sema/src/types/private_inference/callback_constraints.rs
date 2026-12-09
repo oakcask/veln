@@ -158,6 +158,7 @@ pub(crate) fn collect_private_prelude_callback_call_constraints(
             independent_shapes: None,
             effect_declarations: None,
             accepted: true,
+            in_defer: false,
         },
         context.function_by_path,
     ) else {

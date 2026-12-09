@@ -147,9 +147,12 @@ patterns, and match-domain or coverage errors inside a joint call's arguments.
 A non-Unit deferred result, an unsupported literal in a `let` pattern, or an
 unresolved value or named call in an initializer also rejects the enclosing
 argument. A normal block tail cannot erase these failures. A Unit result from a
-deferred body cannot erase a rejected statement inside that body either. These
-failures retain legitimate argument-evaluation effects, but not the enclosing
-callee's invocation effects or tentative local completion.
+deferred body cannot erase a rejected statement inside that body either.
+Deferred-context violations, locals still unresolved at their block's exit,
+and duplicate record fields follow the same rejection rule. Record-field
+evaluation effects remain independent of structural validity. These failures
+retain legitimate argument-evaluation effects, but not the enclosing callee's
+invocation effects or tentative local completion.
 Conversely, accepted module-data reads and top-level `match` literal-pattern
 recovery retain invocation effects. That match recovery does not permit literals
 in `let` patterns, including inside records or constructors. Valid incomplete

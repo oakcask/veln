@@ -101,6 +101,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         retry_generic_arguments,
         independent_shapes: None,
         accepted: true,
+        in_defer: false,
         effect_declarations,
     };
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
@@ -458,6 +459,7 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
     pub(super) independent_shapes: Option<IndependentArgumentShapes>,
     pub(crate) effect_declarations: Option<&'a EffectArgumentDeclarations<'a>>,
     pub(super) accepted: bool,
+    pub(super) in_defer: bool,
 }
 
 impl PrivateSignatureInferContext<'_, '_> {

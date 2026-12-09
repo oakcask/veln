@@ -110,6 +110,7 @@ pub(crate) fn infer_checked_effect_call_instance(
         independent_shapes: None,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
+        in_defer: false,
     };
     call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context)
 }
@@ -148,6 +149,7 @@ pub(crate) fn infer_checked_effect_call_arguments(
         independent_shapes: None,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
+        in_defer: false,
     };
     args.iter()
         .enumerate()

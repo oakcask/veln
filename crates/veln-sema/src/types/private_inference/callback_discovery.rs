@@ -581,6 +581,7 @@ pub(crate) fn private_prelude_callback_call_references_slot(
             independent_shapes: None,
             effect_declarations: None,
             accepted: true,
+            in_defer: false,
         },
         context.function_by_path,
     ) else {

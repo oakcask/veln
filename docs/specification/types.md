@@ -427,6 +427,19 @@ completion. The
 [effect rules](effects.md#effect-labels) distinguish these rejected invocations
 from independently evaluated arguments.
 
+Argument admission includes lexical context and scope completion, not just a
+compatible result type. The [deferred-computation restrictions](#inference-rules)
+apply through nested blocks and branches. A normal Unit result does not permit
+nested registration or result propagation from a deferred computation. A new
+monomorphic local must complete before its declaring block ends; later uses
+inside that block can complete `[]` or `None`, but a normal block tail cannot
+hide a local that remains unresolved. This check does not require an enclosing
+scope's still-pending locals or retained schemes to become monotypes. Duplicate
+record fields also reject an argument even when their value types agree.
+Each field retains its legitimate evaluation effects. In all these cases,
+rejection preserves the same transaction boundary described above, including
+later completion of an outer local with a different type.
+
 This joint facility requires a complete explicit ordinary list on a declaration
 call, a [public scheme alias or re-export](#public-generic-function-scheme-aliases),
 or a [transparent local scheme alias](#local-generic-function-scheme-aliases).

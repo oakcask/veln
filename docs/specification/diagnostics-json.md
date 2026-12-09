@@ -354,8 +354,13 @@ the rejected consumer's invocation effects. Independent argument effects and
 later valid instances can still require `effect.missing_public` through the
 private wrapper. With an otherwise compatible block tail, a non-Unit deferred
 result, unsupported `let` literal, or unresolved initializer retains its original
-diagnostic without an additional type error from the recovery result. A rejected
-enclosing call does not complete an outer local; a later valid instance can
+diagnostic without an additional type error from the recovery result.
+Deferred-context violations retain `defer.nested` or `defer.propagation` at the
+forbidden operation. A local still unresolved at block exit retains its
+incompleteness or constructor-ambiguity diagnostic. Duplicate record fields
+retain one `name.duplicate` for each repeated field, with the first field as
+related context. Argument admission does not reissue these diagnostics. A
+rejected enclosing call does not complete an outer local; a later valid instance can
 complete it with a different type and require that later callee's effects.
 Conversely, accepted module-data reads and top-level `match` literal
 patterns admitted by the [type recovery rules](types.md#explicit-types-with-an-inferred-effect-row)

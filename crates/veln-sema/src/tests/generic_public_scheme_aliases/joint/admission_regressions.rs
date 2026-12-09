@@ -323,6 +323,144 @@ fn joint_admission_preserves_valid_statements_and_incomplete_locals() {
     }
 }
 
+#[test]
+fn joint_admission_rejects_defer_context_violations_through_nested_bodies() {
+    for statement in [
+        "defer\n defer\n ()\n end\n ()\n end",
+        "defer\n begin\n defer\n ()\n end\n ()\n end\n ()\n end",
+        "defer\n if true\n defer\n ()\n end\n ()\n else\n ()\n end\n end",
+        "defer\n match true\n true => begin\n defer\n ()\n end\n ()\n end\n false => ()\n end\n end",
+    ] {
+        assert_statement_admission(statement, Some("defer.nested"));
+    }
+    for body in [
+        "let r: Result<Int, String> = Ok(1)\n let x = r?\n ()",
+        "begin\n let r: Result<Int, String> = Ok(1)\n let x = r?\n ()\n end",
+        "if true\n let r: Result<Int, String> = Ok(1)\n let x = r?\n ()\n else\n ()\n end",
+        "match true\n true => begin\n let r: Result<Int, String> = Ok(1)\n let x = r?\n ()\n end\n false => ()\n end",
+    ] {
+        assert_statement_admission(&format!("defer\n {body}\n end"), Some("defer.propagation"));
+    }
+}
+
+#[test]
+fn joint_admission_rejects_uncompleted_block_locals_at_scope_exit() {
+    for (statement, id) in [
+        ("let pending = []", "type.local_inference_incomplete"),
+        ("let pending = None", "type.inference_ambiguous"),
+        (
+            "begin\n let pending = []\n ()\n end",
+            "type.local_inference_incomplete",
+        ),
+        (
+            "if true\n let pending = None\n ()\n else\n ()\n end",
+            "type.inference_ambiguous",
+        ),
+    ] {
+        assert_statement_admission(statement, Some(id));
+    }
+}
+
+#[test]
+fn joint_admission_rejects_duplicate_record_fields_not_their_evaluation_effects() {
+    for statement in [
+        "let value = {a: 1, a: 2}",
+        "let value = {a: begin\n argument()\n 1\n end, a: begin\n argument()\n 2\n end}",
+    ] {
+        assert_statement_admission(statement, Some("name.duplicate"));
+    }
+}
+
+#[test]
+fn joint_admission_preserves_legal_defer_scopes_and_completed_locals() {
+    for statement in [
+        "defer\n begin\n ()\n end\n end",
+        "defer\n let r: Result<Int, String> = Ok(1)\n let x = r\n ()\n end",
+        "let pending = []\n let fixed_pending: Vec<Int> = pending",
+        "let pending = None\n let fixed_pending: Option<Int> = pending",
+        "let value = {a: 1, b: 2}",
+        "begin\n let pending = []\n let fixed_pending: Vec<Int> = pending\n ()\n end",
+        "if true\n let pending = None\n let fixed_pending: Option<Int> = pending\n ()\n else\n ()\n end",
+        "defer\n if true\n ()\n else\n ()\n end\n end",
+        "defer\n match true\n true => ()\n false => ()\n end\n end",
+    ] {
+        assert_statement_admission(statement, None);
+    }
+}
+
+#[test]
+fn joint_admission_record_queries_keep_both_field_effects_without_invoking_rejected_calls() {
+    for callee in ["consume", "sink", "local"] {
+        for duplicate in [false, true] {
+            for block in [false, true] {
+                let second = if duplicate { "a" } else { "b" };
+                let record = format!("{{a: first(), {second}: second()}}");
+                let argument = if block {
+                    format!("begin\n {record}\n end")
+                } else {
+                    record
+                };
+                let source = format!(
+                    "fn consume<T, effect E>(value: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
+                     fn first() -> Int effects [fs]\n 1\nend\nfn second() -> Int effects [db]\n 2\nend\n\
+                     fn wrapper() -> ()\n let local = sink\n {callee}<{{a: Int}}>({argument})\n ()\nend\n\
+                     pub fn caller() -> ()\n wrapper()\nend\n"
+                );
+                let (module, diagnostics) = analyze(&source);
+                let effects: &[&str] = if duplicate {
+                    &["db", "fs"]
+                } else {
+                    &["db", "fs", "net"]
+                };
+                assert_effects(&module, effects, &source);
+                assert_eq!(
+                    diagnostics.len(),
+                    effects.len() + usize::from(duplicate),
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert_eq!(
+                    diagnostics
+                        .iter()
+                        .filter(|d| d.id == "name.duplicate")
+                        .count(),
+                    usize::from(duplicate),
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert_eq!(
+                    facts(&module, "wrapper").generic.len(),
+                    usize::from(!duplicate),
+                    "{source}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn joint_admission_restores_normal_propagation_context_after_defer() {
+    for callee in ["consume", "sink", "local"] {
+        let source = format!(
+            "fn consume<T, effect E>(value: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
+             fn wrapper() -> Result<(), String>\n let local = sink\n {callee}<Int>(begin\n\
+             defer\n begin\n ()\n end\n end\n let result: Result<Int, String> = Ok(1)\n let value = result?\n value\n end)\n Ok(())\nend\n\
+             pub fn caller() -> Result<(), String>\n wrapper()\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        assert_effects(&module, &["net"], &source);
+        assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "effect.missing_public");
+        assert_eq!(facts(&module, "wrapper").generic.len(), 1, "{source}");
+    }
+}
+
+#[test]
+fn joint_admission_completes_block_locals_from_independent_sibling_uses() {
+    assert_statement_admission(
+        "let pending = []\n let selected = choose(begin\n [42]\n end, begin\n let fixed_pending: Vec<Int> = pending\n [42]\n end)",
+        None,
+    );
+}
+
 fn assert_statement_admission(statement: &str, rejection: Option<&str>) {
     for (setup, consume, keep) in [
         ("", "consume", "keep"),
@@ -331,7 +469,7 @@ fn assert_statement_admission(statement: &str, rejection: Option<&str>) {
     ] {
         let nested_type = if rejection.is_some() { "Int" } else { "String" };
         let source = format!(
-            "fn consume<T, effect E>(value: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
+            "fn choose<T>(left: T, right: T) -> T\n left\nend\nfn consume<T, effect E>(value: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
              fn identity<T>(value: T) -> T\n value\nend\n\
              fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]\n xs\nend\npub fn kept = keep\n\
              fn argument() -> () effects [fs]\n ()\nend\nfn wrapper() -> ()\n {setup}\n let checked = identity\n identity<Int>(checked<Int>(42))\n let xs = []\n\

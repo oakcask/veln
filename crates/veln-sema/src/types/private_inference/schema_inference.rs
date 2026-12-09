@@ -60,6 +60,9 @@ pub(super) fn infer_private_schema_type(
         }
         ExprKind::Try { expr: inner, .. } => {
             let inner_type = context.infer(inner, None);
+            // Keep the recovered Result value type, but never use propagation
+            // from a deferred computation as argument-admission evidence.
+            context.accepted &= !context.in_defer;
             Some(match adt::result_parts(&inner_type) {
                 Some((value, _)) => PrivateExprInference::successful(value.clone()),
                 None if inner_type == Type::Unknown => {

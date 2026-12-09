@@ -11,7 +11,7 @@ format = "empty"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 35
+equals = 50
 
 [[diagnostics]]
 id = "type.mismatch"
@@ -708,3 +708,295 @@ equals = "effect_provenance"
 [[json_assert]]
 path = "diagnostics.34.related.0.span.start.line"
 equals = 237
+
+[[diagnostics]]
+id = "defer.nested"
+message = "deferred block cannot register another deferred block"
+[diagnostics.span]
+file = "main.veln"
+line = 245
+column = 5
+
+[[json_assert]]
+path = "diagnostics.35.related.0.kind"
+equals = "repair_hint"
+
+[[json_assert]]
+path = "diagnostics.35.related.0.span.start.line"
+equals = 244
+
+[[json_assert]]
+path = "diagnostics.35.details.reason"
+equals = "nested_defer"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 258
+column = 1
+
+[[json_assert]]
+path = "diagnostics.36.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.36.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.36.related.0.span.start.line"
+equals = 259
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 258
+column = 1
+
+[[json_assert]]
+path = "diagnostics.37.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.37.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.37.related.0.span.start.line"
+equals = 259
+
+[[diagnostics]]
+id = "defer.propagation"
+message = "deferred block cannot use `?`"
+[diagnostics.span]
+file = "main.veln"
+line = 267
+column = 22
+
+[[json_assert]]
+path = "diagnostics.38.related.0.kind"
+equals = "repair_hint"
+
+[[json_assert]]
+path = "diagnostics.38.related.0.span.start.line"
+equals = 266
+
+[[json_assert]]
+path = "diagnostics.38.details.reason"
+equals = "result_propagation"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 277
+column = 1
+
+[[json_assert]]
+path = "diagnostics.39.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.39.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.39.related.0.span.start.line"
+equals = 278
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 277
+column = 1
+
+[[json_assert]]
+path = "diagnostics.40.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.40.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.40.related.0.span.start.line"
+equals = 278
+
+[[diagnostics]]
+id = "type.local_inference_incomplete"
+message = "omitted local binding `pending` has no concrete inferred type"
+[diagnostics.span]
+file = "main.veln"
+line = 284
+column = 7
+
+[[json_assert]]
+path = "diagnostics.41.related.0.kind"
+equals = "repair_hint"
+
+[[json_assert]]
+path = "diagnostics.41.related.0.span.start.line"
+equals = 284
+
+[[json_assert]]
+path = "diagnostics.41.details.inferred_type"
+equals = "Vec<unknown>"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 292
+column = 1
+
+[[json_assert]]
+path = "diagnostics.42.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.42.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.42.related.0.span.start.line"
+equals = 293
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 292
+column = 1
+
+[[json_assert]]
+path = "diagnostics.43.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.43.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.43.related.0.span.start.line"
+equals = 293
+
+[[diagnostics]]
+id = "type.inference_ambiguous"
+message = "constructor `None` needs type context"
+[diagnostics.span]
+file = "main.veln"
+line = 299
+column = 17
+
+[[json_assert]]
+path = "diagnostics.44.related"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.44.details.inferred_type"
+equals = "Option<unknown>"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 307
+column = 1
+
+[[json_assert]]
+path = "diagnostics.45.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.45.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.45.related.0.span.start.line"
+equals = 308
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 307
+column = 1
+
+[[json_assert]]
+path = "diagnostics.46.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.46.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.46.related.0.span.start.line"
+equals = 308
+
+[[diagnostics]]
+id = "name.duplicate"
+message = "duplicate record field name `a`"
+[diagnostics.span]
+file = "main.veln"
+line = 314
+column = 22
+
+[[json_assert]]
+path = "diagnostics.47.related.0.kind"
+equals = "duplicate_origin"
+
+[[json_assert]]
+path = "diagnostics.47.related.0.span.start.line"
+equals = 314
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 322
+column = 1
+
+[[json_assert]]
+path = "diagnostics.48.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.48.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.48.related.0.span.start.line"
+equals = 323
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 322
+column = 1
+
+[[json_assert]]
+path = "diagnostics.49.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.49.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.49.related.0.span.start.line"
+equals = 323

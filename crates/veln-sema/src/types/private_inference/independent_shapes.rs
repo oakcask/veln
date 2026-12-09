@@ -16,6 +16,7 @@ pub(super) struct Inputs {
     captures: Vec<Capture>,
     expected: Option<Type>,
     admitted: bool,
+    in_defer: bool,
     refinement_scope: Option<usize>,
 }
 
@@ -143,6 +144,7 @@ pub(super) fn prepare(
             .collect(),
         expected: expected.cloned(),
         admitted: context.expected_is_admitted,
+        in_defer: context.in_defer,
         refinement_scope: context.bindings.match_refinements.scope(),
     };
     if let Some(shape) = shapes.get(&expr.node_id)

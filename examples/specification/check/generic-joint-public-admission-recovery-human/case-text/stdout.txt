@@ -72,3 +72,32 @@ main.veln:236:1: error[effect.missing_public]: public function uses undeclared e
   note: main.veln:237:2: Call to `unresolved_call_bad` requires this effect.
 main.veln:236:1: error[effect.missing_public]: public function uses undeclared effect `db`
   note: main.veln:237:2: Call to `unresolved_call_bad` requires this effect.
+main.veln:245:5: error[defer.nested]: deferred block cannot register another deferred block
+  note: main.veln:244:1: Move the nested `defer` to a cleanup-region body.
+main.veln:258:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:259:2: Call to `nested_defer_bad` requires this effect.
+main.veln:258:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:259:2: Call to `nested_defer_bad` requires this effect.
+main.veln:267:22: error[defer.propagation]: deferred block cannot use `?`
+  note: main.veln:266:1: Handle the `Result` inside the deferred block instead of propagating it with `?`.
+main.veln:277:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:278:2: Call to `deferred_propagation_bad` requires this effect.
+main.veln:277:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:278:2: Call to `deferred_propagation_bad` requires this effect.
+main.veln:284:7: error[type.local_inference_incomplete]: omitted local binding `pending` has no concrete inferred type
+  note: main.veln:284:7: Add a type annotation or a later same-function use that fixes the type.
+main.veln:292:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:293:2: Call to `incomplete_local_bad` requires this effect.
+main.veln:292:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:293:2: Call to `incomplete_local_bad` requires this effect.
+main.veln:299:17: error[type.inference_ambiguous]: constructor `None` needs type context
+main.veln:307:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:308:2: Call to `ambiguous_local_bad` requires this effect.
+main.veln:307:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:308:2: Call to `ambiguous_local_bad` requires this effect.
+main.veln:314:22: error[name.duplicate]: duplicate record field name `a`
+  note: main.veln:314:16: First record field with this name is here.
+main.veln:322:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:323:2: Call to `duplicate_record_bad` requires this effect.
+main.veln:322:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:323:2: Call to `duplicate_record_bad` requires this effect.
