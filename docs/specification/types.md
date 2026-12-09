@@ -480,8 +480,14 @@ example, `fix<Float>(xs, head([]) + 1.0)` can complete `xs` before a later
 also uses the parameter context without a literal. A comparison's fixed
 `Float` operand, such as a monomorphic call returning `Float`, supplies the
 same operand context even when the comparison itself expects `Bool`.
-An independently known numeric result keeps that role through enclosing
-expression forms; it need not be an immediately written literal or call.
+An independently known numeric result keeps that role through unary
+negation, nested arithmetic, blocks, and conditional or match results. For
+example, both `head([]) < -1.0` and `-1.0 > head([])` supply `Float` context
+to `head` when `head<T>(xs: Vec<T>) -> T`. Replacing `head([])` with
+`identity(1)` rejects the `Int` argument under that same context; enclosing
+the fixed peer in a block or conditional does not remove the constraint.
+Discovering that result shape alone neither accepts an invocation nor
+completes a local outside the expression being checked.
 Conversely, a prefix
 containing `identity(1) + 1.0` rejects that selected `Float` call argument and
 supplies no tentative completion to subsequent statements. The contextual-prefix

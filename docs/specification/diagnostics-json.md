@@ -354,7 +354,24 @@ completion. The diagnostics retain these boundaries:
 | Repeating a record literal field name | One `name.duplicate` at each repeated field name | `duplicate_origin` at the first field with that name. |
 | Using a literal in a `let` pattern, including inside a record or constructor | `pattern.refutable_let` at the offending literal | `let_pattern` with the supported pattern forms. |
 | Reading an unresolved value in an initializer | `name.unresolved` at the reference, with `details.namespace: "value"` | No additional binder or instantiation notes for the failed lookup. |
-| Calling an unresolved named target in an initializer | `name.unresolved` at the callee, with `details.namespace: "call_target"` | No additional binder or instantiation notes for the failed lookup. |
+| Calling a missing or inaccessible named target in an initializer or non-tail statement | `name.unresolved` at the callee, with `details.namespace: "call_target"` | No additional binder or instantiation notes for the failed lookup. |
+| Calling an ambiguous bare imported target | `name.ambiguous` at the callee | One `import_candidate` note per contributing import, with its qualified spelling. |
+| Calling a field with method syntax, such as `record.callback(value)` | `type.method_call` at `callback` | A `call_style` note at the call recommends a named function call with an explicit receiver. |
+
+The call-target and method-syntax failures also reject the enclosing
+argument when its block has an otherwise compatible tail. Independent
+callee-base and argument diagnostics remain visible. For example,
+`record.callback(missing(value))` retains both `type.method_call` and
+`name.unresolved`. Independent evaluation effects and later accepted calls can
+still require `effect.missing_public`, with private-wrapper call provenance;
+neither rejected invocation adds its own effects. The call-admission
+[`human`](../../examples/specification/check/generic-joint-public-call-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-call-admission-json/)
+examples corroborate the call-target spans, import candidates, method repair
+notes, and public-effect provenance. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/call_admission.rs)
+also check nested operand diagnostics and effects from evaluating a method's
+base expression.
 
 Impossible, redundant, and non-exhaustive matches inside arguments retain
 `type.match_impossible_variant`, `type.match_redundant_arm`, and
@@ -469,11 +486,6 @@ negation and fixed-`Float` comparison operands. The structured-peer
 [`human`](../../examples/specification/check/generic-joint-public-structured-peers-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-public-structured-peers-json/)
 examples check the same spans and related context for nested numeric results.
-The call-admission
-[`human`](../../examples/specification/check/generic-joint-public-call-admission-human/)
-and [`JSON`](../../examples/specification/check/generic-joint-public-call-admission-json/)
-examples also retain existing name-resolution and unsupported-method diagnostics,
-with public-boundary effect provenance and later independent completion.
 
 Active match refinements of immutable fields and module values also apply to
 numeric operand-block prefixes, including reads through transparent aliases.

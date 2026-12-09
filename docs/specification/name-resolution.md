@@ -625,6 +625,29 @@ Bare names resolve to local bindings. Function calls resolve to:
 - implicit standard prelude helper imports by bare name or `prelude::function`
   form
 
+These rules also select calls inside argument blocks, including their
+initializers and non-tail statements. Bare imports, qualified paths, and
+explicit module aliases that select the same declaration retain its package
+and module owner. An exact test companion keeps its target-specific private
+access in these positions; an unrelated companion gains no such access.
+A failed lookup does not use an inaccessible declaration's result type to
+admit the enclosing argument. A visible non-callable local still shadows an
+imported function, even when that function's return type would fit.
+
+A later valid block tail cannot restore a missing, ambiguous, inaccessible,
+or unsupported call. In particular, calling a record field as
+`record.callback(value)` remains unsupported method syntax, not selection of
+that field's function value. The [argument-admission rules](types.md#explicit-types-with-an-inferred-effect-row)
+define rejection and preserved local completion; the
+[effect rules](effects.md#effect-labels) distinguish independent operand
+evaluation from the rejected invocations. The call-admission
+[`human`](../../examples/specification/check/generic-joint-public-call-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-call-admission-json/)
+examples and the
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/call_admission.rs)
+corroborate these lookup boundaries, including package ownership and exact
+companion access in the semantic tests.
+
 A public function whose variant-refinement visibility check fails anywhere in
 a parameter or result can retain an all-`unknown` signature for same-module
 recovery without publishing a callable signature. A public source ADT whose
