@@ -130,21 +130,7 @@ impl FunctionChecker<'_> {
         indices: &[usize],
         bindings: &mut crate::types::PrivateBindings,
     ) {
-        let binding_places = indices
-            .iter()
-            .enumerate()
-            .filter_map(|(local, &index)| {
-                #[cfg(test)]
-                crate::operator_rules::record_numeric_fact_work();
-                let binding = &self.bindings[index];
-                let place = binding.stable_place.or_else(|| {
-                    self.stable_place_keys
-                        .get(&StablePlaceKey::Root(binding.stable_record_root?))
-                        .copied()
-                })?;
-                Some((place, local))
-            })
-            .collect::<Vec<_>>();
+        let binding_places = self.numeric_shape_binding_places(indices);
         let places = binding_places.iter().copied().collect::<HashMap<_, _>>();
         let mut modules = BTreeSet::new();
         self.numeric_shape_module_roots(expr, &mut modules);
@@ -177,6 +163,24 @@ impl FunctionChecker<'_> {
             })
             .collect();
         bindings.capture_numeric_shape_places(captured_places, facts);
+    }
+
+    fn numeric_shape_binding_places(&self, indices: &[usize]) -> Vec<(usize, usize)> {
+        indices
+            .iter()
+            .enumerate()
+            .filter_map(|(local, &index)| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_fact_work();
+                let binding = &self.bindings[index];
+                let place = binding.stable_place.or_else(|| {
+                    self.stable_place_keys
+                        .get(&StablePlaceKey::Root(binding.stable_record_root?))
+                        .copied()
+                })?;
+                Some((place, local))
+            })
+            .collect()
     }
 
     fn numeric_shape_module_roots(

@@ -446,71 +446,8 @@ fn structured_numeric_chains_have_linear_shape_discovery_work() {
         "remainder",
         "refined-call",
     ] {
-        let measurements = [32, 64, 128, 256].map(|terms| {
-            let declarations = if leaf == "distinct-field" {
-                (0..terms)
-                    .map(|i| format!(" let x{i} = {{value: 1}}\n"))
-                    .collect::<String>()
-            } else {
-                " let x = {value: 1}\n".to_owned()
-            };
-            let expression = (0..terms)
-                .map(|i| match leaf {
-                    "field" => "x.value".to_owned(),
-                    "distinct-field" => format!("x{i}.value"),
-                    "call" => "mono(x.value)".to_owned(),
-                    "refined-call" => "mono(x.state)".to_owned(),
-                    "block" => "begin\n let y = x.value\n y\nend".to_owned(),
-                    "remainder" => "(x.value % 2)".to_owned(),
-                    _ => unreachable!(),
-                })
-                .collect::<Vec<_>>()
-                .join(" + ");
-            let source = if leaf == "refined-call" {
-                format!(
-                    "pub type State\n Ready\n Closed\nend\n\
-                     fn mono(x: State::Ready) -> Int\n 1\nend\n\
-                     fn value(state: State) -> Int\n let x = {{state: state}}\n\
-                     match x.state\n Ready => {expression}\n Closed => 0\nend\nend\n"
-                )
-            } else {
-                format!(
-                    "fn mono(x: Int) -> Int\n x\nend\n\
-                     fn value() -> Int\n{declarations} {expression}\nend\n"
-                )
-            };
-            let parsed = parse(&SourceFile::new("main.veln", source));
-            assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
-            let module = lower_surface_ast(&parsed.tree);
-            crate::operator_rules::take_numeric_shape_work();
-            crate::operator_rules::take_numeric_shape_work_details();
-            let started = std::time::Instant::now();
-            let diagnostics = analyze_surface_module(&module);
-            let total = crate::operator_rules::take_numeric_shape_work();
-            let work = crate::operator_rules::take_numeric_shape_work_details();
-            assert!(diagnostics.is_empty(), "{leaf}: {diagnostics:#?}");
-            eprintln!(
-                "structured leaf={leaf} terms={terms}: analyze={:?}, total={total}, {work:?}",
-                started.elapsed()
-            );
-            assert!(work.references >= terms, "reference walks must be observed");
-            assert!(
-                work.captures >= terms,
-                "snapshot construction must be observed"
-            );
-            assert!(work.facts >= terms, "scoped place facts must be observed");
-            assert!(
-                work.private_visits >= terms,
-                "private inference must be observed"
-            );
-            [
-                total,
-                work.references,
-                work.captures,
-                work.facts,
-                work.private_visits,
-            ]
-        });
+        let measurements =
+            [32, 64, 128, 256].map(|terms| measure_structured_numeric_work(leaf, terms));
         for pair in measurements.windows(2) {
             for category in 0..pair[0].len() {
                 assert!(
@@ -520,6 +457,76 @@ fn structured_numeric_chains_have_linear_shape_discovery_work() {
             }
         }
     }
+}
+
+fn structured_numeric_source(leaf: &str, terms: usize) -> String {
+    let declarations = if leaf == "distinct-field" {
+        (0..terms)
+            .map(|i| format!(" let x{i} = {{value: 1}}\n"))
+            .collect::<String>()
+    } else {
+        " let x = {value: 1}\n".to_owned()
+    };
+    let expression = (0..terms)
+        .map(|i| match leaf {
+            "field" => "x.value".to_owned(),
+            "distinct-field" => format!("x{i}.value"),
+            "call" => "mono(x.value)".to_owned(),
+            "refined-call" => "mono(x.state)".to_owned(),
+            "block" => "begin\n let y = x.value\n y\nend".to_owned(),
+            "remainder" => "(x.value % 2)".to_owned(),
+            _ => unreachable!(),
+        })
+        .collect::<Vec<_>>()
+        .join(" + ");
+    if leaf == "refined-call" {
+        format!(
+            "pub type State\n Ready\n Closed\nend\n\
+             fn mono(x: State::Ready) -> Int\n 1\nend\n\
+             fn value(state: State) -> Int\n let x = {{state: state}}\n\
+             match x.state\n Ready => {expression}\n Closed => 0\nend\nend\n"
+        )
+    } else {
+        format!(
+            "fn mono(x: Int) -> Int\n x\nend\n\
+             fn value() -> Int\n{declarations} {expression}\nend\n"
+        )
+    }
+}
+
+fn measure_structured_numeric_work(leaf: &str, terms: usize) -> [usize; 5] {
+    let source = structured_numeric_source(leaf, terms);
+    let parsed = parse(&SourceFile::new("main.veln", source));
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    crate::operator_rules::take_numeric_shape_work();
+    crate::operator_rules::take_numeric_shape_work_details();
+    let started = std::time::Instant::now();
+    let diagnostics = analyze_surface_module(&module);
+    let total = crate::operator_rules::take_numeric_shape_work();
+    let work = crate::operator_rules::take_numeric_shape_work_details();
+    assert!(diagnostics.is_empty(), "{leaf}: {diagnostics:#?}");
+    eprintln!(
+        "structured leaf={leaf} terms={terms}: analyze={:?}, total={total}, {work:?}",
+        started.elapsed()
+    );
+    assert!(work.references >= terms, "reference walks must be observed");
+    assert!(
+        work.captures >= terms,
+        "snapshot construction must be observed"
+    );
+    assert!(work.facts >= terms, "scoped place facts must be observed");
+    assert!(
+        work.private_visits >= terms,
+        "private inference must be observed"
+    );
+    [
+        total,
+        work.references,
+        work.captures,
+        work.facts,
+        work.private_visits,
+    ]
 }
 
 // A speculative query can complete an input and then roll it back while the

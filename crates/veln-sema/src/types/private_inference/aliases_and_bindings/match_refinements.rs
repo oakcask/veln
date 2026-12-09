@@ -94,13 +94,17 @@ impl MatchRefinements {
                     .insert(target.binding_place(local));
             }
         }
+        self.capture_active_refinements(&places, target);
+    }
+
+    fn capture_active_refinements(&self, places: &BTreeMap<usize, usize>, target: &mut Self) {
         for (&place, facts) in &self.active {
             #[cfg(test)]
             crate::operator_rules::record_numeric_fact_work();
             let captured = places
                 .get(&place)
                 .copied()
-                .or_else(|| self.capture_field_place(place, &places, target));
+                .or_else(|| self.capture_field_place(place, places, target));
             if let (Some(captured), Some(fact)) = (captured, facts.last()) {
                 target.push_refinement(captured, fact.clone());
             }

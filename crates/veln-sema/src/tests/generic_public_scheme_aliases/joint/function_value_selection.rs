@@ -73,26 +73,30 @@ fn joint_function_value_selection_rejects_rigid_row_context_without_leaking_comp
                     type_errors.len() + expected.len(),
                     "{diagnostics:#?}"
                 );
-                let checked = facts(&module, "wrapper");
-                assert!(checked.row_calls.is_empty());
-                if rejection.is_some() {
-                    assert!(checked.generic_values.is_empty());
-                    assert_eq!(checked.generic.len(), usize::from(completion));
-                    for instance in checked.generic.values() {
-                        assert_eq!(instance.target_name, "keep");
-                        assert_eq!(instance.params.as_slice(), &[Type::vec(Type::string())]);
-                        assert_eq!(instance.result, Type::vec(Type::string()));
-                    }
-                } else {
-                    assert_eq!(checked.generic_values.len(), 1);
-                    assert_eq!(checked.generic.len(), 1);
-                    let instance = checked.generic.values().next().unwrap();
-                    assert_eq!(instance.target_name, "consume");
-                    assert_eq!(instance.params.as_slice(), &[Type::int()]);
-                    assert_eq!(instance.result, Type::unit());
-                }
+                assert_function_selection_facts(&module, rejection.is_some(), completion);
             }
         }
+    }
+}
+
+fn assert_function_selection_facts(module: &SurfaceModule, rejected: bool, completion: bool) {
+    let checked = facts(module, "wrapper");
+    assert!(checked.row_calls.is_empty());
+    if rejected {
+        assert!(checked.generic_values.is_empty());
+        assert_eq!(checked.generic.len(), usize::from(completion));
+        for instance in checked.generic.values() {
+            assert_eq!(instance.target_name, "keep");
+            assert_eq!(instance.params.as_slice(), &[Type::vec(Type::string())]);
+            assert_eq!(instance.result, Type::vec(Type::string()));
+        }
+    } else {
+        assert_eq!(checked.generic_values.len(), 1);
+        assert_eq!(checked.generic.len(), 1);
+        let instance = checked.generic.values().next().unwrap();
+        assert_eq!(instance.target_name, "consume");
+        assert_eq!(instance.params.as_slice(), &[Type::int()]);
+        assert_eq!(instance.result, Type::unit());
     }
 }
 
