@@ -146,9 +146,11 @@ argument in parentheses or a `begin` block. This diagnostic boundary also
 holds when ordinary type inference for the consumer fails, an explicit type
 argument is unresolved, or its value-argument count is wrong. A supplied argument
 corresponding to a known fixed parameter still receives that parameter's result
-constraint. An extra argument has no parameter context; unresolved ordinary
-binders and rejected substitutions do not provide one under the
-[inference rules](types.md#inference-rules).
+constraint, including structure supplied by an independently resolved explicit
+type argument. Another unresolved type argument, or an unresolved nested part,
+does not erase that known structure. An extra argument has no parameter context;
+unresolved ordinary binders and rejected inferred substitutions do not provide
+one under the [inference rules](types.md#inference-rules).
 Related entries retain the nested call's explicit instantiation and original
 ordinary and effect-row binders.
 The [effect rules](effects.md#effect-labels) determine whether a public caller
@@ -170,11 +172,13 @@ arity diagnostic, without using the rejected consumer's row solution.
 The unresolved-consumer
 [`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
-examples show `name.unresolved` at the outer explicit type alongside the inner
-call's result mismatch and binder notes. Only the independent argument's `fs`
-effect causes a public-effect diagnostic, not the rejected invocations' `stdio`
-or `net`. They contrast a wrong ordinary-type-list length and an invalid type
-annotation or unavailable refinement base, which exit before parameter checking:
+examples show `name.unresolved` at `Missing` in a written `<String, Missing>`
+list alongside the inner call's result mismatch and binder notes. The resolved
+`String` still supplies the outer `T` parameter's result constraint; failure to
+resolve the other binder does not remove it. Only the independent argument's
+`fs` effect causes a public-effect diagnostic, not the rejected invocations'
+`stdio` or `net`. They contrast a wrong ordinary-type-list length and an invalid
+type annotation or unavailable refinement base, which exit before parameter checking:
 there is no nested result mismatch, and the independently valid nested call
 still requires its invocation effect.
 
@@ -294,7 +298,12 @@ argument block preserves independent effects and later valid completion, but
 adds no missing-effect diagnostic for the rejected enclosing invocation.
 A recursive target rejected before parameter checking does not impose its
 fixed parameter on the nested argument call; that independently accepted call
-retains its own effect requirements.
+retains its own effect requirements. An unresolved explicit ordinary type name
+does not bypass this early rejection. In a source function, it adds
+`name.unresolved` at that type name alongside `type.polymorphic_recursion`,
+without a fabricated nested call-result mismatch. The recursive-admission
+examples retain both `stdio` from the accepted nested invocation and `fs` from
+its argument evaluation.
 
 An expected callable with a remaining effect-row tail is not a complete
 monotype selection context, even when all ordinary types are fixed. This

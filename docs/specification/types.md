@@ -717,9 +717,11 @@ and [`human`](../../examples/specification/check/generic-joint-public-recursive-
 examples corroborate recursion rejection, discarded Int completion, and later
 String completion with only the legitimate evaluation and invocation effects.
 A recursive target rejected before parameter checking instead checks its
-arguments independently, without inventing consumer parameter context. An
-independently valid nested call retains its own invocation effects, as the
-same examples also show.
+arguments independently, without inventing consumer parameter context. This
+also applies when an explicit ordinary type name is unresolved: failure to form
+a complete instance does not bypass the recursive-group restriction or allow
+parameter context from the rejected target. An independently valid nested call
+retains its own invocation effects, as the same examples also show.
 
 The result is an ordinary monomorphic function value, not a stored scheme.
 An alias of `ints` above still accepts only `Int`, and aliasing a monomorphic
@@ -1570,12 +1572,16 @@ consumers, and joint consumers with a complete explicit ordinary list, a known
 parameter type still constrains a nested argument call when the outer consumer
 is rejected, whether that consumer is pure or effectful. This also applies when
 ordinary type inference fails or an explicit type argument is unresolved:
-fixed parameter structure remains known, but unresolved ordinary binders and
-rejected ordinary solutions do not. For example, an unresolved `Missing` in
-`outer<Missing>(renamed<Int>(1))` does not erase `outer`'s fixed `String`
-parameter when that parameter does not mention the ordinary binder. The inner
-call still fails its result constraint, and neither invocation contributes
-effects. The unresolved-consumer
+fixed parameter structure and independently resolved explicit substitutions
+remain known, but unresolved ordinary binders and rejected inferred solutions
+do not. An unresolved part of a written type does not erase its known record
+fields or surrounding resolved type constructors. For example, if
+`outer<T, U>(x: T)` receives
+`outer<String, Missing>(renamed<Int>(argument()))`, `T = String` still
+constrains the inner result even though `U` is unresolved. The inner call fails
+that result constraint, and neither invocation contributes effects. These
+recovery constraints do not accept the outer instance, solve its row, or commit
+argument-local completion. The unresolved-consumer
 [`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
 examples also retain an independently evaluated argument's `fs` effect.
@@ -4086,11 +4092,11 @@ case covers that boundary. Schema predicates do not accept `%`.
   to one local, or distinct locals at depths 64, 128, and 256. Each doubling
   permits at most twice the previous aggregate work plus 32.
   Structured-operand chains use 32, 64, 128, and 256 terms. They cover repeated
-  and distinct record fields both in ordinary bodies and inside `defer`,
-  monomorphic calls, blocks with local bindings, remainder expressions, and
-  calls under a match refinement. Each doubling permits at most twice the
-  previous work plus 64, both in aggregate and
-  separately for reference walks, capture construction, scoped-fact
+  and distinct record fields, monomorphic calls, blocks with local bindings,
+  and remainder expressions, each both in ordinary bodies and inside `defer`.
+  An ordinary-body control also covers calls under a match refinement. Each
+  doubling permits at most twice the previous work plus 64, both in aggregate
+  and separately for reference walks, capture construction, scoped-fact
   construction, and private-inference visits. All these chains require no
   diagnostics.
   The aggregate metric also counts query starts, syntax and lexical shape
@@ -4100,10 +4106,13 @@ case covers that boundary. Schema predicates do not accept `%`.
   The same module checks that speculative completion does not make an
   initially incomplete binding a fixed numeric input. It also checks mixed-mode
   lowering, retained `Int` locals, and independent generic instances and
-  invocation effects across deferred capture and shadowing. A field-read
-  control contrasts a reference before a same-spelled replacement with one
-  after it: shape discovery must not make an otherwise duplicate binding
-  legal by capturing a later reference early.
+  invocation effects across deferred capture and shadowing. Field-read,
+  monomorphic-call, block, and remainder controls contrast a reference before a
+  same-spelled replacement with one after it: shape discovery must not make an
+  otherwise duplicate binding legal by capturing a later reference early.
+  Separate guard checks distinguish capture-independent structured leaves from
+  blocks with an outer-name collision or a nested cleanup registration; a fixed
+  result type alone does not establish capture independence.
 - Atomic state argument inference:
   `crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs`.
 - Refined-match coverage scaling:
