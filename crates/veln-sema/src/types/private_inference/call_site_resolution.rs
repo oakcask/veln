@@ -259,43 +259,13 @@ pub(super) fn private_call_site_function_lookup<'a>(
 ) -> crate::types::signatures::FunctionLookup<'a> {
     use crate::types::signatures::FunctionLookup;
     match segments {
-        [name] => {
-            if let Some(local) = signatures_by_path.get(&(
-                current_package.map(str::to_string),
-                current_module.map(str::to_string),
-                name.clone(),
-            )) {
-                return FunctionLookup::Found(local);
-            }
-            let mut selected: Option<&FunctionSignature> = None;
-            for import in uses.iter().filter(|import| {
-                crate::name_recovery::use_decl_contributes_bare_exports(import)
-                    && import.module_name.as_deref() == current_module
-                    && import.importing_package.as_deref() == current_package
-            }) {
-                let Some(signature) = signatures_by_path
-                    .get(&(
-                        import.resolved_target().package,
-                        Some(import.name.clone()),
-                        name.clone(),
-                    ))
-                    .filter(|signature| signature.visibility == Visibility::Public)
-                else {
-                    continue;
-                };
-                if selected.is_some_and(|previous| !std::ptr::eq(previous, signature)) {
-                    return FunctionLookup::Ambiguous;
-                }
-                selected = Some(signature);
-            }
-            if selected
-                .is_some_and(|signature| signature.module_name.as_deref() != Some("std::prelude"))
-                && crate::source_less_lookup::prelude_symbol(name).is_some()
-            {
-                return FunctionLookup::Ambiguous;
-            }
-            selected.map_or(FunctionLookup::Missing, FunctionLookup::Found)
-        }
+        [name] => private_bare_function_lookup(
+            name,
+            current_module,
+            current_package,
+            uses,
+            signatures_by_path,
+        ),
         [_, .., name] => imported_use_for_path_in_owner(
             uses,
             &segments[..segments.len() - 1],
@@ -313,6 +283,51 @@ pub(super) fn private_call_site_function_lookup<'a>(
         .map_or(FunctionLookup::Missing, FunctionLookup::Found),
         _ => FunctionLookup::Missing,
     }
+}
+
+// Bare names prefer the current owner, then select unambiguous public imports.
+fn private_bare_function_lookup<'a>(
+    name: &str,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    signatures_by_path: &'a FunctionSignatureMap,
+) -> crate::types::signatures::FunctionLookup<'a> {
+    use crate::types::signatures::FunctionLookup;
+    if let Some(local) = signatures_by_path.get(&(
+        current_package.map(str::to_string),
+        current_module.map(str::to_string),
+        name.to_owned(),
+    )) {
+        return FunctionLookup::Found(local);
+    }
+    let mut selected: Option<&FunctionSignature> = None;
+    for import in uses.iter().filter(|import| {
+        crate::name_recovery::use_decl_contributes_bare_exports(import)
+            && import.module_name.as_deref() == current_module
+            && import.importing_package.as_deref() == current_package
+    }) {
+        let Some(signature) = signatures_by_path
+            .get(&(
+                import.resolved_target().package,
+                Some(import.name.to_owned()),
+                name.to_owned(),
+            ))
+            .filter(|signature| signature.visibility == Visibility::Public)
+        else {
+            continue;
+        };
+        if selected.is_some_and(|previous| !std::ptr::eq(previous, signature)) {
+            return FunctionLookup::Ambiguous;
+        }
+        selected = Some(signature);
+    }
+    if selected.is_some_and(|signature| signature.module_name.as_deref() != Some("std::prelude"))
+        && crate::source_less_lookup::prelude_symbol(name).is_some()
+    {
+        return FunctionLookup::Ambiguous;
+    }
+    selected.map_or(FunctionLookup::Missing, FunctionLookup::Found)
 }
 
 pub(crate) fn parameter_annotation_is_omitted(param: &veln_ast::Param) -> bool {

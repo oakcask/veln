@@ -6,6 +6,10 @@ mod defer_captures;
 use defer_captures::DeferCaptures;
 pub(crate) use defer_captures::NumericShapeCaptures;
 
+mod reference_dependencies;
+pub(super) use reference_dependencies::ReferenceDependencies;
+pub(crate) use reference_dependencies::referenced_binding_names;
+
 mod match_refinements;
 use match_refinements::MatchRefinements;
 pub(in crate::types) use match_refinements::PlaceKey;
@@ -429,98 +433,6 @@ pub(super) fn referenced_binding_indices<'e>(
     referenced_binding_names(exprs)
         .into_iter()
         .filter_map(|name| bindings.visible_index(name))
-}
-
-// Node dependencies depend only on immutable syntax. Resolve the retained names
-// against the current lexical bindings on every cache probe; never cache binding
-// indices, completion, scheme identity, refinement or defer state here.
-#[derive(Default)]
-pub(super) struct ReferenceDependencies {
-    names: std::cell::RefCell<BTreeMap<veln_ast::NodeId, std::rc::Rc<BTreeSet<String>>>>,
-}
-
-impl ReferenceDependencies {
-    pub(super) fn names(&self, expr: &Expr) -> std::rc::Rc<BTreeSet<String>> {
-        #[cfg(test)]
-        crate::operator_rules::record_numeric_shape_work();
-        if let Some(names) = self.names.borrow().get(&expr.node_id) {
-            return names.clone();
-        }
-        let mut names = direct_referenced_binding_names(expr)
-            .into_iter()
-            .map(str::to_owned)
-            .collect::<BTreeSet<_>>();
-        expr.for_each_child(&mut |child| names.extend(self.names(child).iter().cloned()));
-        let names = std::rc::Rc::new(names);
-        self.names.borrow_mut().insert(expr.node_id, names.clone());
-        names
-    }
-}
-
-pub(crate) fn referenced_binding_names<'e>(
-    exprs: impl IntoIterator<Item = &'e Expr>,
-) -> BTreeSet<&'e str> {
-    fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
-        #[cfg(test)]
-        crate::operator_rules::record_numeric_shape_work();
-        result.extend(direct_referenced_binding_names(expr));
-        expr.for_each_child(&mut |child| names(child, result));
-    }
-    let mut result = BTreeSet::new();
-    for expr in exprs {
-        names(expr, &mut result);
-    }
-    result
-}
-
-fn direct_referenced_binding_names(expr: &Expr) -> BTreeSet<&str> {
-    fn pattern_names<'a>(pattern: &'a Pattern, result: &mut BTreeSet<&'a str>) {
-        match &pattern.kind {
-            PatternKind::Binding(name) => {
-                result.insert(name);
-            }
-            PatternKind::Record(fields) => {
-                for field in fields {
-                    pattern_names(&field.pattern, result);
-                }
-            }
-            PatternKind::Constructor { args, .. } => {
-                for pattern in args {
-                    pattern_names(pattern, result);
-                }
-            }
-            _ => {}
-        }
-    }
-    fn body_pattern_names<'a>(body: &'a [BodyLine], result: &mut BTreeSet<&'a str>) {
-        for line in body {
-            match &line.kind {
-                BodyLineKind::Let { pattern, .. } => pattern_names(pattern, result),
-                BodyLineKind::Defer { body, .. } => body_pattern_names(body, result),
-                BodyLineKind::Expr { .. } => {}
-            }
-        }
-    }
-    fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
-        // A pattern can reject by colliding with an otherwise unread lexical
-        // name. Capture those names too so admission has the same scope.
-        if let ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } = &expr.kind {
-            body_pattern_names(body, result);
-        }
-        if let ExprKind::Match { arms, .. } = &expr.kind {
-            for arm in arms {
-                pattern_names(&arm.pattern, result);
-            }
-        }
-        if let ExprKind::NamePath { segments, .. } = &expr.kind
-            && let [name] = segments.as_slice()
-        {
-            result.insert(name);
-        }
-    }
-    let mut referenced = BTreeSet::new();
-    names(expr, &mut referenced);
-    referenced
 }
 
 pub(crate) fn collect_pattern_bindings(
