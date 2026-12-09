@@ -3956,8 +3956,11 @@ These rules also apply to `if` and `match` numeric operands inside `defer`.
 Their conditions, scrutinees, patterns, and bodies retain the normal
 [source-order capture rules](name-resolution.md#value-calls-and-shadowing).
 Arm-local bindings and refinements can determine an arm's numeric result, but
-they do not escape the arm. Discovering that result does not make a duplicate
-binding legal or permit nested cleanup registration. The checked
+they do not escape the arm. An earlier `Int`-valued operand can capture a binding
+before a later `Float`-valued operand replaces it. Selecting `Float` for the
+chain does not reorder those references: a reference after the replacement
+cannot authorize that earlier replacement. Discovering a result type does not
+make a duplicate binding legal or permit nested cleanup registration. The checked
 [`deferred branch example`](../../examples/specification/check/numeric-deferred-branch-shapes/)
 illustrates field and literal results, fresh pattern bindings, arm refinements,
 and an independently typed replacement after capture.
@@ -4112,6 +4115,16 @@ case covers that boundary. Schema predicates do not accept `%`.
   64, 128, and 256 terms, with record-field and literal-only results, inside and
   outside `defer`. Additional controls wrap field-result branches in `begin`.
   Literal-only branches require no lexical captures or scoped-place facts.
+  Capture-sensitive `if` chains use 16, 32, 64, and 128 terms with a legal
+  same-spelled replacement in each arm. The first reference occurs in a preceding
+  statement, inside the arm before its replacement, or in an earlier arithmetic
+  operand. These chains obey the same aggregate and per-category doubling bounds
+  above, and their largest inputs must also lower to checked core and typed IR.
+  A collision-free deferred field-branch chain supplies an equal-size control.
+  The [`private-query tests`](../../crates/veln-sema/src/types/private_inference/independent_shapes/tests.rs)
+  apply the same sizes and bounds to capture-sensitive branch chains queried
+  directly by private inference, including its query-preparation work. They
+  require an accepted `Int` result and preservation of the first binding capture.
   The aggregate metric also counts query starts, syntax and lexical shape
   probes, dependency-name insertion and copying, and alias-member construction.
   Preparation work counts even before a retained shape is found. Elapsed time
@@ -4127,6 +4140,11 @@ case covers that boundary. Schema predicates do not accept `%`.
   blocks with an outer-name collision or a nested cleanup registration; a fixed
   result type alone does not establish capture independence. Branch controls
   include conditions, scrutinees, arm-local bindings and refinement restoration.
+  Mixed `Int`/`Float` operands check first-reference ordering in both operand
+  orders, and rejected joint calls must still roll back pending completion even
+  when an earlier operand makes a later replacement legal. Initially incomplete
+  inputs remain ineligible for retained fixed-input evidence after tentative
+  completion, including in capture-sensitive branches.
   The checked [`deferred branch example`](../../examples/specification/check/numeric-deferred-branch-shapes/)
   covers fixed field and literal results, condition and pattern inputs, arm-local
   refinements, and an independently typed replacement after cleanup capture.
