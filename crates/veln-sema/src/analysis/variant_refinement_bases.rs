@@ -254,10 +254,9 @@ fn collect_independent_structural_arity_errors(
             path.type_argument_count,
             current_module,
             declaration_type_parameters,
-        ) {
-            if reported_errors.insert((span_occurrence(&path.application_span), error.clone())) {
-                errors.push((path.written.clone(), error, path.application_span.clone()));
-            }
+        ) && reported_errors.insert((span_occurrence(&path.application_span), error.clone()))
+        {
+            errors.push((path.written.clone(), error, path.application_span.clone()));
         }
     }
 }

@@ -42,6 +42,16 @@ impl FunctionChecker<'_> {
                 })
                 .collect(),
         );
+        self.capture_numeric_shape_places(expr, &indices, &mut bindings);
+        bindings
+    }
+
+    fn capture_numeric_shape_places(
+        &self,
+        expr: &Expr,
+        indices: &[usize],
+        bindings: &mut crate::types::PrivateBindings,
+    ) {
         let binding_places = indices
             .iter()
             .enumerate()
@@ -83,7 +93,6 @@ impl FunctionChecker<'_> {
             })
             .collect();
         bindings.capture_numeric_shape_places(captured_places, facts);
-        bindings
     }
 
     fn numeric_shape_module_roots(

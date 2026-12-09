@@ -67,6 +67,10 @@ fn assert_field_evidence(module: &SurfaceModule, source: &str, explicit: bool) {
         effects.len() + mismatches.len(),
         "{source}\n{diagnostics:#?}"
     );
+    assert_field_instances(module, source, explicit);
+}
+
+fn assert_field_instances(module: &SurfaceModule, source: &str, explicit: bool) {
     let checked = facts(module, "wrapper");
     assert_eq!(
         checked.generic.values().any(|i| i.target_name == "consume"),
@@ -249,22 +253,7 @@ fn numeric_field_facts_restore_after_the_arm_without_narrowing_the_record() {
 #[test]
 fn numeric_field_snapshots_clone_only_the_referenced_place_subset() {
     fn measure(count: usize, query: bool) -> (usize, usize) {
-        let mut source = format!("{CONTEXT}fn wrapper(state: State) -> ()\n");
-        for index in 0..count {
-            source.push_str(&format!(
-                " let unrelated{index} = {{state: state}}\n match unrelated{index}.state\n Ready => ()\n Closed => ()\nend\n"
-            ));
-        }
-        source.push_str(" let holder = {state: state}\n let xs: Vec<Float> = []\n match holder.state\n Ready => begin\n");
-        for index in 0..16 {
-            let expression = if query {
-                "(begin\n fix<Float>(xs, holder.state)\n head(xs)\nend) + noisy<Int>(argument())"
-            } else {
-                "1.0 + noisy<Int>(argument())"
-            };
-            source.push_str(&format!(" let value{index} = {expression}\n"));
-        }
-        source.push_str(" ()\nend\n Closed => ()\nend\n ()\nend\n");
+        let source = snapshot_source(count, query);
         let parsed = parse(&SourceFile::new("main.veln", source));
         assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
         let module = lower_surface_ast(&parsed.tree);
@@ -301,4 +290,24 @@ fn numeric_field_snapshots_clone_only_the_referenced_place_subset() {
     });
     assert_eq!(measurements[0], measurements[1], "{measurements:?}");
     assert_eq!(measurements[1], measurements[2], "{measurements:?}");
+}
+
+fn snapshot_source(count: usize, query: bool) -> String {
+    let mut source = format!("{CONTEXT}fn wrapper(state: State) -> ()\n");
+    for index in 0..count {
+        source.push_str(&format!(
+                " let unrelated{index} = {{state: state}}\n match unrelated{index}.state\n Ready => ()\n Closed => ()\nend\n"
+            ));
+    }
+    source.push_str(" let holder = {state: state}\n let xs: Vec<Float> = []\n match holder.state\n Ready => begin\n");
+    for index in 0..16 {
+        let expression = if query {
+            "(begin\n fix<Float>(xs, holder.state)\n head(xs)\nend) + noisy<Int>(argument())"
+        } else {
+            "1.0 + noisy<Int>(argument())"
+        };
+        source.push_str(&format!(" let value{index} = {expression}\n"));
+    }
+    source.push_str(" ()\nend\n Closed => ()\nend\n ()\nend\n");
+    source
 }
