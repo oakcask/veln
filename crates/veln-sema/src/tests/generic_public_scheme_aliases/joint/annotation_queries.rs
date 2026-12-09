@@ -27,12 +27,25 @@ fn joint_annotation_acceptance_reaches_private_and_expression_effect_queries() {
             ("Vec<Int>", "[0]", true),
             ("Option<Int>::Some", "Some(0)", true),
         ] {
-            assert_annotation_queries(joint, annotation, initializer, accepted);
+            assert_annotation_queries(joint, annotation, initializer, accepted, false);
         }
     }
 }
 
-fn assert_annotation_queries(joint: bool, annotation: &str, initializer: &str, accepted: bool) {
+#[test]
+fn nominal_annotation_queries_agree_on_admission_and_invocation_effects() {
+    for joint in [false, true] {
+        assert_annotation_queries(joint, "fn() -> Int effects [Ask]", "ask", true, true);
+    }
+}
+
+fn assert_annotation_queries(
+    joint: bool,
+    annotation: &str,
+    initializer: &str,
+    accepted: bool,
+    nominal: bool,
+) {
     let source = format!(
         "fn consume{}(value: Int) -> () effects [net]\n ()\nend\n\
                  fn argument() -> () effects [fs]\n ()\nend\n\
@@ -40,9 +53,25 @@ fn assert_annotation_queries(joint: bool, annotation: &str, initializer: &str, a
         if joint { "<T, effect E>" } else { "" },
         if joint { "<Int>" } else { "" },
     );
-    let parsed = veln_syntax::parse(&SourceFile::new("main.veln", &source));
+    let source = if nominal {
+        format!(
+            "effect Ask\n value() -> Int\nend\neffect Other\n value() -> Int\nend\nfn ask() -> Int effects [Ask]\n 1\nend\n{source}"
+        )
+    } else {
+        source
+    };
+    let source_file = SourceFile::new("main.veln", &source);
+    let parsed = veln_syntax::parse(&source_file);
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
+    let module = if nominal {
+        veln_ast::lower_surface_ast_with_module_identity(
+            &parsed.tree,
+            "main".into(),
+            source_file.span(veln_source::TextRange::at(0)),
+        )
+    } else {
+        lower_surface_ast(&parsed.tree)
+    };
     let environment = TypeEnvironment::from_module(&module);
     assert_inferred_annotation_effects(&environment, accepted, &source);
     let functions = environment
@@ -66,7 +95,7 @@ fn assert_annotation_queries(joint: bool, annotation: &str, initializer: &str, a
         retry_generic_arguments: true,
         incomplete_argument: None,
         uses: &environment.uses,
-        current_module: None,
+        current_module: nominal.then_some("main"),
         current_package: None,
         bindings: &bindings,
         adts: &environment.adts,
@@ -78,7 +107,7 @@ fn assert_annotation_queries(joint: bool, annotation: &str, initializer: &str, a
         effects_by_function: &effects,
         companion_access_targets: &access,
         companion_effect_access_targets: &effect_access,
-        user_effects: &[],
+        user_effects: &environment.effects,
         handlers: &[],
     };
     assert_expression_annotation_queries(&module, &context, accepted, &source);
@@ -122,8 +151,8 @@ fn assert_private_annotation_query(
     let queried = infer_checked_effect_argument_type(
         argument,
         &Type::int(),
-        None,
-        None,
+        context.current_module,
+        context.current_package,
         context.uses,
         context.bindings,
         context.argument_types.get_or_init(|| {
@@ -135,7 +164,7 @@ fn assert_private_annotation_query(
             in_defer: false,
             value_environment: context.value_environment,
             functions: EffectFunctionResolver::new(context),
-            effects: &[],
+            effects: context.user_effects,
             handlers: &[],
             companion_access_targets: context.companion_effect_access_targets,
         },

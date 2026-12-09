@@ -96,16 +96,7 @@ fn infer_private_compiler_known_call(
         callee,
         expected,
         handle.as_ref(),
-        |ty| {
-            canonicalize_private_annotation_type(
-                ty,
-                context.uses,
-                context.current_module,
-                context.current_package,
-                context.adts,
-                context.type_parameters,
-            )
-        },
+        |ty| context.canonicalize_annotation_type(ty),
     )?;
     context.accepted &= args.len() == signature.params.len();
     for (index, arg) in args.iter().enumerate() {

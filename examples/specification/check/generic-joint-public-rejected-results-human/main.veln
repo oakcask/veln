@@ -1,0 +1,63 @@
+fn head<T>(xs: Vec<T>) -> T
+ head<T>(xs)
+end
+fn noisy<T>(x: T) -> T effects [random]
+ x
+end
+fn argument() -> Int effects [fs]
+ 1
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [stdio]
+ xs
+end
+pub fn kept = keep
+
+fn sum() -> ()
+ let local = ((kept))
+ let value = (begin
+  let xs = []
+  let rejected: String = kept<Float>(xs)
+  let fixed: Vec<Int> = xs
+  head(xs)
+ end) + noisy(argument())
+ ()
+end
+
+fn reversed() -> ()
+ let local = ((kept))
+ let value = noisy(argument()) + (begin
+  let xs = []
+  let rejected: String = local<Float>(xs)
+  let fixed: Vec<Int> = xs
+  head(xs)
+ end)
+ ()
+end
+
+fn control() -> ()
+ let local = ((kept))
+ let value = (begin
+  let xs = []
+  let rejected: String = keep<Float>(xs)
+  let fixed: Vec<Int> = xs
+  head(xs)
+ end)
+ let independent = noisy(argument())
+ ()
+end
+
+pub fn caller() -> ()
+ sum()
+ reversed()
+ control()
+end
+
+# An accepted prefix still completes Float and supplies Float numeric context.
+pub fn accepted() -> Float effects [stdio]
+ (begin
+  let xs = []
+  let value: Vec<Float> = kept<Float>(xs)
+  let fixed: Vec<Float> = xs
+  head(xs)
+ end) + 1.0
+end

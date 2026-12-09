@@ -514,9 +514,25 @@ including reads through transparent aliases. They do not narrow the root's
 written type or remain available after the arm ends. A rejected prefix call,
 including a monomorphic declaration or local callable, supplies no tentative
 completion to later statements. A value-arity error still rejects the enclosing
-argument even when checked lowering reports that error later. Shape discovery
-alone does not commit completion or admit a call. A rejected enclosing invocation still
-rolls completion back, without erasing earlier accepted facts.
+argument even when checked lowering reports that error later.
+
+An initializer's result annotation can also reject a prefix call after its
+parameter and effect-row constraints succeed. That rejection discards the
+call's tentative argument-local completion before later statements supply a
+numeric shape. For example, after `let bad: String = kept<Float>(xs)` rejects
+its `Vec<Float>` result, a later `let fixed: Vec<Int> = xs` can complete the
+previously empty vector as `Vec<Int>`. A subsequent `head(xs)` then supplies
+`Int`, not `Float`, context to a sibling omitted ordinary call. The rejected
+call's own fixed result shape remains independent of this rollback; it does
+not make rejected completion available to later uses. Independent argument
+evaluation and accepted sibling invocation effects remain required, while the
+rejected invocation contributes none. The result-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-rejected-results-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-rejected-results-human/)
+examples corroborate these rules in both operand orders and with the expressions
+in separate statements. Shape discovery alone does not commit completion or
+admit a call. A rejected enclosing invocation still rolls completion back,
+without erasing earlier accepted facts.
 
 Numeric shape discovery uses the enclosing function's rigid binder scope and
 [recursive-group restrictions](#explicit-generic-direct-calls), including through

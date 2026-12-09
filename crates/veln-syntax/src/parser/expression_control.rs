@@ -536,6 +536,12 @@ fn cleanup_type_paths(source: &SourceFile, tokens: &[Token]) -> Vec<TypePathSegm
     let mut paths = Vec::new();
     let mut cursor = 0usize;
     while cursor < tokens.len() {
+        // Function effects are labels, not nominal type references. Match the
+        // declaration-body annotation scanner for block-local annotations.
+        if tokens[cursor].kind == TokenKind::Effects {
+            cursor = super::type_paths::skip_effect_clause(tokens, cursor);
+            continue;
+        }
         if !matches!(
             tokens[cursor].kind,
             TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole

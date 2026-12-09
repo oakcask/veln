@@ -176,3 +176,37 @@ fn begin_header_at_eof_reports_missing_newline_and_end() {
         lex(&source).tokens
     );
 }
+
+#[test]
+fn block_function_annotations_do_not_classify_effect_labels_as_type_paths() {
+    // Keep the real qualified payload path while excluding qualified labels
+    // and row tails from metadata consumed by semantic annotation validation.
+    let source = SourceFile::new(
+        "cleanup.veln",
+        "fn wrapper() -> ()\n begin\n let cb: fn(api::Input) -> api::Output effects [signals::Ask, ...E] = callback\n ()\n end\nend\n",
+    );
+    let output = parse(&source);
+    assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
+    let BodyLine::Expr { expr, .. } = &first_function(&output).body[0] else {
+        panic!()
+    };
+    let ExprKind::Begin { body, .. } = &expr.kind else {
+        panic!()
+    };
+    let BodyLine::Let {
+        annotation_paths,
+        annotation_refinements,
+        ..
+    } = &body[0]
+    else {
+        panic!()
+    };
+    assert_eq!(
+        annotation_paths
+            .iter()
+            .map(|p| p.segments.join("::"))
+            .collect::<Vec<_>>(),
+        ["api::Input", "api::Output"]
+    );
+    assert!(annotation_refinements.is_empty());
+}

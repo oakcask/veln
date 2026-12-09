@@ -256,6 +256,23 @@ and [`human`](../../examples/specification/check/generic-joint-public-admission-
 examples corroborate the original failures, retained argument effects, and
 later independent local completion, alongside accepted controls.
 
+A valid local function-type annotation preserves nominal effect identity in its
+module, package, import, and companion-access context. Adding that annotation to
+a callback binding does not suppress an enclosing accepted invocation's effects.
+For example, `let cb: fn() -> Int effects [Ask] = ask` has the same effect
+identity as the unannotated binding when `ask` declares that `Ask`. This rule
+also applies to imported effects and source-loaded dependency owners. A public
+caller of a private wrapper must still declare the enclosing invocation's
+concrete effects as well as any callback effects actually invoked. The
+nominal-annotation
+[`JSON`](../../examples/specification/check/generic-joint-public-nominal-annotations-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-nominal-annotations-human/)
+examples observe missing `stdio` through public and imported transparent schemes,
+with fully declared controls. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/nominal_annotations.rs)
+also check dependency ownership and rejection of incompatible or inaccessible
+annotations.
+
 Legal operator widening and supported refined or inline `Result` propagation
 retain the enclosing invocation's effects. Semantic annotation rejection and
 violations of an outer deferred computation's restrictions do not retain those

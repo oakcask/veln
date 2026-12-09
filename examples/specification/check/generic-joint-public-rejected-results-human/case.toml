@@ -1,0 +1,11 @@
+# Compiler/CLI contract: reject only the fixed result mismatch, roll back
+# completion, and retain independent argument and sibling invocation effects.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

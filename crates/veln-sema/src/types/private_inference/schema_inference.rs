@@ -71,14 +71,10 @@ fn enclosing_result_error(context: &PrivateSignatureInferContext<'_, '_>) -> Opt
             .and_then(|owner| context.signatures_by_path?.get(owner))
             .map(|signature| std::borrow::Cow::Borrowed(&signature.return_type))
             .unwrap_or_else(|| {
-                std::borrow::Cow::Owned(canonicalize_private_annotation_type(
-                    parse_type_or_unknown(Some(&ret.annotation)),
-                    context.uses,
-                    context.current_module,
-                    context.current_package,
-                    context.adts,
-                    context.type_parameters,
-                ))
+                std::borrow::Cow::Owned(
+                    context
+                        .canonicalize_annotation_type(parse_type_or_unknown(Some(&ret.annotation))),
+                )
             })
     });
     enclosing_return

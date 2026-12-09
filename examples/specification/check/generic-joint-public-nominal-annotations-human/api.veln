@@ -1,0 +1,10 @@
+pub effect Ask
+ value() -> Int
+end
+pub fn ask() -> Int effects [Ask]
+ 2
+end
+fn consume<T, effect E>(x: T) -> T effects [stdio]
+ x
+end
+pub fn sink = consume

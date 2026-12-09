@@ -404,14 +404,7 @@ fn infer_private_local_annotation(
         )
     });
     context.accepted &= parsed.is_ok() && accepted.unwrap_or(true);
-    canonicalize_private_annotation_type(
-        parsed.unwrap_or(Type::Unknown),
-        context.uses,
-        context.current_module,
-        context.current_package,
-        context.adts,
-        context.type_parameters,
-    )
+    context.canonicalize_annotation_type(parsed.unwrap_or(Type::Unknown))
 }
 
 // Capture alias identities before checking the initializer or publishing locals.
@@ -451,6 +444,10 @@ fn infer_private_let_initializer(
 ) -> (Type, bool, bool) {
     match annotation_type {
         Some(annotation_type) => {
+            // A call can admit its arguments before its fixed result is
+            // compared with this annotation. Keep completion tentative through
+            // that comparison, including inside disposable numeric snapshots.
+            context.bindings.begin_inference_transaction();
             let actual = context.infer_outcome(expr, Some(&annotation_type));
             let may_contribute = crate::type_relations::is_assignable_nested_with_registry(
                 &annotation_type,
@@ -460,7 +457,13 @@ fn infer_private_let_initializer(
             if !may_contribute {
                 *context.failures += 1;
             }
-            (annotation_type, may_contribute, actual.accepted)
+            let accepted = may_contribute && actual.accepted;
+            if accepted {
+                context.bindings.commit_inference_transaction();
+            } else {
+                context.bindings.rollback_inference_transaction();
+            }
+            (annotation_type, may_contribute, accepted)
         }
         None => {
             let actual = context.infer_unannotated_initializer_outcome(expr, single_binding);
@@ -469,6 +472,9 @@ fn infer_private_let_initializer(
     }
 }
 
+// Early private-signature discovery has no nominal effect environment and
+// uses this recovery-only canonicalizer. Admission queries must instead use
+// PrivateSignatureInferContext::canonicalize_annotation_type.
 pub(crate) fn canonicalize_private_annotation_type(
     ty: Type,
     uses: &[UseDecl],
