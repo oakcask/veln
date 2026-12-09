@@ -348,7 +348,7 @@ completion. The diagnostics retain these boundaries:
 | Decomposing `{present: 0}` with `let {missing: value}` | `type.field_missing` at the missing pattern field | No field-access base note. |
 | Returning `42` from a deferred block | `defer.non_unit` at the non-Unit result | `repair_hint` at the deferred body; the hint remains a related note in human output. |
 | Registering another `defer` inside a deferred computation, including through a nested block or branch | `defer.nested` at the nested registration | `repair_hint` identifying where to move the registration. |
-| Using `?` inside a deferred computation | `defer.propagation` at the propagation expression | `repair_hint` to handle the result inside the deferred computation. |
+| Using `?` inside a deferred computation | `defer.propagation` at the `?` token | `repair_hint` to handle the result inside the deferred computation. |
 | Leaving `let pending = []` unresolved when its block ends | `type.local_inference_incomplete` at the local binding | `repair_hint` to add an annotation or a constraining use. |
 | Leaving `let pending = None` unresolved when its block ends | `type.inference_ambiguous` at the constructor | No related context for this ambiguous constructor. |
 | Repeating a record literal field name | One `name.duplicate` at each repeated field name | `duplicate_origin` at the first field with that name. |
@@ -464,6 +464,18 @@ examples check the argument spans, original binder and enclosing instantiation
 notes, and private-wrapper provenance for independent public-effect requirements.
 Rejected prefixes and enclosing invocations add no missing-public-effect
 diagnostic for their own invocation effects.
+
+A legal replacement of a `defer`-captured binding likewise preserves the
+prefix's numeric context without a `name.duplicate` diagnostic. An incompatible
+omitted ordinary sibling call still reports `type.mismatch` at its argument,
+with the original binder, expected result, and enclosing joint instantiation
+in related notes. Rejection leaves an incomplete local available for later
+completion at another type. The captured-prefix
+[`human`](../../examples/specification/check/generic-joint-public-numeric-defer-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-numeric-defer-json/)
+examples check that mismatch and its related context. They also distinguish
+retained argument-evaluation effects from rejected invocation effects and
+an accepted explicit-instance control.
 
 Accepted module-data reads and top-level `match` literal
 patterns admitted by the [type recovery rules](types.md#explicit-types-with-an-inferred-effect-row)

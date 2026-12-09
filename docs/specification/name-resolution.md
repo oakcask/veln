@@ -834,6 +834,18 @@ identity as a deferred block containing only that expression. Its operand span
 is the deferred computation's scope; names declared inside an explicit operand
 block do not escape to subsequent body lines.
 
+Capture permits only a later replacement of that declaration. A reference
+written after a duplicate binding does not retroactively make that binding
+legal. The replacement has its own identity and needs its own deferred capture
+before it can be replaced again. These source-order rules also apply across
+numeric operands: a deferred reference in the left operand can permit a later
+replacement in the right operand, without exposing operand-local bindings
+outside their scopes. Rejecting tentative type completion does not erase the
+reference or move its capture earlier in the source. The
+[`binding-admission tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/binding_admission.rs)
+and [`numeric capture tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_defer_snapshot.rs)
+corroborate declaration identity, capture order, and sibling-operand visibility.
+
 In a deferred computation, calls through a [local generic function scheme alias](types.md#local-generic-function-scheme-aliases)
 reference and capture the source local binding, even though the call targets
 its owning declaration. This applies to explicit calls and, for ordinary-only

@@ -474,8 +474,11 @@ an operand block retains the valid explicit list's substitution; its declaration
 binder is not an unselected numeric type. Block-prefix statements supply their
 normal source-order local completion to the tail's shape. A legal replacement
 of a binding already captured by `defer` does not reject that prefix or erase
-its numeric context. Capture permission belongs to that declaration, not to a
-later uncaptured replacement with the same name. The captured-prefix
+its numeric context. The
+[source-order capture rules](name-resolution.md#value-calls-and-shadowing)
+also apply when the capture is written in a preceding operand. Retaining that
+lexical capture does not publish tentative monotype completion from numeric
+shape discovery. The captured-prefix
 [`JSON`](../../examples/specification/check/generic-joint-public-numeric-defer-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-numeric-defer-human/)
 examples observe a rejected sibling instance and successful later completion
