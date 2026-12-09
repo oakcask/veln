@@ -449,6 +449,24 @@ examples check these outcomes, original binder and enclosing instantiation
 notes, and the retained public-effect diagnostics from independent evaluation
 and accepted calls.
 
+Known numeric context also applies inside an operand-block prefix. If an
+accepted prefix completes a local as `Float`, an incompatible omitted ordinary
+sibling call reports its `call_argument` mismatch at the sibling's argument,
+not at the prefix. Conversely, a prefix containing `identity(1) + 1.0` reports
+its mismatch at the inner `1`, with expected `Float`, actual `Int`, and the
+original binder and expected result context in related notes. That rejected
+prefix cannot cause a sibling mismatch through tentative completion. A later
+valid prefix call can still complete the local with another type. Rejection of
+the enclosing consumer discards that completion; without a later valid use,
+the local retains `type.local_inference_incomplete`. Neither failure adds a
+`call_result` mismatch merely because a numeric result is known. The
+contextual-prefix
+[`human`](../../examples/specification/check/generic-joint-public-contextual-prefix-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-contextual-prefix-json/)
+examples check these primary spans, related instantiation context, and the
+[public-effect distinctions](effects.md#effect-labels), including expected-only
+negation and fixed-`Float` comparison operands.
+
 Active match refinements of immutable fields and module values also apply to
 numeric operand-block prefixes, including reads through transparent aliases.
 A prefix call that accepts the refined value can establish the sibling's

@@ -232,6 +232,21 @@ explicit-call controls. The
 [`numeric-shape semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_shape_evidence.rs)
 also check retained call instances and independent later completion.
 
+Known numeric context also applies inside a block prefix's nested arithmetic,
+negation, or comparison under the
+[type rules](types.md#explicit-types-with-an-inferred-effect-row).
+An accepted prefix can establish a `Float` context that rejects a later omitted
+ordinary sibling call. Neither that sibling nor the enclosing consumer then
+contributes invocation effects. Conversely, if the numeric context rejects a
+prefix argument, that prefix supplies no tentative local completion to later
+statements. A later accepted call in the operand block still contributes its
+invocation effects, even though the earlier failure rejects the enclosing
+consumer. The contextual-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-contextual-prefix-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-contextual-prefix-human/)
+examples distinguish these outcomes from accepted explicit-instance controls
+and retain independent argument-evaluation effects in each rejected case.
+
 Legal lexical bindings do not remove invocation effects. Constructor payload
 locals, including nested record and constructor patterns, retain their types
 for subsequent argument reads. A legal replacement of a `defer`-captured
