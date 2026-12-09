@@ -1,6 +1,15 @@
 use super::*;
 
 impl TypeEnvironment {
+    pub(crate) fn annotation_effect_declarations(
+        &self,
+    ) -> super::super::call_query_facts::AnnotationEffectDeclarations {
+        super::super::call_query_facts::AnnotationEffectDeclarations {
+            effects: self.effects.clone(),
+            companion_access_targets: self.companion_effect_access_targets.clone(),
+        }
+    }
+
     // Acceptance is independent of the canonical recovery type. In particular,
     // a rejected refinement can recover to an ordinary nominal type or Unknown,
     // and schema-only primitives can retain an otherwise usable parsed shape.

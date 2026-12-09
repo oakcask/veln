@@ -527,7 +527,7 @@ fn canonical_type_name_without_descriptor(
     }
 }
 
-fn canonical_declared_effects(
+pub(super) fn canonical_declared_effects(
     declared: Vec<String>,
     uses: &[UseDecl],
     quarantined_uses: &[UseDecl],

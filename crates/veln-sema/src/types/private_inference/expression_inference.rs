@@ -385,6 +385,16 @@ pub(crate) struct PrivateSignatureInferContext<'a, 'f> {
 impl PrivateSignatureInferContext<'_, '_> {
     pub(super) fn canonicalize_annotation_type(&self, ty: Type) -> Type {
         let Some(declarations) = self.effect_declarations else {
+            if let Some(signatures) = self.signatures_by_path {
+                return signatures.canonicalize_annotation_type(
+                    ty,
+                    self.uses,
+                    self.current_module,
+                    self.current_package,
+                    self.adts,
+                    self.type_parameters,
+                );
+            }
             return canonicalize_private_annotation_type(
                 ty,
                 self.uses,
@@ -396,7 +406,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         };
         // Annotation validity and canonical identity are separate facts. Use
         // the same nominal declarations and companion access as effect lookup,
-        // not the empty environment used by early signature recovery.
+        // including queries that run after private signature discovery.
         crate::types::signature_collection::canonicalize_type_effects_with_context(
             ty,
             self.uses,

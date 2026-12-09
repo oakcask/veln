@@ -1,8 +1,8 @@
 use super::*;
 use crate::types::effect_call_resolution::EffectModuleValues;
 
-// Borrow declaration and access data only at the effect-query boundary. Ordinary
-// private-signature inference keeps its existing recovery behavior.
+// Full effect queries also need values, handlers and a function resolver. Early
+// private-signature queries share only the nominal annotation declaration facts.
 #[derive(Clone, Copy)]
 pub(crate) struct EffectArgumentDeclarations<'a> {
     // The caller's lexical cleanup scope, not the invoked callback's scope.

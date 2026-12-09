@@ -449,4 +449,5 @@ mod recursive_admission;
 mod numeric_recursive_prefix;
 
 mod nominal_annotations;
+mod nominal_private_results;
 mod numeric_rejected_results;

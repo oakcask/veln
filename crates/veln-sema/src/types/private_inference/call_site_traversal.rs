@@ -53,6 +53,7 @@ pub(crate) fn collect_private_call_site_constraints(
         function,
         caller_key.as_ref(),
         context.signatures_by_path,
+        context.uses,
     );
 
     collect_private_call_site_body_constraints(
@@ -71,11 +72,17 @@ fn private_call_site_declared_return(
     function: &Function,
     caller_key: Option<&FunctionKey>,
     signatures_by_path: &FunctionSignatureMap,
+    uses: &[UseDecl],
 ) -> Option<Type> {
     if function.type_binders.is_empty()
         && let Some(return_type) = function.return_type.as_deref()
     {
-        return Some(parse_type_or_unknown(Some(return_type)));
+        return Some(signatures_by_path.canonicalize_annotation_effect_labels(
+            &parse_type_or_unknown(Some(return_type)),
+            uses,
+            function.module_name.as_deref(),
+            function.package_name.as_deref(),
+        ));
     }
     caller_key
         .and_then(|key| signatures_by_path.get(key))
@@ -105,15 +112,22 @@ fn collect_private_call_site_body_constraints(
                 let annotation_type = annotation.as_deref().map(|annotation| {
                     let ty = parse_type_or_unknown(Some(annotation));
                     if type_parameters.name_count() == 0 {
-                        ty
+                        context
+                            .signatures_by_path
+                            .canonicalize_annotation_effect_labels(
+                                &ty,
+                                context.uses,
+                                current_module,
+                                current_package,
+                            )
                     } else {
-                        canonicalize_private_call_site_annotation(
+                        context.signatures_by_path.canonicalize_annotation_type(
                             ty,
+                            context.uses,
                             current_module,
                             current_package,
-                            context.uses,
                             context.adts,
-                            type_parameters,
+                            Some(type_parameters),
                         )
                     }
                 });
@@ -307,27 +321,6 @@ pub(crate) fn collect_private_call_site_expr_constraints(
         | ExprKind::Unit
         | ExprKind::TypeApply { .. } => {}
     }
-}
-
-fn canonicalize_private_call_site_annotation(
-    ty: Type,
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    uses: &[UseDecl],
-    adts: &AdtRegistry,
-    type_parameters: &TypeParameterIdentityContext<'_>,
-) -> Type {
-    crate::types::signature_collection::canonicalize_type_effects_with_context(
-        ty,
-        uses,
-        &[],
-        current_module,
-        current_package,
-        &[],
-        adts,
-        &BTreeMap::new(),
-        Some(type_parameters),
-    )
 }
 
 pub(crate) fn collect_private_parameter_constraints(

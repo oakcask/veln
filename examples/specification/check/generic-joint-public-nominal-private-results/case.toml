@@ -1,0 +1,15 @@
+# Compiler/CLI contract: valid nominal callback annotations must not block
+# private result inference through explicit joint declarations and aliases.
+# Each caller result is unused and supplies no expected type to the wrapper.
+command = ["check", "--json", "."]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

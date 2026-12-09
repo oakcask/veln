@@ -183,6 +183,7 @@ impl ExplicitCallTypes {
             })
             .collect::<HashMap<_, _>>();
         let mut index = Self {
+            annotation_effects: std::sync::Arc::new(environment.annotation_effect_declarations()),
             inferred_declarations: inferred_declarations(functions, environment),
             recursive_callers: environment.recursive_generic_callers(module),
             joint_schemes: joint_scheme_binders(functions, environment),

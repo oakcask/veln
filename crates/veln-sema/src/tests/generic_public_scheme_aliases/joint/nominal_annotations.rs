@@ -1,6 +1,6 @@
 use super::*;
 
-const DECLARATIONS: &str = "pub effect Ask\n value() -> Int\nend\npub effect Other\n value() -> Int\nend\npub fn ask() -> Int effects [Ask]\n 1\nend\nfn consume<T, effect E>(x: T) -> T effects [stdio]\n x\nend\npub fn sink = consume\n";
+pub(super) const DECLARATIONS: &str = "pub effect Ask\n value() -> Int\nend\npub effect Other\n value() -> Int\nend\npub fn ask() -> Int effects [Ask]\n 1\nend\nfn consume<T, effect E>(x: T) -> T effects [stdio]\n x\nend\npub fn sink = consume\n";
 
 // Annotation presence must not change nominal effect identity or whether the
 // enclosing instance contributes its concrete invocation effects.
@@ -61,7 +61,7 @@ fn joint_nominal_annotations_resolve_imported_and_dependency_effect_owners() {
     }
 }
 
-fn assert_nominal_invocation(
+pub(super) fn assert_nominal_invocation(
     module: &SurfaceModule,
     target: &str,
     effect: &str,

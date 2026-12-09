@@ -21,11 +21,22 @@ pub(crate) struct ExplicitCallTypes {
     // The same immutable owner-validation snapshot feeds private type queries
     // and both effect collectors. Recovery types never stand in for this fact.
     pub(crate) local_annotations: std::sync::Arc<LocalAnnotationAcceptance>,
+    // Nominal identity is available before effect inference. Keep one immutable
+    // declaration snapshot for early body-return and call-site type queries;
+    // annotation acceptance alone cannot recover owner-qualified effect labels.
+    pub(crate) annotation_effects: std::sync::Arc<AnnotationEffectDeclarations>,
     pub(crate) inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
     // Immutable caller/group identity shared by selection and call admission.
     pub(crate) recursive_callers:
         HashMap<crate::semantic_model::FunctionKey, RecursiveGenericCaller>,
     pub(crate) joint_schemes: HashMap<crate::semantic_model::FunctionKey, String>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct AnnotationEffectDeclarations {
+    pub(crate) effects: Vec<super::signatures::EffectSignature>,
+    pub(crate) companion_access_targets:
+        std::collections::BTreeMap<String, super::signatures::CompanionAccessTarget>,
 }
 
 // The declaration owner, not an alias spelling, selects a recursive group.

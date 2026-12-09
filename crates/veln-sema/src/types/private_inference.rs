@@ -65,6 +65,73 @@ pub(crate) struct FunctionSignatureMap {
     explicit_calls: std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 }
 
+impl FunctionSignatureMap {
+    // Call-site constraints retain written variant subsets, even when they
+    // cover a single-constructor ADT. Resolving labels must not widen those
+    // expected types into the base ADT during private signature recovery.
+    fn canonicalize_annotation_effect_labels(
+        &self,
+        ty: &Type,
+        uses: &[UseDecl],
+        current_module: Option<&str>,
+        current_package: Option<&str>,
+    ) -> Type {
+        let canonicalize = |child: &Type| {
+            self.canonicalize_annotation_effect_labels(child, uses, current_module, current_package)
+        };
+        let mut ty = ty.map_structure(&mut |child| canonicalize(child), &mut |alternatives| {
+            alternatives
+                .iter()
+                .map(|(name, args, variant)| {
+                    (
+                        name.clone(),
+                        args.iter().map(&canonicalize).collect(),
+                        variant.clone(),
+                    )
+                })
+                .collect()
+        });
+        if let Type::Function { effects, .. } = &mut ty {
+            let declarations = &self.explicit_calls.annotation_effects;
+            *effects = super::signature_collection::canonical_declared_effects(
+                std::mem::take(effects),
+                uses,
+                &[],
+                current_module,
+                current_package,
+                &declarations.effects,
+                &declarations.companion_access_targets,
+            );
+        }
+        ty
+    }
+
+    fn canonicalize_annotation_type(
+        &self,
+        ty: Type,
+        uses: &[UseDecl],
+        current_module: Option<&str>,
+        current_package: Option<&str>,
+        adts: &AdtRegistry,
+        type_parameters: Option<&super::TypeParameterIdentityContext<'_>>,
+    ) -> Type {
+        super::signature_collection::canonicalize_type_effects_with_context(
+            ty,
+            uses,
+            &[],
+            current_module,
+            current_package,
+            &self.explicit_calls.annotation_effects.effects,
+            adts,
+            &self
+                .explicit_calls
+                .annotation_effects
+                .companion_access_targets,
+            type_parameters,
+        )
+    }
+}
+
 impl std::ops::Deref for FunctionSignatureMap {
     type Target = BTreeMap<FunctionKey, FunctionSignature>;
     fn deref(&self) -> &Self::Target {

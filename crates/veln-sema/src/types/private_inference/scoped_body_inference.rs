@@ -472,8 +472,8 @@ fn infer_private_let_initializer(
     }
 }
 
-// Early private-signature discovery has no nominal effect environment and
-// uses this recovery-only canonicalizer. Admission queries must instead use
+// Recovery-only queries without declaration facts use this canonicalizer.
+// Private signature discovery and admission queries must instead use
 // PrivateSignatureInferContext::canonicalize_annotation_type.
 pub(crate) fn canonicalize_private_annotation_type(
     ty: Type,
