@@ -1,0 +1,11 @@
+# Compiler human contract: captured-shadow prefix context rejects the omitted
+# sibling instance, rolls back completion, and preserves only legitimate effects.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

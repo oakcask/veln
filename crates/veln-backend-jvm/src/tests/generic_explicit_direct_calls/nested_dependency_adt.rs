@@ -53,6 +53,24 @@ fn joint_public_nested_dependency_adt_let_instances_keep_owner_types_and_callbac
             "Some([1, 2])",
             veln_core::CoreType::option(veln_core::CoreType::vec(veln_core::CoreType::int())),
         ),
+        (
+            "fn(Int, Int) -> Int",
+            "plus",
+            veln_core::CoreType::Function {
+                params: vec![veln_core::CoreType::int(), veln_core::CoreType::int()],
+                variadic: None,
+                return_type: Box::new(veln_core::CoreType::int()),
+                effects: vec![],
+            },
+        ),
+        (
+            "{a: Int, b: Int}",
+            "{a: 12, b: 34}",
+            veln_core::CoreType::Record(vec![
+                ("a".into(), veln_core::CoreType::int()),
+                ("b".into(), veln_core::CoreType::int()),
+            ]),
+        ),
     ] {
         for alias in ["channel::exported", "local"] {
             let project = nested_let_project(payload, value, alias);
@@ -87,6 +105,7 @@ fn nested_let_project(payload: &str, value: &str, alias: &str) -> Project {
             "use facade as channel from \"example/library\"\n\
                  fn apply<T, U, effect E>(f: fn(T) -> U effects [...E], x: T) -> U effects [...E]\n f(x)\nend\n\
                  pub fn local = apply\n\
+                 fn plus(a: Int, b: Int) -> Int\n a + b\nend\n\
                  fn keep(x: channel::Item<{payload}>) -> channel::Item<{payload}> effects [stdio]\n stdio::println(\"callback\")\n x\nend\n\
                  pub fn main() -> () effects [stdio]\n\
                   let result: channel::Item<{payload}> = {alias}<channel::Item<{payload}>, channel::Item<{payload}>>(keep, channel::Item({value}))\n ()\nend\n"

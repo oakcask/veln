@@ -28,4 +28,7 @@ original
 12
 nested callback
 345
+42
+12
+34
 local nominal

@@ -273,7 +273,7 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
     ) -> Option<Type> {
         let index = self.visible_binding_index(name)?;
-        self.record_defer_capture(index, name);
+        self.record_defer_capture(index, name, expr.span.start.offset);
         if let Some(group) = self.bindings[index].transparent_alias_group
             && self.transparent_alias_groups[group]
                 .pending_generic_call
@@ -375,7 +375,7 @@ impl<'a> FunctionChecker<'a> {
             return None;
         };
         let binding_index = self.visible_binding_index(name)?;
-        self.record_defer_capture(binding_index, name);
+        self.record_defer_capture(binding_index, name, callee.span.start.offset);
         let binding = &self.bindings[binding_index];
         if binding.generic_scheme.is_some() {
             return None;

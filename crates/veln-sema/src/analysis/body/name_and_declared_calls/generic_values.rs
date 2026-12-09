@@ -71,7 +71,7 @@ impl FunctionChecker<'_> {
         };
         let index = self.visible_binding_index(name)?;
         let scheme = self.bindings[index].generic_scheme.clone()?;
-        self.record_defer_capture(index, name);
+        self.record_defer_capture(index, name, expr.span.start.offset);
         Some(scheme)
     }
 

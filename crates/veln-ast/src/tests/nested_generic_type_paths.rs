@@ -22,6 +22,54 @@ fn nested_generic_call_lowering_preserves_path_arities_and_exact_application_spa
                 ("Int", 0, "Int"),
             ],
         ),
+        (
+            "channel::Item<fn(Int, Int) -> Int>",
+            vec![
+                ("channel::Item", 1, "channel::Item<fn(Int, Int) -> Int>"),
+                ("Int", 0, "Int"),
+                ("Int", 0, "Int"),
+                ("Int", 0, "Int"),
+            ],
+        ),
+        (
+            "channel::Item<{ a : Int, b : Int }>",
+            vec![
+                ("channel::Item", 1, "channel::Item<{ a : Int, b : Int }>"),
+                ("Int", 0, "Int"),
+                ("Int", 0, "Int"),
+            ],
+        ),
+        (
+            "channel::Pair<fn(Int, Int) -> Int effects [stdio, fs], { a : Int, b : Int }>",
+            vec![
+                (
+                    "channel::Pair",
+                    2,
+                    "channel::Pair<fn(Int, Int) -> Int effects [stdio, fs], { a : Int, b : Int }>",
+                ),
+                ("Int", 0, "Int"),
+                ("Int", 0, "Int"),
+                ("Int", 0, "Int"),
+                ("Int", 0, "Int"),
+                ("Int", 0, "Int"),
+            ],
+        ),
+        (
+            "channel::Item<fn(channel::Pair<Int, String>, Int) -> Vec<Int>>",
+            vec![
+                (
+                    "channel::Item",
+                    1,
+                    "channel::Item<fn(channel::Pair<Int, String>, Int) -> Vec<Int>>",
+                ),
+                ("channel::Pair", 2, "channel::Pair<Int, String>"),
+                ("Int", 0, "Int"),
+                ("String", 0, "String"),
+                ("Int", 0, "Int"),
+                ("Vec", 1, "Vec<Int>"),
+                ("Int", 0, "Int"),
+            ],
+        ),
     ] {
         let source =
             format!("fn main() -> ()\n channel::exported<{annotation}>(keep, value)\nend\n");

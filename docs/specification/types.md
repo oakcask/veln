@@ -472,7 +472,14 @@ count is wrong. A wrong ordinary type-argument count or unresolved explicit type
 does not establish a fixed numeric shape. A transparent scheme created inside
 an operand block retains the valid explicit list's substitution; its declaration
 binder is not an unselected numeric type. Block-prefix statements supply their
-normal source-order local completion to the tail's shape. Active match
+normal source-order local completion to the tail's shape. A legal replacement
+of a binding already captured by `defer` does not reject that prefix or erase
+its numeric context. Capture permission belongs to that declaration, not to a
+later uncaptured replacement with the same name. The captured-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-defer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-defer-human/)
+examples observe a rejected sibling instance and successful later completion
+with another type, alongside an accepted explicit-instance control. Active match
 refinements of immutable fields and module values apply to those prefix calls,
 including reads through transparent aliases. They do not narrow the root's
 written type or remain available after the arm ends. A rejected prefix call,

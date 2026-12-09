@@ -1,0 +1,110 @@
+# Compiler JSON contract: defer identity crosses numeric shape and effect queries.
+# A later String completion succeeds; the explicit Int control keeps fs/net/random.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 5
+
+[[json_assert]]
+path = "summary.by_kind"
+equals = {"effect": 4, "type": 1}
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Float`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 39
+column = 16
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 46
+column = 1
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 72
+column = 1
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `random`"
+[diagnostics.span]
+file = "main.veln"
+line = 72
+column = 1
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 72
+column = 1
+
+[[json_assert]]
+path = "diagnostics.0.details.constraint"
+equals = "call_argument"
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type"
+equals = "Float"
+
+[[json_assert]]
+path = "diagnostics.0.details.actual_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 26
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.span.start.column"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.related.3.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.0.related.3.span.start.line"
+equals = 32
+
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.4.span.start.line"
+equals = 16

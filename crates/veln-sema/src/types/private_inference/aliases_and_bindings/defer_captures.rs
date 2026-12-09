@@ -18,7 +18,39 @@ struct LetSites {
     publish_offsets: BTreeMap<veln_ast::NodeId, usize>,
 }
 
+// One body's numeric operator probes share lexical capture facts, but never
+// monotype completion. Keys are source binding indices, not subset indices.
+#[derive(Default)]
+pub(crate) struct NumericShapeCaptures {
+    captured: BTreeMap<usize, Rc<Cell<Option<usize>>>>,
+}
+
 impl DeferCaptures {
+    // Body probes have disposable type graphs. A capture found in the first
+    // operand must still authorize a later operand's legal shadow, and its
+    // source position must not authorize an earlier duplicate on retry.
+    pub(super) fn from_snapshot(
+        captured: Vec<(usize, Option<usize>)>,
+        boundaries: Vec<usize>,
+        context: &mut NumericShapeCaptures,
+    ) -> Self {
+        Self {
+            captured: captured
+                .into_iter()
+                .map(|(index, at)| {
+                    Rc::clone(
+                        context
+                            .captured
+                            .entry(index)
+                            .or_insert_with(|| Rc::new(Cell::new(at))),
+                    )
+                })
+                .collect(),
+            boundaries,
+            let_sites: Default::default(),
+        }
+    }
+
     pub(super) fn push(&mut self) {
         self.captured.push(Rc::new(Cell::new(None)));
     }

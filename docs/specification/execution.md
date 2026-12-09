@@ -344,7 +344,11 @@ ADT and callback transport, inert creation, and ordered single argument
 evaluation. Dependency-owned ADTs retain their nested arguments across the
 shared body, such as `Item<Vec<Int>>` and `Item<Option<Vec<Int>>>`; matching
 the returned payload observes the same container values. The example checks
-both shapes through re-exports and a transparent local alias. It also observes
+both shapes through re-exports and a transparent local alias. The same boundary
+preserves callback and record payloads such as `Item<fn(Int, Int) -> Int>` and
+`Item<{a: Int, b: Int}>`. Their internal commas do not introduce additional
+arguments to `Item`. The example calls the returned binary callback and reads
+both returned record fields. It also observes
 an effectful discarded call through a transparent local alias and accepts
 discarded results through direct declarations and
 dependency re-exports. The method-table test also checks that joint aliases add

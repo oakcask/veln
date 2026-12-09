@@ -4,6 +4,7 @@ use std::ops::{Deref, DerefMut};
 
 mod defer_captures;
 use defer_captures::DeferCaptures;
+pub(crate) use defer_captures::NumericShapeCaptures;
 
 mod match_refinements;
 use match_refinements::MatchRefinements;
@@ -64,8 +65,19 @@ impl PrivateBindings {
         }
     }
 
-    pub(crate) fn for_numeric_shape(function: &Function, values: Vec<Binding>) -> Self {
+    pub(crate) fn for_numeric_shape(
+        function: &Function,
+        values: Vec<(usize, Binding, Option<usize>)>,
+        defer_boundaries: Vec<usize>,
+        captures: &mut NumericShapeCaptures,
+    ) -> Self {
+        let (values, captured) = values
+            .into_iter()
+            .map(|(index, binding, at)| (binding, (index, at)))
+            .unzip::<_, _, Vec<_>, Vec<_>>();
         let mut bindings = Self::without_builtin(values);
+        bindings.defer_captures =
+            DeferCaptures::from_snapshot(captured, defer_boundaries, captures);
         bindings.return_context = function.return_type.as_deref().map(|annotation| {
             std::sync::Arc::new(PrivateReturnContext {
                 owner: function_key(function),

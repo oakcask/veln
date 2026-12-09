@@ -433,3 +433,7 @@ mod numeric_shape_evidence;
 mod numeric_monomorphic_prefix;
 
 mod numeric_field_refinements;
+
+mod numeric_defer_snapshot;
+
+mod nested_type_arguments;

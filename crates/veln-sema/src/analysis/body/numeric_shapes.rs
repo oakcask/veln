@@ -7,6 +7,7 @@ impl FunctionChecker<'_> {
         expected_result: Option<&ExpectedType>,
         operands: &[&Expr],
     ) -> Option<Type> {
+        let mut captures = crate::types::NumericShapeCaptures::default();
         crate::operator_rules::numeric_operand_type(
             expected_result.map(|expected| &expected.ty),
             operands,
@@ -15,17 +16,22 @@ impl FunctionChecker<'_> {
                     expr,
                     self.function,
                     &self.type_parameter_context,
-                    self.numeric_shape_bindings(expr),
+                    self.numeric_shape_bindings(expr, &mut captures),
                     !self.defer_blocks.is_empty(),
                 ))
             },
         )
     }
 
-    fn numeric_shape_bindings(&self, expr: &Expr) -> crate::types::PrivateBindings {
+    fn numeric_shape_bindings(
+        &self,
+        expr: &Expr,
+        captures: &mut crate::types::NumericShapeCaptures,
+    ) -> crate::types::PrivateBindings {
         // Capture only referenced lexical names, retaining scheme and monotype
-        // identity. Scoped place facts are imported separately from root types:
-        // narrowing a record's declaration would outlive its match arm.
+        // identity, first defer capture positions, and active boundaries.
+        // Scoped place facts are imported separately from root types: narrowing
+        // a record's declaration would outlive its match arm.
         let mut indices = crate::types::referenced_binding_names([expr])
             .into_iter()
             .filter_map(|name| self.visible_binding_index(name))
@@ -38,9 +44,18 @@ impl FunctionChecker<'_> {
                 .map(|&index| {
                     let mut binding = self.bindings[index].clone();
                     binding.ty = self.binding_type(index);
-                    binding
+                    let captured = self
+                        .local_names
+                        .get(&binding.name)
+                        .and_then(|(id, _)| self.captured_local_bindings.get(id).copied());
+                    (index, binding, captured)
                 })
                 .collect(),
+            self.defer_capture_boundaries
+                .iter()
+                .map(|&boundary| indices.partition_point(|&index| index < boundary))
+                .collect(),
+            captures,
         );
         self.capture_numeric_shape_places(expr, &indices, &mut bindings);
         bindings

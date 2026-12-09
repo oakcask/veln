@@ -213,6 +213,13 @@ effects. This also applies to monomorphic declarations and local callables,
 including calls with a wrong value-argument count. Neither the rejected prefix
 nor its rejected consumer contributes invocation effects. Independent argument
 evaluation and a later accepted prefix call still contribute their own effects.
+A legal replacement of an already `defer`-captured binding also preserves the
+prefix's numeric context. If that context rejects a sibling omitted ordinary
+call, neither the sibling nor the enclosing joint call contributes invocation
+effects; independent argument evaluation still does. The captured-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-defer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-defer-human/)
+examples distinguish that rejection from a valid explicit ordinary instance.
 The scoped-prefix
 [`JSON`](../../examples/specification/check/generic-joint-public-scoped-prefixes-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-scoped-prefixes-human/)

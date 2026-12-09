@@ -102,7 +102,7 @@ impl FunctionChecker<'_> {
             if let Some([name]) = expr.callee_name_path()
                 && let Some(index) = self.visible_binding_index(name)
             {
-                self.record_defer_capture(index, name);
+                self.record_defer_capture(index, name, expr.span.start.offset);
             }
             Some((scheme.ty(), None))
         } else {

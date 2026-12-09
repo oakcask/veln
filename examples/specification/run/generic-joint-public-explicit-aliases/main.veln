@@ -74,6 +74,19 @@ fn keep_optional_nested(x: channel::Item<Option<Vec<Int>>>) -> channel::Item<Opt
 	x
 end
 
+# Internal commas are not enclosing Item type-argument separators.
+fn plus(a: Int, b: Int) -> Int
+	a + b
+end
+
+fn keep_binary(x: channel::Item<fn(Int, Int) -> Int>) -> channel::Item<fn(Int, Int) -> Int>
+	x
+end
+
+fn keep_record(x: channel::Item<{a: Int, b: Int}>) -> channel::Item<{a: Int, b: Int}>
+	x
+end
+
 fn keep_item(x: channel::Item<Int>) -> channel::Item<Int>
 	x
 end
@@ -152,6 +165,17 @@ pub fn main() -> () effects [stdio]
 		channel::Item(Some(values)) => stdio::println(int_to_string(vec_fold(values, 0, digits)))
 		channel::Item(None) => stdio::println("bad nested")
 	end
+	# Read the transported payload, not merely successful call completion.
+	match channel::exported<channel::Item<fn(Int, Int) -> Int>, channel::Item<fn(Int, Int) -> Int>>(keep_binary, channel::Item(plus))
+		channel::Item(callback) => stdio::println(int_to_string(callback(19, 23)))
+	end
+	match external<channel::Item<{a: Int, b: Int}>, channel::Item<{a: Int, b: Int}>>(keep_record, channel::Item({a: 12, b: 34}))
+		channel::Item(fields) => begin
+			stdio::println(int_to_string(fields.a))
+			stdio::println(int_to_string(fields.b))
+		end
+	end
+
 	match exported<Item, Item>(keep_local, Item("local nominal"))
 		Item(value) => stdio::println(value)
 	end

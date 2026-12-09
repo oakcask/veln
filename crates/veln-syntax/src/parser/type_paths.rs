@@ -191,18 +191,33 @@ pub(super) fn bounded_type_application_text(
 }
 
 fn generic_application(tokens: &[Token], opener: usize) -> Option<(usize, usize)> {
-    let mut depth = 0usize;
+    // A nominal argument can itself contain callback parameters, record
+    // fields, or effect lists. Only commas at this application's own delimiter
+    // level separate its arguments; inner nominal applications are scanned
+    // independently and retain their own arities.
+    let mut delimiters = Vec::new();
     let mut argument_count = 1usize;
     for (index, token) in tokens.iter().enumerate().skip(opener) {
         match token.kind {
-            TokenKind::Less => depth += 1,
-            TokenKind::Greater => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
+            TokenKind::Less | TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket => {
+                delimiters.push(token.kind);
+            }
+            TokenKind::Greater | TokenKind::RParen | TokenKind::RBrace | TokenKind::RBracket => {
+                let opener = match token.kind {
+                    TokenKind::Greater => TokenKind::Less,
+                    TokenKind::RParen => TokenKind::LParen,
+                    TokenKind::RBrace => TokenKind::LBrace,
+                    TokenKind::RBracket => TokenKind::LBracket,
+                    _ => unreachable!(),
+                };
+                if delimiters.pop() != Some(opener) {
+                    return None;
+                }
+                if delimiters.is_empty() {
                     return Some((argument_count, index + 1));
                 }
             }
-            TokenKind::Comma if depth == 1 => argument_count += 1,
+            TokenKind::Comma if delimiters.len() == 1 => argument_count += 1,
             _ => {}
         }
     }
