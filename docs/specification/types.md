@@ -433,7 +433,12 @@ compatible result type. It uses the existing
 constructor payload bindings and legal replacement of a captured binding.
 Static checks still apply when an initializer's value is discarded; a wildcard
 does not turn an invalid annotation or ambiguous constructor into an accepted
-statement. The [deferred-computation restrictions](#inference-rules)
+statement. Correct operand types alone do not admit a literal zero remainder
+divisor or a literal shift count outside `0..=63`. Result propagation must also
+satisfy the enclosing `Result` return's error type, when present; recovering the
+success type does not admit incompatible error propagation. Computed divisors
+and shift counts retain their existing runtime behavior.
+The [deferred-computation restrictions](#inference-rules)
 apply through nested blocks and branches. A normal Unit result does not permit
 nested registration or result propagation from a deferred computation. A new
 monomorphic local must complete before its declaring block ends; later uses

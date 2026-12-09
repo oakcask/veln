@@ -366,6 +366,21 @@ later valid instances can still require `effect.missing_public` through the
 private wrapper. With an otherwise compatible block tail, a non-Unit deferred
 result, unsupported `let` literal, or unresolved initializer retains its original
 diagnostic without an additional type error from the recovery result.
+The producer-admission
+[`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
+examples also corroborate static failures whose recovery types could fit the
+argument:
+
+- A literal zero remainder divisor reports `type.remainder_by_zero` at the divisor.
+- An out-of-range literal shift count reports `type.invalid_shift_count` at the count.
+- An incompatible enclosing `Result` error type reports `type.mismatch` at the `?` expression.
+- A malformed wildcard annotation reports `type.invalid_annotation` at the `let` statement.
+- A context-free discarded `None` reports `type.inference_ambiguous` at the constructor.
+
+None of these failures adds a missing-effect diagnostic for the rejected
+invocation. Independent argument evaluation and later valid calls can still
+require public effects, with the private-wrapper call in related context.
 Argument admission does not reissue these diagnostics. A rejected enclosing
 call does not complete an outer local; a later valid instance can
 complete it with a different type and require that later callee's effects.

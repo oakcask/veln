@@ -157,6 +157,29 @@ or tentative local completion.
 Completing a block-local monotype before its scope ends or using a legal Unit
 deferred computation does not reject the argument; an otherwise valid call still
 contributes its invocation effects.
+
+Static rejection also applies when the expression has the expected type:
+literal zero remainder divisors, out-of-range literal shift counts, and `?`
+with an incompatible enclosing `Result` error type do not certify an argument.
+Discarding an initializer with a wildcard does not hide an invalid annotation
+or a constructor that needs type context. The producer-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
+examples corroborate the original failures, retained argument effects, and
+later independent local completion, alongside accepted controls.
+
+Legal lexical bindings do not remove invocation effects. Constructor payload
+locals, including nested record and constructor patterns, retain their types
+for subsequent argument reads. A legal replacement of a `defer`-captured
+binding preserves the deferred reference's old identity and later reads' new
+identity. Neither operation rejects an otherwise valid call. Ordinary duplicate
+bindings remain errors; replacing the captured binding does not grant permission
+to replace the new, uncaptured binding again. The binding-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-bindings-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-bindings-human/)
+examples observe the retained invocation-effect requirements through direct,
+public-alias, and transparent local-alias calls.
+
 Conversely, accepted module-data reads and top-level `match` literal-pattern
 recovery retain invocation effects. That match recovery does not permit literals
 in `let` patterns, including inside records or constructors. Valid incomplete

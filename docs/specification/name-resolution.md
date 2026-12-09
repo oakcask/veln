@@ -850,6 +850,17 @@ and [`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_ali
 corroborate capture across call forms, owner preservation, rejected instances,
 and duplicate-name rejection.
 
+These binding identities also apply inside arguments of an
+[explicit joint call](types.md#explicit-types-with-an-inferred-effect-row).
+A constructor decomposition introduces its typed payload locals for later
+lines, including payloads nested in records or other constructors. Legal
+capture-based shadowing and subsequent payload reads preserve an otherwise
+accepted call's invocation effects; they are not unresolved or duplicate
+bindings. The binding-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-bindings-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-bindings-human/)
+examples corroborate this boundary through declarations and aliases.
+
 A `let` binding becomes visible only after its complete initializer. When that
 initializer is a multiline `begin`, references inside the initializer continue
 to resolve to the preceding local, parameter, function, or imported identity;
