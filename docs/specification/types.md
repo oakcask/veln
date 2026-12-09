@@ -4193,6 +4193,12 @@ case covers that boundary. Schema predicates do not accept `%`.
 
 ## References
 
+- Callback-dependent private signature and caller-local inference:
+  [`private-publication tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_publication.rs)
+  inspect omitted results and transitive call-site parameter constraints for
+  accepted and rejected inferred-effect callbacks. The
+  [`caller-local tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_locals.rs)
+  inspect actual local types, not only incomplete-inference diagnostics.
 - Type inference and compatibility: `crates/veln-sema/src/types.rs` and
   `crates/veln-sema/src/type_annotation_parser.rs`.
 - Effect-row typing: `crates/veln-sema/src/effect_rows.rs`.
