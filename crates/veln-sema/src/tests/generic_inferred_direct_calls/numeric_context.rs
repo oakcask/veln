@@ -666,3 +666,4 @@ fn deferred_numeric_shape_capture_guard_distinguishes_scoped_work() {
 }
 
 mod branches;
+mod fallback;

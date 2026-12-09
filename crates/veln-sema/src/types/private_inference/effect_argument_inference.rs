@@ -76,8 +76,9 @@ pub(crate) fn infer_checked_effect_argument_type(
 }
 
 // Operator mode needs independent shape even from a rejected invocation. No
-// acceptance, completion, failure counter, or query cache escapes this copy of
-// just the expression's referenced lexical bindings.
+// acceptance, completion or failure counter escapes this copy of just the
+// expression's referenced lexical bindings. Cached work stays in its arithmetic
+// region and is never consumed by ordinary argument admission.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn infer_effect_numeric_operand_shape(
     expr: &Expr,
@@ -88,6 +89,7 @@ pub(crate) fn infer_effect_numeric_operand_shape(
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
     effect_declarations: EffectArgumentDeclarations<'_>,
+    cache: Option<&mut Option<Box<NumericShapeCache>>>,
 ) -> Type {
     if let Some(ty) = argument_types
         .numeric_syntax
@@ -105,12 +107,30 @@ pub(crate) fn infer_effect_numeric_operand_shape(
         argument_types,
         adts,
         Some(effect_declarations),
+        cache,
     )
+}
+
+// A lexical arithmetic region owns this disposable query state. It never
+// escapes into ordinary admission. Every reused outcome is checked against its
+// current lexical inputs, including incomplete monotypes and capture positions.
+#[derive(Default)]
+pub(crate) struct NumericShapeCache {
+    independent: IndependentArgumentShapes,
+    numeric: independent_shapes::NumericShapes,
+    inputs: Option<NumericShapeCacheInputs>,
+}
+
+#[derive(PartialEq)]
+struct NumericShapeCacheInputs {
+    lexical: independent_shapes::Inputs,
+    facts: Vec<(PlaceKey, Type)>,
 }
 
 // All numeric-mode queries use the same lexical inference, including schemes,
 // propagation and preceding statements. Only the shape escapes; bindings,
-// admission and caches belong exclusively to this disposable query.
+// admission belong exclusively to this disposable query. Region-owned caches
+// retain input-checked evidence only for subsequent disposable shape queries.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn infer_numeric_operand_shape(
     expr: &Expr,
@@ -122,9 +142,11 @@ pub(crate) fn infer_numeric_operand_shape(
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
     effect_declarations: Option<EffectArgumentDeclarations<'_>>,
+    cache: Option<&mut Option<Box<NumericShapeCache>>>,
 ) -> Type {
     #[cfg(test)]
     crate::operator_rules::record_numeric_shape_work();
+    let mut cache = cache.map(|cache| cache.get_or_insert_with(Default::default));
     let mut failures = 0;
     let mut context = PrivateSignatureInferContext {
         current_module,
@@ -138,14 +160,49 @@ pub(crate) fn infer_numeric_operand_shape(
         failures: &mut failures,
         expected_is_admitted: false,
         retry_generic_arguments: false,
-        independent_shapes: Some(Default::default()),
-        numeric_shapes: Default::default(),
+        independent_shapes: Some(
+            cache
+                .as_mut()
+                .map(|cache| std::mem::take(&mut cache.independent))
+                .unwrap_or_default(),
+        ),
+        numeric_shapes: cache
+            .as_mut()
+            .map(|cache| std::mem::take(&mut cache.numeric))
+            .unwrap_or_default(),
         numeric_shape_only: true,
         effect_declarations: effect_declarations.as_ref(),
         accepted: true,
         in_defer: effect_declarations.is_some_and(|d| d.in_defer),
     };
-    context.infer_outcome(expr, None).ty
+    // Detached stable leaves need no cross-query validity key or root cache.
+    // Preserve their ordinary disposable inference path without preparing the
+    // same captures again just to discard a cache at the end of this call.
+    let Some(cache) = cache else {
+        return context.infer_outcome(expr, None).ty;
+    };
+    let inputs = NumericShapeCacheInputs {
+        lexical: independent_shapes::Inputs::read(expr, None, &context),
+        facts: context.bindings.match_refinements.numeric_shape_facts(),
+    };
+    // Subsets remap indices and intern their own refinement scopes. Never use
+    // a coincident scope token or a changed capture layout as cross-query proof.
+    if cache.inputs.as_ref() != Some(&inputs) {
+        context.independent_shapes = Some(Default::default());
+        context.numeric_shapes = Default::default();
+        cache.inputs = Some(inputs);
+    }
+    let query = independent_shapes::prepare_numeric(expr, &context);
+    let ty = if let Some(ty) = query.cached() {
+        ty
+    } else {
+        let ty = context.infer_outcome(expr, None).ty;
+        query.retain(&mut context, &ty);
+        ty
+    };
+    cache.independent = context.independent_shapes.take().unwrap_or_default();
+    cache.numeric = std::mem::take(&mut context.numeric_shapes);
+    ty
 }
 
 #[allow(clippy::too_many_arguments)]

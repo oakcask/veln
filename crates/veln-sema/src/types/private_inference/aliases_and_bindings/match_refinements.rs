@@ -34,6 +34,24 @@ enum PlaceOrigin {
 }
 
 impl MatchRefinements {
+    // Scope tokens are local to one graph. Numeric subset queries rebuild that
+    // graph, so cross-query reuse compares the actual scoped facts as well.
+    pub(in crate::types) fn numeric_shape_facts(&self) -> Vec<(PlaceKey, Type)> {
+        self.active
+            .iter()
+            .filter_map(|(&place, facts)| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_fact_work();
+                let key = self.place_key(place);
+                #[cfg(test)]
+                for _ in 0..=key.1.len() {
+                    crate::operator_rules::record_numeric_fact_work();
+                }
+                Some((key, facts.last()?.clone()))
+            })
+            .collect()
+    }
+
     pub(in crate::types) fn from_bindings(bindings: &[Binding]) -> Self {
         let mut result = Self::default();
         let mut aliases = BTreeMap::new();

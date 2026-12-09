@@ -180,7 +180,7 @@ pub(super) fn prepare(
 mod tests;
 
 impl Inputs {
-    fn read(
+    pub(super) fn read(
         expr: &Expr,
         expected: Option<&Type>,
         context: &PrivateSignatureInferContext<'_, '_>,
@@ -191,7 +191,11 @@ impl Inputs {
                 .dependencies
                 .names(expr)
                 .iter()
-                .filter_map(|name| context.bindings.visible_index(name))
+                .filter_map(|name| {
+                    #[cfg(test)]
+                    crate::operator_rules::record_numeric_reference_work();
+                    context.bindings.visible_index(name)
+                })
                 .map(|index| Capture::read(index, context.bindings))
                 .collect(),
             expected: expected.cloned(),

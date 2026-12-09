@@ -1,0 +1,15 @@
+# Compiler contract: numeric shape discovery does not constrain an empty
+# vector's element, and later annotations complete ordinary/deferred reads.
+# vec_len is fixture setup, not a stdlib value-behavior assertion.
+command = ["check", "--json", "."]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

@@ -1,35 +1,55 @@
 use super::*;
 
-// Store direct names and shared child links, not a copy of every descendant
-// set at every ancestor. A probe materializes only its requested root's names.
-// The table is query-local; lexical inputs are resolved anew by the caller.
+// Dependencies are syntax-only; lexical lookup is always performed anew.
+// Share small materialized sets across overlapping same-input prefixes, but
+// retain a graph for high-cardinality inputs. Copying every growing prefix's
+// full set would retain quadratic numbers of owned names.
 #[derive(Default)]
 pub(in crate::types::private_inference) struct ReferenceDependencies {
     nodes: std::cell::RefCell<BTreeMap<veln_ast::NodeId, std::rc::Rc<Dependencies>>>,
 }
 
+const MAX_SHARED_NAMES: usize = 16;
+
 struct Dependencies {
     direct: Vec<String>,
     children: Vec<std::rc::Rc<Dependencies>>,
+    shared: Option<std::rc::Rc<BTreeSet<String>>>,
 }
 
 impl ReferenceDependencies {
-    pub(in crate::types::private_inference) fn names(&self, expr: &Expr) -> BTreeSet<String> {
-        fn collect(node: &Dependencies, names: &mut BTreeSet<String>) {
-            #[cfg(test)]
-            crate::operator_rules::record_numeric_reference_work();
+    pub(in crate::types::private_inference) fn names(
+        &self,
+        expr: &Expr,
+    ) -> std::rc::Rc<BTreeSet<String>> {
+        let node = self.node(expr);
+        if let Some(names) = &node.shared {
+            return names.clone();
+        }
+        let mut names = BTreeSet::new();
+        Self::collect(&node, &mut names);
+        std::rc::Rc::new(names)
+    }
+
+    fn collect(node: &Dependencies, names: &mut BTreeSet<String>) {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_reference_work();
+        if let Some(shared) = &node.shared {
+            for name in shared.iter() {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_reference_work();
+                names.insert(name.clone());
+            }
+        } else {
             for name in &node.direct {
                 #[cfg(test)]
                 crate::operator_rules::record_numeric_reference_work();
                 names.insert(name.clone());
             }
             for child in &node.children {
-                collect(child, names);
+                Self::collect(child, names);
             }
         }
-        let mut names = BTreeSet::new();
-        collect(&self.node(expr), &mut names);
-        names
     }
 
     fn node(&self, expr: &Expr) -> std::rc::Rc<Dependencies> {
@@ -45,12 +65,62 @@ impl ReferenceDependencies {
                 crate::operator_rules::record_numeric_reference_work();
                 name.to_owned()
             })
-            .collect();
+            .collect::<Vec<_>>();
         let mut children = Vec::new();
         expr.for_each_child(&mut |child| children.push(self.node(child)));
-        let node = std::rc::Rc::new(Dependencies { direct, children });
+        let shared = Self::shared_names(&direct, &children);
+        let node = std::rc::Rc::new(Dependencies {
+            direct,
+            children,
+            shared,
+        });
         self.nodes.borrow_mut().insert(expr.node_id, node.clone());
         node
+    }
+
+    fn shared_names(
+        direct: &[String],
+        children: &[std::rc::Rc<Dependencies>],
+    ) -> Option<std::rc::Rc<BTreeSet<String>>> {
+        // A large child already proves this union is large. Do not flatten it
+        // merely to rediscover that fact at every enclosing prefix.
+        let sets = children
+            .iter()
+            .map(|child| child.shared.as_ref())
+            .collect::<Option<Vec<_>>>()?;
+        let mut names = sets
+            .iter()
+            .max_by_key(|names| names.len())
+            .map_or_else(Default::default, |names| (*names).clone());
+        for child in sets {
+            if !std::rc::Rc::ptr_eq(child, &names) {
+                for name in child.iter() {
+                    Self::insert_shared(&mut names, name)?;
+                }
+            }
+        }
+        for name in direct {
+            Self::insert_shared(&mut names, name)?;
+        }
+        Some(names)
+    }
+
+    fn insert_shared(names: &mut std::rc::Rc<BTreeSet<String>>, name: &str) -> Option<()> {
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_reference_work();
+        if !names.contains(name) {
+            if names.len() == MAX_SHARED_NAMES {
+                return None;
+            }
+            #[cfg(test)]
+            if std::rc::Rc::strong_count(names) > 1 {
+                for _ in names.iter() {
+                    crate::operator_rules::record_numeric_reference_work();
+                }
+            }
+            std::rc::Rc::make_mut(names).insert(name.to_owned());
+        }
+        Some(())
     }
 }
 
@@ -152,4 +222,58 @@ pub(crate) fn numeric_shape_requires_scoped_discovery(
         collision |= numeric_shape_requires_scoped_discovery(child, local);
     });
     collision
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distinct_prefixes_retain_linear_dependency_storage() {
+        let measurements = [32, 64, 128, 256].map(|terms| {
+            let sum = (0..terms)
+                .map(|i| format!("x{i}"))
+                .collect::<Vec<_>>()
+                .join(" + ");
+            let source = veln_source::SourceFile::new(
+                "main.veln",
+                format!("fn value() -> Int\n {sum}\nend\n"),
+            );
+            let parsed = veln_syntax::parse(&source);
+            assert!(parsed.diagnostics.is_empty());
+            let module = veln_ast::lower_surface_ast(&parsed.tree);
+            let BodyLineKind::Expr { expr } = &module.functions[0].body[0].kind else {
+                panic!()
+            };
+            let dependencies = ReferenceDependencies::default();
+            let names = dependencies.names(expr);
+            assert_eq!(names.len(), terms);
+            for i in 0..terms {
+                assert!(names.contains(&format!("x{i}")));
+            }
+            let nodes = dependencies.nodes.borrow();
+            let mut allocations = std::collections::HashSet::new();
+            let mut retained = 0;
+            for node in nodes.values() {
+                retained += node.direct.len();
+                if let Some(names) = &node.shared {
+                    assert!(names.len() <= MAX_SHARED_NAMES);
+                    if allocations.insert(std::rc::Rc::as_ptr(names)) {
+                        retained += names.len();
+                    }
+                }
+            }
+            // N leaf names plus N singleton summaries and only the first
+            // bounded-size prefix summaries; no N*(N+1)/2 retained strings.
+            assert!(retained <= 2 * terms + MAX_SHARED_NAMES * (MAX_SHARED_NAMES + 1) / 2);
+            eprintln!(
+                "distinct dependencies terms={terms}: nodes={}, retained_names={retained}",
+                nodes.len()
+            );
+            retained
+        });
+        for pair in measurements.windows(2) {
+            assert!(pair[1] <= 2 * pair[0]);
+        }
+    }
 }

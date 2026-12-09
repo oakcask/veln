@@ -592,7 +592,11 @@ pub(super) fn effect_operator_operand_type(
         }) {
             return Some(ty);
         }
-        Some(effect_numeric_operand_shape(operand, context))
+        Some(effect_numeric_operand_shape_cached(
+            operand,
+            context,
+            lexical.map(|shapes| shapes.fallback_cache()),
+        ))
     })
 }
 
@@ -600,6 +604,14 @@ pub(super) fn effect_operator_operand_type(
 pub(super) fn effect_numeric_operand_shape(
     operand: &Expr,
     context: &ExprEffectContext<'_>,
+) -> Type {
+    effect_numeric_operand_shape_cached(operand, context, None)
+}
+
+fn effect_numeric_operand_shape_cached(
+    operand: &Expr,
+    context: &ExprEffectContext<'_>,
+    mut cache: Option<std::cell::RefMut<'_, Option<Box<NumericShapeCache>>>>,
 ) -> Type {
     infer_effect_numeric_operand_shape(
         operand,
@@ -619,6 +631,7 @@ pub(super) fn effect_numeric_operand_shape(
             handlers: context.handlers,
             companion_access_targets: context.companion_effect_access_targets,
         },
+        cache.as_deref_mut(),
     )
 }
 

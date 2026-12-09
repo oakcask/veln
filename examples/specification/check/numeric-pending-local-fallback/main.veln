@@ -1,0 +1,26 @@
+let one: Int = 1
+
+fn ordinary() -> ()
+  let values = []
+  let sum = one + (if true
+    vec_len(values)
+  else
+    vec_len(values)
+  end) + one
+  let fixed: Vec<String> = values
+  ()
+end
+
+fn deferred() -> ()
+  let values = []
+  defer
+    let sum = one + (if true
+      vec_len(values)
+    else
+      vec_len(values)
+    end) + one
+    ()
+  end
+  let fixed: Vec<Int> = values
+  ()
+end

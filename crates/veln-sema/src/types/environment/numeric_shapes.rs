@@ -34,6 +34,7 @@ impl TypeEnvironment {
         type_parameters: &TypeParameterIdentityContext<'_>,
         bindings: PrivateBindings,
         in_defer: bool,
+        cache: Option<&mut Option<Box<crate::types::NumericShapeCache>>>,
     ) -> Type {
         // Declaration maps are immutable after environment publication. Build
         // them at most once, not per operand or per function body.
@@ -67,6 +68,7 @@ impl TypeEnvironment {
                 handlers: &self.handlers,
                 companion_access_targets: &self.companion_effect_access_targets,
             }),
+            cache,
         )
     }
 }

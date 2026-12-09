@@ -11,7 +11,9 @@ use std::collections::HashMap;
 pub(crate) struct LexicalNumericShapes {
     shapes: HashMap<veln_ast::NodeId, IndexedShape>,
     structured: std::cell::RefCell<HashMap<veln_ast::NodeId, Option<Type>>>,
+    discovered: std::cell::RefCell<HashMap<veln_ast::NodeId, Option<Type>>>,
     ordered: std::cell::OnceCell<Box<OrderedNumericShapes>>,
+    fallback: std::cell::RefCell<Option<Box<crate::types::NumericShapeCache>>>,
 }
 
 struct IndexedShape {
@@ -45,12 +47,18 @@ impl LexicalNumericShapes {
         Some(previous)
     }
 
+    pub(crate) fn fallback_cache(
+        &self,
+    ) -> std::cell::RefMut<'_, Option<Box<crate::types::NumericShapeCache>>> {
+        self.fallback.borrow_mut()
+    }
+
     pub(crate) fn shape(&self, expr: &Expr) -> Option<Type> {
         self.shapes
             .get(&expr.node_id)
             .and_then(|shape| shape.ty.clone())
             .or_else(|| {
-                self.structured
+                self.discovered
                     .borrow()
                     .get(&expr.node_id)
                     .and_then(Clone::clone)
@@ -78,6 +86,9 @@ impl LexicalNumericShapes {
         record_numeric_shape_work();
         if let Some(ty) = self.shape(expr) {
             return Some(ty);
+        }
+        if let Some(ty) = self.discovered.borrow().get(&expr.node_id) {
+            return ty.clone();
         }
         // Nested lexical/call regions own fresh tables. Never retain entries
         // for their internal nodes under this region's binding snapshot.
@@ -109,11 +120,12 @@ impl LexicalNumericShapes {
             }
             _ => None,
         };
-        if let Some(ty) = &ty {
-            self.structured
-                .borrow_mut()
-                .insert(expr.node_id, Some(ty.clone()));
-        }
+        // This is a proof over entry-frozen eligibility, not a pending-input
+        // outcome. An unanswered proof stays unanswered for this table even if
+        // real checking later completes an ineligible input.
+        self.discovered
+            .borrow_mut()
+            .insert(expr.node_id, ty.clone());
         ty
     }
 

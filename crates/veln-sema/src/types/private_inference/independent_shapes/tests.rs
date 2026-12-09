@@ -399,3 +399,5 @@ fn capture_sensitive_numeric_prefixes_bound_private_query_preparation() {
         });
     }
 }
+
+mod numeric_cache;

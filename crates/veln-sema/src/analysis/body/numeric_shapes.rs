@@ -57,6 +57,7 @@ impl FunctionChecker<'_> {
             &self.type_parameter_context,
             self.numeric_shape_bindings(leaf, &mut Default::default()),
             !self.defer_blocks.is_empty(),
+            None,
         ))
     }
 
@@ -87,6 +88,7 @@ impl FunctionChecker<'_> {
                                     &self.type_parameter_context,
                                     self.numeric_shape_bindings(leaf, captures),
                                     !self.defer_blocks.is_empty(),
+                                    None,
                                 ))
                             })
                 {
@@ -107,6 +109,7 @@ impl FunctionChecker<'_> {
                     &self.type_parameter_context,
                     self.numeric_shape_bindings(expr, captures),
                     !self.defer_blocks.is_empty(),
+                    Some(&mut self.lexical_numeric_shapes.fallback_cache()),
                 ))
             },
         )
