@@ -80,8 +80,9 @@ publishes no tentative callee effects, rows, or local completion. These rules
 also cover rejection by the call's result context. This facility does not add
 joint inference with omitted ordinary arguments or joint monotype function-value
 selection. Transparent local and public aliases support these explicit joint
-calls under the alias rules below. Invalid recursive effect cycles have the
-[conservative diagnostic-recovery limit](#limits).
+calls under the alias rules below. Recursive callback dependencies follow the
+same rejection boundary: comparison evidence can retain a mismatch without
+publishing the rejected invocation's effects.
 The checked [`joint source`](../../examples/specification/check/generic-explicit-joint-calls/)
 and [`boundary diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-json/)
 support this boundary.
