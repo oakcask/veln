@@ -677,6 +677,15 @@ zero boundaries. The
 evidence covers that agreement together with exponent notation, integer and
 addition token boundaries, finite-subnormal values, and positive- and
 negative-zero execution.
+
+Numeric operators preserve the selected `Int` or `Float` mode through checked
+core and typed IR. Mixed arithmetic widens an `Int` value at the numeric call
+boundary without changing the source local's type. With `small = 2` and
+`large = 1.5`, `-small * large / 2` therefore evaluates to `-1.5`, while
+`small` remains usable as an `Int`. The
+[`lexical numeric-mode example`](../../examples/specification/run/lexical-numeric-mode/)
+checks the result and the unchanged local through JVM execution.
+
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its
 non-finite and signed-zero boundaries. The checked

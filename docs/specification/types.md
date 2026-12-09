@@ -3883,6 +3883,23 @@ expects a numeric operand. This widening is limited to numeric operators;
 ordinary assignment, return, record, vec, and call argument checking still
 require `Float` where `Float` is declared.
 
+A completed `Int` local keeps its type when an operator widens its value. For
+example, with `small: Int` and `large: Float`, `-small * large / 2` has type
+`Float`, while a subsequent `let unchanged: Int = small` remains valid. Nested
+negation and arithmetic preserve the selected mode through checked core, typed
+IR, and execution. A deferred operand reads its captured binding; a later
+same-spelled replacement does not change that operand's type or freeze the
+replacement's independent type. Discovering an operand's shape does not skip
+its ordinary checks, invocation effects, or registration-time capture.
+
+Numeric operand context belongs to the source and lexical bindings being
+checked. Loading an unrelated source in the same analysis does not change its
+selected generic instances or diagnostics. This remains true for distinct
+modules and for dependency packages with equal source paths and module names.
+Reordering those sources does not turn a fixed
+`Int` operand into a `Float` peer, erase a known `Float` context, or treat an
+unresolved shape as fixed.
+
 Float arithmetic and comparison operators lower as calls to compiler-known
 prelude functions. Every accepted dotted-decimal, decimal-exponent, or
 hexadecimal-exponent Float literal is rounded once to binary64 before typed
@@ -3998,13 +4015,31 @@ case covers that boundary. Schema predicates do not accept `%`.
 - Type inference and compatibility: `crates/veln-sema/src/types.rs` and
   `crates/veln-sema/src/type_annotation_parser.rs`.
 - Effect-row typing: `crates/veln-sema/src/effect_rows.rs`.
-- Literal-only numeric shape-discovery scaling:
-  `literal_numeric_chains_have_linear_shape_discovery_work` in
+- Numeric source isolation:
+  [`source-identity semantic tests`](../../crates/veln-sema/src/tests/calls_pipeline_and_float_types/numeric_syntax_source_identity.rs)
+  compare complete diagnostics and accepted generic instance facts for sources
+  analyzed alone, together, and in reversed order. They cover literal `Int`,
+  literal `Float`, and nonliteral peers, including same-named dependency sources.
+  CLI controls cover
+  [`separate`](../../examples/specification/check/numeric-syntax-source-identity-independent-int-json/),
+  [`combined`](../../examples/specification/check/numeric-syntax-source-identity-forward-json/),
+  [`reversed`](../../examples/specification/check/numeric-syntax-source-identity-reverse-json/),
+  and [`dependency-owned`](../../examples/specification/check/numeric-syntax-source-identity-owners-forward-json/)
+  inputs.
+- Literal and lexical numeric shape-discovery scaling:
+  `literal_numeric_chains_have_linear_shape_discovery_work` and
+  `lexical_numeric_chains_have_linear_shape_discovery_work` in
   [`numeric-context tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context.rs).
-  The non-generic addition-chain workload uses lengths 64, 128, and 256. It
-  requires no diagnostics and counts query starts, private-inference visits,
-  reference-discovery visits, and syntax-shape probes. Each doubling permits at
-  most twice the previous work plus 32; elapsed time is not a pass condition.
+  The non-generic addition-chain workloads use depths 64, 128, and 256, with
+  literal operands, repeated references to one local, or distinct locals.
+  They require no diagnostics. The work metric counts query starts,
+  private-inference visits, reference-discovery visits, syntax and lexical
+  shape probes, dependency-name insertion and copying, and lexical capture and
+  alias-member construction. For each workload, each doubling permits at most
+  twice the previous work plus 32; elapsed time is not a pass condition. This
+  bound applies to these workloads, not arbitrary expressions. The same test
+  module checks mixed-mode lowering, retained `Int` locals, and independent
+  generic instances and invocation effects across deferred capture and shadowing.
 - Atomic state argument inference:
   `crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs`.
 - Refined-match coverage scaling:
