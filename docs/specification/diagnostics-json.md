@@ -269,6 +269,21 @@ argument mismatch, not a fresh generic instantiation. The checked
 and [`JSON`](../../examples/specification/check/generic-monotype-function-values-json/)
 cases fix primary spans, expected-type messages, and related-note locations.
 
+An expected callable with a remaining effect-row tail is not a complete
+monotype selection context, even when all ordinary types are fixed. This
+includes an enclosing rigid row tail. The reference reports
+`type.generic_ambiguity` with `generic function value requires a complete
+monomorphic function type` and a `generic_declaration` related note. A
+concrete incompatible expected type instead reports `type.mismatch` with the
+selection provenance above. A valid tail after either rejected initializer
+does not admit an enclosing joint invocation or produce missing-effect
+diagnostics from that invocation. Independent evaluation effects and later
+valid calls retain their own effect requirements. The function-selection
+[`human`](../../examples/specification/check/generic-joint-public-function-selection-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-function-selection-json/)
+examples corroborate the reference spans, related notes, effect separation,
+and later local-type outcomes, with complete-selection controls.
+
 [Local scheme alias](types.md#local-generic-function-scheme-aliases) calls use the
 same explicit-count, argument-mismatch, bound-conflict, and recursive-instance
 diagnostics as their owning declaration. Related notes identify the original

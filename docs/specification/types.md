@@ -4055,20 +4055,26 @@ case covers that boundary. Schema predicates do not accept `%`.
   [`reversed`](../../examples/specification/check/numeric-syntax-source-identity-reverse-json/),
   and [`dependency-owned`](../../examples/specification/check/numeric-syntax-source-identity-owners-forward-json/)
   inputs.
-- Literal and lexical numeric shape-discovery scaling:
-  `literal_numeric_chains_have_linear_shape_discovery_work` and
-  `lexical_numeric_chains_have_linear_shape_discovery_work` in
-  [`numeric-context tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context.rs).
-  The non-generic addition-chain workloads use depths 64, 128, and 256, with
-  literal operands, repeated references to one local, or distinct locals.
-  They require no diagnostics. The work metric counts query starts,
-  private-inference visits, reference-discovery visits, syntax and lexical
-  shape probes, dependency-name insertion and copying, and lexical capture and
-  alias-member construction. For each workload, each doubling permits at most
-  twice the previous work plus 32; elapsed time is not a pass condition. This
-  bound applies to these workloads, not arbitrary expressions. The same test
-  module checks mixed-mode lowering, retained `Int` locals, and independent
-  generic instances and invocation effects across deferred capture and shadowing.
+- Numeric shape-discovery scaling:
+  [`numeric-context tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context.rs)
+  check non-generic addition chains with literal operands, repeated references
+  to one local, or distinct locals at depths 64, 128, and 256. Each doubling
+  permits at most twice the previous aggregate work plus 32.
+  Structured-operand chains use 32, 64, 128, and 256 terms. They cover repeated
+  and distinct record fields, monomorphic calls, blocks with local bindings,
+  remainder expressions, and calls under a match refinement. Each doubling
+  permits at most twice the previous work plus 64, both in aggregate and
+  separately for reference walks, capture construction, scoped-fact
+  construction, and private-inference visits. All these chains require no
+  diagnostics.
+  The aggregate metric also counts query starts, syntax and lexical shape
+  probes, dependency-name insertion and copying, and alias-member construction.
+  Preparation work counts even before a retained shape is found. Elapsed time
+  is not a pass condition, and these bounds do not apply to arbitrary expressions.
+  The same module checks that speculative completion does not make an
+  initially incomplete binding a fixed numeric input. It also checks mixed-mode
+  lowering, retained `Int` locals, and independent generic instances and
+  invocation effects across deferred capture and shadowing.
 - Atomic state argument inference:
   `crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs`.
 - Refined-match coverage scaling:

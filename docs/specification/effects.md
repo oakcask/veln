@@ -127,6 +127,20 @@ context. That context rejects the inner `Int` result, so neither invocation
 contributes its effects. This distinction does not discard independent
 argument-evaluation effects when an explicit call is rejected.
 
+A generic function reference contributes no invocation effects merely by
+supplying an inference shape. Under the
+[monotype-selection rules](types.md#generic-declarations-as-monomorphic-function-values),
+an expected callback type with an unresolved effect-row tail does not select
+that reference, even when its ordinary types are fixed. A rejected selection
+in an argument initializer suppresses the enclosing call's invocation effects
+and tentative local completion; independent argument-evaluation effects remain.
+Selecting a complete monotype first allows the resulting callback to be passed
+to a row-polymorphic parameter. That accepted call contributes its substituted
+row and concrete effects normally. The function-selection
+[`JSON`](../../examples/specification/check/generic-joint-public-function-selection-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-function-selection-human/)
+examples contrast both paths, including later valid instances after rejection.
+
 Rejection inside an argument also prevents the enclosing invocation from
 contributing its effects. Neither a recovery result type nor a valid block tail
 can restore a rejected nested call, initializer, or non-tail statement. A
