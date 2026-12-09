@@ -37,7 +37,7 @@ pub(crate) struct NumericShapePlace<'a> {
 pub(crate) struct PrivateBindings {
     // Caller scope survives lexical subsets; it is not the invoked scheme owner.
     caller: Option<FunctionKey>,
-    caller_type_parameters: Option<std::sync::Arc<TypeParameterIdentityContext<'static>>>,
+    caller_type_parameters: Option<std::rc::Rc<TypeParameterIdentityContext<'static>>>,
     pub(super) return_context: Option<std::sync::Arc<PrivateReturnContext>>,
     pub(in crate::types) match_refinements: MatchRefinements,
     values: Vec<Binding>,
@@ -51,7 +51,7 @@ pub(crate) struct PrivateBindings {
 impl PrivateBindings {
     pub(crate) fn caller_type_parameters(
         &self,
-    ) -> Option<std::sync::Arc<TypeParameterIdentityContext<'static>>> {
+    ) -> Option<std::rc::Rc<TypeParameterIdentityContext<'static>>> {
         self.caller_type_parameters.clone()
     }
 
@@ -70,7 +70,7 @@ impl PrivateBindings {
         Self {
             caller: function_key(function),
             caller_type_parameters: (!function.type_binders.is_empty())
-                .then(|| std::sync::Arc::new(TypeParameterIdentityContext::for_function(function))),
+                .then(|| std::rc::Rc::new(TypeParameterIdentityContext::for_function(function))),
             return_context: function.return_type.as_deref().map(|annotation| {
                 std::sync::Arc::new(PrivateReturnContext {
                     owner: function.name.as_ref().map(|name| {

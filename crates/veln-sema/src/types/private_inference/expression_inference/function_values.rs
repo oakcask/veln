@@ -81,12 +81,14 @@ pub(super) fn infer_private_signature_name_type(
     private_name_value_type(
         segments,
         expected,
-        current_module,
-        current_package,
-        uses,
+        FunctionValueScope {
+            module: current_module,
+            package: current_package,
+            uses,
+            caller: bindings.caller(),
+        },
         signatures,
         adts,
-        bindings.caller(),
     )
 }
 
@@ -122,15 +124,20 @@ fn private_nullary_constructor<'a>(
     })
 }
 
+// Name lookup and recursive admission must use the same source caller scope.
+struct FunctionValueScope<'a> {
+    module: Option<&'a str>,
+    package: Option<&'a str>,
+    uses: &'a [UseDecl],
+    caller: Option<&'a FunctionKey>,
+}
+
 fn private_name_value_type(
     segments: &[String],
     expected: Option<&Type>,
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    uses: &[UseDecl],
+    scope: FunctionValueScope<'_>,
     signatures: Option<&FunctionSignatureMap>,
     adts: &AdtRegistry,
-    caller: Option<&FunctionKey>,
 ) -> PrivateExprInference {
     // A name denotes the callable value, not the result of invoking it.
     // Lexical bindings have already taken precedence in the name reader.
@@ -138,14 +145,14 @@ fn private_name_value_type(
         .and_then(|signatures| {
             private_call_site_declared_signature(
                 segments,
-                current_module,
-                current_package,
-                uses,
+                scope.module,
+                scope.package,
+                scope.uses,
                 signatures,
             )
         })
         .map(|function| {
-            private_function_value_type(function, expected, signatures, adts, false, caller)
+            private_function_value_type(function, expected, signatures, adts, false, scope.caller)
         })
         .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown))
 }
