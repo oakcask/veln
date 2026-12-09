@@ -230,3 +230,153 @@ fn extra_arguments_have_no_invented_parameter_context() {
         );
     }
 }
+
+// A scheme's arity exit must not discard its already fixed ordinary prefix.
+// The enclosing transaction still rolls back nested facts and local completion.
+#[test]
+fn joint_explicit_arity_failures_keep_fixed_prefix_context_and_rollback() {
+    for callee in ["consume", "sink", "local_consumer"] {
+        for extra in [false, true] {
+            for shape in ["bare", "block"] {
+                let call = "exported<Int>(argument())";
+                let suffix = if extra { ", 1, 2" } else { "" };
+                let source = format!(
+                    "fn identity<T, effect E>(x: T) -> T effects [stdio]\n x\nend\n\
+                     pub fn exported = identity\n\
+                     fn consume<U, effect F>(text: String, other: U) -> () effects [net]\n ()\nend\n\
+                     pub fn sink = consume\n\
+                     fn argument() -> Int effects [fs]\n 42\nend\n\
+                     fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]\n xs\nend\n\
+                     pub fn kept = keep\n\
+                     fn wrapper() -> ()\n let local_consumer = sink\n let xs = []\n exported<Bool>(true)\n\
+                     {callee}<Int>({}{suffix})\n\
+                     kept<String>(xs)\n let fixed: Vec<String> = xs\n ()\nend\n\
+                     pub fn caller() -> ()\n wrapper()\nend\n",
+                    if shape == "block" {
+                        format!("begin\n identity<Vec<Int>>(xs)\n {call}\n end")
+                    } else {
+                        call.to_owned()
+                    }
+                );
+                let (module, diagnostics) = analyze(&source);
+                assert_eq!(diagnostics.len(), 5, "{source}\n{diagnostics:#?}");
+                assert_eq!(
+                    diagnostics
+                        .iter()
+                        .filter(|d| d.id == "core.call_arity_mismatch")
+                        .count(),
+                    1
+                );
+                assert_parameter_result_rejection(&source, call, &diagnostics);
+                let mut effects = TypeEnvironment::from_module(&module)
+                    .function("wrapper")
+                    .unwrap()
+                    .effects
+                    .clone();
+                effects.sort();
+                assert_eq!(effects, ["db", "fs", "stdio"], "{source}\n{diagnostics:#?}");
+                let checked = facts(&module, "wrapper");
+                assert_eq!(checked.generic.len(), 2);
+                let instance = checked
+                    .generic
+                    .values()
+                    .find(|instance| instance.target_name == "keep")
+                    .unwrap();
+                assert!(
+                    checked
+                        .generic
+                        .values()
+                        .any(|instance| instance.target_name == "identity"
+                            && instance.result == Type::bool())
+                );
+                assert_eq!(instance.target_name, "keep");
+                assert_eq!(instance.result, Type::vec(Type::string()));
+            }
+        }
+    }
+}
+
+#[test]
+fn joint_explicit_arity_recovery_uses_supplied_types_but_not_a_row_solution() {
+    for callee in ["consume", "sink", "local_consumer"] {
+        let (module, diagnostics) = analyze(&format!(
+            "fn identity<T, effect E>(x: T) -> T effects [stdio]\n x\nend\n\
+             pub fn exported = identity\n\
+             fn consume<U, effect F>(first: U, cb: fn(Int) -> Int effects [...F], missing: Int) -> () effects [net]\n ()\nend\n\
+             pub fn sink = consume\n\
+             fn noisy(x: Int) -> Int effects [stdio]\n x\nend\n\
+             fn wrapper() -> ()\n let local_consumer = sink\n\
+             {callee}<String>(exported<Int>(42), noisy)\n ()\nend\n\
+             pub fn caller() -> ()\n wrapper()\nend\n"
+        ));
+        assert_eq!(diagnostics.len(), 2, "{diagnostics:#?}");
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.id == "core.call_arity_mismatch")
+        );
+        assert!(diagnostics.iter().any(|d| d.id == "type.mismatch"));
+        assert!(facts(&module, "wrapper").generic.is_empty());
+        assert!(
+            TypeEnvironment::from_module(&module)
+                .function("wrapper")
+                .unwrap()
+                .effects
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn joint_explicit_arity_recovery_does_not_invent_extra_or_call_bound_row_context() {
+    for callee in ["consume", "sink", "local_consumer"] {
+        for extra in [false, true] {
+            let source = format!(
+                "fn identity<T, effect E>(x: T) -> T effects [stdio]\n x\nend\n\
+                 pub fn exported = identity\n\
+                 fn callback(x: Int) -> Int effects [stdio]\n x\nend\n\
+                 fn make<T, effect E>() -> fn(Int) -> Int effects [stdio] effects [fs]\n callback\nend\n\
+                 pub fn factory = make\n\
+                 fn consume<U, effect F>(first: String, cb: fn(Int) -> Int effects [...F], third: U) -> () effects [net]\n ()\nend\n\
+                 pub fn sink = consume\n\
+                 fn wrapper() -> ()\n let local_consumer = sink\n\
+                 {callee}<Int>(exported<Int>(42), factory<Int>(){})\n ()\nend\n\
+                 pub fn caller() -> ()\n wrapper()\nend\n",
+                if extra { ", 1, exported<Int>(42)" } else { "" }
+            );
+            let (module, diagnostics) = analyze(&source);
+            assert_parameter_result_rejection(&source, "exported<Int>(42)", &diagnostics);
+            assert_eq!(
+                diagnostics
+                    .iter()
+                    .filter(|d| d.id == "type.mismatch")
+                    .count(),
+                1,
+                "{source}\n{diagnostics:#?}"
+            );
+            assert_eq!(
+                diagnostics
+                    .iter()
+                    .filter(|d| d.id == "core.call_arity_mismatch")
+                    .count(),
+                1
+            );
+            let mut effects = TypeEnvironment::from_module(&module)
+                .function("wrapper")
+                .unwrap()
+                .effects
+                .clone();
+            effects.sort();
+            assert_eq!(
+                effects,
+                if extra {
+                    vec!["fs", "stdio"]
+                } else {
+                    vec!["fs"]
+                },
+                "{source}\n{diagnostics:#?}"
+            );
+            assert!(facts(&module, "wrapper").generic.is_empty());
+        }
+    }
+}

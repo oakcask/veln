@@ -1,0 +1,1059 @@
+# Compiler/CLI contract: each refused producer preserves its original diagnostic
+# and fs/db only; accepted controls retain net/fs/db. Counts also exclude
+# duplicate diagnostics and leaked Vec<Int> completion on later kept<String>.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 63
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+message = "remainder divisor is zero"
+[diagnostics.span]
+file = "main.veln"
+line = 22
+column = 19
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 30
+column = 1
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.1.details.provenance.0.symbol"
+equals = "remainder_direct"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 30
+column = 1
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.2.details.provenance.0.symbol"
+equals = "remainder_direct"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.invalid_shift_count"
+message = "shift count 64 is outside the permitted range 0 through 63"
+[diagnostics.span]
+file = "main.veln"
+line = 38
+column = 20
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 46
+column = 1
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.0.symbol"
+equals = "shift_high_direct"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 46
+column = 1
+
+[[json_assert]]
+path = "diagnostics.5.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.5.details.provenance.0.symbol"
+equals = "shift_high_direct"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.invalid_shift_count"
+message = "shift count -1 is outside the permitted range 0 through 63"
+[diagnostics.span]
+file = "main.veln"
+line = 54
+column = 20
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 62
+column = 1
+
+[[json_assert]]
+path = "diagnostics.7.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.7.details.provenance.0.symbol"
+equals = "shift_negative_direct"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 62
+column = 1
+
+[[json_assert]]
+path = "diagnostics.8.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.8.details.provenance.0.symbol"
+equals = "shift_negative_direct"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Result<Int, Int>`, but found `Result<Int, String>`"
+[diagnostics.span]
+file = "main.veln"
+line = 71
+column = 15
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 79
+column = 1
+
+[[json_assert]]
+path = "diagnostics.10.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.10.details.provenance.0.symbol"
+equals = "result_error_direct"
+
+[[json_assert]]
+path = "diagnostics.10.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 79
+column = 1
+
+[[json_assert]]
+path = "diagnostics.11.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.11.details.provenance.0.symbol"
+equals = "result_error_direct"
+
+[[json_assert]]
+path = "diagnostics.11.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.invalid_annotation"
+message = "invalid type annotation `Vec<Int, String>`: `Vec` expects 1 type argument(s), found 2"
+[diagnostics.span]
+file = "main.veln"
+line = 87
+column = 3
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 95
+column = 1
+
+[[json_assert]]
+path = "diagnostics.13.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.13.details.provenance.0.symbol"
+equals = "annotation_direct"
+
+[[json_assert]]
+path = "diagnostics.13.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 95
+column = 1
+
+[[json_assert]]
+path = "diagnostics.14.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.14.details.provenance.0.symbol"
+equals = "annotation_direct"
+
+[[json_assert]]
+path = "diagnostics.14.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.inference_ambiguous"
+message = "constructor `None` needs type context"
+[diagnostics.span]
+file = "main.veln"
+line = 103
+column = 11
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 111
+column = 1
+
+[[json_assert]]
+path = "diagnostics.16.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.16.details.provenance.0.symbol"
+equals = "ambiguous_direct"
+
+[[json_assert]]
+path = "diagnostics.16.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 111
+column = 1
+
+[[json_assert]]
+path = "diagnostics.17.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.17.details.provenance.0.symbol"
+equals = "ambiguous_direct"
+
+[[json_assert]]
+path = "diagnostics.17.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+message = "remainder divisor is zero"
+[diagnostics.span]
+file = "main.veln"
+line = 119
+column = 19
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 127
+column = 1
+
+[[json_assert]]
+path = "diagnostics.19.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.19.details.provenance.0.symbol"
+equals = "remainder_public"
+
+[[json_assert]]
+path = "diagnostics.19.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 127
+column = 1
+
+[[json_assert]]
+path = "diagnostics.20.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.20.details.provenance.0.symbol"
+equals = "remainder_public"
+
+[[json_assert]]
+path = "diagnostics.20.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.invalid_shift_count"
+message = "shift count 64 is outside the permitted range 0 through 63"
+[diagnostics.span]
+file = "main.veln"
+line = 135
+column = 20
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 143
+column = 1
+
+[[json_assert]]
+path = "diagnostics.22.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.22.details.provenance.0.symbol"
+equals = "shift_high_public"
+
+[[json_assert]]
+path = "diagnostics.22.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 143
+column = 1
+
+[[json_assert]]
+path = "diagnostics.23.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.23.details.provenance.0.symbol"
+equals = "shift_high_public"
+
+[[json_assert]]
+path = "diagnostics.23.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.invalid_shift_count"
+message = "shift count -1 is outside the permitted range 0 through 63"
+[diagnostics.span]
+file = "main.veln"
+line = 151
+column = 20
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 159
+column = 1
+
+[[json_assert]]
+path = "diagnostics.25.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.25.details.provenance.0.symbol"
+equals = "shift_negative_public"
+
+[[json_assert]]
+path = "diagnostics.25.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 159
+column = 1
+
+[[json_assert]]
+path = "diagnostics.26.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.26.details.provenance.0.symbol"
+equals = "shift_negative_public"
+
+[[json_assert]]
+path = "diagnostics.26.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Result<Int, Int>`, but found `Result<Int, String>`"
+[diagnostics.span]
+file = "main.veln"
+line = 168
+column = 15
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 176
+column = 1
+
+[[json_assert]]
+path = "diagnostics.28.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.28.details.provenance.0.symbol"
+equals = "result_error_public"
+
+[[json_assert]]
+path = "diagnostics.28.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 176
+column = 1
+
+[[json_assert]]
+path = "diagnostics.29.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.29.details.provenance.0.symbol"
+equals = "result_error_public"
+
+[[json_assert]]
+path = "diagnostics.29.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.invalid_annotation"
+message = "invalid type annotation `Vec<Int, String>`: `Vec` expects 1 type argument(s), found 2"
+[diagnostics.span]
+file = "main.veln"
+line = 184
+column = 3
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 192
+column = 1
+
+[[json_assert]]
+path = "diagnostics.31.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.31.details.provenance.0.symbol"
+equals = "annotation_public"
+
+[[json_assert]]
+path = "diagnostics.31.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 192
+column = 1
+
+[[json_assert]]
+path = "diagnostics.32.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.32.details.provenance.0.symbol"
+equals = "annotation_public"
+
+[[json_assert]]
+path = "diagnostics.32.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.inference_ambiguous"
+message = "constructor `None` needs type context"
+[diagnostics.span]
+file = "main.veln"
+line = 200
+column = 11
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 208
+column = 1
+
+[[json_assert]]
+path = "diagnostics.34.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.34.details.provenance.0.symbol"
+equals = "ambiguous_public"
+
+[[json_assert]]
+path = "diagnostics.34.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 208
+column = 1
+
+[[json_assert]]
+path = "diagnostics.35.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.35.details.provenance.0.symbol"
+equals = "ambiguous_public"
+
+[[json_assert]]
+path = "diagnostics.35.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.remainder_by_zero"
+message = "remainder divisor is zero"
+[diagnostics.span]
+file = "main.veln"
+line = 217
+column = 19
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 225
+column = 1
+
+[[json_assert]]
+path = "diagnostics.37.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.37.details.provenance.0.symbol"
+equals = "remainder_local"
+
+[[json_assert]]
+path = "diagnostics.37.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 225
+column = 1
+
+[[json_assert]]
+path = "diagnostics.38.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.38.details.provenance.0.symbol"
+equals = "remainder_local"
+
+[[json_assert]]
+path = "diagnostics.38.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.invalid_shift_count"
+message = "shift count 64 is outside the permitted range 0 through 63"
+[diagnostics.span]
+file = "main.veln"
+line = 234
+column = 20
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 242
+column = 1
+
+[[json_assert]]
+path = "diagnostics.40.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.40.details.provenance.0.symbol"
+equals = "shift_high_local"
+
+[[json_assert]]
+path = "diagnostics.40.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 242
+column = 1
+
+[[json_assert]]
+path = "diagnostics.41.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.41.details.provenance.0.symbol"
+equals = "shift_high_local"
+
+[[json_assert]]
+path = "diagnostics.41.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.invalid_shift_count"
+message = "shift count -1 is outside the permitted range 0 through 63"
+[diagnostics.span]
+file = "main.veln"
+line = 251
+column = 20
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 259
+column = 1
+
+[[json_assert]]
+path = "diagnostics.43.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.43.details.provenance.0.symbol"
+equals = "shift_negative_local"
+
+[[json_assert]]
+path = "diagnostics.43.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 259
+column = 1
+
+[[json_assert]]
+path = "diagnostics.44.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.44.details.provenance.0.symbol"
+equals = "shift_negative_local"
+
+[[json_assert]]
+path = "diagnostics.44.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Result<Int, Int>`, but found `Result<Int, String>`"
+[diagnostics.span]
+file = "main.veln"
+line = 269
+column = 15
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 277
+column = 1
+
+[[json_assert]]
+path = "diagnostics.46.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.46.details.provenance.0.symbol"
+equals = "result_error_local"
+
+[[json_assert]]
+path = "diagnostics.46.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 277
+column = 1
+
+[[json_assert]]
+path = "diagnostics.47.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.47.details.provenance.0.symbol"
+equals = "result_error_local"
+
+[[json_assert]]
+path = "diagnostics.47.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.invalid_annotation"
+message = "invalid type annotation `Vec<Int, String>`: `Vec` expects 1 type argument(s), found 2"
+[diagnostics.span]
+file = "main.veln"
+line = 286
+column = 3
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 294
+column = 1
+
+[[json_assert]]
+path = "diagnostics.49.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.49.details.provenance.0.symbol"
+equals = "annotation_local"
+
+[[json_assert]]
+path = "diagnostics.49.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 294
+column = 1
+
+[[json_assert]]
+path = "diagnostics.50.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.50.details.provenance.0.symbol"
+equals = "annotation_local"
+
+[[json_assert]]
+path = "diagnostics.50.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "type.inference_ambiguous"
+message = "constructor `None` needs type context"
+[diagnostics.span]
+file = "main.veln"
+line = 303
+column = 11
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 311
+column = 1
+
+[[json_assert]]
+path = "diagnostics.52.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.52.details.provenance.0.symbol"
+equals = "ambiguous_local"
+
+[[json_assert]]
+path = "diagnostics.52.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 311
+column = 1
+
+[[json_assert]]
+path = "diagnostics.53.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.53.details.provenance.0.symbol"
+equals = "ambiguous_local"
+
+[[json_assert]]
+path = "diagnostics.53.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 339
+column = 1
+
+[[json_assert]]
+path = "diagnostics.54.details.inferred_effects"
+equals = ["net", "fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.54.details.provenance.0.symbol"
+equals = "valid_producers"
+
+[[json_assert]]
+path = "diagnostics.54.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 339
+column = 1
+
+[[json_assert]]
+path = "diagnostics.55.details.inferred_effects"
+equals = ["net", "fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.55.details.provenance.0.symbol"
+equals = "valid_producers"
+
+[[json_assert]]
+path = "diagnostics.55.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 339
+column = 1
+
+[[json_assert]]
+path = "diagnostics.56.details.inferred_effects"
+equals = ["net", "fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.56.details.provenance.0.symbol"
+equals = "valid_producers"
+
+[[json_assert]]
+path = "diagnostics.56.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 356
+column = 1
+
+[[json_assert]]
+path = "diagnostics.57.details.inferred_effects"
+equals = ["net", "fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.57.details.provenance.0.symbol"
+equals = "compatible_result"
+
+[[json_assert]]
+path = "diagnostics.57.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 356
+column = 1
+
+[[json_assert]]
+path = "diagnostics.58.details.inferred_effects"
+equals = ["net", "fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.58.details.provenance.0.symbol"
+equals = "compatible_result"
+
+[[json_assert]]
+path = "diagnostics.58.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 356
+column = 1
+
+[[json_assert]]
+path = "diagnostics.59.details.inferred_effects"
+equals = ["net", "fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.59.details.provenance.0.symbol"
+equals = "compatible_result"
+
+[[json_assert]]
+path = "diagnostics.59.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 373
+column = 1
+
+[[json_assert]]
+path = "diagnostics.60.details.inferred_effects"
+equals = ["net", "fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.60.details.provenance.0.symbol"
+equals = "non_result_try"
+
+[[json_assert]]
+path = "diagnostics.60.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 373
+column = 1
+
+[[json_assert]]
+path = "diagnostics.61.details.inferred_effects"
+equals = ["net", "fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.61.details.provenance.0.symbol"
+equals = "non_result_try"
+
+[[json_assert]]
+path = "diagnostics.61.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 373
+column = 1
+
+[[json_assert]]
+path = "diagnostics.62.details.inferred_effects"
+equals = ["net", "fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.62.details.provenance.0.symbol"
+equals = "non_result_try"
+
+[[json_assert]]
+path = "diagnostics.62.related.0.kind"
+equals = "effect_provenance"

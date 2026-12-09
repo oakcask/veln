@@ -21,6 +21,7 @@ struct MatchPatternContext<'a> {
     require_known_literals: bool,
     check_literal_type: bool,
     allow_literals: bool,
+    allow_captured_shadow: bool,
 }
 
 impl PrivateMatchScope {
@@ -47,6 +48,7 @@ impl PrivateMatchScope {
             require_known_literals: true,
             check_literal_type: true,
             allow_literals: true,
+            allow_captured_shadow: false,
         };
         let refinement = MatchRefinement::new(&ty, &context, place.is_some());
         let bool_coverage = (ty == Type::bool()).then_some(0);
@@ -85,6 +87,7 @@ impl PrivateMatchScope {
             require_known_literals: false,
             check_literal_type: false,
             allow_literals: true,
+            allow_captured_shadow: false,
         };
         let mut accepted = valid_pattern(pattern, &self.ty, &context, &mut BTreeSet::new());
         // Base-domain pattern checking does not diagnose omitted payloads.
@@ -356,7 +359,9 @@ fn valid_pattern(
         }
         PatternKind::Binding(name) => {
             valid_value_binding_name(name)
-                && context.bindings.visible_index(name).is_none()
+                && (context.bindings.visible_index(name).is_none()
+                    || (context.allow_captured_shadow
+                        && context.bindings.can_bind_let_pattern(name, pattern)))
                 && !is_rejected_callsite_binding(name, context.bindings)
                 && names.insert(name.clone())
         }
@@ -441,6 +446,7 @@ pub(in crate::types::private_inference) fn private_let_pattern_accepted(
             require_known_literals: false,
             check_literal_type: false,
             allow_literals: false,
+            allow_captured_shadow: true,
         },
         &mut BTreeSet::new(),
     )

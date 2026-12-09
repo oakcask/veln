@@ -25,9 +25,7 @@ pub(crate) use effect_inference::{canonical_user_effect_label, imported_effect_i
 pub(crate) use environment::*;
 use expression_effects::*;
 pub(crate) use private_inference::*;
-use private_inference::{
-    collect_pattern_bindings, function_signature_params, function_signature_path,
-};
+use private_inference::{function_signature_params, function_signature_path};
 pub(crate) use schema_types::*;
 pub(crate) use signatures::*;
 #[cfg(test)]

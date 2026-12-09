@@ -1,0 +1,154 @@
+# Compiler/CLI contract: legal captured shadow and constructor payload reads
+# must require net, including direct/public/local scheme dispatch.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 7
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 18
+column = 1
+
+[[json_assert]]
+path = "diagnostics.0.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.0.details.provenance.0.symbol"
+equals = "captured_shadow_direct"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 28
+column = 1
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.1.details.provenance.0.symbol"
+equals = "constructor_payload_direct"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 43
+column = 1
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.2.details.provenance.0.symbol"
+equals = "captured_shadow_public"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 53
+column = 1
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance.0.symbol"
+equals = "constructor_payload_public"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 69
+column = 1
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.0.symbol"
+equals = "captured_shadow_local"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 80
+column = 1
+
+[[json_assert]]
+path = "diagnostics.5.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.5.details.provenance.0.symbol"
+equals = "constructor_payload_local"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "effect_provenance"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 90
+column = 1
+
+[[json_assert]]
+path = "diagnostics.6.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.6.details.provenance.0.symbol"
+equals = "nested_payload"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "effect_provenance"

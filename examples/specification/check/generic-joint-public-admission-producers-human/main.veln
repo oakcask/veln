@@ -1,0 +1,375 @@
+# Compiler admission contract: rejection keeps argument fs and later db, not net.
+# Vec<Int> completion inside a rejected argument must not poison kept<String>.
+fn consume<T, effect E>(value: T) -> () effects [net]
+	()
+end
+pub fn sink = consume
+fn identity<T>(value: T) -> T
+	value
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+	xs
+end
+pub fn kept = keep
+fn argument() -> () effects [fs]
+	()
+end
+
+fn remainder_direct() -> ()
+	let xs = []
+	consume<Int>(begin
+		argument()
+		let value = 1 % 0
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_remainder_direct() -> ()
+	remainder_direct()
+end
+
+fn shift_high_direct() -> ()
+	let xs = []
+	consume<Int>(begin
+		argument()
+		let value = 1 << 64
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_shift_high_direct() -> ()
+	shift_high_direct()
+end
+
+fn shift_negative_direct() -> ()
+	let xs = []
+	consume<Int>(begin
+		argument()
+		let value = 1 << -1
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_shift_negative_direct() -> ()
+	shift_negative_direct()
+end
+
+fn result_error_direct() -> Result<(), Int>
+	let xs = []
+	consume<Int>(begin
+		argument()
+		let r: Result<Int, String> = Ok(1)
+		let value = r?
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	Ok(())
+end
+pub fn boundary_result_error_direct() -> Result<(), Int>
+	result_error_direct()
+end
+
+fn annotation_direct() -> ()
+	let xs = []
+	consume<Int>(begin
+		argument()
+		let _: Vec<Int, String> = [1]
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_annotation_direct() -> ()
+	annotation_direct()
+end
+
+fn ambiguous_direct() -> ()
+	let xs = []
+	consume<Int>(begin
+		argument()
+		let _ = None
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_ambiguous_direct() -> ()
+	ambiguous_direct()
+end
+
+fn remainder_public() -> ()
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let value = 1 % 0
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_remainder_public() -> ()
+	remainder_public()
+end
+
+fn shift_high_public() -> ()
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let value = 1 << 64
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_shift_high_public() -> ()
+	shift_high_public()
+end
+
+fn shift_negative_public() -> ()
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let value = 1 << -1
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_shift_negative_public() -> ()
+	shift_negative_public()
+end
+
+fn result_error_public() -> Result<(), Int>
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let r: Result<Int, String> = Ok(1)
+		let value = r?
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	Ok(())
+end
+pub fn boundary_result_error_public() -> Result<(), Int>
+	result_error_public()
+end
+
+fn annotation_public() -> ()
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let _: Vec<Int, String> = [1]
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_annotation_public() -> ()
+	annotation_public()
+end
+
+fn ambiguous_public() -> ()
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let _ = None
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_ambiguous_public() -> ()
+	ambiguous_public()
+end
+
+fn remainder_local() -> ()
+	let local = sink
+	let xs = []
+	local<Int>(begin
+		argument()
+		let value = 1 % 0
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_remainder_local() -> ()
+	remainder_local()
+end
+
+fn shift_high_local() -> ()
+	let local = sink
+	let xs = []
+	local<Int>(begin
+		argument()
+		let value = 1 << 64
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_shift_high_local() -> ()
+	shift_high_local()
+end
+
+fn shift_negative_local() -> ()
+	let local = sink
+	let xs = []
+	local<Int>(begin
+		argument()
+		let value = 1 << -1
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_shift_negative_local() -> ()
+	shift_negative_local()
+end
+
+fn result_error_local() -> Result<(), Int>
+	let local = sink
+	let xs = []
+	local<Int>(begin
+		argument()
+		let r: Result<Int, String> = Ok(1)
+		let value = r?
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	Ok(())
+end
+pub fn boundary_result_error_local() -> Result<(), Int>
+	result_error_local()
+end
+
+fn annotation_local() -> ()
+	let local = sink
+	let xs = []
+	local<Int>(begin
+		argument()
+		let _: Vec<Int, String> = [1]
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_annotation_local() -> ()
+	annotation_local()
+end
+
+fn ambiguous_local() -> ()
+	let local = sink
+	let xs = []
+	local<Int>(begin
+		argument()
+		let _ = None
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_ambiguous_local() -> ()
+	ambiguous_local()
+end
+
+fn valid_producers() -> ()
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let remainder = 1 % 1
+		let high = 1 << 63
+		let low = 1 << 0
+		let divisor = 0
+		let computed = 1 % divisor
+		let count = 64
+		let shifted = 1 << count
+		let _: Vec<Int> = [1]
+		let _: Option<Int> = None
+		let pending = None
+		let fixed_pending: Option<Int> = pending
+		let pending_vec = []
+		let fixed_vec: Vec<Int> = pending_vec
+		identity<Vec<String>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_valid_producers() -> ()
+	valid_producers()
+end
+
+fn compatible_result() -> Result<(), String>
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let r: Result<Int, String> = Ok(1)
+		let value = r?
+		identity<Vec<String>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	Ok(())
+end
+pub fn boundary_compatible_result() -> Result<(), String>
+	compatible_result()
+end
+
+fn non_result_try() -> ()
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let r: Result<Int, String> = Ok(1)
+		let value = r?
+		identity<Vec<String>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_non_result_try() -> ()
+	non_result_try()
+end

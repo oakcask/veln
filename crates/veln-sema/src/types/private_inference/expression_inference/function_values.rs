@@ -61,10 +61,15 @@ pub(super) fn infer_private_signature_name_type(
                 unification::adt_args(expected, constructor.descriptor).map(<[Type]>::to_vec)
             })
             .unwrap_or_else(|| vec![Type::Unknown; constructor.descriptor.type_parameters.len()]);
-        return PrivateExprInference::successful(adt::refined_constructed_type_from_args(
-            constructor,
-            &args,
-        ));
+        let ty = adt::refined_constructed_type_from_args(constructor, &args);
+        let needs_constructor_context =
+            adt::nullary_constructor_needs_context(&ty, expected.is_some(), constructor);
+        return PrivateExprInference {
+            ty,
+            may_contribute: true,
+            accepted: true,
+            needs_constructor_context,
+        };
     }
     private_name_value_type(
         segments,
@@ -169,5 +174,6 @@ fn private_function_value_type(
         ty,
         may_contribute: accepted,
         accepted,
+        needs_constructor_context: false,
     }
 }

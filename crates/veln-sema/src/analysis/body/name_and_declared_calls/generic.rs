@@ -125,10 +125,7 @@ impl FunctionChecker<'_> {
             self.infer_unconstrained_arguments(args);
             return (Type::Unknown, None);
         }
-        if !self.validate_scheme_call_arity(expr, callee, args.len(), function) {
-            self.infer_unconstrained_arguments(args);
-            return (Type::Unknown, None);
-        }
+        let valid_arity = self.validate_scheme_call_arity(expr, callee, args.len(), function);
         let Some(arguments) = self.parse_explicit_generic_arguments(callee) else {
             self.infer_unconstrained_arguments(args);
             return (Type::Unknown, None);
@@ -139,6 +136,23 @@ impl FunctionChecker<'_> {
         }
         let instance = generic::explicit_instance(function, &arguments, self.environment);
         let origin = generic::explicit_call_origin(function, self.environment);
+        if !valid_arity {
+            // Complete written ordinary types are independent context even on
+            // this arity exit. Never solve the rejected call's row: mask it
+            // before checking only the supplied prefix (extras have no context).
+            let params = instance
+                .params
+                .iter()
+                .map(|param| {
+                    instance.call_bound_row.as_deref().map_or_else(
+                        || param.clone(),
+                        |row| crate::effect_rows::mask_call_bound_effect_row(param, row),
+                    )
+                })
+                .collect::<Vec<_>>();
+            self.check_call_arguments_with_origin(args, &params, None, &origin, None, None);
+            return (Type::Unknown, None);
+        }
         let substitutions = self.check_call_arguments_with_origin(
             args,
             &instance.params,

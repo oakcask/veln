@@ -97,6 +97,7 @@ struct ExprEffectDependencyCollector<'context, 'data, 'output> {
 
 impl ExprEffectDependencyCollector<'_, '_, '_> {
     fn collect(&mut self, expr: &Expr) {
+        self.context.bindings.record_defer_reference(expr);
         // Dependencies are a set of referenced owners. Unlike effect-row
         // instantiation, they need no call or pipeline argument normalization.
         match &expr.kind {
@@ -188,6 +189,7 @@ struct ExprEffectCollector<'context, 'data, 'output> {
 
 impl ExprEffectCollector<'_, '_, '_> {
     fn collect(&mut self, expr: &Expr, expected: Option<&Type>) {
+        self.context.bindings.record_defer_reference(expr);
         match &expr.kind {
             ExprKind::Call { callee, args } => {
                 self.collect_call(callee, EffectCallArguments::positional(args), expected)
@@ -343,6 +345,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         args: EffectCallArguments<'_>,
         expected: Option<&Type>,
     ) -> Option<EffectCallContext> {
+        self.context.bindings.record_defer_reference(callee);
         let segments = callee.callee_name_path()?;
         if effect_value_type_for_expr(callee, self.context).is_none()
             && let Some((_, call)) = effect_constructor_call(

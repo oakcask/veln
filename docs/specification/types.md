@@ -428,7 +428,12 @@ completion. The
 from independently evaluated arguments.
 
 Argument admission includes lexical context and scope completion, not just a
-compatible result type. The [deferred-computation restrictions](#inference-rules)
+compatible result type. It uses the existing
+[local binding identities](name-resolution.md#value-calls-and-shadowing), including
+constructor payload bindings and legal replacement of a captured binding.
+Static checks still apply when an initializer's value is discarded; a wildcard
+does not turn an invalid annotation or ambiguous constructor into an accepted
+statement. The [deferred-computation restrictions](#inference-rules)
 apply through nested blocks and branches. A normal Unit result does not permit
 nested registration or result propagation from a deferred computation. A new
 monomorphic local must complete before its declaring block ends; later uses
@@ -476,6 +481,14 @@ completion. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/admission_regressions.rs)
 also distinguish each rejection from its accepted control and check scoped
 identity, package ownership, and unavailable module data.
+The producer-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
+examples corroborate static refusal and later independent completion. The
+binding-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-bindings-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-bindings-human/)
+examples corroborate retained invocation effects when lexical binding is valid.
 
 The checked [`joint-call source`](../../examples/specification/check/generic-explicit-joint-calls/),
 [`human diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-human/),

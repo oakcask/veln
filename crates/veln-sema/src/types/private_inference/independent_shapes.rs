@@ -17,6 +17,7 @@ pub(super) struct Inputs {
     expected: Option<Type>,
     admitted: bool,
     in_defer: bool,
+    defer_capture_boundary: Option<usize>,
     refinement_scope: Option<usize>,
 }
 
@@ -27,6 +28,9 @@ pub(super) struct Inputs {
 #[derive(PartialEq)]
 struct Capture {
     index: usize,
+    // A later capture cannot authorize an earlier declaration on retry. Keep
+    // the position, not just whether this identity was ever captured.
+    defer_capture_position: Option<usize>,
     refinement_place: PlaceKey,
     name: String,
     ty: Type,
@@ -42,6 +46,7 @@ impl Capture {
         let binding = &bindings[index];
         Self {
             index,
+            defer_capture_position: bindings.defer_capture_position(index),
             // Cache lexical place identity, not fresh intern allocation IDs:
             // retries may recreate the same scoped locals and aliases.
             refinement_place: bindings.match_refinements.binding_key(index),
@@ -97,10 +102,10 @@ impl ShapeQuery {
         outcome: &PrivateExprInference,
     ) {
         if let Self::Pending { node, inputs } = self {
-            // Reuse cannot stand in for a binding transaction's writes. Only
-            // retain queries leaving all captures and alias members unchanged.
-            // A completing query runs normally on every visit, so its caller
-            // still decides whether to commit or roll back that completion.
+            // Reuse cannot stand in for completion or lexical capture writes.
+            // Only retain queries leaving all captures and aliases unchanged.
+            // Completing queries run normally on every visit; their caller
+            // still decides whether to commit or roll back tentative types.
             if inputs.refinement_scope != context.bindings.match_refinements.scope()
                 || !inputs
                     .captures
@@ -145,6 +150,7 @@ pub(super) fn prepare(
         expected: expected.cloned(),
         admitted: context.expected_is_admitted,
         in_defer: context.in_defer,
+        defer_capture_boundary: context.bindings.defer_capture_boundary(),
         refinement_scope: context.bindings.match_refinements.scope(),
     };
     if let Some(shape) = shapes.get(&expr.node_id)

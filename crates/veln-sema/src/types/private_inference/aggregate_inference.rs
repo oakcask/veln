@@ -31,6 +31,7 @@ pub(super) fn infer_private_list_type(
                 ty: Type::Unknown,
                 may_contribute: false,
                 accepted: false,
+                needs_constructor_context: false,
             };
         };
         item_type = resolved;
@@ -44,6 +45,7 @@ pub(super) fn infer_private_list_type(
         ty: Type::vec(item_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
+        needs_constructor_context: false,
     }
 }
 
@@ -88,6 +90,7 @@ pub(super) fn infer_private_dict_type(
                 ty: Type::Unknown,
                 may_contribute: false,
                 accepted: false,
+                needs_constructor_context: false,
             };
         };
         key_type = resolved;
@@ -98,6 +101,7 @@ pub(super) fn infer_private_dict_type(
                 ty: Type::Unknown,
                 may_contribute: false,
                 accepted: false,
+                needs_constructor_context: false,
             };
         };
         value_type = resolved;
@@ -114,6 +118,7 @@ pub(super) fn infer_private_dict_type(
         ty: Type::dict(key_type, value_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
+        needs_constructor_context: false,
     }
 }
 

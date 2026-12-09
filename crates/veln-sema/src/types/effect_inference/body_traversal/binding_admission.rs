@@ -82,7 +82,14 @@ fn admit_initializer_bindings(
     .then(|| bindings.match_refinements.stable_place(expr))
     .flatten();
     let binding_count = bindings.len();
-    collect_pattern_bindings(pattern, ty, bindings);
+    collect_typed_let_pattern_bindings(
+        pattern,
+        ty,
+        current_module,
+        context.uses,
+        context.adts,
+        bindings,
+    );
     if bindings.len() > binding_count {
         bindings.link_monotype_alias(binding_count, alias_source);
         if let Some(place) = module_alias

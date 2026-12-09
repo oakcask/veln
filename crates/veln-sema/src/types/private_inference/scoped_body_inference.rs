@@ -282,6 +282,8 @@ fn infer_private_body_line(
         } => infer_private_let_line(pattern, annotation.as_deref(), expr, context),
         BodyLineKind::Expr { expr } => (context.infer_outcome(expr, expected), true),
         BodyLineKind::Defer { body, .. } => {
+            context.bindings.prepare_defer_body(body);
+            context.bindings.begin_defer_capture();
             let in_defer = std::mem::replace(&mut context.in_defer, true);
             context.accepted &= !in_defer;
             let expected_is_admitted = context.expected_is_admitted;
@@ -290,6 +292,7 @@ fn infer_private_body_line(
             // expected type, then require Unit. Child rejection already lives
             // in the context and must survive the statement's recovery shape.
             let actual = context.infer_body(body, None);
+            context.bindings.end_defer_capture();
             context.accepted &= actual == Type::Unknown
                 || crate::type_relations::is_assignable_with_registry(
                     &Type::unit(),
@@ -312,8 +315,10 @@ fn infer_private_let_line(
     let (alias_source, refinement_source) = private_let_alias_sources(pattern, expr, context);
     let failures_before = *context.failures;
     let annotation_type = annotation.map(|annotation| {
+        let parsed = crate::type_syntax::parse_type_annotation(annotation);
+        context.accepted &= parsed.is_ok();
         canonicalize_private_annotation_type(
-            parse_type_or_unknown(Some(annotation)),
+            parsed.unwrap_or(Type::Unknown),
             context.uses,
             context.current_module,
             context.current_package,
@@ -338,19 +343,38 @@ fn infer_private_let_line(
         // query so an inert transparent alias does not reject its block.
         (scheme.ty(), true, true)
     } else {
-        infer_private_let_initializer(expr, annotation_type, context)
+        infer_private_let_initializer(
+            expr,
+            annotation_type,
+            matches!(pattern.kind, PatternKind::Binding(_)),
+            context,
+        )
     };
-    context.accepted &= initializer_accepted
-        && private_let_pattern_accepted(
+    let pattern_accepted = private_let_pattern_accepted(
+        pattern,
+        &ty,
+        context.bindings,
+        context.current_module,
+        context.uses,
+        context.adts,
+    );
+    context.accepted &= initializer_accepted && pattern_accepted;
+    let count = context.bindings.len();
+    if pattern_accepted {
+        collect_typed_let_pattern_bindings(
             pattern,
             &ty,
-            context.bindings,
             context.current_module,
             context.uses,
             context.adts,
+            context.bindings,
         );
-    let count = context.bindings.len();
-    collect_pattern_bindings(pattern, &ty, context.bindings);
+    } else {
+        // Keep the existing private-signature recovery shape for rejected
+        // declarations. This cannot certify an invocation: rejection remains
+        // in the enclosing query, independently of all recovered local types.
+        collect_pattern_bindings(pattern, &ty, context.bindings);
+    }
     if context.bindings.len() > count {
         context.bindings.link_monotype_alias(count, alias_source);
         // Like the body checker, inherit identity only from a reliable direct
@@ -403,6 +427,7 @@ fn private_let_alias_sources(
 fn infer_private_let_initializer(
     expr: &Expr,
     annotation_type: Option<Type>,
+    single_binding: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (Type, bool, bool) {
     match annotation_type {
@@ -419,7 +444,7 @@ fn infer_private_let_initializer(
             (annotation_type, may_contribute, actual.accepted)
         }
         None => {
-            let actual = context.infer_outcome(expr, None);
+            let actual = context.infer_unannotated_initializer_outcome(expr, single_binding);
             (actual.ty, true, actual.accepted)
         }
     }

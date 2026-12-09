@@ -112,6 +112,8 @@ fn visit_effect_body_expressions(
                 );
             }
             BodyLineKind::Defer { body, .. } => {
+                bindings.prepare_defer_body(body);
+                bindings.begin_defer_capture();
                 let binding_count = bindings.len();
                 record_scoped_binding_count(bindings);
                 visit_effect_body_expressions(
@@ -126,6 +128,7 @@ fn visit_effect_body_expressions(
                     visit,
                 );
                 bindings.truncate(binding_count);
+                bindings.end_defer_capture();
             }
         }
     }

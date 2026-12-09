@@ -2,13 +2,23 @@ use super::*;
 use crate::types::symbols::imported_function_is_visible;
 use std::ops::{Deref, DerefMut};
 
+mod defer_captures;
+use defer_captures::DeferCaptures;
+
 mod match_refinements;
 use match_refinements::MatchRefinements;
 pub(in crate::types) use match_refinements::PlaceKey;
 
+pub(super) struct PrivateReturnContext {
+    pub(super) owner: Option<FunctionKey>,
+    pub(super) annotation: String,
+}
+
 pub(crate) struct PrivateBindings {
+    pub(super) return_context: Option<std::sync::Arc<PrivateReturnContext>>,
     pub(in crate::types) match_refinements: MatchRefinements,
     values: Vec<Binding>,
+    defer_captures: DeferCaptures,
     has_builtin_callsite: bool,
     alias_members: BTreeMap<usize, Vec<usize>>,
     inference_transactions: Vec<(usize, usize)>,
@@ -17,8 +27,23 @@ pub(crate) struct PrivateBindings {
 
 impl PrivateBindings {
     pub(crate) fn for_function(function: &Function) -> Self {
+        let defer_captures = DeferCaptures::default();
+        defer_captures.prepare_body(&function.body);
         Self {
+            return_context: function.return_type.as_deref().map(|annotation| {
+                std::sync::Arc::new(PrivateReturnContext {
+                    owner: function.name.as_ref().map(|name| {
+                        (
+                            function.package_name.clone(),
+                            function.module_name.clone(),
+                            name.clone(),
+                        )
+                    }),
+                    annotation: annotation.to_owned(),
+                })
+            }),
             values: Vec::new(),
+            defer_captures,
             match_refinements: MatchRefinements::default(),
             alias_members: BTreeMap::new(),
             has_builtin_callsite: function.callsite.is_some(),
@@ -29,7 +54,9 @@ impl PrivateBindings {
 
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
         let mut bindings = Self {
+            return_context: None,
             match_refinements: MatchRefinements::from_bindings(&values),
+            defer_captures: DeferCaptures::default(),
             values,
             has_builtin_callsite: false,
             alias_members: BTreeMap::new(),
@@ -37,6 +64,7 @@ impl PrivateBindings {
             inference_changes: Vec::new(),
         };
         for (index, binding) in bindings.values.iter_mut().enumerate() {
+            bindings.defer_captures.push();
             binding.stable_place = Some(bindings.match_refinements.binding_place(index));
         }
         // Captured subsets have their own indices. Preserve equivalence, not
@@ -56,6 +84,7 @@ impl PrivateBindings {
         self.match_refinements.push(&binding);
         binding.stable_place = Some(self.match_refinements.binding_place(self.values.len()));
         self.values.push(binding);
+        self.defer_captures.push();
     }
 
     pub(crate) fn extend(&mut self, bindings: impl IntoIterator<Item = Binding>) {
@@ -83,6 +112,7 @@ impl PrivateBindings {
             }
         }
         self.values.truncate(len);
+        self.defer_captures.truncate(len);
     }
 
     // Only transparent monotype aliases share completion. A selected scheme
@@ -297,7 +327,10 @@ pub(crate) fn capture_private_bindings<'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
     bindings: &PrivateBindings,
 ) -> PrivateBindings {
-    let indices = referenced_binding_indices(exprs, bindings).collect::<Vec<_>>();
+    let mut indices = referenced_binding_indices(exprs, bindings).collect::<Vec<_>>();
+    // Preserve lexical order so every active defer boundary remains a prefix
+    // after subset remapping (referenced names are discovered in name order).
+    indices.sort_unstable();
     let mut captured = PrivateBindings::without_builtin(
         indices
             .iter()
@@ -305,6 +338,8 @@ pub(crate) fn capture_private_bindings<'e>(
             .collect(),
     );
     captured.has_builtin_callsite = bindings.has_builtin_callsite;
+    captured.defer_captures = bindings.defer_captures.capture(&indices);
+    captured.return_context = bindings.return_context.clone();
     bindings
         .match_refinements
         .capture_into(&indices, &mut captured.match_refinements);
@@ -361,9 +396,21 @@ pub(super) fn referenced_binding_indices<'e>(
             _ => {}
         }
     }
+    fn body_pattern_names<'a>(body: &'a [BodyLine], result: &mut BTreeSet<&'a str>) {
+        for line in body {
+            match &line.kind {
+                BodyLineKind::Let { pattern, .. } => pattern_names(pattern, result),
+                BodyLineKind::Defer { body, .. } => body_pattern_names(body, result),
+                BodyLineKind::Expr { .. } => {}
+            }
+        }
+    }
     fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
         // A pattern can reject by colliding with an otherwise unread lexical
         // name. Capture those names too so admission has the same scope.
+        if let ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } = &expr.kind {
+            body_pattern_names(body, result);
+        }
         if let ExprKind::Match { arms, .. } = &expr.kind {
             for arm in arms {
                 pattern_names(&arm.pattern, result);
@@ -439,12 +486,13 @@ pub(crate) fn is_rejected_callsite_binding(name: &str, bindings: &PrivateBinding
 // monotype local or parameter with the same callable shape never regains binders.
 pub(crate) fn private_transparent_generic_scheme(
     expr: &Expr,
-    bindings: &[Binding],
+    bindings: &PrivateBindings,
     current_module: Option<&str>,
     current_package: Option<&str>,
     uses: &[UseDecl],
     signatures: Option<&FunctionSignatureMap>,
 ) -> Option<std::sync::Arc<FunctionSignature>> {
+    bindings.record_defer_reference(expr);
     let ExprKind::NamePath { segments, .. } = &expr.kind else {
         return None;
     };

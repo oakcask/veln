@@ -690,3 +690,7 @@ mod scoped_admission;
 mod value_admission;
 
 mod admission_regressions;
+
+mod producer_regressions;
+
+mod binding_admission;

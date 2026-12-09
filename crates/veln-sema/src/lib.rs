@@ -15,6 +15,7 @@ mod inference_work;
 mod lowering;
 mod name_recovery;
 mod navigation;
+mod operator_rules;
 mod pipeline;
 mod predicate_text;
 mod prelude;

@@ -15,6 +15,15 @@ use super::builtin_descriptors::build_builtin_descriptors;
 #[cfg(test)]
 use super::lookup_validation::validate_adt_lookup_descriptors;
 
+pub(crate) fn nullary_constructor_needs_context(
+    inferred: &Type,
+    has_expected: bool,
+    constructor: AdtConstructor<'_>,
+) -> bool {
+    let is_list_nil = constructor.variant.kind == super::descriptors::AdtVariantKind::ListNil;
+    inferred.contains_unknown() && (has_expected == is_list_nil)
+}
+
 pub(crate) fn core_constructed_type(
     constructor: AdtConstructor<'_>,
     payloads: &[CoreType],

@@ -158,6 +158,12 @@ provenance through public chains and transparent local aliases, including
 ordinary-inference failure and too many or too few value arguments. Accepted
 calls retain both inner and outer invocation-effect requirements; rejected
 calls retain only legitimate argument-evaluation effects.
+With a complete explicit ordinary list, those written types also determine the
+known prefix of a joint scheme consumer with invalid arity. The scheme-arity
+[`JSON`](../../examples/specification/check/generic-joint-public-scheme-arity-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-scheme-arity-human/)
+examples corroborate the nested call span and binder notes alongside the outer
+arity diagnostic, without using the rejected consumer's row solution.
 
 A monomorphic indirect call does not instantiate ordinary type binders. If its
 parameter retains one declaration's rigid `T`, an argument with a different

@@ -17,6 +17,7 @@ pub(crate) fn infer_private_signature_call_type(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
+    context.bindings.record_defer_reference(callee);
     if matches!(callee.kind, ExprKind::TypeApply { .. }) {
         return infer_private_explicit_call(callee, args, context)
             .or_else(|| infer_private_compiler_known_call(callee, args, expected, context))

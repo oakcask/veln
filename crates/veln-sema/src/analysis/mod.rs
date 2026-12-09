@@ -11,7 +11,7 @@ use veln_ast::{
 use veln_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticText, JsonValue, Severity};
 use veln_source::SourceSpan;
 
-use crate::adt::descriptors::{AdtConstructor, AdtPayloadType, AdtVariantKind};
+use crate::adt::descriptors::{AdtConstructor, AdtPayloadType};
 use crate::adt::registry::ConstructorLookup;
 use crate::adt::{type_operations as adt, unification};
 use crate::aggregate_type_join::AggregateTypeJoin;

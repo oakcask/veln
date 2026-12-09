@@ -126,9 +126,7 @@ impl<'a> FunctionChecker<'a> {
         let inferred = adt::refined_constructed_type_from_args(constructor, &inferred_args);
         if inferred.contains_unknown() {
             let inferred_base = adt::constructed_type_from_args(constructor, &inferred_args);
-            if (expected.is_none() && constructor.variant.kind != AdtVariantKind::ListNil)
-                || (expected.is_some() && constructor.variant.kind == AdtVariantKind::ListNil)
-            {
+            if adt::nullary_constructor_needs_context(&inferred, expected.is_some(), constructor) {
                 self.push_ambiguous_constructor_type(
                     expr.node_id,
                     expr.span.clone(),

@@ -38,6 +38,9 @@ pub(super) struct PrivateExprInference {
     // Independent of recovery shape and constraint contribution. Failed probes
     // may supply useful bounds without proving an invocation was selected.
     pub(super) accepted: bool,
+    // A named unannotated initializer can defer its own constructor ambiguity
+    // until later same-scope uses complete its monotype. Discarded values cannot.
+    pub(super) needs_constructor_context: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -105,7 +108,8 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
         effect_declarations,
     };
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
-    outcome.accepted &= context.accepted && *context.failures == before;
+    outcome.accepted &=
+        context.accepted && *context.failures == before && !outcome.needs_constructor_context;
     outcome
 }
 
@@ -114,6 +118,7 @@ fn infer_private_expr_with_context(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
+    context.bindings.record_defer_reference(expr);
     if let Some(ty) = infer_private_leaf_type(expr) {
         return PrivateExprInference::successful(ty);
     }
@@ -143,6 +148,7 @@ impl PrivateExprInference {
             ty,
             may_contribute: false,
             accepted: false,
+            needs_constructor_context: false,
         }
     }
 
@@ -151,6 +157,7 @@ impl PrivateExprInference {
             ty,
             may_contribute: true,
             accepted: true,
+            needs_constructor_context: false,
         }
     }
 }
@@ -302,6 +309,7 @@ fn infer_private_effect_operation(
         },
         may_contribute: accepted,
         accepted,
+        needs_constructor_context: false,
     }
 }
 
@@ -369,6 +377,9 @@ pub(crate) fn infer_private_binary_type(
         return infer_private_pipeline_type(left, right, expected, context);
     }
 
+    context.accepted &= !(op == veln_ast::BinaryOp::Remainder
+        && crate::operator_rules::is_literal_zero(right))
+        && crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
     let left = context.infer_outcome(left, None);
     let right = context.infer_outcome(right, None);
     let numeric_type = if expected.is_some_and(|expected| expected == &Type::float())
@@ -493,7 +504,20 @@ impl PrivateSignatureInferContext<'_, '_> {
         expr: &Expr,
         expected: Option<&Type>,
     ) -> PrivateExprInference {
-        self.infer_query(expr, expected, false)
+        self.infer_query(expr, expected, false, false)
+    }
+
+    pub(super) fn infer_unannotated_initializer_outcome(
+        &mut self,
+        expr: &Expr,
+        single_binding: bool,
+    ) -> PrivateExprInference {
+        self.infer_query(
+            expr,
+            None,
+            false,
+            single_binding && matches!(expr.kind, ExprKind::NamePath { .. }),
+        )
     }
 
     pub(super) fn infer_admitted_outcome(
@@ -501,7 +525,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         expr: &Expr,
         expected: &Type,
     ) -> PrivateExprInference {
-        self.infer_query(expr, Some(expected), true)
+        self.infer_query(expr, Some(expected), true, false)
     }
 
     // Isolate per-expression acceptance and expected-context flags without
@@ -511,17 +535,24 @@ impl PrivateSignatureInferContext<'_, '_> {
         expr: &Expr,
         expected: Option<&Type>,
         admitted: bool,
+        defer_constructor: bool,
     ) -> PrivateExprInference {
         let failure_count = *self.failures;
         let previous_admitted = std::mem::replace(&mut self.expected_is_admitted, admitted);
         let previous_accepted = std::mem::replace(&mut self.accepted, true);
         let previous_parameters = self.type_parameters.take();
-        let shape = independent_shapes::prepare(expr, expected, self);
+        // Pending initializer admission is distinct from an ordinary query and
+        // must never consume or publish an ordinary shape-cache result.
+        let shape = (!defer_constructor)
+            .then(|| independent_shapes::prepare(expr, expected, self))
+            .flatten();
         let mut outcome = match shape.as_ref().and_then(|shape| shape.cached()) {
             Some(outcome) => outcome,
             None => infer_private_expr_with_context(expr, expected, self),
         };
-        outcome.accepted &= self.accepted && *self.failures == failure_count;
+        outcome.accepted &= self.accepted
+            && *self.failures == failure_count
+            && (defer_constructor || !outcome.needs_constructor_context);
         outcome.may_contribute &= *self.failures == failure_count;
         if *self.failures == failure_count
             && let Some(shape) = shape
