@@ -9,8 +9,24 @@ use std::collections::HashMap;
 // still visits every operand, including admission and defer capture writes.
 #[derive(Default)]
 pub(crate) struct LexicalNumericShapes {
-    shapes: HashMap<veln_ast::NodeId, Option<Type>>,
+    shapes: HashMap<veln_ast::NodeId, IndexedShape>,
     structured: std::cell::RefCell<HashMap<veln_ast::NodeId, Option<Type>>>,
+    ordered: std::cell::OnceCell<Box<OrderedNumericShapes>>,
+}
+
+struct IndexedShape {
+    ty: Option<Type>,
+    // Eligibility is frozen at region entry. Some(true) requires source-order
+    // discovery; Some(false) is independent; None has incomplete lexical inputs.
+    ordered: Option<bool>,
+}
+
+// Keep the source-order session off recursive inference frames, and allocate it
+// only when independent discovery cannot handle a fixed-input region.
+#[derive(Default)]
+struct OrderedNumericShapes {
+    shapes: std::cell::RefCell<HashMap<veln_ast::NodeId, Type>>,
+    captures: std::cell::RefCell<crate::types::NumericShapeCaptures>,
 }
 
 impl LexicalNumericShapes {
@@ -32,7 +48,7 @@ impl LexicalNumericShapes {
     pub(crate) fn shape(&self, expr: &Expr) -> Option<Type> {
         self.shapes
             .get(&expr.node_id)
-            .and_then(Clone::clone)
+            .and_then(|shape| shape.ty.clone())
             .or_else(|| {
                 self.structured
                     .borrow()
@@ -101,6 +117,89 @@ impl LexicalNumericShapes {
         ty
     }
 
+    pub(crate) fn ordered_captures(
+        &self,
+    ) -> std::cell::RefMut<'_, crate::types::NumericShapeCaptures> {
+        self.ordered
+            .get_or_init(Default::default)
+            .captures
+            .borrow_mut()
+    }
+
+    pub(crate) fn needs_ordered_discovery(&self, operands: &[&Expr]) -> bool {
+        let mut scoped = false;
+        for expr in operands {
+            let Some(needs_scope) = self
+                .shapes
+                .get(&expr.node_id)
+                .and_then(|shape| shape.ordered)
+            else {
+                return false;
+            };
+            scoped |= needs_scope;
+        }
+        scoped
+    }
+
+    // Call this for *every* operand in source order, including known primitive
+    // names and independent leaves: their references may authorize a later
+    // replacement. The caller supplies scoped snapshots sharing capture cells,
+    // never detached independent probes. Only result shapes survive, not
+    // acceptance or tentative completion. Fixed inputs, owners and place facts
+    // belong to this lexical arithmetic region; pending inputs are ineligible.
+    pub(crate) fn shape_in_source_order(
+        &self,
+        expr: &Expr,
+        mut leaf: impl FnMut(&Expr) -> Option<Type>,
+    ) -> Option<Type> {
+        self.ordered_shape(expr, &mut leaf)
+    }
+
+    fn ordered_shape(
+        &self,
+        expr: &Expr,
+        leaf: &mut impl FnMut(&Expr) -> Option<Type>,
+    ) -> Option<Type> {
+        #[cfg(test)]
+        record_numeric_shape_work();
+        self.shapes.get(&expr.node_id)?.ordered?;
+        let ordered = self.ordered.get_or_init(Default::default);
+        if let Some(ty) = ordered.shapes.borrow().get(&expr.node_id) {
+            return Some(ty.clone());
+        }
+        let ty = match &expr.kind {
+            ExprKind::IntLiteral(_) => Some(Type::int()),
+            ExprKind::FloatLiteral { .. } => Some(Type::float()),
+            ExprKind::Prefix {
+                op: veln_ast::PrefixOp::Negate,
+                expr,
+            } => self.ordered_shape(expr, leaf),
+            ExprKind::Binary {
+                op: BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide,
+                left,
+                right,
+            } => {
+                let left = self.ordered_shape(left, leaf);
+                let right = self.ordered_shape(right, leaf);
+                match (left, right) {
+                    (Some(left), Some(right)) => {
+                        Some(if left == Type::float() || right == Type::float() {
+                            Type::float()
+                        } else {
+                            Type::int()
+                        })
+                    }
+                    _ => None,
+                }
+            }
+            _ => leaf(expr).filter(|ty| !ty.contains_unknown()),
+        };
+        if let Some(ty) = &ty {
+            ordered.shapes.borrow_mut().insert(expr.node_id, ty.clone());
+        }
+        ty
+    }
+
     fn collect(
         &mut self,
         expr: &Expr,
@@ -108,6 +207,7 @@ impl LexicalNumericShapes {
     ) -> Option<Type> {
         #[cfg(test)]
         record_numeric_shape_work();
+        let mut leaf_eligibility = None;
         let ty = match &expr.kind {
             ExprKind::IntLiteral(_) => Some(Type::int()),
             ExprKind::FloatLiteral { .. } => Some(Type::float()),
@@ -137,13 +237,55 @@ impl LexicalNumericShapes {
             // probe has completed a formerly unknown input. Its transaction
             // may roll back while this region is still checking siblings.
             _ => {
-                if stable_numeric_inputs(expr, &mut *local) {
-                    self.structured.get_mut().insert(expr.node_id, None);
+                let scoped =
+                    crate::types::numeric_shape_requires_scoped_discovery(expr, &mut |name| {
+                        local(name).is_some()
+                    });
+                if fixed_numeric_inputs(expr, &mut *local) {
+                    leaf_eligibility = Some(scoped);
+                    if !scoped {
+                        self.structured.get_mut().insert(expr.node_id, None);
+                    }
                 }
                 None
             }
         };
-        self.shapes.insert(expr.node_id, ty.clone());
+        let ordered = match &expr.kind {
+            ExprKind::IntLiteral(_) | ExprKind::FloatLiteral { .. } | ExprKind::NamePath { .. }
+                if ty.is_some() =>
+            {
+                Some(false)
+            }
+            ExprKind::Prefix {
+                op: veln_ast::PrefixOp::Negate,
+                expr,
+            } => self
+                .shapes
+                .get(&expr.node_id)
+                .and_then(|shape| shape.ordered),
+            ExprKind::Binary {
+                op: BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide,
+                left,
+                right,
+            } => self
+                .shapes
+                .get(&left.node_id)
+                .and_then(|shape| shape.ordered)
+                .zip(
+                    self.shapes
+                        .get(&right.node_id)
+                        .and_then(|shape| shape.ordered),
+                )
+                .map(|(left, right)| left || right),
+            _ => leaf_eligibility,
+        };
+        self.shapes.insert(
+            expr.node_id,
+            IndexedShape {
+                ty: ty.clone(),
+                ordered,
+            },
+        );
         ty
     }
 }
@@ -166,12 +308,7 @@ fn is_arithmetic(expr: &Expr) -> bool {
 // records can still become dictionaries, so hole-free alone is not sufficient.
 // Owners and scoped facts are supplied by each caller's isolated query; this
 // predicate must not turn a NodeId into an environment-wide cache key.
-fn stable_numeric_inputs(expr: &Expr, mut local: impl FnMut(&str) -> Option<Type>) -> bool {
-    if crate::types::numeric_shape_requires_scoped_discovery(expr, &mut |name| {
-        local(name).is_some()
-    }) {
-        return false;
-    }
+fn fixed_numeric_inputs(expr: &Expr, mut local: impl FnMut(&str) -> Option<Type>) -> bool {
     crate::types::referenced_binding_names([expr])
         .into_iter()
         .filter_map(&mut local)

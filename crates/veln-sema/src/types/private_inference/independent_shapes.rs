@@ -151,9 +151,16 @@ pub(super) fn prepare(
     {
         return None;
     }
-    // Closed arithmetic has no completion to memoize. Check its operands
-    // normally instead of rebuilding descendant capture sets at every node.
-    if context.numeric_shapes.lexical.shape(expr).is_some() {
+    // Fixed-input arithmetic has no external completion to memoize. Check its
+    // operands normally instead of rebuilding descendant capture sets at every
+    // prefix. Ordered discovery retains only mode shapes: this bypass must not
+    // skip real admission or defer reference writes.
+    if context.numeric_shapes.lexical.shape(expr).is_some()
+        || context
+            .numeric_shapes
+            .lexical
+            .needs_ordered_discovery(&[expr])
+    {
         return None;
     }
     let shapes = context.independent_shapes.as_ref()?;

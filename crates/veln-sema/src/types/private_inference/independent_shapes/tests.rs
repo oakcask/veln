@@ -355,3 +355,47 @@ fn lexical_numeric_regions_do_not_skip_defer_reference_writes() {
         },
     );
 }
+
+// Ordinary private argument queries have a second cache-preparation layer.
+// Bound its reference walks too, not only disposable numeric query starts.
+#[test]
+fn capture_sensitive_numeric_prefixes_bound_private_query_preparation() {
+    let mut previous: Option<[usize; 5]> = None;
+    for terms in [16, 32, 64, 128] {
+        let branch = "(if true\n x.value\n let x = {value: 1}\n x.value\n\
+                      else\n x.value\n let x = {value: 1}\n x.value\nend)";
+        let source = vec![branch; terms].join(" + ");
+        let mut bindings = PrivateBindings::without_builtin(vec![Binding::new(
+            "x".into(),
+            Type::Record(vec![("value".into(), Type::int())]),
+        )]);
+        bindings.begin_defer_capture();
+        with_query(&source, bindings, |expr, context| {
+            crate::operator_rules::take_numeric_shape_work();
+            crate::operator_rules::take_numeric_shape_work_details();
+            let outcome = context.infer_outcome(expr, None);
+            let total = crate::operator_rules::take_numeric_shape_work();
+            let details = crate::operator_rules::take_numeric_shape_work_details();
+            assert!(outcome.accepted && outcome.may_contribute, "{outcome:?}");
+            assert_eq!(outcome.ty, Type::int());
+            assert!(context.bindings.is_defer_captured(0));
+            let work = [
+                total,
+                details.references,
+                details.captures,
+                details.facts,
+                details.private_visits,
+            ];
+            eprintln!("ordered private terms={terms}: {work:?}");
+            if let Some(previous) = previous {
+                for category in 0..work.len() {
+                    assert!(
+                        work[category] <= previous[category] * 2 + 64,
+                        "terms={terms}, category={category}: {previous:?}, {work:?}"
+                    );
+                }
+            }
+            previous = Some(work);
+        });
+    }
+}

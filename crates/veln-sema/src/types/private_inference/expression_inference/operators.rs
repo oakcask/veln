@@ -176,11 +176,17 @@ impl PrivateSignatureInferContext<'_, '_> {
         {
             return call_inference::private_fixed_numeric_type(&self.bindings[index].ty);
         }
-        // Precomputation must not advance first-defer-capture positions, even
+        self.numeric_leaf_shape(expr, true)
+    }
+
+    fn numeric_leaf_shape(&self, expr: &Expr, detached: bool) -> Option<Type> {
+        // Independent precomputation must not advance first-defer-capture positions, even
         // when a type transaction would roll back. Use the same scoped facts
         // and owner as ordinary inference, but a disposable binding snapshot.
         let mut bindings = referenced_private_bindings(expr, self.bindings);
-        bindings.detach_numeric_shape_captures();
+        if detached {
+            bindings.detach_numeric_shape_captures();
+        }
         let mut failures = 0;
         let mut query = PrivateSignatureInferContext {
             current_module: self.current_module,
@@ -238,7 +244,19 @@ impl PrivateSignatureInferContext<'_, '_> {
         expected: Option<&Type>,
         operands: &[&Expr],
     ) -> Option<Type> {
+        let ordered = self
+            .numeric_shapes
+            .lexical
+            .needs_ordered_discovery(operands);
         crate::operator_rules::numeric_operand_type(expected, operands, |expr| {
+            if ordered
+                && let Some(ty) = self
+                    .numeric_shapes
+                    .lexical
+                    .shape_in_source_order(expr, |leaf| self.numeric_leaf_shape(leaf, false))
+            {
+                return Some(ty);
+            }
             // Every structural operand uses lexical inference, including its
             // source-order prefix admission. Memoize only this disposable
             // query's result shape, keyed by the referenced lexical inputs.

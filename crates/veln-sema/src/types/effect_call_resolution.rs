@@ -574,7 +574,17 @@ pub(super) fn effect_operator_operand_type(
     context: &ExprEffectContext<'_>,
     lexical: Option<&crate::operator_rules::LexicalNumericShapes>,
 ) -> Option<Type> {
+    let ordered = lexical.is_some_and(|shapes| shapes.needs_ordered_discovery(&[expr]));
     crate::operator_rules::operator_operand_type(expr, expected, |operand| {
+        if ordered
+            && let Some(ty) = lexical.and_then(|shapes| {
+                shapes.shape_in_source_order(operand, |leaf| {
+                    Some(effect_numeric_operand_shape(leaf, context))
+                })
+            })
+        {
+            return Some(ty);
+        }
         if let Some(ty) = lexical.and_then(|shapes| {
             shapes.shape_with_stable_leaves(operand, |leaf| {
                 effect_stable_numeric_leaf_shape(leaf, context)

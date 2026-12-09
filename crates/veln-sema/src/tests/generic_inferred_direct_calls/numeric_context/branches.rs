@@ -46,6 +46,64 @@ fn branch_numeric_chains_have_linear_shape_discovery_work() {
     }
 }
 
+// A fixed input is not necessarily capture-independent: a preceding reference
+// can authorize a branch-local replacement. Exercise that state transition at
+// increasing sizes, alongside the capture-independent field-read control.
+#[test]
+fn capture_sensitive_branch_chains_have_linear_shape_discovery_work() {
+    for (read_inside, capture) in [
+        (false, "statement"),
+        (true, "statement"),
+        (true, "leaf"),
+        (false, "peer"),
+    ] {
+        let mut measurements = Vec::<[usize; 5]>::new();
+        for terms in [16, 32, 64, 128] {
+            let read = if read_inside { " x.value\n" } else { "" };
+            let branch = format!(
+                "(if true\n{read} let x = {{value: 1}}\n x.value\n\
+                 else\n{read} let x = {{value: 1}}\n x.value\nend)"
+            );
+            let mut expression = vec![branch; terms].join(" + ");
+            if capture == "peer" {
+                expression = format!("x.value + {expression}");
+            }
+            let preceding = if capture == "statement" {
+                " x.value\n"
+            } else {
+                ""
+            };
+            let source = format!(
+                "fn value() -> ()\n let x = {{value: 1}}\n defer\n{preceding}\
+                 let sum = {expression}\n ()\nend\n ()\nend\n"
+            );
+            let work = measure_structured_numeric_source("capture-sensitive-if", terms, &source);
+            if let Some(previous) = measurements.last() {
+                for category in 0..work.len() {
+                    assert!(
+                        work[category] <= previous[category] * 2 + 64,
+                        "capture={capture}, read_inside={read_inside}, terms={terms}, category={category}: {measurements:?}, {work:?}"
+                    );
+                }
+            }
+            measurements.push(work);
+            // Count analysis separately, then verify the largest accepted source
+            // still carries its scoped bindings through checked lowering.
+            if terms == 128 {
+                let (module, diagnostics) = analyze(&source);
+                assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+                let lowered = lower_checked_surface_module(&module);
+                assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+                assert!(lowered.core.is_some() && lowered.ir.is_some());
+            }
+        }
+    }
+    // Keep an equal-size, collision-free workload on the same counter path.
+    for terms in [16, 32, 64, 128] {
+        measure_structured_numeric_work("deferred-if-field", terms);
+    }
+}
+
 #[test]
 fn deferred_branch_shape_guard_checks_inputs_patterns_and_cleanup() {
     for (leaf, safe) in [
@@ -140,6 +198,38 @@ fn deferred_branch_shapes_keep_first_capture_source_order() {
     }
 }
 
+// Unlike the all-Float controls above, the first operand's result is Int.
+// Discovering the later Float mode still needs that operand's first capture.
+#[test]
+fn deferred_mixed_numeric_shapes_keep_first_capture_source_order() {
+    for longer in [false, true] {
+        for reference_first in [false, true] {
+            let reference = "(begin\n x.value\n 1\nend)";
+            let replacement = "(if true\n let x = {value: 1.5}\n x.value\nelse\n 1.5\nend)";
+            let mut expression = if reference_first {
+                format!("{reference} + {replacement}")
+            } else {
+                format!("{replacement} + {reference}")
+            };
+            if longer {
+                expression.push_str(&format!(" + {reference}"));
+            }
+            let source = format!(
+                "fn caller() -> ()\n let x = {{value: 1.5}}\n defer\n\
+                 let sum = {expression}\n ()\nend\n ()\nend\n"
+            );
+            let (module, diagnostics) = analyze(&source);
+            if reference_first {
+                assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+                assert!(lower_checked_surface_module(&module).diagnostics.is_empty());
+            } else {
+                assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+                assert_eq!(diagnostics[0].id, "name.duplicate");
+            }
+        }
+    }
+}
+
 #[test]
 fn deferred_branch_shapes_keep_arm_refinements_scoped() {
     let source = "pub type State\n Ready\n Closed\nend\n\
@@ -162,8 +252,11 @@ fn deferred_branch_shapes_keep_arm_refinements_scoped() {
 
 #[test]
 fn branch_numeric_regions_freeze_external_input_eligibility_at_entry() {
-    for leaf in ["if-field", "match-field"] {
-        let leaf = numeric_branch_leaf(leaf);
+    for leaf in [
+        numeric_branch_leaf("if-field"),
+        numeric_branch_leaf("match-field"),
+        "(if true\n x.value\n let x = {value: 1}\n x.value\nelse\n x.value\nend)".to_owned(),
+    ] {
         let parsed = parse(&SourceFile::new(
             "main.veln",
             format!("fn value() -> Int\n {leaf} + {leaf}\nend\n"),
@@ -182,6 +275,14 @@ fn branch_numeric_regions_freeze_external_input_eligibility_at_entry() {
             shapes.shape_with_stable_leaves(expr, |_| {
                 probes += 1;
                 input.record_field("value").cloned()
+            }),
+            None
+        );
+        assert!(!shapes.needs_ordered_discovery(&[expr]));
+        assert_eq!(
+            shapes.shape_in_source_order(expr, |_| {
+                probes += 1;
+                Some(Type::int())
             }),
             None
         );

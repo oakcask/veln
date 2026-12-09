@@ -506,6 +506,10 @@ fn rejected_prefix_calls_cannot_supply_tentative_numeric_shapes() {
 #[test]
 fn deferred_field_shapes_preserve_joint_admission_and_pending_rollback() {
     for peer in [
+        // The independent Int leaf supplies the first capture needed to make
+        // the later Float leaf's same-name replacement legal. Retained shapes
+        // still cannot admit noisy or complete xs after a rejected call.
+        "((begin\n x.value\n 1\nend) + (if true\n let x = {value: 1.5}\n x.value\nelse\n let x = {value: 1.5}\n x.value\nend))",
         "x.value",
         "(if true\n x.value\nelse\n x.value\nend)",
         "(match x\n {value: item} => item\nend)",

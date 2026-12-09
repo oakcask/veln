@@ -508,6 +508,10 @@ fn structured_numeric_source(leaf: &str, terms: usize) -> String {
 
 fn measure_structured_numeric_work(leaf: &str, terms: usize) -> [usize; 5] {
     let source = structured_numeric_source(leaf, terms);
+    measure_structured_numeric_source(leaf, terms, &source)
+}
+
+fn measure_structured_numeric_source(leaf: &str, terms: usize, source: &str) -> [usize; 5] {
     let parsed = parse(&SourceFile::new("main.veln", source));
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let module = lower_surface_ast(&parsed.tree);

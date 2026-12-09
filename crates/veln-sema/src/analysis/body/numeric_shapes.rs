@@ -65,11 +65,33 @@ impl FunctionChecker<'_> {
         expected_result: Option<&ExpectedType>,
         operands: &[&Expr],
     ) -> Option<Type> {
-        let mut captures = crate::types::NumericShapeCaptures::default();
+        let ordered = self
+            .lexical_numeric_shapes
+            .needs_ordered_discovery(operands);
+        let mut fallback_captures = crate::types::NumericShapeCaptures::default();
+        let mut ordered_captures = ordered.then(|| self.lexical_numeric_shapes.ordered_captures());
+        let captures = ordered_captures
+            .as_deref_mut()
+            .unwrap_or(&mut fallback_captures);
         crate::operator_rules::numeric_operand_type(
             expected_result.map(|expected| &expected.ty),
             operands,
             |expr| {
+                if ordered
+                    && let Some(ty) =
+                        self.lexical_numeric_shapes
+                            .shape_in_source_order(expr, |leaf| {
+                                Some(self.environment.numeric_operand_shape(
+                                    leaf,
+                                    self.function,
+                                    &self.type_parameter_context,
+                                    self.numeric_shape_bindings(leaf, captures),
+                                    !self.defer_blocks.is_empty(),
+                                ))
+                            })
+                {
+                    return Some(ty);
+                }
                 if let Some(ty) = self
                     .lexical_numeric_shapes
                     .shape_with_stable_leaves(expr, |leaf| self.stable_numeric_leaf_shape(leaf))
@@ -83,7 +105,7 @@ impl FunctionChecker<'_> {
                     expr,
                     self.function,
                     &self.type_parameter_context,
-                    self.numeric_shape_bindings(expr, &mut captures),
+                    self.numeric_shape_bindings(expr, captures),
                     !self.defer_blocks.is_empty(),
                 ))
             },
