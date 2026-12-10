@@ -262,41 +262,44 @@ impl TypeEffectAnnotation<'_> {
                 break;
             };
             let close = open + close_relative;
-            let mut entries = Vec::new();
-            let mut offset = open;
-            for part in self.text[open..close].split(',') {
-                let label = part.trim();
-                let start = offset + part.len() - part.trim_start().len();
-                offset += part.len() + 1;
-                if label.is_empty() {
-                    continue;
-                }
-                // Metadata and clause entries are both in source order. Count
-                // every entry, including known labels and bound rows, rather
-                // than counting diagnostics or searching by label spelling.
-                let span = self
-                    .labels
-                    .get(occurrence)
-                    .map(|(_, span)| span.clone())
-                    .unwrap_or_else(|| {
-                        type_effect_span(
-                            self.text,
-                            self.span,
-                            start,
-                            label.len(),
-                            &mut fallback_position,
-                        )
-                    });
-                entries.push(TypeEffectEntry {
-                    label: label.split_whitespace().collect(),
-                    span,
-                });
-                occurrence += 1;
-            }
-            clauses.push(entries);
+            clauses.push(self.clause_entries(open..close, &mut occurrence, &mut fallback_position));
             search_from = close + 1;
         }
         clauses
+    }
+
+    fn clause_entries(
+        &self,
+        range: std::ops::Range<usize>,
+        occurrence: &mut usize,
+        fallback_position: &mut LineCol,
+    ) -> Vec<TypeEffectEntry> {
+        let mut entries = Vec::new();
+        let mut offset = range.start;
+        for part in self.text[range].split(',') {
+            let label = part.trim();
+            let start = offset + part.len() - part.trim_start().len();
+            offset += part.len() + 1;
+            if label.is_empty() {
+                continue;
+            }
+            // Metadata and clause entries are both in source order. Count
+            // every entry, including known labels and bound rows, rather
+            // than counting diagnostics or searching by label spelling.
+            let span = self
+                .labels
+                .get(*occurrence)
+                .map(|(_, span)| span.clone())
+                .unwrap_or_else(|| {
+                    type_effect_span(self.text, self.span, start, label.len(), fallback_position)
+                });
+            entries.push(TypeEffectEntry {
+                label: label.split_whitespace().collect(),
+                span,
+            });
+            *occurrence += 1;
+        }
+        entries
     }
 }
 

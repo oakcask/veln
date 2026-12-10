@@ -129,26 +129,11 @@ fn aggregate_cycles_keep_widening_written_and_independent_effects() {
                     let source =
                         source("fn callback() -> Int\n wrapper()\nend\n", &wrapper, reverse);
                     let (module, diagnostics) = analyze(&source);
-                    assert_eq!(
-                        diagnostics
-                            .iter()
-                            .filter(|d| d.id == "type.mismatch")
-                            .count(),
-                        usize::from(rejected),
-                        "{source}\n{diagnostics:#?}"
-                    );
-                    // The public caller deliberately omits the retained effect.
-                    // No other diagnostic may hide a lost independent effect.
-                    let missing = diagnostics
-                        .iter()
-                        .filter(|d| d.id == "effect.missing_public")
-                        .collect::<Vec<_>>();
-                    assert_eq!(missing.len(), 1, "{source}\n{diagnostics:#?}");
-                    assert!(missing[0].message.contains(&format!("`{}`", expected[0])));
-                    assert_eq!(
-                        diagnostics.len(),
-                        usize::from(rejected) + 1,
-                        "{source}\n{diagnostics:#?}"
+                    assert_aggregate_cycle_diagnostics(
+                        &diagnostics,
+                        rejected,
+                        expected[0],
+                        &source,
                     );
                     let env = TypeEnvironment::from_module(&module);
                     for name in ["wrapper", "callback", "caller"] {
@@ -182,6 +167,39 @@ fn aggregate_cycles_keep_widening_written_and_independent_effects() {
             }
         }
     }
+}
+
+fn assert_aggregate_cycle_diagnostics(
+    diagnostics: &[veln_diagnostics::Diagnostic],
+    rejected: bool,
+    expected_effect: &str,
+    source: &str,
+) {
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "type.mismatch")
+            .count(),
+        usize::from(rejected),
+        "{source}\n{diagnostics:#?}"
+    );
+    // The public caller deliberately omits the retained effect.
+    // No other diagnostic may hide a lost independent effect.
+    let missing = diagnostics
+        .iter()
+        .filter(|d| d.id == "effect.missing_public")
+        .collect::<Vec<_>>();
+    assert_eq!(missing.len(), 1, "{source}\n{diagnostics:#?}");
+    assert!(
+        missing[0]
+            .message
+            .contains(&format!("`{}`", expected_effect))
+    );
+    assert_eq!(
+        diagnostics.len(),
+        usize::from(rejected) + 1,
+        "{source}\n{diagnostics:#?}"
+    );
 }
 
 #[test]
