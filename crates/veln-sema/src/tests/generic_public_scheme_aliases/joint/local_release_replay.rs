@@ -1,4 +1,8 @@
+use super::alias_release_publication::assert_replay_signatures;
 use super::*;
+
+mod immutable_aliases;
+mod mutable_aliases;
 
 fn factory_pairs(count: usize, wide: bool) -> String {
     let bound = if wide { " effects [net]" } else { "" };
@@ -211,289 +215,6 @@ fn local_release_preserves_all_contributors_to_reset_private_slots() {
 }
 
 #[test]
-fn source_alias_replay_republishes_mutable_owners_and_rolls_back_instances() {
-    for reexport in [false, true] {
-        for reverse in [false, true] {
-            for wide in [false, true] {
-                let bound = if wide { " effects [net]" } else { "" };
-                let source = format!(
-                    "fn consume<T, effect E>(x: T) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
-                     fn factory()\n wrapper_alias\nend\npub fn make = factory\n\
-                     fn wrapper() -> Int\n let call = sink\n call<fn() -> Int{bound}>(make())\n 1\nend\npub fn wrapper_alias = wrapper\n"
-                );
-                let caller = format!(
-                    "pub fn caller() -> Int{bound}\n let selected = exported\n selected()\nend\n"
-                );
-                let mut module = if reexport {
-                    let mut module = package_owned_module(
-                        &format!("use facade\n{caller}"),
-                        "consumer/pkg",
-                        "app",
-                    );
-                    extend_surface_module(
-                        &mut module,
-                        package_owned_module(
-                            "use api\npub fn exported = api::wrapper_alias\n",
-                            "consumer/pkg",
-                            "facade",
-                        ),
-                    );
-                    extend_surface_module(
-                        &mut module,
-                        package_owned_module(&source, "consumer/pkg", "api"),
-                    );
-                    module
-                } else {
-                    let parsed = parse(&SourceFile::new(
-                        "main.veln",
-                        format!("{source}pub fn exported = wrapper_alias\n{caller}",),
-                    ));
-                    assert!(parsed.diagnostics.is_empty());
-                    lower_surface_ast(&parsed.tree)
-                };
-                if reverse {
-                    module.functions.reverse();
-                }
-                crate::types::effect_inference_counters::reset();
-                let diagnostics = analyze_surface_module(&module);
-                let counters = crate::types::effect_inference_counters::snapshot();
-                assert_eq!(counters.coupled_release_fallbacks, 0, "{counters:?}");
-                assert_eq!(diagnostics.len(), usize::from(!wide), "{diagnostics:#?}");
-                assert!(
-                    diagnostics.iter().all(|d| d.id == "type.mismatch"),
-                    "{diagnostics:#?}"
-                );
-                if !wide {
-                    assert!(counters.coupled_release_probes > 0, "{counters:?}");
-                }
-                let environment = TypeEnvironment::from_module(&module);
-                let expected_effects = if wide { vec!["net".to_owned()] } else { vec![] };
-                for name in ["wrapper", "wrapper_alias", "exported"] {
-                    let signature = environment.function(name).unwrap();
-                    assert_eq!(signature.effects, expected_effects, "{name}");
-                    assert_eq!(signature.return_type, Type::int(), "{name}");
-                    assert_eq!(signature.declaration().name, "wrapper", "{name}");
-                    if reexport {
-                        assert_eq!(
-                            signature.declaration().module_name.as_deref(),
-                            Some("consumer/pkg::api")
-                        );
-                    }
-                }
-                for name in ["factory", "make"] {
-                    let signature = environment.function(name).unwrap();
-                    assert_eq!(
-                        signature.return_type,
-                        Type::function(vec![], Type::int(), expected_effects.clone()),
-                        "{name}"
-                    );
-                    assert_eq!(signature.declaration().name, "factory");
-                }
-                let checked = facts(&module, "wrapper");
-                assert_eq!(checked.generic.len(), usize::from(wide));
-                for instance in checked.generic.values() {
-                    assert!(instance.target_name.ends_with("consume"));
-                    assert_eq!(instance.result, Type::unit());
-                }
-                // A real unsupported contributor boundary supplies the full
-                // replay oracle; aliases themselves no longer force fallback.
-                let mut fallback_module = module.clone();
-                let parsed = parse(&SourceFile::new(
-                    "boundary.veln",
-                    "let replay_boundary: Int = 0\n",
-                ));
-                extend_surface_module(&mut fallback_module, lower_surface_ast(&parsed.tree));
-                crate::types::effect_inference_counters::reset();
-                let fallback_diagnostics = analyze_surface_module(&fallback_module);
-                let fallback_counters = crate::types::effect_inference_counters::snapshot();
-                if !wide {
-                    assert!(
-                        fallback_counters.coupled_release_fallbacks > 0,
-                        "{fallback_counters:?}"
-                    );
-                }
-                assert_replay_diagnostics(&diagnostics, &fallback_diagnostics, &source);
-                let fallback = TypeEnvironment::from_module(&fallback_module);
-                assert_replay_signatures(
-                    &environment,
-                    &fallback,
-                    &[
-                        "consume",
-                        "sink",
-                        "factory",
-                        "make",
-                        "wrapper",
-                        "wrapper_alias",
-                        "exported",
-                        "caller",
-                    ],
-                    &source,
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn source_alias_replay_keeps_direct_and_aliased_immutable_lookup_inputs() {
-    let source = factory_pairs_route(2, false, "joint").replace(
-        " used<fn() -> Int>(factory_0())",
-        " consume<fn() -> Int>(factory_0())\n let local = used\n local<fn() -> Int>(factory_0())",
-    );
-    crate::types::effect_inference_counters::reset();
-    let (module, diagnostics) = analyze(&source);
-    let counters = crate::types::effect_inference_counters::snapshot();
-    assert_eq!(counters.coupled_release_fallbacks, 0, "{counters:?}");
-    assert!(counters.coupled_release_probes > 0, "{counters:?}");
-    assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
-    assert!(
-        diagnostics.iter().all(|d| d.id == "type.mismatch"),
-        "{diagnostics:#?}"
-    );
-    assert!(facts(&module, "wrapper_0").generic.is_empty());
-    let environment = TypeEnvironment::from_module(&module);
-    let (fallback_module, fallback_diagnostics) =
-        analyze(&format!("{source}let replay_boundary: Int = 0\n"));
-    assert_replay_diagnostics(&diagnostics, &fallback_diagnostics, &source);
-    let fallback = TypeEnvironment::from_module(&fallback_module);
-    assert_replay_signatures(
-        &environment,
-        &fallback,
-        &["factory_0", "factory_1", "wrapper_0", "wrapper_1"],
-        &source,
-    );
-}
-
-#[test]
-fn local_release_does_not_republish_ineligible_source_aliases() {
-    let base_module = package_owned_module(
-        "pub type State\n pub Visible\n Hidden\nend\npub type Broken\n pub Broken(hidden: State::Hidden)\nend\n",
-        "dependency/pkg",
-        "api",
-    );
-    let base = TypeEnvironment::from_module(&base_module);
-    let source = format!(
-        "use api as selected from \"dependency/pkg\"\n{}\
-        fn hidden<T, effect E>(value: selected::Broken, other: T) -> T effects [net]\n other\nend\n\
-        pub fn withheld = hidden\npub fn chained = withheld\n\
-        fn caller(value: selected::Broken) -> ()\n let local = chained\n local<Int>(value, 1)\n ()\nend\n",
-        factory_pairs(2, false)
-    );
-    let module = package_owned_module(&source, "consumer/pkg", "app");
-    crate::types::effect_inference_counters::reset();
-    let environment = TypeEnvironment::from_module_with_base_for_test(&module, &base);
-    let counters = crate::types::effect_inference_counters::snapshot();
-    assert_eq!(counters.coupled_release_probes, 2, "{counters:?}");
-    assert_eq!(counters.coupled_release_fallbacks, 0, "{counters:?}");
-    for name in ["withheld", "chained"] {
-        assert!(environment.function(name).is_none());
-    }
-    assert!(environment.function("caller").unwrap().effects.is_empty());
-    let caller = module
-        .functions
-        .iter()
-        .find(|f| f.name.as_deref() == Some("caller"))
-        .unwrap();
-    let checked = crate::analysis::check_function_body_with_facts(
-        caller,
-        &environment,
-        &mut crate::analysis::VariantDiagnosticInterner::default(),
-    );
-    assert!(checked.checked_call_types.generic.is_empty());
-    let mut fallback_module = module.clone();
-    let parsed = parse(&SourceFile::new(
-        "boundary.veln",
-        "let replay_boundary: Int = 0\n",
-    ));
-    extend_surface_module(&mut fallback_module, lower_surface_ast(&parsed.tree));
-    crate::types::effect_inference_counters::reset();
-    let fallback = TypeEnvironment::from_module_with_base_for_test(&fallback_module, &base);
-    assert!(crate::types::effect_inference_counters::snapshot().coupled_release_fallbacks > 0);
-    for name in ["withheld", "chained"] {
-        assert!(fallback.function(name).is_none());
-    }
-    assert_replay_signatures(
-        &environment,
-        &fallback,
-        &["factory_0", "factory_1", "wrapper_0", "wrapper_1", "caller"],
-        &source,
-    );
-}
-
-#[test]
-fn local_release_keeps_immutable_base_alias_lookup_names() {
-    for joint in [false, true] {
-        let base_source = if joint {
-            "pub fn base_value<T, effect E>(value: T) -> T\n value\nend\npub fn exported = base_value\n"
-        } else {
-            "pub fn base_value(value: Int) -> Int\n value\nend\npub fn exported = base_value\n"
-        };
-        let parsed = parse(&SourceFile::new("base.veln", base_source));
-        assert!(parsed.diagnostics.is_empty());
-        let base_module = lower_surface_ast(&parsed.tree);
-        let base = TypeEnvironment::from_module(&base_module);
-        for reexport in [false, true] {
-            for used in [false, true] {
-                let mut source = factory_pairs(4, false);
-                let name = if reexport {
-                    "through_source"
-                } else {
-                    "exported"
-                };
-                let arguments = if joint { "<Int>" } else { "" };
-                if used {
-                    source =
-                        source.replace("\n 1\nend\n", &format!("\n {name}{arguments}(1)\nend\n"));
-                }
-                if reexport {
-                    source.push_str("pub fn through_source = exported\n");
-                }
-                let parsed = parse(&SourceFile::new("main.veln", &source));
-                assert!(parsed.diagnostics.is_empty());
-                let module = lower_surface_ast(&parsed.tree);
-                crate::types::effect_inference_counters::reset();
-                let environment = TypeEnvironment::from_module_with_base_for_test(&module, &base);
-                let counters = crate::types::effect_inference_counters::snapshot();
-                assert_eq!(counters.coupled_release_probes, 4, "{source}\n{counters:?}");
-                assert_eq!(
-                    counters.coupled_release_fallbacks, 0,
-                    "{source}\n{counters:?}"
-                );
-                assert_eq!(
-                    counters.coupled_release_probe_functions, 8,
-                    "{source}\n{counters:?}"
-                );
-                for index in 0..4 {
-                    let wrapper = environment.function(&format!("wrapper_{index}")).unwrap();
-                    assert!(wrapper.effects.is_empty());
-                    assert_eq!(wrapper.return_type, Type::int());
-                    assert_eq!(
-                        environment
-                            .function(&format!("factory_{index}"))
-                            .unwrap()
-                            .return_type,
-                        Type::function(vec![], Type::int(), vec![])
-                    );
-                }
-                for name in ["base_value", "exported"] {
-                    let before = base.function(name).unwrap();
-                    let after = environment.function(name).unwrap();
-                    assert_eq!(before.params, after.params);
-                    assert_eq!(before.return_type, after.return_type);
-                    assert_eq!(before.effects, after.effects);
-                    assert_eq!(after.declaration().name, "base_value");
-                }
-                if reexport {
-                    let signature = environment.function("through_source").unwrap();
-                    assert_eq!(signature.declaration().name, "base_value");
-                    assert_eq!(signature.type_parameters.len(), usize::from(joint));
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn local_release_matches_full_replay_for_ordinary_shape_orbits() {
     for route in ["joint", "ordinary", "monomorphic"] {
         for wide in [false, true] {
@@ -680,21 +401,6 @@ fn assert_replay_diagnostics(actual: &[Diagnostic], expected: &[Diagnostic], sou
     );
 }
 
-fn assert_replay_signatures(
-    actual: &TypeEnvironment,
-    expected: &TypeEnvironment,
-    names: &[&str],
-    source: &str,
-) {
-    for name in names {
-        let actual = actual.function(name).unwrap();
-        let expected = expected.function(name).unwrap();
-        assert_eq!(actual.params, expected.params, "{name}: {source}");
-        assert_eq!(actual.return_type, expected.return_type, "{name}: {source}");
-        assert_eq!(actual.effects, expected.effects, "{name}: {source}");
-    }
-}
-
 fn assert_reset_slot_contributors(environment: &TypeEnvironment) {
     let callback = Type::function(vec![], Type::int(), vec![]);
     for name in ["factory", "relay", "first_source", "second_source"] {
@@ -710,4 +416,14 @@ fn assert_reset_slot_contributors(environment: &TypeEnvironment) {
     );
     assert!(environment.function("wrapper").unwrap().effects.is_empty());
     assert!(environment.function("caller").unwrap().effects.is_empty());
+}
+
+fn with_replay_boundary(module: &SurfaceModule) -> SurfaceModule {
+    let mut fallback_module = module.clone();
+    let parsed = parse(&SourceFile::new(
+        "boundary.veln",
+        "let replay_boundary: Int = 0\n",
+    ));
+    extend_surface_module(&mut fallback_module, lower_surface_ast(&parsed.tree));
+    fallback_module
 }

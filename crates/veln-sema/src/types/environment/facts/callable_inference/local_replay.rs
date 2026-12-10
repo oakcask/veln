@@ -1,3 +1,5 @@
+mod publication;
+
 use super::*;
 use crate::semantic_model::FunctionKey;
 use crate::types::call_query_facts::{
@@ -348,41 +350,6 @@ fn include_signature(
     }
 }
 
-// Lookup spelling is needed only to prune duplicate immutable inputs. The
-// dependency graph, not this conservative syntactic set, determines ownership.
-fn lookup_names(module: &SurfaceModule, writes: &[usize]) -> BTreeSet<String> {
-    fn expr_names(expr: &veln_ast::Expr, names: &mut BTreeSet<String>) {
-        if let veln_ast::ExprKind::NamePath { segments, .. } = &expr.kind {
-            names.extend(segments.last().cloned());
-        }
-        expr.for_each_child(&mut |child| expr_names(child, names));
-    }
-    fn body_names(body: &[veln_ast::BodyLine], names: &mut BTreeSet<String>) {
-        for line in body {
-            match &line.kind {
-                veln_ast::BodyLineKind::Let { expr, .. }
-                | veln_ast::BodyLineKind::Expr { expr } => expr_names(expr, names),
-                veln_ast::BodyLineKind::Defer { body, .. } => body_names(body, names),
-            }
-        }
-    }
-    let mut names = BTreeSet::new();
-    for &write in writes {
-        let function = &module.functions[write];
-        body_names(&function.body, &mut names);
-        for contract in &function.contracts {
-            names.extend(
-                contract
-                    .text
-                    .split(|c: char| !c.is_alphanumeric() && c != '_')
-                    .filter(|word| !word.is_empty())
-                    .map(str::to_owned),
-            );
-        }
-    }
-    names
-}
-
 struct PublicationInputs {
     signature_indices: Vec<usize>,
     read_aliases: Vec<(usize, veln_ast::PublicAlias)>,
@@ -489,61 +456,6 @@ impl RegionInputs<'_> {
             }
         }
         seeds
-    }
-
-    fn publication_inputs(
-        &self,
-        writes: &[usize],
-        signatures: BTreeSet<usize>,
-    ) -> PublicationInputs {
-        if self.ownership.publications_by_declaration.is_empty() {
-            return PublicationInputs {
-                signature_indices: signatures.into_iter().collect(),
-                read_aliases: Vec::new(),
-                publications: BTreeSet::new(),
-            };
-        }
-        let names = lookup_names(self.module, writes);
-        let mut inputs = Vec::new();
-        let mut read_aliases = Vec::new();
-        let mut publications = BTreeSet::new();
-        for global in signatures {
-            let signature = &self.functions[global];
-            let key = key(signature);
-            let aliases = self.ownership.publications_by_declaration.get(&key);
-            let written = self
-                .ownership
-                .ast_by_key
-                .get(&key)
-                .is_some_and(|owner| writes.binary_search(owner).is_ok());
-            if written {
-                // Mutable terminals republish their complete admitted chains
-                // after each inference wave, never from a stale alias clone.
-                publications.extend(aliases.into_iter().flatten().copied());
-                inputs.push(global);
-                continue;
-            }
-            let mut aliased = false;
-            for &alias in aliases.into_iter().flatten() {
-                let alias = &self.module.aliases[alias];
-                if alias.name.as_ref().is_some_and(|name| names.contains(name)) {
-                    read_aliases.push((global, alias.clone()));
-                    aliased = true;
-                }
-            }
-            // An immutable source alias is a lookup input, just like an alias
-            // from the reusable base. Keep the terminal too if it is directly
-            // named. Leaf-name matching is deliberately conservative across
-            // owners and lexical shadows; it can only add immutable inputs.
-            if !aliased || names.contains(&signature.name) {
-                inputs.push(global);
-            }
-        }
-        PublicationInputs {
-            signature_indices: inputs,
-            read_aliases,
-            publications,
-        }
     }
 
     fn scoped_module(&self, writes: &[usize], aliases: &BTreeSet<usize>) -> SurfaceModule {
@@ -697,21 +609,11 @@ impl Region {
             .iter()
             .map(|&index| functions[index].clone())
             .collect::<Vec<_>>();
-        signatures.extend(self.read_aliases.iter().map(|(index, alias)| {
-            // Refresh read aliases at the epoch boundary too: another accepted
-            // release can have changed this terminal since plan construction.
-            let terminal = &functions[*index];
-            FunctionSignature {
-                name: alias.name.clone().unwrap(),
-                module_name: alias.module_name.clone(),
-                package_name: alias.package_name.clone(),
-                visibility: Visibility::Public,
-                node_id: alias.node_id,
-                span: alias.span.clone(),
-                alias_declaration: Some(Arc::new(terminal.clone())),
-                ..terminal.clone()
-            }
-        }));
+        signatures.extend(
+            self.read_aliases
+                .iter()
+                .map(|(index, alias)| publication::refresh_read_alias(&functions[*index], alias)),
+        );
         let mut local_calls = self.calls.clone();
         local_calls.cyclic_effect_arguments = Arc::new(
             self.witness_sites

@@ -24,25 +24,17 @@ fn source_aliases_republish_mutable_terminals_without_stale_rejected_effects() {
         assert_eq!(counters.coupled_release_fallbacks, 0, "{counters:?}");
         let environment = TypeEnvironment::from_module(&module);
         let callback = Type::function(vec![], Type::int(), vec![]);
-        for name in ["wrapper", "exposed", "chained", "caller"] {
-            let signature = environment.function(name).unwrap();
-            assert_eq!(signature.return_type, Type::int(), "{name}");
-            assert!(signature.effects.is_empty(), "{name}");
-        }
-        for name in ["factory", "factory_copy", "relay"] {
-            let signature = environment.function(name).unwrap();
-            assert_eq!(signature.return_type, callback, "{name}");
-            assert!(signature.effects.is_empty(), "{name}");
-        }
-        for (name, owner) in [
-            ("exposed", "wrapper"),
-            ("chained", "wrapper"),
-            ("factory_copy", "factory"),
-        ] {
-            let signature = environment.function(name).unwrap();
-            assert_eq!(signature.declaration().name, owner);
-            assert!(signature.declaration().effects.is_empty());
-        }
+        assert_pure_results(
+            &environment,
+            &["wrapper", "exposed", "chained", "caller"],
+            &Type::int(),
+        );
+        assert_pure_results(
+            &environment,
+            &["factory", "factory_copy", "relay"],
+            &callback,
+        );
+        assert_republished_alias_declarations(&environment);
         assert!(facts(&module, "wrapper").generic.is_empty());
         // A real unsupported contributor boundary retains the full replay.
         // It must give the same recovered callable types and diagnostics.
@@ -51,12 +43,46 @@ fn source_aliases_republish_mutable_terminals_without_stale_rejected_effects() {
         assert_eq!(fallback_diagnostics.len(), diagnostics.len());
         assert_eq!(fallback_diagnostics[0].message, diagnostics[0].message);
         let fallback = TypeEnvironment::from_module(&fallback_module);
-        for name in ["factory_copy", "exposed", "chained", "relay", "caller"] {
-            let actual = environment.function(name).unwrap();
-            let expected = fallback.function(name).unwrap();
-            assert_eq!(actual.params, expected.params, "{name}");
-            assert_eq!(actual.return_type, expected.return_type, "{name}");
-            assert_eq!(actual.effects, expected.effects, "{name}");
-        }
+        assert_replay_signatures(
+            &environment,
+            &fallback,
+            &["factory_copy", "exposed", "chained", "relay", "caller"],
+            source,
+        );
+    }
+}
+
+fn assert_pure_results(environment: &TypeEnvironment, names: &[&str], result: &Type) {
+    for name in names {
+        let signature = environment.function(name).unwrap();
+        assert_eq!(&signature.return_type, result, "{name}");
+        assert!(signature.effects.is_empty(), "{name}");
+    }
+}
+
+pub(super) fn assert_replay_signatures(
+    actual: &TypeEnvironment,
+    expected: &TypeEnvironment,
+    names: &[&str],
+    source: &str,
+) {
+    for name in names {
+        let actual = actual.function(name).unwrap();
+        let expected = expected.function(name).unwrap();
+        assert_eq!(actual.params, expected.params, "{name}: {source}");
+        assert_eq!(actual.return_type, expected.return_type, "{name}: {source}");
+        assert_eq!(actual.effects, expected.effects, "{name}: {source}");
+    }
+}
+
+fn assert_republished_alias_declarations(environment: &TypeEnvironment) {
+    for (name, owner) in [
+        ("exposed", "wrapper"),
+        ("chained", "wrapper"),
+        ("factory_copy", "factory"),
+    ] {
+        let signature = environment.function(name).unwrap();
+        assert_eq!(signature.declaration().name, owner);
+        assert!(signature.declaration().effects.is_empty());
     }
 }

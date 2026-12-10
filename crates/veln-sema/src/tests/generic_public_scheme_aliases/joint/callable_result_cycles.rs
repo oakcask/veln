@@ -207,17 +207,21 @@ fn finite_callable_chains_still_complete_omitted_leaf_parameters_and_results() {
             }
             let diagnostics = analyze_surface_module(&module);
             assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
-            let environment = TypeEnvironment::from_module(&module);
-            let leaf = environment
-                .function(&format!("layer{}", count - 1))
-                .unwrap();
-            assert_eq!(leaf.params.as_slice(), &[Type::int()]);
-            assert_eq!(leaf.return_type, Type::int());
-            assert_eq!(
-                environment.function("consume").unwrap().params.as_slice(),
-                &[expected.clone()]
-            );
-            assert!(environment.function("caller").unwrap().effects.is_empty());
+            assert_completed_leaf_chain(&module, count, &expected);
         }
     }
+}
+
+fn assert_completed_leaf_chain(module: &SurfaceModule, count: usize, expected: &Type) {
+    let environment = TypeEnvironment::from_module(module);
+    let leaf = environment
+        .function(&format!("layer{}", count - 1))
+        .unwrap();
+    assert_eq!(leaf.params.as_slice(), &[Type::int()]);
+    assert_eq!(leaf.return_type, Type::int());
+    assert_eq!(
+        environment.function("consume").unwrap().params.as_slice(),
+        std::slice::from_ref(expected)
+    );
+    assert!(environment.function("caller").unwrap().effects.is_empty());
 }
