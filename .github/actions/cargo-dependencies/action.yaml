@@ -12,9 +12,7 @@ runs:
   steps:
     - name: Install SWI-Prolog to generate the embedded language reference
       shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install --yes --no-install-recommends swi-prolog-nox
+      run: node workflow-scripts/install-ubuntu-packages.mjs swi-prolog-nox
     - name: Restore Cargo dependency cache
       id: cargo-dependency-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

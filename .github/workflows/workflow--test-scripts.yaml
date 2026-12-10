@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - .github/workflows/test--vscode-extension.yaml
       - .github/workflows/workflow--test-scripts.yaml
       - crates/veln-stdlib/schemas/observability/v1/json-lines-exporter-health.schema.json
@@ -19,6 +20,7 @@ on:
   pull_request:
     paths:
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - .github/workflows/test--vscode-extension.yaml
       - .github/workflows/workflow--test-scripts.yaml
       - crates/veln-stdlib/schemas/observability/v1/json-lines-exporter-health.schema.json

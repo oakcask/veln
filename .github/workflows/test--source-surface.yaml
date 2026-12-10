@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - .github/workflows/test--source-surface.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - Cargo.lock
       - Cargo.toml
       - crates/veln-cli/tests/toolchain_cases/**
@@ -25,6 +26,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/test--source-surface.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - Cargo.lock
       - Cargo.toml
       - crates/veln-cli/tests/toolchain_cases/**
@@ -52,9 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install SWI-Prolog for executable source-surface checks
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends swi-prolog-nox
+        run: node workflow-scripts/install-ubuntu-packages.mjs swi-prolog-nox
       - name: Verify executable source-surface fixtures and grammar projection
         run: node workflow-scripts/check-source-surface-executable.mjs
       - name: Reject accepted Veln sources missing from the executable grammar

@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/signal--code-metrics.yaml
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - .github/actions/cargo-workflow-scripts/action.yaml
       - Cargo.lock
       - Cargo.toml
@@ -26,6 +27,7 @@ on:
     paths:
       - .github/workflows/signal--code-metrics.yaml
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - .github/actions/cargo-workflow-scripts/action.yaml
       - Cargo.lock
       - Cargo.toml

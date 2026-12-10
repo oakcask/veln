@@ -9,6 +9,7 @@ on:
       - .config/nextest.toml
       - .github/actions/cached-cargo-tool/action.yaml
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - .github/actions/cargo-workflow-scripts/action.yaml
       - .github/actions/nextest/action.yaml
       - .github/actions/setup-jdk/action.yaml
@@ -36,6 +37,7 @@ on:
       - .config/nextest.toml
       - .github/actions/cached-cargo-tool/action.yaml
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - .github/actions/cargo-workflow-scripts/action.yaml
       - .github/actions/nextest/action.yaml
       - .github/actions/setup-jdk/action.yaml
