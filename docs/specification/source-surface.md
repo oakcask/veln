@@ -468,6 +468,17 @@ not consume the next module item. After a properly closed cleanup region, a
 following typed or untyped local `let` remains in the enclosing function or
 test body instead of being promoted to a module item.
 
+A local `let` annotation inside `begin` or block `defer` retains the same type
+path structure as an annotation in the enclosing function body. For example,
+`api::Item<Vec<api::Item<Int>>>` retains each nested application, its argument
+count, normalized written type, complete application span, and individual path
+segment spans. Packed closing angles and whitespace-separated closing angles
+retain equivalent structure with their own source spans. Function-type effect
+labels remain separate effect entries, not nominal type paths. This structural
+preservation does not establish semantic validity or change block scope. The
+[`annotation-path parser tests`](../../crates/veln-syntax/src/tests/deferred_cleanup/annotation_paths.rs)
+check these distinctions in both block forms and in ordinary body annotations.
+
 The [type rules](types.md#inference-rules), [effect boundary](effects.md#effect-labels),
 and [binding visibility](name-resolution.md#value-calls-and-shadowing) are
 specified by their focused pages. Formatter behavior is specified by the

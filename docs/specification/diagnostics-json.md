@@ -533,6 +533,19 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-nominal-ann
 examples corroborate these outcomes for local and imported nominal effects,
 including calls through public and transparent local schemes.
 
+A legal qualified generic annotation inside an argument block, such as
+`api::Item<Int>`, likewise adds no annotation diagnostic and does not suppress
+`effect.missing_public` for the enclosing invocation. An unresolved explicit
+type argument in a compiler-known typed call such as
+`channel::bounded<Missing>(1)` instead reports `name.unresolved` at `Missing`.
+It does not add an enclosing invocation's missing-effect diagnostic or a later
+mismatch derived only from that invocation's rolled-back local completion.
+Independent argument-evaluation effects remain required. The admission-boundary
+[`human`](../../examples/specification/check/generic-joint-public-admission-boundaries-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-admission-boundaries-json/)
+examples check these annotation outcomes and rejected-result recovery through
+private parameters, locals, and wrappers.
+
 Function-type annotations validate effect labels even when a pure value is
 assignable to their written effect set. Unknown or inaccessible labels report
 `effect.unknown` at the effect path. An unbound row reports
@@ -592,6 +605,15 @@ independent argument, and later-call effects. The
 [`transport semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_cyclic_values.rs)
 also check mismatch spans at local and field arguments in either declaration
 order.
+
+When another monomorphic function's parameter or result contains the callback,
+the diagnostic still reports `type.mismatch` at the incompatible argument.
+`details.nested_incompatibility` identifies the failing nested function position
+and effect set. Related notes retain the parameter's `expected_type_origin`,
+explicit instantiation, and original type and effect binders. A recursive
+comparison reports an observed incompatible callable type, not a synthetic
+union of effects from separate comparisons. The admission-boundary examples
+above check a nested function-result failure and its human related notes.
 
 The deferred-computation diagnostics in the table also apply when the `defer`
 surrounds the call, rather than appearing inside its argument. A forbidden `?`
@@ -1836,6 +1858,11 @@ they do not repeat the causal privacy diagnostic at every edge. The checked
 and [`JSON`](../../examples/specification/check/generic-public-alias-publication-json/)
 examples corroborate both result and parameter publication failures with a legal
 neighboring scheme remaining usable.
+
+A rejected alias also remains unavailable through an unannotated local alias:
+references retain their name or call diagnostic without adding
+`effect.missing_public` for an invocation through the rejected alias. The
+admission-boundary examples above check this through a public alias chain.
 
 If initial-only casing recovery uniquely selects the base ADT and the written
 uppercase final segment resolves exactly, `name.invalid_case` precedes the

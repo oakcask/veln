@@ -1674,6 +1674,16 @@ constraint. Known parameter structure still checks independent argument errors
 in the rejected producer. Earlier accepted aggregate members remain available
 for ordinary recovery; they are not substitutions from that rejected call.
 
+A local alias, record field projection, or destructuring and `match` binding
+that carries the rejected result cannot turn its recovery type into a private
+signature constraint. This restriction follows the selected value, not every
+value in the containing expression. For example,
+`{good: "independent", bad: renamed<Int, Missing>(42)}.good` can still determine
+an omitted private result as `String`; selecting `.bad` cannot determine `Int`.
+A `match` arm that returns a binding of the rejected scrutinee retains the same
+restriction, whereas an independent string literal can still supply a result
+type. The original unresolved-type diagnostic remains in either case.
+
 The same admission boundary applies to compiler-known typed calls inside a
 joint call's argument block. An unresolved annotation in
 `channel::bounded<Missing>(1)` rejects that enclosing instance. The channel
@@ -4248,6 +4258,12 @@ case covers that boundary. Schema predicates do not accept `%`.
   accepted and rejected inferred-effect callbacks. The
   [`caller-local tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_locals.rs)
   inspect actual local types, not only incomplete-inference diagnostics.
+- Rejected-result transport and independent recovery:
+  [`producer-publication semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/rejected_producer_publication.rs)
+  inspect omitted private signatures before and after independent caller
+  constraints, including local aliases, private wrappers, individual record
+  projections, destructuring, and match bindings. They also contrast valid and
+  unresolved compiler-known typed-call annotations inside a joint argument.
 - Type inference and compatibility: `crates/veln-sema/src/types.rs` and
   `crates/veln-sema/src/type_annotation_parser.rs`.
 - Effect-row typing: `crates/veln-sema/src/effect_rows.rs`.
