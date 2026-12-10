@@ -556,7 +556,7 @@ private parameters, locals, and wrappers.
 
 The same diagnostic boundary follows a rejected selected value through `begin`,
 `if`, and `match` results under the
-[selected-value rules](types.md#explicit-types-with-an-inferred-effect-row).
+[selected-value rules](types.md#inference-rules).
 An unsupported joint function value still reports `type.explicit_type_arguments`
 at the original declaration reference, with a `generic_declaration` note for
 its owner. An unresolved explicit type argument still reports `name.unresolved`
@@ -567,6 +567,22 @@ The selected-transport
 [`human`](../../examples/specification/check/generic-joint-public-selected-transport-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-public-selected-transport-json/)
 examples check the original refusals and absence of these derived diagnostics.
+
+Collections, constructor payloads, and payloads saved in annotated or
+unannotated locals preserve this diagnostic boundary. Extracting a refused
+callback through a projection or pattern and invoking it does not add a mismatch
+at an independent string caller or a public-effect error from that callback's
+recovery signature. Independent initializer effects and a clean payload's
+invocation effects still produce their own `effect.missing_public`, with the
+private wrapper call in related context. The aggregate-provenance
+[`human`](../../examples/specification/check/generic-joint-public-aggregate-provenance-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-aggregate-provenance-json/)
+examples check the original joint-value refusals without derivative diagnostics.
+The saved-payload
+[`human`](../../examples/specification/check/generic-joint-public-concrete-payload-locals-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-concrete-payload-locals-json/)
+examples distinguish those refused effects from independent `fs` and clean
+payload `db` requirements.
 
 Function-type annotations validate effect labels even when a pure value is
 assignable to their written effect set. Unknown or inaccessible labels report
@@ -663,6 +679,27 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-factory-orb
 examples check the argument spans and related notes through joint aliases,
 ordinary-only generic consumers, and monomorphic consumers, without a
 missing-public-effect diagnostic for the rejected invocations.
+
+Omitting both the factory's and wrapper's result annotations still returns
+normal source diagnostics. A recursive mismatch can render an unresolved
+ordinary result as `unknown`, for example `fn() -> unknown effects [net]`;
+it does not infer `Int` solely from the rejected generic invocation. An omitted
+private result without an independent constraint also reports
+`type.private_inference_incomplete` at its function. The ordinary-shape-orbit
+[`human`](../../examples/specification/check/generic-joint-public-ordinary-shape-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-ordinary-shape-orbits-json/)
+examples check these spans and the retained nested-comparison and binder notes,
+with written-result, clean-tail, and accepted widening controls.
+
+A recovered independent comparison adds no stale mismatch even when two other
+recursive invocations remain rejected. Its own invocation effects can still
+produce `effect.missing_public` at a public caller, with the private call in
+related context. The conflicting-release
+[`human`](../../examples/specification/check/generic-joint-public-conflicting-release-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-conflicting-release-json/)
+examples retain both recursive argument mismatches and the independent `db`
+requirement, without a mismatch at the harmless invocation or a public `net`
+requirement from the rejected consumers.
 
 The deferred-computation diagnostics in the table also apply when the `defer`
 surrounds the call, rather than appearing inside its argument. A forbidden `?`
