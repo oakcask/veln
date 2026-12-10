@@ -147,6 +147,19 @@ public function must name every non-empty inferred effect, while a private
 function may infer its effect set. A pure public declaration omits the clause.
 Explicit empty `effects []` declaration clauses are rejected.
 
+An omitted private result must resolve to a finite ordinary type. A function
+can return another function as a value, and a finite chain of such results
+retains each callable's parameter, result, and effect types. In contrast, a
+factory that returns a callback whose body returns the original function can
+require a result type containing itself. Different nested callable effects do
+not resolve that ordinary type equation. The
+[callable-result cycle boundary](effects.md#effect-labels) leaves these private
+results unresolved and reports `type.private_inference_incomplete`; it does not
+infer recursive types or select a result solely from a rejected consumer.
+A written result annotation or an independent tail can supply a finite type
+and expose an ordinary incompatibility instead. Finite callable-result chains
+remain eligible for private parameter and result inference.
+
 The optional result binding in `-> name: Type` names the return value for
 postconditions, but the type annotation remains `Type`.
 

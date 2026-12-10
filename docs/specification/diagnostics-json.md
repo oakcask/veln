@@ -691,6 +691,26 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-ordinary-sh
 examples check these spans and the retained nested-comparison and binder notes,
 with written-result, clean-tail, and accepted widening controls.
 
+A callable-result cycle can leave the ordinary result type itself unresolved,
+not just its effects. For the
+[factory/callback cycle](effects.md#effect-labels) that requires a result type
+containing itself, each unresolved private return reports
+`type.private_inference_incomplete` at its function declaration. The primary
+message identifies the missing inferred return type; the annotation hint is a
+related `repair_hint`, not part of that message. With a written result or an
+independent tail, a finite callable type can instead expose `type.mismatch` at
+the incompatible consumer argument. Its related notes retain the nested result
+comparison, parameter origin, explicit instantiation, and original binders.
+A written result also receives a mismatch at an incompatible tail. Independent
+argument effects remain required, without a missing-public-effect diagnostic
+from the rejected consumer, and a later valid instance remains independent.
+The callable-result-cycle
+[`human`](../../examples/specification/check/generic-joint-public-callable-result-cycles-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-callable-result-cycles-json/)
+examples check these diagnostics through direct calls, ordinary-only consumers,
+public aliases, and transparent local aliases, with annotated and independent-tail
+controls.
+
 A recovered independent comparison adds no stale mismatch even when two other
 recursive invocations remain rejected. Its own invocation effects can still
 produce `effect.missing_public` at a public caller, with the private call in
