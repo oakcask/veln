@@ -1684,8 +1684,19 @@ selecting `.bad` cannot determine `Int`. Direct projection and a selected local
 such as `let selected = record.good; relay(selected)` supply the same
 independent constraint. This does not admit the rejected field or an enclosing
 joint invocation that evaluates it. A `match` arm that returns a binding of the
-rejected scrutinee retains the same restriction, whereas an independent string literal can still supply a result
-type. The original unresolved-type diagnostic remains in either case.
+rejected scrutinee retains the same restriction, whereas an independent string
+literal can still supply a result type. The original unresolved-type diagnostic
+remains in either case.
+
+The selected value must itself be supported, not merely have a recoverable type.
+For example, when `renamed` is a joint type/row scheme,
+`{good: "independent", bad: renamed}.good` can constrain a private parameter as
+`String`, but selecting `.bad` cannot supply a monomorphic callable constraint.
+[Joint monotype selection remains unsupported](#public-generic-function-scheme-aliases),
+even if the declaration's ordinary binders are unused in its signature. Moving
+that field through a local, a destructuring or `match` binding, or an omitted
+private return does not select an instance. Invoking that transported value
+cannot contribute its recovery result to private signature inference either.
 
 The same admission boundary applies to compiler-known typed calls inside a
 joint call's argument block. An unresolved annotation in
@@ -4280,7 +4291,9 @@ case covers that boundary. Schema predicates do not accept `%`.
   projections, destructuring, and match bindings. They also contrast valid and
   unresolved compiler-known typed-call annotations inside a joint argument.
   The [`selected-field tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/selected_field_constraints.rs)
-  inspect a private parameter supplied only by the selected field. The
+  inspect a private parameter supplied only by the selected field, and reject
+  callable constraints from an unselected joint field through local patterns
+  and private returns. The
   [`typed-call annotation tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/typed_call_annotations.rs)
   compare diagnostics with invocation admission, caller ownership, evaluation
   effects, and local rollback.

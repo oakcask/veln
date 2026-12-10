@@ -293,6 +293,9 @@ type arguments, including callback parameters, records, and generic type
 arguments. Labels resolve in the caller's package, module, import-access, and
 row-binder scope, not in the aliased declaration's owner. A legal enclosing
 rigid row remains rigid; an unbound row does not become the callee's binder.
+Compiler-known typed calls use the same annotation scope and validity rules;
+[their enclosing-call admission boundary](types.md#inference-rules) preserves
+independent evaluation effects without accepting an invalid annotation.
 An invalid annotation rejects the instance and diagnoses the original effect
 entry even if its value argument is pure. It does not silently discard the
 instance while reporting a successful check. The explicit-annotation
@@ -356,6 +359,15 @@ requirement. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/shared_row_orbits.rs)
 contrast that cycle with written-effect and pure-callback controls, and inspect
 independent evaluation effects and later local completion after rejection.
+
+Each stage of a chained pipeline has its own argument comparison, even when
+nested stages start at the same source position. Rejecting a later stage does
+not reject the earlier stage's independent evaluation effects or reuse its
+shared-row comparison as evidence against that earlier stage. For example, if
+`input |> stage(callback)` is accepted and requires `fs`, appending a rejected
+`|> consume(wrapper)` preserves `fs` without adding that consumer's `net`.
+Binding the first stage's result to a local before the second stage preserves
+the same effect requirements.
 
 Callbacks nested in the parameter or result of another monomorphic function
 follow this boundary too. Function inputs remain contravariant and results
@@ -1817,7 +1829,14 @@ sections.
   rollback or commit of argument-local completion. The
   [`aggregate-value tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_cyclic_values.rs)
   check transport through locals and fields without mixing source occurrences
-  or callable shapes.
+  or callable shapes. The
+  [`shared-row tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/shared_row_orbits.rs)
+  compare whole-call row bounds across declaration orders and distinguish chained
+  pipeline stages from an equivalent local-bound form. The
+  [`comparison-evidence tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/shared_row_witnesses.rs)
+  check that separate accepted comparisons cannot be combined into a synthetic
+  failure, and that changed row, owner, source occurrence, or type context cannot
+  reuse incompatible rejection evidence.
   [`cyclic_admission.rs`](../../crates/veln-sema/src/types/effect_inference/cyclic_admission.rs)
   separates recursive comparison evidence from published effects and rechecks
   comparisons that may recover after a rejected invocation is removed.
