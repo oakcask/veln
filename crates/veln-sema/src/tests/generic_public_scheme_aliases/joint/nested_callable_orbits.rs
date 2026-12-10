@@ -169,89 +169,106 @@ fn nested_callable_orbits_rollback_rejected_completion_and_commit_widened_comple
     for callee in ["consume", "sink", "local"] {
         for reverse in [false, true] {
             for accepted in [false, true] {
-                let ty = nested_type(if accepted { "fs, db, net" } else { "fs, db" });
-                let later_type = if accepted { "Int" } else { "String" };
-                let wrapper = format!(
-                    "fn wrapper() -> Int\n let local = ((sink))\n let xs = []\n let produced = make(callback)\n \
-                     {callee}<{ty}>(begin\n evaluate()\n let alias = xs\n identity<Vec<Int>>(alias)\n produced\n end)\n \
-                     let good: Vec<{later_type}> = kept<{later_type}>(xs)\n let fixed: Vec<{later_type}> = xs\n 1\nend\n"
-                );
-                let source = format!(
-                    "fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]\n xs\nend\npub fn kept = keep\n{}",
-                    source(
-                        "fn callback() -> Int\n wrapper()\nend\n",
-                        &wrapper,
-                        reverse,
-                        if accepted {
-                            " effects [db, fs, net]"
-                        } else {
-                            " effects [db, fs]"
-                        },
-                    )
-                );
+                let source = nested_completion_source(callee, reverse, accepted);
                 let (module, diagnostics) = analyze(&source);
-                assert_eq!(
-                    diagnostics.len(),
-                    usize::from(!accepted),
-                    "{source}\n{diagnostics:#?}"
-                );
-                if !accepted {
-                    assert_eq!(diagnostics[0].id, "type.mismatch", "{source}");
-                }
-                let env = TypeEnvironment::from_module(&module);
-                let required = if accepted {
-                    vec!["db", "fs", "net"]
-                } else {
-                    vec!["db", "fs"]
-                };
-                for name in ["wrapper", "callback", "caller"] {
-                    assert_eq!(effects(&env, name), required, "{name}: {source}");
-                }
-                let checked = facts(&module, "wrapper");
-                assert_eq!(
-                    checked.generic.len(),
-                    if accepted { 3 } else { 2 },
-                    "{source}"
-                );
-                let kept = checked
-                    .generic
-                    .values()
-                    .find(|i| i.target_name == "keep")
-                    .unwrap();
-                let completed = Type::vec(if accepted {
-                    Type::int()
-                } else {
-                    Type::string()
-                });
-                assert_eq!(kept.params.as_slice(), std::slice::from_ref(&completed));
-                assert_eq!(kept.result, completed);
-                assert_eq!(
-                    checked.generic.values().any(|i| i.target_name == "consume"),
-                    accepted,
-                    "{source}"
-                );
-                // The direct ordinary-only identity call uses its signature
-                // query during lowering, not the joint/local instance table.
-                assert!(
-                    !checked
-                        .generic
-                        .values()
-                        .any(|i| i.target_name == "identity")
-                );
-                assert!(checked.generic_values.is_empty());
-                assert!(checked.row_calls.is_empty());
-                if accepted {
-                    let lowered = lower_checked_surface_module(&module);
-                    assert!(
-                        lowered.diagnostics.is_empty(),
-                        "{source}\n{:#?}",
-                        lowered.diagnostics
-                    );
-                    assert!(lowered.core.is_some());
-                    assert!(lowered.ir.is_some());
-                }
+                assert_nested_completion_effects(&module, &diagnostics, &source, accepted);
+                assert_nested_completion_publication(&module, &source, accepted);
             }
         }
+    }
+}
+
+fn nested_completion_source(callee: &str, reverse: bool, accepted: bool) -> String {
+    let ty = nested_type(if accepted { "fs, db, net" } else { "fs, db" });
+    let later_type = if accepted { "Int" } else { "String" };
+    let wrapper = format!(
+        "fn wrapper() -> Int\n let local = ((sink))\n let xs = []\n let produced = make(callback)\n \
+         {callee}<{ty}>(begin\n evaluate()\n let alias = xs\n identity<Vec<Int>>(alias)\n produced\n end)\n \
+         let good: Vec<{later_type}> = kept<{later_type}>(xs)\n let fixed: Vec<{later_type}> = xs\n 1\nend\n"
+    );
+    format!(
+        "fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]\n xs\nend\npub fn kept = keep\n{}",
+        source(
+            "fn callback() -> Int\n wrapper()\nend\n",
+            &wrapper,
+            reverse,
+            if accepted {
+                " effects [db, fs, net]"
+            } else {
+                " effects [db, fs]"
+            },
+        )
+    )
+}
+
+fn assert_nested_completion_effects(
+    module: &SurfaceModule,
+    diagnostics: &[Diagnostic],
+    source: &str,
+    accepted: bool,
+) {
+    assert_eq!(
+        diagnostics.len(),
+        usize::from(!accepted),
+        "{source}\n{diagnostics:#?}"
+    );
+    if !accepted {
+        assert_eq!(diagnostics[0].id, "type.mismatch", "{source}");
+    }
+    let env = TypeEnvironment::from_module(module);
+    let required = if accepted {
+        vec!["db", "fs", "net"]
+    } else {
+        vec!["db", "fs"]
+    };
+    for name in ["wrapper", "callback", "caller"] {
+        assert_eq!(effects(&env, name), required, "{name}: {source}");
+    }
+}
+
+fn assert_nested_completion_publication(module: &SurfaceModule, source: &str, accepted: bool) {
+    let checked = facts(module, "wrapper");
+    assert_eq!(
+        checked.generic.len(),
+        if accepted { 3 } else { 2 },
+        "{source}"
+    );
+    let kept = checked
+        .generic
+        .values()
+        .find(|i| i.target_name == "keep")
+        .unwrap();
+    let completed = Type::vec(if accepted {
+        Type::int()
+    } else {
+        Type::string()
+    });
+    assert_eq!(kept.params.as_slice(), std::slice::from_ref(&completed));
+    assert_eq!(kept.result, completed);
+    assert_eq!(
+        checked.generic.values().any(|i| i.target_name == "consume"),
+        accepted,
+        "{source}"
+    );
+    // The direct ordinary-only identity call uses its signature
+    // query during lowering, not the joint/local instance table.
+    assert!(
+        !checked
+            .generic
+            .values()
+            .any(|i| i.target_name == "identity")
+    );
+    assert!(checked.generic_values.is_empty());
+    assert!(checked.row_calls.is_empty());
+    if accepted {
+        let lowered = lower_checked_surface_module(module);
+        assert!(
+            lowered.diagnostics.is_empty(),
+            "{source}\n{:#?}",
+            lowered.diagnostics
+        );
+        assert!(lowered.core.is_some());
+        assert!(lowered.ir.is_some());
     }
 }
 
@@ -312,6 +329,24 @@ fn factory_type(input: Type, output: Type) -> Type {
     Type::function(vec![input], output, vec![])
 }
 
+fn opposite_polarity_comparisons(pure: &Type, net: &Type) -> [(Type, Type, Type); 2] {
+    // When net is required in the input, the pure/pure observation fails
+    // contravariantly. Unioning it with net/net would hide that actual failure.
+    // The dual comparison fails only covariantly in the result.
+    [
+        (
+            factory_type(net.clone(), net.clone()),
+            factory_type(net.clone(), net.clone()),
+            factory_type(pure.clone(), pure.clone()),
+        ),
+        (
+            factory_type(pure.clone(), pure.clone()),
+            factory_type(pure.clone(), pure.clone()),
+            factory_type(net.clone(), net.clone()),
+        ),
+    ]
+}
+
 #[test]
 fn nested_callable_witnesses_recompare_observations_without_unioning_polarities() {
     use crate::types::call_query_facts::{EffectArgumentObservations, cyclic_effect_argument};
@@ -324,21 +359,7 @@ fn nested_callable_witnesses_recompare_observations_without_unioning_polarities(
     };
     let pure = callback_type(&[]);
     let net = callback_type(&["net"]);
-    // When net is required in the input, the pure/pure observation fails
-    // contravariantly. Unioning it with net/net would hide that actual failure.
-    // The dual comparison fails only covariantly in the result.
-    for (expected, accepted, rejected) in [
-        (
-            factory_type(net.clone(), net.clone()),
-            factory_type(net.clone(), net.clone()),
-            factory_type(pure.clone(), pure.clone()),
-        ),
-        (
-            factory_type(pure.clone(), pure.clone()),
-            factory_type(pure.clone(), pure.clone()),
-            factory_type(net.clone(), net.clone()),
-        ),
-    ] {
+    for (expected, accepted, rejected) in opposite_polarity_comparisons(&pure, &net) {
         for reverse in [false, true] {
             let mut observations = EffectArgumentObservations::default();
             let values = if reverse {
@@ -359,49 +380,69 @@ fn nested_callable_witnesses_recompare_observations_without_unioning_polarities(
                 |actual| !crate::type_relations::is_assignable(&expected, actual),
             );
             assert_eq!(witness, Some(&rejected));
-            let widened = factory_type(pure.clone(), net.clone());
-            assert!(
-                cyclic_effect_argument(
-                    &observations.arguments,
-                    expr,
-                    Some(&widened),
-                    &accepted,
-                    None,
-                    None,
-                    |actual| !crate::type_relations::is_assignable(&widened, actual),
-                )
-                .is_none(),
-                "expected-type changes cannot borrow an older comparison"
-            );
-            let different_snapshot = factory_type(Type::Unknown, pure.clone());
-            assert!(
-                cyclic_effect_argument(
-                    &observations.arguments,
-                    expr,
-                    Some(&expected),
-                    &different_snapshot,
-                    None,
-                    None,
-                    |_| true,
-                )
-                .is_none(),
-                "private ordinary-type snapshots must match exactly"
-            );
-            assert!(
-                cyclic_effect_argument(
-                    &observations.arguments,
-                    expr,
-                    Some(&expected),
-                    &accepted,
-                    Some("another"),
-                    None,
-                    |_| true,
-                )
-                .is_none(),
-                "comparison ownership must match"
+            assert_witness_context_isolation(
+                &observations,
+                expr,
+                &expected,
+                &accepted,
+                &pure,
+                &net,
             );
         }
     }
+}
+
+fn assert_witness_context_isolation(
+    observations: &crate::types::call_query_facts::EffectArgumentObservations,
+    expr: &veln_ast::Expr,
+    expected: &Type,
+    accepted: &Type,
+    pure: &Type,
+    net: &Type,
+) {
+    use crate::types::call_query_facts::cyclic_effect_argument;
+
+    let widened = factory_type(pure.clone(), net.clone());
+    assert!(
+        cyclic_effect_argument(
+            &observations.arguments,
+            expr,
+            Some(&widened),
+            accepted,
+            None,
+            None,
+            |actual| !crate::type_relations::is_assignable(&widened, actual),
+        )
+        .is_none(),
+        "expected-type changes cannot borrow an older comparison"
+    );
+    let different_snapshot = factory_type(Type::Unknown, pure.clone());
+    assert!(
+        cyclic_effect_argument(
+            &observations.arguments,
+            expr,
+            Some(expected),
+            &different_snapshot,
+            None,
+            None,
+            |_| true,
+        )
+        .is_none(),
+        "private ordinary-type snapshots must match exactly"
+    );
+    assert!(
+        cyclic_effect_argument(
+            &observations.arguments,
+            expr,
+            Some(expected),
+            accepted,
+            Some("another"),
+            None,
+            |_| true,
+        )
+        .is_none(),
+        "comparison ownership must match"
+    );
 }
 
 #[test]

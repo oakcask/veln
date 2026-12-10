@@ -15,29 +15,7 @@ pub(super) fn infer_private_signature_name_type(
     if let [name] = segments
         && let Some(index) = bindings.visible_index(name)
     {
-        if let Some(function) = &bindings[index].generic_scheme {
-            return private_function_value_type(
-                function,
-                expected,
-                signatures,
-                adts,
-                true,
-                bindings.caller(),
-            );
-        }
-        let recovery = bindings[index].private_recovery_only.clone();
-        let accepted = !recovery.has_recovery();
-        let ty = infer_private_local_name_type(
-            index,
-            expected,
-            bindings,
-            adts,
-            signatures.map(|signatures| signatures.explicit_calls.as_ref()),
-        );
-        let mut outcome = PrivateExprInference::successful(ty);
-        outcome.accepted = accepted;
-        outcome.recovery_only = recovery;
-        return outcome;
+        return private_local_value_type(index, expected, bindings, signatures, adts);
     }
     if let Some(environment) = value_environment {
         match environment.module_value_path_in_owner(segments, current_module, current_package) {
@@ -97,6 +75,38 @@ pub(super) fn infer_private_signature_name_type(
         signatures,
         adts,
     )
+}
+
+fn private_local_value_type(
+    index: usize,
+    expected: Option<&Type>,
+    bindings: &mut PrivateBindings,
+    signatures: Option<&FunctionSignatureMap>,
+    adts: &AdtRegistry,
+) -> PrivateExprInference {
+    if let Some(function) = &bindings[index].generic_scheme {
+        return private_function_value_type(
+            function,
+            expected,
+            signatures,
+            adts,
+            true,
+            bindings.caller(),
+        );
+    }
+    let recovery = bindings[index].private_recovery_only.clone();
+    let accepted = !recovery.has_recovery();
+    let ty = infer_private_local_name_type(
+        index,
+        expected,
+        bindings,
+        adts,
+        signatures.map(|signatures| signatures.explicit_calls.as_ref()),
+    );
+    let mut outcome = PrivateExprInference::successful(ty);
+    outcome.accepted = accepted;
+    outcome.recovery_only = recovery;
+    outcome
 }
 
 fn private_nullary_constructor<'a>(

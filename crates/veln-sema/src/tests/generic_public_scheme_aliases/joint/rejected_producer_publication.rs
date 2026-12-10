@@ -16,112 +16,141 @@ fn rejected_explicit_recovery_never_fixes_an_omitted_private_parameter() {
                     "wrapper_field",
                     "wrapper_branch",
                 ] {
-                    let callee = if local { "local" } else { "renamed" };
-                    let producer = format!(
-                        "{callee}<Int, Missing>({})",
-                        if independent { "\"bad\"" } else { "42" }
-                    );
-                    let (helper, setup, value) = match transport {
-                        "direct" => (String::new(), String::new(), producer.clone()),
-                        "local" => (
-                            String::new(),
-                            format!(" let rejected = {producer}\n let alias = rejected\n"),
-                            "alias".into(),
-                        ),
-                        "record" => (
-                            String::new(),
-                            format!(" let rejected = {{value: {producer}}}\n"),
-                            "rejected.value".into(),
-                        ),
-                        "payload" => (
-                            String::new(),
-                            format!(" let Some(rejected) = Some({producer})\n"),
-                            "rejected".into(),
-                        ),
-                        transport if transport.starts_with("wrapper") => {
-                            let body = match transport {
-                                "wrapper_local" => format!("let rejected = {producer}\n rejected"),
-                                "wrapper_block" => format!("begin\n {producer}\n end"),
-                                "wrapper_field" => format!("{{value: {producer}}}.value"),
-                                "wrapper_branch" => {
-                                    format!("if true\n {producer}\n else\n \"independent\"\n end")
-                                }
-                                _ => producer.clone(),
-                            };
-                            (
-                                format!("fn produce()\n let local = renamed\n {body}\nend\n"),
-                                String::new(),
-                                "produce()".into(),
-                            )
-                        }
-                        _ => unreachable!(),
-                    };
-                    let rejected = format!(" relay({value})\n");
-                    let valid = " relay(\"valid\")\n";
-                    let calls = if reverse {
-                        format!("{valid}{rejected}")
-                    } else {
-                        format!("{rejected}{valid}")
-                    };
-                    let source = format!(
-                        "fn original<T, U, effect E>(value: T) -> T\n value\nend\n\
-                         pub fn renamed = original\nfn relay(value) -> ()\n ()\nend\n\
-                         {helper}pub fn main() -> ()\n let local = renamed\n{setup}{calls} ()\nend\n"
-                    );
+                    let source = rejected_recovery_source(local, reverse, independent, transport);
                     let (module, diagnostics) = analyze(&source);
-                    assert_eq!(
-                        diagnostics
-                            .iter()
-                            .filter(|d| d.id == "name.unresolved")
-                            .count(),
-                        1,
-                        "{source}\n{diagnostics:#?}"
+                    assert_rejected_recovery_diagnostics(&source, &diagnostics, independent);
+                    assert_rejected_recovery_publication(
+                        &module,
+                        &source,
+                        transport.starts_with("wrapper"),
                     );
-                    let mismatches = diagnostics
-                        .iter()
-                        .filter(|d| d.id == "type.mismatch")
-                        .collect::<Vec<_>>();
-                    assert_eq!(
-                        mismatches.len(),
-                        usize::from(independent),
-                        "{source}\n{diagnostics:#?}"
-                    );
-                    if independent {
-                        assert_eq!(mismatches[0].message, "expected `Int`, but found `String`");
-                        assert_eq!(
-                            mismatches[0].span.as_ref().unwrap().start.offset,
-                            source.find("\"bad\"").unwrap()
-                        );
-                    }
-                    assert!(
-                        diagnostics.iter().all(|d| [
-                            "name.unresolved",
-                            "type.mismatch",
-                            "type.local_inference_incomplete",
-                            "type.private_inference_incomplete",
-                            "type.inference_ambiguous",
-                        ]
-                        .contains(&d.id.as_str())),
-                        "{source}\n{diagnostics:#?}"
-                    );
-                    let environment = TypeEnvironment::from_module(&module);
-                    assert_eq!(
-                        environment.function("relay").unwrap().params.as_slice(),
-                        &[Type::string()],
-                        "{source}"
-                    );
-                    assert!(facts(&module, "main").generic.is_empty());
-                    if transport.starts_with("wrapper") {
-                        let returned = &environment.function("produce").unwrap().return_type;
-                        assert!(
-                            returned == &Type::Unknown || returned == &Type::string(),
-                            "{source}: {returned:?}"
-                        );
-                        assert!(facts(&module, "produce").generic.is_empty());
-                    }
                 }
             }
         }
+    }
+}
+
+fn rejected_recovery_transport(producer: &str, transport: &str) -> (String, String, String) {
+    match transport {
+        "direct" => (String::new(), String::new(), producer.to_owned()),
+        "local" => (
+            String::new(),
+            format!(" let rejected = {producer}\n let alias = rejected\n"),
+            "alias".into(),
+        ),
+        "record" => (
+            String::new(),
+            format!(" let rejected = {{value: {producer}}}\n"),
+            "rejected.value".into(),
+        ),
+        "payload" => (
+            String::new(),
+            format!(" let Some(rejected) = Some({producer})\n"),
+            "rejected".into(),
+        ),
+        transport if transport.starts_with("wrapper") => {
+            let body = match transport {
+                "wrapper_local" => format!("let rejected = {producer}\n rejected"),
+                "wrapper_block" => format!("begin\n {producer}\n end"),
+                "wrapper_field" => format!("{{value: {producer}}}.value"),
+                "wrapper_branch" => {
+                    format!("if true\n {producer}\n else\n \"independent\"\n end")
+                }
+                _ => producer.to_owned(),
+            };
+            (
+                format!("fn produce()\n let local = renamed\n {body}\nend\n"),
+                String::new(),
+                "produce()".into(),
+            )
+        }
+        _ => unreachable!(),
+    }
+}
+
+fn rejected_recovery_source(
+    local: bool,
+    reverse: bool,
+    independent: bool,
+    transport: &str,
+) -> String {
+    let callee = if local { "local" } else { "renamed" };
+    let producer = format!(
+        "{callee}<Int, Missing>({})",
+        if independent { "\"bad\"" } else { "42" }
+    );
+    let (helper, setup, value) = rejected_recovery_transport(&producer, transport);
+    let rejected = format!(" relay({value})\n");
+    let valid = " relay(\"valid\")\n";
+    let calls = if reverse {
+        format!("{valid}{rejected}")
+    } else {
+        format!("{rejected}{valid}")
+    };
+    format!(
+        "fn original<T, U, effect E>(value: T) -> T\n value\nend\n\
+         pub fn renamed = original\nfn relay(value) -> ()\n ()\nend\n\
+         {helper}pub fn main() -> ()\n let local = renamed\n{setup}{calls} ()\nend\n"
+    )
+}
+
+fn assert_rejected_recovery_diagnostics(
+    source: &str,
+    diagnostics: &[Diagnostic],
+    independent: bool,
+) {
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.id == "name.unresolved")
+            .count(),
+        1,
+        "{source}\n{diagnostics:#?}"
+    );
+    let mismatches = diagnostics
+        .iter()
+        .filter(|d| d.id == "type.mismatch")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        mismatches.len(),
+        usize::from(independent),
+        "{source}\n{diagnostics:#?}"
+    );
+    if independent {
+        assert_eq!(mismatches[0].message, "expected `Int`, but found `String`");
+        assert_eq!(
+            mismatches[0].span.as_ref().unwrap().start.offset,
+            source.find("\"bad\"").unwrap()
+        );
+    }
+    assert!(
+        diagnostics.iter().all(|d| [
+            "name.unresolved",
+            "type.mismatch",
+            "type.local_inference_incomplete",
+            "type.private_inference_incomplete",
+            "type.inference_ambiguous",
+        ]
+        .contains(&d.id.as_str())),
+        "{source}\n{diagnostics:#?}"
+    );
+}
+
+fn assert_rejected_recovery_publication(module: &SurfaceModule, source: &str, wrapper: bool) {
+    let environment = TypeEnvironment::from_module(module);
+    assert_eq!(
+        environment.function("relay").unwrap().params.as_slice(),
+        &[Type::string()],
+        "{source}"
+    );
+    assert!(facts(module, "main").generic.is_empty());
+    if wrapper {
+        let returned = &environment.function("produce").unwrap().return_type;
+        assert!(
+            returned == &Type::Unknown || returned == &Type::string(),
+            "{source}: {returned:?}"
+        );
+        assert!(facts(module, "produce").generic.is_empty());
     }
 }
 
