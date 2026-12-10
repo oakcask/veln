@@ -1,0 +1,16 @@
+fn consume<T, effect E>(x: T) -> Int
+ 1
+end
+pub fn sink = consume
+fn a() -> Int
+ c()
+ b()
+ sink<fn() -> Int>(a)
+end
+fn b() -> Int
+ c()
+ sink<fn() -> Int>(a)
+end
+fn c() -> Int
+ b()
+end

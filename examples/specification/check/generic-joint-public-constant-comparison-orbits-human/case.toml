@@ -1,0 +1,12 @@
+# Compiler/CLI contract: constant rejecting callback comparisons can coexist
+# with cyclic peer-effect propagation. Report normal mismatches, not a panic;
+# keep independent fs/db evaluation and later String/row completion, not net.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

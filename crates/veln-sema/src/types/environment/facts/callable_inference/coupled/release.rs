@@ -1,7 +1,7 @@
 use super::super::local_replay;
 use super::*;
 use crate::types::effect_inference::{
-    ReleaseProbe, admission_groups, removal_components, remove_comparison,
+    ReleaseChecks, ReleaseProbe, admission_groups, removal_components, remove_comparison,
 };
 
 impl Inference<'_> {
@@ -11,10 +11,14 @@ impl Inference<'_> {
         handlers: &mut [HandlerSignature],
         calls: &mut Arc<ExplicitCallTypes>,
         group: &[Candidate],
-        failures: &EffectArgumentObservations,
+        checks: ReleaseChecks<'_>,
         region: Option<&local_replay::Region>,
-    ) -> Option<EffectArgumentObservations> {
+    ) -> Option<ReleaseProbe<'static>> {
         if let Some(region) = region {
+            // The region contains every witness site owned by its write bodies.
+            // Raw observations visit those bodies only, so the shared origin
+            // can be compared with the projected retained map without treating
+            // witnesses omitted outside the region as released comparisons.
             let (mut functions, mut calls) = region.snapshot(functions, calls);
             let scoped = Inference {
                 module: &region.module,
@@ -28,7 +32,10 @@ impl Inference<'_> {
                 &mut [],
                 &mut calls,
                 group,
-                &region.failures,
+                ReleaseChecks {
+                    failures: &region.failures,
+                    ..checks
+                },
                 None,
             );
         }
@@ -51,9 +58,16 @@ impl Inference<'_> {
             return None;
         }
         let snapshot = self.comparison_snapshot(functions, handlers, calls);
-        snapshot
-            .preserves_failures(failures, &self.declarations.adts)
-            .then_some(snapshot)
+        (snapshot.recovers_candidates(group, &self.declarations.adts)
+            && snapshot.preserves_failures(checks.failures, &self.declarations.adts))
+        .then(|| {
+            ReleaseProbe::new(
+                snapshot,
+                &calls.cyclic_effect_arguments,
+                checks,
+                &self.declarations.adts,
+            )
+        })
     }
 
     pub(super) fn release_collateral(
@@ -69,10 +83,15 @@ impl Inference<'_> {
         let local_replay =
             local_replay::Plan::new(self, functions, handlers, calls, candidates, &failures);
         let groups = admission_groups(&self.module.functions, candidates);
+        let origin = calls.cyclic_effect_arguments.clone();
+        let checks = ReleaseChecks {
+            failures: &failures,
+            origin: &origin,
+        };
         while ReleaseEpoch::new(self, functions, handlers, calls).release(
             self,
             &groups,
-            &failures,
+            checks,
             local_replay.as_ref(),
         ) {}
     }
@@ -83,7 +102,7 @@ impl Inference<'_> {
         handlers: &mut [HandlerSignature],
         calls: &mut Arc<ExplicitCallTypes>,
         removable: &[Candidate],
-        failures: &EffectArgumentObservations,
+        checks: ReleaseChecks<'_>,
     ) -> bool {
         let retained = Arc::make_mut(&mut Arc::make_mut(calls).cyclic_effect_arguments);
         for (site, argument) in removable {
@@ -93,9 +112,14 @@ impl Inference<'_> {
         self.reinfer(functions, calls);
         self.settle(functions, handlers, calls, None)
             && calls.cyclic_effect_arguments == expected
-            && self
-                .comparison_snapshot(functions, handlers, calls)
-                .preserves_failures(failures, &self.declarations.adts)
+            && {
+                let snapshot = self.comparison_snapshot(functions, handlers, calls);
+                checks.preserved_by(
+                    &snapshot,
+                    &calls.cyclic_effect_arguments,
+                    &self.declarations.adts,
+                )
+            }
     }
 }
 
@@ -144,16 +168,16 @@ impl<'a> ReleaseEpoch<'a> {
         &mut self,
         inference: &Inference<'_>,
         members: &[Candidate],
-        failures: &EffectArgumentObservations,
+        checks: ReleaseChecks<'_>,
     ) -> bool {
-        inference.commit_removals(self.functions, self.handlers, self.calls, members, failures)
+        inference.commit_removals(self.functions, self.handlers, self.calls, members, checks)
     }
 
     fn probe_groups<'p>(
         &mut self,
         inference: &Inference<'_>,
         groups: &[Vec<Candidate>],
-        failures: &EffectArgumentObservations,
+        checks: ReleaseChecks<'_>,
         plan: Option<&'p local_replay::Plan>,
     ) -> (Vec<Vec<Candidate>>, Vec<ReleaseProbe<'p>>) {
         let mut removable = Vec::new();
@@ -172,12 +196,13 @@ impl<'a> ReleaseEpoch<'a> {
                 self.handlers,
                 self.calls,
                 group,
-                failures,
+                checks,
                 region,
             ) {
                 removable.push(group.clone());
                 probes.push(ReleaseProbe {
-                    observations: probe,
+                    observations: probe.observations,
+                    recovers: probe.recovers,
                     functions: region.map(|region| region.module.functions.as_slice()),
                 });
             }
@@ -202,17 +227,22 @@ impl<'a> ReleaseEpoch<'a> {
         inference: &Inference<'_>,
         removable: &[Vec<Candidate>],
         probes: &[ReleaseProbe<'_>],
-        failures: &EffectArgumentObservations,
+        checks: ReleaseChecks<'_>,
     ) -> Vec<Candidate> {
         let mut independent = Vec::new();
         for group in removal_components(removable, probes, &self.raw, &inference.declarations.adts)
         {
             let single_unit = group.len() == 1;
+            let recovers = probes[group[0]].recovers;
             let members = group
                 .into_iter()
                 .flat_map(|index| removable[index].clone())
                 .collect::<Vec<_>>();
-            let released = single_unit || self.commit(inference, &members, failures);
+            let released = if single_unit {
+                recovers
+            } else {
+                self.commit(inference, &members, checks)
+            };
             self.restore();
             if released {
                 independent.extend(members);
@@ -225,22 +255,22 @@ impl<'a> ReleaseEpoch<'a> {
         mut self,
         inference: &Inference<'_>,
         groups: &[Vec<Candidate>],
-        failures: &EffectArgumentObservations,
+        checks: ReleaseChecks<'_>,
         plan: Option<&local_replay::Plan>,
     ) -> bool {
-        let (removable, probes) = self.probe_groups(inference, groups, failures, plan);
+        let (removable, probes) = self.probe_groups(inference, groups, checks, plan);
         if removable.is_empty() {
             return false;
         }
         let all = removable.iter().flatten().cloned().collect::<Vec<_>>();
-        if self.commit(inference, &all, failures) {
+        if self.commit(inference, &all, checks) {
             return true;
         }
         self.restore();
-        let independent = self.independent_removals(inference, &removable, &probes, failures);
+        let independent = self.independent_removals(inference, &removable, &probes, checks);
         if independent.is_empty()
             || independent.len() == all.len()
-            || !self.commit(inference, &independent, failures)
+            || !self.commit(inference, &independent, checks)
         {
             self.rollback();
             return false;

@@ -30,7 +30,12 @@ impl EffectInference<'_> {
             }),
             candidates,
         );
-        while ReleaseEpoch::new(self, component, dependents, observations, &failures)
+        let origin = self.explicit_calls.cyclic_effect_arguments.clone();
+        let checks = ReleaseChecks {
+            failures: &failures,
+            origin: &origin,
+        };
+        while ReleaseEpoch::new(self, component, dependents, observations, checks)
             .release(self, &groups)
         {}
     }
@@ -41,7 +46,7 @@ impl EffectInference<'_> {
         dependents: &[Vec<usize>],
         observations: &Arc<std::sync::Mutex<EffectArgumentObservations>>,
         removable: &[(ExplicitCallSite, CyclicEffectArgument)],
-        failures: &EffectArgumentObservations,
+        checks: ReleaseChecks<'_>,
     ) -> bool {
         let retained =
             Arc::make_mut(&mut Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments);
@@ -54,9 +59,14 @@ impl EffectInference<'_> {
         self.settle_component(component, dependents, observations, true)
             .is_ok()
             && self.explicit_calls.cyclic_effect_arguments == expected
-            && self
-                .raw_comparison_snapshot(component, observations)
-                .preserves_failures(failures, &self.adts)
+            && {
+                let snapshot = self.raw_comparison_snapshot(component, observations);
+                checks.preserved_by(
+                    &snapshot,
+                    &self.explicit_calls.cyclic_effect_arguments,
+                    &self.adts,
+                )
+            }
     }
 
     fn try_release_cyclic_argument(
@@ -65,8 +75,8 @@ impl EffectInference<'_> {
         dependents: &[Vec<usize>],
         observations: &Arc<std::sync::Mutex<EffectArgumentObservations>>,
         group: &[(ExplicitCallSite, CyclicEffectArgument)],
-        failures: &EffectArgumentObservations,
-    ) -> Option<EffectArgumentObservations> {
+        checks: ReleaseChecks<'_>,
+    ) -> Option<ReleaseProbe<'static>> {
         if !group.iter().any(|(site, argument)| {
             self.explicit_calls
                 .cyclic_effect_arguments
@@ -91,9 +101,15 @@ impl EffectInference<'_> {
             .then(|| self.raw_comparison_snapshot(component, observations));
         if let Some(snapshot) = snapshot
             && self.explicit_calls.cyclic_effect_arguments == expected
-            && snapshot.preserves_failures(failures, &self.adts)
+            && snapshot.recovers_candidates(group, &self.adts)
+            && snapshot.preserves_failures(checks.failures, &self.adts)
         {
-            Some(snapshot)
+            Some(ReleaseProbe::new(
+                snapshot,
+                &self.explicit_calls.cyclic_effect_arguments,
+                checks,
+                &self.adts,
+            ))
         } else {
             Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments = previous;
             self.refresh_call_facts();
@@ -109,7 +125,7 @@ struct ReleaseEpoch<'a> {
     component: &'a [EffectDependencyNode],
     dependents: &'a [Vec<usize>],
     observations: &'a Arc<std::sync::Mutex<EffectArgumentObservations>>,
-    failures: &'a EffectArgumentObservations,
+    checks: ReleaseChecks<'a>,
     effects: Vec<Vec<String>>,
     comparisons: Arc<CyclicEffectArguments>,
     raw: EffectArgumentObservations,
@@ -121,7 +137,7 @@ impl<'a> ReleaseEpoch<'a> {
         component: &'a [EffectDependencyNode],
         dependents: &'a [Vec<usize>],
         observations: &'a Arc<std::sync::Mutex<EffectArgumentObservations>>,
-        failures: &'a EffectArgumentObservations,
+        checks: ReleaseChecks<'a>,
     ) -> Self {
         let effects = inference.component_effects(component);
         let comparisons = inference.explicit_calls.cyclic_effect_arguments.clone();
@@ -130,7 +146,7 @@ impl<'a> ReleaseEpoch<'a> {
             component,
             dependents,
             observations,
-            failures,
+            checks,
             effects,
             comparisons,
             raw,
@@ -156,7 +172,7 @@ impl<'a> ReleaseEpoch<'a> {
             self.dependents,
             self.observations,
             members,
-            self.failures,
+            self.checks,
         )
     }
 
@@ -173,10 +189,10 @@ impl<'a> ReleaseEpoch<'a> {
                 self.dependents,
                 self.observations,
                 group,
-                self.failures,
+                self.checks,
             ) {
                 removable.push(group.clone());
-                probes.push(probe.into());
+                probes.push(probe);
                 self.restore(inference);
             }
         }
@@ -192,13 +208,19 @@ impl<'a> ReleaseEpoch<'a> {
         let mut independent = Vec::new();
         for group in removal_components(removable, probes, &self.raw, &inference.adts) {
             let single_unit = group.len() == 1;
+            let recovers = probes[group[0]].recovers;
             let members = group
                 .into_iter()
                 .flat_map(|index| removable[index].clone())
                 .collect::<Vec<_>>();
-            // Singletons already succeeded from this exact baseline. An
-            // interfering group is tested atomically, never greedily.
-            let released = single_unit || self.commit(inference, &members);
+            // A singleton's recovery was checked at this exact baseline. Keep
+            // non-recovering probes in the graph but do not release them alone.
+            // Interfering units are tested atomically, never greedily.
+            let released = if single_unit {
+                recovers
+            } else {
+                self.commit(inference, &members)
+            };
             self.restore(inference);
             if released {
                 independent.extend(members);

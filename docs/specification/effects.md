@@ -334,6 +334,18 @@ and [`human`](../../examples/specification/check/generic-joint-public-cyclic-eff
 examples distinguish rejected invocation effects from written and independent
 effects, with a valid recursive control.
 
+This boundary does not depend on the callback comparison changing during
+inference. Peer calls can propagate a provisional requirement around a
+separate recursive path while both rejected consumers compare the same
+callback. Checking still reports ordinary argument mismatches, without
+publishing the rejected consumers' effects. The constant-comparison
+[`JSON`](../../examples/specification/check/generic-joint-public-constant-comparison-orbits-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-constant-comparison-orbits-human/)
+examples check this distinction and preserve independent argument effects and
+later local completion. The
+[`accepted controls`](../../examples/specification/check/generic-joint-public-constant-comparison-controls/)
+use the same recursive calls with a pure consumer or a widened callback bound.
+
 The same boundary holds for a callback carried inside a record, list, or
 nested aggregate. Comparison evidence stays local to the source occurrence,
 expected type, and corresponding callable shape; it does not add invocation

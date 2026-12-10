@@ -212,6 +212,54 @@ impl EffectArgumentObservations {
         self
     }
 
+    // A witness is collateral only if its own comparison recovers (or its
+    // ordinary context is no longer applicable), not merely if propagation
+    // settles with that same invocation still rejected.
+    pub(in crate::types) fn recovers_candidates(
+        &self,
+        candidates: &[(ExplicitCallSite, CyclicEffectArgument)],
+        adts: &crate::adt::registry::AdtRegistry,
+    ) -> bool {
+        !candidates.iter().any(|(site, witness)| {
+            self.arguments.get(site).is_some_and(|arguments| {
+                arguments.iter().any(|argument| {
+                    argument.row == witness.row
+                        && argument.expected == witness.expected
+                        && same_callable_shape(&argument.actual, &witness.actual)
+                        && argument.rejects(adts)
+                })
+            })
+        })
+    }
+
+    // Every applicable comparison released since the session's origin must
+    // still recover, not just the witnesses removed in this epoch. Otherwise
+    // provisional effects can sustain an earlier rejection along positive paths.
+    // Walk the probe's observed sites, not the whole origin map: dependency-local
+    // release must remain local even after several successful release epochs.
+    pub(in crate::types) fn preserves_releases(
+        &self,
+        origin: &CyclicEffectArguments,
+        retained: &CyclicEffectArguments,
+        adts: &crate::adt::registry::AdtRegistry,
+    ) -> bool {
+        self.arguments.iter().all(|(site, arguments)| {
+            let Some(original) = origin.get(site) else {
+                return true;
+            };
+            let retained = retained.get(site).map_or(&[][..], Vec::as_slice);
+            !original.iter().any(|witness| {
+                !retained.contains(witness)
+                    && arguments.iter().any(|argument| {
+                        argument.row == witness.row
+                            && argument.expected == witness.expected
+                            && same_callable_shape(&argument.actual, &witness.actual)
+                            && argument.rejects(adts)
+                    })
+            })
+        })
+    }
+
     // Release may restore independently required effects and private types.
     // Preserve the stabilized real failures, not whole effect-vector equality:
     // turning one of these comparisons valid would choose another recursive
@@ -423,3 +471,6 @@ pub(crate) fn cyclic_effect_argument<'a>(
         })
         .map(|witness| &witness.actual)
 }
+
+#[cfg(test)]
+mod release_tests;

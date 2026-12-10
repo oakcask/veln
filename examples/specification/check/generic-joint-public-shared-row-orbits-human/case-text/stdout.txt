@@ -8,7 +8,7 @@ main.veln:15:12: error[type.mismatch]: expected `fn(fn() -> Int effects [net]) -
 main.veln:19:12: error[type.mismatch]: expected `fn(fn() -> Int effects [net]) -> ()`, but found `fn(fn() -> Int) -> ()`
   note: main.veln:7:1: Nested type comparison failed at function input 0 -> effect set (actual type accepts expected type).
   note: main.veln:7:1: Callee parameter type declared here.
-  note: main.veln:19:22: This argument requires row effects [net].
+  note: main.veln:19:22: This argument supplied row effects [net] in the retained recursive comparison, not a published callback requirement.
   note: main.veln:19:2: Explicit type arguments fix this call's parameter types here.
   note: main.veln:7:11: Effect row `E` declared here.
   note: main.veln:7:12: Type parameter `T` declared here.

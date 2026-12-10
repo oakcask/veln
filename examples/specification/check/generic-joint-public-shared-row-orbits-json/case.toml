@@ -100,3 +100,9 @@ equals = "type_parameter_declaration"
 [[json_assert]]
 path = "diagnostics.0.related.2.message"
 equals = "This argument supplied row effects [net] in the retained recursive comparison, not a published callback requirement."
+
+# The retained whole-call tuple includes its fixed net source as comparison
+# evidence too; this does not change that callback's declared effect signature.
+[[json_assert]]
+path = "diagnostics.1.related.2.message"
+equals = "This argument supplied row effects [net] in the retained recursive comparison, not a published callback requirement."

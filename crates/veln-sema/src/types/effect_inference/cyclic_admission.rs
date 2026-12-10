@@ -3,7 +3,7 @@ mod release;
 
 use super::*;
 use crate::types::call_query_facts::{
-    CyclicEffectArgument, EffectArgumentObservations, ExplicitCallSite, same_callable_shape,
+    CyclicEffectArgument, EffectArgumentObservations, ExplicitCallSite,
 };
 use orbit::ComponentOrbit;
 
@@ -28,9 +28,11 @@ impl EffectInference<'_> {
         self.reset_component_effects(component);
         let mut candidates = Vec::new();
         while let Err(orbit) = self.settle_component(component, &dependents, &observations, true) {
-            // From the declaration base, a non-monotone feedback orbit must
-            // expose a new contextual callable comparison. Retrying the same
-            // base and witness set cannot change the result.
+            // Discover failures from the repeated propagation interval, not
+            // only comparisons whose types varied. Independent positive paths
+            // can circulate provisional invocation effects while the callback
+            // that rejected their source remains constant throughout the orbit.
+            // Retrying the same base and witness set cannot change the result.
             assert!(
                 self.retain_orbit_arguments(orbit, &mut candidates),
                 "effect admission orbit has no new callable comparison evidence"
@@ -101,18 +103,19 @@ impl EffectInference<'_> {
         candidates: &mut Vec<(ExplicitCallSite, CyclicEffectArgument)>,
     ) -> bool {
         let mut progressed = false;
-        // Retain only evidence that varied in a repeated orbit, not a
-        // failure from an intermediate snapshot on the way to a solution.
-        let mut varying = varying_arguments(orbit)
-            .arguments
-            .into_iter()
-            .collect::<Vec<_>>();
-        varying.sort_by(|(left, _), (right, _)| left.cmp(right));
-        for (site, arguments) in varying {
+        // The orbit checkpoint excludes transient failures before the repeated
+        // interval. Retain its real failures individually, even constant ones:
+        // propagation can cycle without changing the rejecting comparison.
+        // This broadens discovery, not replay's exact context/ordinary shape.
+        // After resetting to written effects, release probes remove collateral
+        // witnesses against the stable snapshot without reviving real failures.
+        let mut observed = orbit.arguments.into_iter().collect::<Vec<_>>();
+        observed.sort_by(|(left, _), (right, _)| left.cmp(right));
+        for (site, arguments) in observed {
             for argument in arguments {
-                // Accepted observations cannot sustain a rejection. Keep the
-                // peer for variation detection, but do not replay a candidate
-                // which every consumer's type relation will ignore.
+                // Accepted observations cannot sustain a rejection. Do not
+                // replay a candidate which every consumer's type relation
+                // will ignore.
                 if !argument.rejects(self.adts.as_ref()) {
                     continue;
                 }
@@ -326,40 +329,6 @@ impl EffectInference<'_> {
 
 fn same_comparison(left: &CyclicEffectArgument, right: &CyclicEffectArgument) -> bool {
     left.row == right.row && left.expected == right.expected && left.actual == right.actual
-}
-
-pub(in crate::types) fn varying_arguments(
-    mut combined: EffectArgumentObservations,
-) -> EffectArgumentObservations {
-    for arguments in combined.arguments.values_mut() {
-        let mut varying: Vec<CyclicEffectArgument> = Vec::new();
-        for argument in arguments.iter() {
-            // Both sides can vary as inferred rows move around a component.
-            // Variation only discovers evidence; replay still requires the
-            // exact expected type of each individually observed comparison.
-            if !arguments.iter().any(|peer| {
-                peer.row == argument.row
-                    && same_callable_shape(&peer.expected, &argument.expected)
-                    && same_callable_shape(&peer.actual, &argument.actual)
-                    && !same_comparison(peer, argument)
-            }) {
-                continue;
-            }
-            // Retain each distinct observation, not a type synthesized by
-            // unioning effects through positive and negative positions.
-            if !varying
-                .iter()
-                .any(|retained| same_comparison(retained, argument))
-            {
-                varying.push(argument.clone());
-            }
-        }
-        *arguments = varying;
-    }
-    combined
-        .arguments
-        .retain(|_, arguments| !arguments.is_empty());
-    combined
 }
 
 pub(in crate::types) fn remove_comparison(

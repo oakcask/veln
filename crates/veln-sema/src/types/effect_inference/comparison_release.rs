@@ -3,18 +3,51 @@ use crate::types::call_query_facts::{
     CyclicEffectArgument, EffectArgumentObservations, ExplicitCallSite, same_callable_shape,
 };
 
+// One release session keeps its origin across epochs. Stable real failures
+// must remain failures, while every released applicable witness must recover.
+// Neither rule freezes effects at unreleased sites: independent effects may
+// return and legitimately make a core comparison fail without replay.
+#[derive(Clone, Copy)]
+pub(in crate::types) struct ReleaseChecks<'a> {
+    pub(in crate::types) failures: &'a EffectArgumentObservations,
+    pub(in crate::types) origin: &'a crate::types::call_query_facts::CyclicEffectArguments,
+}
+
+impl ReleaseChecks<'_> {
+    pub(in crate::types) fn preserved_by(
+        &self,
+        snapshot: &EffectArgumentObservations,
+        retained: &crate::types::call_query_facts::CyclicEffectArguments,
+        adts: &AdtRegistry,
+    ) -> bool {
+        snapshot.preserves_failures(self.failures, adts)
+            && snapshot.preserves_releases(self.origin, retained, adts)
+    }
+}
+
 // A local trial leaves observations outside its write closure unchanged. Keep
 // that fact as a borrowed boundary, not a copied module-wide comparison map.
 pub(in crate::types) struct ReleaseProbe<'a> {
     pub(in crate::types) observations: EffectArgumentObservations,
     pub(in crate::types) functions: Option<&'a [veln_ast::Function]>,
+    // Each new removal recovers its own comparison. If it invalidates a prior
+    // recovery, keep the probe for interference discovery but not publication:
+    // dropping it can leave its mutually dependent peer as a false singleton.
+    pub(in crate::types) recovers: bool,
 }
 
-impl From<EffectArgumentObservations> for ReleaseProbe<'_> {
-    fn from(observations: EffectArgumentObservations) -> Self {
+impl ReleaseProbe<'static> {
+    pub(in crate::types) fn new(
+        observations: EffectArgumentObservations,
+        retained: &crate::types::call_query_facts::CyclicEffectArguments,
+        checks: ReleaseChecks<'_>,
+        adts: &AdtRegistry,
+    ) -> Self {
+        let recovers = observations.preserves_releases(checks.origin, retained, adts);
         Self {
             observations,
             functions: None,
+            recovers,
         }
     }
 }

@@ -4,7 +4,9 @@ pub(crate) use effect_labels::{canonical_user_effect_label, imported_effect_is_v
 
 mod body_traversal;
 mod comparison_release;
-pub(super) use comparison_release::{ReleaseProbe, admission_groups, removal_components};
+pub(super) use comparison_release::{
+    ReleaseChecks, ReleaseProbe, admission_groups, removal_components,
+};
 mod cyclic_admission;
 pub(super) use cyclic_admission::remove_comparison;
 mod dependency_graph;

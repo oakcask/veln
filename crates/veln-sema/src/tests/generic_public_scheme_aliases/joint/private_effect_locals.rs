@@ -39,3 +39,47 @@ fn rejected_joint_private_results_leave_caller_locals_unresolved() {
         }
     }
 }
+
+#[test]
+fn constant_comparison_orbits_complete_locals_only_from_accepted_instances() {
+    for omitted_results in [false, true] {
+        let source = "fn consume<T, effect E>(x: T) -> Int effects [net]\n 1\nend\n\
+            pub fn sink = consume\n\
+            fn a() -> Int\n c()\n b()\n sink<fn() -> Int effects [fs, db]>(a)\nend\n\
+            fn b() -> Int\n c()\n let xs = []\n\
+             sink<fn() -> Int effects [fs, db]>(begin\n\
+              evaluate()\n identity<Vec<Int>>(xs)\n a\n end)\n\
+             kept<String>(text, xs)\n let fixed: Vec<String> = xs\n 1\nend\n\
+            fn c() -> Int\n b()\nend\n\
+            fn evaluate() -> () effects [fs]\n ()\nend\n\
+            fn identity<T>(x: T) -> T\n x\nend\n\
+            fn text(x: String) -> String effects [db]\n x\nend\n\
+            fn keep<T, effect R>(f: fn(T) -> T effects [...R], xs: Vec<T>) -> Vec<T> effects [...R]\n xs\nend\n\
+            pub fn kept = keep\n";
+        let source = if omitted_results {
+            source
+                .replace("fn a() -> Int", "fn a()")
+                .replace("fn b() -> Int", "fn b()")
+                .replace("fn c() -> Int", "fn c()")
+        } else {
+            source.to_owned()
+        };
+        let parsed = veln_syntax::parse(&SourceFile::new("main.veln", &source));
+        assert!(parsed.diagnostics.is_empty());
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let environment = TypeEnvironment::from_module(&module);
+        let function = module
+            .functions
+            .iter()
+            .find(|f| f.name.as_deref() == Some("b"))
+            .unwrap();
+        let mut interner = VariantDiagnosticInterner::default();
+        let mut checker =
+            FunctionChecker::for_source_declaration(function, &environment, &mut interner);
+        checker.check_body();
+        for name in ["xs", "fixed"] {
+            let local = checker.bindings.iter().find(|b| b.name == name).unwrap();
+            assert_eq!(local.ty, Type::vec(Type::string()), "{source}");
+        }
+    }
+}
