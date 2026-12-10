@@ -554,6 +554,20 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-admission-b
 examples check these annotation outcomes and rejected-result recovery through
 private parameters, locals, and wrappers.
 
+The same diagnostic boundary follows a rejected selected value through `begin`,
+`if`, and `match` results under the
+[selected-value rules](types.md#explicit-types-with-an-inferred-effect-row).
+An unsupported joint function value still reports `type.explicit_type_arguments`
+at the original declaration reference, with a `generic_declaration` note for
+its owner. An unresolved explicit type argument still reports `name.unresolved`
+at that type name. Neither recovery path adds a `type.mismatch` merely because
+an independent caller or clean sibling field supplies `String` to a private
+signature. It also adds no `effect.missing_public` for the rejected invocation.
+The selected-transport
+[`human`](../../examples/specification/check/generic-joint-public-selected-transport-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-selected-transport-json/)
+examples check the original refusals and absence of these derived diagnostics.
+
 Function-type annotations validate effect labels even when a pure value is
 assignable to their written effect set. Unknown or inaccessible labels report
 `effect.unknown` at the effect path. An unbound row reports
@@ -631,6 +645,24 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-shared-row-
 examples retain the nested input direction, bound source, explicit
 instantiation, and original binders without a missing-public-effect error
 from the rejected invocation.
+
+A monomorphic factory with an omitted return type can transport the recursive
+callback without invoking it. Under the
+[recursive effect rules](effects.md#effect-labels), an incompatible factory
+result still produces `type.mismatch` at the consumer's argument, rather than
+preventing `check` from completing. For example, a pure `fn() -> Int` parameter
+rejects a transported `fn() -> Int effects [net]`. The nested-type note identifies
+the effect-set comparison; parameter-origin notes remain attached to the
+consumer, and explicit calls retain their instantiation and original binder
+notes. A more specific nested mismatch does not also produce an aggregate
+mismatch from replaying the same rejected comparison. An independent call that
+becomes compatible after recursive rejection adds no stale mismatch. A widened
+callback bound remains accepted. The factory-orbit
+[`human`](../../examples/specification/check/generic-joint-public-factory-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-factory-orbits-json/)
+examples check the argument spans and related notes through joint aliases,
+ordinary-only generic consumers, and monomorphic consumers, without a
+missing-public-effect diagnostic for the rejected invocations.
 
 The deferred-computation diagnostics in the table also apply when the `defer`
 surrounds the call, rather than appearing inside its argument. A forbidden `?`
