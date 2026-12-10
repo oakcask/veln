@@ -393,6 +393,11 @@ A legal qualified generic annotation inside the argument block neither omits
 nor replays the owning body. The
 [`nested-callable annotation example`](../../examples/specification/run/generic-joint-public-nested-callable-annotations/)
 executes these accepted forms through the shared JVM body.
+Mutually compatible recursive callback bounds also retain the original body
+linkage. The [`stable shared-row example`](../../examples/specification/run/generic-joint-public-stable-shared-rows/)
+executes ordinary higher-order factories and their accepted joint consumers
+through direct, public, and transparent local calls in reverse declaration order.
+Transporting those callback values does not invoke their bodies.
 This boundary requires declaration sources;
 artifact-only linkage, omitted-argument joint inference, and joint monotype
 function-value selection remain unsupported.

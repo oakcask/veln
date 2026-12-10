@@ -1,0 +1,62 @@
+# Compiler/CLI contract: selected-value rejection survives blocks and joins.
+# Only the original refusal remains; independent String caller/field evidence
+# does not acquire a callable/Int mismatch or a rejected net invocation.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 5
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 10
+column = 23
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 16
+column = 30
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 24
+column = 21
+
+[[diagnostics]]
+id = "name.unresolved"
+[diagnostics.span]
+file = "main.veln"
+line = 31
+column = 36
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 37
+column = 44
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `original` declares 2 ordinary type parameter(s)."

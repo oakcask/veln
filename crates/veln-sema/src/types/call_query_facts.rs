@@ -74,17 +74,6 @@ impl ExplicitCallSite {
         site
     }
 
-    pub(in crate::types) fn source_position(
-        &self,
-    ) -> (Option<&str>, Option<&str>, &SourcePath, usize) {
-        (
-            self.package.as_deref(),
-            self.module.as_deref(),
-            &self.file,
-            self.offset,
-        )
-    }
-
     pub(crate) fn new(callee: &Expr, module: Option<&str>, package: Option<&str>) -> Self {
         Self {
             package: package.map(str::to_owned),
@@ -158,7 +147,7 @@ impl LocalAnnotationAcceptance {
 
 // A comparison witness is scoped to one source occurrence AND its expected
 // type. It is not a function signature or an invocation-effect requirement.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct CyclicEffectArgument {
     pub(crate) expected: Type,
     pub(crate) actual: Type,
@@ -174,6 +163,69 @@ pub(crate) struct EffectArgumentObservations {
 }
 
 impl EffectArgumentObservations {
+    pub(in crate::types) fn recurrent_failures(
+        mut self,
+        candidates: &[(ExplicitCallSite, CyclicEffectArgument)],
+        adts: &crate::adt::registry::AdtRegistry,
+    ) -> Self {
+        let mut by_site = HashMap::<_, Vec<_>>::new();
+        for (site, argument) in candidates {
+            by_site.entry(site).or_default().push(argument);
+        }
+        self.arguments.retain(|site, arguments| {
+            let Some(candidates) = by_site.get(site) else {
+                return false;
+            };
+            arguments.retain(|argument| {
+                argument.rejects(adts)
+                    && candidates.iter().any(|candidate| {
+                        candidate.row == argument.row
+                            && candidate.expected == argument.expected
+                            && same_callable_shape(&candidate.actual, &argument.actual)
+                    })
+            });
+            !arguments.is_empty()
+        });
+        self
+    }
+
+    // Release may restore independently required effects and private types.
+    // Preserve the stabilized real failures, not whole effect-vector equality:
+    // turning one of these comparisons valid would choose another recursive
+    // admission basin rather than remove collateral evidence.
+    pub(in crate::types) fn preserves_failures(
+        &self,
+        baseline: &Self,
+        adts: &crate::adt::registry::AdtRegistry,
+    ) -> bool {
+        baseline.arguments.iter().all(|(site, arguments)| {
+            arguments
+                .iter()
+                .filter(|argument| argument.rejects(adts))
+                .all(|before| {
+                    self.arguments.get(site).is_some_and(|after| {
+                        after.iter().any(|after| {
+                            after.row == before.row
+                                && after.expected == before.expected
+                                && same_callable_shape(&after.actual, &before.actual)
+                                && after.rejects(adts)
+                        })
+                    })
+                })
+        })
+    }
+
+    pub(in crate::types) fn extend(&mut self, other: Self) {
+        for (site, arguments) in other.arguments {
+            let retained = self.arguments.entry(site).or_default();
+            for argument in arguments {
+                if !retained.contains(&argument) {
+                    retained.push(argument);
+                }
+            }
+        }
+    }
+
     pub(crate) fn record(
         &mut self,
         expr: &Expr,

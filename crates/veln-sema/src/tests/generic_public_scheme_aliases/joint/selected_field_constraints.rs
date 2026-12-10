@@ -283,3 +283,335 @@ fn rejected_bare_joint_field_cannot_publish_through_patterns_or_private_returns(
         assert!(facts(&module, "produce").generic_values.is_empty());
     }
 }
+
+fn wrapped_selection(value: &str, wrapper: &str) -> String {
+    match wrapper {
+        "direct" => value.into(),
+        "begin" => format!("begin\n {value}\n end"),
+        "if" => format!("if true\n {value}\n else\n {value}\n end"),
+        "match" => format!("match true\n true => {value}\n false => {value}\n end"),
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn selected_value_provenance_survives_private_return_transport_matrix() {
+    for rejected in ["bare", "explicit"] {
+        let producer = if rejected == "bare" {
+            "renamed"
+        } else {
+            "renamed<Int, Missing>()"
+        };
+        for field in ["bad", "good"] {
+            let record = format!("{{bad: {producer}, good: \"independent\"}}");
+            for transport in ["projection", "record", "selected", "pattern"] {
+                let (setup, selected) = match transport {
+                    "projection" => (String::new(), format!("{record}.{field}")),
+                    "record" => (
+                        format!("let record = {record}\n"),
+                        format!("record.{field}"),
+                    ),
+                    "selected" => (
+                        format!("let selected = {record}.{field}\n"),
+                        "selected".into(),
+                    ),
+                    "pattern" => (
+                        format!("let {{{field}: selected}} = {record}\n"),
+                        "selected".into(),
+                    ),
+                    _ => unreachable!(),
+                };
+                for wrapper in ["direct", "begin", "if", "match"] {
+                    for caller in ["none", "before", "after"] {
+                        let calls = match caller {
+                            "none" => "relay(produce())",
+                            "before" => "relay(\"valid\")\n relay(produce())",
+                            "after" => "relay(produce())\n relay(\"valid\")",
+                            _ => unreachable!(),
+                        };
+                        let source = format!(
+                            "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\n\
+                             pub fn renamed = original\nfn produce()\n {setup} {}\nend\n\
+                             fn relay(value) -> ()\n ()\nend\npub fn main() -> ()\n {calls}\nend\n",
+                            wrapped_selection(&selected, wrapper)
+                        );
+                        let (module, diagnostics) = analyze(&source);
+                        let environment = TypeEnvironment::from_module(&module);
+                        let contributes = field == "good";
+                        let expected = if contributes || caller != "none" {
+                            Type::string()
+                        } else {
+                            Type::Unknown
+                        };
+                        assert_eq!(
+                            environment.function("relay").unwrap().params.as_slice(),
+                            std::slice::from_ref(&expected),
+                            "{source}\n{diagnostics:#?}"
+                        );
+                        let returned = &environment.function("produce").unwrap().return_type;
+                        if contributes || caller == "none" {
+                            assert_eq!(returned, &expected, "{source}\n{diagnostics:#?}");
+                        } else {
+                            assert!(
+                                returned == &Type::Unknown || returned == &Type::string(),
+                                "{source}\n{diagnostics:#?}"
+                            );
+                        }
+                        assert!(
+                            !diagnostics.iter().any(|d| d.id == "type.mismatch"),
+                            "{source}\n{diagnostics:#?}"
+                        );
+                        assert!(
+                            diagnostics.iter().any(|d| if rejected == "explicit" {
+                                d.id == "name.unresolved"
+                            } else {
+                                d.id == "type.explicit_type_arguments"
+                            }),
+                            "{source}\n{diagnostics:#?}"
+                        );
+                        for owner in ["produce", "main"] {
+                            let checked = facts(&module, owner);
+                            assert!(checked.generic.is_empty(), "{source}");
+                            assert!(checked.generic_values.is_empty(), "{source}");
+                            assert!(checked.row_calls.is_empty(), "{source}");
+                            assert!(
+                                environment.function(owner).unwrap().effects.is_empty(),
+                                "{source}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn clean_tail_and_mixed_join_remain_independent_of_rejected_selected_values() {
+    for rejected in ["renamed", "renamed<Int, Missing>()"] {
+        for wrapper in ["begin", "if", "match"] {
+            for reverse in [false, true] {
+                let bad = format!("{{bad: {rejected}}}.bad");
+                let (first, second) = if reverse {
+                    ("\"independent\"", bad.as_str())
+                } else {
+                    (bad.as_str(), "\"independent\"")
+                };
+                let mixed = match wrapper {
+                    "begin" => format!("begin\n {bad}\n \"independent\"\n end"),
+                    "if" => format!("if true\n {first}\n else\n {second}\n end"),
+                    "match" => format!("match true\n true => {first}\n false => {second}\n end"),
+                    _ => unreachable!(),
+                };
+                let source = format!(
+                    "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\n\
+                     fn produce()\n {mixed}\nend\nfn relay(value) -> ()\n ()\nend\npub fn main() -> ()\n relay(produce())\nend\n"
+                );
+                let (module, diagnostics) = analyze(&source);
+                let environment = TypeEnvironment::from_module(&module);
+                assert_eq!(
+                    environment.function("produce").unwrap().return_type,
+                    Type::string(),
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert_eq!(
+                    environment.function("relay").unwrap().params,
+                    [Type::string()],
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert!(
+                    !diagnostics.iter().any(|d| [
+                        "type.mismatch",
+                        "type.private_inference_incomplete"
+                    ]
+                    .contains(&d.id.as_str())),
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert!(facts(&module, "produce").generic.is_empty());
+                assert!(facts(&module, "produce").generic_values.is_empty());
+                assert!(facts(&module, "produce").row_calls.is_empty());
+                assert!(environment.function("produce").unwrap().effects.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn selecting_after_block_or_join_keeps_independent_record_fields() {
+    for rejected in ["renamed", "renamed<Int, Missing>()"] {
+        for wrapper in ["direct", "begin", "if", "match"] {
+            for field in ["good", "bad"] {
+                let record = format!("{{good: \"independent\", bad: {rejected}}}");
+                let value = wrapped_selection(&record, wrapper);
+                let source = format!(
+                    "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\n\
+                     fn produce()\n let record = {value}\n record.{field}\nend\n\
+                     fn relay(value) -> ()\n ()\nend\npub fn main() -> ()\n relay(produce())\nend\n"
+                );
+                let (module, diagnostics) = analyze(&source);
+                let environment = TypeEnvironment::from_module(&module);
+                let expected = if field == "good" {
+                    Type::string()
+                } else {
+                    Type::Unknown
+                };
+                assert_eq!(
+                    environment.function("produce").unwrap().return_type,
+                    expected,
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert_eq!(
+                    environment.function("relay").unwrap().params,
+                    [expected],
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert!(
+                    !diagnostics.iter().any(|d| d.id == "type.mismatch"),
+                    "{source}\n{diagnostics:#?}"
+                );
+                if field == "good" {
+                    let original_id = if rejected == "renamed" {
+                        "type.explicit_type_arguments"
+                    } else {
+                        "name.unresolved"
+                    };
+                    assert_eq!(
+                        diagnostics.len(),
+                        if ["if", "match"].contains(&wrapper) {
+                            2
+                        } else {
+                            1
+                        },
+                        "{source}\n{diagnostics:#?}"
+                    );
+                    assert!(
+                        diagnostics.iter().all(|d| d.id == original_id),
+                        "{source}\n{diagnostics:#?}"
+                    );
+                }
+                assert!(facts(&module, "produce").generic.is_empty());
+                assert!(facts(&module, "produce").generic_values.is_empty());
+                assert!(environment.function("produce").unwrap().effects.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn clean_field_after_join_retains_its_constraint_with_independent_caller_context() {
+    for rejected in ["renamed", "renamed<Int, Missing>()"] {
+        for wrapper in ["direct", "begin", "if", "match"] {
+            let record = wrapped_selection(
+                &format!("{{good: \"independent\", bad: {rejected}}}"),
+                wrapper,
+            );
+            for reverse in [false, true] {
+                let calls = if reverse {
+                    "relay(\"valid\")\n relay(produce())"
+                } else {
+                    "relay(produce())\n relay(\"valid\")"
+                };
+                let source = format!(
+                    "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\n\
+                     fn produce()\n let record = {record}\n record.good\nend\n\
+                     fn relay(value) -> ()\n ()\nend\npub fn main() -> ()\n {calls}\nend\n"
+                );
+                let (module, diagnostics) = analyze(&source);
+                let environment = TypeEnvironment::from_module(&module);
+                assert_eq!(
+                    environment.function("produce").unwrap().return_type,
+                    Type::string(),
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert_eq!(
+                    environment.function("relay").unwrap().params,
+                    [Type::string()],
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert_eq!(
+                    diagnostics.len(),
+                    if ["if", "match"].contains(&wrapper) {
+                        2
+                    } else {
+                        1
+                    },
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert!(
+                    diagnostics.iter().all(|d| d.id
+                        == if rejected == "renamed" {
+                            "type.explicit_type_arguments"
+                        } else {
+                            "name.unresolved"
+                        }),
+                    "{source}\n{diagnostics:#?}"
+                );
+                for owner in ["produce", "main"] {
+                    let checked = facts(&module, owner);
+                    assert!(checked.generic.is_empty(), "{source}");
+                    assert!(checked.generic_values.is_empty(), "{source}");
+                    assert!(checked.row_calls.is_empty(), "{source}");
+                    assert!(
+                        environment.function(owner).unwrap().effects.is_empty(),
+                        "{source}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn transported_selection_evidence_does_not_admit_a_joint_invocation_or_its_completion() {
+    for wrapper in ["direct", "begin", "if", "match"] {
+        for field in ["good", "bad"] {
+            for after_join in [false, true] {
+                let selected = if after_join {
+                    format!(
+                        "(begin\n let record = {}\n record\n end).{field}",
+                        wrapped_selection("{good: argument(), bad: renamed}", wrapper)
+                    )
+                } else {
+                    wrapped_selection(
+                        &format!("{{good: argument(), bad: renamed}}.{field}"),
+                        wrapper,
+                    )
+                };
+                let source = format!(
+                    "fn original<T, U, effect E>() -> String\n \"recovery\"\nend\npub fn renamed = original\n\
+                 fn argument() -> String effects [fs]\n \"independent\"\nend\n\
+                 fn consume<T, effect E>(xs: Vec<T>, value: String) -> () effects [net]\n ()\nend\npub fn sink = consume\n\
+                 fn keep<T, effect E>(xs: Vec<T>) -> ()\n ()\nend\npub fn kept = keep\n\
+                 fn wrapper() -> ()\n let xs = []\n sink<Int>(xs, {selected})\n kept<String>(xs)\n let fixed: Vec<String> = xs\n ()\nend\n\
+                 pub fn main() -> () effects [fs]\n wrapper()\nend\n"
+                );
+                let (module, diagnostics) = analyze(&source);
+                assert!(
+                    diagnostics
+                        .iter()
+                        .any(|d| d.id == "type.explicit_type_arguments"),
+                    "{source}\n{diagnostics:#?}"
+                );
+                assert!(
+                    !diagnostics
+                        .iter()
+                        .any(|d| d.id == "type.mismatch" && d.message.contains("Vec")),
+                    "{source}\n{diagnostics:#?}"
+                );
+                let environment = TypeEnvironment::from_module(&module);
+                assert_eq!(
+                    environment.function("wrapper").unwrap().effects,
+                    ["fs"],
+                    "{source}\n{diagnostics:#?}"
+                );
+                let checked = facts(&module, "wrapper");
+                assert_eq!(checked.generic.len(), 1, "{source}\n{diagnostics:#?}");
+                let instance = checked.generic.values().next().unwrap();
+                assert_eq!(instance.target_name, "keep", "{source}");
+                assert_eq!(instance.params, [Type::vec(Type::string())], "{source}");
+                assert!(checked.generic_values.is_empty(), "{source}");
+                assert!(checked.row_calls.is_empty(), "{source}");
+            }
+        }
+    }
+}

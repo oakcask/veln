@@ -1,7 +1,6 @@
 mod orbit;
 
 use super::*;
-use crate::semantic_model::FunctionKey;
 use crate::types::call_query_facts::{
     CyclicEffectArgument, EffectArgumentObservations, ExplicitCallSite, same_callable_shape,
 };
@@ -16,25 +15,18 @@ impl EffectInference<'_> {
         self.reset_component_effects(component);
         let dependents = self.component_dependents(component);
         if self
-            .settle_component(component, &dependents, &observations)
+            .settle_component(component, &dependents, &observations, false)
             .is_ok()
         {
-            self.argument_types
-                .get_mut()
-                .unwrap()
-                .stop_observing_effect_arguments();
+            self.restore_outer_observer();
             return;
         }
-        // Only an actual orbit needs deterministic rejection selection. Keep
-        // source propagation order (and effect order) on ordinary growth paths.
-        let mut ordered = component.to_vec();
-        ordered.sort();
-        let component = ordered.as_slice();
+        // Every wave uses a single comparison snapshot. Declaration order
+        // cannot pick a different fixed point, including before the first orbit.
         observations.lock().unwrap().arguments.clear();
         self.reset_component_effects(component);
-        let dependents = self.component_dependents(component);
         let mut candidates = Vec::new();
-        while let Err(orbit) = self.settle_component(component, &dependents, &observations) {
+        while let Err(orbit) = self.settle_component(component, &dependents, &observations, true) {
             // Every non-monotone feedback orbit must expose a new contextual
             // callable comparison. Retrying the identical witness set cannot
             // change the result and would loop forever.
@@ -43,15 +35,26 @@ impl EffectInference<'_> {
                 "effect admission orbit has no new callable comparison evidence"
             );
         }
-        self.order_collateral_candidates(component, &mut candidates);
+        // Counterfactual release probes are not observations from the real
+        // coupled orbit. Keep them out of its comparison evidence.
+        let outer = self.outer_observations.take();
         self.release_collateral_arguments(component, &dependents, &observations, &candidates);
-        self.argument_types
-            .get_mut()
-            .unwrap()
-            .stop_observing_effect_arguments();
+        self.outer_observations = outer;
+        self.restore_outer_observer();
     }
 
-    fn observe_component_arguments(
+    fn restore_outer_observer(&mut self) {
+        if let Some(observations) = &self.outer_observations {
+            self.observe_component_arguments(observations.clone());
+        } else {
+            self.argument_types
+                .get_mut()
+                .unwrap()
+                .stop_observing_effect_arguments();
+        }
+    }
+
+    pub(super) fn observe_component_arguments(
         &mut self,
         observations: Arc<std::sync::Mutex<EffectArgumentObservations>>,
     ) {
@@ -61,61 +64,6 @@ impl EffectInference<'_> {
             .get_mut()
             .unwrap()
             .observe_effect_arguments(observations);
-    }
-
-    fn component_node_source<'a>(
-        &'a self,
-        node: &'a EffectDependencyNode,
-    ) -> Option<(&'a FunctionKey, &'a SourceSpan)> {
-        match node {
-            EffectDependencyNode::Function(key) => {
-                Some((key, &self.function_ast_by_key.get(key)?.span))
-            }
-            EffectDependencyNode::PrivateHandler(key) => Some((
-                key,
-                &self.handlers[*self.handler_index.get(key)?].declaration_span,
-            )),
-        }
-    }
-
-    fn order_collateral_candidates(
-        &self,
-        component: &[EffectDependencyNode],
-        candidates: &mut [(ExplicitCallSite, CyclicEffectArgument)],
-    ) {
-        // Release in the same declaration-identity order as propagation, not
-        // source offsets that change when otherwise identical functions move.
-        // Index ranges once; do not scan every declaration for every witness.
-        let owners = component
-            .iter()
-            .filter_map(|node| {
-                let (key, span) = self.component_node_source(node)?;
-                Some((
-                    (
-                        key.0.as_deref(),
-                        key.1.as_deref(),
-                        &span.file,
-                        span.start.offset,
-                    ),
-                    (node, span.end.offset),
-                ))
-            })
-            .collect::<BTreeMap<_, _>>();
-        candidates.sort_by_cached_key(|(site, _)| {
-            let position = site.source_position();
-            let owner = owners.range(..=position).next_back().filter(
-                |((package, module, file, _), (_, end))| {
-                    *package == position.0
-                        && *module == position.1
-                        && *file == position.2
-                        && position.3 < *end
-                },
-            );
-            (
-                owner.map(|((_, _, _, start), (key, _))| ((*key).clone(), position.3 - start)),
-                site.clone(),
-            )
-        });
     }
 
     fn component_dependents(&self, component: &[EffectDependencyNode]) -> Vec<Vec<usize>> {
@@ -179,10 +127,22 @@ impl EffectInference<'_> {
         observations: &Arc<std::sync::Mutex<EffectArgumentObservations>>,
         candidates: &[(ExplicitCallSite, CyclicEffectArgument)],
     ) {
-        // Replay without each candidate before publishing any rejection: a
-        // comparison may have failed only because of a rejected invocation.
+        if candidates.is_empty() {
+            return;
+        }
+        // Probe every removal against the SAME stable baseline. Commit the
+        // removable set only if replay without the entire set also settles.
+        // Greedy release would choose an arbitrary source/name-ordered winner
+        // when individually removable comparisons support each other. Anchors
+        // belong to this epoch's recurrent sites, not unrelated comparisons,
+        // and outlive removal of their now-unnecessary replay witnesses.
+        let failures = self
+            .raw_comparison_snapshot(component, observations)
+            .recurrent_failures(candidates, &self.adts);
         loop {
-            let mut removed = false;
+            let stable_effects = self.component_effects(component);
+            let baseline = self.explicit_calls.cyclic_effect_arguments.clone();
+            let mut removable = Vec::new();
             for (site, argument) in candidates {
                 if self.try_release_cyclic_argument(
                     component,
@@ -190,11 +150,35 @@ impl EffectInference<'_> {
                     observations,
                     site,
                     argument,
+                    &failures,
                 ) {
-                    removed = true;
+                    removable.push((site, argument));
+                    Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments =
+                        baseline.clone();
+                    self.refresh_call_facts();
+                    self.restore_component_effects(component, stable_effects.clone());
                 }
             }
-            if !removed {
+            if removable.is_empty() {
+                break;
+            }
+            let calls = Arc::make_mut(&mut self.explicit_calls);
+            let retained = Arc::make_mut(&mut calls.cyclic_effect_arguments);
+            for (site, argument) in removable {
+                remove_comparison(retained, site, argument);
+            }
+            self.refresh_call_facts();
+            self.reset_component_effects(component);
+            if self
+                .settle_component(component, dependents, observations, true)
+                .is_err()
+                || !self
+                    .raw_comparison_snapshot(component, observations)
+                    .preserves_failures(&failures, &self.adts)
+            {
+                Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments = baseline;
+                self.refresh_call_facts();
+                self.restore_component_effects(component, stable_effects);
                 break;
             }
         }
@@ -207,6 +191,7 @@ impl EffectInference<'_> {
         observations: &Arc<std::sync::Mutex<EffectArgumentObservations>>,
         site: &ExplicitCallSite,
         argument: &CyclicEffectArgument,
+        failures: &EffectArgumentObservations,
     ) -> bool {
         if !self
             .explicit_calls
@@ -220,17 +205,15 @@ impl EffectInference<'_> {
         let previous = self.explicit_calls.cyclic_effect_arguments.clone();
         let calls = Arc::make_mut(&mut self.explicit_calls);
         let retained = Arc::make_mut(&mut calls.cyclic_effect_arguments);
-        if let Some(arguments) = retained.get_mut(site) {
-            arguments.retain(|old| !same_comparison(old, argument));
-            if arguments.is_empty() {
-                retained.remove(site);
-            }
-        }
+        remove_comparison(retained, site, argument);
         self.refresh_call_facts();
         self.reset_component_effects(component);
         if self
-            .settle_component(component, dependents, observations)
+            .settle_component(component, dependents, observations, true)
             .is_err()
+            || !self
+                .raw_comparison_snapshot(component, observations)
+                .preserves_failures(failures, &self.adts)
         {
             Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments = previous;
             self.refresh_call_facts();
@@ -272,6 +255,7 @@ impl EffectInference<'_> {
         component: &[EffectDependencyNode],
         dependents: &[Vec<usize>],
         observations: &Arc<std::sync::Mutex<EffectArgumentObservations>>,
+        synchronous: bool,
     ) -> Result<(), EffectArgumentObservations> {
         let mut orbit: Option<ComponentOrbit> = None;
         let mut dirty = (0..component.len()).collect::<BTreeSet<_>>();
@@ -283,8 +267,19 @@ impl EffectInference<'_> {
                 &mut dirty,
                 &mut evaluated,
                 orbit.as_mut(),
+                synchronous,
             );
             let observed = std::mem::take(&mut *observations.lock().unwrap());
+            // Preserve the existing sparse propagation and presentation order
+            // for ordinary growth. A contextual comparison invalidates that
+            // probe: restart from the base with a coherent read barrier before
+            // selecting any admission state or retaining any evidence.
+            if !synchronous && !observed.arguments.is_empty() {
+                return Err(observed);
+            }
+            if let Some(outer) = &self.outer_observations {
+                outer.lock().unwrap().extend(observed.clone());
+            }
             if dirty.is_empty() {
                 return Ok(());
             }
@@ -307,13 +302,38 @@ impl EffectInference<'_> {
         dirty: &mut BTreeSet<usize>,
         evaluated: &mut BTreeSet<usize>,
         mut orbit: Option<&mut ComponentOrbit>,
+        synchronous: bool,
     ) -> bool {
         let mut removed = false;
-        for index in std::mem::take(dirty) {
-            let reevaluation = !evaluated.insert(index);
-            let change = self
-                .evaluate_node(&component[index], reevaluation)
-                .unwrap_or_default();
+        if !synchronous {
+            for index in std::mem::take(dirty) {
+                let change = self
+                    .evaluate_node(&component[index], !evaluated.insert(index))
+                    .unwrap_or_default();
+                removed |= change.removed;
+                if change.changed {
+                    dirty.extend(dependents[index].iter().copied());
+                }
+            }
+            return removed;
+        }
+        // Collect first, publish second. Reading a peer's newly published
+        // effects in the same wave could choose a different admission basin
+        // just by moving declarations. Staging only dirty results keeps the
+        // ordinary ring worklist sparse; no whole-component clone is needed.
+        let pending = std::mem::take(dirty)
+            .into_iter()
+            .filter_map(|index| {
+                if !evaluated.insert(index) {
+                    #[cfg(test)]
+                    effect_inference_counters::record_changed_reevaluation();
+                }
+                self.collect_node_effects(&component[index])
+                    .map(|effects| (index, effects))
+            })
+            .collect::<Vec<_>>();
+        for (index, effects) in pending {
+            let change = self.publish_node_effects(&component[index], effects);
             removed |= change.removed;
             if change.changed {
                 if let Some(orbit) = orbit.as_mut() {
@@ -325,7 +345,7 @@ impl EffectInference<'_> {
         removed
     }
 
-    fn node_effects(&self, node: &EffectDependencyNode) -> &[String] {
+    pub(super) fn node_effects(&self, node: &EffectDependencyNode) -> &[String] {
         match node {
             EffectDependencyNode::Function(key) => self
                 .effects_by_function
@@ -370,6 +390,27 @@ impl EffectInference<'_> {
         }
     }
 
+    // Observe real comparisons at the fixed published snapshot, with replay
+    // disabled and without publishing the counterfactual body's effects.
+    pub(super) fn raw_comparison_snapshot(
+        &mut self,
+        component: &[EffectDependencyNode],
+        observer: &Arc<std::sync::Mutex<EffectArgumentObservations>>,
+    ) -> EffectArgumentObservations {
+        let retained = self.explicit_calls.cyclic_effect_arguments.clone();
+        Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments = Default::default();
+        self.refresh_call_facts();
+        let raw = Arc::new(std::sync::Mutex::new(EffectArgumentObservations::default()));
+        self.observe_component_arguments(raw.clone());
+        for node in component {
+            self.collect_node_effects(node);
+        }
+        Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments = retained;
+        self.refresh_call_facts();
+        self.observe_component_arguments(observer.clone());
+        std::mem::take(&mut *raw.lock().unwrap())
+    }
+
     fn component_effects(&self, component: &[EffectDependencyNode]) -> Vec<Vec<String>> {
         component
             .iter()
@@ -382,7 +423,9 @@ fn same_comparison(left: &CyclicEffectArgument, right: &CyclicEffectArgument) ->
     left.row == right.row && left.expected == right.expected && left.actual == right.actual
 }
 
-fn varying_arguments(mut combined: EffectArgumentObservations) -> EffectArgumentObservations {
+pub(in crate::types) fn varying_arguments(
+    mut combined: EffectArgumentObservations,
+) -> EffectArgumentObservations {
     for arguments in combined.arguments.values_mut() {
         let mut varying: Vec<CyclicEffectArgument> = Vec::new();
         for argument in arguments.iter() {
@@ -412,4 +455,17 @@ fn varying_arguments(mut combined: EffectArgumentObservations) -> EffectArgument
         .arguments
         .retain(|_, arguments| !arguments.is_empty());
     combined
+}
+
+pub(in crate::types) fn remove_comparison(
+    retained: &mut crate::types::call_query_facts::CyclicEffectArguments,
+    site: &ExplicitCallSite,
+    argument: &CyclicEffectArgument,
+) {
+    if let Some(arguments) = retained.get_mut(site) {
+        arguments.retain(|old| !same_comparison(old, argument));
+        if arguments.is_empty() {
+            retained.remove(site);
+        }
+    }
 }

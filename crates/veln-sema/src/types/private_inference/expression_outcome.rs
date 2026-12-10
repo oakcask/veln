@@ -14,8 +14,9 @@ pub(super) struct PrivateExprInference {
     // Selected-value constraint evidence is independent of whole-expression
     // admission. None requires ordinary admission; Some records which selected
     // fields cannot contribute (an empty map certifies a clean selected value).
-    // Names, records, and projections supply it; invoking a rejected lexical
-    // selection also keeps its result ineligible.
+    // Names, records, and projections supply it. Value-preserving blocks and
+    // joins retain value evidence without admitting the enclosing computation;
+    // invoking a rejected lexical selection also keeps its result ineligible.
     pub(super) selected_constraints: Option<crate::semantic_model::ResultRecovery>,
     // A named unannotated initializer can defer its own constructor ambiguity
     // until later same-scope uses complete its monotype. Discarded values cannot.
@@ -38,15 +39,26 @@ impl PrivateExprInference {
     }
 
     pub(super) fn retain_selected_constraints(&mut self, expr: &Expr) {
-        // A block/handler can return its tail's shape without admitting the
-        // enclosing computation. Do not inherit selection evidence through it.
-        if !matches!(
-            expr.kind,
-            ExprKind::NamePath { .. }
-                | ExprKind::Record(_)
-                | ExprKind::FieldAccess { .. }
-                | ExprKind::Call { .. }
-        ) {
+        // Negative value provenance is not an admission certificate: losing it
+        // would publish a rejected callable merely by wrapping it. Positive
+        // selection evidence travels only through expressions that preserve
+        // the selected value (control-flow joins construct their own evidence).
+        if !self
+            .selected_constraints
+            .as_ref()
+            .is_some_and(|fact| fact.has_recovery())
+            && !matches!(
+                expr.kind,
+                ExprKind::NamePath { .. }
+                    | ExprKind::Record(_)
+                    | ExprKind::FieldAccess { .. }
+                    | ExprKind::Call { .. }
+                    | ExprKind::Begin { .. }
+                    | ExprKind::BranchBody { .. }
+                    | ExprKind::If { .. }
+                    | ExprKind::Match { .. }
+            )
+        {
             self.selected_constraints = None;
         }
     }

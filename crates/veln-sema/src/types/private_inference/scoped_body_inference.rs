@@ -277,6 +277,12 @@ pub(super) fn infer_private_body_lines(
     context.accepted &= context.bindings[binding_count..]
         .iter()
         .all(|binding| binding.generic_scheme.is_some() || !binding.ty.contains_unknown());
+    // Capture the tail value's own evidence before combining body admission.
+    // A rejected preceding statement neither certifies that computation nor
+    // poisons an independent clean tail; negative tail provenance also survives.
+    if tail.selected_constraints.is_none() && tail.accepted && tail.may_contribute {
+        tail.selected_constraints = Some(tail.recovery_only.clone());
+    }
     tail.may_contribute &= body_may_contribute;
     tail.accepted &= context.accepted;
     tail

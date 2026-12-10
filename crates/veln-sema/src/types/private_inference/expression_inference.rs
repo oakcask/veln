@@ -178,22 +178,22 @@ fn infer_private_branch_type(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
     match &expr.kind {
-        ExprKind::Match { scrutinee, arms } => PrivateExprInference::successful(
-            infer_private_match_type(scrutinee, arms, expected, context),
-        ),
+        ExprKind::Match { scrutinee, arms } => {
+            infer_private_match_type(scrutinee, arms, expected, context)
+        }
         ExprKind::If {
             condition,
             then_branch,
             else_if_branches,
             else_branch,
-        } => PrivateExprInference::successful(infer_private_if_result_type(
+        } => infer_private_if_result_type(
             condition,
             then_branch,
             else_if_branches,
             else_branch,
             expected,
             context,
-        )),
+        ),
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
             context.infer_body_outcome(body, expected)
         }
@@ -540,7 +540,13 @@ impl PrivateSignatureInferContext<'_, '_> {
         if !self.numeric_shape_only
             && let Some(signatures) = self.signatures_by_path
         {
-            if let Some(observations) = &signatures.effect_observations {
+            // A rejected nested value can already carry replayed comparison
+            // shape. It is not a new real aggregate observation; the nested
+            // comparison owns its own evidence and diagnostic.
+            if outcome.accepted
+                && outcome.may_contribute
+                && let Some(observations) = &signatures.effect_observations
+            {
                 observations.lock().unwrap().record(
                     expr,
                     expected,

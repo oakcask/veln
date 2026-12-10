@@ -239,8 +239,17 @@ impl<'a> FunctionChecker<'a> {
         // Only a retained feedback comparison needs this extra query frame.
         // Ordinary/generated numeric expressions keep the direct recursive path.
         let previous = self.cyclic_argument_replay.replace(expr.node_id);
+        let diagnostics_before = self.diagnostics.len();
         let actual = self.infer_expr(expr, expected);
         self.cyclic_argument_replay = previous;
+        // A more specific nested comparison already reports this rejected
+        // value. Do not replay its aggregate witness into a second cascade.
+        if self.diagnostics[diagnostics_before..]
+            .iter()
+            .any(|d| d.id == "type.mismatch")
+        {
+            return actual;
+        }
         self.environment
             .cyclic_effect_argument(expr, expected.map(|e| &e.ty), &actual, self.function)
             .cloned()

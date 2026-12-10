@@ -1698,6 +1698,22 @@ that field through a local, a destructuring or `match` binding, or an omitted
 private return does not select an instance. Invoking that transported value
 cannot contribute its recovery result to private signature inference either.
 
+Wrapping a selected value in `begin`, an `if` branch, or a `match` result does
+not erase this distinction. Joins use independently supported branch values;
+an expected recovery type alone cannot certify an all-rejected result. A clean
+selected field remains a constraint even when an unselected sibling was
+rejected. A rejected selected value remains ineligible for an omitted private
+parameter or return, while an independent `relay("valid")` can still supply
+`String` in either call order. Whole-body rejection still prevents an enclosing
+invocation or tentative local completion from being admitted; it does not erase
+an unrelated clean tail's private type contribution. The selected-transport
+[`JSON`](../../examples/specification/check/generic-joint-public-selected-transport-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-selected-transport-human/)
+examples observe the original rejection without a derived `String` mismatch.
+The [`selected-field semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/selected_field_constraints.rs)
+also inspect producer and relay signatures with no independent caller, mixed
+branches, patterns, and later independent local completion.
+
 The same admission boundary applies to compiler-known typed calls inside a
 joint call's argument block. An unresolved annotation in
 `channel::bounded<Missing>(1)` rejects that enclosing instance. The channel

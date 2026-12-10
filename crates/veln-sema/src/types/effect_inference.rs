@@ -4,6 +4,7 @@ pub(crate) use effect_labels::{canonical_user_effect_label, imported_effect_is_v
 
 mod body_traversal;
 mod cyclic_admission;
+pub(super) use cyclic_admission::{remove_comparison, varying_arguments};
 mod dependency_graph;
 #[cfg(test)]
 mod dependency_tests;
@@ -133,6 +134,7 @@ impl HandlerEffectContext<'_> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn infer_function_and_private_handler_effects(
     module: &SurfaceModule,
     functions: &mut [FunctionSignature],
@@ -141,8 +143,9 @@ pub(super) fn infer_function_and_private_handler_effects(
     prepared_adts: Option<Arc<AdtRegistry>>,
     value_environment: &TypeEnvironment,
     explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    observations: Option<Arc<std::sync::Mutex<call_query_facts::EffectArgumentObservations>>>,
 ) -> Arc<crate::call_resolution::generic::ExplicitCallTypes> {
-    EffectInference::new(
+    let mut inference = EffectInference::new(
         module,
         functions,
         user_effects,
@@ -150,8 +153,36 @@ pub(super) fn infer_function_and_private_handler_effects(
         prepared_adts,
         value_environment,
         explicit_calls,
-    )
-    .run()
+    );
+    inference.outer_observations = observations;
+    inference.run()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn callable_comparison_snapshot(
+    module: &SurfaceModule,
+    functions: &mut [FunctionSignature],
+    user_effects: &[EffectSignature],
+    handlers: &mut [HandlerSignature],
+    prepared_adts: Option<Arc<AdtRegistry>>,
+    value_environment: &TypeEnvironment,
+    explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+) -> call_query_facts::EffectArgumentObservations {
+    let mut inference = EffectInference::new(
+        module,
+        functions,
+        user_effects,
+        handlers,
+        prepared_adts,
+        value_environment,
+        explicit_calls,
+    );
+    let observer = Arc::new(std::sync::Mutex::new(
+        call_query_facts::EffectArgumentObservations::default(),
+    ));
+    inference.observe_component_arguments(observer.clone());
+    let nodes = inference.graph.ordered_nodes.clone();
+    inference.raw_comparison_snapshot(&nodes, &observer)
 }
 
 pub(super) type EffectsByFunction = BTreeMap<EffectFunctionKey, FunctionEffectFact>;
@@ -170,6 +201,7 @@ struct EffectInference<'a> {
     function_lookup: EffectFunctionIndex,
     explicit_calls: Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     argument_types: std::cell::OnceCell<CheckedEffectArgumentTypes>,
+    outer_observations: Option<Arc<std::sync::Mutex<call_query_facts::EffectArgumentObservations>>>,
     user_effects: &'a [EffectSignature],
     handlers: &'a mut [HandlerSignature],
     graph: EffectDependencyGraph,
@@ -216,6 +248,7 @@ impl<'a> EffectInference<'a> {
             function_lookup,
             explicit_calls: explicit_calls.clone(),
             argument_types: std::cell::OnceCell::new(),
+            outer_observations: None,
             user_effects,
             handlers,
         }
@@ -232,6 +265,9 @@ impl<'a> EffectInference<'a> {
         // Edges point from dependencies to their users. Process components in
         // that order so a provisional failure in an upstream component cannot
         // be mistaken for a negative feedback cycle in a downstream one.
+        if let Some(observations) = &self.outer_observations {
+            self.observe_component_arguments(observations.clone());
+        }
         for component in self.graph.components() {
             let recursive = component.len() > 1
                 || self
@@ -257,55 +293,56 @@ impl<'a> EffectInference<'a> {
             #[cfg(test)]
             effect_inference_counters::record_changed_reevaluation();
         }
+        let inferred = self.collect_node_effects(node)?;
+        Some(self.publish_node_effects(node, inferred))
+    }
+
+    fn collect_node_effects(&self, node: &EffectDependencyNode) -> Option<Vec<String>> {
         match node {
-            EffectDependencyNode::Function(function_key) => self.evaluate_function(function_key),
-            EffectDependencyNode::PrivateHandler(qualified_name) => {
-                self.evaluate_handler(qualified_name)
+            EffectDependencyNode::Function(key) => Some(collect_function_body_effects(
+                self.function_ast_by_key.get(key)?,
+                &self.function_context(),
+            )),
+            EffectDependencyNode::PrivateHandler(key) => {
+                let index = *self.handler_index.get(key)?;
+                Some(collect_private_handler_effects(
+                    &self.handlers[index],
+                    &HandlerEffectContext {
+                        module: self.module,
+                        adts: &self.adts,
+                        value_environment: &self.value_environment,
+                        uses: &self.uses,
+                        user_effects: self.user_effects,
+                        functions: self.functions,
+                        function_lookup: &self.function_lookup,
+                        explicit_calls: &self.explicit_calls,
+                        argument_types: &self.argument_types,
+                        effects_by_function: &self.effects_by_function,
+                        declared_function_effects: &self.declared_function_effects,
+                        handlers: self.handlers,
+                        companion_access_targets: &self.clause_companion_access_targets,
+                        companion_effect_access_targets: &self.companion_effect_access_targets,
+                    },
+                ))
             }
         }
     }
 
-    fn evaluate_function(&mut self, function_key: &EffectFunctionKey) -> Option<EffectChange> {
-        let function = self.function_ast_by_key.get(function_key).copied()?;
-        let inferred = collect_function_body_effects(function, &self.function_context());
-        let change = effect_change(
-            self.effects_by_function
-                .get(function_key)
-                .map_or(&[], |fact| fact.effects.as_slice()),
-            &inferred,
-        );
+    fn publish_node_effects(
+        &mut self,
+        node: &EffectDependencyNode,
+        inferred: Vec<String>,
+    ) -> EffectChange {
+        let change = effect_change(self.node_effects(node), &inferred);
         if change.changed {
-            self.update_function_effects(function_key, inferred);
+            match node {
+                EffectDependencyNode::Function(key) => self.update_function_effects(key, inferred),
+                EffectDependencyNode::PrivateHandler(key) => {
+                    self.handlers[self.handler_index[key]].effects = inferred;
+                }
+            }
         }
-        Some(change)
-    }
-
-    fn evaluate_handler(&mut self, qualified_name: &EffectFunctionKey) -> Option<EffectChange> {
-        let index = self.handler_index.get(qualified_name).copied()?;
-        let inferred = collect_private_handler_effects(
-            &self.handlers[index],
-            &HandlerEffectContext {
-                module: self.module,
-                adts: &self.adts,
-                value_environment: &self.value_environment,
-                uses: &self.uses,
-                user_effects: self.user_effects,
-                functions: self.functions,
-                function_lookup: &self.function_lookup,
-                explicit_calls: &self.explicit_calls,
-                argument_types: &self.argument_types,
-                effects_by_function: &self.effects_by_function,
-                declared_function_effects: &self.declared_function_effects,
-                handlers: self.handlers,
-                companion_access_targets: &self.clause_companion_access_targets,
-                companion_effect_access_targets: &self.companion_effect_access_targets,
-            },
-        );
-        let change = effect_change(&self.handlers[index].effects, &inferred);
-        if change.changed {
-            self.handlers[index].effects = inferred;
-        }
-        Some(change)
+        change
     }
 
     fn function_context(&self) -> FunctionEffectContext<'_> {
@@ -549,6 +586,6 @@ fn function_effect_dependencies(
 
 // Effect order is presentation, not a new fixed-point state. Retain the first
 // stable presentation instead of oscillating on a permutation around a cycle.
-fn same_effect_set(left: &[String], right: &[String]) -> bool {
+pub(super) fn same_effect_set(left: &[String], right: &[String]) -> bool {
     left == right || (left.len() == right.len() && left.iter().all(|effect| right.contains(effect)))
 }

@@ -1,0 +1,11 @@
+# Compiler/CLI contract: one coherent shared-row solution in every declaration
+# order and declaration/public/transparent-local call route.
+command = ["check", "--json", "."]
+exit = 0
+[stdout]
+format = "json"
+[stderr]
+format = "empty"
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

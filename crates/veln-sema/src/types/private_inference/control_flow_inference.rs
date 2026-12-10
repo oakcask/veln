@@ -4,12 +4,12 @@ mod match_refinement;
 pub(crate) use match_refinement::PrivateMatchScope;
 pub(super) use match_refinement::private_let_pattern_accepted;
 
-pub(crate) fn infer_private_match_type(
+pub(super) fn infer_private_match_type(
     scrutinee: &Expr,
     arms: &[MatchArm],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let expected = expected.filter(|expected| !is_incomplete_compiler_covariant(expected));
     let scrutinee_expected = match infer_match_scrutinee_type_from_constructor_patterns(
         arms,
@@ -50,14 +50,14 @@ pub(crate) fn infer_private_match_type(
     )
 }
 
-pub(crate) fn infer_private_if_result_type(
+pub(super) fn infer_private_if_result_type(
     condition: &Expr,
     then_branch: &Expr,
     else_if_branches: &[IfBranch],
     else_branch: &Option<Box<Expr>>,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let unit = Type::unit();
     let expected = if else_branch.is_none() {
         Some(&unit)
@@ -84,7 +84,7 @@ fn infer_private_control_flow_results<'a>(
     mut scope: Option<PrivateMatchScope>,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     // A partial expected type supplies context, not branch evidence. In
     // particular a masked call-bound row leaves record fields unknown; seeding
     // the result with that shape would erase the concrete callback and its
@@ -97,6 +97,10 @@ fn infer_private_control_flow_results<'a>(
         .unwrap_or(Type::Unknown);
     let mut joined_result = None;
     let mut join_failed = false;
+    let mut has_branch_value = false;
+    let mut has_selected_evidence = false;
+    let mut has_rejected_value = false;
+    let mut selected_fields = SelectedFieldResults::default();
     for (branch, pattern) in branches {
         let binding_count = context.bindings.len();
         context.bindings.begin_inference_transaction();
@@ -113,18 +117,33 @@ fn infer_private_control_flow_results<'a>(
             .bindings
             .match_refinements
             .restore(refinement_frames);
+        let selected_rejected = outcome
+            .selected_constraints
+            .as_ref()
+            .is_some_and(|fact| fact.has_recovery());
+        let selected_clean = outcome
+            .selected_constraints
+            .as_ref()
+            .is_some_and(|fact| !fact.has_recovery());
+        has_rejected_value |= selected_rejected || outcome.recovery_only.has_recovery();
         if !pattern_accepted
-            || !outcome.may_contribute
+            || (!outcome.may_contribute && !selected_clean)
             || outcome.recovery_only.has_recovery()
-            || outcome
-                .selected_constraints
-                .as_ref()
-                .is_some_and(|fact| fact.has_recovery())
+            || selected_rejected
         {
+            if pattern_accepted && selected_rejected {
+                selected_fields.consider(&outcome, context.adts);
+            }
             context.bindings.rollback_inference_transaction();
             context.bindings.truncate(binding_count);
             continue;
         }
+        // Signature evidence and computation admission are separate. A clean
+        // selected field can determine the join even when its sibling failed,
+        // but that failure must still roll back tentative local completion.
+        let branch_accepted = outcome.accepted && outcome.may_contribute;
+        has_branch_value = true;
+        has_selected_evidence |= selected_clean;
         if !merge_private_control_flow_result(
             &mut result,
             &mut joined_result,
@@ -135,8 +154,10 @@ fn infer_private_control_flow_results<'a>(
         ) {
             *context.failures += 1;
             context.bindings.rollback_inference_transaction();
-        } else {
+        } else if branch_accepted {
             context.bindings.commit_inference_transaction();
+        } else {
+            context.bindings.rollback_inference_transaction();
         }
         context.bindings.truncate(binding_count);
     }
@@ -144,7 +165,24 @@ fn infer_private_control_flow_results<'a>(
         *context.failures += 1;
         context.accepted = false;
     }
-    materialize_private_control_flow_result(result, joined_result, join_failed)
+    if !has_branch_value && let Some(outcome) = selected_fields.outcome() {
+        return outcome;
+    }
+    let mut outcome = PrivateExprInference::successful(materialize_private_control_flow_result(
+        result,
+        joined_result,
+        join_failed,
+    ));
+    // An expected/recovery shape alone is not a selected branch result. In
+    // particular an all-rejected join must not become successful evidence.
+    outcome.selected_constraints = if !has_branch_value && has_rejected_value {
+        Some(crate::semantic_model::ResultRecovery::whole(true))
+    } else if has_selected_evidence && !join_failed {
+        Some(crate::semantic_model::ResultRecovery::default())
+    } else {
+        None
+    };
+    outcome
 }
 
 // Pattern admission is independent of the recovered branch result. A rejected
@@ -297,5 +335,85 @@ fn materialize_private_control_flow_result(
             .as_ref()
             .map(crate::aggregate_type_join::AggregateTypeJoin::result_type)
             .unwrap_or(recovery_type)
+    }
+}
+
+// Whole rejected branches cannot determine the result. Records can nevertheless
+// expose independently checked fields after a join. Keep this fallback separate
+// from ordinary recovery joins, which intentionally retain useful failed bounds.
+#[derive(Default)]
+struct SelectedFieldResults {
+    result: Option<Type>,
+    joined: Option<crate::aggregate_type_join::AggregateTypeJoin>,
+    failed: bool,
+}
+
+impl SelectedFieldResults {
+    fn consider(&mut self, outcome: &PrivateExprInference, adts: &AdtRegistry) {
+        let Some(constraints) = outcome.selected_constraints.as_ref() else {
+            return;
+        };
+        let candidate = independent_selected_field_type(&outcome.ty, constraints);
+        if !matches!(candidate, Type::Record(_)) {
+            return;
+        }
+        let result = self.result.get_or_insert(Type::Unknown);
+        merge_private_control_flow_result(
+            result,
+            &mut self.joined,
+            &mut self.failed,
+            candidate,
+            adts,
+            true,
+        );
+    }
+
+    fn outcome(self) -> Option<PrivateExprInference> {
+        if self.failed {
+            return None;
+        }
+        let ty = materialize_private_control_flow_result(self.result?, self.joined, false);
+        let constraints = selected_field_holes(&ty);
+        let mut outcome = PrivateExprInference::successful(ty);
+        outcome.selected_constraints = Some(constraints);
+        Some(outcome)
+    }
+}
+
+fn independent_selected_field_type(
+    ty: &Type,
+    constraints: &crate::semantic_model::ResultRecovery,
+) -> Type {
+    if !constraints.has_recovery() {
+        return ty.clone();
+    }
+    match ty {
+        Type::Record(fields) => Type::Record(
+            fields
+                .iter()
+                .map(|(name, ty)| {
+                    (
+                        name.clone(),
+                        independent_selected_field_type(ty, &constraints.field(name)),
+                    )
+                })
+                .collect(),
+        ),
+        _ => Type::Unknown,
+    }
+}
+
+fn selected_field_holes(ty: &Type) -> crate::semantic_model::ResultRecovery {
+    match ty {
+        Type::Record(fields) => crate::semantic_model::ResultRecovery::record(
+            fields
+                .iter()
+                .filter_map(|(name, ty)| {
+                    let holes = selected_field_holes(ty);
+                    holes.has_recovery().then(|| (name.clone(), holes))
+                })
+                .collect(),
+        ),
+        _ => crate::semantic_model::ResultRecovery::whole(ty.contains_unknown()),
     }
 }

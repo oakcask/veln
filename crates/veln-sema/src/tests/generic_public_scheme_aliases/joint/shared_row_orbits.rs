@@ -268,3 +268,93 @@ fn shared_row_pipeline_stages_keep_distinct_occurrences_and_independent_effects(
         assert_eq!(checked.row_calls.len(), usize::from(bound));
     }
 }
+
+#[test]
+fn shared_row_stable_admission_uses_one_snapshot_in_every_order_and_call_route() {
+    for callee in ["consume", "sink", "local"] {
+        for names in [["w2", "w3", "w4"], ["zeta", "alpha", "middle"]] {
+            for order in [
+                [0, 1, 2],
+                [0, 2, 1],
+                [1, 0, 2],
+                [1, 2, 0],
+                [2, 0, 1],
+                [2, 1, 0],
+            ] {
+                let [a, b, c] = names;
+                let bodies = [
+                    format!(
+                        "fn {a}() -> Int\n let local = ((sink))\n {callee}<Int>(make({b}), {c})\n 1\nend\n"
+                    ),
+                    format!(
+                        "fn {b}() -> Int\n let local = ((sink))\n {callee}<Int>(make({a}), pure)\n 1\nend\n"
+                    ),
+                    format!(
+                        "fn {c}() -> Int\n let local = ((sink))\n {callee}<Int>(make({c}), {b})\n 1\nend\n"
+                    ),
+                ];
+                let source = format!(
+                    "{SUPPORT}fn pure() -> Int\n 1\nend\n{}pub fn caller() -> Int effects [net]\n {c}()\nend\n",
+                    order
+                        .into_iter()
+                        .map(|i| bodies[i].as_str())
+                        .collect::<String>()
+                );
+                // From the shared pure base every invocation is compatible;
+                // all three then require net and remain mutually compatible.
+                // Another stable snapshot exists, but no observed rejection
+                // justifies selecting it by declaration or lexical name order.
+                let (module, diagnostics) = analyze(&source);
+                assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+                let environment = TypeEnvironment::from_module(&module);
+                for name in names.into_iter().chain(["caller"]) {
+                    assert_eq!(
+                        environment.function(name).unwrap().effects,
+                        ["net"],
+                        "{name}: {source}"
+                    );
+                }
+                for name in names {
+                    let checked = facts(&module, name);
+                    assert_eq!(
+                        checked
+                            .generic
+                            .values()
+                            .filter(|i| i.target_name == "consume")
+                            .count(),
+                        1,
+                        "{name}: {source}"
+                    );
+                    assert!(checked.row_calls.is_empty(), "{name}: {source}");
+                    let instance = checked
+                        .generic
+                        .values()
+                        .find(|i| i.target_name == "consume")
+                        .unwrap();
+                    assert_eq!(instance.result, Type::unit());
+                    assert_eq!(
+                        instance.params[1],
+                        Type::function(
+                            vec![],
+                            Type::int(),
+                            if name == b {
+                                vec![]
+                            } else {
+                                vec!["net".to_owned()]
+                            }
+                        ),
+                        "{source}"
+                    );
+                }
+                let lowered = lower_checked_surface_module(&module);
+                assert!(
+                    lowered.diagnostics.is_empty(),
+                    "{source}\n{:#?}",
+                    lowered.diagnostics
+                );
+                assert!(lowered.core.is_some());
+                assert!(lowered.ir.is_some());
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+main.veln:10:23: error[type.explicit_type_arguments]: joint generic function value requires an explicit call
+  note: main.veln:1:1: Function `original` declares 2 ordinary type parameter(s).
+main.veln:16:30: error[type.explicit_type_arguments]: joint generic function value requires an explicit call
+  note: main.veln:1:1: Function `original` declares 2 ordinary type parameter(s).
+main.veln:24:21: error[type.explicit_type_arguments]: joint generic function value requires an explicit call
+  note: main.veln:1:1: Function `original` declares 2 ordinary type parameter(s).
+main.veln:31:36: error[name.unresolved]: unresolved type `Missing`
+main.veln:37:44: error[type.explicit_type_arguments]: joint generic function value requires an explicit call
+  note: main.veln:1:1: Function `original` declares 2 ordinary type parameter(s).

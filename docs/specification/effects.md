@@ -360,6 +360,46 @@ requirement. The
 contrast that cycle with written-effect and pure-callback controls, and inspect
 independent evaluation effects and later local completion after rejection.
 
+Recursive callback admission uses a coherent set of argument comparisons, not
+partial requirements published by an earlier declaration in the same inference
+step. Moving or renaming declarations does not select a different admission
+state. In particular, a shared-row cycle is not rejected merely because another
+consistent snapshot would reject one of its calls. Starting with the written
+requirements, mutually compatible calls may establish their common `net`
+requirement together. The accepted
+[`check example`](../../examples/specification/check/generic-joint-public-stable-shared-rows/)
+compares every declaration order through direct, public, and transparent local
+calls. Its [`JVM counterpart`](../../examples/specification/run/generic-joint-public-stable-shared-rows/)
+executes the accepted instances through their original bodies.
+
+The following distinctions apply to recursive inference. A callback transported
+as a value has no invocation requirement of its own.
+
+| Callback dependency | Admission and publication |
+| --- | --- |
+| Requirements grow to mutually compatible argument bounds | Accept the calls and publish their required effects. A temporary mismatch is not retained merely because it occurred before stabilization. |
+| A shared row links three initially pure callbacks with upper/lower constraints `C ⊆ E₁ ⊆ B`, `∅ ⊆ E₂ ⊆ A`, and `B ⊆ E₃ ⊆ C`; each accepted consumer requires `net` | Accept all three consumers with `A = B = C = {net}`. No failure comparison justifies choosing the alternative snapshot that rejects the third consumer. |
+| The shared bounds instead require `A ⊆ E₁ ⊆ B`, `{net} ⊆ E₂ ⊆ C`, and `B ⊆ E₃ ⊆ A`, and inferred acceptance repeatedly invalidates those comparisons | Retain the recursive mismatches. The consumers publish neither instances nor `net`; an unreachable all-`net` snapshot is not acceptance evidence. Written `net` requirements or compatible pure lower bounds still provide legal controls. |
+| A consumer requires `net`, but accepts only a pure callback whose own body contains that consumer invocation | Reject the conflicting callback comparison without publishing that invocation's `net`. Widening the callback bound to include `net` accepts the call. |
+| A comparison becomes valid after a different recursive invocation is rejected | Recheck it without making a stabilized real recursive failure compatible. Recover the independent accepted instance, its own effects, and its private type constraints; do not freeze all published effects or choose another admission state by source/name priority. |
+
+The same distinction applies when a monomorphic factory with an omitted return
+type transports the recursive callback. Its inferred callable result includes
+nested effects, so effect-only stability cannot establish admission. A consumer
+fixed to `fn() -> Int` still rejects a callback whose accepted invocation would
+require `net`, whether the argument is that callback or `factory()`. This produces
+a normal `type.mismatch`, not nontermination. The rejected instance contributes
+no invocation effects or tentative private constraints. A clean factory tail can
+still return the final pure callback; that transport is not a rejected consumer
+result. The factory-orbit
+[`JSON`](../../examples/specification/check/generic-joint-public-factory-orbits-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-factory-orbits-human/)
+examples cover the explicit joint paths, ordinary-only and monomorphic consumers,
+and written-return, direct-callback, and widened controls. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_publication.rs)
+also inspect retained independent evaluation effects, collateral recovery, and
+later local completion after rejection.
+
 Each stage of a chained pipeline has its own argument comparison, even when
 nested stages start at the same source position. Rejecting a later stage does
 not reject the earlier stage's independent evaluation effects or reuse its

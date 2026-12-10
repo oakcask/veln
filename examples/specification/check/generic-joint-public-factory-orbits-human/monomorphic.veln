@@ -1,0 +1,14 @@
+fn consume(x: fn() -> Int) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn factory()
+ wrapper
+end
+fn wrapper() -> Int
+ sink(factory())
+ 1
+end
+pub fn caller() -> Int
+ wrapper()
+end

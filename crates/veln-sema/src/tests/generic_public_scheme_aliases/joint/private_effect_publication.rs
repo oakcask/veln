@@ -373,3 +373,220 @@ fn independent_cyclic_rejection_components_share_declaration_work() {
         assert!(pair[1] <= pair[0] * 5, "{measurements:?}");
     }
 }
+
+#[test]
+fn callback_factory_coupled_type_effect_orbit_rejects_without_publishing_invocation() {
+    for route in ["sink", "consume", "local", "ordinary", "monomorphic"] {
+        for reverse in [false, true] {
+            for (written, wide, direct) in [
+                (false, false, false),
+                (true, false, false),
+                (false, true, false),
+                (false, false, true),
+            ] {
+                let consumer = match route {
+                    "ordinary" => "fn consume<T>(x: T) -> () effects [net]",
+                    "monomorphic" if wide => {
+                        "fn consume(x: fn() -> Int effects [net]) -> () effects [net]"
+                    }
+                    "monomorphic" => "fn consume(x: fn() -> Int) -> () effects [net]",
+                    _ => "fn consume<T, effect E>(x: T) -> () effects [net]",
+                };
+                let callee = match route {
+                    "ordinary" | "monomorphic" => "sink",
+                    other => other,
+                };
+                let list = if route == "monomorphic" {
+                    ""
+                } else if wide {
+                    "<fn() -> Int effects [net]>"
+                } else {
+                    "<fn() -> Int>"
+                };
+                let factory = format!(
+                    "fn factory(){}\n wrapper\nend\n",
+                    if written {
+                        " -> fn() -> Int effects [net]"
+                    } else {
+                        ""
+                    }
+                );
+                let wrapper = format!(
+                    "fn wrapper() -> Int\n let local = ((sink))\n {callee}{list}({})\n 1\nend\n",
+                    if direct { "wrapper" } else { "factory()" }
+                );
+                let source = format!(
+                    "{consumer}\n ()\nend\npub fn sink = consume\n{}{}pub fn caller() -> Int effects [net]\n wrapper()\nend\n",
+                    if reverse { &wrapper } else { &factory },
+                    if reverse { &factory } else { &wrapper }
+                );
+                let started = std::time::Instant::now();
+                let (module, diagnostics) = analyze(&source);
+                eprintln!(
+                    "factory route={route} written={written} wide={wide} direct={direct}: {:?}",
+                    started.elapsed()
+                );
+                assert_eq!(
+                    diagnostics.len(),
+                    usize::from(!wide),
+                    "{source}\n{diagnostics:#?}"
+                );
+                if !wide {
+                    assert_eq!(
+                        diagnostics[0].id, "type.mismatch",
+                        "{source}\n{diagnostics:#?}"
+                    );
+                }
+                let environment = TypeEnvironment::from_module(&module);
+                assert_eq!(
+                    environment.function("wrapper").unwrap().effects,
+                    if wide { vec!["net"] } else { vec![] },
+                    "{source}"
+                );
+                assert_eq!(
+                    environment.function("factory").unwrap().return_type,
+                    Type::function(
+                        vec![],
+                        Type::int(),
+                        if written || wide {
+                            vec!["net".to_owned()]
+                        } else {
+                            vec![]
+                        }
+                    ),
+                    "{source}"
+                );
+                let checked = facts(&module, "wrapper");
+                assert_eq!(
+                    checked.generic.len(),
+                    usize::from(wide && !["ordinary", "monomorphic"].contains(&route)),
+                    "{source}"
+                );
+                assert!(checked.row_calls.is_empty(), "{source}");
+                if let Some(instance) = checked.generic.values().next() {
+                    assert_eq!(instance.target_name, "consume");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn callback_factory_orbit_releases_collateral_comparisons_from_the_same_snapshot() {
+    for reverse in [false, true] {
+        for (factory_name, wrapper_name) in [("factory", "wrapper"), ("zeta", "alpha")] {
+            let factory = format!(
+                "fn {factory_name}()\n let copied = relay(harmless<fn() -> Int>({wrapper_name}))\n {wrapper_name}\nend\n"
+            );
+            let wrapper = format!(
+                "fn {wrapper_name}() -> Int\n sink<fn() -> Int>({factory_name}())\n 1\nend\n"
+            );
+            let source = format!(
+                "fn consume<T, effect E>(x: T) -> () effects [net]\n ()\nend\npub fn sink = consume\nfn harmless<T, effect E>(x: T) -> T\n x\nend\nfn relay(value)\n value\nend\n{}{}pub fn caller() -> Int\n {wrapper_name}()\nend\n",
+                if reverse { &wrapper } else { &factory },
+                if reverse { &factory } else { &wrapper }
+            );
+            let (module, diagnostics) = analyze(&source);
+            assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+            assert_eq!(diagnostics[0].id, "type.mismatch");
+            let span = diagnostics[0].span.as_ref().unwrap();
+            assert_eq!(
+                &source[span.start.offset..span.end.offset],
+                format!("{factory_name}()")
+            );
+            let environment = TypeEnvironment::from_module(&module);
+            assert_eq!(
+                environment.function(factory_name).unwrap().return_type,
+                Type::function(vec![], Type::int(), vec![])
+            );
+            let callback_type = Type::function(vec![], Type::int(), vec![]);
+            assert_eq!(
+                environment.function("relay").unwrap().params.as_slice(),
+                std::slice::from_ref(&callback_type),
+                "{source}"
+            );
+            assert_eq!(
+                environment.function("relay").unwrap().return_type,
+                callback_type,
+                "{source}"
+            );
+            for name in [factory_name, wrapper_name, "caller"] {
+                assert!(
+                    environment.function(name).unwrap().effects.is_empty(),
+                    "{source}"
+                );
+            }
+            assert!(facts(&module, wrapper_name).generic.is_empty());
+            let checked = facts(&module, factory_name);
+            assert_eq!(checked.generic.len(), 1, "{source}");
+            assert_eq!(
+                checked.generic.values().next().unwrap().target_name,
+                "harmless"
+            );
+        }
+    }
+}
+
+#[test]
+fn callback_factory_orbit_preserves_evaluation_and_later_independent_completion() {
+    for callee in ["consume", "sink", "local"] {
+        let source = format!(
+            "fn consume<T, effect E>(callback: T, xs: Vec<Int>) -> () effects [net]\n ()\nend\npub fn sink = consume\nfn identity<T>(x: T) -> T\n x\nend\nfn keep<T, effect E>(xs: Vec<T>) -> Vec<T>\n xs\nend\npub fn kept = keep\nfn evaluate() -> () effects [fs]\n ()\nend\nfn factory()\n wrapper\nend\nfn wrapper() -> Int\n let local = ((sink))\n let xs = []\n {callee}<fn() -> Int effects [fs]>(begin\n evaluate()\n identity<Vec<Int>>(xs)\n factory()\n end, xs)\n kept<String>(xs)\n let fixed: Vec<String> = xs\n 1\nend\npub fn caller() -> Int effects [fs]\n wrapper()\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "type.mismatch");
+        let environment = TypeEnvironment::from_module(&module);
+        for name in ["wrapper", "caller"] {
+            assert_eq!(
+                environment.function(name).unwrap().effects,
+                ["fs"],
+                "{name}: {source}"
+            );
+        }
+        let checked = facts(&module, "wrapper");
+        assert_eq!(checked.generic.len(), 1, "{source}");
+        let instance = checked.generic.values().next().unwrap();
+        assert_eq!(instance.target_name, "keep");
+        assert_eq!(instance.result, Type::vec(Type::string()));
+        assert!(checked.row_calls.is_empty());
+    }
+}
+
+#[test]
+fn callback_factory_collateral_release_restores_independent_invocation_effects() {
+    for independent in ["db", "net"] {
+        let source = format!(
+            "fn consume<T, effect E>(x: T) -> () effects [net]\n ()\nend\npub fn sink = consume\nfn harmless<T, effect E>(x: T) -> T effects [{independent}]\n x\nend\nfn factory()\n harmless<fn() -> Int effects [{independent}]>(wrapper)\n wrapper\nend\nfn wrapper() -> Int\n sink<fn() -> Int effects [{independent}]>(factory())\n 1\nend\npub fn caller() -> Int effects [{independent}]\n wrapper()\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        let accepted_core = independent == "net";
+        assert_eq!(
+            diagnostics.len(),
+            usize::from(!accepted_core),
+            "{source}\n{diagnostics:#?}"
+        );
+        let environment = TypeEnvironment::from_module(&module);
+        for name in ["factory", "wrapper"] {
+            assert_eq!(
+                environment.function(name).unwrap().effects,
+                [independent],
+                "{source}\n{diagnostics:#?}"
+            );
+        }
+        assert_eq!(
+            facts(&module, "factory")
+                .generic
+                .values()
+                .filter(|i| i.target_name == "harmless")
+                .count(),
+            1,
+            "{source}\n{diagnostics:#?}"
+        );
+        assert_eq!(
+            facts(&module, "wrapper").generic.len(),
+            usize::from(accepted_core),
+            "{source}\n{diagnostics:#?}"
+        );
+    }
+}

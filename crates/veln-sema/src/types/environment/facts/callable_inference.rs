@@ -1,9 +1,12 @@
+mod coupled;
+
 use super::*;
 use crate::semantic_model::TypeArgs;
 
 // Private type inference is monotone only within a fixed callable-effect
 // snapshot. An omitted slot learned from a provisionally pure callback must
 // not survive a later rejection of the call that supplied that slot.
+#[derive(Clone)]
 struct PrivateTypeSeed {
     index: usize,
     params: TypeArgs,
@@ -54,52 +57,14 @@ pub(super) fn infer(
         validation_environment,
     );
     append_schema_helpers(module, functions, &declarations.adts);
-    let declaration_count = functions.len();
-    loop {
-        // No type invalidation is needed without omitted private slots. Keep
-        // ordinary fully annotated and generated-input paths on their one pass.
-        let previous_effects = (!seeds.is_empty()).then(|| {
-            functions
-                .iter()
-                .map(|f| f.effects.clone())
-                .collect::<Vec<_>>()
-        });
-        let previous_call_facts = explicit_calls.clone();
-        append_publishable_aliases(module, functions, validation_environment);
-        *explicit_calls = infer_function_and_private_handler_effects(
-            module,
-            functions,
-            &declarations.effects,
-            handlers,
-            inference_adts.clone(),
-            validation_environment,
-            explicit_calls,
-        );
-        // Rebuild public aliases only after declaration facts are stable.
-        functions.truncate(declaration_count);
-        let Some(previous_effects) = previous_effects else {
-            break;
-        };
-        if Arc::ptr_eq(&previous_call_facts, explicit_calls)
-            && functions
-                .iter()
-                .zip(previous_effects)
-                .all(|(f, effects)| f.effects == effects)
-        {
-            break;
-        }
-
-        if !reinfer_private_types(
-            module,
-            functions,
-            &declarations.adts,
-            explicit_calls,
-            &seeds,
-            validation_environment,
-        ) {
-            break;
-        }
+    coupled::Inference {
+        module,
+        declarations,
+        validation_environment,
+        inference_adts,
+        seeds,
     }
+    .run(functions, handlers, explicit_calls);
 }
 
 fn reinfer_private_types(

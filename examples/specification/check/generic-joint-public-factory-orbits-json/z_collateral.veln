@@ -1,0 +1,18 @@
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn harmless<T, effect E>(x: T) -> T effects [db]
+ x
+end
+fn factory()
+ harmless<fn() -> Int effects [db]>(wrapper)
+ wrapper
+end
+fn wrapper() -> Int
+ sink<fn() -> Int effects [db]>(factory())
+ 1
+end
+pub fn caller() -> Int effects [db]
+ wrapper()
+end

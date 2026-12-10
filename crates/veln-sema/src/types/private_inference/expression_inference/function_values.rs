@@ -231,7 +231,8 @@ fn private_function_value_type(
         may_contribute: accepted,
         accepted,
         recovery_only: Default::default(),
-        selected_constraints: None,
+        selected_constraints: (!accepted)
+            .then(|| crate::semantic_model::ResultRecovery::whole(true)),
         needs_constructor_context: false,
     }
 }
