@@ -1770,8 +1770,18 @@ sections.
   [`private-publication semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_publication.rs)
   check declared and inferred callbacks, declaration-order independence,
   invocation-effect removal, collateral-comparison recovery, and valid cycles.
-  [`effect_inference.rs`](../../crates/veln-sema/src/types/effect_inference.rs)
-  separates recursive comparison evidence from published effects.
+  [`cyclic_admission.rs`](../../crates/veln-sema/src/types/effect_inference/cyclic_admission.rs)
+  separates recursive comparison evidence from published effects and rechecks
+  comparisons that may recover after a rejected invocation is removed.
+  [`callable_inference.rs`](../../crates/veln-sema/src/types/environment/facts/callable_inference.rs)
+  revalidates omitted private results and parameter constraints when effect or
+  call-admission facts change, while preserving written types.
+- Bounded effect-inference work:
+  [`work-bound semantic tests`](../../crates/veln-sema/src/tests/channel_effects_and_contract_predicates/effect_inference/work_bounds.rs)
+  check logical work across adjacent input sizes for unrelated annotated modules,
+  nested handlers, argument signature copies, same-leaf module calls, and
+  recursive dependency cycles. These checks constrain their named workloads;
+  they do not establish a general complexity or wall-clock guarantee.
 - Context-free structural function effect inference:
   `crates/veln-sema/src/aggregate_type_join.rs` and
   `crates/veln-sema/src/tests/bounded_function_inference.rs`.

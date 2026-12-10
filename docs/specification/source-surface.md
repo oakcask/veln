@@ -695,7 +695,10 @@ row tail with its original source span, before type-text normalization. This
 metadata is separate from ordinary type paths: effect labels do not become
 type names. Ordinary and deferred body lines and type-applied callees preserve
 these entries through lowering and wire round trips, so diagnostics identify
-the written label rather than an offset into normalized text.
+the written label rather than an offset into normalized text. The focused
+[`effect-annotation AST tests`](../../crates/veln-ast/src/tests/wire_round_trip/effect_annotations.rs)
+check original label and row-tail spans in local and deferred annotations and
+nested explicit type arguments, including separation from ordinary type paths.
 
 ## Integer Bitwise Tokens
 
