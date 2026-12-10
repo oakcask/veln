@@ -306,7 +306,8 @@ impl ExplicitCallTypes {
 // Shape equivalence ignores effects at every callable depth, including function
 // inputs, results and variadic arguments. All ordinary structure, nominal
 // identities and refinement facts remain exact, so private type snapshots are
-// never mixed. This is an evidence lookup key, not an assignability relation.
+// never mixed. Evidence keys and ordinary recursive-containment checks use this
+// equivalence; it is not an assignability relation.
 pub(crate) fn same_callable_shape(left: &Type, right: &Type) -> bool {
     match (left, right) {
         (

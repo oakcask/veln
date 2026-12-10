@@ -18,6 +18,7 @@ pub(super) struct Region {
     pub(super) seeds: Vec<PrivateTypeSeed>,
     pub(super) failures: EffectArgumentObservations,
     signature_indices: Vec<usize>,
+    read_aliases: Vec<(usize, veln_ast::PublicAlias)>,
     calls: ExplicitCallTypes,
     witness_sites: Vec<ExplicitCallSite>,
 }
@@ -30,16 +31,20 @@ fn key(function: &FunctionSignature) -> FunctionKey {
     )
 }
 
+fn publication_key(alias: &veln_ast::PublicAlias) -> FunctionKey {
+    (
+        alias.package_name.clone(),
+        alias.module_name.clone(),
+        alias.name.clone().unwrap(),
+    )
+}
+
 fn supports_local_replay(module: &SurfaceModule) -> bool {
-    // Alias publication and handler-clause contributors need their own
-    // scoped ownership model. Do not guess at an incomplete closure.
+    // Handler-clause and module-value contributors still have no scoped
+    // owner model. Do not guess at an incomplete closure.
     module.handlers.is_empty()
         && module.module_values.is_empty()
         && module.invalid_names.is_empty()
-        && !module
-            .aliases
-            .iter()
-            .any(|alias| alias.kind == PublicAliasKind::Function)
         && !module
             .functions
             .iter()
@@ -51,18 +56,25 @@ struct Ownership {
     starts: BTreeMap<ExplicitCallSite, usize>,
     signature_by_key: BTreeMap<FunctionKey, usize>,
     aliases_by_declaration: BTreeMap<FunctionKey, Vec<usize>>,
+    publications_by_declaration: BTreeMap<FunctionKey, Vec<usize>>,
 }
 
 impl Ownership {
-    fn new(module: &SurfaceModule, functions: &[FunctionSignature]) -> Option<Self> {
+    fn new(
+        module: &SurfaceModule,
+        functions: &[FunctionSignature],
+        declaration_count: usize,
+    ) -> Option<Self> {
         let mut ownership = Self {
             ast_by_key: BTreeMap::new(),
             starts: BTreeMap::new(),
             signature_by_key: BTreeMap::new(),
             aliases_by_declaration: BTreeMap::new(),
+            publications_by_declaration: BTreeMap::new(),
         };
         ownership.index_functions(module)?;
-        ownership.index_signatures(functions)?;
+        ownership.index_signatures(&functions[..declaration_count])?;
+        ownership.index_publications(module, &functions[declaration_count..])?;
         Some(ownership)
     }
 
@@ -101,6 +113,39 @@ impl Ownership {
             {
                 return None;
             }
+        }
+        Some(())
+    }
+
+    fn index_publications(
+        &mut self,
+        module: &SurfaceModule,
+        aliases: &[FunctionSignature],
+    ) -> Option<()> {
+        let mut sources = BTreeMap::new();
+        for (index, alias) in module.aliases.iter().enumerate() {
+            if alias.kind == PublicAliasKind::Function {
+                let name = alias.name.clone()?;
+                let key = (alias.package_name.clone(), alias.module_name.clone(), name);
+                if sources.insert(key, index).is_some() {
+                    return None;
+                }
+            }
+        }
+        for alias in aliases {
+            // Only signatures admitted by the normal publication gate arrive
+            // here. Resolve every reexport to its terminal immutable input or
+            // source owner, never to a previously published signature clone.
+            let declaration = key(alias.alias_declaration.as_deref()?);
+            self.signature_by_key.get(&declaration)?;
+            if self.signature_by_key.contains_key(&key(alias)) {
+                return None;
+            }
+            let source = *sources.get(&key(alias))?;
+            self.publications_by_declaration
+                .entry(declaration)
+                .or_default()
+                .push(source);
         }
         Some(())
     }
@@ -167,8 +212,8 @@ impl Dependencies {
             let user = *ownership.ast_by_key.get(user)?;
             self.reads[user].insert(signature);
             // Immutable aliases from the reusable base keep their exposed
-            // lookup names alongside the terminal signature. Source alias
-            // publication still uses the conservative full replay path.
+            // lookup names alongside the terminal signature. Source aliases
+            // are rebuilt from the scoped publication edges instead.
             self.reads[user].extend(
                 ownership
                     .aliases_by_declaration
@@ -303,6 +348,47 @@ fn include_signature(
     }
 }
 
+// Lookup spelling is needed only to prune duplicate immutable inputs. The
+// dependency graph, not this conservative syntactic set, determines ownership.
+fn lookup_names(module: &SurfaceModule, writes: &[usize]) -> BTreeSet<String> {
+    fn expr_names(expr: &veln_ast::Expr, names: &mut BTreeSet<String>) {
+        if let veln_ast::ExprKind::NamePath { segments, .. } = &expr.kind {
+            names.extend(segments.last().cloned());
+        }
+        expr.for_each_child(&mut |child| expr_names(child, names));
+    }
+    fn body_names(body: &[veln_ast::BodyLine], names: &mut BTreeSet<String>) {
+        for line in body {
+            match &line.kind {
+                veln_ast::BodyLineKind::Let { expr, .. }
+                | veln_ast::BodyLineKind::Expr { expr } => expr_names(expr, names),
+                veln_ast::BodyLineKind::Defer { body, .. } => body_names(body, names),
+            }
+        }
+    }
+    let mut names = BTreeSet::new();
+    for &write in writes {
+        let function = &module.functions[write];
+        body_names(&function.body, &mut names);
+        for contract in &function.contracts {
+            names.extend(
+                contract
+                    .text
+                    .split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .filter(|word| !word.is_empty())
+                    .map(str::to_owned),
+            );
+        }
+    }
+    names
+}
+
+struct PublicationInputs {
+    signature_indices: Vec<usize>,
+    read_aliases: Vec<(usize, veln_ast::PublicAlias)>,
+    publications: BTreeSet<usize>,
+}
+
 struct RegionInputs<'a> {
     module: &'a SurfaceModule,
     functions: &'a [FunctionSignature],
@@ -319,13 +405,33 @@ impl RegionInputs<'_> {
         for &write in writes {
             self.include_write(&mut scoped, write)?;
         }
-        let signature_indices = scoped.signatures.into_iter().collect::<Vec<_>>();
+        let PublicationInputs {
+            signature_indices,
+            read_aliases,
+            publications,
+        } = self.publication_inputs(writes, scoped.signatures);
         let seeds = self.signature_metadata(writes, &signature_indices, &mut scoped.calls);
+        for (terminal, alias) in &read_aliases {
+            include_signature(
+                &mut scoped.calls,
+                self.calls,
+                &key(&self.functions[*terminal]),
+            );
+            include_signature(&mut scoped.calls, self.calls, &publication_key(alias));
+        }
+        for &alias in &publications {
+            include_signature(
+                &mut scoped.calls,
+                self.calls,
+                &publication_key(&self.module.aliases[alias]),
+            );
+        }
         Some(Region {
-            module: self.scoped_module(writes),
+            module: self.scoped_module(writes, &publications),
             seeds,
             failures: scoped.failures,
             signature_indices,
+            read_aliases,
             calls: scoped.calls,
             witness_sites: scoped.witnesses,
         })
@@ -385,11 +491,69 @@ impl RegionInputs<'_> {
         seeds
     }
 
-    fn scoped_module(&self, writes: &[usize]) -> SurfaceModule {
+    fn publication_inputs(
+        &self,
+        writes: &[usize],
+        signatures: BTreeSet<usize>,
+    ) -> PublicationInputs {
+        if self.ownership.publications_by_declaration.is_empty() {
+            return PublicationInputs {
+                signature_indices: signatures.into_iter().collect(),
+                read_aliases: Vec::new(),
+                publications: BTreeSet::new(),
+            };
+        }
+        let names = lookup_names(self.module, writes);
+        let mut inputs = Vec::new();
+        let mut read_aliases = Vec::new();
+        let mut publications = BTreeSet::new();
+        for global in signatures {
+            let signature = &self.functions[global];
+            let key = key(signature);
+            let aliases = self.ownership.publications_by_declaration.get(&key);
+            let written = self
+                .ownership
+                .ast_by_key
+                .get(&key)
+                .is_some_and(|owner| writes.binary_search(owner).is_ok());
+            if written {
+                // Mutable terminals republish their complete admitted chains
+                // after each inference wave, never from a stale alias clone.
+                publications.extend(aliases.into_iter().flatten().copied());
+                inputs.push(global);
+                continue;
+            }
+            let mut aliased = false;
+            for &alias in aliases.into_iter().flatten() {
+                let alias = &self.module.aliases[alias];
+                if alias.name.as_ref().is_some_and(|name| names.contains(name)) {
+                    read_aliases.push((global, alias.clone()));
+                    aliased = true;
+                }
+            }
+            // An immutable source alias is a lookup input, just like an alias
+            // from the reusable base. Keep the terminal too if it is directly
+            // named. Leaf-name matching is deliberately conservative across
+            // owners and lexical shadows; it can only add immutable inputs.
+            if !aliased || names.contains(&signature.name) {
+                inputs.push(global);
+            }
+        }
+        PublicationInputs {
+            signature_indices: inputs,
+            read_aliases,
+            publications,
+        }
+    }
+
+    fn scoped_module(&self, writes: &[usize], aliases: &BTreeSet<usize>) -> SurfaceModule {
         SurfaceModule {
             module: self.module.module.clone(),
             uses: self.module.uses.clone(),
-            aliases: self.module.aliases.clone(),
+            aliases: aliases
+                .iter()
+                .map(|&index| self.module.aliases[index].clone())
+                .collect(),
             effects: self.module.effects.clone(),
             handlers: Vec::new(),
             types: self.module.types.clone(),
@@ -407,7 +571,7 @@ impl RegionInputs<'_> {
 impl Plan {
     pub(super) fn new(
         inference: &coupled::Inference<'_>,
-        functions: &mut [FunctionSignature],
+        functions: &mut Vec<FunctionSignature>,
         handlers: &mut [HandlerSignature],
         calls: &Arc<ExplicitCallTypes>,
         candidates: &[(ExplicitCallSite, CyclicEffectArgument)],
@@ -421,7 +585,36 @@ impl Plan {
         crate::types::effect_inference_counters::record_coupled_replay_plan_functions(
             module.functions.len(),
         );
-        let ownership = Ownership::new(module, functions)?;
+        // Prepare publication once for dependency discovery, not once per
+        // candidate. Temporary aliases are never snapshot indices: each trial
+        // republishes its admitted edges from the current terminal signature.
+        let declaration_count = functions.len();
+        append_publishable_aliases(module, functions, inference.validation_environment);
+        let plan = Self::with_publications(
+            inference,
+            functions,
+            handlers,
+            calls,
+            candidates,
+            failures,
+            declaration_count,
+        );
+        functions.truncate(declaration_count);
+        plan
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn with_publications(
+        inference: &coupled::Inference<'_>,
+        functions: &mut [FunctionSignature],
+        handlers: &mut [HandlerSignature],
+        calls: &Arc<ExplicitCallTypes>,
+        candidates: &[(ExplicitCallSite, CyclicEffectArgument)],
+        failures: &EffectArgumentObservations,
+        declaration_count: usize,
+    ) -> Option<Self> {
+        let module = inference.module;
+        let ownership = Ownership::new(module, functions, declaration_count)?;
         let graph = callable_replay_dependencies(
             module,
             functions,
@@ -493,17 +686,32 @@ impl Region {
         #[cfg(test)]
         {
             crate::types::effect_inference_counters::record_coupled_replay_signature_copies(
-                self.signature_indices.len(),
+                self.signature_indices.len() + self.read_aliases.len(),
             );
             crate::types::effect_inference_counters::record_coupled_replay_witness_entries(
                 self.witness_sites.len(),
             );
         }
-        let signatures = self
+        let mut signatures = self
             .signature_indices
             .iter()
             .map(|&index| functions[index].clone())
-            .collect();
+            .collect::<Vec<_>>();
+        signatures.extend(self.read_aliases.iter().map(|(index, alias)| {
+            // Refresh read aliases at the epoch boundary too: another accepted
+            // release can have changed this terminal since plan construction.
+            let terminal = &functions[*index];
+            FunctionSignature {
+                name: alias.name.clone().unwrap(),
+                module_name: alias.module_name.clone(),
+                package_name: alias.package_name.clone(),
+                visibility: Visibility::Public,
+                node_id: alias.node_id,
+                span: alias.span.clone(),
+                alias_declaration: Some(Arc::new(terminal.clone())),
+                ..terminal.clone()
+            }
+        }));
         let mut local_calls = self.calls.clone();
         local_calls.cyclic_effect_arguments = Arc::new(
             self.witness_sites

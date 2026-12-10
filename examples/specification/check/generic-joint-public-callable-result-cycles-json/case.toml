@@ -1,0 +1,262 @@
+# Compiler/CLI contract: recursive callable-result transport terminates with
+# incomplete-private or mismatch diagnostics. Annotated/clean tails retain
+# argument fs effects, reject consumer net, and allow a later String instance.
+command = ["check", "--json", "."]
+exit = 1
+[stdout]
+format = "json"
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 18
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> fn() -> Int effects [fs]`"
+[diagnostics.span]
+file = "clean_tail.veln"
+line = 6
+column = 20
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 1
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 1
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.0.related.2.span.start.line"
+equals = 6
+[[json_assert]]
+path = "diagnostics.0.related.3.kind"
+equals = "effect_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.0.related.3.span.start.line"
+equals = 1
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.0.related.4.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "direct.veln"
+line = 4
+column = 1
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "direct.veln"
+line = 8
+column = 1
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "direct.veln"
+line = 11
+column = 1
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "local.veln"
+line = 5
+column = 1
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "local.veln"
+line = 10
+column = 1
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "local.veln"
+line = 13
+column = 1
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "ordinary.veln"
+line = 4
+column = 1
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "ordinary.veln"
+line = 8
+column = 1
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "ordinary.veln"
+line = 11
+column = 1
+[[json_assert]]
+path = "diagnostics.9.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "public.veln"
+line = 5
+column = 1
+[[json_assert]]
+path = "diagnostics.10.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "public.veln"
+line = 9
+column = 1
+[[json_assert]]
+path = "diagnostics.11.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "public.veln"
+line = 12
+column = 1
+[[json_assert]]
+path = "diagnostics.12.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "pure.veln"
+line = 5
+column = 1
+[[json_assert]]
+path = "diagnostics.13.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "pure.veln"
+line = 9
+column = 1
+[[json_assert]]
+path = "diagnostics.14.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "pure.veln"
+line = 12
+column = 1
+[[json_assert]]
+path = "diagnostics.15.related.0.kind"
+equals = "repair_hint"
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> fn() -> Int effects [fs]`"
+[diagnostics.span]
+file = "written.veln"
+line = 6
+column = 20
+[[json_assert]]
+path = "diagnostics.16.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.16.related.0.span.start.line"
+equals = 1
+[[json_assert]]
+path = "diagnostics.16.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.16.related.1.span.start.line"
+equals = 1
+[[json_assert]]
+path = "diagnostics.16.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.16.related.2.span.start.line"
+equals = 6
+[[json_assert]]
+path = "diagnostics.16.related.3.kind"
+equals = "effect_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.16.related.3.span.start.line"
+equals = 1
+[[json_assert]]
+path = "diagnostics.16.related.4.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.16.related.4.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `fn() -> fn() -> Int effects [fs]`"
+[diagnostics.span]
+file = "written.veln"
+line = 7
+column = 2

@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::call_query_facts::same_callable_shape;
 
 pub(crate) fn infer_private_function_body_return_types(
     module: &SurfaceModule,
@@ -71,6 +72,10 @@ pub(crate) fn infer_private_function_body_return_types(
     }
 }
 
+// An unresolved ordinary shape may not contain itself at a deeper position.
+// Callable effects are a separate snapshot: cycling through owners with
+// different effects must not disguise the same recursive result equation.
+// This guards structural growth, not assignability or comparison evidence.
 fn inferred_type_contains(inferred: &Type, current: &Type) -> bool {
     if current == &Type::Unknown {
         return false;
@@ -79,10 +84,10 @@ fn inferred_type_contains(inferred: &Type, current: &Type) -> bool {
         Type::Unknown => false,
         Type::Named { args, .. } | Type::VariantRefinement { args, .. } => args
             .iter()
-            .any(|arg| arg == current || inferred_type_contains(arg, current)),
+            .any(|arg| same_callable_shape(arg, current) || inferred_type_contains(arg, current)),
         Type::Record(fields) => fields
             .iter()
-            .any(|(_, ty)| ty == current || inferred_type_contains(ty, current)),
+            .any(|(_, ty)| same_callable_shape(ty, current) || inferred_type_contains(ty, current)),
         Type::Function {
             params,
             variadic,
@@ -92,7 +97,7 @@ fn inferred_type_contains(inferred: &Type, current: &Type) -> bool {
             .iter()
             .chain(variadic.iter().map(Box::as_ref))
             .chain(std::iter::once(return_type.as_ref()))
-            .any(|ty| ty == current || inferred_type_contains(ty, current)),
+            .any(|ty| same_callable_shape(ty, current) || inferred_type_contains(ty, current)),
     }
 }
 

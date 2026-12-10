@@ -1,0 +1,10 @@
+# Compiler/CLI contract: recursive callable-result transport terminates with
+# incomplete-private or mismatch diagnostics. Annotated/clean tails retain
+# argument fs effects, reject consumer net, and allow a later String instance.
+command = ["check", "."]
+exit = 1
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+[stderr]
+format = "empty"

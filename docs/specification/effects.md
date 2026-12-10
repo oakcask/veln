@@ -427,6 +427,24 @@ effect bound remains a legal control. The ordinary-shape-orbit
 and [`human`](../../examples/specification/check/generic-joint-public-ordinary-shape-orbits-human/)
 examples cover this omission boundary.
 
+A private function can end by calling a factory that returns a second function,
+whose body in turn returns the first function as a value. This callable-result
+cycle requires a recursive ordinary result type rather than a finite inferred
+type. Different nested callable effects do not resolve that ordinary type
+equation. Checking this unresolved callable-result cycle terminates with
+`type.private_inference_incomplete`; a written result or an independent tail
+can instead expose an ordinary `type.mismatch`. This does not infer recursive
+types or disable inference for finite callable-result chains. A rejected
+consumer still contributes neither its invocation effects nor its type
+constraints; independent argument effects and later valid instances remain.
+The callable-result-cycle
+[`JSON`](../../examples/specification/check/generic-joint-public-callable-result-cycles-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-callable-result-cycles-human/)
+examples check the cyclic boundary and annotated or independent-tail controls.
+The [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/callable_result_cycles.rs)
+also contrast finite higher-order chains with cyclic transport across
+declaration orders, direct calls, and ordinary-only or transparent aliases.
+
 Each stage of a chained pipeline has its own argument comparison, even when
 nested stages start at the same source position. Rejecting a later stage does
 not reject the earlier stage's independent evaluation effects or reuse its
@@ -1923,8 +1941,10 @@ sections.
   The [`factory-release tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/local_release_replay.rs)
   additionally measure total coupled private reinference, release-probe bodies,
   prepared dependency and admission-group work, signature copies, and replayed witness entries for
-  independent monomorphic factory/wrapper pairs at adjacent sizes, with accepted
-  widening controls. These include work outside a recursive effect component.
+  independent factory/wrapper pairs at adjacent sizes, including monomorphic
+  calls with no alias or an unused source alias, explicit joint public calls,
+  and source-loaded dependency re-export chains, with accepted widening controls.
+  These include work outside a recursive effect component.
   These checks constrain their named workloads. They do not establish a general
   complexity, total-memory, or wall-clock guarantee.
 - Context-free structural function effect inference:

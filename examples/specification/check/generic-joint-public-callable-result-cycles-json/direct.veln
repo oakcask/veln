@@ -1,0 +1,13 @@
+fn consume<T, effect E>(x: T) -> Int effects [net]
+ 1
+end
+fn wrapper0()
+ consume<fn() -> Int>(factory())
+ factory()
+end
+fn factory()
+ wrapper1
+end
+fn wrapper1()
+ wrapper0
+end
