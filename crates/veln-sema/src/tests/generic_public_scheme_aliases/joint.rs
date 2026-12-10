@@ -458,3 +458,9 @@ mod private_effect_publication;
 mod aggregate_cyclic_values;
 
 mod aggregate_cyclic_admission;
+
+mod rejected_producer_publication;
+
+mod qualified_block_annotations;
+
+mod nested_callable_orbits;

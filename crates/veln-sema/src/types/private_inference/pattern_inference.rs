@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashMap;
 
 pub(crate) fn infer_match_scrutinee_type_from_constructor_patterns(
     arms: &[MatchArm],
@@ -227,4 +228,45 @@ fn collect_private_pattern_bindings(
                 && !(allow_captured_shadow && bindings.can_bind_let_pattern(name, pattern)) => {}
         _ => collect_pattern_bindings(pattern, ty, bindings),
     }
+}
+
+// Typed pattern collection can omit invalid names. Match by the newly created
+// binding name, not by assuming a one-to-one ordinal mapping with the pattern.
+pub(super) fn apply_result_recovery_to_pattern(
+    pattern: &Pattern,
+    recovery: &crate::semantic_model::ResultRecovery,
+    bindings: &mut [Binding],
+) {
+    if !recovery.has_recovery() {
+        return;
+    }
+    let mut by_name = bindings
+        .iter_mut()
+        .map(|binding| (binding.name.clone(), binding))
+        .collect::<HashMap<_, _>>();
+    fn apply(
+        pattern: &Pattern,
+        recovery: &crate::semantic_model::ResultRecovery,
+        by_name: &mut HashMap<String, &mut Binding>,
+    ) {
+        match &pattern.kind {
+            PatternKind::Binding(name) => {
+                if let Some(binding) = by_name.get_mut(name) {
+                    binding.private_recovery_only = recovery.clone();
+                }
+            }
+            PatternKind::Record(fields) => {
+                for field in fields {
+                    apply(&field.pattern, &recovery.field(&field.name), by_name);
+                }
+            }
+            PatternKind::Constructor { args, .. } => {
+                for arg in args {
+                    apply(arg, recovery, by_name);
+                }
+            }
+            _ => {}
+        }
+    }
+    apply(pattern, recovery, &mut by_name);
 }

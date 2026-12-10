@@ -31,6 +31,7 @@ pub(super) fn infer_private_list_type(
                 ty: Type::Unknown,
                 may_contribute: false,
                 accepted: false,
+                recovery_only: Default::default(),
                 needs_constructor_context: false,
             };
         };
@@ -45,6 +46,7 @@ pub(super) fn infer_private_list_type(
         ty: Type::vec(item_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
+        recovery_only: Default::default(),
         needs_constructor_context: false,
     }
 }
@@ -90,6 +92,7 @@ pub(super) fn infer_private_dict_type(
                 ty: Type::Unknown,
                 may_contribute: false,
                 accepted: false,
+                recovery_only: Default::default(),
                 needs_constructor_context: false,
             };
         };
@@ -101,6 +104,7 @@ pub(super) fn infer_private_dict_type(
                 ty: Type::Unknown,
                 may_contribute: false,
                 accepted: false,
+                recovery_only: Default::default(),
                 needs_constructor_context: false,
             };
         };
@@ -118,6 +122,7 @@ pub(super) fn infer_private_dict_type(
         ty: Type::dict(key_type, value_type),
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
+        recovery_only: Default::default(),
         needs_constructor_context: false,
     }
 }
@@ -157,7 +162,7 @@ fn infer_private_aggregate_component(
     } else {
         context.infer_outcome(expr, item_type_unknown_as_none(&inferred_context))
     };
-    if !actual.may_contribute {
+    if !actual.may_contribute || actual.recovery_only.has_recovery() {
         context.bindings.rollback_inference_transaction();
         return;
     }
@@ -250,25 +255,30 @@ fn private_aggregate_component_rejected(
         )
 }
 
-pub(crate) fn infer_private_record_type(
+pub(super) fn infer_private_record_type(
     fields: &[RecordField],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     if fields.is_empty()
         && let Some(expected) = expected
         && expected.dict_parts().is_some()
     {
-        return expected.clone();
+        return PrivateExprInference::successful(expected.clone());
     }
     context.accepted &= record_fields_are_unique(fields);
-    Type::Record(
+    let mut recovered_fields = Vec::new();
+    let ty = Type::Record(
         fields
             .iter()
             .map(|field| {
                 let field_expected =
                     expected.and_then(|expected| expected.record_field(&field.name));
-                let actual = context.infer(&field.expr, field_expected);
+                let outcome = context.infer_outcome(&field.expr, field_expected);
+                if outcome.recovery_only.has_recovery() {
+                    recovered_fields.push((field.name.clone(), outcome.recovery_only));
+                }
+                let actual = outcome.ty;
                 let actual = match field_expected {
                     Some(expected) => {
                         inferred_private_aggregate_member_type(actual, expected, context.adts)
@@ -278,7 +288,10 @@ pub(crate) fn infer_private_record_type(
                 (field.name.clone(), actual)
             })
             .collect(),
-    )
+    );
+    let mut outcome = PrivateExprInference::successful(ty);
+    outcome.recovery_only = crate::semantic_model::ResultRecovery::record(recovered_fields);
+    outcome
 }
 
 pub(super) fn inferred_private_aggregate_member_type(

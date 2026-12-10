@@ -168,7 +168,7 @@ pub(crate) fn infer_private_function_tail_type(
     let mut bindings = private_function_body_bindings(function, signatures_by_path);
     let mut failures = 0;
     let type_parameters = TypeParameterIdentityContext::for_function(function);
-    infer_private_body_type(
+    let outcome = infer_private_body_type(
         &function.body,
         None,
         function.module_name.as_deref(),
@@ -180,8 +180,12 @@ pub(crate) fn infer_private_function_tail_type(
         returns_by_path,
         adts,
         &mut failures,
-    )
-    .ty
+    );
+    if !outcome.recovery_only.has_recovery() {
+        outcome.ty
+    } else {
+        Type::Unknown
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -331,10 +335,10 @@ fn infer_private_let_line(
             )
         })
         .flatten();
-    let (ty, may_contribute, initializer_accepted) = if let Some(scheme) = &scheme {
+    let (ty, may_contribute, initializer_accepted, recovery_only) = if let Some(scheme) = &scheme {
         // Retaining a scheme is not monotype selection. Bypass the value
         // query so an inert transparent alias does not reject its block.
-        (scheme.ty(), true, true)
+        (scheme.ty(), true, true, Default::default())
     } else {
         infer_private_let_initializer(
             expr,
@@ -368,6 +372,7 @@ fn infer_private_let_line(
         // in the enclosing query, independently of all recovered local types.
         collect_pattern_bindings(pattern, &ty, context.bindings);
     }
+    apply_result_recovery_to_pattern(pattern, &recovery_only, &mut context.bindings[count..]);
     if context.bindings.len() > count {
         context.bindings.link_monotype_alias(count, alias_source);
         // Like the body checker, inherit identity only from a reliable direct
@@ -441,7 +446,7 @@ fn infer_private_let_initializer(
     annotation_type: Option<Type>,
     single_binding: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> (Type, bool, bool) {
+) -> (Type, bool, bool, crate::semantic_model::ResultRecovery) {
     match annotation_type {
         Some(annotation_type) => {
             // A call can admit its arguments before its fixed result is
@@ -463,11 +468,16 @@ fn infer_private_let_initializer(
             } else {
                 context.bindings.rollback_inference_transaction();
             }
-            (annotation_type, may_contribute, accepted)
+            (
+                annotation_type,
+                may_contribute,
+                accepted,
+                Default::default(),
+            )
         }
         None => {
             let actual = context.infer_unannotated_initializer_outcome(expr, single_binding);
-            (actual.ty, true, actual.accepted)
+            (actual.ty, true, actual.accepted, actual.recovery_only)
         }
     }
 }

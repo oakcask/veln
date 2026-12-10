@@ -41,6 +41,13 @@ impl TypeEnvironment {
             actual,
             caller.module_name.as_deref(),
             caller.package_name.as_deref(),
+            |actual| {
+                expected.is_some_and(|expected| {
+                    !crate::type_relations::is_assignable_with_registry(
+                        expected, actual, &self.adts,
+                    )
+                })
+            },
         )
     }
 }

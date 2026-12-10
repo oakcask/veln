@@ -16,6 +16,7 @@ const SOURCE: &str = r#"fn demo() -> Int
 end
 "#;
 
+mod annotation_paths;
 mod control_flow_recovery;
 mod declaration_boundaries;
 mod formatting;

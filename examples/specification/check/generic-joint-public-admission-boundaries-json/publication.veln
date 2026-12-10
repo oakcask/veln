@@ -1,0 +1,17 @@
+pub type State
+ pub Visible
+ Hidden
+end
+fn original<T, effect E>(value: T) -> State::Hidden effects [net]
+ Hidden
+end
+pub fn renamed = original
+pub fn chained = renamed
+fn wrapper() -> ()
+ let local = chained
+ local<Int>(42)
+ ()
+end
+pub fn main() -> ()
+ wrapper()
+end

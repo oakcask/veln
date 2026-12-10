@@ -94,13 +94,20 @@ fn alias_target_names(
         })
         .collect::<HashMap<_, _>>();
     for (index, alias) in aliases.iter().enumerate() {
-        names
+        let target = names
             .entry((
                 alias.package_name.clone(),
                 alias.module_name.clone(),
                 alias.name.clone().unwrap(),
             ))
             .or_insert(Target::Alias(index));
+        // A previously admitted snapshot is not the source declaration. Follow
+        // its source edge again so rebuilt chains see the current terminal's
+        // inferred types/effects instead of retaining an earlier alias clone.
+        if matches!(*target, Target::Function(function) if functions[function].alias_declaration.is_some())
+        {
+            *target = Target::Alias(index);
+        }
     }
     names
 }
@@ -196,3 +203,7 @@ fn alias_signature(alias: &PublicAlias, target: &FunctionSignature) -> FunctionS
         ..target.clone()
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/generic_alias_publication_eligibility.rs"]
+mod publication_eligibility_tests;

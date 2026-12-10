@@ -21,7 +21,8 @@ pub(crate) fn infer_private_match_type(
         MatchScrutineePatternInference::Uninferred
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
-    let scrutinee_type = context.infer(scrutinee, scrutinee_expected.as_ref());
+    let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
+    let scrutinee_type = scrutinee_outcome.ty;
     context.bindings.match_refinements.prepare_module_root(
         scrutinee,
         context
@@ -36,7 +37,8 @@ pub(crate) fn infer_private_match_type(
         context.bindings,
         context.current_module,
         context.adts,
-    );
+    )
+    .with_recovery(scrutinee_outcome.recovery_only);
     infer_private_control_flow_results(
         arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),
         Some(scope),
@@ -108,7 +110,7 @@ fn infer_private_control_flow_results<'a>(
             .bindings
             .match_refinements
             .restore(refinement_frames);
-        if !pattern_accepted || !outcome.may_contribute {
+        if !pattern_accepted || !outcome.may_contribute || outcome.recovery_only.has_recovery() {
             context.bindings.rollback_inference_transaction();
             context.bindings.truncate(binding_count);
             continue;

@@ -90,7 +90,7 @@ impl<'a> ExprParser<'a> {
         (
             Some(normalize_type_text(parts)),
             Box::new(LocalTypeAnnotation {
-                paths: cleanup_type_paths(self.source, &tokens),
+                paths: type_paths_from_tokens(self.source, &tokens),
                 variant_refinements: refinements,
                 effect_labels: super::type_paths::annotation_effect_spans(self.source, &tokens),
             }),
@@ -525,56 +525,4 @@ fn body_line_range(line: &BodyLine) -> TextRange {
             TextRange::new(span.start.offset, span.end.offset)
         }
     }
-}
-
-fn cleanup_type_paths(source: &SourceFile, tokens: &[Token]) -> Vec<TypePathSegments> {
-    let mut paths = Vec::new();
-    let mut cursor = 0usize;
-    while cursor < tokens.len() {
-        // Function effects are labels, not nominal type references. Match the
-        // declaration-body annotation scanner for block-local annotations.
-        if tokens[cursor].kind == TokenKind::Effects {
-            cursor = super::type_paths::skip_effect_clause(tokens, cursor);
-            continue;
-        }
-        if !matches!(
-            tokens[cursor].kind,
-            TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole
-        ) || tokens.get(cursor + 1).map(|token| token.kind) != Some(TokenKind::DoubleColon)
-        {
-            cursor += 1;
-            continue;
-        }
-        let mut segments = vec![tokens[cursor].text.clone()];
-        let mut segment_spans = vec![source.span(tokens[cursor].range)];
-        cursor += 2;
-        while let Some(token) = tokens.get(cursor) {
-            if !matches!(
-                token.kind,
-                TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole
-            ) {
-                break;
-            }
-            segments.push(token.text.clone());
-            segment_spans.push(source.span(token.range));
-            cursor += 1;
-            if tokens.get(cursor).map(|token| token.kind) != Some(TokenKind::DoubleColon) {
-                break;
-            }
-            cursor += 1;
-        }
-        if segments.len() > 1 {
-            let mut application_span = segment_spans.first().expect("type path segment").clone();
-            application_span.end = segment_spans.last().expect("type path segment").end;
-            let written = segments.join("::");
-            paths.push(TypePathSegments {
-                segments,
-                segment_spans,
-                type_argument_count: 0,
-                application_span,
-                written,
-            });
-        }
-    }
-    paths
 }

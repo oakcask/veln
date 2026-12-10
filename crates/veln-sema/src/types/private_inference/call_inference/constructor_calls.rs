@@ -245,7 +245,7 @@ impl PrivatePayloadInferencePlan {
         } else {
             context.infer_nested_expected_outcome(arg, payload_expected)
         };
-        outcome.may_contribute.then(|| {
+        (outcome.may_contribute && !outcome.recovery_only.has_recovery()).then(|| {
             if self.widens_aggregate_member {
                 inferred_private_aggregate_member_type(outcome.ty, payload_expected, context.adts)
             } else {

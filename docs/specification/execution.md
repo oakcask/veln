@@ -376,6 +376,13 @@ widening occurs at the operator boundary, not by selecting a `Float` instance.
 The [`numeric-operand JVM example`](../../examples/specification/run/generic-joint-public-numeric-operand-calls/)
 observes single, left-to-right evaluation through public and transparent local
 aliases for arithmetic, comparison, and unary negation.
+A monomorphic higher-order callback produced by an ordinary generic function
+can cross the same joint-call boundary. Its nested parameter and result
+effects retain their static variance without adding runtime type arguments.
+A legal qualified generic annotation inside the argument block neither omits
+nor replays the owning body. The
+[`nested-callable annotation example`](../../examples/specification/run/generic-joint-public-nested-callable-annotations/)
+executes these accepted forms through the shared JVM body.
 This boundary requires declaration sources;
 artifact-only linkage, omitted-argument joint inference, and joint monotype
 function-value selection remain unsupported.

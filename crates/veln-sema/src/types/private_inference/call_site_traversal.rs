@@ -223,9 +223,13 @@ pub(crate) fn collect_private_callback_let_bindings(
             )
         })
         .flatten();
+    let mut recovery_only = crate::semantic_model::ResultRecovery::default();
     let ty = annotation_type.unwrap_or_else(|| {
+        if let Some(scheme) = &scheme {
+            return scheme.ty();
+        }
         let mut failures = 0;
-        infer_private_signature_expr_type_with_failures(
+        let outcome = infer_private_signature_expr_type_with_failures(
             expression,
             None,
             context.current_module,
@@ -236,11 +240,13 @@ pub(crate) fn collect_private_callback_let_bindings(
             context.returns_by_path,
             context.adts,
             &mut failures,
-        )
-        .ty
+        );
+        recovery_only = outcome.recovery_only;
+        outcome.ty
     });
     let count = bindings.len();
     collect_let_pattern_bindings(pattern, &ty, initializer_private_function, bindings);
+    apply_result_recovery_to_pattern(pattern, &recovery_only, &mut bindings[count..]);
     if let Some(binding) = bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }
@@ -458,7 +464,14 @@ fn collect_private_omitted_call_constraints(
                     context.constraints.adts,
                     &mut failures,
                 );
-                if failures == 0 && actual.may_contribute && !actual.ty.contains_unknown() {
+                // Recovery shapes support independent diagnostics, not an
+                // omitted signature slot. In particular, an unresolved unused
+                // explicit binder can leave a concrete but rejected result.
+                if failures == 0
+                    && actual.accepted
+                    && actual.may_contribute
+                    && !actual.ty.contains_unknown()
+                {
                     update_private_signature_param(
                         context.constraints.functions,
                         target_key,

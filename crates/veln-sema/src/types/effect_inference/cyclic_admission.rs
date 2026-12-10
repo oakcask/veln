@@ -3,7 +3,6 @@ mod orbit;
 use super::*;
 use crate::types::call_query_facts::{
     CyclicEffectArgument, EffectArgumentObservations, ExplicitCallSite, same_callable_shape,
-    union_callable_effects,
 };
 use orbit::ComponentOrbit;
 
@@ -72,6 +71,16 @@ impl EffectInference<'_> {
         varying.sort_by(|(left, _), (right, _)| left.cmp(right));
         for (site, arguments) in varying {
             for argument in arguments {
+                // Accepted observations cannot sustain a rejection. Keep the
+                // peer for variation detection, but do not replay a candidate
+                // which every consumer's type relation will ignore.
+                if crate::type_relations::is_assignable_with_registry(
+                    &argument.expected,
+                    &argument.actual,
+                    self.adts.as_ref(),
+                ) {
+                    continue;
+                }
                 progressed |= self.retain_cyclic_argument(&site, &argument);
                 if !candidates.iter().any(
                     |(old_site, old): &(ExplicitCallSite, CyclicEffectArgument)| {
@@ -159,24 +168,18 @@ impl EffectInference<'_> {
         site: &ExplicitCallSite,
         argument: &CyclicEffectArgument,
     ) -> bool {
-        let mut changed = false;
         let calls = Arc::make_mut(&mut self.explicit_calls);
         let retained = Arc::make_mut(&mut calls.cyclic_effect_arguments)
             .entry(site.clone())
             .or_default();
-        if let Some(old) = retained
-            .iter_mut()
-            .find(|old| same_comparison(old, argument))
-        {
-            changed |= union_callable_effects(&mut old.actual, &argument.actual);
-        } else {
-            retained.push(argument.clone());
-            changed = true;
+        if retained.iter().any(|old| same_comparison(old, argument)) {
+            return false;
         }
-        if changed {
-            self.refresh_call_facts();
-        }
-        changed
+        // Preserve actual observations independently. Union at every callable
+        // path is not monotone under function-parameter contravariance.
+        retained.push(argument.clone());
+        self.refresh_call_facts();
+        true
     }
 
     fn refresh_call_facts(&mut self) {
@@ -298,7 +301,7 @@ impl EffectInference<'_> {
 }
 
 fn same_comparison(left: &CyclicEffectArgument, right: &CyclicEffectArgument) -> bool {
-    left.expected == right.expected && same_callable_shape(&left.actual, &right.actual)
+    left.expected == right.expected && left.actual == right.actual
 }
 
 fn varying_arguments(mut combined: EffectArgumentObservations) -> EffectArgumentObservations {
@@ -312,12 +315,12 @@ fn varying_arguments(mut combined: EffectArgumentObservations) -> EffectArgument
             }) {
                 continue;
             }
-            if let Some(retained) = varying.iter_mut().find(|retained| {
-                retained.expected == argument.expected
-                    && same_callable_shape(&retained.actual, &argument.actual)
-            }) {
-                union_callable_effects(&mut retained.actual, &argument.actual);
-            } else {
+            // Retain each distinct observation, not a type synthesized by
+            // unioning effects through positive and negative positions.
+            if !varying
+                .iter()
+                .any(|retained| same_comparison(retained, argument))
+            {
                 varying.push(argument.clone());
             }
         }

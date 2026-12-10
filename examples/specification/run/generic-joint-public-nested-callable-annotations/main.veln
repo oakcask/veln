@@ -1,0 +1,31 @@
+use api
+fn identity<T>(x: T) -> T
+ x
+end
+fn make<T>(x: T) -> fn(T) -> T
+ identity
+end
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn callback() -> Int
+ wrapper()
+end
+fn wrapper() -> Int
+ let produced = make(callback)
+ sink<fn(fn() -> Int) -> fn() -> Int effects [net]>(produced)
+ 1
+end
+fn echo<T, effect E>(x: T) -> T effects [stdio]
+ stdio::println("called")
+ x
+end
+pub fn renamed = echo
+pub fn main() -> Int effects [stdio, net]
+ let value = renamed<Int>(begin
+ let item: api::Item<Int> = api::Item(1)
+ 1
+ end)
+ wrapper()
+end

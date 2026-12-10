@@ -1,14 +1,17 @@
 use super::*;
 
-pub(super) fn finish_function_facts(module: &SurfaceModule, environment: &mut TypeEnvironment) {
+fn unpublishable_function_declarations(
+    module: &SurfaceModule,
+    functions: &[FunctionSignature],
+    environment: &TypeEnvironment,
+) -> HashSet<FunctionPublicationKey> {
     // Publication eligibility belongs to the signature, not to the source
     // visibility. Private bodies keep their local types; only an attempted
     // public alias is withheld when that signature cannot cross the boundary.
-    let alias_target_keys = environment
-        .resolved_function_alias_targets(module)
+    let alias_target_keys = crate::types::public_aliases::function_alias_targets(module, functions)
         .map(|(_, target)| function_publication_key(target.declaration()))
         .collect::<HashSet<_>>();
-    let unpublishable = module
+    module
         .functions
         .iter()
         .filter(|function| {
@@ -25,7 +28,35 @@ pub(super) fn finish_function_facts(module: &SurfaceModule, environment: &mut Ty
             )
         })
         .map(source_function_publication_key)
-        .collect::<HashSet<_>>();
+        .collect()
+}
+
+impl TypeEnvironment {
+    // This gate is shared by provisional queries and final publication. It
+    // checks source annotations, not quarantined/recovered signature shapes,
+    // and follows terminal declaration identity through imported aliases.
+    pub(crate) fn function_alias_publication_filter(
+        &self,
+        module: &SurfaceModule,
+        functions: &[FunctionSignature],
+    ) -> impl Fn(&FunctionSignature) -> bool + use<> {
+        let mut unpublishable = if module
+            .aliases
+            .iter()
+            .any(|alias| alias.kind == PublicAliasKind::Function)
+        {
+            unpublishable_function_declarations(module, functions, self)
+        } else {
+            HashSet::new()
+        };
+        unpublishable.extend(self.unpublished_functions.iter().cloned());
+        move |target| !unpublishable.contains(&function_publication_key(target.declaration()))
+    }
+}
+
+pub(super) fn finish_function_facts(module: &SurfaceModule, environment: &mut TypeEnvironment) {
+    let unpublishable =
+        unpublishable_function_declarations(module, &environment.functions, environment);
     environment.unpublished_functions.extend(
         module
             .functions

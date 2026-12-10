@@ -1015,6 +1015,8 @@ types and dependencies on quarantined public ADTs. The source declaration remain
 private and usable locally; creating a public alias does not quarantine its local
 signature. A rejected alias is absent from callable facts, including through
 chains, imports, source-loaded package exports, and function-value selection.
+A rejected public alias cannot become a callable scheme through an unannotated
+local alias, nor add its terminal's invocation effects to a private wrapper.
 A legal neighboring export remains available. An alias cannot access a private
 function through another module's import or republish a quarantined public
 signature. Alias cycles do not create schemes.
@@ -1662,6 +1664,27 @@ make the rejected body valid. The private-publication
 and [`human`](../../examples/specification/check/generic-joint-public-private-effect-publication-human/)
 examples retain the callback mismatch and incomplete inference without a
 caller mismatch derived from the rejected result.
+A recovery result from an unresolved explicit type argument cannot determine
+an omitted private parameter, even when the unresolved binder is unused in the
+signature. For example, a rejected `renamed<Int, Missing>(42)` passed to
+`relay(value)` does not fix `value` to `Int`; an independent `relay("valid")`
+can determine `String` in either call order. Transporting the rejected result
+through an unannotated local or private wrapper does not make it an accepted
+constraint. Known parameter structure still checks independent argument errors
+in the rejected producer. Earlier accepted aggregate members remain available
+for ordinary recovery; they are not substitutions from that rejected call.
+
+The same admission boundary applies to compiler-known typed calls inside a
+joint call's argument block. An unresolved annotation in
+`channel::bounded<Missing>(1)` rejects that enclosing instance. The channel
+expression's independent `concurrency` requirement remains, but the enclosing
+invocation's effects and tentative completion of outer locals do not.
+A legal qualified generic block annotation such as `api::Item<Int>` instead
+preserves the enclosing invocation and its effects. The admission-boundary
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-boundaries-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-boundaries-human/)
+examples corroborate these distinctions and the rejected-export boundary.
+
 The checked
 [`private-result example`](../../examples/specification/check/generic-joint-public-nominal-private-results/)
 and

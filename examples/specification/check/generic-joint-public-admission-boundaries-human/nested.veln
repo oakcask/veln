@@ -1,0 +1,21 @@
+fn identity<T>(x: T) -> T
+ x
+end
+fn make<T>(x: T) -> fn(T) -> T
+ identity
+end
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn callback() -> Int
+ wrapper()
+end
+fn wrapper() -> Int
+ let produced = make(callback)
+ sink<fn(fn() -> Int) -> fn() -> Int>(produced)
+ 1
+end
+pub fn caller() -> Int
+ wrapper()
+end

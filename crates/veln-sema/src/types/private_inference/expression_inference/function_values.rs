@@ -25,13 +25,19 @@ pub(super) fn infer_private_signature_name_type(
                 bindings.caller(),
             );
         }
-        return PrivateExprInference::successful(infer_private_local_name_type(
+        let recovery = bindings[index].private_recovery_only.clone();
+        let accepted = !recovery.has_recovery();
+        let ty = infer_private_local_name_type(
             index,
             expected,
             bindings,
             adts,
             signatures.map(|signatures| signatures.explicit_calls.as_ref()),
-        ));
+        );
+        let mut outcome = PrivateExprInference::successful(ty);
+        outcome.accepted = accepted;
+        outcome.recovery_only = recovery;
+        return outcome;
     }
     if let Some(environment) = value_environment {
         match environment.module_value_path_in_owner(segments, current_module, current_package) {
@@ -75,6 +81,7 @@ pub(super) fn infer_private_signature_name_type(
             ty,
             may_contribute: true,
             accepted: true,
+            recovery_only: Default::default(),
             needs_constructor_context,
         };
     }
@@ -183,6 +190,7 @@ fn private_function_value_type(
             ty: evidence.ty,
             may_contribute: true,
             accepted: evidence.selected,
+            recovery_only: Default::default(),
             needs_constructor_context: false,
         })
         .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
@@ -205,6 +213,7 @@ fn private_function_value_type(
         ty,
         may_contribute: accepted,
         accepted,
+        recovery_only: Default::default(),
         needs_constructor_context: false,
     }
 }

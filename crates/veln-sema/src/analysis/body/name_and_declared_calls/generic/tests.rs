@@ -175,3 +175,71 @@ fn invalid_explicit_effect_annotations_rollback_argument_completion() {
         assert!(checker.inferred_effects.iter().all(|e| e.effect == "fs"));
     }
 }
+
+#[test]
+fn compiler_known_annotation_failure_rolls_back_joint_local_and_instance_facts() {
+    for valid in [false, true] {
+        let element = if valid { "Int" } else { "String" };
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            format!(
+                "fn consume<T, effect E>(value: Vec<T>) -> () effects [net]\n ()\nend\n\
+                 pub fn sink = consume\nfn keep<T, effect E>(value: Vec<T>) -> ()\n ()\nend\n\
+                 pub fn kept = keep\nfn caller() -> ()\n let xs = []\n\
+                 sink<Int>(begin\n channel::bounded<{}>(1)\n xs\n end)\n\
+                 kept<{element}>(xs)\n let fixed: Vec<{element}> = xs\n ()\nend\n",
+                if valid { "Int" } else { "Missing" }
+            ),
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty());
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let environment = TypeEnvironment::from_module(&module);
+        let caller = module
+            .functions
+            .iter()
+            .find(|f| f.name.as_deref() == Some("caller"))
+            .unwrap();
+        let mut interner = VariantDiagnosticInterner::default();
+        let mut checker =
+            FunctionChecker::for_source_declaration(caller, &environment, &mut interner);
+        checker.check_function_annotations();
+        for (index, line) in caller.body.iter().enumerate() {
+            checker.check_body_line(index, line);
+            let xs = checker.visible_binding_index("xs").unwrap();
+            if index == 1 {
+                assert_eq!(
+                    checker.binding_type(xs),
+                    Type::vec(if valid { Type::int() } else { Type::Unknown })
+                );
+                assert_eq!(checker.checked_call_types.generic.len(), usize::from(valid));
+                assert!(
+                    checker
+                        .inferred_effects
+                        .iter()
+                        .any(|effect| effect.effect == "concurrency")
+                );
+                assert_eq!(
+                    checker
+                        .inferred_effects
+                        .iter()
+                        .any(|effect| effect.effect == "net"),
+                    valid
+                );
+            }
+            if index >= 2 {
+                assert_eq!(
+                    checker.binding_type(xs),
+                    Type::vec(if valid { Type::int() } else { Type::string() })
+                );
+                assert_eq!(
+                    checker.checked_call_types.generic.len(),
+                    1 + usize::from(valid)
+                );
+            }
+        }
+        // Unresolved type diagnostics belong to name checking, not this body
+        // pass; no false downstream mismatch is permitted in either pass.
+        assert!(checker.diagnostics.is_empty(), "{:#?}", checker.diagnostics);
+    }
+}

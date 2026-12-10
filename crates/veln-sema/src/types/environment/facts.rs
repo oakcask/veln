@@ -149,7 +149,7 @@ fn from_module_with_base_classified(
     // Effect inference historically builds a module-only, pre-quarantine registry.
     // A base environment changes that input, so retain its existing fallback.
     let inference_adts = base.is_none().then(|| declarations.adts.clone());
-    let validation_environment =
+    let mut validation_environment =
         path_classification_environment(module, base, declarations.clone());
     quarantine_invalid_variant_refinement_declaration_types(
         module,
@@ -157,6 +157,10 @@ fn from_module_with_base_classified(
         &mut declarations.effects,
         &mut declarations.adts,
     );
+    // Path classification precedes declaration quarantine. Callable admission
+    // must see the resulting dependency quarantine, including newly rejected
+    // source ADTs, just as final function publication does.
+    validation_environment.adts = declarations.adts.clone();
     let callables = callable_facts(
         module,
         base,

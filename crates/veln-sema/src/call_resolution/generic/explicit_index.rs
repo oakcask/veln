@@ -153,7 +153,11 @@ impl ExplicitCallTypes {
         functions: &[FunctionSignature],
         environment: &TypeEnvironment,
     ) -> Self {
-        let aliases = crate::types::public_aliases::function_alias_signatures(module, functions);
+        let aliases = crate::types::public_aliases::function_alias_signatures_with_target_filter(
+            module,
+            functions,
+            environment.function_alias_publication_filter(module, functions),
+        );
         let with_aliases;
         let functions = if aliases.is_empty() {
             functions

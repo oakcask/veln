@@ -1,0 +1,30 @@
+fn original<T, U, effect E>(value: T) -> T
+ value
+end
+pub fn renamed = original
+fn relay(value) -> ()
+ ()
+end
+pub fn main() -> ()
+ relay(renamed<Int, Missing>("bad"))
+ relay("valid")
+end
+fn local_relay(value) -> ()
+ ()
+end
+pub fn local_transport() -> ()
+ let rejected = renamed<Int, Missing>(42)
+ let alias = rejected
+ local_relay(alias)
+ local_relay("valid")
+end
+fn produce()
+ renamed<Int, Missing>(42)
+end
+fn wrapper_relay(value) -> ()
+ ()
+end
+pub fn wrapper_transport() -> ()
+ wrapper_relay(produce())
+ wrapper_relay("valid")
+end

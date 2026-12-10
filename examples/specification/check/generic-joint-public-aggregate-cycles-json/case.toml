@@ -143,7 +143,7 @@ equals = {"file": "main.veln", "start": {"line": 37, "column": 2, "offset": 780}
 
 [[diagnostics]]
 id = "type.mismatch"
-message = "expected `fn() -> Int effects [main::Other, fs, db]`, but found `fn() -> Int effects [net, fs, db]`"
+message = "expected `fn() -> Int effects [main::Other, fs, db]`, but found `fn() -> Int effects [net, fs]`"
 [diagnostics.span]
 file = "main.veln"
 line = 58
@@ -159,7 +159,7 @@ equals = "fn() -> Int effects [main::Other, fs, db]"
 
 [[json_assert]]
 path = "diagnostics.2.details.actual_type"
-equals = "fn() -> Int effects [net, fs, db]"
+equals = "fn() -> Int effects [net, fs]"
 
 [[json_assert]]
 path = "diagnostics.2.details.nested_incompatibility.path"

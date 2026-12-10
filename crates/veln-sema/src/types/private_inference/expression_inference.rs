@@ -42,6 +42,10 @@ pub(super) struct PrivateExprInference {
     // Independent of recovery shape and constraint contribution. Failed probes
     // may supply useful bounds without proving an invocation was selected.
     pub(super) accepted: bool,
+    // A rejected producer's result shape is diagnostic context, not an
+    // omitted-signature contribution. This is separate from whole-expression
+    // admission: aggregates can retain earlier accepted members after an error.
+    pub(super) recovery_only: crate::semantic_model::ResultRecovery,
     // A named unannotated initializer can defer its own constructor ambiguity
     // until later same-scope uses complete its monotype. Discarded values cannot.
     pub(super) needs_constructor_context: bool,
@@ -138,8 +142,8 @@ fn infer_private_expr_with_context(
     if let Some(ty) = infer_private_leaf_type(expr) {
         return PrivateExprInference::successful(ty);
     }
-    if let Some(ty) = infer_private_branch_type(expr, expected, context) {
-        return PrivateExprInference::successful(ty);
+    if let Some(outcome) = infer_private_branch_type(expr, expected, context) {
+        return outcome;
     }
     if let Some(outcome) = infer_private_value_type(expr, expected, context) {
         return outcome;
@@ -164,6 +168,7 @@ impl PrivateExprInference {
             ty,
             may_contribute: false,
             accepted: false,
+            recovery_only: Default::default(),
             needs_constructor_context: false,
         }
     }
@@ -173,6 +178,7 @@ impl PrivateExprInference {
             ty,
             may_contribute: true,
             accepted: true,
+            recovery_only: Default::default(),
             needs_constructor_context: false,
         }
     }
@@ -196,26 +202,28 @@ fn infer_private_branch_type(
     expr: &Expr,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<Type> {
+) -> Option<PrivateExprInference> {
     match &expr.kind {
-        ExprKind::Match { scrutinee, arms } => {
-            Some(infer_private_match_type(scrutinee, arms, expected, context))
-        }
+        ExprKind::Match { scrutinee, arms } => Some(PrivateExprInference::successful(
+            infer_private_match_type(scrutinee, arms, expected, context),
+        )),
         ExprKind::If {
             condition,
             then_branch,
             else_if_branches,
             else_branch,
-        } => Some(infer_private_if_result_type(
-            condition,
-            then_branch,
-            else_if_branches,
-            else_branch,
-            expected,
-            context,
+        } => Some(PrivateExprInference::successful(
+            infer_private_if_result_type(
+                condition,
+                then_branch,
+                else_if_branches,
+                else_branch,
+                expected,
+                context,
+            ),
         )),
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
-            Some(context.infer_body(body, expected))
+            Some(context.infer_body_outcome(body, expected))
         }
         _ => None,
     }
@@ -242,12 +250,23 @@ fn infer_private_value_type(
         )),
         ExprKind::List(items) => Some(infer_private_list_type(items, expected, context)),
         ExprKind::Dict(entries) => Some(infer_private_dict_type(entries, expected, context)),
-        ExprKind::Record(fields) => Some(PrivateExprInference::successful(
-            infer_private_record_type(fields, expected, context),
-        )),
-        ExprKind::Call { callee, args } => Some(PrivateExprInference::successful(
-            infer_private_signature_call_type(callee, args, expected, context),
-        )),
+        ExprKind::Record(fields) => Some(infer_private_record_type(fields, expected, context)),
+        ExprKind::Call { callee, args } => {
+            // Explicit-instance results depend on accepting their written
+            // substitution. A lexical callable can also carry a rejected
+            // producer's shape. Fixed monomorphic/constructor recovery keeps
+            // its independent declaration and admitted-payload information.
+            let instance_result = matches!(callee.kind, ExprKind::TypeApply { .. })
+                || callee.callee_name_path().is_some_and(|path| {
+                    matches!(path, [name] if context.bindings.visible_index(name)
+                        .is_some_and(|index| context.bindings[index].private_recovery_only.has_recovery()))
+                });
+            let ty = infer_private_signature_call_type(callee, args, expected, context);
+            let mut outcome = PrivateExprInference::successful(ty);
+            outcome.recovery_only =
+                crate::semantic_model::ResultRecovery::whole(instance_result && !context.accepted);
+            Some(outcome)
+        }
         ExprKind::Perform {
             effect,
             operation,
@@ -278,9 +297,7 @@ fn infer_private_value_type(
                     }
                 }
             }
-            Some(PrivateExprInference::successful(
-                context.infer(body, expected),
-            ))
+            Some(context.infer_outcome(body, expected))
         }
         _ => None,
     }
@@ -325,6 +342,7 @@ fn infer_private_effect_operation(
         },
         may_contribute: accepted,
         accepted,
+        recovery_only: Default::default(),
         needs_constructor_context: false,
     }
 }
@@ -559,6 +577,13 @@ impl PrivateSignatureInferContext<'_, '_> {
                 &outcome.ty,
                 self.current_module,
                 self.current_package,
+                |actual| {
+                    expected.is_some_and(|expected| {
+                        !crate::type_relations::is_assignable_with_registry(
+                            expected, actual, self.adts,
+                        )
+                    })
+                },
             ) {
                 outcome.ty = witness.clone();
             }
@@ -614,11 +639,19 @@ impl PrivateSignatureInferContext<'_, '_> {
     }
 
     pub(super) fn infer_body(&mut self, body: &[BodyLine], expected: Option<&Type>) -> Type {
+        self.infer_body_outcome(body, expected).ty
+    }
+
+    pub(super) fn infer_body_outcome(
+        &mut self,
+        body: &[BodyLine],
+        expected: Option<&Type>,
+    ) -> PrivateExprInference {
         let binding_count = self.bindings.len();
         record_scoped_binding_count(self.bindings);
         let outcome = infer_private_body_lines(body, expected, self);
         self.bindings.truncate(binding_count);
         self.accepted &= outcome.accepted;
-        outcome.ty
+        outcome
     }
 }

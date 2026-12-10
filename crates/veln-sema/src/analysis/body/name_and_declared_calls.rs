@@ -571,6 +571,21 @@ impl<'a> FunctionChecker<'a> {
             },
         )?;
 
+        // Compiler-known typed calls can retain a concrete recovery signature
+        // even when name validation already rejected a written type argument.
+        // Carry that refusal into enclosing calls without suppressing their
+        // independently required host evaluation effects.
+        let annotations_accepted = !matches!(callee.kind, ExprKind::TypeApply { .. })
+            || crate::call_resolution::generic::explicit_arguments(
+                callee,
+                self.function,
+                self.environment,
+            )
+            .is_some();
+        if !annotations_accepted {
+            self.rejected_call_applications += 1;
+            self.begin_binding_inference_transaction();
+        }
         let call_bound_row =
             call_bound_effect_row(&params, variadic.as_ref(), &return_type, &origin.effects);
         if let Some(instantiated_effects) = self.check_call_arguments_with_origin(
@@ -582,6 +597,10 @@ impl<'a> FunctionChecker<'a> {
             call_bound_row.as_deref(),
         ) {
             self.record_call_effects(expr, &origin, &instantiated_effects);
+            if !annotations_accepted {
+                self.rollback_binding_inference_transaction();
+                return Some(return_type);
+            }
             return Some(self.instantiate_checked_row_call(
                 callee,
                 &params,
@@ -589,6 +608,9 @@ impl<'a> FunctionChecker<'a> {
                 &return_type,
                 &instantiated_effects,
             ));
+        }
+        if !annotations_accepted {
+            self.rollback_binding_inference_transaction();
         }
         Some(if call_bound_row.is_some() {
             Type::Unknown

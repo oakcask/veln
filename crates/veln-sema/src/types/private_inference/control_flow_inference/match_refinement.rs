@@ -10,6 +10,7 @@ pub(crate) struct PrivateMatchScope {
     place: Option<usize>,
     refinement: Option<MatchRefinement>,
     bool_coverage: Option<u8>,
+    recovery: crate::semantic_model::ResultRecovery,
 }
 
 struct MatchPatternContext<'a> {
@@ -57,7 +58,13 @@ impl PrivateMatchScope {
             place,
             refinement,
             bool_coverage,
+            recovery: Default::default(),
         }
+    }
+
+    pub(super) fn with_recovery(mut self, recovery: crate::semantic_model::ResultRecovery) -> Self {
+        self.recovery = recovery;
+        self
     }
 
     pub(crate) fn is_exhaustive(&self) -> bool {
@@ -129,6 +136,7 @@ impl PrivateMatchScope {
             adts,
             bindings,
         );
+        apply_result_recovery_to_pattern(pattern, &self.recovery, &mut bindings[binding_count..]);
         if accepted {
             self.link_arm_refinements(pattern, arm_type, binding_count, bindings);
         }

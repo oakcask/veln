@@ -46,7 +46,13 @@ pub(super) fn infer(
     explicit_calls: &mut Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) {
     let seeds = private_type_seeds(module, functions);
-    infer_private_types(module, functions, &declarations.adts, explicit_calls);
+    infer_private_types(
+        module,
+        functions,
+        &declarations.adts,
+        explicit_calls,
+        validation_environment,
+    );
     append_schema_helpers(module, functions, &declarations.adts);
     let declaration_count = functions.len();
     loop {
@@ -59,7 +65,7 @@ pub(super) fn infer(
                 .collect::<Vec<_>>()
         });
         let previous_call_facts = explicit_calls.clone();
-        functions.extend(function_alias_signatures(module, functions));
+        append_publishable_aliases(module, functions, validation_environment);
         *explicit_calls = infer_function_and_private_handler_effects(
             module,
             functions,
@@ -89,6 +95,7 @@ pub(super) fn infer(
             &declarations.adts,
             explicit_calls,
             &seeds,
+            validation_environment,
         ) {
             break;
         }
@@ -97,10 +104,11 @@ pub(super) fn infer(
 
 fn reinfer_private_types(
     module: &SurfaceModule,
-    functions: &mut [FunctionSignature],
+    functions: &mut Vec<FunctionSignature>,
     adts: &AdtRegistry,
     explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     seeds: &[PrivateTypeSeed],
+    validation_environment: &TypeEnvironment,
 ) -> bool {
     let previous_types = seeds
         .iter()
@@ -113,20 +121,50 @@ fn reinfer_private_types(
     for seed in seeds {
         seed.restore(functions);
     }
-    infer_private_types(module, functions, adts, explicit_calls);
+    infer_private_types(
+        module,
+        functions,
+        adts,
+        explicit_calls,
+        validation_environment,
+    );
     !previous_types.iter().all(|seed| seed.matches(functions))
 }
 
 fn infer_private_types(
     module: &SurfaceModule,
-    functions: &mut [FunctionSignature],
+    functions: &mut Vec<FunctionSignature>,
     adts: &AdtRegistry,
     explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    validation_environment: &TypeEnvironment,
 ) {
+    let declaration_count = functions.len();
+    append_publishable_aliases(module, functions, validation_environment);
     infer_private_function_body_return_types(module, functions, adts, explicit_calls);
     infer_private_function_call_site_signature_types(module, functions, adts, explicit_calls);
     infer_private_function_body_return_types(module, functions, adts, explicit_calls);
     infer_private_prelude_callback_return_types(module, functions, adts);
+    functions.truncate(declaration_count);
+}
+
+fn append_publishable_aliases(
+    module: &SurfaceModule,
+    functions: &mut Vec<FunctionSignature>,
+    validation_environment: &TypeEnvironment,
+) {
+    if !module
+        .aliases
+        .iter()
+        .any(|alias| alias.kind == PublicAliasKind::Function)
+    {
+        return;
+    }
+    let target_is_publishable =
+        validation_environment.function_alias_publication_filter(module, functions);
+    let aliases = function_alias_signatures(module, functions)
+        .into_iter()
+        .filter(|alias| target_is_publishable(alias));
+    functions.extend(aliases);
 }
 
 fn private_type_seeds(

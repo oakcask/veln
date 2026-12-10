@@ -175,6 +175,7 @@ impl EffectArgumentObservations {
 }
 
 impl ExplicitCallTypes {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn cyclic_effect_argument(
         &self,
         expr: &Expr,
@@ -182,6 +183,7 @@ impl ExplicitCallTypes {
         actual: &Type,
         module: Option<&str>,
         package: Option<&str>,
+        rejects: impl FnMut(&Type) -> bool,
     ) -> Option<&Type> {
         cyclic_effect_argument(
             &self.cyclic_effect_arguments,
@@ -190,14 +192,15 @@ impl ExplicitCallTypes {
             actual,
             module,
             package,
+            rejects,
         )
     }
 }
 
-// A callable inside a transported aggregate can vary just like a bare
-// callback. Keep the aggregate shape and nominal identities, and ignore only
-// the outer effect set of each contained callable. Its parameters and return
-// type are still exact: private-type snapshots cannot be mixed into a witness.
+// Shape equivalence ignores effects at every callable depth, including function
+// inputs, results and variadic arguments. All ordinary structure, nominal
+// identities and refinement facts remain exact, so private type snapshots are
+// never mixed. This is an evidence lookup key, not an assignability relation.
 pub(crate) fn same_callable_shape(left: &Type, right: &Type) -> bool {
     match (left, right) {
         (
@@ -213,7 +216,11 @@ pub(crate) fn same_callable_shape(left: &Type, right: &Type) -> bool {
                 return_type: rr,
                 ..
             },
-        ) => lp == rp && lv == rv && lr == rr,
+        ) => {
+            same_argument_shapes(lp, rp)
+                && same_optional_shape(lv.as_deref(), rv.as_deref())
+                && same_callable_shape(lr, rr)
+        }
         (Type::Record(left), Type::Record(right)) => {
             left.len() == right.len()
                 && left
@@ -253,12 +260,21 @@ pub(crate) fn same_callable_shape(left: &Type, right: &Type) -> bool {
     }
 }
 
-fn same_argument_shapes(left: &[Type], right: &[Type]) -> bool {
-    left.len() == right.len()
-        && left
-            .iter()
-            .zip(right)
-            .all(|(l, r)| same_callable_shape(l, r))
+fn same_argument_shapes(left: &TypeArgs, right: &TypeArgs) -> bool {
+    left.ptr_eq(right)
+        || (left.len() == right.len()
+            && left
+                .iter()
+                .zip(right.iter())
+                .all(|(l, r)| same_callable_shape(l, r)))
+}
+
+fn same_optional_shape(left: Option<&Type>, right: Option<&Type>) -> bool {
+    match (left, right) {
+        (Some(left), Some(right)) => same_callable_shape(left, right),
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 fn contains_callable(ty: &Type) -> bool {
@@ -272,45 +288,11 @@ fn contains_callable(ty: &Type) -> bool {
     }
 }
 
-// Call only for equal callable shapes. This unions comparison evidence, never
-// invocation requirements, at corresponding aggregate paths.
-pub(crate) fn union_callable_effects(target: &mut Type, source: &Type) -> bool {
-    let mut changed = false;
-    match (target, source) {
-        (
-            Type::Function {
-                effects: target, ..
-            },
-            Type::Function {
-                effects: source, ..
-            },
-        ) => {
-            for effect in source {
-                if !target.contains(effect) {
-                    target.push(effect.clone());
-                    changed = true;
-                }
-            }
-        }
-        (Type::Record(target), Type::Record(source)) => {
-            for ((_, target), (_, source)) in target.iter_mut().zip(source) {
-                changed |= union_callable_effects(target, source);
-            }
-        }
-        (Type::Named { args: target, .. }, Type::Named { args: source, .. })
-        | (
-            Type::VariantRefinement { args: target, .. },
-            Type::VariantRefinement { args: source, .. },
-        ) => {
-            for (target, source) in target.iter_mut().zip(source.iter()) {
-                changed |= union_callable_effects(target, source);
-            }
-        }
-        _ => {}
-    }
-    changed
-}
-
+// Return only an observed failing comparison. Consumers supply their existing
+// type relation (and nominal variance registry), then check the selected type
+// normally. Combining nested effects into one synthetic type would erase the
+// distinction between contravariant inputs and covariant results.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn cyclic_effect_argument<'a>(
     arguments: &'a CyclicEffectArguments,
     expr: &Expr,
@@ -318,6 +300,7 @@ pub(crate) fn cyclic_effect_argument<'a>(
     actual: &Type,
     module: Option<&str>,
     package: Option<&str>,
+    mut rejects: impl FnMut(&Type) -> bool,
 ) -> Option<&'a Type> {
     if arguments.is_empty() {
         return None;
@@ -327,7 +310,9 @@ pub(crate) fn cyclic_effect_argument<'a>(
         .get(&ExplicitCallSite::new(expr, module, package))?
         .iter()
         .find(|witness| {
-            witness.expected == *expected && same_callable_shape(actual, &witness.actual)
+            witness.expected == *expected
+                && same_callable_shape(actual, &witness.actual)
+                && rejects(&witness.actual)
         })
         .map(|witness| &witness.actual)
 }

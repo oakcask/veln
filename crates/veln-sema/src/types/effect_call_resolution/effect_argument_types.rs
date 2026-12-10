@@ -58,6 +58,9 @@ fn contextual_effect_argument_type(
             &ty,
             context.current_module,
             context.current_package,
+            |actual| {
+                !crate::type_relations::is_assignable_with_registry(expected, actual, context.adts)
+            },
         )
         .cloned()
         .unwrap_or(ty)

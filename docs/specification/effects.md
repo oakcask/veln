@@ -340,6 +340,22 @@ and [`human`](../../examples/specification/check/generic-joint-public-aggregate-
 examples also distinguish a rejected invocation from independent argument
 effects, written effects, and a later accepted instance.
 
+Callbacks nested in the parameter or result of another monomorphic function
+follow this boundary too. Function inputs remain contravariant and results
+covariant at every nesting depth. Acceptance at one callable position does not
+widen the effect bound at another position. A rejected
+higher-order callback reports the ordinary argument mismatch, not a compiler
+failure; widening only its returned callback's effect bound can admit the
+instance. This is rank-one monomorphic callback transport, not higher-rank
+polymorphism. The admission-boundary
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-boundaries-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-boundaries-human/)
+examples retain nested-result provenance without publishing the rejected
+invocation's effects. The
+[`nested-callable semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/nested_callable_orbits.rs)
+also check widening, independent effects, collateral recovery, and local
+completion in both declaration orders.
+
 Legal operator widening and supported refined or inline `Result` propagation
 retain the enclosing invocation's effects. Semantic annotation rejection and
 violations of an outer deferred computation's restrictions do not retain those

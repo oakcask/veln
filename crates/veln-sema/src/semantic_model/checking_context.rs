@@ -99,6 +99,9 @@ pub(crate) struct Binding {
     pub(crate) generic_scheme: Option<std::sync::Arc<crate::types::FunctionSignature>>,
     pub(crate) schema_encode_callable: bool,
     pub(crate) is_diagnosed_unknown: bool,
+    // Private queries may retain a rejected initializer's diagnostic shape.
+    // Reading that shape must not certify a result or signature constraint.
+    pub(crate) private_recovery_only: super::ResultRecovery,
 }
 
 #[derive(Clone)]
@@ -133,6 +136,7 @@ impl Clone for Binding {
             generic_scheme: self.generic_scheme.clone(),
             schema_encode_callable: self.schema_encode_callable,
             is_diagnosed_unknown: self.is_diagnosed_unknown,
+            private_recovery_only: self.private_recovery_only.clone(),
         }
     }
 }
@@ -173,6 +177,7 @@ impl Binding {
             generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
+            private_recovery_only: Default::default(),
         }
     }
 
@@ -190,6 +195,7 @@ impl Binding {
             generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
+            private_recovery_only: Default::default(),
         }
     }
 
@@ -207,6 +213,7 @@ impl Binding {
             generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
+            private_recovery_only: Default::default(),
         }
     }
 
@@ -224,6 +231,7 @@ impl Binding {
             generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: true,
+            private_recovery_only: Default::default(),
         }
     }
 }

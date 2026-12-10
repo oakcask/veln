@@ -41,7 +41,8 @@ pub(super) fn infer_private_schema_type(
             context,
         )),
         ExprKind::FieldAccess { base, field, .. } => {
-            let base_type = context.infer(base, None);
+            let base_outcome = context.infer_outcome(base, None);
+            let base_type = base_outcome.ty;
             let projected = base_type.record_field(field);
             let missing = projected.is_none() && base_type != Type::Unknown;
             let projected = projected.unwrap_or(&Type::Unknown);
@@ -53,11 +54,13 @@ pub(super) fn infer_private_schema_type(
                     || projected.clone(),
                     |fact| private_refinement_presentation(projected, fact),
                 );
-            Some(if missing {
+            let mut outcome = if missing {
                 PrivateExprInference::rejected(ty)
             } else {
                 PrivateExprInference::successful(ty)
-            })
+            };
+            outcome.recovery_only = base_outcome.recovery_only.field(field);
+            Some(outcome)
         }
         ExprKind::Try { expr: inner, .. } => Some(infer_private_try(inner, expected, context)),
         _ => None,
@@ -97,7 +100,8 @@ fn infer_private_try(
         expected.cloned().unwrap_or(Type::Unknown),
         expected_error.clone().unwrap_or(Type::Unknown),
     );
-    let inner_type = context.infer(inner, Some(&inner_expected));
+    let inner_outcome = context.infer_outcome(inner, Some(&inner_expected));
+    let inner_type = inner_outcome.ty;
     context.accepted &= !context.in_defer;
     match adt::propagation_result_parts(&inner_type) {
         Some((value, error)) => PrivateExprInference {
@@ -110,6 +114,7 @@ fn infer_private_try(
                     context.adts,
                 )
             }),
+            recovery_only: inner_outcome.recovery_only,
             needs_constructor_context: false,
         },
         None if inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown),
@@ -154,6 +159,7 @@ fn infer_schema_call(
             ty: Type::Unknown,
             may_contribute: false,
             accepted: false,
+            recovery_only: Default::default(),
             needs_constructor_context: false,
         }
     }

@@ -91,20 +91,35 @@ fn infer_private_compiler_known_call(
         return None;
     }
     crate::effects::concurrency_origin(segments, callee)?;
+    context.bindings.begin_inference_transaction();
     let handle = args.first().map(|arg| context.infer(arg, None));
-    let signature = crate::call_resolution::type_applied_concurrency_signature(
+    let Some(signature) = crate::call_resolution::type_applied_concurrency_signature(
         callee,
         expected,
         handle.as_ref(),
         |ty| context.canonicalize_annotation_type(ty),
-    )?;
-    context.accepted &= args.len() == signature.params.len();
-    for (index, arg) in args.iter().enumerate() {
-        if let Some(param) = signature.params.get(index) {
-            context.infer_expected_outcome(arg, param);
-        } else {
-            context.infer_outcome(arg, None);
-        }
+    ) else {
+        context.bindings.rollback_inference_transaction();
+        return None;
+    };
+    // A concrete host-call recovery signature does not prove the written
+    // type arguments resolved. Use the same owner-validated snapshot as
+    // ordinary explicit calls, including caller-owned rigid binders.
+    let annotations_accepted = context.signatures_by_path.is_some_and(|signatures| {
+        signatures.explicit_calls.arguments.contains_key(
+            &crate::types::call_query_facts::ExplicitCallSite::new(
+                callee,
+                context.current_module,
+                context.current_package,
+            ),
+        )
+    });
+    infer_private_monomorphic_arguments(&signature.params, None, args, context);
+    if annotations_accepted && context.accepted {
+        context.bindings.commit_inference_transaction();
+    } else {
+        context.bindings.rollback_inference_transaction();
+        context.accepted = false;
     }
     Some(signature.return_type)
 }
@@ -117,6 +132,7 @@ fn infer_private_binding_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
     let binding = &context.bindings[index];
+    context.accepted &= !binding.private_recovery_only.has_recovery();
     if let Some(scheme) = binding.generic_scheme.clone() {
         if !context
             .signatures_by_path
