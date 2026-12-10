@@ -1,0 +1,24 @@
+main.veln:6:20: error[type.mismatch]: expected `fn() -> Int`, but found `Int`
+  note: main.veln:6:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:11: Effect row `E` declared here.
+  note: main.veln:1:12: Type parameter `T` declared here.
+main.veln:10:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: main.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: main.veln:1:1: Callee parameter type declared here.
+  note: main.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:11: Effect row `E` declared here.
+  note: main.veln:1:12: Type parameter `T` declared here.
+preserved.veln:7:38: error[type.mismatch]: expected `fn() -> Int effects [fs, db]`, but found `Int`
+  note: preserved.veln:7:2: Explicit type arguments fix this call's parameter types here.
+  note: preserved.veln:1:11: Effect row `E` declared here.
+  note: preserved.veln:1:12: Type parameter `T` declared here.
+preserved.veln:13:38: error[type.mismatch]: expected `fn() -> Int effects [fs, db]`, but found `fn() -> Int effects [net, fs]`
+  note: preserved.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: preserved.veln:1:1: Callee parameter type declared here.
+  note: preserved.veln:13:2: Explicit type arguments fix this call's parameter types here.
+  note: preserved.veln:1:11: Effect row `E` declared here.
+  note: preserved.veln:1:12: Type parameter `T` declared here.
+preserved.veln:41:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: preserved.veln:42:2: Call to `a` requires this effect.
+preserved.veln:41:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: preserved.veln:42:2: Call to `a` requires this effect.

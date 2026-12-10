@@ -1,0 +1,12 @@
+# Compiler/CLI contract: mixed ordinary and recursive callback rejections
+# produce finite source diagnostics, not a compiler panic. Independent fs/db
+# evaluations and later String/row completion survive; rejected net does not.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

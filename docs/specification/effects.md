@@ -427,6 +427,21 @@ effect bound remains a legal control. The ordinary-shape-orbit
 and [`human`](../../examples/specification/check/generic-joint-public-ordinary-shape-orbits-human/)
 examples cover this omission boundary.
 
+Ordinary argument mismatches and recursive callback effect rejection can also
+coexist across mutually recursive functions. For example, a consumer requiring
+`net` can take a pure callback parameter. One function passes `b()` instead of a
+callback, while `b` passes itself to that consumer and calls the first function.
+Checking reports both argument mismatches normally; rejecting the callback does not leave the consumer's provisional invocation
+effects circulating through the peer calls. Independent effects of evaluating
+`b()` remain required, and a later accepted instance can still complete a local
+with a different ordinary type and row. The mixed-rejection
+[`JSON`](../../examples/specification/check/generic-joint-public-mixed-rejection-orbits-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-mixed-rejection-orbits-human/)
+examples observe these boundaries and retain a widened-callback control. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/mixed_rejection_orbits.rs)
+also cover declaration and name order, direct and transparent alias routes,
+ordinary-only and monomorphic consumers, and written-effect controls.
+
 A private function can end by calling a factory that returns a second function,
 whose body in turn returns the first function as a value. This callable-result
 cycle requires a recursive ordinary result type rather than a finite inferred

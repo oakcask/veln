@@ -28,13 +28,21 @@ impl EffectInference<'_> {
         self.reset_component_effects(component);
         let mut candidates = Vec::new();
         while let Err(orbit) = self.settle_component(component, &dependents, &observations, true) {
-            // Every non-monotone feedback orbit must expose a new contextual
-            // callable comparison. Retrying the identical witness set cannot
-            // change the result and would loop forever.
+            // From the declaration base, a non-monotone feedback orbit must
+            // expose a new contextual callable comparison. Retrying the same
+            // base and witness set cannot change the result.
             assert!(
                 self.retain_orbit_arguments(orbit, &mut candidates),
                 "effect admission orbit has no new callable comparison evidence"
             );
+            // Evidence changes admission, so the old orbit is no longer a
+            // valid propagation seed. Its rejected invocation effects could
+            // otherwise circulate through accepted peer/argument evaluations
+            // without exposing another comparison. Recompute this component
+            // from written effects, retaining the new witnesses and stable
+            // external inputs. The reset also updates the argument queries;
+            // settle_component starts a fresh dirty set and orbit checkpoint.
+            self.reset_component_effects(component);
         }
         // Counterfactual release probes are not observations from the real
         // coupled orbit. Keep them out of its comparison evidence.

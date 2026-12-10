@@ -1,0 +1,12 @@
+fn consume<T, effect E>(x: T) -> Int effects [net]
+ 1
+end
+pub fn sink = consume
+fn a() -> Int
+ sink<fn() -> Int>(b())
+ 1
+end
+fn b() -> Int
+ sink<fn() -> Int>(b)
+ a()
+end
