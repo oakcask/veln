@@ -1668,7 +1668,9 @@ A recovery result from an unresolved explicit type argument cannot determine
 an omitted private parameter, even when the unresolved binder is unused in the
 signature. For example, a rejected `renamed<Int, Missing>(42)` passed to
 `relay(value)` does not fix `value` to `Int`; an independent `relay("valid")`
-can determine `String` in either call order. Transporting the rejected result
+can determine `String` in either call order. A local alias of that refused
+producer can still report an incomplete local monotype: the unrelated valid
+callee parameter is not completion evidence for the refused value. Transporting the rejected result
 through an unannotated local or private wrapper does not make it an accepted
 constraint. Known parameter structure still checks independent argument errors
 in the rejected producer. Earlier accepted aggregate members remain available
@@ -1713,6 +1715,44 @@ examples observe the original rejection without a derived `String` mismatch.
 The [`selected-field semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/selected_field_constraints.rs)
 also inspect producer and relay signatures with no independent caller, mixed
 branches, patterns, and later independent local completion.
+
+Collections and ADT constructors do not remove the restriction on a selected
+value. For example, `[{bad: renamed}.bad]`, a dictionary key or value containing
+that selection, and `Some({bad: renamed}.bad)` cannot publish its recovery
+callable shape through an omitted private return or parameter. An independent
+string caller may still determine that parameter in either source order.
+Clean selected fields and independently accepted aggregate members remain type
+constraints; a rejected sibling does not invalidate their contribution or
+independent evaluation effects.
+
+The same refusal applies when a transported callback is an argument of a later
+explicit generic call: a diagnostic-only callable shape does not justify an
+accepted type/row instance or tentative local completion. A separate clean
+payload and a later valid instance still retain their own substitutions and
+original declaration targets. The
+[`saved-payload compiler tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/concrete_payload_locals.rs)
+check these accepted-call facts as well as effects.
+
+Constructor payload patterns preserve the same distinction, including when a
+concrete payload annotation would otherwise reconstruct the refused callable
+shape. Extracting and invoking that payload does not publish the rejected
+callable's result or invocation effects. A separate clean payload may still
+constrain an omitted private result. The aggregate-provenance
+[`JSON`](../../examples/specification/check/generic-joint-public-aggregate-provenance-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-aggregate-provenance-human/)
+examples retain the joint-value rejection without a derived string mismatch or
+public `net` requirement. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_selected_provenance.rs)
+also check wrapper expressions, constructor patterns, caller ordering, clean
+members, and retained evaluation effects.
+
+Saving a constructor in an unannotated or annotated local retains these payload
+facts for later aliases, projections, and patterns. Its declared nominal shape
+is not an admission certificate for a rejected payload. Independent initializer
+evaluation effects and a clean payload's invocation effects still remain. The
+[`saved-payload JSON example`](../../examples/specification/check/generic-joint-public-concrete-payload-locals-json/)
+and its [`human counterpart`](../../examples/specification/check/generic-joint-public-concrete-payload-locals-human/)
+contrast these requirements with the absence of the rejected callback's `net`.
 
 The same admission boundary applies to compiler-known typed calls inside a
 joint call's argument block. An unresolved annotation in

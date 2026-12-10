@@ -65,6 +65,19 @@ pub(in crate::types) fn instantiate_local_call_effect_rows(
     else {
         return None;
     };
+    // A concrete payload declaration supplies a recovery callable shape, not
+    // permission to invoke a value rejected at its initializer/selection.
+    if binding.private_recovery_only.has_recovery()
+        || binding
+            .private_selected_constraints
+            .as_ref()
+            .is_some_and(|fact| fact.has_recovery())
+    {
+        return Some((
+            Vec::new(),
+            independent_argument_context(params, variadic.as_deref(), row, args.len()),
+        ));
+    }
     let effects = lexical_effects_for_bare_callee(
         name,
         context.bindings,

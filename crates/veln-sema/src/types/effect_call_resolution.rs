@@ -230,6 +230,37 @@ pub(super) fn value_type_for_effect_expr(
     effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context)
 }
 
+// Result provenance is value-dependent, unlike whole-expression admission.
+// Use the shared disposable private query so nominal payload declarations do
+// not certify a rejected callback when its containing value is saved or matched.
+pub(super) fn result_facts_for_effect_expr(
+    expr: &Expr,
+    expected: Option<&Type>,
+    context: &ExprEffectContext<'_>,
+) -> EffectExpressionResultFacts {
+    infer_effect_expression_result_facts(
+        expr,
+        expected,
+        context.current_module,
+        context.current_package,
+        context.uses,
+        context.bindings,
+        context.argument_types.get_or_init(|| {
+            CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+        }),
+        context.adts,
+        context.retry_generic_arguments,
+        EffectArgumentDeclarations {
+            in_defer: context.in_defer,
+            value_environment: context.value_environment,
+            functions: EffectFunctionResolver::new(context),
+            effects: context.user_effects,
+            handlers: context.handlers,
+            companion_access_targets: context.companion_effect_access_targets,
+        },
+    )
+}
+
 pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_>) -> Option<Type> {
     if matches!(expr.kind, ExprKind::Call { .. }) {
         return effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context);

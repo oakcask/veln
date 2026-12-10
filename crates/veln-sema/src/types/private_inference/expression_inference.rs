@@ -151,6 +151,11 @@ fn infer_private_expr_with_context(
         ExprKind::Prefix { op, expr } => PrivateExprInference::successful(
             infer_private_prefix_type(*op, expr, expected, context),
         ),
+        ExprKind::Binary {
+            op: veln_ast::BinaryOp::PipeGreater,
+            left,
+            right,
+        } => operators::infer_private_pipeline_outcome(left, right, expected, context),
         ExprKind::Binary { op, left, right } => PrivateExprInference::successful(
             infer_private_binary_type(*op, left, right, expected, context),
         ),
@@ -158,7 +163,7 @@ fn infer_private_expr_with_context(
     }
 }
 
-fn infer_private_leaf_type(expr: &Expr) -> Option<Type> {
+pub(super) fn infer_private_leaf_type(expr: &Expr) -> Option<Type> {
     match &expr.kind {
         ExprKind::Missing | ExprKind::Hole { .. } | ExprKind::TypeApply { .. } => {
             Some(Type::Unknown)
@@ -224,27 +229,7 @@ fn infer_private_value_type(
         ExprKind::Dict(entries) => infer_private_dict_type(entries, expected, context),
         ExprKind::Record(fields) => infer_private_record_type(fields, expected, context),
         ExprKind::Call { callee, args } => {
-            // Explicit-instance results depend on accepting their written
-            // substitution. A lexical callable can also carry a rejected
-            // producer's shape. Fixed monomorphic/constructor recovery keeps
-            // its independent declaration and admitted-payload information.
-            let instance_result = matches!(callee.kind, ExprKind::TypeApply { .. })
-                || callee.callee_name_path().is_some_and(|path| {
-                    matches!(path, [name] if context.bindings.visible_index(name)
-                        .is_some_and(|index| context.bindings[index].private_recovery_only.has_recovery()))
-                });
-            let rejected_selection = callee.callee_name_path().is_some_and(|path| {
-                matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
-                    context.bindings[index].private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
-                }))
-            });
-            let ty = infer_private_signature_call_type(callee, args, expected, context);
-            let mut outcome = PrivateExprInference::successful(ty);
-            outcome.recovery_only =
-                crate::semantic_model::ResultRecovery::whole(instance_result && !context.accepted);
-            outcome.selected_constraints =
-                rejected_selection.then(|| crate::semantic_model::ResultRecovery::whole(true));
-            outcome
+            infer_private_signature_call_outcome(callee, args, expected, context)
         }
         ExprKind::Perform {
             effect,

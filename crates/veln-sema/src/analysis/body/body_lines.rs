@@ -109,6 +109,7 @@ impl<'a> FunctionChecker<'a> {
             annotation_paths,
             expr,
         );
+        self.value_provenance_required |= initializer_failed;
         let pattern_diagnostic_count = self.diagnostics.len();
         self.check_let_pattern_supported(pattern);
         let pattern_bindings = self.let_pattern_bindings(pattern, &binding_type);
@@ -116,6 +117,10 @@ impl<'a> FunctionChecker<'a> {
             && matches!(pattern.kind, PatternKind::Binding(_)))
         .then(|| self.transparent_generic_scheme(expr))
         .flatten();
+        // An inert transparent scheme alias is not a monomorphic selection.
+        let result_facts = generic_scheme
+            .is_none()
+            .then(|| self.expression_result_facts(expr, Some(&binding_type), initializer_failed));
         let binding_context = LetBindingContext {
             generic_scheme,
             pending_generic_call,
@@ -131,8 +136,12 @@ impl<'a> FunctionChecker<'a> {
             schema_encode_callable: self.expr_is_schema_encode_callable(expr),
             call_bound_effect_row: self.expr_call_bound_effect_row(expr),
         };
+        let binding_start = self.bindings.len();
         for binding in pattern_bindings {
             self.bind_let_pattern(binding, &binding_context);
+        }
+        if let Some(result_facts) = result_facts {
+            result_facts.apply_to_pattern(pattern, &mut self.bindings[binding_start..]);
         }
     }
 

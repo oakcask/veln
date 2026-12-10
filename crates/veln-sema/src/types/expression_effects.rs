@@ -215,10 +215,11 @@ impl ExprEffectCollector<'_, '_, '_> {
             inferred: self.inferred,
         }
         .collect(scrutinee, scrutinee_expected);
+        let result_facts = result_facts_for_effect_expr(scrutinee, scrutinee_expected, &context);
         let scrutinee_type = scrutinee_expected
             .cloned()
             .or_else(|| value_type_for_effect_expr(scrutinee, &context))
-            .unwrap_or(Type::Unknown);
+            .unwrap_or_else(|| result_facts.ty.clone());
         let mut bindings = referenced_private_bindings(expr, context.bindings);
         bindings.match_refinements.prepare_module_root(
             scrutinee,
@@ -226,13 +227,13 @@ impl ExprEffectCollector<'_, '_, '_> {
             context.current_module,
             context.current_package,
         );
-        let mut scope = PrivateMatchScope::new(
+        let mut scope = result_facts.with_match_scope(PrivateMatchScope::new(
             scrutinee,
             scrutinee_type,
             &mut bindings,
             context.current_module,
             context.adts,
-        );
+        ));
         for arm in arms {
             let binding_count = bindings.len();
             let frames = bindings.match_refinements.frame_count();

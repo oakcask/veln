@@ -425,12 +425,17 @@ fn visit_pattern_effect_regions(
     let (current_module, current_package) = location;
     let expr_context = context.expression_context(current_module, current_package, bindings);
     let input = effect_match_scrutinee_context(scrutinee, arms, &expr_context);
+    let result_facts = result_facts_for_effect_expr(
+        scrutinee,
+        input.as_ref().and_then(|input| input.params.first()),
+        &context.expression_context(current_module, current_package, bindings),
+    );
     let scrutinee_type = input
         .as_ref()
         .and_then(|input| input.params.first())
         .cloned()
         .or_else(|| value_type_for_effect_expr(scrutinee, &expr_context))
-        .unwrap_or(Type::Unknown);
+        .unwrap_or_else(|| result_facts.ty.clone());
     if let Some(input) = &input {
         input.complete_bindings(bindings);
     }
@@ -445,13 +450,13 @@ fn visit_pattern_effect_regions(
         current_module,
         current_package,
     );
-    let mut scope = PrivateMatchScope::new(
+    let mut scope = result_facts.with_match_scope(PrivateMatchScope::new(
         scrutinee,
         scrutinee_type,
         bindings,
         current_module,
         context.adts,
-    );
+    ));
     for arm in arms {
         let binding_count = bindings.len();
         let frames = bindings.match_refinements.frame_count();

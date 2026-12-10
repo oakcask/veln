@@ -42,7 +42,7 @@ impl PrivateExprInference {
         // Negative value provenance is not an admission certificate: losing it
         // would publish a rejected callable merely by wrapping it. Positive
         // selection evidence travels only through expressions that preserve
-        // the selected value (control-flow joins construct their own evidence).
+        // the selected value or construct independent aggregate/branch evidence.
         if !self
             .selected_constraints
             .as_ref()
@@ -51,6 +51,8 @@ impl PrivateExprInference {
                 expr.kind,
                 ExprKind::NamePath { .. }
                     | ExprKind::Record(_)
+                    | ExprKind::List(_)
+                    | ExprKind::Dict(_)
                     | ExprKind::FieldAccess { .. }
                     | ExprKind::Call { .. }
                     | ExprKind::Begin { .. }
@@ -84,4 +86,25 @@ impl PrivateExprInference {
             needs_constructor_context: false,
         }
     }
+}
+
+// Constructor selectors use decimal ordinals in the same sparse path tree as
+// record selectors. Source record identifiers cannot be decimal ordinals, so
+// nested record/payload paths remain distinct without changing shared facts.
+pub(super) fn private_constructor_constraints(
+    payloads: Vec<(usize, crate::semantic_model::ResultRecovery)>,
+) -> crate::semantic_model::ResultRecovery {
+    crate::semantic_model::ResultRecovery::record(
+        payloads
+            .into_iter()
+            .map(|(index, fact)| (index.to_string(), fact))
+            .collect(),
+    )
+}
+
+pub(super) fn private_payload_constraints(
+    fact: &crate::semantic_model::ResultRecovery,
+    index: usize,
+) -> crate::semantic_model::ResultRecovery {
+    fact.field(&index.to_string())
 }

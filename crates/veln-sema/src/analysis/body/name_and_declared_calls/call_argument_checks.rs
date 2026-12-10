@@ -100,6 +100,7 @@ impl FunctionChecker<'_> {
         if accepted {
             self.commit_binding_inference_transaction();
         } else {
+            self.rejected_call_applications += 1;
             self.rollback_binding_inference_transaction();
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
@@ -167,7 +168,8 @@ impl FunctionChecker<'_> {
             let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
             let argument_valid = self.diagnostics.len() == diagnostics_before
                 && self.rejected_call_applications == rejected_before
-                && annotations_accepted;
+                && annotations_accepted
+                && !self.expression_value_is_rejected(arg, Some(&inference_expected.ty));
             inferred.push((arg, expected, actual, argument_valid));
         }
         self.replay_row_call_arguments(args, call_bound_row, &mut inferred);

@@ -1,0 +1,9 @@
+# Compiler/diagnostic contract: retain both recursive sink rejections, but
+# recover harmless instances and their independent db requirement.
+command = ["check", "."]
+exit = 1
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+[stderr]
+format = "empty"

@@ -115,6 +115,127 @@ pub(crate) fn infer_checked_effect_argument_type(
     )
 }
 
+// Value provenance must survive the read-only effect visitor's Type boundary.
+// The disposable query shares the private checker's lexical and owner facts;
+// it publishes neither tentative bindings nor invocation admission.
+pub(crate) struct EffectExpressionResultFacts {
+    pub(crate) ty: Type,
+    recovery: crate::semantic_model::ResultRecovery,
+    selected_constraints: Option<crate::semantic_model::ResultRecovery>,
+}
+
+impl EffectExpressionResultFacts {
+    pub(crate) fn clean() -> Self {
+        Self {
+            ty: Type::Unknown,
+            recovery: Default::default(),
+            selected_constraints: None,
+        }
+    }
+
+    pub(crate) fn leaf(expr: &Expr) -> Option<Self> {
+        super::expression_inference::infer_private_leaf_type(expr).map(|ty| Self {
+            ty,
+            recovery: Default::default(),
+            selected_constraints: None,
+        })
+    }
+
+    pub(crate) fn for_local(ty: Type, binding: &Binding) -> Self {
+        Self {
+            ty,
+            recovery: binding.private_recovery_only.clone(),
+            selected_constraints: binding.private_selected_constraints.clone(),
+        }
+    }
+
+    pub(crate) fn rejects_value(&self) -> bool {
+        self.recovery.has_recovery()
+            || self
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.has_recovery())
+    }
+
+    pub(crate) fn apply_to_pattern(&self, pattern: &Pattern, bindings: &mut [Binding]) {
+        apply_result_recovery_to_pattern(pattern, &self.recovery, bindings);
+        apply_selected_constraints_to_pattern(
+            pattern,
+            self.selected_constraints.as_ref(),
+            bindings,
+        );
+    }
+
+    pub(crate) fn with_match_scope(self, scope: PrivateMatchScope) -> PrivateMatchScope {
+        scope.with_result_facts(self.recovery, self.selected_constraints)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_effect_expression_result_facts(
+    expr: &Expr,
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+) -> EffectExpressionResultFacts {
+    // Literal values have no selected/recovery dependencies. Do not clone a
+    // lexical/defer environment merely to rediscover that conclusive fact.
+    if let Some(ty) = super::expression_inference::infer_private_leaf_type(expr) {
+        return EffectExpressionResultFacts {
+            ty,
+            recovery: Default::default(),
+            selected_constraints: None,
+        };
+    }
+    // Complete monomorphic local reads already carry their value provenance.
+    // Borrow the binding and its active read refinement; no completion or
+    // function-value selection needs a disposable lexical environment here.
+    if let ExprKind::NamePath { segments, .. } = &expr.kind
+        && let [name] = segments.as_slice()
+        && let Some(index) = bindings.visible_index(name)
+        && bindings[index].generic_scheme.is_none()
+        && !bindings[index].ty.contains_unknown()
+        && empty_record_dictionary_context(&bindings[index].ty, expected).is_none()
+    {
+        let binding = &bindings[index];
+        let ty = bindings.match_refinements.for_binding(index).map_or_else(
+            || binding.ty.clone(),
+            |fact| private_refinement_presentation(&binding.ty, fact),
+        );
+        return EffectExpressionResultFacts {
+            ty,
+            recovery: binding.private_recovery_only.clone(),
+            selected_constraints: binding
+                .private_selected_constraints
+                .clone()
+                .or_else(|| Some(binding.private_recovery_only.clone())),
+        };
+    }
+    let (outcome, _) = infer_effect_argument(
+        expr,
+        expected,
+        current_module,
+        current_package,
+        uses,
+        bindings,
+        argument_types,
+        adts,
+        retry_generic_arguments,
+        effect_declarations,
+    );
+    EffectExpressionResultFacts {
+        ty: outcome.ty,
+        recovery: outcome.recovery_only,
+        selected_constraints: outcome.selected_constraints,
+    }
+}
+
 // Operator mode needs independent shape even from a rejected invocation. No
 // acceptance, completion or failure counter escapes this copy of just the
 // expression's referenced lexical bindings. Cached work stays in its arithmetic

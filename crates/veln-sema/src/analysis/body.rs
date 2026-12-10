@@ -134,6 +134,9 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     // checked lowering may own an arity diagnostic. Such calls still reject
     // enclosing arguments without emitting another diagnostic here.
     rejected_call_applications: usize,
+    // Only failed value producers can introduce negative paths. Keep clean
+    // arithmetic/call trees off the disposable provenance inference path.
+    value_provenance_required: bool,
     cyclic_argument_replay: Option<veln_ast::NodeId>,
     // Semantic annotation refusals may already have diagnostics from an owner
     // validation phase. Keep them observable to enclosing call transactions.
@@ -540,6 +543,7 @@ impl<'a> FunctionChecker<'a> {
             retry_generic_arguments: true,
             lexical_numeric_shapes: Default::default(),
             rejected_call_applications: 0,
+            value_provenance_required: false,
             cyclic_argument_replay: None,
             annotations_accepted: true,
             binding_inference_changes: Vec::new(),
@@ -648,6 +652,7 @@ pub(crate) use work_counters::{
 use binding_facts::transparent_alias_presented_type;
 
 mod numeric_shapes;
+mod result_facts;
 
 #[cfg(test)]
 #[path = "../tests/generic_public_scheme_aliases/joint/private_effect_locals.rs"]

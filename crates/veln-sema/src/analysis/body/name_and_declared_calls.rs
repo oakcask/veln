@@ -117,6 +117,26 @@ impl<'a> FunctionChecker<'a> {
             effects,
             schema_encode: binding.schema_encode_callable,
         };
+        if crate::types::EffectExpressionResultFacts::for_local(Type::Unknown, binding)
+            .rejects_value()
+        {
+            // A saved recovery callback still supplies independently known
+            // parameter context, but cannot certify invocation or completion.
+            let checked_before = std::mem::take(&mut self.checked_call_types);
+            self.begin_binding_inference_transaction();
+            self.check_call_arguments_with_origin(
+                args,
+                &params,
+                variadic.as_deref(),
+                &origin,
+                type_origin.as_ref(),
+                call_bound_effect_row.as_deref(),
+            );
+            self.rollback_binding_inference_transaction();
+            self.finish_ordinary_checked_calls(checked_before, false);
+            self.rejected_call_applications += 1;
+            return Some(*return_type);
+        }
         let instantiated_effects = self.check_call_arguments_with_origin(
             args,
             &params,

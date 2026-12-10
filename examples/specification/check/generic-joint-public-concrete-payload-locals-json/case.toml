@@ -1,0 +1,68 @@
+# Compiler/CLI contract: saving and projecting rejected concrete constructor
+# payloads preserves negative callable provenance. Report independent fs and
+# accepted good-payload db, never net from the rejected bad payload. A later
+# accepted explicit instance retains its independently declared net effect.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 4
+
+[[json_assert]]
+path = "summary.by_kind"
+equals = {"type": 2, "effect": 2}
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 18
+column = 9
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "joint generic function value requires an explicit call"
+[diagnostics.span]
+file = "main.veln"
+line = 33
+column = 9
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 39
+column = 1
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 42
+column = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["fs"]
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["fs", "db"]

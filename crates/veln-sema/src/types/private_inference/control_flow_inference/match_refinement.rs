@@ -64,7 +64,7 @@ impl PrivateMatchScope {
         }
     }
 
-    pub(super) fn with_result_facts(
+    pub(in crate::types::private_inference) fn with_result_facts(
         mut self,
         recovery: crate::semantic_model::ResultRecovery,
         selected_constraints: Option<crate::semantic_model::ResultRecovery>,

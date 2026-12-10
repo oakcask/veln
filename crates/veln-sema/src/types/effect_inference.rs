@@ -3,8 +3,10 @@ pub(super) use effect_labels::{canonical_declared_effects, user_effect_signature
 pub(crate) use effect_labels::{canonical_user_effect_label, imported_effect_is_visible};
 
 mod body_traversal;
+mod comparison_release;
+pub(super) use comparison_release::{ReleaseProbe, admission_groups, removal_components};
 mod cyclic_admission;
-pub(super) use cyclic_admission::{remove_comparison, varying_arguments};
+pub(super) use cyclic_admission::remove_comparison;
 mod dependency_graph;
 #[cfg(test)]
 mod dependency_tests;
@@ -183,6 +185,51 @@ pub(super) fn callable_comparison_snapshot(
     inference.observe_component_arguments(observer.clone());
     let nodes = inference.graph.ordered_nodes.clone();
     inference.raw_comparison_snapshot(&nodes, &observer)
+}
+
+// Prepare the dependency-to-user relation once for coupled release. Private
+// constraint invalidation adds reverse edges for resettable slots separately.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn callable_replay_dependencies(
+    module: &SurfaceModule,
+    functions: &mut [FunctionSignature],
+    user_effects: &[EffectSignature],
+    handlers: &mut [HandlerSignature],
+    prepared_adts: Option<Arc<AdtRegistry>>,
+    value_environment: &TypeEnvironment,
+    explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+) -> Option<BTreeMap<EffectFunctionKey, BTreeSet<EffectFunctionKey>>> {
+    let inference = EffectInference::new(
+        module,
+        functions,
+        user_effects,
+        handlers,
+        prepared_adts,
+        value_environment,
+        explicit_calls,
+    );
+    let mut dependencies = BTreeMap::<_, BTreeSet<_>>::new();
+    for node in inference.graph.ordered_nodes {
+        let EffectDependencyNode::Function(key) = node else {
+            return None;
+        };
+        dependencies.entry(key).or_default();
+    }
+    for (dependency, users) in inference.graph.dependents {
+        let EffectDependencyNode::Function(dependency) = dependency else {
+            return None;
+        };
+        for user in users {
+            let EffectDependencyNode::Function(user) = user else {
+                return None;
+            };
+            dependencies
+                .entry(dependency.clone())
+                .or_default()
+                .insert(user);
+        }
+    }
+    Some(dependencies)
 }
 
 pub(super) type EffectsByFunction = BTreeMap<EffectFunctionKey, FunctionEffectFact>;

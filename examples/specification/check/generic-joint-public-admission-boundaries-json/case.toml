@@ -12,7 +12,7 @@ format = "empty"
 
 [[json_assert]]
 path = "summary.diagnostic_count"
-equals = 11
+equals = 12
 
 [[diagnostics]]
 id = "type.variant_refinement_private"
@@ -140,4 +140,14 @@ column = 1
 
 [[json_assert]]
 path = "summary.by_kind"
-equals = {"effect": 1, "name": 5, "type": 5}
+equals = {"effect": 1, "name": 5, "type": 6}
+
+# A valid private String caller does not complete a local alias of the refused
+# explicit instance; report the alias's own incomplete monotype.
+[[diagnostics]]
+id = "type.local_inference_incomplete"
+message = "omitted local binding `alias` has no concrete inferred type"
+[diagnostics.span]
+file = "recovery.veln"
+line = 17
+column = 6

@@ -370,14 +370,16 @@ fn materialize_private_control_flow_result(
     }
 }
 
-// Whole rejected branches cannot determine the result. Records can nevertheless
-// expose independently checked fields after a join. Keep this fallback separate
+// Whole rejected branches cannot determine the result. Records and constructors
+// can nevertheless expose independently checked fields or payloads after a join.
+// Keep this fallback separate
 // from ordinary recovery joins, which intentionally retain useful failed bounds.
 #[derive(Default)]
 struct SelectedFieldResults {
     result: Option<Type>,
     joined: Option<crate::aggregate_type_join::AggregateTypeJoin>,
     failed: bool,
+    constraints: crate::semantic_model::ResultRecovery,
 }
 
 impl SelectedFieldResults {
@@ -385,11 +387,25 @@ impl SelectedFieldResults {
         let Some(constraints) = outcome.selected_constraints.as_ref() else {
             return;
         };
-        let candidate = independent_selected_field_type(&outcome.ty, constraints);
-        if !matches!(candidate, Type::Record(_)) {
+        let candidate = independent_selected_payload_type(&outcome.ty, constraints);
+        if !matches!(
+            candidate,
+            Type::Record(_) | Type::Named { .. } | Type::VariantRefinement { .. }
+        ) {
             return;
         }
-        let result = self.result.get_or_insert(Type::Unknown);
+        self.constraints = self.constraints.union(constraints);
+        if self.result.as_ref() == Some(&candidate) {
+            return;
+        }
+        if self.result.is_none() {
+            self.joined = crate::aggregate_type_join::AggregateTypeJoin::new_resolved_refinement(
+                adts, &candidate,
+            );
+            self.result = Some(candidate);
+            return;
+        }
+        let result = self.result.as_mut().unwrap();
         merge_private_control_flow_result(
             result,
             &mut self.joined,
@@ -405,14 +421,13 @@ impl SelectedFieldResults {
             return None;
         }
         let ty = materialize_private_control_flow_result(self.result?, self.joined, false);
-        let constraints = selected_field_holes(&ty);
         let mut outcome = PrivateExprInference::successful(ty);
-        outcome.selected_constraints = Some(constraints);
+        outcome.selected_constraints = Some(self.constraints);
         Some(outcome)
     }
 }
 
-fn independent_selected_field_type(
+pub(super) fn independent_selected_field_type(
     ty: &Type,
     constraints: &crate::semantic_model::ResultRecovery,
 ) -> Type {
@@ -435,17 +450,33 @@ fn independent_selected_field_type(
     }
 }
 
-fn selected_field_holes(ty: &Type) -> crate::semantic_model::ResultRecovery {
+// Constructor outcomes have already filtered their payload substitutions.
+// Retain that independently inferred nominal shape while carrying the refused
+// payload paths separately; expanding the ADT here would revisit recursive
+// declarations and could erase clean nested payloads.
+pub(super) fn independent_selected_payload_type(
+    ty: &Type,
+    constraints: &crate::semantic_model::ResultRecovery,
+) -> Type {
+    if !constraints.has_recovery() {
+        return ty.clone();
+    }
+    if constraints.is_whole() {
+        return Type::Unknown;
+    }
     match ty {
-        Type::Record(fields) => crate::semantic_model::ResultRecovery::record(
+        Type::Record(fields) => Type::Record(
             fields
                 .iter()
-                .filter_map(|(name, ty)| {
-                    let holes = selected_field_holes(ty);
-                    holes.has_recovery().then(|| (name.clone(), holes))
+                .map(|(name, ty)| {
+                    (
+                        name.clone(),
+                        independent_selected_payload_type(ty, &constraints.field(name)),
+                    )
                 })
                 .collect(),
         ),
-        _ => crate::semantic_model::ResultRecovery::whole(ty.contains_unknown()),
+        Type::Named { .. } | Type::VariantRefinement { .. } => ty.clone(),
+        _ => Type::Unknown,
     }
 }

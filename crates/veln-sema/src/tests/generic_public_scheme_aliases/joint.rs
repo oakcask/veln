@@ -472,3 +472,13 @@ mod selected_field_constraints;
 mod shared_row_orbits;
 
 mod shared_row_witnesses;
+
+mod aggregate_selected_provenance;
+
+mod ordinary_shape_orbits;
+
+mod conflicting_release;
+
+mod local_release_replay;
+
+mod concrete_payload_locals;

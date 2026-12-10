@@ -7,8 +7,8 @@ use crate::types::private_inference::{
 };
 
 pub(super) struct NumericShapeTypes {
-    arguments: CheckedEffectArgumentTypes,
-    functions: EffectFunctionIndex,
+    pub(super) arguments: CheckedEffectArgumentTypes,
+    pub(super) functions: EffectFunctionIndex,
 }
 
 impl TypeEnvironment {
@@ -20,7 +20,7 @@ impl TypeEnvironment {
         )
     }
 
-    fn numeric_shape_types(&self) -> &NumericShapeTypes {
+    pub(super) fn numeric_shape_types(&self) -> &NumericShapeTypes {
         self.numeric_shape_types.get_or_init(|| NumericShapeTypes {
             arguments: CheckedEffectArgumentTypes::new(&self.functions, &self.explicit_calls),
             functions: EffectFunctionIndex::new(&self.functions),

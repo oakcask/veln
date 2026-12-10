@@ -139,20 +139,29 @@ impl EffectInference<'_> {
         let failures = self
             .raw_comparison_snapshot(component, observations)
             .recurrent_failures(candidates, &self.adts);
+        let groups = admission_groups(
+            component.iter().filter_map(|node| match node {
+                EffectDependencyNode::Function(key) => self.function_ast_by_key.get(key).copied(),
+                EffectDependencyNode::PrivateHandler(_) => None,
+            }),
+            candidates,
+        );
         loop {
             let stable_effects = self.component_effects(component);
             let baseline = self.explicit_calls.cyclic_effect_arguments.clone();
+            let raw_baseline = self.raw_comparison_snapshot(component, observations);
             let mut removable = Vec::new();
-            for (site, argument) in candidates {
-                if self.try_release_cyclic_argument(
+            let mut probes = Vec::new();
+            for group in &groups {
+                if let Some(probe) = self.try_release_cyclic_argument(
                     component,
                     dependents,
                     observations,
-                    site,
-                    argument,
+                    group,
                     &failures,
                 ) {
-                    removable.push((site, argument));
+                    removable.push(group.clone());
+                    probes.push(probe.into());
                     Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments =
                         baseline.clone();
                     self.refresh_call_facts();
@@ -162,19 +171,46 @@ impl EffectInference<'_> {
             if removable.is_empty() {
                 break;
             }
-            let calls = Arc::make_mut(&mut self.explicit_calls);
-            let retained = Arc::make_mut(&mut calls.cyclic_effect_arguments);
-            for (site, argument) in removable {
-                remove_comparison(retained, site, argument);
+            let all = removable.iter().flatten().cloned().collect::<Vec<_>>();
+            if self.commit_removals(component, dependents, observations, &all, &failures) {
+                continue;
             }
+            Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments = baseline.clone();
             self.refresh_call_facts();
-            self.reset_component_effects(component);
-            if self
-                .settle_component(component, dependents, observations, true)
-                .is_err()
-                || !self
-                    .raw_comparison_snapshot(component, observations)
-                    .preserves_failures(&failures, &self.adts)
+            self.restore_component_effects(component, stable_effects.clone());
+            let mut independent = Vec::new();
+            for group in removal_components(&removable, &probes, &raw_baseline, &self.adts) {
+                let single_unit = group.len() == 1;
+                let members = group
+                    .into_iter()
+                    .flat_map(|index| removable[index].clone())
+                    .collect::<Vec<_>>();
+                // Singletons already succeeded from this exact baseline. An
+                // interfering group is tested atomically, never greedily.
+                let released = single_unit
+                    || self.commit_removals(
+                        component,
+                        dependents,
+                        observations,
+                        &members,
+                        &failures,
+                    );
+                Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments = baseline.clone();
+                self.refresh_call_facts();
+                self.restore_component_effects(component, stable_effects.clone());
+                if released {
+                    independent.extend(members);
+                }
+            }
+            if independent.is_empty()
+                || independent.len() == all.len()
+                || !self.commit_removals(
+                    component,
+                    dependents,
+                    observations,
+                    &independent,
+                    &failures,
+                )
             {
                 Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments = baseline;
                 self.refresh_call_facts();
@@ -184,43 +220,70 @@ impl EffectInference<'_> {
         }
     }
 
+    fn commit_removals(
+        &mut self,
+        component: &[EffectDependencyNode],
+        dependents: &[Vec<usize>],
+        observations: &Arc<std::sync::Mutex<EffectArgumentObservations>>,
+        removable: &[(ExplicitCallSite, CyclicEffectArgument)],
+        failures: &EffectArgumentObservations,
+    ) -> bool {
+        let retained =
+            Arc::make_mut(&mut Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments);
+        for (site, argument) in removable {
+            remove_comparison(retained, site, argument);
+        }
+        let expected = self.explicit_calls.cyclic_effect_arguments.clone();
+        self.refresh_call_facts();
+        self.reset_component_effects(component);
+        self.settle_component(component, dependents, observations, true)
+            .is_ok()
+            && self.explicit_calls.cyclic_effect_arguments == expected
+            && self
+                .raw_comparison_snapshot(component, observations)
+                .preserves_failures(failures, &self.adts)
+    }
+
     fn try_release_cyclic_argument(
         &mut self,
         component: &[EffectDependencyNode],
         dependents: &[Vec<usize>],
         observations: &Arc<std::sync::Mutex<EffectArgumentObservations>>,
-        site: &ExplicitCallSite,
-        argument: &CyclicEffectArgument,
+        group: &[(ExplicitCallSite, CyclicEffectArgument)],
         failures: &EffectArgumentObservations,
-    ) -> bool {
-        if !self
-            .explicit_calls
-            .cyclic_effect_arguments
-            .get(site)
-            .is_some_and(|arguments| arguments.iter().any(|old| same_comparison(old, argument)))
-        {
-            return false;
+    ) -> Option<EffectArgumentObservations> {
+        if !group.iter().any(|(site, argument)| {
+            self.explicit_calls
+                .cyclic_effect_arguments
+                .get(site)
+                .is_some_and(|args| args.contains(argument))
+        }) {
+            return None;
         }
         let stable_effects = self.component_effects(component);
         let previous = self.explicit_calls.cyclic_effect_arguments.clone();
         let calls = Arc::make_mut(&mut self.explicit_calls);
         let retained = Arc::make_mut(&mut calls.cyclic_effect_arguments);
-        remove_comparison(retained, site, argument);
+        for (site, argument) in group {
+            remove_comparison(retained, site, argument);
+        }
         self.refresh_call_facts();
         self.reset_component_effects(component);
-        if self
+        let expected = self.explicit_calls.cyclic_effect_arguments.clone();
+        let snapshot = self
             .settle_component(component, dependents, observations, true)
-            .is_err()
-            || !self
-                .raw_comparison_snapshot(component, observations)
-                .preserves_failures(failures, &self.adts)
+            .is_ok()
+            .then(|| self.raw_comparison_snapshot(component, observations));
+        if let Some(snapshot) = snapshot
+            && self.explicit_calls.cyclic_effect_arguments == expected
+            && snapshot.preserves_failures(failures, &self.adts)
         {
+            Some(snapshot)
+        } else {
             Arc::make_mut(&mut self.explicit_calls).cyclic_effect_arguments = previous;
             self.refresh_call_facts();
             self.restore_component_effects(component, stable_effects);
-            false
-        } else {
-            true
+            None
         }
     }
 

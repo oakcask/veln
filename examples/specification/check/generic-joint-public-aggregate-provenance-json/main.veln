@@ -1,0 +1,62 @@
+fn original<T, U, effect E>() -> Int effects [net]
+ 42
+end
+pub fn renamed = original
+
+type Pair<A, B>
+ Pair(A, B)
+end
+fn evaluate() -> () effects [fs]
+ ()
+end
+fn relay_list(value) -> ()
+ ()
+end
+fn relay_dict(value) -> ()
+ ()
+end
+fn relay_pair(value) -> ()
+ ()
+end
+fn list_value()
+ [begin
+  evaluate()
+  {bad: renamed}.bad
+ end]
+end
+fn dict_value()
+ {1: {bad: renamed}.bad}
+end
+fn pair_value()
+ Pair({bad: renamed}.bad, 1)
+end
+fn clean_field()
+ match Some({bad: renamed, good: "valid"})
+  Some({good: selected}) => selected
+  None => "valid"
+ end
+end
+fn callback_value()
+ Some({bad: renamed}.bad)
+end
+fn clean() -> Int
+ 1
+end
+fn invoke(value: Option<fn() -> Int>) -> Int
+ match value
+  Some(callback) => callback()
+  None => 0
+ end
+end
+pub fn main() -> () effects [fs]
+ relay_list(list_value())
+ relay_list(["valid"])
+ relay_dict({1: "valid"})
+ relay_dict(dict_value())
+ relay_pair(pair_value())
+ relay_pair(Pair("valid", 1))
+ let text: String = clean_field()
+ invoke(callback_value())
+ invoke(Some(clean))
+ ()
+end

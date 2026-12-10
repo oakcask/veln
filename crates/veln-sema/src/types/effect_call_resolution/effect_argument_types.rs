@@ -162,7 +162,18 @@ fn type_for_contextual_effect_argument(
         }
         return Some(evidence.ty);
     }
-    function_type_for_expr(expr, context)
+    let rejected_local = expr.callee_name_path().is_some_and(|path| {
+        matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
+            let binding = &context.bindings[index];
+            binding.private_recovery_only.has_recovery()
+                || binding.private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
+        }))
+    });
+    // Recovery-shaped locals must pass the shared value-admission query. A
+    // Type-only shortcut would forget the initializer's negative provenance.
+    (!rejected_local)
+        .then(|| function_type_for_expr(expr, context))
+        .flatten()
         .filter(|ty| {
             (!ty.contains_unknown() || expected.contains_unknown())
                 && empty_record_dictionary_context(ty, Some(expected)).is_none()

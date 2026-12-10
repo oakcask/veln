@@ -1,0 +1,47 @@
+fn original<T, U, effect E>() -> Int effects [net]
+ 42
+end
+pub fn renamed = original
+type Callbacks
+ Callbacks(bad: fn() -> Int effects [net], good: fn() -> Int effects [db])
+end
+fn clean() -> Int effects [db]
+ 1
+end
+fn evaluate() -> ()
+ fs::exists(fs::path("unused"))
+ ()
+end
+fn bad_local() -> ()
+ let value: Callbacks = Callbacks(begin
+  evaluate()
+  {bad: renamed}.bad
+ end, clean)
+ let wrapped = {payload: value}
+ let alias = wrapped.payload
+ match alias
+  Callbacks(bad, good) => begin
+   let callback = bad
+   callback()
+  end
+ end
+ ()
+end
+fn good_local() -> Int
+ let value = Callbacks(begin
+  evaluate()
+  {bad: renamed}.bad
+ end, clean)
+ let copy = value
+ let Callbacks(bad, good) = copy
+ good()
+end
+pub fn bad_entry() -> ()
+ bad_local()
+end
+pub fn good_entry() -> Int effects [fs]
+ good_local()
+end
+pub fn later() -> Int effects [net]
+ renamed<Int, String>()
+end

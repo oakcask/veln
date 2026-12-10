@@ -1,0 +1,176 @@
+use super::*;
+use crate::types::call_query_facts::{
+    CyclicEffectArgument, EffectArgumentObservations, ExplicitCallSite, same_callable_shape,
+};
+
+// A local trial leaves observations outside its write closure unchanged. Keep
+// that fact as a borrowed boundary, not a copied module-wide comparison map.
+pub(in crate::types) struct ReleaseProbe<'a> {
+    pub(in crate::types) observations: EffectArgumentObservations,
+    pub(in crate::types) functions: Option<&'a [veln_ast::Function]>,
+}
+
+impl From<EffectArgumentObservations> for ReleaseProbe<'_> {
+    fn from(observations: EffectArgumentObservations) -> Self {
+        Self {
+            observations,
+            functions: None,
+        }
+    }
+}
+
+// A same-baseline probe records which OTHER candidate comparisons change
+// admission when its witness is removed. Mere changes of effect presentation,
+// or growth still admitted by the same bound, are not admission dependencies.
+// Mutually influencing removals must not select an arbitrary recursive winner.
+// A collateral comparison can share a syntactic SCC with that conflict without
+// having any path back into it.
+pub(in crate::types) fn removal_components(
+    candidates: &[Vec<(ExplicitCallSite, CyclicEffectArgument)>],
+    probes: &[ReleaseProbe<'_>],
+    baseline: &EffectArgumentObservations,
+    adts: &AdtRegistry,
+) -> Vec<Vec<usize>> {
+    let edges = probes
+        .iter()
+        .enumerate()
+        .map(|(index, probe)| {
+            candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(other, group)| {
+                    (index != other
+                        && group.iter().any(|(site, _)| {
+                            probe.functions.is_none_or(|functions| {
+                                functions
+                                    .iter()
+                                    .any(|function| site.is_in_function(function))
+                            }) && !same_admission_at(baseline, &probe.observations, site, adts)
+                        }))
+                    .then_some(other)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    crate::graph::strongly_connected_index_components(&edges)
+}
+
+fn same_admission_at(
+    left: &EffectArgumentObservations,
+    right: &EffectArgumentObservations,
+    site: &ExplicitCallSite,
+    adts: &AdtRegistry,
+) -> bool {
+    let left = left.arguments.get(site).map_or(&[][..], Vec::as_slice);
+    let right = right.arguments.get(site).map_or(&[][..], Vec::as_slice);
+    let matches = |a: &CyclicEffectArgument, b: &CyclicEffectArgument| {
+        a.row == b.row
+            && a.expected == b.expected
+            && same_callable_shape(&a.actual, &b.actual)
+            && a.rejects(adts) == b.rejects(adts)
+    };
+    left.iter().all(|a| right.iter().any(|b| matches(a, b)))
+        && right.iter().all(|b| left.iter().any(|a| matches(a, b)))
+}
+
+// Comparisons for one invocation form an atomic release unit. A block's
+// selected value and its outer argument can both witness the same failure;
+// probing those witnesses separately would hide the invocation's influence.
+// Nested invocations remain separate units so independent evaluation survives.
+pub(in crate::types) fn admission_groups<'a>(
+    functions: impl IntoIterator<Item = &'a veln_ast::Function>,
+    candidates: &[(ExplicitCallSite, CyclicEffectArgument)],
+) -> Vec<Vec<(ExplicitCallSite, CyclicEffectArgument)>> {
+    type UnitMembers = std::collections::HashMap<ExplicitCallSite, Vec<usize>>;
+    let mut by_site = std::collections::HashMap::<_, Vec<_>>::new();
+    for (index, (site, _)) in candidates.iter().enumerate() {
+        by_site.entry(site.clone()).or_default().push(index);
+    }
+    fn expr(
+        value: &Expr,
+        parent: Option<&ExplicitCallSite>,
+        function: &veln_ast::Function,
+        by_site: &std::collections::HashMap<ExplicitCallSite, Vec<usize>>,
+        units: &mut UnitMembers,
+    ) {
+        #[cfg(test)]
+        effect_inference_counters::record_comparison_group_expression();
+        let module = function.module_name.as_deref();
+        let package = function.package_name.as_deref();
+        for site in [
+            ExplicitCallSite::new(value, module, package),
+            ExplicitCallSite::row_comparison(value, module, package),
+        ] {
+            if let Some(indices) = by_site.get(&site) {
+                units
+                    .entry(parent.unwrap_or(&site).clone())
+                    .or_default()
+                    .extend(indices);
+            }
+        }
+        match &value.kind {
+            ExprKind::Call { args, .. } | ExprKind::Perform { args, .. } => {
+                let unit = ExplicitCallSite::row_comparison(value, module, package);
+                for arg in args {
+                    expr(arg, Some(&unit), function, by_site, units);
+                }
+            }
+            ExprKind::Binary {
+                op: veln_ast::BinaryOp::PipeGreater,
+                left,
+                right,
+            } => {
+                let unit = ExplicitCallSite::row_comparison(value, module, package);
+                expr(left, Some(&unit), function, by_site, units);
+                if let ExprKind::Call { args, .. } = &right.kind {
+                    for arg in args {
+                        expr(arg, Some(&unit), function, by_site, units);
+                    }
+                } else {
+                    expr(right, Some(&unit), function, by_site, units);
+                }
+            }
+            _ => value.for_each_child(&mut |child| expr(child, parent, function, by_site, units)),
+        }
+    }
+    fn lines(
+        body: &[veln_ast::BodyLine],
+        function: &veln_ast::Function,
+        by_site: &std::collections::HashMap<ExplicitCallSite, Vec<usize>>,
+        units: &mut UnitMembers,
+    ) {
+        for line in body {
+            match &line.kind {
+                veln_ast::BodyLineKind::Let { expr: value, .. }
+                | veln_ast::BodyLineKind::Expr { expr: value } => {
+                    expr(value, None, function, by_site, units)
+                }
+                veln_ast::BodyLineKind::Defer { body, .. } => lines(body, function, by_site, units),
+            }
+        }
+    }
+    let mut units = UnitMembers::new();
+    for function in functions {
+        lines(&function.body, function, &by_site, &mut units);
+    }
+    let mut edges = vec![Vec::new(); candidates.len()];
+    for members in units.values() {
+        if let Some((&first, rest)) = members.split_first() {
+            for &other in rest {
+                if first != other {
+                    edges[first].push(other);
+                    edges[other].push(first);
+                }
+            }
+        }
+    }
+    crate::graph::strongly_connected_index_components(&edges)
+        .into_iter()
+        .map(|group| {
+            group
+                .into_iter()
+                .map(|index| candidates[index].clone())
+                .collect()
+        })
+        .collect()
+}

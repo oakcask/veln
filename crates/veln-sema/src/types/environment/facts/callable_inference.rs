@@ -1,4 +1,5 @@
 mod coupled;
+mod local_replay;
 
 use super::*;
 use crate::semantic_model::TypeArgs;
@@ -75,6 +76,10 @@ fn reinfer_private_types(
     seeds: &[PrivateTypeSeed],
     validation_environment: &TypeEnvironment,
 ) -> bool {
+    #[cfg(test)]
+    crate::types::effect_inference_counters::record_coupled_private_reinference_functions(
+        module.functions.len(),
+    );
     let previous_types = seeds
         .iter()
         .map(|seed| PrivateTypeSeed::from_signature(seed.index, &functions[seed.index]))

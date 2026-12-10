@@ -72,6 +72,14 @@ pub(crate) mod effect_inference_counters {
     use super::*;
 
     thread_local! {
+        static COMPARISON_GROUP_EXPRESSIONS: Cell<usize> = const { Cell::new(0) };
+        static COUPLED_PRIVATE_REINFERENCE_FUNCTIONS: Cell<usize> = const { Cell::new(0) };
+        static COUPLED_RELEASE_PROBES: Cell<usize> = const { Cell::new(0) };
+        static COUPLED_RELEASE_PROBE_FUNCTIONS: Cell<usize> = const { Cell::new(0) };
+        static COUPLED_RELEASE_FALLBACKS: Cell<usize> = const { Cell::new(0) };
+        static COUPLED_REPLAY_PLAN_FUNCTIONS: Cell<usize> = const { Cell::new(0) };
+        static COUPLED_REPLAY_SIGNATURE_COPIES: Cell<usize> = const { Cell::new(0) };
+        static COUPLED_REPLAY_WITNESS_ENTRIES: Cell<usize> = const { Cell::new(0) };
         static FUNCTION_LOOKUP_WORK: Cell<usize> = const { Cell::new(0) };
         static ARGUMENT_SIGNATURE_COPIES: Cell<usize> = const { Cell::new(0) };
         static DEPENDENCY_DISCOVERY_SCANS: Cell<usize> = const { Cell::new(0) };
@@ -89,6 +97,17 @@ pub(crate) mod effect_inference_counters {
 
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
     pub(crate) struct Snapshot {
+        // Driver input volume, not the number of internal fixed-point waves.
+        // Existing body/graph counters also include every local trial; actual
+        // private body scans are counted by private_inference_counters.
+        pub(crate) comparison_group_expressions: usize,
+        pub(crate) coupled_private_reinference_functions: usize,
+        pub(crate) coupled_release_probes: usize,
+        pub(crate) coupled_release_probe_functions: usize,
+        pub(crate) coupled_release_fallbacks: usize,
+        pub(crate) coupled_replay_plan_functions: usize,
+        pub(crate) coupled_replay_signature_copies: usize,
+        pub(crate) coupled_replay_witness_entries: usize,
         pub(crate) function_lookup_work: usize,
         pub(crate) argument_signature_copies: usize,
         pub(crate) dependency_discovery_scans: usize,
@@ -107,6 +126,14 @@ pub(crate) mod effect_inference_counters {
     }
 
     pub(crate) fn reset() {
+        COMPARISON_GROUP_EXPRESSIONS.set(0);
+        COUPLED_PRIVATE_REINFERENCE_FUNCTIONS.set(0);
+        COUPLED_RELEASE_PROBES.set(0);
+        COUPLED_RELEASE_PROBE_FUNCTIONS.set(0);
+        COUPLED_RELEASE_FALLBACKS.set(0);
+        COUPLED_REPLAY_PLAN_FUNCTIONS.set(0);
+        COUPLED_REPLAY_SIGNATURE_COPIES.set(0);
+        COUPLED_REPLAY_WITNESS_ENTRIES.set(0);
         FUNCTION_LOOKUP_WORK.set(0);
         ARGUMENT_SIGNATURE_COPIES.set(0);
         DEPENDENCY_DISCOVERY_SCANS.set(0);
@@ -124,6 +151,14 @@ pub(crate) mod effect_inference_counters {
 
     pub(crate) fn snapshot() -> Snapshot {
         Snapshot {
+            comparison_group_expressions: COMPARISON_GROUP_EXPRESSIONS.get(),
+            coupled_private_reinference_functions: COUPLED_PRIVATE_REINFERENCE_FUNCTIONS.get(),
+            coupled_release_probes: COUPLED_RELEASE_PROBES.get(),
+            coupled_release_probe_functions: COUPLED_RELEASE_PROBE_FUNCTIONS.get(),
+            coupled_release_fallbacks: COUPLED_RELEASE_FALLBACKS.get(),
+            coupled_replay_plan_functions: COUPLED_REPLAY_PLAN_FUNCTIONS.get(),
+            coupled_replay_signature_copies: COUPLED_REPLAY_SIGNATURE_COPIES.get(),
+            coupled_replay_witness_entries: COUPLED_REPLAY_WITNESS_ENTRIES.get(),
             function_lookup_work: FUNCTION_LOOKUP_WORK.get(),
             argument_signature_copies: ARGUMENT_SIGNATURE_COPIES.get(),
             dependency_discovery_scans: DEPENDENCY_DISCOVERY_SCANS.get(),
@@ -138,6 +173,39 @@ pub(crate) mod effect_inference_counters {
             orbit_equality_work: ORBIT_EQUALITY_WORK.get(),
             orbit_peak_entries: ORBIT_PEAK_ENTRIES.get(),
         }
+    }
+
+    pub(crate) fn record_comparison_group_expression() {
+        COMPARISON_GROUP_EXPRESSIONS.set(COMPARISON_GROUP_EXPRESSIONS.get() + 1);
+    }
+
+    pub(crate) fn record_coupled_private_reinference_functions(count: usize) {
+        COUPLED_PRIVATE_REINFERENCE_FUNCTIONS
+            .set(COUPLED_PRIVATE_REINFERENCE_FUNCTIONS.get() + count);
+    }
+
+    pub(crate) fn record_coupled_release_probes(count: usize) {
+        COUPLED_RELEASE_PROBES.set(COUPLED_RELEASE_PROBES.get() + count);
+    }
+
+    pub(crate) fn record_coupled_release_probe_functions(count: usize) {
+        COUPLED_RELEASE_PROBE_FUNCTIONS.set(COUPLED_RELEASE_PROBE_FUNCTIONS.get() + count);
+    }
+
+    pub(crate) fn record_coupled_release_fallbacks(count: usize) {
+        COUPLED_RELEASE_FALLBACKS.set(COUPLED_RELEASE_FALLBACKS.get() + count);
+    }
+
+    pub(crate) fn record_coupled_replay_plan_functions(count: usize) {
+        COUPLED_REPLAY_PLAN_FUNCTIONS.set(COUPLED_REPLAY_PLAN_FUNCTIONS.get() + count);
+    }
+
+    pub(crate) fn record_coupled_replay_signature_copies(count: usize) {
+        COUPLED_REPLAY_SIGNATURE_COPIES.set(COUPLED_REPLAY_SIGNATURE_COPIES.get() + count);
+    }
+
+    pub(crate) fn record_coupled_replay_witness_entries(count: usize) {
+        COUPLED_REPLAY_WITNESS_ENTRIES.set(COUPLED_REPLAY_WITNESS_ENTRIES.get() + count);
     }
 
     pub(super) fn record_orbit_snapshot(entries: usize, retained: usize) {

@@ -383,6 +383,22 @@ as a value has no invocation requirement of its own.
 | A consumer requires `net`, but accepts only a pure callback whose own body contains that consumer invocation | Reject the conflicting callback comparison without publishing that invocation's `net`. Widening the callback bound to include `net` accepts the call. |
 | A comparison becomes valid after a different recursive invocation is rejected | Recheck it without making a stabilized real recursive failure compatible. Recover the independent accepted instance, its own effects, and its private type constraints; do not freeze all published effects or choose another admission state by source/name priority. |
 
+Releasing an independent comparison does not require accepting every recursive
+comparison in the same function or dependency cycle. For example, if `a` passes
+`b` to a pure-callback consumer requiring `net`, and `b` passes `a` to that
+consumer, both recursive invocations remain rejected. A separate
+`harmless<fn() -> Int>(a)` may still be accepted inside `a`, just as it is outside
+the cycle. Returning a sink's callback through `begin`, an `if` branch, or a
+`match` arm preserves that distinction; multiple checks of one argument do not
+turn the harmless invocation into part of the recursive conflict. If that
+independent invocation requires `db` and its callback bound allows `db`, `a` and its public callers retain `db`, but not the rejected
+consumers' `net`. This also applies when factories transport the callbacks or an
+independent result constrains an omitted private parameter. The conflicting-release
+[`JSON`](../../examples/specification/check/generic-joint-public-conflicting-release-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-conflicting-release-human/)
+examples observe the two recursive mismatches and the independent public `db`
+requirement, without a mismatch at the harmless invocation.
+
 The same distinction applies when a monomorphic factory with an omitted return
 type transports the recursive callback. Its inferred callable result includes
 nested effects, so effect-only stability cannot establish admission. A consumer
@@ -399,6 +415,17 @@ and written-return, direct-callback, and widened controls. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_publication.rs)
 also inspect retained independent evaluation effects, collateral recovery, and
 later local completion after rejection.
+
+Both the factory's and wrapper's result annotations may be omitted. Changes in
+the inferred ordinary result shape do not turn a rejected recursive consumer
+into an accepted instance: checking still terminates with normal mismatch or
+incomplete-private-inference diagnostics, not a compiler failure. Writing one
+result annotation or adding an independent clean tail can supply ordinary type
+information without admitting the rejected invocation. Widening the callback's
+effect bound remains a legal control. The ordinary-shape-orbit
+[`JSON`](../../examples/specification/check/generic-joint-public-ordinary-shape-orbits-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-ordinary-shape-orbits-human/)
+examples cover this omission boundary.
 
 Each stage of a chained pipeline has its own argument comparison, even when
 nested stages start at the same source position. Rejecting a later stage does
@@ -1893,6 +1920,11 @@ sections.
   sizes, alongside accepted and rejected effect outcomes. Checkpoint entries
   are logical counts, not heap measurements; they exclude comparison
   observations and the separate backup used to recheck collateral comparisons.
+  The [`factory-release tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/local_release_replay.rs)
+  additionally measure total coupled private reinference, release-probe bodies,
+  prepared dependency and admission-group work, signature copies, and replayed witness entries for
+  independent monomorphic factory/wrapper pairs at adjacent sizes, with accepted
+  widening controls. These include work outside a recursive effect component.
   These checks constrain their named workloads. They do not establish a general
   complexity, total-memory, or wall-clock guarantee.
 - Context-free structural function effect inference:

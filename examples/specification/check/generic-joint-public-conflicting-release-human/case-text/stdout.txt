@@ -1,0 +1,54 @@
+block.veln:10:33: error[type.mismatch]: expected `fn() -> Int effects [db]`, but found `fn() -> Int effects [net]`
+  note: block.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: block.veln:1:1: Callee parameter type declared here.
+  note: block.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: block.veln:1:11: Effect row `E` declared here.
+  note: block.veln:1:12: Type parameter `T` declared here.
+block.veln:16:33: error[type.mismatch]: expected `fn() -> Int effects [db]`, but found `fn() -> Int effects [db, net]`
+  note: block.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: block.veln:1:1: Callee parameter type declared here.
+  note: block.veln:16:2: Explicit type arguments fix this call's parameter types here.
+  note: block.veln:1:11: Effect row `E` declared here.
+  note: block.veln:1:12: Type parameter `T` declared here.
+block.veln:19:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: block.veln:20:2: Call to `a` requires this effect.
+db.veln:10:33: error[type.mismatch]: expected `fn() -> Int effects [db]`, but found `fn() -> Int effects [net]`
+  note: db.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: db.veln:1:1: Callee parameter type declared here.
+  note: db.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: db.veln:1:11: Effect row `E` declared here.
+  note: db.veln:1:12: Type parameter `T` declared here.
+db.veln:14:33: error[type.mismatch]: expected `fn() -> Int effects [db]`, but found `fn() -> Int effects [db, net]`
+  note: db.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: db.veln:1:1: Callee parameter type declared here.
+  note: db.veln:14:2: Explicit type arguments fix this call's parameter types here.
+  note: db.veln:1:11: Effect row `E` declared here.
+  note: db.veln:1:12: Type parameter `T` declared here.
+db.veln:17:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: db.veln:18:2: Call to `a` requires this effect.
+factory.veln:10:33: error[type.mismatch]: expected `fn() -> Int effects [db]`, but found `fn() -> Int effects [net]`
+  note: factory.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: factory.veln:1:1: Callee parameter type declared here.
+  note: factory.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: factory.veln:1:11: Effect row `E` declared here.
+  note: factory.veln:1:12: Type parameter `T` declared here.
+factory.veln:14:33: error[type.mismatch]: expected `fn() -> Int effects [db]`, but found `fn() -> Int effects [db, net]`
+  note: factory.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: factory.veln:1:1: Callee parameter type declared here.
+  note: factory.veln:14:2: Explicit type arguments fix this call's parameter types here.
+  note: factory.veln:1:11: Effect row `E` declared here.
+  note: factory.veln:1:12: Type parameter `T` declared here.
+factory.veln:23:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: factory.veln:24:2: Call to `a` requires this effect.
+pure.veln:10:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: pure.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: pure.veln:1:1: Callee parameter type declared here.
+  note: pure.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: pure.veln:1:11: Effect row `E` declared here.
+  note: pure.veln:1:12: Type parameter `T` declared here.
+pure.veln:14:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: pure.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: pure.veln:1:1: Callee parameter type declared here.
+  note: pure.veln:14:2: Explicit type arguments fix this call's parameter types here.
+  note: pure.veln:1:11: Effect row `E` declared here.
+  note: pure.veln:1:12: Type parameter `T` declared here.

@@ -39,7 +39,7 @@ pub(crate) fn infer_private_binary_type(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
     if op == veln_ast::BinaryOp::PipeGreater {
-        return infer_private_pipeline_type(left, right, expected, context);
+        return infer_private_pipeline_outcome(left, right, expected, context).ty;
     }
 
     context.accepted &= !(op == veln_ast::BinaryOp::Remainder
@@ -124,28 +124,28 @@ fn private_binary_result_type(op: veln_ast::BinaryOp, operand: &Type) -> Type {
     }
 }
 
-fn infer_private_pipeline_type(
+pub(super) fn infer_private_pipeline_outcome(
     left: &Expr,
     right: &Expr,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let ExprKind::Call { callee, args } = &right.kind else {
         context.infer_outcome(left, None);
         context.infer_outcome(right, expected);
         *context.failures += 1;
-        return Type::Unknown;
+        return PrivateExprInference::rejected(Type::Unknown);
     };
     if !matches!(callee.kind, ExprKind::NamePath { .. }) {
         context.infer_outcome(left, None);
         context.infer_outcome(right, expected);
         *context.failures += 1;
-        return Type::Unknown;
+        return PrivateExprInference::rejected(Type::Unknown);
     }
     let mut piped_args = Vec::with_capacity(args.len() + 1);
     piped_args.push(left.clone());
     piped_args.extend(args.iter().cloned());
-    infer_private_signature_call_type(callee, &piped_args, expected, context)
+    infer_private_signature_call_outcome(callee, &piped_args, expected, context)
 }
 
 fn reject_private_operator_operand(

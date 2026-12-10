@@ -286,8 +286,13 @@ fn apply_private_result_fact_to_pattern(
                 }
             }
             PatternKind::Constructor { args, .. } => {
-                for arg in args {
-                    apply(arg, fact, by_name, store);
+                for (index, arg) in args.iter().enumerate() {
+                    apply(
+                        arg,
+                        &private_payload_constraints(fact, index),
+                        by_name,
+                        store,
+                    );
                 }
             }
             _ => {}

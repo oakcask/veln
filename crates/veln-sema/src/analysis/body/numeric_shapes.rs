@@ -114,7 +114,7 @@ impl FunctionChecker<'_> {
         )
     }
 
-    fn numeric_shape_bindings(
+    pub(super) fn numeric_shape_bindings(
         &self,
         expr: &Expr,
         captures: &mut crate::types::NumericShapeCaptures,

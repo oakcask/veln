@@ -667,3 +667,20 @@ fn deferred_numeric_shape_capture_guard_distinguishes_scoped_work() {
 
 mod branches;
 mod fallback;
+
+#[test]
+fn structural_numeric_queries_remain_independent_of_rejected_value_prefixes() {
+    for depth in [16, 32, 64] {
+        let mut expr = "begin\n let {x: x} = {x: 1.5}\n x\nend".to_owned();
+        for _ in 0..depth {
+            expr = format!("identity({expr}) + 0.0");
+        }
+        eprintln!("numeric tree after rejected prefix: depth={depth}");
+        let source = format!(
+            "{IDENTITY}fn original<T, effect E>() -> Int effects [net]\n 1\nend\npub fn renamed = original\nfn caller() -> ()\n let rejected = {{bad: renamed}}.bad\n let value = {expr}\n ()\nend\n"
+        );
+        let (_, diagnostics) = analyze(&source);
+        assert_eq!(diagnostics.len(), 1, "depth={depth}: {diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "type.explicit_type_arguments");
+    }
+}

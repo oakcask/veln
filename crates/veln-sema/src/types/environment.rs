@@ -650,4 +650,5 @@ pub(crate) use type_parameters::{
     take_function_type_parameter_provenance_work, take_type_parameter_context_work,
 };
 
+mod expression_results;
 mod numeric_shapes;

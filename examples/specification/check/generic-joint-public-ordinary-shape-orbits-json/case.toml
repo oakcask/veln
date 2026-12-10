@@ -1,0 +1,306 @@
+# Compiler/CLI contract: an orbit that changes ordinary private return shapes
+# returns finite source diagnostics, with exact primary and related locations.
+# Widening remains accepted and rejected net invocation effects stay unpublished.
+command = ["check", "--json", "."]
+exit = 1
+[stdout]
+format = "json"
+[stderr]
+format = "empty"
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 18
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "callback.veln"
+line = 10
+column = 20
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.0.related.3.kind"
+equals = "effect_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "callback.veln"
+line = 8
+column = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "clean_tail.veln"
+line = 10
+column = 20
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.2.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.2.related.3.kind"
+equals = "effect_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.2.related.4.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.2.related.1.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "direct.veln"
+line = 5
+column = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> unknown effects [net]`"
+[diagnostics.span]
+file = "direct.veln"
+line = 10
+column = 23
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.4.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.4.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.4.related.3.kind"
+equals = "effect_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.4.related.4.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.4.related.1.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "direct.veln"
+line = 8
+column = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "factory_written.veln"
+line = 10
+column = 20
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.6.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.6.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.6.related.3.kind"
+equals = "effect_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.6.related.4.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.6.related.1.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "factory_written.veln"
+line = 8
+column = 1
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "local.veln"
+line = 5
+column = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> unknown effects [net]`"
+[diagnostics.span]
+file = "local.veln"
+line = 10
+column = 21
+[[json_assert]]
+path = "diagnostics.9.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.9.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.9.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.9.related.3.kind"
+equals = "effect_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.9.related.4.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.9.related.1.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "local.veln"
+line = 8
+column = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "monomorphic.veln"
+line = 10
+column = 7
+[[json_assert]]
+path = "diagnostics.11.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.11.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.11.related.1.span.start.line"
+equals = 4
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "ordinary.veln"
+line = 5
+column = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> unknown effects [net]`"
+[diagnostics.span]
+file = "ordinary.veln"
+line = 10
+column = 20
+[[json_assert]]
+path = "diagnostics.13.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.13.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.13.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.13.related.3.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.13.related.1.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "public.veln"
+line = 5
+column = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> unknown effects [net]`"
+[diagnostics.span]
+file = "public.veln"
+line = 10
+column = 20
+[[json_assert]]
+path = "diagnostics.15.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.15.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.15.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.15.related.3.kind"
+equals = "effect_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.15.related.4.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.15.related.1.span.start.line"
+equals = 1
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "public.veln"
+line = 8
+column = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int`, but found `fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "wrapper_written.veln"
+line = 10
+column = 20
+[[json_assert]]
+path = "diagnostics.17.related.0.kind"
+equals = "nested_type_incompatibility"
+[[json_assert]]
+path = "diagnostics.17.related.1.kind"
+equals = "expected_type_origin"
+[[json_assert]]
+path = "diagnostics.17.related.2.kind"
+equals = "explicit_instantiation"
+[[json_assert]]
+path = "diagnostics.17.related.3.kind"
+equals = "effect_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.17.related.4.kind"
+equals = "type_parameter_declaration"
+[[json_assert]]
+path = "diagnostics.17.related.1.span.start.line"
+equals = 1

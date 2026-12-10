@@ -29,7 +29,9 @@ mod effect_argument_inference;
 mod expected_children;
 mod expression_inference;
 mod expression_outcome;
-use expression_outcome::PrivateExprInference;
+use expression_outcome::{
+    PrivateExprInference, private_constructor_constraints, private_payload_constraints,
+};
 mod independent_shapes;
 use independent_shapes::IndependentArgumentShapes;
 mod orchestration;
@@ -41,7 +43,7 @@ mod scoped_body_inference;
 use super::public_aliases::function_alias_signatures;
 pub(crate) use aggregate_inference::*;
 pub(crate) use aliases_and_bindings::*;
-pub(crate) use call_inference::*;
+use call_inference::*;
 pub(crate) use call_site_resolution::*;
 pub(crate) use call_site_traversal::*;
 pub(crate) use callback_constraints::*;

@@ -64,6 +64,29 @@ pub(crate) struct ExplicitCallSite {
 }
 
 impl ExplicitCallSite {
+    // Ordered declaration starts support logarithmic source-owner lookup. The
+    // containment check still validates package, module and complete row range.
+    pub(in crate::types) fn function_start(function: &veln_ast::Function) -> Self {
+        Self {
+            package: function.package_name.clone(),
+            module: function.module_name.clone(),
+            file: function.span.file.clone(),
+            offset: function.span.start.offset,
+            row_comparison_end: None,
+        }
+    }
+
+    pub(in crate::types) fn is_in_function(&self, function: &veln_ast::Function) -> bool {
+        self.package == function.package_name
+            && self.module == function.module_name
+            && self.file == function.span.file
+            && function.span.start.offset <= self.offset
+            && self.offset < function.span.end.offset
+            && self
+                .row_comparison_end
+                .is_none_or(|end| end <= function.span.end.offset)
+    }
+
     pub(in crate::types) fn row_comparison(
         expr: &Expr,
         module: Option<&str>,

@@ -20,6 +20,8 @@ recovery.veln:9:30: error[type.mismatch]: expected `Int`, but found `String`
   note: recovery.veln:1:13: Type parameter `T` declared here.
   note: recovery.veln:1:16: Type parameter `U` declared here.
 recovery.veln:16:30: error[name.unresolved]: unresolved type `Missing`
+recovery.veln:17:6: error[type.local_inference_incomplete]: omitted local binding `alias` has no concrete inferred type
+  note: recovery.veln:17:6: Add a type annotation or a later same-function use that fixes the type.
 recovery.veln:22:15: error[name.unresolved]: unresolved type `Missing`
 recovery.veln:21:1: error[type.private_inference_incomplete]: private function has no inferred return type
   note: recovery.veln:21:1: Add a return type annotation.

@@ -33,6 +33,13 @@ pub(super) fn visit_effect_initializer(
         )
     };
     visit(expr, annotation.as_ref().map(|_| &ty), bindings);
+    let result_facts = scheme.is_none().then(|| {
+        result_facts_for_effect_expr(
+            expr,
+            annotation.as_ref().map(|_| &ty),
+            &context.expression_context(current_module, current_package, bindings),
+        )
+    });
     // The evaluated initializer may have completed an outer monotype. Save
     // its result under that committed state, not the pre-visit recovery shape.
     if ty == Type::Unknown
@@ -42,6 +49,14 @@ pub(super) fn visit_effect_initializer(
         )
     {
         ty = initializer_type;
+    }
+    // A rejected concrete constructor still has independently declared payload
+    // structure. Keep it for clean sibling selection, together with its refusal
+    // paths; it is not accepted invocation or omitted-signature evidence.
+    if ty == Type::Unknown
+        && let Some(result_facts) = &result_facts
+    {
+        ty = result_facts.ty.clone();
     }
     canonicalize_binding_effects(&mut ty, current_module, current_package, context);
     let binding_count = admit_initializer_bindings(
@@ -53,6 +68,9 @@ pub(super) fn visit_effect_initializer(
         context,
         bindings,
     );
+    if let Some(result_facts) = result_facts {
+        result_facts.apply_to_pattern(pattern, &mut bindings[binding_count..]);
+    }
     if matches!(pattern.kind, PatternKind::Binding(_))
         && let Some(binding) = bindings.get_mut(binding_count)
     {

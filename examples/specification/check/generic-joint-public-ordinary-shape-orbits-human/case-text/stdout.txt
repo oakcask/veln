@@ -1,0 +1,68 @@
+callback.veln:10:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: callback.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: callback.veln:1:1: Callee parameter type declared here.
+  note: callback.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: callback.veln:1:11: Effect row `E` declared here.
+  note: callback.veln:1:12: Type parameter `T` declared here.
+callback.veln:8:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: callback.veln:8:1: Add a return type annotation.
+clean_tail.veln:10:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: clean_tail.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: clean_tail.veln:1:1: Callee parameter type declared here.
+  note: clean_tail.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: clean_tail.veln:1:11: Effect row `E` declared here.
+  note: clean_tail.veln:1:12: Type parameter `T` declared here.
+direct.veln:5:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: direct.veln:5:1: Add a return type annotation.
+direct.veln:10:23: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> unknown effects [net]`
+  note: direct.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: direct.veln:1:1: Callee parameter type declared here.
+  note: direct.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: direct.veln:1:11: Effect row `E` declared here.
+  note: direct.veln:1:12: Type parameter `T` declared here.
+direct.veln:8:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: direct.veln:8:1: Add a return type annotation.
+factory_written.veln:10:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: factory_written.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: factory_written.veln:1:1: Callee parameter type declared here.
+  note: factory_written.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: factory_written.veln:1:11: Effect row `E` declared here.
+  note: factory_written.veln:1:12: Type parameter `T` declared here.
+factory_written.veln:8:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: factory_written.veln:8:1: Add a return type annotation.
+local.veln:5:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: local.veln:5:1: Add a return type annotation.
+local.veln:10:21: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> unknown effects [net]`
+  note: local.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: local.veln:1:1: Callee parameter type declared here.
+  note: local.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: local.veln:1:11: Effect row `E` declared here.
+  note: local.veln:1:12: Type parameter `T` declared here.
+local.veln:8:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: local.veln:8:1: Add a return type annotation.
+monomorphic.veln:10:7: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: monomorphic.veln:4:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: monomorphic.veln:4:1: Callee parameter type declared here.
+ordinary.veln:5:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: ordinary.veln:5:1: Add a return type annotation.
+ordinary.veln:10:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> unknown effects [net]`
+  note: ordinary.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: ordinary.veln:1:1: Callee parameter type declared here.
+  note: ordinary.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: ordinary.veln:1:12: Type parameter `T` declared here.
+public.veln:5:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: public.veln:5:1: Add a return type annotation.
+public.veln:10:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> unknown effects [net]`
+  note: public.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: public.veln:1:1: Callee parameter type declared here.
+  note: public.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: public.veln:1:11: Effect row `E` declared here.
+  note: public.veln:1:12: Type parameter `T` declared here.
+public.veln:8:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: public.veln:8:1: Add a return type annotation.
+wrapper_written.veln:10:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: wrapper_written.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: wrapper_written.veln:1:1: Callee parameter type declared here.
+  note: wrapper_written.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: wrapper_written.veln:1:11: Effect row `E` declared here.
+  note: wrapper_written.veln:1:12: Type parameter `T` declared here.

@@ -13,7 +13,48 @@ pub(super) use ordinary_calls::infer_private_ordinary_instance;
 mod row_calls;
 use row_calls::infer_private_row_call;
 
-pub(crate) fn infer_private_signature_call_type(
+// Keep value provenance until the expression boundary. In particular an ADT's
+// declared payload type can retain a refused callable even when it contributed
+// nothing to its type-argument substitution.
+pub(super) fn infer_private_signature_call_outcome(
+    callee: &Expr,
+    args: &[Expr],
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    if let ExprKind::NamePath { segments, .. } = &callee.kind
+        && !matches!(segments.as_slice(), [name] if context.bindings.visible_index(name).is_some())
+        && let Some(constructor) = private_payload_constructor(
+            segments,
+            expected,
+            context.current_module,
+            context.uses,
+            context.adts,
+        )
+    {
+        context.bindings.record_defer_reference(callee);
+        return infer_private_constructor_call(constructor, args, expected, context);
+    }
+    let instance_result = matches!(callee.kind, ExprKind::TypeApply { .. })
+        || callee.callee_name_path().is_some_and(|path| {
+            matches!(path, [name] if context.bindings.visible_index(name)
+                .is_some_and(|index| context.bindings[index].private_recovery_only.has_recovery()))
+        });
+    let rejected_selection = callee.callee_name_path().is_some_and(|path| {
+        matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
+            context.bindings[index].private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
+        }))
+    });
+    let ty = infer_private_signature_call_type(callee, args, expected, context);
+    let mut outcome = PrivateExprInference::successful(ty);
+    outcome.recovery_only =
+        crate::semantic_model::ResultRecovery::whole(instance_result && !context.accepted);
+    outcome.selected_constraints =
+        rejected_selection.then(|| crate::semantic_model::ResultRecovery::whole(true));
+    outcome
+}
+
+fn infer_private_signature_call_type(
     callee: &Expr,
     args: &[Expr],
     expected: Option<&Type>,
@@ -51,15 +92,6 @@ pub(crate) fn infer_private_signature_call_type(
             .rposition(|binding| binding.name == *name)
     {
         return infer_private_binding_call(index, args, expected, context);
-    }
-    if let Some(constructor) = private_payload_constructor(
-        segments,
-        expected,
-        context.current_module,
-        context.uses,
-        context.adts,
-    ) {
-        return infer_private_constructor_call(constructor, args, expected, context);
     }
     if let Some(return_type) =
         infer_private_declared_signature_call(segments, args, expected, context)
