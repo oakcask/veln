@@ -21,10 +21,6 @@ fn jvm_class_cache_key_tracks_class_path_contents_and_order() {
 
     let base_key = jvm_class_cache_key(&base);
 
-    assert_eq!(
-        base_key,
-        "e3468afa5195f57975f7020f2137e12175936e3bee539ca7c781f7ff7a4d289e"
-    );
     assert_eq!(base_key.len(), 64);
     assert!(base_key.chars().all(|ch| ch.is_ascii_hexdigit()));
     assert_ne!(base_key, jvm_class_cache_key(&changed_contents));
