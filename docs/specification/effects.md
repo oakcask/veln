@@ -428,16 +428,40 @@ and [`human`](../../examples/specification/check/generic-joint-public-ordinary-s
 examples cover this omission boundary.
 
 Ordinary argument mismatches and recursive callback effect rejection can also
-coexist across mutually recursive functions. For example, a consumer requiring
-`net` can take a pure callback parameter. One function passes `b()` instead of a
-callback, while `b` passes itself to that consumer and calls the first function.
-Checking reports both argument mismatches normally; rejecting the callback does not leave the consumer's provisional invocation
-effects circulating through the peer calls. Independent effects of evaluating
-`b()` remain required, and a later accepted instance can still complete a local
-with a different ordinary type and row. The mixed-rejection
+coexist across mutually recursive functions:
+
+```veln
+fn consume<T, effect E>(x: T) -> Int effects [net]
+	1
+end
+pub fn sink = consume
+fn a() -> Int
+	sink<fn() -> Int>(b())
+	1
+end
+fn b() -> Int
+	sink<fn() -> Int>(b)
+	a()
+end
+```
+
+Checking reports `type.mismatch` at both `b()` and `b`. The first argument is an
+`Int`, not a callback. The second callback conflicts with its pure bound when
+the consumer's `net` requirement is considered. Neither rejected invocation
+adds `net` to `a` or `b`; retaining the callback mismatch does not publish that
+comparison's effects. Moving or renaming the functions does not change these
+outcomes. Passing `b` rather than `b()` and widening both callback bounds to
+include `net` accepts the recursion and requires `net`.
+
+Independent effects of evaluating `b()` remain required. If that evaluation
+requires `fs` or `db`, a public caller must declare those effects, but not the
+rejected consumers' `net`. Rejection also discards tentative local completion;
+a later accepted instance can complete the local with a different ordinary
+type and row. The mixed-rejection
 [`JSON`](../../examples/specification/check/generic-joint-public-mixed-rejection-orbits-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-mixed-rejection-orbits-human/)
-examples observe these boundaries and retain a widened-callback control. The
+examples observe these boundaries and retain an accepted widened-callback
+control. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/mixed_rejection_orbits.rs)
 also cover declaration and name order, direct and transparent alias routes,
 ordinary-only and monomorphic consumers, and written-effect controls.

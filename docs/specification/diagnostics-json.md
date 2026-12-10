@@ -691,6 +691,28 @@ and [`JSON`](../../examples/specification/check/generic-joint-public-ordinary-sh
 examples check these spans and the retained nested-comparison and binder notes,
 with written-result, clean-tail, and accepted widening controls.
 
+A recursive group can contain both an ordinary argument mismatch and a
+callback effect rejection. In the
+[mixed-rejection example](effects.md#effect-labels), passing `b()` to a
+`fn() -> Int` parameter reports `type.mismatch` at the entire `b()` argument;
+passing `b` to the same pure callback bound reports a separate `type.mismatch`
+at that function reference. Checking completes with source diagnostics, not a
+compiler failure. The ordinary mismatch retains the explicit-instantiation and
+original binder notes. The callback mismatch also retains the nested effect-set
+comparison and the callee parameter's `expected_type_origin` before those
+instantiation and binder notes. Human output renders these as related notes,
+not as part of the primary mismatch message.
+
+The rejected invocations add no `effect.missing_public` for their provisional
+`net`. Independent argument evaluation and later accepted instances still
+contribute their own effects. If a public caller omits those requirements, each
+`effect.missing_public` spans that caller and relates the private call that
+requires the effect. The mixed-rejection
+[`human`](../../examples/specification/check/generic-joint-public-mixed-rejection-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-mixed-rejection-orbits-json/)
+examples check both argument spans, ordered provenance notes, independent
+`fs` and `db` requirements, and an accepted widened-callback control.
+
 A callable-result cycle can leave the ordinary result type itself unresolved,
 not just its effects. For the
 [factory/callback cycle](effects.md#effect-labels) that requires a result type
