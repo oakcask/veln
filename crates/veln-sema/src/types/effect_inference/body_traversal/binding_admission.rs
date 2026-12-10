@@ -12,16 +12,7 @@ pub(super) fn visit_effect_initializer(
     mut visit: impl FnMut(&Expr, Option<&Type>, &mut PrivateBindings),
 ) {
     let (current_module, current_package) = location;
-    let type_parameters = bindings.caller_type_parameters();
-    let mut ty = canonicalize_private_annotation_type(
-        parse_type_or_unknown(annotation.as_deref()),
-        context.uses,
-        current_module,
-        current_package,
-        context.adts,
-        type_parameters.as_deref(),
-    );
-    canonicalize_binding_effects(&mut ty, current_module, current_package, context);
+    let mut ty = initializer_annotation_type(annotation.as_deref(), location, context, bindings);
     let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
         .then(|| bindings.transparent_local_index(expr))
         .flatten();
@@ -77,6 +68,26 @@ pub(super) fn visit_effect_initializer(
         binding.call_bound_effect_row = call_bound_effect_row;
         binding.generic_scheme = scheme;
     }
+}
+
+fn initializer_annotation_type(
+    annotation: Option<&str>,
+    location: (Option<&str>, Option<&str>),
+    context: &FunctionEffectContext<'_>,
+    bindings: &PrivateBindings,
+) -> Type {
+    let (current_module, current_package) = location;
+    let type_parameters = bindings.caller_type_parameters();
+    let mut ty = canonicalize_private_annotation_type(
+        parse_type_or_unknown(annotation),
+        context.uses,
+        current_module,
+        current_package,
+        context.adts,
+        type_parameters.as_deref(),
+    );
+    canonicalize_binding_effects(&mut ty, current_module, current_package, context);
+    ty
 }
 
 // Publish pattern bindings and their aliases only after initializer evaluation.

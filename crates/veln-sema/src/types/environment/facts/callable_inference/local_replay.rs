@@ -30,14 +30,378 @@ fn key(function: &FunctionSignature) -> FunctionKey {
     )
 }
 
-fn owner(
-    site: &ExplicitCallSite,
-    starts: &BTreeMap<ExplicitCallSite, usize>,
-    module: &SurfaceModule,
-) -> Option<usize> {
-    let (_, &index) = starts.range(..=site.clone()).next_back()?;
-    site.is_in_function(&module.functions[index])
-        .then_some(index)
+fn supports_local_replay(module: &SurfaceModule) -> bool {
+    // Alias publication and handler-clause contributors need their own
+    // scoped ownership model. Do not guess at an incomplete closure.
+    module.handlers.is_empty()
+        && module.module_values.is_empty()
+        && module.invalid_names.is_empty()
+        && !module
+            .aliases
+            .iter()
+            .any(|alias| alias.kind == PublicAliasKind::Function)
+        && !module
+            .functions
+            .iter()
+            .any(|function| function.kind != FunctionKind::Function)
+}
+
+struct Ownership {
+    ast_by_key: BTreeMap<FunctionKey, usize>,
+    starts: BTreeMap<ExplicitCallSite, usize>,
+    signature_by_key: BTreeMap<FunctionKey, usize>,
+    aliases_by_declaration: BTreeMap<FunctionKey, Vec<usize>>,
+}
+
+impl Ownership {
+    fn new(module: &SurfaceModule, functions: &[FunctionSignature]) -> Option<Self> {
+        let mut ownership = Self {
+            ast_by_key: BTreeMap::new(),
+            starts: BTreeMap::new(),
+            signature_by_key: BTreeMap::new(),
+            aliases_by_declaration: BTreeMap::new(),
+        };
+        ownership.index_functions(module)?;
+        ownership.index_signatures(functions)?;
+        Some(ownership)
+    }
+
+    fn index_functions(&mut self, module: &SurfaceModule) -> Option<()> {
+        for (index, function) in module.functions.iter().enumerate() {
+            let name = function.name.clone()?;
+            let key = (
+                function.package_name.clone(),
+                function.module_name.clone(),
+                name,
+            );
+            if self.ast_by_key.insert(key, index).is_some()
+                || self
+                    .starts
+                    .insert(ExplicitCallSite::function_start(function), index)
+                    .is_some()
+            {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    fn index_signatures(&mut self, functions: &[FunctionSignature]) -> Option<()> {
+        for (index, signature) in functions.iter().enumerate() {
+            if let Some(declaration) = &signature.alias_declaration {
+                self.aliases_by_declaration
+                    .entry(key(declaration))
+                    .or_default()
+                    .push(index);
+            }
+            if self
+                .signature_by_key
+                .insert(key(signature), index)
+                .is_some()
+            {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    fn owner(&self, site: &ExplicitCallSite, module: &SurfaceModule) -> Option<usize> {
+        let (_, &index) = self.starts.range(..=site.clone()).next_back()?;
+        site.is_in_function(&module.functions[index])
+            .then_some(index)
+    }
+
+    fn seed_owners<'a>(
+        &self,
+        seeds: &'a [PrivateTypeSeed],
+        functions: &[FunctionSignature],
+    ) -> Option<BTreeMap<usize, &'a PrivateTypeSeed>> {
+        let mut seeded = BTreeMap::new();
+        for seed in seeds {
+            let owner = *self.ast_by_key.get(&key(&functions[seed.index]))?;
+            seeded.insert(owner, seed);
+        }
+        Some(seeded)
+    }
+}
+
+struct Dependencies {
+    forward: Vec<BTreeSet<usize>>,
+    reads: Vec<BTreeSet<usize>>,
+}
+
+impl Dependencies {
+    fn new(
+        module: &SurfaceModule,
+        ownership: &Ownership,
+        graph: &BTreeMap<FunctionKey, BTreeSet<FunctionKey>>,
+        seeded: &BTreeMap<usize, &PrivateTypeSeed>,
+    ) -> Option<Self> {
+        let mut dependencies = Self {
+            forward: vec![BTreeSet::new(); module.functions.len()],
+            reads: vec![BTreeSet::new(); module.functions.len()],
+        };
+        for (dependency, users) in graph {
+            dependencies.add_users(ownership, seeded, dependency, users)?;
+        }
+        if ownership
+            .ast_by_key
+            .keys()
+            .any(|key| !graph.contains_key(key))
+        {
+            return None;
+        }
+        Some(dependencies)
+    }
+
+    fn add_users(
+        &mut self,
+        ownership: &Ownership,
+        seeded: &BTreeMap<usize, &PrivateTypeSeed>,
+        dependency: &FunctionKey,
+        users: &BTreeSet<FunctionKey>,
+    ) -> Option<()> {
+        let signature = *ownership.signature_by_key.get(dependency)?;
+        let dependency_owner = ownership.ast_by_key.get(dependency).copied();
+        for user in users {
+            let user = *ownership.ast_by_key.get(user)?;
+            self.reads[user].insert(signature);
+            // Immutable aliases from the reusable base keep their exposed
+            // lookup names alongside the terminal signature. Source alias
+            // publication still uses the conservative full replay path.
+            self.reads[user].extend(
+                ownership
+                    .aliases_by_declaration
+                    .get(dependency)
+                    .into_iter()
+                    .flatten()
+                    .copied(),
+            );
+            if let Some(dependency) = dependency_owner {
+                self.forward[dependency].insert(user);
+                // Resetting a private slot invalidates every contributor,
+                // including a caller with an otherwise unchanged result.
+                // Conversely a changed caller can constrain that slot.
+                if seeded.contains_key(&dependency) {
+                    self.forward[user].insert(dependency);
+                }
+            }
+        }
+        Some(())
+    }
+
+    fn write_closure(&self, root: usize) -> Vec<usize> {
+        let mut writes = BTreeSet::from([root]);
+        let mut dirty = vec![root];
+        while let Some(next) = dirty.pop() {
+            for &user in &self.forward[next] {
+                if writes.insert(user) {
+                    dirty.push(user);
+                }
+            }
+        }
+        writes.into_iter().collect()
+    }
+}
+
+struct OwnerFacts {
+    calls: Vec<ExplicitCallTypes>,
+    witnesses: Vec<Vec<ExplicitCallSite>>,
+    failures: Vec<EffectArgumentObservations>,
+}
+
+impl OwnerFacts {
+    fn new(
+        module: &SurfaceModule,
+        ownership: &Ownership,
+        calls: &ExplicitCallTypes,
+        failures: &EffectArgumentObservations,
+    ) -> Option<Self> {
+        let owner_calls = Self::partition_calls(module, ownership, calls)?;
+        let mut witnesses = vec![Vec::new(); module.functions.len()];
+        for site in calls.cyclic_effect_arguments.keys() {
+            witnesses[ownership.owner(site, module)?].push(site.clone());
+        }
+        let mut owner_failures =
+            vec![EffectArgumentObservations::default(); module.functions.len()];
+        for (site, arguments) in &failures.arguments {
+            owner_failures[ownership.owner(site, module)?]
+                .arguments
+                .insert(site.clone(), arguments.clone());
+        }
+        Some(Self {
+            calls: owner_calls,
+            witnesses,
+            failures: owner_failures,
+        })
+    }
+
+    fn partition_calls(
+        module: &SurfaceModule,
+        ownership: &Ownership,
+        calls: &ExplicitCallTypes,
+    ) -> Option<Vec<ExplicitCallTypes>> {
+        let mut owner_calls = vec![ExplicitCallTypes::default(); module.functions.len()];
+        for (site, fact) in &calls.calls {
+            owner_calls[ownership.owner(site, module)?]
+                .calls
+                .insert(site.clone(), fact.clone());
+        }
+        for (site, arguments) in &calls.arguments {
+            owner_calls[ownership.owner(site, module)?]
+                .arguments
+                .insert(site.clone(), arguments.clone());
+        }
+        for (site, arguments) in &calls.recoverable_arguments {
+            owner_calls[ownership.owner(site, module)?]
+                .recoverable_arguments
+                .insert(site.clone(), arguments.clone());
+        }
+        Some(owner_calls)
+    }
+}
+
+struct ScopedSnapshot {
+    signatures: BTreeSet<usize>,
+    calls: ExplicitCallTypes,
+    witnesses: Vec<ExplicitCallSite>,
+    failures: EffectArgumentObservations,
+}
+
+impl ScopedSnapshot {
+    fn new(calls: &ExplicitCallTypes) -> Self {
+        Self {
+            signatures: BTreeSet::new(),
+            calls: ExplicitCallTypes {
+                local_annotations: calls.local_annotations.clone(),
+                annotation_effects: calls.annotation_effects.clone(),
+                ..Default::default()
+            },
+            witnesses: Vec::new(),
+            failures: EffectArgumentObservations::default(),
+        }
+    }
+}
+
+fn include_signature(
+    scoped_calls: &mut ExplicitCallTypes,
+    calls: &ExplicitCallTypes,
+    key: &FunctionKey,
+) {
+    if calls.inferred_declarations.contains(key) {
+        scoped_calls.inferred_declarations.insert(key.clone());
+    }
+    if let Some(caller) = calls.recursive_callers.get(key) {
+        scoped_calls
+            .recursive_callers
+            .insert(key.clone(), caller.clone());
+    }
+    if let Some(scheme) = calls.joint_schemes.get(key) {
+        scoped_calls
+            .joint_schemes
+            .insert(key.clone(), scheme.clone());
+    }
+}
+
+struct RegionInputs<'a> {
+    module: &'a SurfaceModule,
+    functions: &'a [FunctionSignature],
+    calls: &'a ExplicitCallTypes,
+    ownership: &'a Ownership,
+    dependencies: &'a Dependencies,
+    seeded: &'a BTreeMap<usize, &'a PrivateTypeSeed>,
+    facts: &'a OwnerFacts,
+}
+
+impl RegionInputs<'_> {
+    fn build(&self, writes: &[usize]) -> Option<Region> {
+        let mut scoped = ScopedSnapshot::new(self.calls);
+        for &write in writes {
+            self.include_write(&mut scoped, write)?;
+        }
+        let signature_indices = scoped.signatures.into_iter().collect::<Vec<_>>();
+        let seeds = self.signature_metadata(writes, &signature_indices, &mut scoped.calls);
+        Some(Region {
+            module: self.scoped_module(writes),
+            seeds,
+            failures: scoped.failures,
+            signature_indices,
+            calls: scoped.calls,
+            witness_sites: scoped.witnesses,
+        })
+    }
+
+    fn include_write(&self, scoped: &mut ScopedSnapshot, write: usize) -> Option<()> {
+        let function = &self.module.functions[write];
+        let key = (
+            function.package_name.clone(),
+            function.module_name.clone(),
+            function.name.clone()?,
+        );
+        scoped
+            .signatures
+            .insert(*self.ownership.signature_by_key.get(&key)?);
+        scoped
+            .signatures
+            .extend(self.dependencies.reads[write].iter().copied());
+        scoped
+            .calls
+            .calls
+            .extend(self.facts.calls[write].calls.clone());
+        scoped
+            .calls
+            .arguments
+            .extend(self.facts.calls[write].arguments.clone());
+        scoped
+            .calls
+            .recoverable_arguments
+            .extend(self.facts.calls[write].recoverable_arguments.clone());
+        scoped
+            .witnesses
+            .extend(self.facts.witnesses[write].iter().cloned());
+        scoped.failures.extend(self.facts.failures[write].clone());
+        Some(())
+    }
+
+    fn signature_metadata(
+        &self,
+        writes: &[usize],
+        signature_indices: &[usize],
+        scoped_calls: &mut ExplicitCallTypes,
+    ) -> Vec<PrivateTypeSeed> {
+        let mut seeds = Vec::new();
+        for (local, &global) in signature_indices.iter().enumerate() {
+            let key = key(&self.functions[global]);
+            include_signature(scoped_calls, self.calls, &key);
+            if let Some(&ast) = self.ownership.ast_by_key.get(&key)
+                && writes.binary_search(&ast).is_ok()
+                && let Some(seed) = self.seeded.get(&ast)
+            {
+                let mut seed = (*seed).clone();
+                seed.index = local;
+                seeds.push(seed);
+            }
+        }
+        seeds
+    }
+
+    fn scoped_module(&self, writes: &[usize]) -> SurfaceModule {
+        SurfaceModule {
+            module: self.module.module.clone(),
+            uses: self.module.uses.clone(),
+            aliases: self.module.aliases.clone(),
+            effects: self.module.effects.clone(),
+            handlers: Vec::new(),
+            types: self.module.types.clone(),
+            schemas: self.module.schemas.clone(),
+            module_values: Vec::new(),
+            functions: writes
+                .iter()
+                .map(|&index| self.module.functions[index].clone())
+                .collect(),
+            invalid_names: Vec::new(),
+        }
+    }
 }
 
 impl Plan {
@@ -50,56 +414,14 @@ impl Plan {
         failures: &EffectArgumentObservations,
     ) -> Option<Self> {
         let module = inference.module;
-        // Alias publication and handler-clause contributors need their own
-        // scoped ownership model. Do not guess at an incomplete closure.
-        if !module.handlers.is_empty()
-            || !module.module_values.is_empty()
-            || !module.invalid_names.is_empty()
-            || module
-                .aliases
-                .iter()
-                .any(|alias| alias.kind == PublicAliasKind::Function)
-            || module
-                .functions
-                .iter()
-                .any(|function| function.kind != FunctionKind::Function)
-        {
+        if !supports_local_replay(module) {
             return None;
         }
         #[cfg(test)]
         crate::types::effect_inference_counters::record_coupled_replay_plan_functions(
             module.functions.len(),
         );
-        let mut ast_by_key = BTreeMap::new();
-        let mut starts = BTreeMap::new();
-        for (index, function) in module.functions.iter().enumerate() {
-            let name = function.name.clone()?;
-            let key = (
-                function.package_name.clone(),
-                function.module_name.clone(),
-                name,
-            );
-            if ast_by_key.insert(key, index).is_some()
-                || starts
-                    .insert(ExplicitCallSite::function_start(function), index)
-                    .is_some()
-            {
-                return None;
-            }
-        }
-        let mut signature_by_key = BTreeMap::new();
-        let mut aliases_by_declaration = BTreeMap::<_, Vec<_>>::new();
-        for (index, signature) in functions.iter().enumerate() {
-            if let Some(declaration) = &signature.alias_declaration {
-                aliases_by_declaration
-                    .entry(key(declaration))
-                    .or_default()
-                    .push(index);
-            }
-            if signature_by_key.insert(key(signature), index).is_some() {
-                return None;
-            }
-        }
+        let ownership = Ownership::new(module, functions)?;
         let graph = callable_replay_dependencies(
             module,
             functions,
@@ -109,70 +431,25 @@ impl Plan {
             inference.validation_environment,
             calls,
         )?;
-        let mut forward = vec![BTreeSet::new(); module.functions.len()];
-        let mut reads = vec![BTreeSet::new(); module.functions.len()];
-        let mut seeded = BTreeMap::new();
-        for seed in &inference.seeds {
-            let owner = *ast_by_key.get(&key(&functions[seed.index]))?;
-            seeded.insert(owner, seed);
-        }
-        for (dependency, users) in &graph {
-            let signature = *signature_by_key.get(dependency)?;
-            let dependency_owner = ast_by_key.get(dependency).copied();
-            for user in users {
-                let user = *ast_by_key.get(user)?;
-                reads[user].insert(signature);
-                // Immutable aliases from the reusable base keep their exposed
-                // lookup names alongside the terminal signature. Source alias
-                // publication still uses the conservative full replay path.
-                reads[user].extend(
-                    aliases_by_declaration
-                        .get(dependency)
-                        .into_iter()
-                        .flatten()
-                        .copied(),
-                );
-                if let Some(dependency) = dependency_owner {
-                    forward[dependency].insert(user);
-                    // Resetting a private slot invalidates every contributor,
-                    // including a caller with an otherwise unchanged result.
-                    // Conversely a changed caller can constrain that slot.
-                    if seeded.contains_key(&dependency) {
-                        forward[user].insert(dependency);
-                    }
-                }
-            }
-        }
-        if ast_by_key.keys().any(|key| !graph.contains_key(key)) {
-            return None;
-        }
-        let mut owner_calls = vec![ExplicitCallTypes::default(); module.functions.len()];
-        for (site, fact) in &calls.calls {
-            owner_calls[owner(site, &starts, module)?]
-                .calls
-                .insert(site.clone(), fact.clone());
-        }
-        for (site, arguments) in &calls.arguments {
-            owner_calls[owner(site, &starts, module)?]
-                .arguments
-                .insert(site.clone(), arguments.clone());
-        }
-        for (site, arguments) in &calls.recoverable_arguments {
-            owner_calls[owner(site, &starts, module)?]
-                .recoverable_arguments
-                .insert(site.clone(), arguments.clone());
-        }
-        let mut owner_witnesses = vec![Vec::new(); module.functions.len()];
-        for site in calls.cyclic_effect_arguments.keys() {
-            owner_witnesses[owner(site, &starts, module)?].push(site.clone());
-        }
-        let mut owner_failures =
-            vec![EffectArgumentObservations::default(); module.functions.len()];
-        for (site, arguments) in &failures.arguments {
-            owner_failures[owner(site, &starts, module)?]
-                .arguments
-                .insert(site.clone(), arguments.clone());
-        }
+        let seeded = ownership.seed_owners(&inference.seeds, functions)?;
+        let dependencies = Dependencies::new(module, &ownership, &graph, &seeded)?;
+        let facts = OwnerFacts::new(module, &ownership, calls, failures)?;
+        let inputs = RegionInputs {
+            module,
+            functions,
+            calls,
+            ownership: &ownership,
+            dependencies: &dependencies,
+            seeded: &seeded,
+            facts: &facts,
+        };
+        Self::from_candidates(&inputs, candidates)
+    }
+
+    fn from_candidates(
+        inputs: &RegionInputs<'_>,
+        candidates: &[(ExplicitCallSite, CyclicEffectArgument)],
+    ) -> Option<Self> {
         let mut plan = Self {
             regions: Vec::new(),
             by_site: HashMap::new(),
@@ -180,100 +457,17 @@ impl Plan {
         let mut region_by_writes = BTreeMap::new();
         let mut region_by_root = HashMap::new();
         for (site, _) in candidates {
-            let root = owner(site, &starts, module)?;
+            let root = inputs.ownership.owner(site, inputs.module)?;
             let region_index = if let Some(&region) = region_by_root.get(&root) {
                 region
             } else {
-                let mut writes = BTreeSet::from([root]);
-                let mut dirty = vec![root];
-                while let Some(next) = dirty.pop() {
-                    for &user in &forward[next] {
-                        if writes.insert(user) {
-                            dirty.push(user);
-                        }
-                    }
-                }
-                let writes = writes.into_iter().collect::<Vec<_>>();
+                let writes = inputs.dependencies.write_closure(root);
                 let region_index = if let Some(&region) = region_by_writes.get(&writes) {
                     region
                 } else {
-                    let mut signatures = BTreeSet::new();
-                    let mut scoped_calls = ExplicitCallTypes {
-                        local_annotations: calls.local_annotations.clone(),
-                        annotation_effects: calls.annotation_effects.clone(),
-                        ..Default::default()
-                    };
-                    let mut witness_sites = Vec::new();
-                    let mut scoped_failures = EffectArgumentObservations::default();
-                    for &write in &writes {
-                        let function = &module.functions[write];
-                        let key = (
-                            function.package_name.clone(),
-                            function.module_name.clone(),
-                            function.name.clone()?,
-                        );
-                        signatures.insert(*signature_by_key.get(&key)?);
-                        signatures.extend(reads[write].iter().copied());
-                        scoped_calls.calls.extend(owner_calls[write].calls.clone());
-                        scoped_calls
-                            .arguments
-                            .extend(owner_calls[write].arguments.clone());
-                        scoped_calls
-                            .recoverable_arguments
-                            .extend(owner_calls[write].recoverable_arguments.clone());
-                        witness_sites.extend(owner_witnesses[write].iter().cloned());
-                        scoped_failures.extend(owner_failures[write].clone());
-                    }
-                    let signature_indices = signatures.into_iter().collect::<Vec<_>>();
-                    let mut seeds = Vec::new();
-                    for (local, &global) in signature_indices.iter().enumerate() {
-                        let key = key(&functions[global]);
-                        if calls.inferred_declarations.contains(&key) {
-                            scoped_calls.inferred_declarations.insert(key.clone());
-                        }
-                        if let Some(caller) = calls.recursive_callers.get(&key) {
-                            scoped_calls
-                                .recursive_callers
-                                .insert(key.clone(), caller.clone());
-                        }
-                        if let Some(scheme) = calls.joint_schemes.get(&key) {
-                            scoped_calls
-                                .joint_schemes
-                                .insert(key.clone(), scheme.clone());
-                        }
-                        if let Some(&ast) = ast_by_key.get(&key)
-                            && writes.binary_search(&ast).is_ok()
-                            && let Some(seed) = seeded.get(&ast)
-                        {
-                            let mut seed = (*seed).clone();
-                            seed.index = local;
-                            seeds.push(seed);
-                        }
-                    }
-                    let scoped_module = SurfaceModule {
-                        module: module.module.clone(),
-                        uses: module.uses.clone(),
-                        aliases: module.aliases.clone(),
-                        effects: module.effects.clone(),
-                        handlers: Vec::new(),
-                        types: module.types.clone(),
-                        schemas: module.schemas.clone(),
-                        module_values: Vec::new(),
-                        functions: writes
-                            .iter()
-                            .map(|&index| module.functions[index].clone())
-                            .collect(),
-                        invalid_names: Vec::new(),
-                    };
+                    let scoped = inputs.build(&writes)?;
                     let region = plan.regions.len();
-                    plan.regions.push(Region {
-                        module: scoped_module,
-                        seeds,
-                        failures: scoped_failures,
-                        signature_indices,
-                        calls: scoped_calls,
-                        witness_sites,
-                    });
+                    plan.regions.push(scoped);
                     region_by_writes.insert(writes, region);
                     region
                 };

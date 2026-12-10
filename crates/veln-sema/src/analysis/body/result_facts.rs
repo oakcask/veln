@@ -196,25 +196,29 @@ mod tests {
         }
     }
 
+    fn saved_payload_invocation_source(selected: &str, derived: bool) -> veln_source::SourceFile {
+        let invocation = if derived {
+            format!("let result = {selected}()\n accept<Int>(result)")
+        } else {
+            format!("{selected}()")
+        };
+        veln_source::SourceFile::new(
+            "main.veln",
+            format!(
+                "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\n\
+         type Callbacks\n Callbacks(bad: fn() -> Int effects [net], good: fn() -> Int effects [db])\nend\n\
+         fn clean() -> Int effects [db]\n 1\nend\nfn evaluate() -> () effects [fs]\n ()\nend\n\
+         fn consume<T, effect E>(value: T) -> () effects [time]\n ()\nend\npub fn accept = consume\n\
+         fn caller() -> ()\n let value = Callbacks(begin\n evaluate()\n {{bad: renamed}}.bad\n end, clean)\n match value\n Callbacks(bad, good) => begin\n {invocation}\n ()\n end\n end\nend\n"
+            ),
+        )
+    }
+
     #[test]
     fn saved_payload_local_invocation_never_publishes_recovery_effects() {
         for selected in ["bad", "good"] {
             for derived in [false, true] {
-                let invocation = if derived {
-                    format!("let result = {selected}()\n accept<Int>(result)")
-                } else {
-                    format!("{selected}()")
-                };
-                let source = veln_source::SourceFile::new(
-                    "main.veln",
-                    format!(
-                        "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\n\
-                     type Callbacks\n Callbacks(bad: fn() -> Int effects [net], good: fn() -> Int effects [db])\nend\n\
-                     fn clean() -> Int effects [db]\n 1\nend\nfn evaluate() -> () effects [fs]\n ()\nend\n\
-                     fn consume<T, effect E>(value: T) -> () effects [time]\n ()\nend\npub fn accept = consume\n\
-                     fn caller() -> ()\n let value = Callbacks(begin\n evaluate()\n {{bad: renamed}}.bad\n end, clean)\n match value\n Callbacks(bad, good) => begin\n {invocation}\n ()\n end\n end\nend\n"
-                    ),
-                );
+                let source = saved_payload_invocation_source(selected, derived);
                 let parsed = veln_syntax::parse(&source);
                 assert!(parsed.diagnostics.is_empty());
                 let module = veln_ast::lower_surface_ast(&parsed.tree);

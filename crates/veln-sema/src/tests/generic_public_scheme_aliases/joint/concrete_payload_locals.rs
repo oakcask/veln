@@ -197,26 +197,8 @@ fn concrete_payload_body_instances_follow_selected_value_not_whole_constructor()
             for callee in ["consume", "accept", "local_accept"] {
                 for evaluation in [false, true] {
                     for row_call in [false, true] {
-                        let bound = if selected == "bad" { "net" } else { "db" };
-                        let (parameter, effects, ordinary) = if row_call {
-                            (
-                                "fn() -> T effects [...E]",
-                                "time, ...E".to_owned(),
-                                "Int".to_owned(),
-                            )
-                        } else {
-                            (
-                                "T",
-                                "time".to_owned(),
-                                format!("fn() -> Int effects [{bound}]"),
-                            )
-                        };
-                        let invoke = |name: &str| format!("{callee}<{ordinary}>({name})");
-                        let body = selected_body(transport, selected, evaluation)
-                            .replace(&format!("{selected}()"), &invoke(selected))
-                            .replace("callback()", &invoke("callback"));
-                        let source = format!(
-                            "{DECLARATIONS}fn consume<T, effect E>(callback: {parameter}) -> () effects [{effects}]\n ()\nend\npub fn accept = consume\nfn produce() -> ()\n let local_accept = ((accept))\n {body}\nend\npub fn main() -> () effects [fs, db, time]\n produce()\nend\n"
+                        let source = selected_invocation_source(
+                            transport, selected, callee, evaluation, row_call,
                         );
                         let (module, diagnostics) = analyze(&source);
                         assert_eq!(
@@ -233,35 +215,10 @@ fn concrete_payload_body_instances_follow_selected_value_not_whole_constructor()
                                 .all(|d| d.id == "type.explicit_type_arguments"),
                             "{source}\n{diagnostics:#?}"
                         );
-                        let checked = facts(&module, "produce");
-                        assert_eq!(
-                            checked.generic.len(),
-                            usize::from(selected == "good"),
-                            "{source}"
+                        assert_selected_invocation_facts(&module, selected, &source);
+                        assert_selected_invocation_effects(
+                            &module, selected, evaluation, row_call, &source,
                         );
-                        assert!(checked.row_calls.is_empty(), "{source}");
-                        if let Some(instance) = checked.generic.values().next() {
-                            assert_eq!(instance.target_name, "consume");
-                            let Type::Function { effects, .. } = &instance.params[0] else {
-                                panic!()
-                            };
-                            assert_eq!(effects, &["db"], "{source}");
-                        }
-                        let env = TypeEnvironment::from_module(&module);
-                        let mut expected = Vec::new();
-                        if selected == "good" {
-                            expected.push("time");
-                            if row_call {
-                                expected.push("db");
-                            }
-                        }
-                        if evaluation {
-                            expected.push("fs");
-                        }
-                        expected.sort();
-                        let mut actual = env.function("produce").unwrap().effects.clone();
-                        actual.sort();
-                        assert_eq!(actual, expected, "{source}");
                     }
                 }
             }
@@ -298,4 +255,75 @@ fn concrete_payload_body_rejection_rolls_back_completion_before_later_instance()
         effects.sort();
         assert_eq!(effects, ["fs", "net"]);
     }
+}
+
+fn selected_invocation_source(
+    transport: &str,
+    selected: &str,
+    callee: &str,
+    evaluation: bool,
+    row_call: bool,
+) -> String {
+    let bound = if selected == "bad" { "net" } else { "db" };
+    let (parameter, effects, ordinary) = if row_call {
+        (
+            "fn() -> T effects [...E]",
+            "time, ...E".to_owned(),
+            "Int".to_owned(),
+        )
+    } else {
+        (
+            "T",
+            "time".to_owned(),
+            format!("fn() -> Int effects [{bound}]"),
+        )
+    };
+    let invoke = |name: &str| format!("{callee}<{ordinary}>({name})");
+    let body = selected_body(transport, selected, evaluation)
+        .replace(&format!("{selected}()"), &invoke(selected))
+        .replace("callback()", &invoke("callback"));
+    format!(
+        "{DECLARATIONS}fn consume<T, effect E>(callback: {parameter}) -> () effects [{effects}]\n ()\nend\npub fn accept = consume\nfn produce() -> ()\n let local_accept = ((accept))\n {body}\nend\npub fn main() -> () effects [fs, db, time]\n produce()\nend\n"
+    )
+}
+
+fn assert_selected_invocation_facts(module: &SurfaceModule, selected: &str, source: &str) {
+    let checked = facts(module, "produce");
+    assert_eq!(
+        checked.generic.len(),
+        usize::from(selected == "good"),
+        "{source}"
+    );
+    assert!(checked.row_calls.is_empty(), "{source}");
+    if let Some(instance) = checked.generic.values().next() {
+        assert_eq!(instance.target_name, "consume");
+        let Type::Function { effects, .. } = &instance.params[0] else {
+            panic!()
+        };
+        assert_eq!(effects, &["db"], "{source}");
+    }
+}
+
+fn assert_selected_invocation_effects(
+    module: &SurfaceModule,
+    selected: &str,
+    evaluation: bool,
+    row_call: bool,
+    source: &str,
+) {
+    let env = TypeEnvironment::from_module(module);
+    let mut expected = Vec::new();
+    if selected == "good" {
+        expected.push("time");
+        if row_call {
+            expected.push("db");
+        }
+    }
+    if evaluation {
+        expected.push("fs");
+    }
+    expected.sort();
+    let mut actual = env.function("produce").unwrap().effects.clone();
+    actual.sort();
+    assert_eq!(actual, expected, "{source}");
 }

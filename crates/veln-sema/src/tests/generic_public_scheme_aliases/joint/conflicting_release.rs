@@ -99,47 +99,7 @@ fn factory_feedback_pair_recovers_collateral_private_types_and_effects() {
     for route in ["public", "direct", "local", "ordinary", "monomorphic"] {
         for independent in ["", "db"] {
             for reverse in [false, true] {
-                let bound = if independent.is_empty() {
-                    String::new()
-                } else {
-                    format!(" effects [{independent}]")
-                };
-                let binders = match route {
-                    "monomorphic" => "",
-                    "ordinary" => "<T>",
-                    _ => "<T, effect E>",
-                };
-                let parameter = if route == "monomorphic" {
-                    format!("fn() -> Int{bound}")
-                } else {
-                    "T".to_owned()
-                };
-                let result = if route == "monomorphic" {
-                    parameter.as_str()
-                } else {
-                    "T"
-                };
-                let types = if route == "monomorphic" {
-                    String::new()
-                } else {
-                    format!("<fn() -> Int{bound}>")
-                };
-                let callee = match route {
-                    "direct" => "consume",
-                    "local" => "local",
-                    _ => "sink",
-                };
-                let first = format!(
-                    "fn a() -> Int\n let local = sink\n let copied = relay(harmless{types}(factory_a()))\n {callee}{types}(factory_b())\n 1\nend\nfn factory_a()\n a\nend\n"
-                );
-                let second = format!(
-                    "fn b() -> Int\n let local = sink\n {callee}{types}(factory_a())\n 1\nend\nfn factory_b()\n b\nend\n"
-                );
-                let source = format!(
-                    "fn consume{binders}(x: {parameter}) -> () effects [net]\n ()\nend\npub fn sink = consume\nfn harmless{binders}(x: {parameter}) -> {result}{bound}\n x\nend\nfn relay(value)\n value\nend\n{}{}pub fn caller() -> Int\n a()\nend\npub fn outside() -> (){bound}\n harmless{types}(factory_a())\n ()\nend\n",
-                    if reverse { &second } else { &first },
-                    if reverse { &first } else { &second }
-                );
+                let source = factory_feedback_source(route, independent, reverse);
                 let (module, diagnostics) = analyze(&source);
                 assert_eq!(
                     diagnostics
@@ -157,61 +117,13 @@ fn factory_feedback_pair_recovers_collateral_private_types_and_effects() {
                     usize::from(!independent.is_empty()),
                     "{source}\n{diagnostics:#?}"
                 );
-                let environment = TypeEnvironment::from_module(&module);
-                let effects = if independent.is_empty() {
-                    vec![]
-                } else {
-                    vec![independent.to_owned()]
-                };
-                let callback = Type::function(vec![], Type::int(), effects.clone());
-                assert_eq!(
-                    environment.function("a").unwrap().effects,
-                    effects,
-                    "{source}"
+                assert_factory_feedback_recovery(
+                    &module,
+                    &diagnostics,
+                    route,
+                    independent,
+                    &source,
                 );
-                assert_eq!(
-                    environment.function("factory_a").unwrap().return_type,
-                    callback,
-                    "{source}"
-                );
-                assert_eq!(
-                    environment.function("relay").unwrap().params.as_slice(),
-                    std::slice::from_ref(&callback),
-                    "{source}\n{diagnostics:#?}"
-                );
-                assert_eq!(
-                    environment.function("relay").unwrap().return_type,
-                    callback,
-                    "{source}"
-                );
-                assert_eq!(
-                    facts(&module, "a")
-                        .generic
-                        .values()
-                        .filter(|i| i.target_name == "harmless")
-                        .count(),
-                    usize::from(!["ordinary", "monomorphic"].contains(&route)),
-                    "{source}"
-                );
-                for name in [
-                    "a",
-                    "b",
-                    "factory_a",
-                    "factory_b",
-                    "caller",
-                    "outside",
-                    "relay",
-                ] {
-                    assert!(
-                        !environment
-                            .function(name)
-                            .unwrap()
-                            .effects
-                            .iter()
-                            .any(|e| e == "net"),
-                        "{name}: {source}"
-                    );
-                }
             }
         }
     }
@@ -273,5 +185,113 @@ fn block_transported_sink_arguments_do_not_freeze_independent_invocations() {
                 );
             }
         }
+    }
+}
+
+fn factory_feedback_source(route: &str, independent: &str, reverse: bool) -> String {
+    let bound = if independent.is_empty() {
+        String::new()
+    } else {
+        format!(" effects [{independent}]")
+    };
+    let binders = match route {
+        "monomorphic" => "",
+        "ordinary" => "<T>",
+        _ => "<T, effect E>",
+    };
+    let parameter = if route == "monomorphic" {
+        format!("fn() -> Int{bound}")
+    } else {
+        "T".to_owned()
+    };
+    let result = if route == "monomorphic" {
+        parameter.as_str()
+    } else {
+        "T"
+    };
+    let types = if route == "monomorphic" {
+        String::new()
+    } else {
+        format!("<fn() -> Int{bound}>")
+    };
+    let callee = match route {
+        "direct" => "consume",
+        "local" => "local",
+        _ => "sink",
+    };
+    let first = format!(
+        "fn a() -> Int\n let local = sink\n let copied = relay(harmless{types}(factory_a()))\n {callee}{types}(factory_b())\n 1\nend\nfn factory_a()\n a\nend\n"
+    );
+    let second = format!(
+        "fn b() -> Int\n let local = sink\n {callee}{types}(factory_a())\n 1\nend\nfn factory_b()\n b\nend\n"
+    );
+    format!(
+        "fn consume{binders}(x: {parameter}) -> () effects [net]\n ()\nend\npub fn sink = consume\nfn harmless{binders}(x: {parameter}) -> {result}{bound}\n x\nend\nfn relay(value)\n value\nend\n{}{}pub fn caller() -> Int\n a()\nend\npub fn outside() -> (){bound}\n harmless{types}(factory_a())\n ()\nend\n",
+        if reverse { &second } else { &first },
+        if reverse { &first } else { &second }
+    )
+}
+
+fn assert_factory_feedback_recovery(
+    module: &SurfaceModule,
+    diagnostics: &[Diagnostic],
+    route: &str,
+    independent: &str,
+    source: &str,
+) {
+    let environment = TypeEnvironment::from_module(module);
+    let effects = if independent.is_empty() {
+        vec![]
+    } else {
+        vec![independent.to_owned()]
+    };
+    let callback = Type::function(vec![], Type::int(), effects.clone());
+    assert_eq!(
+        environment.function("a").unwrap().effects,
+        effects,
+        "{source}"
+    );
+    assert_eq!(
+        environment.function("factory_a").unwrap().return_type,
+        callback,
+        "{source}"
+    );
+    assert_eq!(
+        environment.function("relay").unwrap().params.as_slice(),
+        std::slice::from_ref(&callback),
+        "{source}\n{diagnostics:#?}"
+    );
+    assert_eq!(
+        environment.function("relay").unwrap().return_type,
+        callback,
+        "{source}"
+    );
+    assert_eq!(
+        facts(module, "a")
+            .generic
+            .values()
+            .filter(|i| i.target_name == "harmless")
+            .count(),
+        usize::from(!["ordinary", "monomorphic"].contains(&route)),
+        "{source}"
+    );
+    for name in [
+        "a",
+        "b",
+        "factory_a",
+        "factory_b",
+        "caller",
+        "outside",
+        "relay",
+    ] {
+        assert!(
+            !environment
+                .function(name)
+                .unwrap()
+                .effects
+                .iter()
+                .any(|e| e == "net"),
+            "{name}: {source}"
+        );
     }
 }

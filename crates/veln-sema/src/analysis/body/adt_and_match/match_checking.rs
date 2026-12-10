@@ -8,17 +8,8 @@ impl<'a> FunctionChecker<'a> {
         arms: &[MatchArm],
         expected: Option<&ExpectedType>,
     ) -> Type {
-        let rejected_before = self.rejected_call_applications;
-        let diagnostics_before = self.diagnostics.len();
-        let inferred_scrutinee_type = self.infer_match_scrutinee(expr, scrutinee, arms);
-        let failed_scrutinee = self.rejected_call_applications != rejected_before
-            || self.diagnostics.len() != diagnostics_before;
-        self.value_provenance_required |= failed_scrutinee;
-        let inferred_scrutinee_type = self
-            .stable_match_alias_group(scrutinee)
-            .map_or(inferred_scrutinee_type, |group| {
-                self.alias_group_match_type(group)
-            });
+        let (inferred_scrutinee_type, failed_scrutinee) =
+            self.checked_match_scrutinee(expr, scrutinee, arms);
         let stable_place = self.stable_match_place(scrutinee);
         let scrutinee_type = match stable_place {
             Some(StableMatchPlace::StablePlace(place)) => {
@@ -75,6 +66,26 @@ impl<'a> FunctionChecker<'a> {
             refined_coverage.as_ref(),
         );
         result.materialize()
+    }
+
+    fn checked_match_scrutinee(
+        &mut self,
+        expr: &Expr,
+        scrutinee: &Expr,
+        arms: &[MatchArm],
+    ) -> (Type, bool) {
+        let rejected_before = self.rejected_call_applications;
+        let diagnostics_before = self.diagnostics.len();
+        let inferred_scrutinee_type = self.infer_match_scrutinee(expr, scrutinee, arms);
+        let failed_scrutinee = self.rejected_call_applications != rejected_before
+            || self.diagnostics.len() != diagnostics_before;
+        self.value_provenance_required |= failed_scrutinee;
+        let inferred_scrutinee_type = self
+            .stable_match_alias_group(scrutinee)
+            .map_or(inferred_scrutinee_type, |group| {
+                self.alias_group_match_type(group)
+            });
+        (inferred_scrutinee_type, failed_scrutinee)
     }
 
     fn check_match_domain_exhaustiveness(

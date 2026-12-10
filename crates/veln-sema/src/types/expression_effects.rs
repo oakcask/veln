@@ -234,18 +234,29 @@ impl ExprEffectCollector<'_, '_, '_> {
             context.current_module,
             context.adts,
         ));
+        self.collect_match_arms(arms, expected, &context, &mut bindings, &mut scope);
+    }
+
+    fn collect_match_arms(
+        &mut self,
+        arms: &[veln_ast::MatchArm],
+        expected: Option<&Type>,
+        context: &ExprEffectContext<'_>,
+        bindings: &mut PrivateBindings,
+        scope: &mut PrivateMatchScope,
+    ) {
         for arm in arms {
             let binding_count = bindings.len();
             let frames = bindings.match_refinements.frame_count();
             scope.bind_arm(
                 &arm.pattern,
-                &mut bindings,
+                bindings,
                 context.current_module,
                 context.uses,
                 context.adts,
             );
             let arm_context = ExprEffectContext {
-                bindings: &bindings,
+                bindings,
                 ..context.clone()
             };
             ExprEffectCollector {

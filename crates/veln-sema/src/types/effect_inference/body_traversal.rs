@@ -457,6 +457,26 @@ fn visit_pattern_effect_regions(
         current_module,
         context.adts,
     ));
+    visit_pattern_effect_arms(
+        arms,
+        expected,
+        current_module,
+        context,
+        bindings,
+        &mut scope,
+        visit,
+    );
+}
+
+fn visit_pattern_effect_arms(
+    arms: &[veln_ast::MatchArm],
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    context: &FunctionEffectContext<'_>,
+    bindings: &mut PrivateBindings,
+    scope: &mut PrivateMatchScope,
+    mut visit: impl FnMut(&Expr, Option<&Type>, &mut PrivateBindings),
+) {
     for arm in arms {
         let binding_count = bindings.len();
         let frames = bindings.match_refinements.frame_count();

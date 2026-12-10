@@ -122,9 +122,7 @@ impl<'a> FunctionChecker<'a> {
         {
             // A saved recovery callback still supplies independently known
             // parameter context, but cannot certify invocation or completion.
-            let checked_before = std::mem::take(&mut self.checked_call_types);
-            self.begin_binding_inference_transaction();
-            self.check_call_arguments_with_origin(
+            self.check_recovery_local_arguments(
                 args,
                 &params,
                 variadic.as_deref(),
@@ -132,9 +130,6 @@ impl<'a> FunctionChecker<'a> {
                 type_origin.as_ref(),
                 call_bound_effect_row.as_deref(),
             );
-            self.rollback_binding_inference_transaction();
-            self.finish_ordinary_checked_calls(checked_before, false);
-            self.rejected_call_applications += 1;
             return Some(*return_type);
         }
         let instantiated_effects = self.check_call_arguments_with_origin(
@@ -160,6 +155,30 @@ impl<'a> FunctionChecker<'a> {
         } else {
             *return_type
         })
+    }
+
+    fn check_recovery_local_arguments(
+        &mut self,
+        args: &[Expr],
+        params: &[Type],
+        variadic: Option<&Type>,
+        origin: &CallOrigin,
+        type_origin: Option<&TypeOrigin>,
+        call_bound_effect_row: Option<&str>,
+    ) {
+        let checked_before = std::mem::take(&mut self.checked_call_types);
+        self.begin_binding_inference_transaction();
+        self.check_call_arguments_with_origin(
+            args,
+            params,
+            variadic,
+            origin,
+            type_origin,
+            call_bound_effect_row,
+        );
+        self.rollback_binding_inference_transaction();
+        self.finish_ordinary_checked_calls(checked_before, false);
+        self.rejected_call_applications += 1;
     }
 
     pub(super) fn infer_constructor_call(

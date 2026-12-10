@@ -115,20 +115,7 @@ fn local_release_preserves_all_contributors_to_reset_private_slots() {
         let counters = crate::types::effect_inference_counters::snapshot();
         assert!(counters.coupled_release_probes > 0, "{counters:?}");
         assert_eq!(counters.coupled_release_fallbacks, 0, "{counters:?}");
-        let callback = Type::function(vec![], Type::int(), vec![]);
-        for name in ["factory", "relay", "first_source", "second_source"] {
-            assert_eq!(
-                environment.function(name).unwrap().return_type,
-                callback,
-                "{name}"
-            );
-        }
-        assert_eq!(
-            environment.function("relay").unwrap().params.as_slice(),
-            std::slice::from_ref(&callback)
-        );
-        assert!(environment.function("wrapper").unwrap().effects.is_empty());
-        assert!(environment.function("caller").unwrap().effects.is_empty());
+        assert_reset_slot_contributors(&environment);
         let diagnostics = analyze_surface_module(&module);
         assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
         assert_eq!(diagnostics[0].id, "type.mismatch");
@@ -147,30 +134,20 @@ fn local_release_preserves_all_contributors_to_reset_private_slots() {
             "{fallback_counters:?}"
         );
         let fallback = TypeEnvironment::from_module(&fallback_module);
-        assert_eq!(
-            diagnostics
-                .iter()
-                .map(|d| (&d.id, &d.message))
-                .collect::<Vec<_>>(),
-            fallback_diagnostics
-                .iter()
-                .map(|d| (&d.id, &d.message))
-                .collect::<Vec<_>>()
+        assert_replay_diagnostics(&diagnostics, &fallback_diagnostics, source);
+        assert_replay_signatures(
+            &environment,
+            &fallback,
+            &[
+                "factory",
+                "wrapper",
+                "relay",
+                "first_source",
+                "second_source",
+                "caller",
+            ],
+            source,
         );
-        for name in [
-            "factory",
-            "wrapper",
-            "relay",
-            "first_source",
-            "second_source",
-            "caller",
-        ] {
-            let actual = environment.function(name).unwrap();
-            let expected = fallback.function(name).unwrap();
-            assert_eq!(actual.params, expected.params, "{name}");
-            assert_eq!(actual.return_type, expected.return_type, "{name}");
-            assert_eq!(actual.effects, expected.effects, "{name}");
-        }
     }
 }
 
@@ -269,25 +246,14 @@ fn local_release_matches_full_replay_for_ordinary_shape_orbits() {
                 );
                 let fallback_source = format!("{source}pub fn force_full = consume\n");
                 let (fallback_module, fallback_diagnostics) = analyze(&fallback_source);
-                assert_eq!(
-                    diagnostics
-                        .iter()
-                        .map(|d| (&d.id, &d.message))
-                        .collect::<Vec<_>>(),
-                    fallback_diagnostics
-                        .iter()
-                        .map(|d| (&d.id, &d.message))
-                        .collect::<Vec<_>>(),
-                    "{source}"
-                );
+                assert_replay_diagnostics(&diagnostics, &fallback_diagnostics, &source);
                 let fallback = TypeEnvironment::from_module(&fallback_module);
-                for name in ["factory", "wrapper", "caller"] {
-                    let actual = environment.function(name).unwrap();
-                    let expected = fallback.function(name).unwrap();
-                    assert_eq!(actual.params, expected.params, "{name}: {source}");
-                    assert_eq!(actual.return_type, expected.return_type, "{name}: {source}");
-                    assert_eq!(actual.effects, expected.effects, "{name}: {source}");
-                }
+                assert_replay_signatures(
+                    &environment,
+                    &fallback,
+                    &["factory", "wrapper", "caller"],
+                    &source,
+                );
             }
         }
     }
@@ -297,25 +263,7 @@ fn local_release_matches_full_replay_for_ordinary_shape_orbits() {
 fn local_release_preserves_feedback_pair_and_recovers_independent_instance() {
     for monomorphic in [false, true] {
         for independent in ["", "db"] {
-            let bound = if independent.is_empty() {
-                String::new()
-            } else {
-                format!(" effects [{independent}]")
-            };
-            let (binders, parameter, result, args) = if monomorphic {
-                let callback = format!("fn() -> Int{bound}");
-                ("", callback.clone(), callback, String::new())
-            } else {
-                (
-                    "<T, effect E>",
-                    "T".to_owned(),
-                    "T".to_owned(),
-                    format!("<fn() -> Int{bound}>"),
-                )
-            };
-            let source = format!(
-                "fn consume{binders}(x: {parameter}) -> () effects [net]\n ()\nend\nfn harmless{binders}(x: {parameter}) -> {result}{bound}\n x\nend\nfn relay(value)\n value\nend\nfn a() -> Int\n let copied = relay(harmless{args}(factory_a()))\n consume{args}(factory_b())\n 1\nend\nfn factory_a()\n a\nend\nfn b() -> Int\n consume{args}(factory_a())\n 1\nend\nfn factory_b()\n b\nend\npub fn caller() -> Int\n a()\nend\npub fn outside() -> (){bound}\n harmless{args}(factory_a())\n ()\nend\n"
-            );
+            let source = feedback_pair_source(monomorphic, independent);
             crate::types::effect_inference_counters::reset();
             let (module, diagnostics) = analyze(&source);
             let counters = crate::types::effect_inference_counters::snapshot();
@@ -343,65 +291,127 @@ fn local_release_preserves_feedback_pair_and_recovers_independent_instance() {
                 usize::from(!independent.is_empty()),
                 "{source}\n{diagnostics:#?}"
             );
-            let environment = TypeEnvironment::from_module(&module);
-            let effects = if independent.is_empty() {
-                vec![]
-            } else {
-                vec![independent.to_owned()]
-            };
-            let callback = Type::function(vec![], Type::int(), effects.clone());
-            assert_eq!(
-                environment.function("factory_a").unwrap().return_type,
-                callback,
-                "{source}"
-            );
-            assert_eq!(
-                environment.function("relay").unwrap().params.as_slice(),
-                std::slice::from_ref(&callback),
-                "{source}"
-            );
-            assert_eq!(
-                environment.function("relay").unwrap().return_type,
-                callback,
-                "{source}"
-            );
-            assert_eq!(
-                environment.function("a").unwrap().effects,
-                effects,
-                "{source}"
-            );
-            for name in [
-                "a",
-                "b",
-                "factory_a",
-                "factory_b",
-                "caller",
-                "outside",
-                "relay",
-            ] {
-                assert!(
-                    !environment
-                        .function(name)
-                        .unwrap()
-                        .effects
-                        .iter()
-                        .any(|effect| effect == "net"),
-                    "{name}: {source}"
-                );
-            }
+            assert_feedback_pair_recovery(&module, independent, &source);
             let fallback_source = format!("{source}pub fn force_full = consume\n");
             let (_, fallback_diagnostics) = analyze(&fallback_source);
-            assert_eq!(
-                diagnostics
-                    .iter()
-                    .map(|d| (&d.id, &d.message))
-                    .collect::<Vec<_>>(),
-                fallback_diagnostics
-                    .iter()
-                    .map(|d| (&d.id, &d.message))
-                    .collect::<Vec<_>>(),
-                "{source}"
-            );
+            assert_replay_diagnostics(&diagnostics, &fallback_diagnostics, &source);
         }
     }
+}
+
+fn feedback_pair_source(monomorphic: bool, independent: &str) -> String {
+    let bound = if independent.is_empty() {
+        String::new()
+    } else {
+        format!(" effects [{independent}]")
+    };
+    let (binders, parameter, result, args) = if monomorphic {
+        let callback = format!("fn() -> Int{bound}");
+        ("", callback.clone(), callback, String::new())
+    } else {
+        (
+            "<T, effect E>",
+            "T".to_owned(),
+            "T".to_owned(),
+            format!("<fn() -> Int{bound}>"),
+        )
+    };
+    format!(
+        "fn consume{binders}(x: {parameter}) -> () effects [net]\n ()\nend\nfn harmless{binders}(x: {parameter}) -> {result}{bound}\n x\nend\nfn relay(value)\n value\nend\nfn a() -> Int\n let copied = relay(harmless{args}(factory_a()))\n consume{args}(factory_b())\n 1\nend\nfn factory_a()\n a\nend\nfn b() -> Int\n consume{args}(factory_a())\n 1\nend\nfn factory_b()\n b\nend\npub fn caller() -> Int\n a()\nend\npub fn outside() -> (){bound}\n harmless{args}(factory_a())\n ()\nend\n"
+    )
+}
+
+fn assert_feedback_pair_recovery(module: &SurfaceModule, independent: &str, source: &str) {
+    let environment = TypeEnvironment::from_module(module);
+    let effects = if independent.is_empty() {
+        vec![]
+    } else {
+        vec![independent.to_owned()]
+    };
+    let callback = Type::function(vec![], Type::int(), effects.clone());
+    assert_eq!(
+        environment.function("factory_a").unwrap().return_type,
+        callback,
+        "{source}"
+    );
+    assert_eq!(
+        environment.function("relay").unwrap().params.as_slice(),
+        std::slice::from_ref(&callback),
+        "{source}"
+    );
+    assert_eq!(
+        environment.function("relay").unwrap().return_type,
+        callback,
+        "{source}"
+    );
+    assert_eq!(
+        environment.function("a").unwrap().effects,
+        effects,
+        "{source}"
+    );
+    for name in [
+        "a",
+        "b",
+        "factory_a",
+        "factory_b",
+        "caller",
+        "outside",
+        "relay",
+    ] {
+        assert!(
+            !environment
+                .function(name)
+                .unwrap()
+                .effects
+                .iter()
+                .any(|effect| effect == "net"),
+            "{name}: {source}"
+        );
+    }
+}
+
+fn assert_replay_diagnostics(actual: &[Diagnostic], expected: &[Diagnostic], source: &str) {
+    assert_eq!(
+        actual
+            .iter()
+            .map(|d| (&d.id, &d.message))
+            .collect::<Vec<_>>(),
+        expected
+            .iter()
+            .map(|d| (&d.id, &d.message))
+            .collect::<Vec<_>>(),
+        "{source}"
+    );
+}
+
+fn assert_replay_signatures(
+    actual: &TypeEnvironment,
+    expected: &TypeEnvironment,
+    names: &[&str],
+    source: &str,
+) {
+    for name in names {
+        let actual = actual.function(name).unwrap();
+        let expected = expected.function(name).unwrap();
+        assert_eq!(actual.params, expected.params, "{name}: {source}");
+        assert_eq!(actual.return_type, expected.return_type, "{name}: {source}");
+        assert_eq!(actual.effects, expected.effects, "{name}: {source}");
+    }
+}
+
+fn assert_reset_slot_contributors(environment: &TypeEnvironment) {
+    let callback = Type::function(vec![], Type::int(), vec![]);
+    for name in ["factory", "relay", "first_source", "second_source"] {
+        assert_eq!(
+            environment.function(name).unwrap().return_type,
+            callback,
+            "{name}"
+        );
+    }
+    assert_eq!(
+        environment.function("relay").unwrap().params.as_slice(),
+        std::slice::from_ref(&callback)
+    );
+    assert!(environment.function("wrapper").unwrap().effects.is_empty());
+    assert!(environment.function("caller").unwrap().effects.is_empty());
 }

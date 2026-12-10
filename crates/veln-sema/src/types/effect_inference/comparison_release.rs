@@ -81,90 +81,11 @@ pub(in crate::types) fn admission_groups<'a>(
     functions: impl IntoIterator<Item = &'a veln_ast::Function>,
     candidates: &[(ExplicitCallSite, CyclicEffectArgument)],
 ) -> Vec<Vec<(ExplicitCallSite, CyclicEffectArgument)>> {
-    type UnitMembers = std::collections::HashMap<ExplicitCallSite, Vec<usize>>;
-    let mut by_site = std::collections::HashMap::<_, Vec<_>>::new();
-    for (index, (site, _)) in candidates.iter().enumerate() {
-        by_site.entry(site.clone()).or_default().push(index);
-    }
-    fn expr(
-        value: &Expr,
-        parent: Option<&ExplicitCallSite>,
-        function: &veln_ast::Function,
-        by_site: &std::collections::HashMap<ExplicitCallSite, Vec<usize>>,
-        units: &mut UnitMembers,
-    ) {
-        #[cfg(test)]
-        effect_inference_counters::record_comparison_group_expression();
-        let module = function.module_name.as_deref();
-        let package = function.package_name.as_deref();
-        for site in [
-            ExplicitCallSite::new(value, module, package),
-            ExplicitCallSite::row_comparison(value, module, package),
-        ] {
-            if let Some(indices) = by_site.get(&site) {
-                units
-                    .entry(parent.unwrap_or(&site).clone())
-                    .or_default()
-                    .extend(indices);
-            }
-        }
-        match &value.kind {
-            ExprKind::Call { args, .. } | ExprKind::Perform { args, .. } => {
-                let unit = ExplicitCallSite::row_comparison(value, module, package);
-                for arg in args {
-                    expr(arg, Some(&unit), function, by_site, units);
-                }
-            }
-            ExprKind::Binary {
-                op: veln_ast::BinaryOp::PipeGreater,
-                left,
-                right,
-            } => {
-                let unit = ExplicitCallSite::row_comparison(value, module, package);
-                expr(left, Some(&unit), function, by_site, units);
-                if let ExprKind::Call { args, .. } = &right.kind {
-                    for arg in args {
-                        expr(arg, Some(&unit), function, by_site, units);
-                    }
-                } else {
-                    expr(right, Some(&unit), function, by_site, units);
-                }
-            }
-            _ => value.for_each_child(&mut |child| expr(child, parent, function, by_site, units)),
-        }
-    }
-    fn lines(
-        body: &[veln_ast::BodyLine],
-        function: &veln_ast::Function,
-        by_site: &std::collections::HashMap<ExplicitCallSite, Vec<usize>>,
-        units: &mut UnitMembers,
-    ) {
-        for line in body {
-            match &line.kind {
-                veln_ast::BodyLineKind::Let { expr: value, .. }
-                | veln_ast::BodyLineKind::Expr { expr: value } => {
-                    expr(value, None, function, by_site, units)
-                }
-                veln_ast::BodyLineKind::Defer { body, .. } => lines(body, function, by_site, units),
-            }
-        }
-    }
-    let mut units = UnitMembers::new();
+    let mut units = AdmissionUnits::new(candidates);
     for function in functions {
-        lines(&function.body, function, &by_site, &mut units);
+        units.lines(&function.body, function);
     }
-    let mut edges = vec![Vec::new(); candidates.len()];
-    for members in units.values() {
-        if let Some((&first, rest)) = members.split_first() {
-            for &other in rest {
-                if first != other {
-                    edges[first].push(other);
-                    edges[other].push(first);
-                }
-            }
-        }
-    }
-    crate::graph::strongly_connected_index_components(&edges)
+    crate::graph::strongly_connected_index_components(&units.edges(candidates.len()))
         .into_iter()
         .map(|group| {
             group
@@ -173,4 +94,119 @@ pub(in crate::types) fn admission_groups<'a>(
                 .collect()
         })
         .collect()
+}
+
+// Own candidate indexing and invocation membership separately from the graph
+// projection. Traversal preserves the nearest invocation through value blocks.
+#[derive(Default)]
+struct AdmissionUnits {
+    by_site: std::collections::HashMap<ExplicitCallSite, Vec<usize>>,
+    members: std::collections::HashMap<ExplicitCallSite, Vec<usize>>,
+}
+
+impl AdmissionUnits {
+    fn new(candidates: &[(ExplicitCallSite, CyclicEffectArgument)]) -> Self {
+        let mut units = Self::default();
+        for (index, (site, _)) in candidates.iter().enumerate() {
+            units.by_site.entry(site.clone()).or_default().push(index);
+        }
+        units
+    }
+
+    fn record(
+        &mut self,
+        value: &Expr,
+        parent: Option<&ExplicitCallSite>,
+        function: &veln_ast::Function,
+    ) {
+        let module = function.module_name.as_deref();
+        let package = function.package_name.as_deref();
+        for site in [
+            ExplicitCallSite::new(value, module, package),
+            ExplicitCallSite::row_comparison(value, module, package),
+        ] {
+            if let Some(indices) = self.by_site.get(&site) {
+                self.members
+                    .entry(parent.unwrap_or(&site).clone())
+                    .or_default()
+                    .extend(indices);
+            }
+        }
+    }
+
+    fn expr(
+        &mut self,
+        value: &Expr,
+        parent: Option<&ExplicitCallSite>,
+        function: &veln_ast::Function,
+    ) {
+        #[cfg(test)]
+        effect_inference_counters::record_comparison_group_expression();
+        self.record(value, parent, function);
+        match &value.kind {
+            ExprKind::Call { args, .. } | ExprKind::Perform { args, .. } => {
+                let unit = ExplicitCallSite::row_comparison(
+                    value,
+                    function.module_name.as_deref(),
+                    function.package_name.as_deref(),
+                );
+                for arg in args {
+                    self.expr(arg, Some(&unit), function);
+                }
+            }
+            ExprKind::Binary {
+                op: veln_ast::BinaryOp::PipeGreater,
+                left,
+                right,
+            } => self.pipe_arguments(value, left, right, function),
+            _ => value.for_each_child(&mut |child| self.expr(child, parent, function)),
+        }
+    }
+
+    fn pipe_arguments(
+        &mut self,
+        value: &Expr,
+        left: &Expr,
+        right: &Expr,
+        function: &veln_ast::Function,
+    ) {
+        let unit = ExplicitCallSite::row_comparison(
+            value,
+            function.module_name.as_deref(),
+            function.package_name.as_deref(),
+        );
+        self.expr(left, Some(&unit), function);
+        if let ExprKind::Call { args, .. } = &right.kind {
+            for arg in args {
+                self.expr(arg, Some(&unit), function);
+            }
+        } else {
+            self.expr(right, Some(&unit), function);
+        }
+    }
+
+    fn lines(&mut self, body: &[veln_ast::BodyLine], function: &veln_ast::Function) {
+        for line in body {
+            match &line.kind {
+                veln_ast::BodyLineKind::Let { expr: value, .. }
+                | veln_ast::BodyLineKind::Expr { expr: value } => self.expr(value, None, function),
+                veln_ast::BodyLineKind::Defer { body, .. } => self.lines(body, function),
+            }
+        }
+    }
+
+    fn edges(&self, candidate_count: usize) -> Vec<Vec<usize>> {
+        let mut edges = vec![Vec::new(); candidate_count];
+        for members in self.members.values() {
+            if let Some((&first, rest)) = members.split_first() {
+                for &other in rest {
+                    if first != other {
+                        edges[first].push(other);
+                        edges[other].push(first);
+                    }
+                }
+            }
+        }
+        edges
+    }
 }
