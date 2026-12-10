@@ -281,7 +281,7 @@ pub(super) fn infer_private_record_type(
             .map(|field| {
                 let field_expected =
                     expected.and_then(|expected| expected.record_field(&field.name));
-                let outcome = context.infer_outcome(&field.expr, field_expected);
+                let outcome = infer_private_record_field(field, field_expected, context);
                 let constraints = outcome.signature_constraint_recovery();
                 if constraints.has_recovery() {
                     rejected_constraints.push((field.name.clone(), constraints));
@@ -289,17 +289,19 @@ pub(super) fn infer_private_record_type(
                 if outcome.recovery_only.has_recovery() {
                     recovered_fields.push((field.name.clone(), outcome.recovery_only));
                 }
-                let actual = outcome.ty;
-                let actual = match field_expected {
-                    Some(expected) => {
-                        inferred_private_aggregate_member_type(actual, expected, context.adts)
-                    }
-                    None => actual,
-                };
-                (field.name.clone(), actual)
+                (field.name.clone(), outcome.ty)
             })
             .collect(),
     );
+    record_inference_outcome(ty, unique, recovered_fields, rejected_constraints)
+}
+
+fn record_inference_outcome(
+    ty: Type,
+    unique: bool,
+    recovered_fields: Vec<(String, crate::semantic_model::ResultRecovery)>,
+    rejected_constraints: Vec<(String, crate::semantic_model::ResultRecovery)>,
+) -> PrivateExprInference {
     let mut outcome = PrivateExprInference::successful(ty);
     outcome.recovery_only = crate::semantic_model::ResultRecovery::record(recovered_fields);
     outcome.selected_constraints = Some(if unique {
@@ -307,6 +309,18 @@ pub(super) fn infer_private_record_type(
     } else {
         crate::semantic_model::ResultRecovery::whole(true)
     });
+    outcome
+}
+
+fn infer_private_record_field(
+    field: &RecordField,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let mut outcome = context.infer_outcome(&field.expr, expected);
+    if let Some(expected) = expected {
+        outcome.ty = inferred_private_aggregate_member_type(outcome.ty, expected, context.adts);
+    }
     outcome
 }
 

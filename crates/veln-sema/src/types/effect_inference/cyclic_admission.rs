@@ -1,6 +1,7 @@
 mod orbit;
 
 use super::*;
+use crate::semantic_model::FunctionKey;
 use crate::types::call_query_facts::{
     CyclicEffectArgument, EffectArgumentObservations, ExplicitCallSite, same_callable_shape,
 };
@@ -11,12 +12,7 @@ impl EffectInference<'_> {
         // Only recursive components need comparison observations and orbit
         // detection. Operand queries share the graph and declaration snapshot.
         let observations = Arc::new(std::sync::Mutex::new(EffectArgumentObservations::default()));
-        self.argument_types
-            .get_or_init(|| CheckedEffectArgumentTypes::new(self.functions, &self.explicit_calls));
-        self.argument_types
-            .get_mut()
-            .unwrap()
-            .observe_effect_arguments(observations.clone());
+        self.observe_component_arguments(observations.clone());
         self.reset_component_effects(component);
         let dependents = self.component_dependents(component);
         if self
@@ -47,21 +43,53 @@ impl EffectInference<'_> {
                 "effect admission orbit has no new callable comparison evidence"
             );
         }
+        self.order_collateral_candidates(component, &mut candidates);
+        self.release_collateral_arguments(component, &dependents, &observations, &candidates);
+        self.argument_types
+            .get_mut()
+            .unwrap()
+            .stop_observing_effect_arguments();
+    }
+
+    fn observe_component_arguments(
+        &mut self,
+        observations: Arc<std::sync::Mutex<EffectArgumentObservations>>,
+    ) {
+        self.argument_types
+            .get_or_init(|| CheckedEffectArgumentTypes::new(self.functions, &self.explicit_calls));
+        self.argument_types
+            .get_mut()
+            .unwrap()
+            .observe_effect_arguments(observations);
+    }
+
+    fn component_node_source<'a>(
+        &'a self,
+        node: &'a EffectDependencyNode,
+    ) -> Option<(&'a FunctionKey, &'a SourceSpan)> {
+        match node {
+            EffectDependencyNode::Function(key) => {
+                Some((key, &self.function_ast_by_key.get(key)?.span))
+            }
+            EffectDependencyNode::PrivateHandler(key) => Some((
+                key,
+                &self.handlers[*self.handler_index.get(key)?].declaration_span,
+            )),
+        }
+    }
+
+    fn order_collateral_candidates(
+        &self,
+        component: &[EffectDependencyNode],
+        candidates: &mut [(ExplicitCallSite, CyclicEffectArgument)],
+    ) {
         // Release in the same declaration-identity order as propagation, not
         // source offsets that change when otherwise identical functions move.
         // Index ranges once; do not scan every declaration for every witness.
         let owners = component
             .iter()
             .filter_map(|node| {
-                let (key, span) = match node {
-                    EffectDependencyNode::Function(key) => {
-                        (key, &self.function_ast_by_key.get(key)?.span)
-                    }
-                    EffectDependencyNode::PrivateHandler(key) => (
-                        key,
-                        &self.handlers[*self.handler_index.get(key)?].declaration_span,
-                    ),
-                };
+                let (key, span) = self.component_node_source(node)?;
                 Some((
                     (
                         key.0.as_deref(),
@@ -88,11 +116,6 @@ impl EffectInference<'_> {
                 site.clone(),
             )
         });
-        self.release_collateral_arguments(component, &dependents, &observations, &candidates);
-        self.argument_types
-            .get_mut()
-            .unwrap()
-            .stop_observing_effect_arguments();
     }
 
     fn component_dependents(&self, component: &[EffectDependencyNode]) -> Vec<Vec<usize>> {

@@ -47,54 +47,16 @@ pub(crate) fn replay_row_comparisons(
     if observations.is_none() && !retained.contains_key(&site) {
         return false;
     }
-    if !comparisons
-        .iter()
-        .any(|(expected, _)| contains_callable(expected))
-        || !comparisons
-            .iter()
-            .any(|(_, actual)| contains_callable(actual))
-    {
+    if !comparisons_contain_callbacks(comparisons) {
         return false;
     }
-    let tuple = |actual: bool| {
-        Type::Record(
-            comparisons
-                .iter()
-                .enumerate()
-                .map(|(index, (expected, ty))| {
-                    (
-                        index.to_string(),
-                        if actual {
-                            ty.clone()
-                        } else {
-                            (*expected).clone()
-                        },
-                    )
-                })
-                .collect(),
-        )
-    };
-    let expected = tuple(false);
-    let actual = tuple(true);
-    // A per-argument witness always fails its masked expected context. Such
-    // replayed evidence must not be recorded as a new real tuple observation.
-    if let Some(observations) = observations.filter(|_| {
-        comparisons.iter().all(|(expected, actual)| {
-            let masked = crate::effect_rows::mask_call_bound_effect_row(expected, row);
-            crate::type_relations::is_assignable_with_registry(&masked, actual, adts)
-        })
-    }) {
-        let mut observations = observations.lock().unwrap();
-        let arguments = observations.arguments.entry(site.clone()).or_default();
-        if !arguments.iter().any(|old| {
-            old.row.as_deref() == Some(row) && old.expected == expected && old.actual == actual
-        }) {
-            arguments.push(CyclicEffectArgument {
-                expected: expected.clone(),
-                actual: actual.clone(),
-                row: Some(row.to_owned()),
-            });
-        }
+    let expected = comparison_tuple(comparisons, false);
+    let actual = comparison_tuple(comparisons, true);
+    // Replayed per-argument evidence is not a new real tuple observation.
+    if let Some(observations) =
+        observations.filter(|_| comparisons_are_unmasked_evidence(comparisons, row, adts))
+    {
+        observe_row_comparison(observations, &site, row, &expected, &actual);
     }
     let Some(witness) = retained.get(&site).into_iter().flatten().find(|witness| {
         witness.row.as_deref() == Some(row)
@@ -111,4 +73,64 @@ pub(crate) fn replay_row_comparisons(
         *actual = witnessed.clone();
     }
     true
+}
+
+fn comparison_tuple(comparisons: &[(&Type, Type)], actual: bool) -> Type {
+    Type::Record(
+        comparisons
+            .iter()
+            .enumerate()
+            .map(|(index, (expected, ty))| {
+                (
+                    index.to_string(),
+                    if actual {
+                        ty.clone()
+                    } else {
+                        (*expected).clone()
+                    },
+                )
+            })
+            .collect(),
+    )
+}
+
+fn comparisons_are_unmasked_evidence(
+    comparisons: &[(&Type, Type)],
+    row: &str,
+    adts: &AdtRegistry,
+) -> bool {
+    // A per-argument witness always fails its masked expected context.
+    comparisons.iter().all(|(expected, actual)| {
+        let masked = crate::effect_rows::mask_call_bound_effect_row(expected, row);
+        crate::type_relations::is_assignable_with_registry(&masked, actual, adts)
+    })
+}
+
+fn observe_row_comparison(
+    observations: &std::sync::Mutex<EffectArgumentObservations>,
+    site: &ExplicitCallSite,
+    row: &str,
+    expected: &Type,
+    actual: &Type,
+) {
+    let mut observations = observations.lock().unwrap();
+    let arguments = observations.arguments.entry(site.clone()).or_default();
+    if !arguments.iter().any(|old| {
+        old.row.as_deref() == Some(row) && &old.expected == expected && &old.actual == actual
+    }) {
+        arguments.push(CyclicEffectArgument {
+            expected: expected.clone(),
+            actual: actual.clone(),
+            row: Some(row.to_owned()),
+        });
+    }
+}
+
+fn comparisons_contain_callbacks(comparisons: &[(&Type, Type)]) -> bool {
+    comparisons
+        .iter()
+        .any(|(expected, _)| contains_callable(expected))
+        && comparisons
+            .iter()
+            .any(|(_, actual)| contains_callable(actual))
 }

@@ -355,28 +355,50 @@ pub(crate) fn infer_checked_effect_call_arguments(
         accepted: true,
         in_defer: effect_declarations.in_defer,
     };
-    let mut actuals = args
+    checked_argument_evidence(params, variadic, row, args, &mut context)
+}
+
+fn checked_argument_evidence(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    args: &[&Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Vec<Type>> {
+    let actuals = args
         .iter()
         .enumerate()
         .map(|(index, arg)| {
             let param = params.get(index).or(variadic)?;
             let masked = row.map(|row| crate::effect_rows::mask_call_bound_effect_row(param, row));
             let outcome = context.infer_outcome(arg, Some(masked.as_ref().unwrap_or(param)));
-            (outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown)
-                .then_some(outcome.ty)
+            (outcome.is_complete_argument()).then_some(outcome.ty)
         })
         .collect::<Option<Vec<_>>>()?;
+    replay_checked_argument_evidence(params, variadic, row, args, actuals, context)
+}
+
+fn replay_checked_argument_evidence(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    args: &[&Expr],
+    mut actuals: Vec<Type>,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> Option<Vec<Type>> {
     if let Some(first) = args.first()
         && row.is_some()
-        && (!argument_types.signatures.cyclic_effect_arguments.is_empty()
-            || argument_types.signatures.effect_observations.is_some())
+        && context.signatures_by_path.is_some_and(|signatures| {
+            !signatures.cyclic_effect_arguments.is_empty()
+                || signatures.effect_observations.is_some()
+        })
     {
         let mut comparisons = actuals
             .into_iter()
             .enumerate()
             .map(|(index, actual)| Some((params.get(index).or(variadic)?, actual)))
             .collect::<Option<Vec<_>>>()?;
-        call_inference::replay_private_row_comparisons(first, row, &mut comparisons, &context);
+        call_inference::replay_private_row_comparisons(first, row, &mut comparisons, context);
         actuals = comparisons.into_iter().map(|(_, actual)| actual).collect();
     }
     Some(actuals)

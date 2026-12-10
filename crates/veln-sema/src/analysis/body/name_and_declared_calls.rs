@@ -289,21 +289,7 @@ impl<'a> FunctionChecker<'a> {
             },
         )?;
 
-        // Compiler-known typed calls can retain a concrete recovery signature
-        // for a rejected annotation. Use the generic-call annotation checks in
-        // the caller's scope too: name validation alone does not diagnose
-        // unknown effect labels or unbound rows in written type arguments.
-        let annotations_accepted = if matches!(callee.kind, ExprKind::TypeApply { .. }) {
-            self.parse_explicit_generic_arguments(callee).is_some()
-                && crate::call_resolution::generic::explicit_arguments(
-                    callee,
-                    self.function,
-                    self.environment,
-                )
-                .is_some()
-        } else {
-            true
-        };
+        let annotations_accepted = self.declared_call_annotations_are_accepted(callee);
         if !annotations_accepted {
             self.rejected_call_applications += 1;
             self.begin_binding_inference_transaction();
@@ -339,6 +325,24 @@ impl<'a> FunctionChecker<'a> {
         } else {
             return_type
         })
+    }
+
+    fn declared_call_annotations_are_accepted(&mut self, callee: &Expr) -> bool {
+        // Compiler-known typed calls can retain a concrete recovery signature
+        // for a rejected annotation. Use the generic-call annotation checks in
+        // the caller's scope too: name validation alone does not diagnose
+        // unknown effect labels or unbound rows in written type arguments.
+        if matches!(callee.kind, ExprKind::TypeApply { .. }) {
+            self.parse_explicit_generic_arguments(callee).is_some()
+                && crate::call_resolution::generic::explicit_arguments(
+                    callee,
+                    self.function,
+                    self.environment,
+                )
+                .is_some()
+        } else {
+            true
+        }
     }
 
     fn infer_ambiguous_declared_call(&mut self, callee: &Expr, args: &[Expr]) {

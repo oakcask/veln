@@ -28,6 +28,8 @@ mod control_flow_inference;
 mod effect_argument_inference;
 mod expected_children;
 mod expression_inference;
+mod expression_outcome;
+use expression_outcome::PrivateExprInference;
 mod independent_shapes;
 use independent_shapes::IndependentArgumentShapes;
 mod orchestration;
