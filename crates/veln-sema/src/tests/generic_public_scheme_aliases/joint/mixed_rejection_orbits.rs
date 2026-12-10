@@ -175,86 +175,103 @@ fn mixed_rejection_orbits_preserve_evaluation_completion_and_independent_instanc
     for route in ROUTES {
         for reverse in [false, true] {
             for omitted_results in [false, true] {
-                let mut source = source(route, "mixed", ["a", "b"], reverse)
-                    .replace("fn() -> Int>", "fn() -> Int effects [fs, db]>")
-                    .replace("x: fn() -> Int)", "x: fn() -> Int effects [fs, db])");
-                let callee = match route {
-                    "direct" | "ordinary" | "monomorphic" => "consume",
-                    "local" => "local",
-                    _ => "sink",
-                };
-                let types = if route == "monomorphic" {
-                    ""
-                } else {
-                    "<fn() -> Int effects [fs, db]>"
-                };
-                // The rejected callback block tentatively fixes xs to Int.
-                // Only its later accepted String instance may complete xs.
-                source = source.replace(
-                    &format!(" {callee}{types}(b)\n"),
-                    &format!(" let xs = []\n {callee}{types}(begin\n identity<Vec<Int>>(xs)\n b\n end)\n evaluate()\n kept<String>(text, xs)\n let fixed: Vec<String> = xs\n"),
-                );
-                if omitted_results {
-                    source = source
-                        .replace("fn a() -> Int", "fn a()")
-                        .replace("fn b() -> Int", "fn b()");
-                }
-                source.push_str(
-                    "fn evaluate() -> () effects [fs]\n ()\nend\n\
-                     fn identity<T>(x: T) -> T\n x\nend\n\
-                     fn text(x: String) -> String effects [db]\n x\nend\n\
-                     fn keep<T, effect R>(f: fn(T) -> T effects [...R], xs: Vec<T>) -> Vec<T> effects [...R]\n xs\nend\npub fn kept = keep\n\
-                     fn pure() -> Int\n 1\nend\n",
-                );
-                source.push_str(&format!(
-                    "fn later() -> Int effects [net]\n {}\nend\npub fn caller() -> Int effects [fs, db]\n a()\nend\n",
-                    if route == "monomorphic" {
-                        "consume(pure)"
-                    } else {
-                        "consume<String>(\"independent\")"
-                    }
-                ));
+                let source = preservation_source(route, reverse, omitted_results);
                 let (module, diagnostics) = analyze(&source);
                 assert_eq!(diagnostics.len(), 2, "{source}\n{diagnostics:#?}");
                 assert!(
                     diagnostics.iter().all(|d| d.id == "type.mismatch"),
                     "{source}\n{diagnostics:#?}"
                 );
-                let environment = TypeEnvironment::from_module(&module);
-                for name in ["a", "b", "caller"] {
-                    let signature = environment.function(name).unwrap();
-                    let mut effects = signature.effects.clone();
-                    effects.sort();
-                    assert_eq!(effects, ["db", "fs"], "{name}: {source}");
-                    assert_eq!(signature.return_type, Type::int(), "{name}: {source}");
-                }
-                assert_eq!(environment.function("later").unwrap().effects, ["net"]);
-                assert!(facts(&module, "a").generic.is_empty(), "{source}");
-                let checked = facts(&module, "b");
-                assert_eq!(checked.generic.len(), 1, "{source}");
-                let instance = checked.generic.values().next().unwrap();
-                assert_eq!(instance.target_name, "keep", "{source}");
-                assert_eq!(instance.params[1], Type::vec(Type::string()), "{source}");
-                assert_eq!(instance.result, Type::vec(Type::string()), "{source}");
-                assert_eq!(
-                    instance.params[0],
-                    Type::function(vec![Type::string()], Type::string(), vec!["db".to_owned()]),
-                    "{source}"
-                );
-                assert!(checked.row_calls.is_empty(), "{source}");
-                let checked = facts(&module, "later");
-                assert_eq!(
-                    checked.generic.len(),
-                    usize::from(!["ordinary", "monomorphic"].contains(&route)),
-                    "{source}"
-                );
-                if let Some(instance) = checked.generic.values().next() {
-                    assert_eq!(instance.target_name, "consume");
-                    assert_eq!(instance.params.as_slice(), &[Type::string()]);
-                    assert_eq!(instance.result, Type::int());
-                }
+                assert_preserved_evaluation_effects(&module, &source);
+                assert_only_accepted_instance_completes_local(&module, &source);
+                assert_independent_later_instance(&module, &source, route);
             }
         }
+    }
+}
+
+fn preservation_source(route: &str, reverse: bool, omitted_results: bool) -> String {
+    let mut source = source(route, "mixed", ["a", "b"], reverse)
+        .replace("fn() -> Int>", "fn() -> Int effects [fs, db]>")
+        .replace("x: fn() -> Int)", "x: fn() -> Int effects [fs, db])");
+    let callee = match route {
+        "direct" | "ordinary" | "monomorphic" => "consume",
+        "local" => "local",
+        _ => "sink",
+    };
+    let types = if route == "monomorphic" {
+        ""
+    } else {
+        "<fn() -> Int effects [fs, db]>"
+    };
+    // The rejected callback block tentatively fixes xs to Int.
+    // Only its later accepted String instance may complete xs.
+    source = source.replace(
+        &format!(" {callee}{types}(b)\n"),
+        &format!(" let xs = []\n {callee}{types}(begin\n identity<Vec<Int>>(xs)\n b\n end)\n evaluate()\n kept<String>(text, xs)\n let fixed: Vec<String> = xs\n"),
+    );
+    if omitted_results {
+        source = source
+            .replace("fn a() -> Int", "fn a()")
+            .replace("fn b() -> Int", "fn b()");
+    }
+    source.push_str(
+        "fn evaluate() -> () effects [fs]\n ()\nend\n\
+         fn identity<T>(x: T) -> T\n x\nend\n\
+         fn text(x: String) -> String effects [db]\n x\nend\n\
+         fn keep<T, effect R>(f: fn(T) -> T effects [...R], xs: Vec<T>) -> Vec<T> effects [...R]\n xs\nend\npub fn kept = keep\n\
+         fn pure() -> Int\n 1\nend\n",
+    );
+    source.push_str(&format!(
+        "fn later() -> Int effects [net]\n {}\nend\npub fn caller() -> Int effects [fs, db]\n a()\nend\n",
+        if route == "monomorphic" {
+            "consume(pure)"
+        } else {
+            "consume<String>(\"independent\")"
+        }
+    ));
+    source
+}
+
+fn assert_preserved_evaluation_effects(module: &SurfaceModule, source: &str) {
+    let environment = TypeEnvironment::from_module(module);
+    for name in ["a", "b", "caller"] {
+        let signature = environment.function(name).unwrap();
+        let mut effects = signature.effects.clone();
+        effects.sort();
+        assert_eq!(effects, ["db", "fs"], "{name}: {source}");
+        assert_eq!(signature.return_type, Type::int(), "{name}: {source}");
+    }
+    assert_eq!(environment.function("later").unwrap().effects, ["net"]);
+}
+
+fn assert_only_accepted_instance_completes_local(module: &SurfaceModule, source: &str) {
+    assert!(facts(module, "a").generic.is_empty(), "{source}");
+    let checked = facts(module, "b");
+    assert_eq!(checked.generic.len(), 1, "{source}");
+    let instance = checked.generic.values().next().unwrap();
+    assert_eq!(instance.target_name, "keep", "{source}");
+    assert_eq!(instance.params[1], Type::vec(Type::string()), "{source}");
+    assert_eq!(instance.result, Type::vec(Type::string()), "{source}");
+    assert_eq!(
+        instance.params[0],
+        Type::function(vec![Type::string()], Type::string(), vec!["db".to_owned()]),
+        "{source}"
+    );
+    assert!(checked.row_calls.is_empty(), "{source}");
+}
+
+fn assert_independent_later_instance(module: &SurfaceModule, source: &str, route: &str) {
+    let checked = facts(module, "later");
+    assert_eq!(
+        checked.generic.len(),
+        usize::from(!["ordinary", "monomorphic"].contains(&route)),
+        "{source}"
+    );
+    if let Some(instance) = checked.generic.values().next() {
+        assert_eq!(instance.target_name, "consume");
+        assert_eq!(instance.params.as_slice(), &[Type::string()]);
+        assert_eq!(instance.result, Type::int());
     }
 }
 
