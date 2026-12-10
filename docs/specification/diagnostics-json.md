@@ -580,6 +580,19 @@ arguments remain required. The cyclic-recovery
 and [`JSON`](../../examples/specification/check/generic-joint-public-cyclic-effect-recovery-json/)
 examples check both outcomes.
 
+The same diagnostics apply when a record, list, or nested aggregate carries
+that monomorphic callback. A mismatch identifies the incompatible argument,
+including a local or field read that transports the aggregate. A wider callback
+bound that admits the invocation does not produce that mismatch; its invocation
+effects still contribute to public-effect checking. The aggregate-cycle
+[`human`](../../examples/specification/check/generic-joint-public-aggregate-cycles-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-aggregate-cycles-json/)
+examples check aggregate rejection and accepted widening alongside written,
+independent argument, and later-call effects. The
+[`transport semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_cyclic_values.rs)
+also check mismatch spans at local and field arguments in either declaration
+order.
+
 The deferred-computation diagnostics in the table also apply when the `defer`
 surrounds the call, rather than appearing inside its argument. A forbidden `?`
 or nested registration retains its primary span and repair hint in related

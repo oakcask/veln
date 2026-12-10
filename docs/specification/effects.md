@@ -1779,6 +1779,12 @@ sections.
   [`private-publication semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_publication.rs)
   check declared and inferred callbacks, declaration-order independence,
   invocation-effect removal, collateral-comparison recovery, and valid cycles.
+  The [`aggregate-admission tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_cyclic_admission.rs)
+  extend these checks to record and list callbacks, accepted widening, and
+  rollback or commit of argument-local completion. The
+  [`aggregate-value tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_cyclic_values.rs)
+  check transport through locals and fields without mixing source occurrences
+  or callable shapes.
   [`cyclic_admission.rs`](../../crates/veln-sema/src/types/effect_inference/cyclic_admission.rs)
   separates recursive comparison evidence from published effects and rechecks
   comparisons that may recover after a rejected invocation is removed.
@@ -1792,9 +1798,11 @@ sections.
   recursive dependency cycles. Ordinary growing rings also check that no orbit
   snapshots are copied, hashed, or retained. Callback rings measure checkpoint
   copies, hashing, exact comparisons, and retained checkpoint entries at adjacent
-  sizes, alongside accepted and rejected effect outcomes. These checks constrain
-  their named workloads;
-  they do not establish a general complexity or wall-clock guarantee.
+  sizes, alongside accepted and rejected effect outcomes. Checkpoint entries
+  are logical counts, not heap measurements; they exclude comparison
+  observations and the separate backup used to recheck collateral comparisons.
+  These checks constrain their named workloads. They do not establish a general
+  complexity, total-memory, or wall-clock guarantee.
 - Context-free structural function effect inference:
   `crates/veln-sema/src/aggregate_type_join.rs` and
   `crates/veln-sema/src/tests/bounded_function_inference.rs`.
