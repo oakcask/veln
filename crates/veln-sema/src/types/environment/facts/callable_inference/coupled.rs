@@ -52,54 +52,15 @@ impl Inference<'_> {
         calls: &mut Arc<ExplicitCallTypes>,
         mut candidates: Option<&mut Vec<Candidate>>,
     ) -> bool {
-        let declaration_count = functions.len();
         let observations = (!self.seeds.is_empty())
             .then(|| Arc::new(std::sync::Mutex::new(EffectArgumentObservations::default())));
         let mut orbit = observations
             .as_ref()
             .map(|_| CoupledOrbit::new(functions, handlers, &self.seeds, calls));
         loop {
-            let previous_effects = observations.as_ref().map(|_| {
-                functions
-                    .iter()
-                    .map(|f| f.effects.clone())
-                    .collect::<Vec<_>>()
-            });
-            let previous_handlers = observations.as_ref().map(|_| {
-                handlers
-                    .iter()
-                    .map(|h| h.effects.clone())
-                    .collect::<Vec<_>>()
-            });
-            let previous_calls = calls.clone();
-            append_publishable_aliases(self.module, functions, self.validation_environment);
-            *calls = infer_function_and_private_handler_effects(
-                self.module,
-                functions,
-                &self.declarations.effects,
-                handlers,
-                self.inference_adts.clone(),
-                self.validation_environment,
-                calls,
-                observations.clone(),
-            );
-            functions.truncate(declaration_count);
-            let Some(previous_effects) = previous_effects else {
-                return true;
-            };
-            if Arc::ptr_eq(&previous_calls, calls)
-                && functions
-                    .iter()
-                    .zip(previous_effects)
-                    .all(|(f, effects)| same_effect_set(&f.effects, &effects))
-                && handlers
-                    .iter()
-                    .zip(previous_handlers.unwrap())
-                    .all(|(h, effects)| same_effect_set(&h.effects, &effects))
+            if !self.effect_step(functions, handlers, calls, observations.clone())
+                || !self.reinfer(functions, calls)
             {
-                return true;
-            }
-            if !self.reinfer(functions, calls) {
                 return true;
             }
             let observations = observations.as_ref().unwrap();
@@ -108,28 +69,7 @@ impl Inference<'_> {
                 let Some(candidates) = candidates.as_deref_mut() else {
                     return false;
                 };
-                // Retain actual failing comparisons, not recovered private
-                // signatures or a union of incompatible callable snapshots.
-                let varying = varying_arguments(std::mem::take(&mut *observations.lock().unwrap()));
-                let facts = Arc::make_mut(calls);
-                let retained = Arc::make_mut(&mut facts.cyclic_effect_arguments);
-                let mut progressed = false;
-                for (site, arguments) in varying.arguments {
-                    for argument in arguments {
-                        if argument.rejects(&self.declarations.adts) {
-                            let at_site = retained.entry(site.clone()).or_default();
-                            if !at_site.contains(&argument) {
-                                at_site.push(argument.clone());
-                                candidates.push((site.clone(), argument));
-                                progressed = true;
-                            }
-                        }
-                    }
-                }
-                assert!(
-                    progressed,
-                    "coupled callable orbit has no new comparison evidence"
-                );
+                self.retain_failing_comparisons(observations, calls, candidates);
                 self.reinfer(functions, calls);
                 *orbit = CoupledOrbit::new(functions, handlers, &self.seeds, calls);
             } else if orbit.distance == 0 {
@@ -138,6 +78,66 @@ impl Inference<'_> {
                 observations.lock().unwrap().arguments.clear();
             }
         }
+    }
+
+    // Effect stability is meaningful only for the current private-type snapshot.
+    fn effect_step(
+        &self,
+        functions: &mut Vec<FunctionSignature>,
+        handlers: &mut [HandlerSignature],
+        calls: &mut Arc<ExplicitCallTypes>,
+        observations: Option<Arc<std::sync::Mutex<EffectArgumentObservations>>>,
+    ) -> bool {
+        let previous = observations
+            .as_ref()
+            .map(|_| CoupledOrbit::new(functions, handlers, &[], calls));
+        let previous_calls = calls.clone();
+        let declaration_count = functions.len();
+        append_publishable_aliases(self.module, functions, self.validation_environment);
+        *calls = infer_function_and_private_handler_effects(
+            self.module,
+            functions,
+            &self.declarations.effects,
+            handlers,
+            self.inference_adts.clone(),
+            self.validation_environment,
+            calls,
+            observations,
+        );
+        functions.truncate(declaration_count);
+        previous.is_some_and(|previous| {
+            !Arc::ptr_eq(&previous_calls, calls) || !previous.matches_effects(functions, handlers)
+        })
+    }
+
+    fn retain_failing_comparisons(
+        &self,
+        observations: &std::sync::Mutex<EffectArgumentObservations>,
+        calls: &mut Arc<ExplicitCallTypes>,
+        candidates: &mut Vec<Candidate>,
+    ) {
+        // Retain actual failing comparisons, not recovered private signatures
+        // or a union of incompatible callable snapshots.
+        let varying = varying_arguments(std::mem::take(&mut *observations.lock().unwrap()));
+        let facts = Arc::make_mut(calls);
+        let retained = Arc::make_mut(&mut facts.cyclic_effect_arguments);
+        let mut progressed = false;
+        for (site, arguments) in varying.arguments {
+            for argument in arguments {
+                if argument.rejects(&self.declarations.adts) {
+                    let at_site = retained.entry(site.clone()).or_default();
+                    if !at_site.contains(&argument) {
+                        at_site.push(argument.clone());
+                        candidates.push((site.clone(), argument));
+                        progressed = true;
+                    }
+                }
+            }
+        }
+        assert!(
+            progressed,
+            "coupled callable orbit has no new comparison evidence"
+        );
     }
 
     fn comparison_snapshot(
@@ -159,6 +159,29 @@ impl Inference<'_> {
         );
         functions.truncate(declaration_count);
         snapshot
+    }
+
+    fn can_release_comparison(
+        &self,
+        functions: &mut Vec<FunctionSignature>,
+        handlers: &mut [HandlerSignature],
+        calls: &mut Arc<ExplicitCallTypes>,
+        site: &ExplicitCallSite,
+        argument: &CyclicEffectArgument,
+        failures: &EffectArgumentObservations,
+    ) -> bool {
+        remove_comparison(
+            Arc::make_mut(&mut Arc::make_mut(calls).cyclic_effect_arguments),
+            site,
+            argument,
+        );
+        let expected = calls.cyclic_effect_arguments.clone();
+        self.reinfer(functions, calls);
+        self.settle(functions, handlers, calls, None)
+            && calls.cyclic_effect_arguments == expected
+            && self
+                .comparison_snapshot(functions, handlers, calls)
+                .preserves_failures(failures, &self.declarations.adts)
     }
 
     fn release_collateral(
@@ -183,18 +206,8 @@ impl Inference<'_> {
                 {
                     continue;
                 }
-                remove_comparison(
-                    Arc::make_mut(&mut Arc::make_mut(calls).cyclic_effect_arguments),
-                    site,
-                    argument,
-                );
-                let expected = calls.cyclic_effect_arguments.clone();
-                self.reinfer(functions, calls);
-                if self.settle(functions, handlers, calls, None)
-                    && calls.cyclic_effect_arguments == expected
-                    && self
-                        .comparison_snapshot(functions, handlers, calls)
-                        .preserves_failures(&failures, &self.declarations.adts)
+                if self
+                    .can_release_comparison(functions, handlers, calls, site, argument, &failures)
                 {
                     removable.push((site, argument));
                 }
@@ -274,6 +287,21 @@ impl CoupledOrbit {
         }
     }
 
+    fn matches_effects(
+        &self,
+        functions: &[FunctionSignature],
+        handlers: &[HandlerSignature],
+    ) -> bool {
+        functions
+            .iter()
+            .zip(&self.effects)
+            .all(|(f, e)| same_effect_set(&f.effects, e))
+            && handlers
+                .iter()
+                .zip(&self.handlers)
+                .all(|(h, e)| same_effect_set(&h.effects, e))
+    }
+
     fn observe(
         &mut self,
         functions: &[FunctionSignature],
@@ -283,14 +311,7 @@ impl CoupledOrbit {
     ) -> bool {
         self.distance += 1;
         if self.types.iter().all(|seed| seed.matches(functions))
-            && functions
-                .iter()
-                .zip(&self.effects)
-                .all(|(f, e)| same_effect_set(&f.effects, e))
-            && handlers
-                .iter()
-                .zip(&self.handlers)
-                .all(|(h, e)| same_effect_set(&h.effects, e))
+            && self.matches_effects(functions, handlers)
             && self.comparisons == calls.cyclic_effect_arguments
         {
             return true;

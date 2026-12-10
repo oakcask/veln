@@ -294,6 +294,71 @@ fn wrapped_selection(value: &str, wrapper: &str) -> String {
     }
 }
 
+fn selected_transport(record: &str, field: &str, transport: &str) -> (String, String) {
+    match transport {
+        "projection" => (String::new(), format!("{record}.{field}")),
+        "record" => (
+            format!("let record = {record}\n"),
+            format!("record.{field}"),
+        ),
+        "selected" => (
+            format!("let selected = {record}.{field}\n"),
+            "selected".into(),
+        ),
+        "pattern" => (
+            format!("let {{{field}: selected}} = {record}\n"),
+            "selected".into(),
+        ),
+        _ => unreachable!(),
+    }
+}
+
+fn assert_selected_transport(source: &str, contributes: bool, caller: &str, rejected: &str) {
+    let (module, diagnostics) = analyze(source);
+    let environment = TypeEnvironment::from_module(&module);
+    let expected = if contributes || caller != "none" {
+        Type::string()
+    } else {
+        Type::Unknown
+    };
+    assert_eq!(
+        environment.function("relay").unwrap().params.as_slice(),
+        std::slice::from_ref(&expected),
+        "{source}\n{diagnostics:#?}"
+    );
+    let returned = &environment.function("produce").unwrap().return_type;
+    if contributes || caller == "none" {
+        assert_eq!(returned, &expected, "{source}\n{diagnostics:#?}");
+    } else {
+        assert!(
+            returned == &Type::Unknown || returned == &Type::string(),
+            "{source}\n{diagnostics:#?}"
+        );
+    }
+    assert!(
+        !diagnostics.iter().any(|d| d.id == "type.mismatch"),
+        "{source}\n{diagnostics:#?}"
+    );
+    assert!(
+        diagnostics.iter().any(|d| if rejected == "explicit" {
+            d.id == "name.unresolved"
+        } else {
+            d.id == "type.explicit_type_arguments"
+        }),
+        "{source}\n{diagnostics:#?}"
+    );
+    for owner in ["produce", "main"] {
+        let checked = facts(&module, owner);
+        assert!(checked.generic.is_empty(), "{source}");
+        assert!(checked.generic_values.is_empty(), "{source}");
+        assert!(checked.row_calls.is_empty(), "{source}");
+        assert!(
+            environment.function(owner).unwrap().effects.is_empty(),
+            "{source}"
+        );
+    }
+}
+
 #[test]
 fn selected_value_provenance_survives_private_return_transport_matrix() {
     for rejected in ["bare", "explicit"] {
@@ -305,22 +370,7 @@ fn selected_value_provenance_survives_private_return_transport_matrix() {
         for field in ["bad", "good"] {
             let record = format!("{{bad: {producer}, good: \"independent\"}}");
             for transport in ["projection", "record", "selected", "pattern"] {
-                let (setup, selected) = match transport {
-                    "projection" => (String::new(), format!("{record}.{field}")),
-                    "record" => (
-                        format!("let record = {record}\n"),
-                        format!("record.{field}"),
-                    ),
-                    "selected" => (
-                        format!("let selected = {record}.{field}\n"),
-                        "selected".into(),
-                    ),
-                    "pattern" => (
-                        format!("let {{{field}: selected}} = {record}\n"),
-                        "selected".into(),
-                    ),
-                    _ => unreachable!(),
-                };
+                let (setup, selected) = selected_transport(&record, field, transport);
                 for wrapper in ["direct", "begin", "if", "match"] {
                     for caller in ["none", "before", "after"] {
                         let calls = match caller {
@@ -335,50 +385,7 @@ fn selected_value_provenance_survives_private_return_transport_matrix() {
                              fn relay(value) -> ()\n ()\nend\npub fn main() -> ()\n {calls}\nend\n",
                             wrapped_selection(&selected, wrapper)
                         );
-                        let (module, diagnostics) = analyze(&source);
-                        let environment = TypeEnvironment::from_module(&module);
-                        let contributes = field == "good";
-                        let expected = if contributes || caller != "none" {
-                            Type::string()
-                        } else {
-                            Type::Unknown
-                        };
-                        assert_eq!(
-                            environment.function("relay").unwrap().params.as_slice(),
-                            std::slice::from_ref(&expected),
-                            "{source}\n{diagnostics:#?}"
-                        );
-                        let returned = &environment.function("produce").unwrap().return_type;
-                        if contributes || caller == "none" {
-                            assert_eq!(returned, &expected, "{source}\n{diagnostics:#?}");
-                        } else {
-                            assert!(
-                                returned == &Type::Unknown || returned == &Type::string(),
-                                "{source}\n{diagnostics:#?}"
-                            );
-                        }
-                        assert!(
-                            !diagnostics.iter().any(|d| d.id == "type.mismatch"),
-                            "{source}\n{diagnostics:#?}"
-                        );
-                        assert!(
-                            diagnostics.iter().any(|d| if rejected == "explicit" {
-                                d.id == "name.unresolved"
-                            } else {
-                                d.id == "type.explicit_type_arguments"
-                            }),
-                            "{source}\n{diagnostics:#?}"
-                        );
-                        for owner in ["produce", "main"] {
-                            let checked = facts(&module, owner);
-                            assert!(checked.generic.is_empty(), "{source}");
-                            assert!(checked.generic_values.is_empty(), "{source}");
-                            assert!(checked.row_calls.is_empty(), "{source}");
-                            assert!(
-                                environment.function(owner).unwrap().effects.is_empty(),
-                                "{source}"
-                            );
-                        }
+                        assert_selected_transport(&source, field == "good", caller, rejected);
                     }
                 }
             }

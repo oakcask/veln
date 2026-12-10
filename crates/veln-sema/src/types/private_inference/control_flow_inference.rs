@@ -85,22 +85,7 @@ fn infer_private_control_flow_results<'a>(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    // A partial expected type supplies context, not branch evidence. In
-    // particular a masked call-bound row leaves record fields unknown; seeding
-    // the result with that shape would erase the concrete callback and its
-    // invocation effects. Join actual branch results while still checking and
-    // selecting each branch under the original context.
-    let join_actuals = expected.is_none_or(Type::contains_unknown);
-    let mut result = expected
-        .filter(|_| !join_actuals)
-        .cloned()
-        .unwrap_or(Type::Unknown);
-    let mut joined_result = None;
-    let mut join_failed = false;
-    let mut has_branch_value = false;
-    let mut has_selected_evidence = false;
-    let mut has_rejected_value = false;
-    let mut selected_fields = SelectedFieldResults::default();
+    let mut results = ControlFlowResults::new(expected);
     for (branch, pattern) in branches {
         let binding_count = context.bindings.len();
         context.bindings.begin_inference_transaction();
@@ -109,52 +94,15 @@ fn infer_private_control_flow_results<'a>(
         let outcome = infer_private_control_flow_branch(
             branch,
             expected,
-            &result,
-            joined_result.as_ref(),
+            &results.result,
+            results.joined_result.as_ref(),
             context,
         );
         context
             .bindings
             .match_refinements
             .restore(refinement_frames);
-        let selected_rejected = outcome
-            .selected_constraints
-            .as_ref()
-            .is_some_and(|fact| fact.has_recovery());
-        let selected_clean = outcome
-            .selected_constraints
-            .as_ref()
-            .is_some_and(|fact| !fact.has_recovery());
-        has_rejected_value |= selected_rejected || outcome.recovery_only.has_recovery();
-        if !pattern_accepted
-            || (!outcome.may_contribute && !selected_clean)
-            || outcome.recovery_only.has_recovery()
-            || selected_rejected
-        {
-            if pattern_accepted && selected_rejected {
-                selected_fields.consider(&outcome, context.adts);
-            }
-            context.bindings.rollback_inference_transaction();
-            context.bindings.truncate(binding_count);
-            continue;
-        }
-        // Signature evidence and computation admission are separate. A clean
-        // selected field can determine the join even when its sibling failed,
-        // but that failure must still roll back tentative local completion.
-        let branch_accepted = outcome.accepted && outcome.may_contribute;
-        has_branch_value = true;
-        has_selected_evidence |= selected_clean;
-        if !merge_private_control_flow_result(
-            &mut result,
-            &mut joined_result,
-            &mut join_failed,
-            outcome.ty,
-            context.adts,
-            join_actuals,
-        ) {
-            *context.failures += 1;
-            context.bindings.rollback_inference_transaction();
-        } else if branch_accepted {
+        if results.consider(outcome, pattern_accepted, context) {
             context.bindings.commit_inference_transaction();
         } else {
             context.bindings.rollback_inference_transaction();
@@ -165,24 +113,108 @@ fn infer_private_control_flow_results<'a>(
         *context.failures += 1;
         context.accepted = false;
     }
-    if !has_branch_value && let Some(outcome) = selected_fields.outcome() {
-        return outcome;
+    results.outcome()
+}
+
+struct ControlFlowResults {
+    result: Type,
+    joined_result: Option<crate::aggregate_type_join::AggregateTypeJoin>,
+    join_actuals: bool,
+    join_failed: bool,
+    has_branch_value: bool,
+    has_selected_evidence: bool,
+    has_rejected_value: bool,
+    selected_fields: SelectedFieldResults,
+}
+
+impl ControlFlowResults {
+    fn new(expected: Option<&Type>) -> Self {
+        // Partial expectations provide context, not branch evidence. In
+        // particular a masked row must not erase concrete callback effects.
+        let join_actuals = expected.is_none_or(Type::contains_unknown);
+        Self {
+            result: expected
+                .filter(|_| !join_actuals)
+                .cloned()
+                .unwrap_or(Type::Unknown),
+            joined_result: None,
+            join_actuals,
+            join_failed: false,
+            has_branch_value: false,
+            has_selected_evidence: false,
+            has_rejected_value: false,
+            selected_fields: SelectedFieldResults::default(),
+        }
     }
-    let mut outcome = PrivateExprInference::successful(materialize_private_control_flow_result(
-        result,
-        joined_result,
-        join_failed,
-    ));
-    // An expected/recovery shape alone is not a selected branch result. In
-    // particular an all-rejected join must not become successful evidence.
-    outcome.selected_constraints = if !has_branch_value && has_rejected_value {
-        Some(crate::semantic_model::ResultRecovery::whole(true))
-    } else if has_selected_evidence && !join_failed {
-        Some(crate::semantic_model::ResultRecovery::default())
-    } else {
-        None
-    };
-    outcome
+
+    // Return computation admission separately from private signature evidence.
+    // A clean selection may contribute even when an unrelated sibling failed,
+    // but that failure must still roll back tentative local completion.
+    fn consider(
+        &mut self,
+        outcome: PrivateExprInference,
+        pattern_accepted: bool,
+        context: &mut PrivateSignatureInferContext<'_, '_>,
+    ) -> bool {
+        let selected_rejected = outcome
+            .selected_constraints
+            .as_ref()
+            .is_some_and(|fact| fact.has_recovery());
+        let selected_clean = outcome
+            .selected_constraints
+            .as_ref()
+            .is_some_and(|fact| !fact.has_recovery());
+        self.has_rejected_value |= selected_rejected || outcome.recovery_only.has_recovery();
+        if !pattern_accepted
+            || (!outcome.may_contribute && !selected_clean)
+            || outcome.recovery_only.has_recovery()
+            || selected_rejected
+        {
+            if pattern_accepted && selected_rejected {
+                self.selected_fields.consider(&outcome, context.adts);
+            }
+            return false;
+        }
+        let branch_accepted = outcome.accepted && outcome.may_contribute;
+        self.has_branch_value = true;
+        self.has_selected_evidence |= selected_clean;
+        if !merge_private_control_flow_result(
+            &mut self.result,
+            &mut self.joined_result,
+            &mut self.join_failed,
+            outcome.ty,
+            context.adts,
+            self.join_actuals,
+        ) {
+            *context.failures += 1;
+            return false;
+        }
+        branch_accepted
+    }
+
+    fn outcome(self) -> PrivateExprInference {
+        if !self.has_branch_value
+            && let Some(outcome) = self.selected_fields.outcome()
+        {
+            return outcome;
+        }
+        let mut outcome =
+            PrivateExprInference::successful(materialize_private_control_flow_result(
+                self.result,
+                self.joined_result,
+                self.join_failed,
+            ));
+        // An expected/recovery shape alone is not a selected branch result. In
+        // particular an all-rejected join must not become successful evidence.
+        outcome.selected_constraints = if !self.has_branch_value && self.has_rejected_value {
+            Some(crate::semantic_model::ResultRecovery::whole(true))
+        } else if self.has_selected_evidence && !self.join_failed {
+            Some(crate::semantic_model::ResultRecovery::default())
+        } else {
+            None
+        };
+        outcome
+    }
 }
 
 // Pattern admission is independent of the recovered branch result. A rejected
