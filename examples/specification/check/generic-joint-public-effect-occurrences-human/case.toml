@@ -1,0 +1,11 @@
+# CLI contract: each repeated effect/row diagnostic renders its own primary
+# location, including nested and multiline explicit and local annotations.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

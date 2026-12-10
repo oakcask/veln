@@ -32,6 +32,21 @@ pub(super) enum EffectDependencyNode {
     PrivateHandler(EffectFunctionKey),
 }
 
+// Effect growth is monotone until a contextual argument rejects an invocation.
+// Only a removal can make an orbit possible.
+#[derive(Clone, Copy, Default)]
+struct EffectChange {
+    changed: bool,
+    removed: bool,
+}
+
+fn effect_change(previous: &[String], inferred: &[String]) -> EffectChange {
+    EffectChange {
+        changed: !same_effect_set(previous, inferred),
+        removed: previous.iter().any(|effect| !inferred.contains(effect)),
+    }
+}
+
 #[derive(Clone, Copy)]
 struct FunctionEffectContext<'a> {
     in_defer: bool,
@@ -237,7 +252,7 @@ impl<'a> EffectInference<'a> {
         &mut self,
         node: &EffectDependencyNode,
         is_reevaluation: bool,
-    ) -> Option<bool> {
+    ) -> Option<EffectChange> {
         if is_reevaluation {
             #[cfg(test)]
             effect_inference_counters::record_changed_reevaluation();
@@ -250,20 +265,22 @@ impl<'a> EffectInference<'a> {
         }
     }
 
-    fn evaluate_function(&mut self, function_key: &EffectFunctionKey) -> Option<bool> {
+    fn evaluate_function(&mut self, function_key: &EffectFunctionKey) -> Option<EffectChange> {
         let function = self.function_ast_by_key.get(function_key).copied()?;
         let inferred = collect_function_body_effects(function, &self.function_context());
-        let changed = !self
-            .effects_by_function
-            .get(function_key)
-            .is_some_and(|fact| same_effect_set(&fact.effects, &inferred));
-        if changed {
+        let change = effect_change(
+            self.effects_by_function
+                .get(function_key)
+                .map_or(&[], |fact| fact.effects.as_slice()),
+            &inferred,
+        );
+        if change.changed {
             self.update_function_effects(function_key, inferred);
         }
-        Some(changed)
+        Some(change)
     }
 
-    fn evaluate_handler(&mut self, qualified_name: &EffectFunctionKey) -> Option<bool> {
+    fn evaluate_handler(&mut self, qualified_name: &EffectFunctionKey) -> Option<EffectChange> {
         let index = self.handler_index.get(qualified_name).copied()?;
         let inferred = collect_private_handler_effects(
             &self.handlers[index],
@@ -284,11 +301,11 @@ impl<'a> EffectInference<'a> {
                 companion_effect_access_targets: &self.companion_effect_access_targets,
             },
         );
-        let changed = !same_effect_set(&self.handlers[index].effects, &inferred);
-        if changed {
+        let change = effect_change(&self.handlers[index].effects, &inferred);
+        if change.changed {
             self.handlers[index].effects = inferred;
         }
-        Some(changed)
+        Some(change)
     }
 
     fn function_context(&self) -> FunctionEffectContext<'_> {

@@ -408,6 +408,18 @@ tentative private-type constraints. Independent written types, accepted calls,
 and argument evaluation remain evidence; a recovered signature shape alone
 does not certify the rejected body or an accepted checked instance.
 
+This rule also applies to monomorphic callbacks inside records, lists, and
+nested combinations of those aggregates, whether the aggregate is constructed
+at the call or transported through a local or field. The aggregate does not
+turn the callback into a higher-rank scheme. A valid wider callback bound still
+admits the invocation and commits its argument-local completion. The
+aggregate-cycle [`JSON`](../../examples/specification/check/generic-joint-public-aggregate-cycles-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-aggregate-cycles-human/)
+examples observe rejection, independent effects, later valid instances, and
+accepted controls. The
+[`aggregate-value semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_cyclic_values.rs)
+also check transport through locals and fields in either declaration order.
+
 A recovery type does not make a rejected argument valid. A `match` argument
 must check each arm against the substituted parameter type; an incompatible
 arm rejects the call even if the match retains that expected type for recovery.

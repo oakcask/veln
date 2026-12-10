@@ -152,10 +152,10 @@ impl EffectArgumentObservations {
         module: Option<&str>,
         package: Option<&str>,
     ) {
-        let Some(expected @ Type::Function { .. }) = expected else {
+        let Some(expected) = expected else {
             return;
         };
-        if !matches!(actual, Type::Function { .. }) {
+        if !contains_callable(expected) || !contains_callable(actual) {
             return;
         }
         let observations = self
@@ -194,13 +194,121 @@ impl ExplicitCallTypes {
     }
 }
 
-// Effect inference changes only the outer callable effect set. Never merge
-// evidence from different private-type snapshots into one comparison witness.
+// A callable inside a transported aggregate can vary just like a bare
+// callback. Keep the aggregate shape and nominal identities, and ignore only
+// the outer effect set of each contained callable. Its parameters and return
+// type are still exact: private-type snapshots cannot be mixed into a witness.
 pub(crate) fn same_callable_shape(left: &Type, right: &Type) -> bool {
-    matches!((left, right), (
-        Type::Function { params: lp, variadic: lv, return_type: lr, .. },
-        Type::Function { params: rp, variadic: rv, return_type: rr, .. },
-    ) if lp == rp && lv == rv && lr == rr)
+    match (left, right) {
+        (
+            Type::Function {
+                params: lp,
+                variadic: lv,
+                return_type: lr,
+                ..
+            },
+            Type::Function {
+                params: rp,
+                variadic: rv,
+                return_type: rr,
+                ..
+            },
+        ) => lp == rp && lv == rv && lr == rr,
+        (Type::Record(left), Type::Record(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|((ln, lt), (rn, rt))| ln == rn && same_callable_shape(lt, rt))
+        }
+        (
+            Type::Named {
+                name: ln,
+                identity: li,
+                args: la,
+            },
+            Type::Named {
+                name: rn,
+                identity: ri,
+                args: ra,
+            },
+        ) => ln == rn && li == ri && same_argument_shapes(la, ra),
+        (
+            Type::VariantRefinement {
+                name: ln,
+                identity: li,
+                args: la,
+                variants: lv,
+                unresolved_alternatives: lu,
+            },
+            Type::VariantRefinement {
+                name: rn,
+                identity: ri,
+                args: ra,
+                variants: rv,
+                unresolved_alternatives: ru,
+            },
+        ) => ln == rn && li == ri && lv == rv && lu == ru && same_argument_shapes(la, ra),
+        _ => left == right,
+    }
+}
+
+fn same_argument_shapes(left: &[Type], right: &[Type]) -> bool {
+    left.len() == right.len()
+        && left
+            .iter()
+            .zip(right)
+            .all(|(l, r)| same_callable_shape(l, r))
+}
+
+fn contains_callable(ty: &Type) -> bool {
+    match ty {
+        Type::Function { .. } => true,
+        Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
+            args.iter().any(contains_callable)
+        }
+        Type::Record(fields) => fields.iter().any(|(_, ty)| contains_callable(ty)),
+        Type::Unknown => false,
+    }
+}
+
+// Call only for equal callable shapes. This unions comparison evidence, never
+// invocation requirements, at corresponding aggregate paths.
+pub(crate) fn union_callable_effects(target: &mut Type, source: &Type) -> bool {
+    let mut changed = false;
+    match (target, source) {
+        (
+            Type::Function {
+                effects: target, ..
+            },
+            Type::Function {
+                effects: source, ..
+            },
+        ) => {
+            for effect in source {
+                if !target.contains(effect) {
+                    target.push(effect.clone());
+                    changed = true;
+                }
+            }
+        }
+        (Type::Record(target), Type::Record(source)) => {
+            for ((_, target), (_, source)) in target.iter_mut().zip(source) {
+                changed |= union_callable_effects(target, source);
+            }
+        }
+        (Type::Named { args: target, .. }, Type::Named { args: source, .. })
+        | (
+            Type::VariantRefinement { args: target, .. },
+            Type::VariantRefinement { args: source, .. },
+        ) => {
+            for (target, source) in target.iter_mut().zip(source.iter()) {
+                changed |= union_callable_effects(target, source);
+            }
+        }
+        _ => {}
+    }
+    changed
 }
 
 pub(crate) fn cyclic_effect_argument<'a>(

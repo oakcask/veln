@@ -454,3 +454,7 @@ mod numeric_rejected_results;
 
 mod effect_annotation_validity;
 mod private_effect_publication;
+
+mod aggregate_cyclic_values;
+
+mod aggregate_cyclic_admission;

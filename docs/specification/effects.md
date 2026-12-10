@@ -331,6 +331,15 @@ and [`human`](../../examples/specification/check/generic-joint-public-cyclic-eff
 examples distinguish rejected invocation effects from written and independent
 effects, with a valid recursive control.
 
+The same boundary holds for a callback carried inside a record, list, or
+nested aggregate. Comparison evidence stays local to the source occurrence,
+expected type, and corresponding callable shape; it does not add invocation
+effects to the aggregate or callback signature. The aggregate-cycle
+[`JSON`](../../examples/specification/check/generic-joint-public-aggregate-cycles-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-aggregate-cycles-human/)
+examples also distinguish a rejected invocation from independent argument
+effects, written effects, and a later accepted instance.
+
 Legal operator widening and supported refined or inline `Result` propagation
 retain the enclosing invocation's effects. Semantic annotation rejection and
 violations of an outer deferred computation's restrictions do not retain those
@@ -1780,7 +1789,11 @@ sections.
   [`work-bound semantic tests`](../../crates/veln-sema/src/tests/channel_effects_and_contract_predicates/effect_inference/work_bounds.rs)
   check logical work across adjacent input sizes for unrelated annotated modules,
   nested handlers, argument signature copies, same-leaf module calls, and
-  recursive dependency cycles. These checks constrain their named workloads;
+  recursive dependency cycles. Ordinary growing rings also check that no orbit
+  snapshots are copied, hashed, or retained. Callback rings measure checkpoint
+  copies, hashing, exact comparisons, and retained checkpoint entries at adjacent
+  sizes, alongside accepted and rejected effect outcomes. These checks constrain
+  their named workloads;
   they do not establish a general complexity or wall-clock guarantee.
 - Context-free structural function effect inference:
   `crates/veln-sema/src/aggregate_type_join.rs` and

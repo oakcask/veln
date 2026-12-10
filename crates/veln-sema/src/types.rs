@@ -80,6 +80,11 @@ pub(crate) mod effect_inference_counters {
         static CHANGED_REEVALUATIONS: Cell<usize> = const { Cell::new(0) };
         static HANDLED_EFFECT_STACK_WORK: Cell<usize> = const { Cell::new(0) };
         static HANDLED_EFFECT_MEMBERSHIP_WORK: Cell<usize> = const { Cell::new(0) };
+        static ORBIT_SNAPSHOTS: Cell<usize> = const { Cell::new(0) };
+        static ORBIT_SNAPSHOT_ENTRIES: Cell<usize> = const { Cell::new(0) };
+        static ORBIT_HASH_WORK: Cell<usize> = const { Cell::new(0) };
+        static ORBIT_EQUALITY_WORK: Cell<usize> = const { Cell::new(0) };
+        static ORBIT_PEAK_ENTRIES: Cell<usize> = const { Cell::new(0) };
     }
 
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,6 +97,13 @@ pub(crate) mod effect_inference_counters {
         pub(crate) changed_reevaluations: usize,
         pub(crate) handled_effect_stack_work: usize,
         pub(crate) handled_effect_membership_work: usize,
+        // Orbit metrics count logical checkpoint entries and labels visited,
+        // not bytes, total heap storage, or all string equality operations.
+        pub(crate) orbit_snapshots: usize,
+        pub(crate) orbit_snapshot_entries: usize,
+        pub(crate) orbit_hash_work: usize,
+        pub(crate) orbit_equality_work: usize,
+        pub(crate) orbit_peak_entries: usize,
     }
 
     pub(crate) fn reset() {
@@ -103,6 +115,11 @@ pub(crate) mod effect_inference_counters {
         CHANGED_REEVALUATIONS.set(0);
         HANDLED_EFFECT_STACK_WORK.set(0);
         HANDLED_EFFECT_MEMBERSHIP_WORK.set(0);
+        ORBIT_SNAPSHOTS.set(0);
+        ORBIT_SNAPSHOT_ENTRIES.set(0);
+        ORBIT_HASH_WORK.set(0);
+        ORBIT_EQUALITY_WORK.set(0);
+        ORBIT_PEAK_ENTRIES.set(0);
     }
 
     pub(crate) fn snapshot() -> Snapshot {
@@ -115,7 +132,26 @@ pub(crate) mod effect_inference_counters {
             changed_reevaluations: CHANGED_REEVALUATIONS.get(),
             handled_effect_stack_work: HANDLED_EFFECT_STACK_WORK.get(),
             handled_effect_membership_work: HANDLED_EFFECT_MEMBERSHIP_WORK.get(),
+            orbit_snapshots: ORBIT_SNAPSHOTS.get(),
+            orbit_snapshot_entries: ORBIT_SNAPSHOT_ENTRIES.get(),
+            orbit_hash_work: ORBIT_HASH_WORK.get(),
+            orbit_equality_work: ORBIT_EQUALITY_WORK.get(),
+            orbit_peak_entries: ORBIT_PEAK_ENTRIES.get(),
         }
+    }
+
+    pub(super) fn record_orbit_snapshot(entries: usize, retained: usize) {
+        ORBIT_SNAPSHOTS.set(ORBIT_SNAPSHOTS.get() + 1);
+        ORBIT_SNAPSHOT_ENTRIES.set(ORBIT_SNAPSHOT_ENTRIES.get() + entries);
+        ORBIT_PEAK_ENTRIES.set(ORBIT_PEAK_ENTRIES.get().max(retained));
+    }
+
+    pub(super) fn record_orbit_hash_work(entries: usize) {
+        ORBIT_HASH_WORK.set(ORBIT_HASH_WORK.get() + entries);
+    }
+
+    pub(super) fn record_orbit_equality_work(entries: usize) {
+        ORBIT_EQUALITY_WORK.set(ORBIT_EQUALITY_WORK.get() + entries);
     }
 
     pub(super) fn record_function_lookup_work() {

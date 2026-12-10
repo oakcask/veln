@@ -551,6 +551,15 @@ The explicit-argument [`human`](../../examples/specification/check/generic-joint
 and [`JSON`](../../examples/specification/check/generic-joint-public-explicit-effect-arguments-json/)
 examples also check this distinction at explicit effect-entry spans.
 
+Each written occurrence has its own primary span, even when another nested
+function type uses the same label or row name. Known labels and bound rows do
+not consume or redirect another entry's location. This includes multiline
+annotations and nested parameter, result, and outer effect clauses. The
+occurrence [`human`](../../examples/specification/check/generic-joint-public-effect-occurrences-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-effect-occurrences-json/)
+examples check distinct offsets and line/column ranges for local annotations
+and explicit ordinary type arguments.
+
 Callback effect inference does not change the rejection diagnostics. An
 inferred `Ask` callback assigned to a binding permitting only `Other` retains
 `type.mismatch` at the initializer, with the annotation and original generic

@@ -1,7 +1,11 @@
+mod orbit;
+
 use super::*;
 use crate::types::call_query_facts::{
     CyclicEffectArgument, EffectArgumentObservations, ExplicitCallSite, same_callable_shape,
+    union_callable_effects,
 };
+use orbit::ComponentOrbit;
 
 impl EffectInference<'_> {
     pub(super) fn solve_recursive_component(&mut self, component: &[EffectDependencyNode]) {
@@ -18,7 +22,13 @@ impl EffectInference<'_> {
         let dependents = self.component_dependents(component);
         let mut candidates = Vec::new();
         while let Err(orbit) = self.settle_component(component, &dependents, &observations) {
-            self.retain_orbit_arguments(&orbit, &mut candidates);
+            // Every non-monotone feedback orbit must expose a new contextual
+            // callable comparison. Retrying the identical witness set cannot
+            // change the result and would loop forever.
+            assert!(
+                self.retain_orbit_arguments(orbit, &mut candidates),
+                "effect admission orbit has no new callable comparison evidence"
+            );
         }
         self.release_collateral_arguments(component, &dependents, &observations, &candidates);
         self.argument_types
@@ -49,9 +59,10 @@ impl EffectInference<'_> {
 
     fn retain_orbit_arguments(
         &mut self,
-        orbit: &[EffectArgumentObservations],
+        orbit: EffectArgumentObservations,
         candidates: &mut Vec<(ExplicitCallSite, CyclicEffectArgument)>,
-    ) {
+    ) -> bool {
+        let mut progressed = false;
         // Retain only evidence that varied in a repeated orbit, not a
         // failure from an intermediate snapshot on the way to a solution.
         let mut varying = varying_arguments(orbit)
@@ -61,16 +72,17 @@ impl EffectInference<'_> {
         varying.sort_by(|(left, _), (right, _)| left.cmp(right));
         for (site, arguments) in varying {
             for argument in arguments {
-                self.retain_cyclic_argument(&site, &argument);
+                progressed |= self.retain_cyclic_argument(&site, &argument);
                 if !candidates.iter().any(
                     |(old_site, old): &(ExplicitCallSite, CyclicEffectArgument)| {
-                        old_site == &site && old.expected == argument.expected
+                        old_site == &site && same_comparison(old, &argument)
                     },
                 ) {
                     candidates.push((site.clone(), argument));
                 }
             }
         }
+        progressed
     }
 
     fn release_collateral_arguments(
@@ -113,11 +125,7 @@ impl EffectInference<'_> {
             .explicit_calls
             .cyclic_effect_arguments
             .get(site)
-            .is_some_and(|arguments| {
-                arguments
-                    .iter()
-                    .any(|old| old.expected == argument.expected)
-            })
+            .is_some_and(|arguments| arguments.iter().any(|old| same_comparison(old, argument)))
         {
             return false;
         }
@@ -126,7 +134,7 @@ impl EffectInference<'_> {
         let calls = Arc::make_mut(&mut self.explicit_calls);
         let retained = Arc::make_mut(&mut calls.cyclic_effect_arguments);
         if let Some(arguments) = retained.get_mut(site) {
-            arguments.retain(|old| old.expected != argument.expected);
+            arguments.retain(|old| !same_comparison(old, argument));
             if arguments.is_empty() {
                 retained.remove(site);
             }
@@ -146,27 +154,29 @@ impl EffectInference<'_> {
         }
     }
 
-    fn retain_cyclic_argument(&mut self, site: &ExplicitCallSite, argument: &CyclicEffectArgument) {
+    fn retain_cyclic_argument(
+        &mut self,
+        site: &ExplicitCallSite,
+        argument: &CyclicEffectArgument,
+    ) -> bool {
+        let mut changed = false;
         let calls = Arc::make_mut(&mut self.explicit_calls);
         let retained = Arc::make_mut(&mut calls.cyclic_effect_arguments)
             .entry(site.clone())
             .or_default();
-        if let Some(old) = retained.iter_mut().find(|old| {
-            old.expected == argument.expected && same_callable_shape(&old.actual, &argument.actual)
-        }) {
-            let Type::Function { effects, .. } = &argument.actual else {
-                unreachable!()
-            };
-            let Type::Function { effects: union, .. } = &mut old.actual else {
-                unreachable!()
-            };
-            for effect in effects {
-                push_unique_effect(union, effect);
-            }
+        if let Some(old) = retained
+            .iter_mut()
+            .find(|old| same_comparison(old, argument))
+        {
+            changed |= union_callable_effects(&mut old.actual, &argument.actual);
         } else {
             retained.push(argument.clone());
+            changed = true;
         }
-        self.refresh_call_facts();
+        if changed {
+            self.refresh_call_facts();
+        }
+        changed
     }
 
     fn refresh_call_facts(&mut self) {
@@ -181,24 +191,31 @@ impl EffectInference<'_> {
         component: &[EffectDependencyNode],
         dependents: &[Vec<usize>],
         observations: &Arc<std::sync::Mutex<EffectArgumentObservations>>,
-    ) -> Result<(), Vec<EffectArgumentObservations>> {
-        let mut seen = HashMap::new();
-        let mut history = Vec::new();
+    ) -> Result<(), EffectArgumentObservations> {
+        let mut orbit: Option<ComponentOrbit> = None;
         let mut dirty = (0..component.len()).collect::<BTreeSet<_>>();
-        seen.insert((self.component_effects(component), dirty.clone()), 0);
         let mut evaluated = BTreeSet::new();
         loop {
-            self.evaluate_dirty_nodes(component, dependents, &mut dirty, &mut evaluated);
+            let removed = self.evaluate_dirty_nodes(
+                component,
+                dependents,
+                &mut dirty,
+                &mut evaluated,
+                orbit.as_mut(),
+            );
             let observed = std::mem::take(&mut *observations.lock().unwrap());
             if dirty.is_empty() {
                 return Ok(());
             }
-            history.push(observed);
-            let state = (self.component_effects(component), dirty.clone());
-            if let Some(start) = seen.get(&state).copied() {
-                return Err(history.drain(start..).collect());
+            if let Some(orbit) = orbit.as_mut() {
+                if let Some(repeated) = orbit.observe(self, component, &dirty, observed) {
+                    return Err(repeated);
+                }
+            } else if removed {
+                // Pure growth cannot revisit a state. Ordinary recursive rings
+                // need neither snapshots nor hashing, regardless of wave count.
+                orbit = Some(ComponentOrbit::new(self, component, &dirty));
             }
-            seen.insert(state, history.len());
         }
     }
 
@@ -208,15 +225,35 @@ impl EffectInference<'_> {
         dependents: &[Vec<usize>],
         dirty: &mut BTreeSet<usize>,
         evaluated: &mut BTreeSet<usize>,
-    ) {
+        mut orbit: Option<&mut ComponentOrbit>,
+    ) -> bool {
+        let mut removed = false;
         for index in std::mem::take(dirty) {
             let reevaluation = !evaluated.insert(index);
-            if self
+            let change = self
                 .evaluate_node(&component[index], reevaluation)
-                .unwrap_or(false)
-            {
+                .unwrap_or_default();
+            removed |= change.removed;
+            if change.changed {
+                if let Some(orbit) = orbit.as_mut() {
+                    orbit.update(index, self.node_effects(&component[index]));
+                }
                 dirty.extend(dependents[index].iter().copied());
             }
+        }
+        removed
+    }
+
+    fn node_effects(&self, node: &EffectDependencyNode) -> &[String] {
+        match node {
+            EffectDependencyNode::Function(key) => self
+                .effects_by_function
+                .get(key)
+                .map_or(&[], |fact| fact.effects.as_slice()),
+            EffectDependencyNode::PrivateHandler(key) => self
+                .handler_index
+                .get(key)
+                .map_or(&[], |index| self.handlers[*index].effects.as_slice()),
         }
     }
 
@@ -255,43 +292,19 @@ impl EffectInference<'_> {
     fn component_effects(&self, component: &[EffectDependencyNode]) -> Vec<Vec<String>> {
         component
             .iter()
-            .map(|node| {
-                let mut effects = match node {
-                    EffectDependencyNode::Function(key) => self
-                        .effects_by_function
-                        .get(key)
-                        .map(|f| f.effects.clone())
-                        .unwrap_or_default(),
-                    EffectDependencyNode::PrivateHandler(key) => self
-                        .handler_index
-                        .get(key)
-                        .map(|i| self.handlers[*i].effects.clone())
-                        .unwrap_or_default(),
-                };
-                effects.sort();
-                effects
-            })
+            .map(|node| self.node_effects(node).to_vec())
             .collect()
     }
 }
 
-fn varying_arguments(history: &[EffectArgumentObservations]) -> EffectArgumentObservations {
-    let mut combined = EffectArgumentObservations::default();
-    for observations in history {
-        for (site, arguments) in &observations.arguments {
-            combined
-                .arguments
-                .entry(site.clone())
-                .or_default()
-                .extend(arguments.iter().cloned());
-        }
-    }
+fn same_comparison(left: &CyclicEffectArgument, right: &CyclicEffectArgument) -> bool {
+    left.expected == right.expected && same_callable_shape(&left.actual, &right.actual)
+}
+
+fn varying_arguments(mut combined: EffectArgumentObservations) -> EffectArgumentObservations {
     for arguments in combined.arguments.values_mut() {
         let mut varying: Vec<CyclicEffectArgument> = Vec::new();
         for argument in arguments.iter() {
-            let Type::Function { effects, .. } = &argument.actual else {
-                continue;
-            };
             if !arguments.iter().any(|peer| {
                 peer.expected == argument.expected
                     && same_callable_shape(&peer.actual, &argument.actual)
@@ -303,12 +316,7 @@ fn varying_arguments(history: &[EffectArgumentObservations]) -> EffectArgumentOb
                 retained.expected == argument.expected
                     && same_callable_shape(&retained.actual, &argument.actual)
             }) {
-                let Type::Function { effects: union, .. } = &mut retained.actual else {
-                    unreachable!()
-                };
-                for effect in effects {
-                    push_unique_effect(union, effect);
-                }
+                union_callable_effects(&mut retained.actual, &argument.actual);
             } else {
                 varying.push(argument.clone());
             }

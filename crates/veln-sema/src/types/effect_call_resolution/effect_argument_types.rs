@@ -217,7 +217,7 @@ fn type_for_effect_list(
     let element = expected.vec_part().unwrap_or(&Type::Unknown);
     if !element.contains_unknown() {
         for item in items {
-            let actual = query_effect_call_argument(item, element, context)?;
+            let actual = type_for_effect_call_argument(item, element, context)?;
             if !crate::type_relations::is_assignable_with_registry(element, &actual, context.adts) {
                 return None;
             }
@@ -227,7 +227,7 @@ fn type_for_effect_list(
     let mut result = Type::Unknown;
     let mut joined: Option<crate::aggregate_type_join::AggregateTypeJoin> = None;
     for item in items {
-        let actual = query_effect_call_argument(item, element, context)?;
+        let actual = type_for_effect_call_argument(item, element, context)?;
         if let Some(joined) = joined.as_mut() {
             if !joined.try_join(context.adts, &actual) {
                 return None;
@@ -275,7 +275,7 @@ fn type_for_effect_record(
                 .map_or(&Type::Unknown, |(_, ty)| ty);
             Some((
                 field.name.clone(),
-                query_effect_call_argument(&field.expr, expected_field, context)?,
+                type_for_effect_call_argument(&field.expr, expected_field, context)?,
             ))
         })
         .collect::<Option<Vec<_>>>()

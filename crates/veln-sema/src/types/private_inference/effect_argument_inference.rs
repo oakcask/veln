@@ -50,10 +50,7 @@ impl CheckedEffectArgumentTypes {
         module: Option<&str>,
         package: Option<&str>,
     ) {
-        if matches!(expected, Some(Type::Function { .. }))
-            && matches!(actual, Type::Function { .. })
-            && let Some(observations) = &self.signatures.effect_observations
-        {
+        if let Some(observations) = &self.signatures.effect_observations {
             observations
                 .lock()
                 .unwrap()

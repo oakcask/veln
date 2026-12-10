@@ -292,7 +292,7 @@ fn effect_function_lookup_work_is_linear_for_same_leaf_module_calls() {
 
 #[test]
 fn recursive_effect_components_revisit_only_changed_dependencies() {
-    for count in [16, 32, 64] {
+    for count in [64, 128, 256] {
         let mut source = String::new();
         for index in 0..count {
             source.push_str(&format!(
@@ -326,9 +326,76 @@ fn recursive_effect_components_revisit_only_changed_dependencies() {
             "{counters:?}"
         );
         assert_eq!(counters.dependency_discovery_scans, count);
+        // Body-visit counts do not account for state snapshots. Pure growth
+        // must not copy, hash, compare or retain a component orbit history.
+        assert_eq!(counters.orbit_snapshots, 0, "{counters:?}");
+        assert_eq!(counters.orbit_snapshot_entries, 0, "{counters:?}");
+        assert_eq!(counters.orbit_hash_work, 0, "{counters:?}");
+        assert_eq!(counters.orbit_equality_work, 0, "{counters:?}");
+        assert_eq!(counters.orbit_peak_entries, 0, "{counters:?}");
         eprintln!(
             "effect cycle size={count}: analyze={:?}, counters={counters:?}",
             started.elapsed()
         );
+    }
+}
+
+#[test]
+fn callback_effect_rings_keep_one_checkpoint_and_bounded_snapshot_work() {
+    for allowed in ["Other", "Other, net"] {
+        let measurements = [16usize, 32, 64].map(|count| {
+            let mut source = String::from(
+                "pub effect Other\n value() -> Int\nend\nfn consume<T, effect E>(x: T) -> T effects [net]\n x\nend\npub fn sink = consume\n",
+            );
+            for index in 0..count {
+                source.push_str(&format!("fn cycle_{index:04}() -> Int\n"));
+                if index + 1 == count {
+                    source.push_str(&format!(
+                        " sink<{{ cb: fn() -> Int effects [{allowed}] }}>({{ cb: cycle_0000 }})\n 1\nend\n",
+                    ));
+                } else {
+                    source.push_str(&format!(" cycle_{:04}()\nend\n", index + 1));
+                }
+            }
+            let parsed = parse(&SourceFile::new("main.veln", &source));
+            assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+            let module = lower_surface_ast(&parsed.tree);
+            crate::types::effect_inference_counters::reset();
+            let started = std::time::Instant::now();
+            let environment = crate::types::TypeEnvironment::from_module(&module);
+            let counters = crate::types::effect_inference_counters::snapshot();
+            let rejected = allowed == "Other";
+            for index in 0..count {
+                let effects = &environment.function(&format!("cycle_{index:04}")).unwrap().effects;
+                let expected = if rejected { vec![] } else { vec!["net".to_owned()] };
+                assert_eq!(effects, &expected);
+            }
+            // Exact functional evidence also runs the final checker, separately
+            // from the measured environment pass.
+            let diagnostics = analyze_surface_module(&module);
+            assert_eq!(diagnostics.len(), usize::from(rejected), "{source}\n{diagnostics:#?}");
+            if rejected {
+                assert_eq!(diagnostics[0].id, "type.mismatch");
+                assert!(counters.orbit_snapshots > 0, "{counters:?}");
+            } else {
+                assert_eq!(counters.orbit_snapshots, 0, "{counters:?}");
+            }
+            // Doubling checkpoints copy O(N log N) entries on this one-ring
+            // workload, retain O(N), and hash only dirty/changed nodes. These
+            // counters include the work omitted by the body-visit metric.
+            let levels = count.ilog2() as usize + 1;
+            assert!(counters.orbit_snapshots <= 8 * levels, "{counters:?}");
+            assert!(counters.orbit_snapshot_entries <= 16 * count * levels, "{counters:?}");
+            assert!(counters.orbit_peak_entries <= 4 * count, "{counters:?}");
+            assert!(counters.orbit_hash_work <= 64 * count, "{counters:?}");
+            assert!(counters.orbit_equality_work <= 8 * count, "{counters:?}");
+            eprintln!("callback effect ring size={count} allowed={allowed}: analyze={:?}, counters={counters:?}", started.elapsed());
+            counters
+        });
+        for adjacent in measurements.windows(2) {
+            assert!(adjacent[1].orbit_snapshot_entries <= 3 * adjacent[0].orbit_snapshot_entries);
+            assert!(adjacent[1].orbit_peak_entries <= 2 * adjacent[0].orbit_peak_entries);
+            assert!(adjacent[1].orbit_hash_work <= 3 * adjacent[0].orbit_hash_work);
+        }
     }
 }

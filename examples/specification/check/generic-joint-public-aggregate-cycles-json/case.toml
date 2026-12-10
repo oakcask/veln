@@ -1,0 +1,418 @@
+# Compiler/CLI contract: aggregate callback cycles terminate; mismatch primary
+# spans and related context survive, only legitimate effects reach public callers.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 10
+
+[[json_assert]]
+path = "summary.by_kind"
+equals = {"effect": 5, "type": 5}
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "main.veln"
+line = 27
+column = 50
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 27, "column": 50, "offset": 619}, "end": {"line": 27, "column": 65, "offset": 634}}
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type"
+equals = "fn() -> Int effects [main::Other]"
+
+[[json_assert]]
+path = "diagnostics.0.details.actual_type"
+equals = "fn() -> Int effects [net]"
+
+[[json_assert]]
+path = "diagnostics.0.details.nested_incompatibility.path"
+equals = [{"kind": "effect_set"}]
+
+[[json_assert]]
+path = "diagnostics.0.related"
+length = 5
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "nested_type_incompatibility"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.0.related.3.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.span"
+equals = {"file": "main.veln", "start": {"line": 27, "column": 2, "offset": 571}, "end": {"line": 27, "column": 44, "offset": 613}}
+
+[[json_assert]]
+path = "diagnostics.0.related.0"
+equals = {"kind": "nested_type_incompatibility", "message": "Nested type comparison failed at effect set (expected type accepts actual type).", "path": [{"kind": "effect_set"}], "comparison_direction": "expected_accepts_actual", "span": {"file": "main.veln", "start": {"line": 6, "column": 1, "offset": 192}, "end": {"line": 9, "column": 1, "offset": 248}}}
+
+[[json_assert]]
+path = "diagnostics.0.related.1"
+equals = {"kind": "expected_type_origin", "message": "Callee parameter type declared here.", "span": {"file": "main.veln", "start": {"line": 6, "column": 1, "offset": 192}, "end": {"line": 9, "column": 1, "offset": 248}}}
+
+[[json_assert]]
+path = "diagnostics.0.related.3"
+equals = {"kind": "effect_parameter_declaration", "message": "Effect row `E` declared here.", "span": {"file": "main.veln", "start": {"line": 6, "column": 11, "offset": 202}, "end": {"line": 6, "column": 24, "offset": 215}}}
+
+[[json_assert]]
+path = "diagnostics.0.related.4"
+equals = {"kind": "type_parameter_declaration", "message": "Type parameter `T` declared here.", "span": {"file": "main.veln", "start": {"line": 6, "column": 12, "offset": 203}, "end": {"line": 6, "column": 13, "offset": 204}}}
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "main.veln"
+line = 37
+column = 42
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 37, "column": 42, "offset": 820}, "end": {"line": 37, "column": 55, "offset": 833}}
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type"
+equals = "fn() -> Int effects [main::Other]"
+
+[[json_assert]]
+path = "diagnostics.1.details.actual_type"
+equals = "fn() -> Int effects [net]"
+
+[[json_assert]]
+path = "diagnostics.1.details.nested_incompatibility.path"
+equals = [{"kind": "effect_set"}]
+
+[[json_assert]]
+path = "diagnostics.1.related"
+length = 5
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "nested_type_incompatibility"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.1.related.3.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.2.span"
+equals = {"file": "main.veln", "start": {"line": 37, "column": 2, "offset": 780}, "end": {"line": 37, "column": 40, "offset": 818}}
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int effects [main::Other, fs, db]`, but found `fn() -> Int effects [net, fs, db]`"
+[diagnostics.span]
+file = "main.veln"
+line = 58
+column = 16
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 58, "column": 16, "offset": 1231}, "end": {"line": 58, "column": 31, "offset": 1246}}
+
+[[json_assert]]
+path = "diagnostics.2.details.expected_type"
+equals = "fn() -> Int effects [main::Other, fs, db]"
+
+[[json_assert]]
+path = "diagnostics.2.details.actual_type"
+equals = "fn() -> Int effects [net, fs, db]"
+
+[[json_assert]]
+path = "diagnostics.2.details.nested_incompatibility.path"
+equals = [{"kind": "effect_set"}]
+
+[[json_assert]]
+path = "diagnostics.2.related"
+length = 5
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "nested_type_incompatibility"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.2.related.2.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.2.related.3.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.2.span"
+equals = {"file": "main.veln", "start": {"line": 54, "column": 2, "offset": 1092}, "end": {"line": 54, "column": 64, "offset": 1154}}
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 64
+column = 1
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file": "main.veln", "start": {"line": 64, "column": 1, "offset": 1334}, "end": {"line": 67, "column": 1, "offset": 1386}}
+
+[[json_assert]]
+path = "diagnostics.3.details.effect"
+equals = "fs"
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.3.related"
+equals = [{"kind": "effect_provenance", "message": "Call to `wrapper_nested` requires this effect.", "span": {"file": "main.veln", "start": {"line": 65, "column": 2, "offset": 1365}, "end": {"line": 65, "column": 18, "offset": 1381}}}]
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 64
+column = 1
+
+[[json_assert]]
+path = "diagnostics.4.span"
+equals = {"file": "main.veln", "start": {"line": 64, "column": 1, "offset": 1334}, "end": {"line": 67, "column": 1, "offset": 1386}}
+
+[[json_assert]]
+path = "diagnostics.4.details.effect"
+equals = "db"
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.4.related"
+equals = [{"kind": "effect_provenance", "message": "Call to `wrapper_nested` requires this effect.", "span": {"file": "main.veln", "start": {"line": 65, "column": 2, "offset": 1365}, "end": {"line": 65, "column": 18, "offset": 1381}}}]
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 77
+column = 1
+
+[[json_assert]]
+path = "diagnostics.5.span"
+equals = {"file": "main.veln", "start": {"line": 77, "column": 1, "offset": 1597}, "end": {"line": 80, "column": 1, "offset": 1645}}
+
+[[json_assert]]
+path = "diagnostics.5.details.effect"
+equals = "net"
+
+[[json_assert]]
+path = "diagnostics.5.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.5.related"
+equals = [{"kind": "effect_provenance", "message": "Call to `wrapper_wide` requires this effect.", "span": {"file": "main.veln", "start": {"line": 78, "column": 2, "offset": 1626}, "end": {"line": 78, "column": 16, "offset": 1640}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "main.veln"
+line = 87
+column = 42
+
+[[json_assert]]
+path = "diagnostics.6.span"
+equals = {"file": "main.veln", "start": {"line": 87, "column": 42, "offset": 1842}, "end": {"line": 87, "column": 58, "offset": 1858}}
+
+[[json_assert]]
+path = "diagnostics.6.details.expected_type"
+equals = "fn() -> Int effects [main::Other]"
+
+[[json_assert]]
+path = "diagnostics.6.details.actual_type"
+equals = "fn() -> Int effects [net]"
+
+[[json_assert]]
+path = "diagnostics.6.details.nested_incompatibility.path"
+equals = [{"kind": "effect_set"}]
+
+[[json_assert]]
+path = "diagnostics.6.related"
+length = 5
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "nested_type_incompatibility"
+
+[[json_assert]]
+path = "diagnostics.6.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.6.related.2.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.6.related.3.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.6.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.6.related.2.span"
+equals = {"file": "main.veln", "start": {"line": 87, "column": 2, "offset": 1802}, "end": {"line": 87, "column": 40, "offset": 1840}}
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 90
+column = 1
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file": "main.veln", "start": {"line": 90, "column": 1, "offset": 1868}, "end": {"line": 93, "column": 1, "offset": 1922}}
+
+[[json_assert]]
+path = "diagnostics.7.details.effect"
+equals = "net"
+
+[[json_assert]]
+path = "diagnostics.7.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.7.related"
+equals = [{"kind": "effect_provenance", "message": "Call to `wrapper_written` requires this effect.", "span": {"file": "main.veln", "start": {"line": 91, "column": 2, "offset": 1900}, "end": {"line": 91, "column": 19, "offset": 1917}}}]
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "main.veln"
+line = 97
+column = 71
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 97, "column": 71, "offset": 2080}, "end": {"line": 97, "column": 85, "offset": 2094}}
+
+[[json_assert]]
+path = "diagnostics.8.details.expected_type"
+equals = "fn() -> Int effects [main::Other]"
+
+[[json_assert]]
+path = "diagnostics.8.details.actual_type"
+equals = "fn() -> Int effects [net]"
+
+[[json_assert]]
+path = "diagnostics.8.details.nested_incompatibility.path"
+equals = [{"kind": "effect_set"}]
+
+[[json_assert]]
+path = "diagnostics.8.related"
+length = 5
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "nested_type_incompatibility"
+
+[[json_assert]]
+path = "diagnostics.8.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.8.related.2.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.8.related.3.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.8.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.8.related.2.span"
+equals = {"file": "main.veln", "start": {"line": 97, "column": 2, "offset": 2011}, "end": {"line": 97, "column": 56, "offset": 2065}}
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `net`"
+[diagnostics.span]
+file = "main.veln"
+line = 104
+column = 1
+
+[[json_assert]]
+path = "diagnostics.9.span"
+equals = {"file": "main.veln", "start": {"line": 104, "column": 1, "offset": 2197}, "end": {"line": 107, "column": 1, "offset": 2247}}
+
+[[json_assert]]
+path = "diagnostics.9.details.effect"
+equals = "net"
+
+[[json_assert]]
+path = "diagnostics.9.details.inferred_effects"
+equals = ["net"]
+
+[[json_assert]]
+path = "diagnostics.9.related"
+equals = [{"kind": "effect_provenance", "message": "Call to `wrapper_later` requires this effect.", "span": {"file": "main.veln", "start": {"line": 105, "column": 2, "offset": 2227}, "end": {"line": 105, "column": 17, "offset": 2242}}}]

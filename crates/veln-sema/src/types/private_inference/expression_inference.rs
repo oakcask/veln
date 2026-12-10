@@ -543,10 +543,7 @@ impl PrivateSignatureInferContext<'_, '_> {
         if !self.numeric_shape_only
             && let Some(signatures) = self.signatures_by_path
         {
-            if matches!(expected, Some(Type::Function { .. }))
-                && matches!(outcome.ty, Type::Function { .. })
-                && let Some(observations) = &signatures.effect_observations
-            {
+            if let Some(observations) = &signatures.effect_observations {
                 observations.lock().unwrap().record(
                     expr,
                     expected,

@@ -1,0 +1,11 @@
+# Compiler/CLI contract: aggregate callback cycles terminate; mismatch primary
+# spans and related context survive, only legitimate effects reach public callers.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"
