@@ -8,6 +8,7 @@ on:
       - .github/workflows/test--distributed-kvs-example.yaml
       - .github/actions/setup-jdk/action.yaml
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - Cargo.lock
       - Cargo.toml
       - docs/specification/source-surface-executable.pl
@@ -24,6 +25,7 @@ on:
       - .github/workflows/test--distributed-kvs-example.yaml
       - .github/actions/setup-jdk/action.yaml
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - Cargo.lock
       - Cargo.toml
       - docs/specification/source-surface-executable.pl

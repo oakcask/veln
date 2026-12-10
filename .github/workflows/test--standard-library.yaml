@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/test--standard-library.yaml
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - Cargo.lock
       - Cargo.toml
       - docs/specification/source-surface-executable.pl
@@ -21,6 +22,7 @@ on:
     paths:
       - .github/workflows/test--standard-library.yaml
       - .github/actions/cargo-dependencies/action.yaml
+      - workflow-scripts/install-ubuntu-packages.mjs
       - Cargo.lock
       - Cargo.toml
       - docs/specification/source-surface-executable.pl
