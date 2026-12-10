@@ -631,6 +631,22 @@ arguments remain required. The cyclic-recovery
 and [`JSON`](../../examples/specification/check/generic-joint-public-cyclic-effect-recovery-json/)
 examples check both outcomes.
 
+A separate peer-call cycle can keep propagating provisional effects while
+two consumers keep comparing the same callback. Checking still completes with
+`type.mismatch` at each incompatible callback argument, not a compiler failure.
+For a pure `fn() -> Int` bound, the primary message reports the observed
+`fn() -> Int effects [net]`. The nested effect-set comparison, declared
+parameter origin, explicit instantiation, and original ordinary and effect-row
+binders remain related notes. The rejected consumers add no
+`effect.missing_public` for `net`; independent `fs` and `db` requirements still
+report that diagnostic at a public caller, with its private call in related
+context. The constant-comparison
+[`human`](../../examples/specification/check/generic-joint-public-constant-comparison-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-constant-comparison-orbits-json/)
+examples check these spans and notes. The
+[`accepted controls`](../../examples/specification/check/generic-joint-public-constant-comparison-controls/)
+produce no diagnostics with a pure consumer or a widened callback bound.
+
 The same diagnostics apply when a record, list, or nested aggregate carries
 that monomorphic callback. A mismatch identifies the incompatible argument,
 including a local or field read that transports the aggregate. A wider callback

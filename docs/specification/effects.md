@@ -395,6 +395,12 @@ as a value has no invocation requirement of its own.
 | A consumer requires `net`, but accepts only a pure callback whose own body contains that consumer invocation | Reject the conflicting callback comparison without publishing that invocation's `net`. Widening the callback bound to include `net` accepts the call. |
 | A comparison becomes valid after a different recursive invocation is rejected | Recheck it without making a stabilized real recursive failure compatible. Recover the independent accepted instance, its own effects, and its private type constraints; do not freeze all published effects or choose another admission state by source/name priority. |
 
+A recovered invocation must satisfy its applicable argument comparisons
+alongside the other accepted calls. Settled effect propagation alone does not
+make a still-incompatible argument valid. Recovering another invocation must
+not restore provisional effects that invalidate an earlier recovered comparison.
+The rejected consumers' effects remain unpublished.
+
 Releasing an independent comparison does not require accepting every recursive
 comparison in the same function or dependency cycle. For example, if `a` passes
 `b` to a pure-callback consumer requiring `net`, and `b` passes `a` to that
