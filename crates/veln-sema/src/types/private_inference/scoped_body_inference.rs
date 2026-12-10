@@ -181,7 +181,15 @@ pub(crate) fn infer_private_function_tail_type(
         adts,
         &mut failures,
     );
-    if !outcome.recovery_only.has_recovery() {
+    // A selected rejected value cannot determine the private return either.
+    // Do not substitute body-wide admission here: independent clean tails can
+    // still contribute despite a rejected statement elsewhere in the body.
+    if !outcome.recovery_only.has_recovery()
+        && outcome
+            .selected_constraints
+            .as_ref()
+            .is_none_or(|fact| !fact.has_recovery())
+    {
         outcome.ty
     } else {
         Type::Unknown
@@ -335,18 +343,19 @@ fn infer_private_let_line(
             )
         })
         .flatten();
-    let (ty, may_contribute, initializer_accepted, recovery_only) = if let Some(scheme) = &scheme {
-        // Retaining a scheme is not monotype selection. Bypass the value
-        // query so an inert transparent alias does not reject its block.
-        (scheme.ty(), true, true, Default::default())
-    } else {
-        infer_private_let_initializer(
-            expr,
-            annotation_type,
-            matches!(pattern.kind, PatternKind::Binding(_)),
-            context,
-        )
-    };
+    let (ty, may_contribute, initializer_accepted, recovery_only, selected_constraints) =
+        if let Some(scheme) = &scheme {
+            // Retaining a scheme is not monotype selection. Bypass the value
+            // query so an inert transparent alias does not reject its block.
+            (scheme.ty(), true, true, Default::default(), None)
+        } else {
+            infer_private_let_initializer(
+                expr,
+                annotation_type,
+                matches!(pattern.kind, PatternKind::Binding(_)),
+                context,
+            )
+        };
     let pattern_accepted = private_let_pattern_accepted(
         pattern,
         &ty,
@@ -373,6 +382,11 @@ fn infer_private_let_line(
         collect_pattern_bindings(pattern, &ty, context.bindings);
     }
     apply_result_recovery_to_pattern(pattern, &recovery_only, &mut context.bindings[count..]);
+    apply_selected_constraints_to_pattern(
+        pattern,
+        selected_constraints.as_ref(),
+        &mut context.bindings[count..],
+    );
     if context.bindings.len() > count {
         context.bindings.link_monotype_alias(count, alias_source);
         // Like the body checker, inherit identity only from a reliable direct
@@ -446,7 +460,13 @@ fn infer_private_let_initializer(
     annotation_type: Option<Type>,
     single_binding: bool,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> (Type, bool, bool, crate::semantic_model::ResultRecovery) {
+) -> (
+    Type,
+    bool,
+    bool,
+    crate::semantic_model::ResultRecovery,
+    Option<crate::semantic_model::ResultRecovery>,
+) {
     match annotation_type {
         Some(annotation_type) => {
             // A call can admit its arguments before its fixed result is
@@ -468,16 +488,25 @@ fn infer_private_let_initializer(
             } else {
                 context.bindings.rollback_inference_transaction();
             }
+            // The written local type is independent signature evidence;
+            // initializer refusal still rejects the enclosing computation.
             (
                 annotation_type,
                 may_contribute,
                 accepted,
                 Default::default(),
+                None,
             )
         }
         None => {
             let actual = context.infer_unannotated_initializer_outcome(expr, single_binding);
-            (actual.ty, true, actual.accepted, actual.recovery_only)
+            (
+                actual.ty,
+                true,
+                actual.accepted,
+                actual.recovery_only,
+                actual.selected_constraints,
+            )
         }
     }
 }

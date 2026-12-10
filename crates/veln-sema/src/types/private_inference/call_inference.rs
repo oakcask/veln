@@ -1,6 +1,7 @@
 use super::call_site_resolution::private_payload_constructor;
 use super::*;
 use crate::effect_rows::call_bound_effect_row;
+pub(super) use row_calls::replay_private_row_comparisons;
 
 mod constructor_calls;
 use constructor_calls::infer_private_constructor_call;
@@ -132,7 +133,11 @@ fn infer_private_binding_call(
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
     let binding = &context.bindings[index];
-    context.accepted &= !binding.private_recovery_only.has_recovery();
+    context.accepted &= !binding.private_recovery_only.has_recovery()
+        && binding
+            .private_selected_constraints
+            .as_ref()
+            .is_none_or(|fact| !fact.has_recovery());
     if let Some(scheme) = binding.generic_scheme.clone() {
         if !context
             .signatures_by_path

@@ -46,6 +46,12 @@ pub(super) struct PrivateExprInference {
     // omitted-signature contribution. This is separate from whole-expression
     // admission: aggregates can retain earlier accepted members after an error.
     pub(super) recovery_only: crate::semantic_model::ResultRecovery,
+    // Selected-value constraint evidence is independent of whole-expression
+    // admission. None requires ordinary admission; Some records which selected
+    // fields cannot contribute (an empty map certifies a clean selected value).
+    // Names, records, and projections supply it; invoking a rejected lexical
+    // selection also keeps its result ineligible.
+    pub(super) selected_constraints: Option<crate::semantic_model::ResultRecovery>,
     // A named unannotated initializer can defer its own constructor ambiguity
     // until later same-scope uses complete its monotype. Discarded values cannot.
     pub(super) needs_constructor_context: bool,
@@ -128,6 +134,7 @@ pub(super) fn infer_private_signature_expr_type_with_expected_kind(
     let mut outcome = infer_private_expr_with_context(expr, expected, &mut context);
     outcome.accepted &=
         context.accepted && *context.failures == before && !outcome.needs_constructor_context;
+    outcome.retain_selected_constraints(expr);
     outcome
 }
 
@@ -142,33 +149,67 @@ fn infer_private_expr_with_context(
     if let Some(ty) = infer_private_leaf_type(expr) {
         return PrivateExprInference::successful(ty);
     }
-    if let Some(outcome) = infer_private_branch_type(expr, expected, context) {
-        return outcome;
-    }
-    if let Some(outcome) = infer_private_value_type(expr, expected, context) {
-        return outcome;
-    }
-    if let Some(outcome) = infer_private_schema_type(expr, expected, context) {
-        return outcome;
-    }
+    // Dispatch by syntax before allocating a delegated outcome. Probing each
+    // family with Option<PrivateExprInference> keeps several full outcomes on
+    // every recursive operator/call frame, even for families it cannot use.
     match &expr.kind {
+        ExprKind::Match { .. }
+        | ExprKind::If { .. }
+        | ExprKind::Begin { .. }
+        | ExprKind::BranchBody { .. } => infer_private_branch_type(expr, expected, context),
+        ExprKind::NamePath { .. }
+        | ExprKind::List(_)
+        | ExprKind::Dict(_)
+        | ExprKind::Record(_)
+        | ExprKind::Call { .. }
+        | ExprKind::Perform { .. }
+        | ExprKind::Handle { .. } => infer_private_value_type(expr, expected, context),
+        ExprKind::SchemaDecode { .. }
+        | ExprKind::SchemaEncode { .. }
+        | ExprKind::SchemaValidate { .. }
+        | ExprKind::FieldAccess { .. }
+        | ExprKind::Try { .. } => infer_private_schema_type(expr, expected, context)
+            .expect("schema expression dispatch must match its inference family"),
         ExprKind::Prefix { op, expr } => PrivateExprInference::successful(
             infer_private_prefix_type(*op, expr, expected, context),
         ),
         ExprKind::Binary { op, left, right } => PrivateExprInference::successful(
             infer_private_binary_type(*op, left, right, expected, context),
         ),
-        _ => unreachable!("delegated expressions return before operator inference"),
+        _ => unreachable!("leaf expressions return before delegated inference"),
     }
 }
 
 impl PrivateExprInference {
+    pub(super) fn signature_constraint_recovery(&self) -> crate::semantic_model::ResultRecovery {
+        self.selected_constraints.clone().unwrap_or_else(|| {
+            crate::semantic_model::ResultRecovery::whole(
+                !self.accepted || !self.may_contribute || self.recovery_only.has_recovery(),
+            )
+        })
+    }
+
+    fn retain_selected_constraints(&mut self, expr: &Expr) {
+        // A block/handler can return its tail's shape without admitting the
+        // enclosing computation. Do not inherit selection evidence through it.
+        if !matches!(
+            expr.kind,
+            ExprKind::NamePath { .. }
+                | ExprKind::Record(_)
+                | ExprKind::FieldAccess { .. }
+                | ExprKind::Call { .. }
+        ) {
+            self.selected_constraints = None;
+        }
+    }
+
     pub(super) fn rejected(ty: Type) -> Self {
         Self {
             ty,
             may_contribute: false,
             accepted: false,
             recovery_only: Default::default(),
+            selected_constraints: None,
             needs_constructor_context: false,
         }
     }
@@ -179,6 +220,7 @@ impl PrivateExprInference {
             may_contribute: true,
             accepted: true,
             recovery_only: Default::default(),
+            selected_constraints: None,
             needs_constructor_context: false,
         }
     }
@@ -202,30 +244,28 @@ fn infer_private_branch_type(
     expr: &Expr,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<PrivateExprInference> {
+) -> PrivateExprInference {
     match &expr.kind {
-        ExprKind::Match { scrutinee, arms } => Some(PrivateExprInference::successful(
+        ExprKind::Match { scrutinee, arms } => PrivateExprInference::successful(
             infer_private_match_type(scrutinee, arms, expected, context),
-        )),
+        ),
         ExprKind::If {
             condition,
             then_branch,
             else_if_branches,
             else_branch,
-        } => Some(PrivateExprInference::successful(
-            infer_private_if_result_type(
-                condition,
-                then_branch,
-                else_if_branches,
-                else_branch,
-                expected,
-                context,
-            ),
+        } => PrivateExprInference::successful(infer_private_if_result_type(
+            condition,
+            then_branch,
+            else_if_branches,
+            else_branch,
+            expected,
+            context,
         )),
         ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
-            Some(context.infer_body_outcome(body, expected))
+            context.infer_body_outcome(body, expected)
         }
-        _ => None,
+        _ => unreachable!("expression dispatched to its inference family"),
     }
 }
 
@@ -233,9 +273,9 @@ fn infer_private_value_type(
     expr: &Expr,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Option<PrivateExprInference> {
+) -> PrivateExprInference {
     match &expr.kind {
-        ExprKind::NamePath { segments, .. } => Some(infer_private_signature_name_type(
+        ExprKind::NamePath { segments, .. } => infer_private_signature_name_type(
             segments,
             expected,
             context.current_module,
@@ -247,10 +287,10 @@ fn infer_private_value_type(
             context
                 .effect_declarations
                 .map(|declarations| declarations.value_environment),
-        )),
-        ExprKind::List(items) => Some(infer_private_list_type(items, expected, context)),
-        ExprKind::Dict(entries) => Some(infer_private_dict_type(entries, expected, context)),
-        ExprKind::Record(fields) => Some(infer_private_record_type(fields, expected, context)),
+        ),
+        ExprKind::List(items) => infer_private_list_type(items, expected, context),
+        ExprKind::Dict(entries) => infer_private_dict_type(entries, expected, context),
+        ExprKind::Record(fields) => infer_private_record_type(fields, expected, context),
         ExprKind::Call { callee, args } => {
             // Explicit-instance results depend on accepting their written
             // substitution. A lexical callable can also carry a rejected
@@ -261,20 +301,25 @@ fn infer_private_value_type(
                     matches!(path, [name] if context.bindings.visible_index(name)
                         .is_some_and(|index| context.bindings[index].private_recovery_only.has_recovery()))
                 });
+            let rejected_selection = callee.callee_name_path().is_some_and(|path| {
+                matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
+                    context.bindings[index].private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
+                }))
+            });
             let ty = infer_private_signature_call_type(callee, args, expected, context);
             let mut outcome = PrivateExprInference::successful(ty);
             outcome.recovery_only =
                 crate::semantic_model::ResultRecovery::whole(instance_result && !context.accepted);
-            Some(outcome)
+            outcome.selected_constraints =
+                rejected_selection.then(|| crate::semantic_model::ResultRecovery::whole(true));
+            outcome
         }
         ExprKind::Perform {
             effect,
             operation,
             args,
             ..
-        } => Some(infer_private_effect_operation(
-            effect, operation, args, context,
-        )),
+        } => infer_private_effect_operation(effect, operation, args, context),
         ExprKind::Handle { body, entries } => {
             for entry in entries {
                 if let Some(declarations) = context.effect_declarations {
@@ -297,9 +342,9 @@ fn infer_private_value_type(
                     }
                 }
             }
-            Some(context.infer_outcome(body, expected))
+            context.infer_outcome(body, expected)
         }
-        _ => None,
+        _ => unreachable!("expression dispatched to its inference family"),
     }
 }
 
@@ -343,6 +388,7 @@ fn infer_private_effect_operation(
         may_contribute: accepted,
         accepted,
         recovery_only: Default::default(),
+        selected_constraints: None,
         needs_constructor_context: false,
     }
 }
@@ -536,6 +582,7 @@ impl PrivateSignatureInferContext<'_, '_> {
             && *self.failures == failure_count
             && (defer_constructor || !outcome.needs_constructor_context);
         outcome.may_contribute &= *self.failures == failure_count;
+        outcome.retain_selected_constraints(expr);
         if *self.failures == failure_count
             && let Some(shape) = shape
         {

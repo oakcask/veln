@@ -19,6 +19,24 @@ impl EffectInference<'_> {
             .observe_effect_arguments(observations.clone());
         self.reset_component_effects(component);
         let dependents = self.component_dependents(component);
+        if self
+            .settle_component(component, &dependents, &observations)
+            .is_ok()
+        {
+            self.argument_types
+                .get_mut()
+                .unwrap()
+                .stop_observing_effect_arguments();
+            return;
+        }
+        // Only an actual orbit needs deterministic rejection selection. Keep
+        // source propagation order (and effect order) on ordinary growth paths.
+        let mut ordered = component.to_vec();
+        ordered.sort();
+        let component = ordered.as_slice();
+        observations.lock().unwrap().arguments.clear();
+        self.reset_component_effects(component);
+        let dependents = self.component_dependents(component);
         let mut candidates = Vec::new();
         while let Err(orbit) = self.settle_component(component, &dependents, &observations) {
             // Every non-monotone feedback orbit must expose a new contextual
@@ -29,6 +47,47 @@ impl EffectInference<'_> {
                 "effect admission orbit has no new callable comparison evidence"
             );
         }
+        // Release in the same declaration-identity order as propagation, not
+        // source offsets that change when otherwise identical functions move.
+        // Index ranges once; do not scan every declaration for every witness.
+        let owners = component
+            .iter()
+            .filter_map(|node| {
+                let (key, span) = match node {
+                    EffectDependencyNode::Function(key) => {
+                        (key, &self.function_ast_by_key.get(key)?.span)
+                    }
+                    EffectDependencyNode::PrivateHandler(key) => (
+                        key,
+                        &self.handlers[*self.handler_index.get(key)?].declaration_span,
+                    ),
+                };
+                Some((
+                    (
+                        key.0.as_deref(),
+                        key.1.as_deref(),
+                        &span.file,
+                        span.start.offset,
+                    ),
+                    (node, span.end.offset),
+                ))
+            })
+            .collect::<BTreeMap<_, _>>();
+        candidates.sort_by_cached_key(|(site, _)| {
+            let position = site.source_position();
+            let owner = owners.range(..=position).next_back().filter(
+                |((package, module, file, _), (_, end))| {
+                    *package == position.0
+                        && *module == position.1
+                        && *file == position.2
+                        && position.3 < *end
+                },
+            );
+            (
+                owner.map(|((_, _, _, start), (key, _))| ((*key).clone(), position.3 - start)),
+                site.clone(),
+            )
+        });
         self.release_collateral_arguments(component, &dependents, &observations, &candidates);
         self.argument_types
             .get_mut()
@@ -74,11 +133,7 @@ impl EffectInference<'_> {
                 // Accepted observations cannot sustain a rejection. Keep the
                 // peer for variation detection, but do not replay a candidate
                 // which every consumer's type relation will ignore.
-                if crate::type_relations::is_assignable_with_registry(
-                    &argument.expected,
-                    &argument.actual,
-                    self.adts.as_ref(),
-                ) {
+                if !argument.rejects(self.adts.as_ref()) {
                     continue;
                 }
                 progressed |= self.retain_cyclic_argument(&site, &argument);
@@ -301,17 +356,21 @@ impl EffectInference<'_> {
 }
 
 fn same_comparison(left: &CyclicEffectArgument, right: &CyclicEffectArgument) -> bool {
-    left.expected == right.expected && left.actual == right.actual
+    left.row == right.row && left.expected == right.expected && left.actual == right.actual
 }
 
 fn varying_arguments(mut combined: EffectArgumentObservations) -> EffectArgumentObservations {
     for arguments in combined.arguments.values_mut() {
         let mut varying: Vec<CyclicEffectArgument> = Vec::new();
         for argument in arguments.iter() {
+            // Both sides can vary as inferred rows move around a component.
+            // Variation only discovers evidence; replay still requires the
+            // exact expected type of each individually observed comparison.
             if !arguments.iter().any(|peer| {
-                peer.expected == argument.expected
+                peer.row == argument.row
+                    && same_callable_shape(&peer.expected, &argument.expected)
                     && same_callable_shape(&peer.actual, &argument.actual)
-                    && peer.actual != argument.actual
+                    && !same_comparison(peer, argument)
             }) {
                 continue;
             }

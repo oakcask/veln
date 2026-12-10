@@ -51,3 +51,41 @@ impl TypeEnvironment {
         )
     }
 }
+
+impl TypeEnvironment {
+    pub(crate) fn has_cyclic_row_comparison(
+        &self,
+        expr: &Expr,
+        row: Option<&str>,
+        caller: &Function,
+    ) -> bool {
+        row.is_some()
+            && !self.explicit_calls.cyclic_effect_arguments.is_empty()
+            && self.explicit_calls.cyclic_effect_arguments.contains_key(
+                &crate::types::call_query_facts::ExplicitCallSite::row_comparison(
+                    expr,
+                    caller.module_name.as_deref(),
+                    caller.package_name.as_deref(),
+                ),
+            )
+    }
+
+    pub(crate) fn replay_row_comparisons(
+        &self,
+        expr: &Expr,
+        row: Option<&str>,
+        comparisons: &mut [(&Type, Type)],
+        caller: &Function,
+    ) -> bool {
+        crate::types::call_query_facts::replay_row_comparisons(
+            expr,
+            row,
+            comparisons,
+            caller.module_name.as_deref(),
+            caller.package_name.as_deref(),
+            &self.explicit_calls.cyclic_effect_arguments,
+            None,
+            &self.adts,
+        )
+    }
+}

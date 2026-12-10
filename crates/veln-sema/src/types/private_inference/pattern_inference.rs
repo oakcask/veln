@@ -237,36 +237,61 @@ pub(super) fn apply_result_recovery_to_pattern(
     recovery: &crate::semantic_model::ResultRecovery,
     bindings: &mut [Binding],
 ) {
-    if !recovery.has_recovery() {
-        return;
+    if recovery.has_recovery() {
+        apply_private_result_fact_to_pattern(pattern, recovery, bindings, |binding, fact| {
+            binding.private_recovery_only = fact.clone();
+        });
     }
+}
+
+pub(super) fn apply_selected_constraints_to_pattern(
+    pattern: &Pattern,
+    constraints: Option<&crate::semantic_model::ResultRecovery>,
+    bindings: &mut [Binding],
+) {
+    if let Some(constraints) = constraints
+        && constraints.has_recovery()
+    {
+        apply_private_result_fact_to_pattern(pattern, constraints, bindings, |binding, fact| {
+            binding.private_selected_constraints = Some(fact.clone());
+        });
+    }
+}
+
+fn apply_private_result_fact_to_pattern(
+    pattern: &Pattern,
+    fact: &crate::semantic_model::ResultRecovery,
+    bindings: &mut [Binding],
+    store: impl Fn(&mut Binding, &crate::semantic_model::ResultRecovery),
+) {
     let mut by_name = bindings
         .iter_mut()
         .map(|binding| (binding.name.clone(), binding))
         .collect::<HashMap<_, _>>();
     fn apply(
         pattern: &Pattern,
-        recovery: &crate::semantic_model::ResultRecovery,
+        fact: &crate::semantic_model::ResultRecovery,
         by_name: &mut HashMap<String, &mut Binding>,
+        store: &impl Fn(&mut Binding, &crate::semantic_model::ResultRecovery),
     ) {
         match &pattern.kind {
             PatternKind::Binding(name) => {
                 if let Some(binding) = by_name.get_mut(name) {
-                    binding.private_recovery_only = recovery.clone();
+                    store(binding, fact);
                 }
             }
             PatternKind::Record(fields) => {
                 for field in fields {
-                    apply(&field.pattern, &recovery.field(&field.name), by_name);
+                    apply(&field.pattern, &fact.field(&field.name), by_name, store);
                 }
             }
             PatternKind::Constructor { args, .. } => {
                 for arg in args {
-                    apply(arg, recovery, by_name);
+                    apply(arg, fact, by_name, store);
                 }
             }
             _ => {}
         }
     }
-    apply(pattern, recovery, &mut by_name);
+    apply(pattern, fact, &mut by_name, &store);
 }

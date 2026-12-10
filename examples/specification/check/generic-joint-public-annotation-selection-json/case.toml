@@ -1,0 +1,230 @@
+# Compiler/CLI contract: pin annotation diagnostic locations and private
+# parameter selection without testing channel results or stdlib API behavior.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 7
+
+[[diagnostics]]
+id = "effect.unknown"
+message = "function type effect `Missing` is not known"
+[diagnostics.span]
+file = "main.veln"
+line = 10
+column = 41
+
+[[json_assert]]
+path = "diagnostics.0.span.start.offset"
+equals = 295
+
+[[json_assert]]
+path = "diagnostics.0.span.end.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 48
+
+[[json_assert]]
+path = "diagnostics.0.span.end.offset"
+equals = 302
+
+[[diagnostics]]
+id = "effect.row_unbound"
+message = "effect row variable `E` is not bound"
+[diagnostics.span]
+file = "main.veln"
+line = 17
+column = 41
+
+[[json_assert]]
+path = "diagnostics.1.span.start.offset"
+equals = 431
+
+[[json_assert]]
+path = "diagnostics.1.span.end.line"
+equals = 17
+
+[[json_assert]]
+path = "diagnostics.1.span.end.column"
+equals = 45
+
+[[json_assert]]
+path = "diagnostics.1.span.end.offset"
+equals = 435
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved type `Missing`"
+[diagnostics.span]
+file = "main.veln"
+line = 24
+column = 20
+
+[[json_assert]]
+path = "diagnostics.2.span.start.offset"
+equals = 548
+
+[[json_assert]]
+path = "diagnostics.2.span.end.line"
+equals = 24
+
+[[json_assert]]
+path = "diagnostics.2.span.end.column"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.2.span.end.offset"
+equals = 555
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 29
+column = 1
+
+[[json_assert]]
+path = "diagnostics.3.span.start.offset"
+equals = 576
+
+[[json_assert]]
+path = "diagnostics.3.span.end.line"
+equals = 35
+
+[[json_assert]]
+path = "diagnostics.3.span.end.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.3.span.end.offset"
+equals = 691
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved type `Missing`"
+[diagnostics.span]
+file = "main.veln"
+line = 45
+column = 55
+
+[[json_assert]]
+path = "diagnostics.4.span.start.offset"
+equals = 894
+
+[[json_assert]]
+path = "diagnostics.4.span.end.line"
+equals = 45
+
+[[json_assert]]
+path = "diagnostics.4.span.end.column"
+equals = 62
+
+[[json_assert]]
+path = "diagnostics.4.span.end.offset"
+equals = 901
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private parameter `value` has no inferred type"
+[diagnostics.span]
+file = "main.veln"
+line = 49
+column = 14
+
+[[json_assert]]
+path = "diagnostics.5.span.start.offset"
+equals = 951
+
+[[json_assert]]
+path = "diagnostics.5.span.end.line"
+equals = 49
+
+[[json_assert]]
+path = "diagnostics.5.span.end.column"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.5.span.end.offset"
+equals = 956
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved type `Missing`"
+[diagnostics.span]
+file = "main.veln"
+line = 53
+column = 55
+
+[[json_assert]]
+path = "diagnostics.6.span.start.offset"
+equals = 1061
+
+[[json_assert]]
+path = "diagnostics.6.span.end.line"
+equals = 53
+
+[[json_assert]]
+path = "diagnostics.6.span.end.column"
+equals = 62
+
+[[json_assert]]
+path = "diagnostics.6.span.end.offset"
+equals = 1068
+
+[[json_assert]]
+path = "diagnostics.0.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.1.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["concurrency", "stdio"]
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `consume` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 30
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.column"
+equals = 2
+
+[[json_assert]]
+path = "diagnostics.5.details.slot_kind"
+equals = "private_parameter"
+
+[[json_assert]]
+path = "diagnostics.5.details.parameter"
+equals = "value"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "repair_hint"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.message"
+equals = "Add a parameter type annotation."

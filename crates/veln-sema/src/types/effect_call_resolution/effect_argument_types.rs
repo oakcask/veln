@@ -628,6 +628,9 @@ pub(super) fn callable_argument_comparisons<'a>(
             context,
         );
     }
+    if let Some(first) = arguments.first() {
+        replay_row_arguments(first, row, &mut comparisons, context);
+    }
     Some(comparisons)
 }
 
@@ -638,8 +641,11 @@ pub(super) fn effect_call_argument_comparisons<'a, 'e>(
     row: Option<&str>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Vec<(&'a Type, Type)>> {
-    args.enumerate()
+    let mut first = None;
+    let mut comparisons = args
+        .enumerate()
         .map(|(index, arg)| {
+            first.get_or_insert(arg);
             let expected = params.get(index).or(variadic)?;
             // The call-bound row is not evidence for an independent ordinary
             // instance inside this argument. Gather its actual type without
@@ -650,7 +656,33 @@ pub(super) fn effect_call_argument_comparisons<'a, 'e>(
                 type_for_effect_call_argument(arg, masked.as_ref().unwrap_or(expected), context)?;
             Some((expected, actual))
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    if let Some(first) = first {
+        replay_row_arguments(first, row, &mut comparisons, context);
+    }
+    Some(comparisons)
+}
+
+fn replay_row_arguments(
+    first: &Expr,
+    row: Option<&str>,
+    comparisons: &mut [(&Type, Type)],
+    context: &ExprEffectContext<'_>,
+) {
+    let observations = context
+        .argument_types
+        .get()
+        .and_then(|types| types.effect_observations());
+    crate::types::call_query_facts::replay_row_comparisons(
+        first,
+        row,
+        comparisons,
+        context.current_module,
+        context.current_package,
+        &context.explicit_calls.cyclic_effect_arguments,
+        observations,
+        context.adts,
+    );
 }
 
 fn type_for_effect_schema_call(

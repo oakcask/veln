@@ -30,6 +30,9 @@ pub(super) fn infer_private_row_call(
         accepted &= outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown;
         comparisons.push((param, outcome.ty));
     }
+    if let Some(first) = args.first() {
+        replay_private_row_comparisons(first, Some(row), &mut comparisons, context);
+    }
     let substitutions = solve_call_bound_effect_row(
         Some(row),
         comparisons.iter().map(|(param, actual)| (*param, actual)),
@@ -50,5 +53,25 @@ pub(super) fn infer_private_row_call(
         *context.failures += 1;
         context.accepted = false;
         Type::Unknown
+    }
+}
+
+pub(in crate::types::private_inference) fn replay_private_row_comparisons(
+    expr: &Expr,
+    row: Option<&str>,
+    comparisons: &mut [(&Type, Type)],
+    context: &PrivateSignatureInferContext<'_, '_>,
+) {
+    if let Some(signatures) = context.signatures_by_path {
+        crate::types::call_query_facts::replay_row_comparisons(
+            expr,
+            row,
+            comparisons,
+            context.current_module,
+            context.current_package,
+            &signatures.cyclic_effect_arguments,
+            signatures.effect_observations.as_deref(),
+            context.adts,
+        );
     }
 }

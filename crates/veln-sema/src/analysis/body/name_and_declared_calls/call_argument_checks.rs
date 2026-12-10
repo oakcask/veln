@@ -116,7 +116,25 @@ impl FunctionChecker<'_> {
         if call_bound_row != Some(crate::call_resolution::generic::EXPLICIT_CALL_ROW) {
             return;
         }
-        let evidence = explicit_row_bound_evidence(inferred, call_bound_row);
+        let recursive = inferred.first().is_some_and(|(first, _, _, _)| {
+            if !self
+                .environment
+                .has_cyclic_row_comparison(first, call_bound_row, self.function)
+            {
+                return false;
+            }
+            let mut comparisons = inferred
+                .iter()
+                .map(|(_, expected, actual, _)| (&expected.ty, actual.clone()))
+                .collect::<Vec<_>>();
+            self.environment.replay_row_comparisons(
+                first,
+                call_bound_row,
+                &mut comparisons,
+                self.function,
+            )
+        });
+        let evidence = explicit_row_bound_evidence(inferred, call_bound_row, recursive);
         for diagnostic in &mut self.diagnostics[diagnostic_start..] {
             if diagnostic.id == "type.mismatch" {
                 diagnostic.related.extend(evidence.iter().cloned());
@@ -152,7 +170,38 @@ impl FunctionChecker<'_> {
                 && annotations_accepted;
             inferred.push((arg, expected, actual, argument_valid));
         }
+        self.replay_row_call_arguments(args, call_bound_row, &mut inferred);
         inferred
+    }
+
+    // Keep row-witness buffers off the recursive argument-inference frame.
+    #[inline(never)]
+    fn replay_row_call_arguments(
+        &self,
+        args: &[Expr],
+        row: Option<&str>,
+        inferred: &mut [InferredCallArgument<'_>],
+    ) {
+        let Some(first) = args.first() else { return };
+        if !self
+            .environment
+            .has_cyclic_row_comparison(first, row, self.function)
+        {
+            return;
+        }
+        let mut comparisons = inferred
+            .iter()
+            .map(|(_, expected, actual, _)| (&expected.ty, actual.clone()))
+            .collect::<Vec<_>>();
+        self.environment
+            .replay_row_comparisons(first, row, &mut comparisons, self.function);
+        let actuals = comparisons
+            .into_iter()
+            .map(|(_, actual)| actual)
+            .collect::<Vec<_>>();
+        for ((_, _, actual, _), witnessed) in inferred.iter_mut().zip(actuals) {
+            *actual = witnessed;
+        }
     }
 
     pub(super) fn check_inferred_call_arguments(
@@ -179,6 +228,7 @@ impl FunctionChecker<'_> {
 fn explicit_row_bound_evidence(
     inferred: &[InferredCallArgument<'_>],
     call_bound_row: Option<&str>,
+    recursive: bool,
 ) -> Vec<JsonValue> {
     inferred
         .iter()
@@ -190,10 +240,11 @@ fn explicit_row_bound_evidence(
                     ("kind", JsonValue::string("effect_row_bound")),
                     (
                         "message",
-                        JsonValue::string(format!(
-                            "This argument requires row effects [{}].",
-                            effects.join(", ")
-                        )),
+                        JsonValue::string(if recursive {
+                            format!("This argument supplied row effects [{}] in the retained recursive comparison, not a published callback requirement.", effects.join(", "))
+                        } else {
+                            format!("This argument requires row effects [{}].", effects.join(", "))
+                        }),
                     ),
                     ("span", span_json(&arg.span)),
                 ])

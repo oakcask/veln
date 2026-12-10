@@ -279,7 +279,7 @@ impl FunctionChecker<'_> {
         true
     }
 
-    fn parse_explicit_generic_arguments(&mut self, callee: &Expr) -> Option<Vec<Type>> {
+    pub(super) fn parse_explicit_generic_arguments(&mut self, callee: &Expr) -> Option<Vec<Type>> {
         let ExprKind::TypeApply {
             type_args,
             type_arg_paths,

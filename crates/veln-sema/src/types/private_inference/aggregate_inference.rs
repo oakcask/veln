@@ -32,6 +32,7 @@ pub(super) fn infer_private_list_type(
                 may_contribute: false,
                 accepted: false,
                 recovery_only: Default::default(),
+                selected_constraints: None,
                 needs_constructor_context: false,
             };
         };
@@ -47,6 +48,7 @@ pub(super) fn infer_private_list_type(
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
         recovery_only: Default::default(),
+        selected_constraints: None,
         needs_constructor_context: false,
     }
 }
@@ -93,6 +95,7 @@ pub(super) fn infer_private_dict_type(
                 may_contribute: false,
                 accepted: false,
                 recovery_only: Default::default(),
+                selected_constraints: None,
                 needs_constructor_context: false,
             };
         };
@@ -105,6 +108,7 @@ pub(super) fn infer_private_dict_type(
                 may_contribute: false,
                 accepted: false,
                 recovery_only: Default::default(),
+                selected_constraints: None,
                 needs_constructor_context: false,
             };
         };
@@ -123,6 +127,7 @@ pub(super) fn infer_private_dict_type(
         may_contribute: *context.failures == failure_count,
         accepted: context.accepted,
         recovery_only: Default::default(),
+        selected_constraints: None,
         needs_constructor_context: false,
     }
 }
@@ -266,7 +271,9 @@ pub(super) fn infer_private_record_type(
     {
         return PrivateExprInference::successful(expected.clone());
     }
-    context.accepted &= record_fields_are_unique(fields);
+    let unique = record_fields_are_unique(fields);
+    context.accepted &= unique;
+    let mut rejected_constraints = Vec::new();
     let mut recovered_fields = Vec::new();
     let ty = Type::Record(
         fields
@@ -275,6 +282,10 @@ pub(super) fn infer_private_record_type(
                 let field_expected =
                     expected.and_then(|expected| expected.record_field(&field.name));
                 let outcome = context.infer_outcome(&field.expr, field_expected);
+                let constraints = outcome.signature_constraint_recovery();
+                if constraints.has_recovery() {
+                    rejected_constraints.push((field.name.clone(), constraints));
+                }
                 if outcome.recovery_only.has_recovery() {
                     recovered_fields.push((field.name.clone(), outcome.recovery_only));
                 }
@@ -291,6 +302,11 @@ pub(super) fn infer_private_record_type(
     );
     let mut outcome = PrivateExprInference::successful(ty);
     outcome.recovery_only = crate::semantic_model::ResultRecovery::record(recovered_fields);
+    outcome.selected_constraints = Some(if unique {
+        crate::semantic_model::ResultRecovery::record(rejected_constraints)
+    } else {
+        crate::semantic_model::ResultRecovery::whole(true)
+    });
     outcome
 }
 

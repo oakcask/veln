@@ -1679,9 +1679,12 @@ that carries the rejected result cannot turn its recovery type into a private
 signature constraint. This restriction follows the selected value, not every
 value in the containing expression. For example,
 `{good: "independent", bad: renamed<Int, Missing>(42)}.good` can still determine
-an omitted private result as `String`; selecting `.bad` cannot determine `Int`.
-A `match` arm that returns a binding of the rejected scrutinee retains the same
-restriction, whereas an independent string literal can still supply a result
+an omitted private result or the parameter in `relay(record.good)` as `String`;
+selecting `.bad` cannot determine `Int`. Direct projection and a selected local
+such as `let selected = record.good; relay(selected)` supply the same
+independent constraint. This does not admit the rejected field or an enclosing
+joint invocation that evaluates it. A `match` arm that returns a binding of the
+rejected scrutinee retains the same restriction, whereas an independent string literal can still supply a result
 type. The original unresolved-type diagnostic remains in either case.
 
 The same admission boundary applies to compiler-known typed calls inside a
@@ -1689,6 +1692,18 @@ joint call's argument block. An unresolved annotation in
 `channel::bounded<Missing>(1)` rejects that enclosing instance. The channel
 expression's independent `concurrency` requirement remains, but the enclosing
 invocation's effects and tentative completion of outer locals do not.
+Function types written in those type arguments validate their effects and rows
+in the caller's package, imports, and rigid binder scope too. For example,
+`channel::bounded<fn() -> Int effects [Missing]>(1)` reports `effect.unknown`
+when `Missing` is not a visible effect; an undeclared `...E` instead reports
+`effect.row_unbound`. Neither annotation silently removes the enclosing
+invocation's effects from a successful program. With a legal type argument,
+the enclosing accepted call still requires its invocation effects. The
+annotation-selection
+[`JSON`](../../examples/specification/check/generic-joint-public-annotation-selection-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-annotation-selection-human/)
+examples also contrast direct clean-field constraints with rejected selected
+values, without an unrelated caller supplying the missing parameter type.
 A legal qualified generic block annotation such as `api::Item<Int>` instead
 preserves the enclosing invocation and its effects. The admission-boundary
 [`JSON`](../../examples/specification/check/generic-joint-public-admission-boundaries-json/)
@@ -4264,6 +4279,11 @@ case covers that boundary. Schema predicates do not accept `%`.
   constraints, including local aliases, private wrappers, individual record
   projections, destructuring, and match bindings. They also contrast valid and
   unresolved compiler-known typed-call annotations inside a joint argument.
+  The [`selected-field tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/selected_field_constraints.rs)
+  inspect a private parameter supplied only by the selected field. The
+  [`typed-call annotation tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/typed_call_annotations.rs)
+  compare diagnostics with invocation admission, caller ownership, evaluation
+  effects, and local rollback.
 - Type inference and compatibility: `crates/veln-sema/src/types.rs` and
   `crates/veln-sema/src/type_annotation_parser.rs`.
 - Effect-row typing: `crates/veln-sema/src/effect_rows.rs`.

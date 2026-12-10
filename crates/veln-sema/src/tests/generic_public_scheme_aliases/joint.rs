@@ -464,3 +464,11 @@ mod rejected_producer_publication;
 mod qualified_block_annotations;
 
 mod nested_callable_orbits;
+
+mod typed_call_annotations;
+
+mod selected_field_constraints;
+
+mod shared_row_orbits;
+
+mod shared_row_witnesses;

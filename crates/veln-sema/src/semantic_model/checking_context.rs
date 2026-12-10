@@ -102,6 +102,9 @@ pub(crate) struct Binding {
     // Private queries may retain a rejected initializer's diagnostic shape.
     // Reading that shape must not certify a result or signature constraint.
     pub(crate) private_recovery_only: super::ResultRecovery,
+    // Selected-value signature eligibility survives local transport separately
+    // from diagnostic recovery. None leaves ordinary local inference unchanged.
+    pub(crate) private_selected_constraints: Option<super::ResultRecovery>,
 }
 
 #[derive(Clone)]
@@ -137,6 +140,7 @@ impl Clone for Binding {
             schema_encode_callable: self.schema_encode_callable,
             is_diagnosed_unknown: self.is_diagnosed_unknown,
             private_recovery_only: self.private_recovery_only.clone(),
+            private_selected_constraints: self.private_selected_constraints.clone(),
         }
     }
 }
@@ -178,6 +182,7 @@ impl Binding {
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
             private_recovery_only: Default::default(),
+            private_selected_constraints: None,
         }
     }
 
@@ -196,6 +201,7 @@ impl Binding {
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
             private_recovery_only: Default::default(),
+            private_selected_constraints: None,
         }
     }
 
@@ -214,6 +220,7 @@ impl Binding {
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
             private_recovery_only: Default::default(),
+            private_selected_constraints: None,
         }
     }
 
@@ -232,6 +239,7 @@ impl Binding {
             schema_encode_callable: false,
             is_diagnosed_unknown: true,
             private_recovery_only: Default::default(),
+            private_selected_constraints: None,
         }
     }
 }

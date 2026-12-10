@@ -1,3 +1,6 @@
+mod row_comparisons;
+pub(crate) use row_comparisons::replay_row_comparisons;
+
 use std::collections::HashMap;
 
 use veln_ast::Expr;
@@ -55,15 +58,40 @@ pub(crate) struct ExplicitCallSite {
     module: Option<String>,
     file: veln_source::SourcePath,
     offset: usize,
+    // Tuple anchors use the full first-argument range: nested piped inputs
+    // can share a start offset without being the same call occurrence.
+    row_comparison_end: Option<usize>,
 }
 
 impl ExplicitCallSite {
+    pub(in crate::types) fn row_comparison(
+        expr: &Expr,
+        module: Option<&str>,
+        package: Option<&str>,
+    ) -> Self {
+        let mut site = Self::new(expr, module, package);
+        site.row_comparison_end = Some(expr.span.end.offset);
+        site
+    }
+
+    pub(in crate::types) fn source_position(
+        &self,
+    ) -> (Option<&str>, Option<&str>, &SourcePath, usize) {
+        (
+            self.package.as_deref(),
+            self.module.as_deref(),
+            &self.file,
+            self.offset,
+        )
+    }
+
     pub(crate) fn new(callee: &Expr, module: Option<&str>, package: Option<&str>) -> Self {
         Self {
             package: package.map(str::to_owned),
             module: module.map(str::to_owned),
             file: callee.span.file.clone(),
             offset: callee.span.start.offset,
+            row_comparison_end: None,
         }
     }
 }
@@ -134,6 +162,8 @@ impl LocalAnnotationAcceptance {
 pub(crate) struct CyclicEffectArgument {
     pub(crate) expected: Type,
     pub(crate) actual: Type,
+    // Some identifies an atomic tuple of one row call's real comparisons.
+    pub(crate) row: Option<String>,
 }
 
 pub(crate) type CyclicEffectArguments = HashMap<ExplicitCallSite, Vec<CyclicEffectArgument>>;
@@ -164,11 +194,12 @@ impl EffectArgumentObservations {
             .or_default();
         if !observations
             .iter()
-            .any(|o| o.expected == *expected && o.actual == *actual)
+            .any(|o| o.row.is_none() && o.expected == *expected && o.actual == *actual)
         {
             observations.push(CyclicEffectArgument {
                 expected: expected.clone(),
                 actual: actual.clone(),
+                row: None,
             });
         }
     }

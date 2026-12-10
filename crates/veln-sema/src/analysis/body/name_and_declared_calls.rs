@@ -290,16 +290,20 @@ impl<'a> FunctionChecker<'a> {
         )?;
 
         // Compiler-known typed calls can retain a concrete recovery signature
-        // even when name validation already rejected a written type argument.
-        // Carry that refusal into enclosing calls without suppressing their
-        // independently required host evaluation effects.
-        let annotations_accepted = !matches!(callee.kind, ExprKind::TypeApply { .. })
-            || crate::call_resolution::generic::explicit_arguments(
-                callee,
-                self.function,
-                self.environment,
-            )
-            .is_some();
+        // for a rejected annotation. Use the generic-call annotation checks in
+        // the caller's scope too: name validation alone does not diagnose
+        // unknown effect labels or unbound rows in written type arguments.
+        let annotations_accepted = if matches!(callee.kind, ExprKind::TypeApply { .. }) {
+            self.parse_explicit_generic_arguments(callee).is_some()
+                && crate::call_resolution::generic::explicit_arguments(
+                    callee,
+                    self.function,
+                    self.environment,
+                )
+                .is_some()
+        } else {
+            true
+        };
         if !annotations_accepted {
             self.rejected_call_applications += 1;
             self.begin_binding_inference_transaction();

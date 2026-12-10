@@ -59,10 +59,11 @@ impl ComponentOrbit {
         for (site, arguments) in observations.arguments {
             let retained = self.observations.arguments.entry(site).or_default();
             for argument in arguments {
-                if !retained
-                    .iter()
-                    .any(|old| old.expected == argument.expected && old.actual == argument.actual)
-                {
+                if !retained.iter().any(|old| {
+                    old.row == argument.row
+                        && old.expected == argument.expected
+                        && old.actual == argument.actual
+                }) {
                     retained.push(argument);
                 }
             }

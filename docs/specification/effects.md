@@ -340,6 +340,23 @@ and [`human`](../../examples/specification/check/generic-joint-public-aggregate-
 examples also distinguish a rejected invocation from independent argument
 effects, written effects, and a later accepted instance.
 
+A shared inferred row can connect a callback's lower bound with an upper
+bound nested in another monomorphic argument. These bounds can both change
+while private callback effects are inferred. The recursive rejection rule
+still compares the arguments together under one row substitution; it does not
+combine independently observed callback effects into a new comparison.
+Retained comparison effects do not become the callbacks' published effect
+requirements. Reordering the declarations in the shared-row cycle does not
+make a rejected invocation publish an instance or complete argument locals.
+The shared-row
+[`JSON`](../../examples/specification/check/generic-joint-public-shared-row-orbits-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-shared-row-orbits-human/)
+examples retain nested input mismatches without a spurious public `net`
+requirement. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/shared_row_orbits.rs)
+contrast that cycle with written-effect and pure-callback controls, and inspect
+independent evaluation effects and later local completion after rejection.
+
 Callbacks nested in the parameter or result of another monomorphic function
 follow this boundary too. Function inputs remain contravariant and results
 covariant at every nesting depth. Acceptance at one callable position does not

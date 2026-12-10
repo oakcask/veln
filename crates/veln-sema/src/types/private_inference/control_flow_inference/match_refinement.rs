@@ -11,6 +11,7 @@ pub(crate) struct PrivateMatchScope {
     refinement: Option<MatchRefinement>,
     bool_coverage: Option<u8>,
     recovery: crate::semantic_model::ResultRecovery,
+    selected_constraints: Option<crate::semantic_model::ResultRecovery>,
 }
 
 struct MatchPatternContext<'a> {
@@ -59,11 +60,17 @@ impl PrivateMatchScope {
             refinement,
             bool_coverage,
             recovery: Default::default(),
+            selected_constraints: None,
         }
     }
 
-    pub(super) fn with_recovery(mut self, recovery: crate::semantic_model::ResultRecovery) -> Self {
+    pub(super) fn with_result_facts(
+        mut self,
+        recovery: crate::semantic_model::ResultRecovery,
+        selected_constraints: Option<crate::semantic_model::ResultRecovery>,
+    ) -> Self {
         self.recovery = recovery;
+        self.selected_constraints = selected_constraints;
         self
     }
 
@@ -137,6 +144,11 @@ impl PrivateMatchScope {
             bindings,
         );
         apply_result_recovery_to_pattern(pattern, &self.recovery, &mut bindings[binding_count..]);
+        apply_selected_constraints_to_pattern(
+            pattern,
+            self.selected_constraints.as_ref(),
+            &mut bindings[binding_count..],
+        );
         if accepted {
             self.link_arm_refinements(pattern, arm_type, binding_count, bindings);
         }

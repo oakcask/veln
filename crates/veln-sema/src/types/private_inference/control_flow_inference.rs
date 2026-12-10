@@ -38,7 +38,10 @@ pub(crate) fn infer_private_match_type(
         context.current_module,
         context.adts,
     )
-    .with_recovery(scrutinee_outcome.recovery_only);
+    .with_result_facts(
+        scrutinee_outcome.recovery_only,
+        scrutinee_outcome.selected_constraints,
+    );
     infer_private_control_flow_results(
         arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),
         Some(scope),
@@ -110,7 +113,14 @@ fn infer_private_control_flow_results<'a>(
             .bindings
             .match_refinements
             .restore(refinement_frames);
-        if !pattern_accepted || !outcome.may_contribute || outcome.recovery_only.has_recovery() {
+        if !pattern_accepted
+            || !outcome.may_contribute
+            || outcome.recovery_only.has_recovery()
+            || outcome
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.has_recovery())
+        {
             context.bindings.rollback_inference_transaction();
             context.bindings.truncate(binding_count);
             continue;

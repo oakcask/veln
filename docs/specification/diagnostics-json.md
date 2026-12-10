@@ -538,8 +538,16 @@ A legal qualified generic annotation inside an argument block, such as
 `effect.missing_public` for the enclosing invocation. An unresolved explicit
 type argument in a compiler-known typed call such as
 `channel::bounded<Missing>(1)` instead reports `name.unresolved` at `Missing`.
-It does not add an enclosing invocation's missing-effect diagnostic or a later
-mismatch derived only from that invocation's rolled-back local completion.
+A nested `fn() -> Int effects [Missing]` type argument reports `effect.unknown`
+at `Missing`, and an unbound `...E` reports `effect.row_unbound` at the complete
+tail. These effect/row diagnostics identify `boundary: "explicit_type_argument"`
+and use the caller's scope, just as a source-generic explicit argument does.
+The annotation-selection
+[`human`](../../examples/specification/check/generic-joint-public-annotation-selection-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-annotation-selection-json/)
+examples retain those primary spans and the independent clean-field parameter
+constraint. An invalid typed-call annotation does not add an enclosing
+invocation's missing-effect diagnostic or a later mismatch derived only from that invocation's rolled-back local completion.
 Independent argument-evaluation effects remain required. The admission-boundary
 [`human`](../../examples/specification/check/generic-joint-public-admission-boundaries-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-public-admission-boundaries-json/)
@@ -614,6 +622,15 @@ explicit instantiation, and original type and effect binders. A recursive
 comparison reports an observed incompatible callable type, not a synthetic
 union of effects from separate comparisons. The admission-boundary examples
 above check a nested function-result failure and its human related notes.
+When a shared row makes the conflict depend on multiple arguments in a
+recursive comparison, `effect_row_bound` notes distinguish a retained
+comparison's lower-bound effects from a callback's currently published effect
+requirements. The shared-row
+[`human`](../../examples/specification/check/generic-joint-public-shared-row-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-shared-row-orbits-json/)
+examples retain the nested input direction, bound source, explicit
+instantiation, and original binders without a missing-public-effect error
+from the rejected invocation.
 
 The deferred-computation diagnostics in the table also apply when the `defer`
 surrounds the call, rather than appearing inside its argument. A forbidden `?`

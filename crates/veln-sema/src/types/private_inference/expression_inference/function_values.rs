@@ -60,6 +60,7 @@ pub(super) fn infer_private_signature_name_type(
             may_contribute: true,
             accepted: true,
             recovery_only: Default::default(),
+            selected_constraints: None,
             needs_constructor_context,
         };
     }
@@ -95,7 +96,11 @@ fn private_local_value_type(
         );
     }
     let recovery = bindings[index].private_recovery_only.clone();
-    let accepted = !recovery.has_recovery();
+    let selected_constraints = bindings[index].private_selected_constraints.clone();
+    let accepted = !recovery.has_recovery()
+        && selected_constraints
+            .as_ref()
+            .is_none_or(|fact| !fact.has_recovery());
     let ty = infer_private_local_name_type(
         index,
         expected,
@@ -105,6 +110,7 @@ fn private_local_value_type(
     );
     let mut outcome = PrivateExprInference::successful(ty);
     outcome.accepted = accepted;
+    outcome.selected_constraints = selected_constraints.or_else(|| Some(recovery.clone()));
     outcome.recovery_only = recovery;
     outcome
 }
@@ -201,6 +207,7 @@ fn private_function_value_type(
             may_contribute: true,
             accepted: evidence.selected,
             recovery_only: Default::default(),
+            selected_constraints: None,
             needs_constructor_context: false,
         })
         .unwrap_or_else(|| PrivateExprInference::rejected(Type::Unknown));
@@ -224,6 +231,7 @@ fn private_function_value_type(
         may_contribute: accepted,
         accepted,
         recovery_only: Default::default(),
+        selected_constraints: None,
         needs_constructor_context: false,
     }
 }

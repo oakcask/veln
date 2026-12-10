@@ -42,6 +42,7 @@ pub(super) fn infer_private_schema_type(
         )),
         ExprKind::FieldAccess { base, field, .. } => {
             let base_outcome = context.infer_outcome(base, None);
+            let constraints = base_outcome.signature_constraint_recovery().field(field);
             let base_type = base_outcome.ty;
             let projected = base_type.record_field(field);
             let missing = projected.is_none() && base_type != Type::Unknown;
@@ -60,6 +61,11 @@ pub(super) fn infer_private_schema_type(
                 PrivateExprInference::successful(ty)
             };
             outcome.recovery_only = base_outcome.recovery_only.field(field);
+            outcome.selected_constraints = Some(if missing {
+                crate::semantic_model::ResultRecovery::whole(true)
+            } else {
+                constraints
+            });
             Some(outcome)
         }
         ExprKind::Try { expr: inner, .. } => Some(infer_private_try(inner, expected, context)),
@@ -115,6 +121,7 @@ fn infer_private_try(
                 )
             }),
             recovery_only: inner_outcome.recovery_only,
+            selected_constraints: None,
             needs_constructor_context: false,
         },
         None if inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown),
@@ -160,6 +167,7 @@ fn infer_schema_call(
             may_contribute: false,
             accepted: false,
             recovery_only: Default::default(),
+            selected_constraints: None,
             needs_constructor_context: false,
         }
     }

@@ -1,0 +1,37 @@
+# Compiler/CLI integration contract: a legal typed argument and declared
+# concurrency/stdio effects must reach the real generic body exactly once.
+command = ["run", "--json", "caller", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "schema_version"
+equals = "veln-run-json/v0"
+
+[[json_assert]]
+path = "status"
+equals = "passed"
+
+[[json_assert]]
+path = "exit_code"
+equals = 0
+
+[[json_assert]]
+path = "stdout"
+equals_file = "case-text/stdout.txt"
+
+[[json_assert]]
+path = "stderr"
+equals = ""
+
+[[json_assert]]
+path = "error"
+equals = null

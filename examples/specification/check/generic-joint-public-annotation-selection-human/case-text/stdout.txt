@@ -1,0 +1,9 @@
+main.veln:10:41: error[effect.unknown]: function type effect `Missing` is not known
+main.veln:17:41: error[effect.row_unbound]: effect row variable `E` is not bound
+main.veln:24:20: error[name.unresolved]: unresolved type `Missing`
+main.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:30:2: Call to `consume` requires this effect.
+main.veln:45:55: error[name.unresolved]: unresolved type `Missing`
+main.veln:49:14: error[type.private_inference_incomplete]: private parameter `value` has no inferred type
+  note: main.veln:49:14: Add a parameter type annotation.
+main.veln:53:55: error[name.unresolved]: unresolved type `Missing`

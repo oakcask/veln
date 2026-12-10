@@ -1,0 +1,11 @@
+# Compiler/CLI contract: shared-row callback cycles retain ordinary mismatches
+# and related comparison provenance, without exporting rejected net effects.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -58,6 +58,12 @@ impl CheckedEffectArgumentTypes {
         }
     }
 
+    pub(in crate::types) fn effect_observations(
+        &self,
+    ) -> Option<&std::sync::Mutex<crate::types::call_query_facts::EffectArgumentObservations>> {
+        self.signatures.effect_observations.as_deref()
+    }
+
     pub(in crate::types) fn stop_observing_effect_arguments(&mut self) {
         self.signatures.effect_observations = None;
     }
@@ -349,7 +355,8 @@ pub(crate) fn infer_checked_effect_call_arguments(
         accepted: true,
         in_defer: effect_declarations.in_defer,
     };
-    args.iter()
+    let mut actuals = args
+        .iter()
         .enumerate()
         .map(|(index, arg)| {
             let param = params.get(index).or(variadic)?;
@@ -358,7 +365,21 @@ pub(crate) fn infer_checked_effect_call_arguments(
             (outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown)
                 .then_some(outcome.ty)
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    if let Some(first) = args.first()
+        && row.is_some()
+        && (!argument_types.signatures.cyclic_effect_arguments.is_empty()
+            || argument_types.signatures.effect_observations.is_some())
+    {
+        let mut comparisons = actuals
+            .into_iter()
+            .enumerate()
+            .map(|(index, actual)| Some((params.get(index).or(variadic)?, actual)))
+            .collect::<Option<Vec<_>>>()?;
+        call_inference::replay_private_row_comparisons(first, row, &mut comparisons, &context);
+        actuals = comparisons.into_iter().map(|(_, actual)| actual).collect();
+    }
+    Some(actuals)
 }
 
 // Advance the lexical monotypes after one evaluated expression. Reuse the

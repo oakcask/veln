@@ -319,6 +319,16 @@ calls the same owning body through the existing indirect-call boundary.
 Source-loaded dependency exports and module import aliases change lookup, not
 linkage or representation.
 
+An invalid explicit type argument inside a joint call remains a source error
+when the nested callee is compiler-known. `run` must reject an unknown effect
+in that annotation before executing the enclosing generic body; early effect
+inference refusing the instance cannot make the same source executable.
+The [`refused annotation example`](../../examples/specification/run/generic-joint-public-annotation-selection-refused/)
+checks that no body output or JVM artifact is produced. Its
+[`legal counterpart`](../../examples/specification/run/generic-joint-public-annotation-selection-accepted/)
+uses a valid type argument and declares both independent evaluation and
+invocation effects, then observes the shared body exactly once.
+
 Creating an alias or selecting an ordinary-only function value does not execute
 the body. Calls evaluate arguments once in source order and retain the original
 invocation effects, including through inferred private wrappers. Completing a
