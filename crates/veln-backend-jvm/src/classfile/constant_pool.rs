@@ -180,9 +180,10 @@ fn checked_constant_pool_count(entry_slots: usize) -> Option<u16> {
         .and_then(|count| u16::try_from(count).ok())
 }
 
+const MAX_MODIFIED_UTF8_BYTES_PER_UTF8_BYTE: usize = 2;
+
 pub(super) fn modified_utf8_chunks(value: &str) -> Vec<&str> {
-    // Modified UTF-8 uses at most two output bytes per UTF-8 input byte.
-    if value.len() <= usize::from(u16::MAX) / 2 {
+    if value.len() <= usize::from(u16::MAX) / MAX_MODIFIED_UTF8_BYTES_PER_UTF8_BYTE {
         return vec![value];
     }
 
@@ -494,6 +495,28 @@ mod tests {
                 .all(|chunk| encode_modified_utf8(chunk).is_some())
         );
         assert_eq!(chunks[1], "😀\0tail");
+    }
+
+    #[test]
+    fn modified_utf8_expansion_bound_covers_every_unicode_scalar_and_is_tight() {
+        let mut utf8 = [0; 4];
+        for scalar in (0..=u32::from(char::MAX)).filter_map(char::from_u32) {
+            let text = scalar.encode_utf8(&mut utf8);
+            let encoded = encode_modified_utf8(text).unwrap();
+            assert_eq!(
+                encoded.len(),
+                modified_utf8_scalar_len(scalar),
+                "{scalar:?}"
+            );
+            assert!(
+                encoded.len() <= text.len() * MAX_MODIFIED_UTF8_BYTES_PER_UTF8_BYTE,
+                "{scalar:?}"
+            );
+        }
+        assert_eq!(
+            encode_modified_utf8("\0").unwrap().len(),
+            "\0".len() * MAX_MODIFIED_UTF8_BYTES_PER_UTF8_BYTE,
+        );
     }
 
     #[test]

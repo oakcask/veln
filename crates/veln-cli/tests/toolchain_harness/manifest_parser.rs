@@ -2,9 +2,15 @@ use super::*;
 
 pub(super) fn parse_manifest(path: &Path, text: &str) -> CaseManifest {
     let statements = manifest_syntax::parse_document(path, text);
-    manifest_preflight::validate(path, &statements);
+    parse_preflighted_manifest(path, manifest_preflight::validate(path, statements))
+}
+
+fn parse_preflighted_manifest(
+    path: &Path,
+    manifest: manifest_preflight::PreflightedManifest<'_>,
+) -> CaseManifest {
     let mut parser = ManifestParser::new(path);
-    for statement in statements {
+    for statement in manifest.into_statements() {
         match statement {
             ManifestStatement::Section { name, line } => {
                 parser.parse_section_header(&name, line);

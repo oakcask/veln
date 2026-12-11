@@ -291,26 +291,49 @@ mod tests {
 
     #[test]
     fn java_25_verifies_widened_frames_through_converging_dead_blocks() {
+        const RETURN: u8 = 0xb1;
+        const ICONST_0: u8 = 0x03;
+        const IFEQ: u8 = 0x99;
+        const ACONST_NULL: u8 = 0x01;
+        const GOTO: u8 = 0xa7;
+        const ALOAD_0: u8 = 0x2a;
+        const POP: u8 = 0x57;
+
         let mut class = ClassBuilder::new("VelnEntry");
+        let mut code = MethodCode::with_max_stack(Rc::clone(&class.constant_pool), 1);
+        let zero_branch = code.new_label();
+        let argument_path = code.new_label();
+        let converged_paths = code.new_label();
+        let exit = code.new_label();
+        code.op(RETURN);
+        code.op(ICONST_0);
+        code.branch_to(IFEQ, zero_branch);
+        code.op(ACONST_NULL);
+        code.branch_to(GOTO, converged_paths);
+        code.bind(zero_branch);
+        code.branch_to(GOTO, argument_path);
+        code.bind(argument_path);
+        code.op(ALOAD_0);
+        code.branch_to(GOTO, converged_paths);
+        code.bind(converged_paths);
+        code.branch_to(GOTO, exit);
+        code.bind(exit);
+        code.op(POP);
+        code.op(RETURN);
+        assert_eq!(
+            code.code,
+            [
+                0xb1, 0x03, 0x99, 0x00, 0x07, 0x01, 0xa7, 0x00, 0x0a, 0xa7, 0x00, 0x03, 0x2a, 0xa7,
+                0x00, 0x03, 0xa7, 0x00, 0x03, 0x57, 0xb1,
+            ]
+        );
         class.add_method(MethodInfo {
             access_flags: 0x0009,
             name: "main".to_string(),
             descriptor: "([Ljava/lang/String;)V".to_string(),
-            max_stack: 1,
+            max_stack: code.max_stack,
             max_locals: 1,
-            code: vec![
-                0xb1, // return
-                0x03, // iconst_0
-                0x99, 0x00, 0x07, // ifeq 9
-                0x01, // aconst_null
-                0xa7, 0x00, 0x0a, // goto 16
-                0xa7, 0x00, 0x03, // goto 12
-                0x2a, // aload_0
-                0xa7, 0x00, 0x03, // goto 16
-                0xa7, 0x00, 0x03, // goto 19
-                0x57, // pop
-                0xb1, // return
-            ],
+            code: code.code,
             exceptions: Vec::new(),
         });
         let program = JvmProgram {

@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-pub(super) fn manifest_json_assertions_support_missing_paths() {
+pub(super) fn manifest_missing_assertions_survive_preflight_for_all_supported_targets() {
     let manifest = parse_manifest(
         Path::new("case.toml"),
         r#"
@@ -11,12 +11,31 @@ exit = 1
 [[json_assert]]
 path = "error.details.byte_diagnostic.byte_preview"
 missing = true
+
+[[result_value_assert]]
+value_path = "error.details.value"
+path = "optional_field"
+missing = true
+
+[[file_assert]]
+path = "missing-output.txt"
+missing = true
 "#,
     );
 
     let assertion = &manifest.expectations.json_assertions[0];
     assert_eq!(assertion.path, "error.details.byte_diagnostic.byte_preview");
     assert_eq!(assertion.operation, Some(ValueAssertionOperation::Missing));
+    let result_assertion = &manifest.expectations.result_value_assertions[0];
+    assert_eq!(result_assertion.value_path, "error.details.value");
+    assert_eq!(result_assertion.path, "optional_field");
+    assert_eq!(
+        result_assertion.operation,
+        Some(ValueAssertionOperation::Missing)
+    );
+    let file_assertion = &manifest.expectations.file_assertions[0];
+    assert_eq!(file_assertion.path, "missing-output.txt");
+    assert!(file_assertion.missing);
 }
 
 #[test]
