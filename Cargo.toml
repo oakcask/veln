@@ -68,3 +68,8 @@ veln-test = { path = "crates/veln-test" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# Compiler and model workloads retain deterministic work-count assertions in
+# debug builds; optimize execution without disabling those checks or symbols.
+[profile.test]
+opt-level = 1

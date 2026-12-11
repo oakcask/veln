@@ -57,6 +57,7 @@ impl AdtRegistry {
     pub(crate) fn bind_import_owner_scope(&mut self, uses: Arc<[UseDecl]>) {
         self.import_owners = Arc::new(ImportOwners::new(&uses));
         self.import_owner_scope = uses;
+        self.rebuild_imported_descriptor_indexes();
     }
 
     pub(super) fn import_owner_for_module(
@@ -183,6 +184,29 @@ mod tests {
                 module: Some("scope".to_owned()),
             })
         );
+    }
+
+    #[test]
+    fn rebinding_import_scope_refreshes_bare_constructor_visibility() {
+        let parsed = |text: &str| {
+            let parsed = veln_syntax::parse(&veln_source::SourceFile::new("scope.veln", text));
+            assert!(parsed.diagnostics.is_empty());
+            veln_ast::lower_surface_ast(&parsed.tree)
+        };
+        let first = parsed("mod first\npub type Packet\n pub Value\nend\n");
+        let second = parsed("mod second\npub type Packet\n pub Value\nend\n");
+        let mut registry = AdtRegistry::from_module(&first);
+        registry = AdtRegistry::from_module_with_base(&second, &registry);
+        for target in ["first", "second", "first"] {
+            let scope: Arc<[UseDecl]> = parsed(&format!("mod scope\nuse {target}\n")).uses.into();
+            registry.bind_import_owner_scope(scope.clone());
+            let ConstructorLookup::Found(constructor) =
+                registry.constructor(&["Value".to_owned()], Some("scope"), &scope)
+            else {
+                panic!("expected constructor from {target}")
+            };
+            assert_eq!(constructor.descriptor.module_name.as_deref(), Some(target));
+        }
     }
 
     #[test]

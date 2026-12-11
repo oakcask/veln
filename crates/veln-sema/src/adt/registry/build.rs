@@ -367,7 +367,6 @@ impl AdtRegistry {
         self.qualified_import_recovery_modules =
             qualified_import_recovery_modules(&self.qualified_import_modules);
         self.bind_import_owner_scope(uses);
-        self.rebuild_imported_descriptor_indexes();
         self.local_descriptor_start = local_descriptor_start;
     }
 
