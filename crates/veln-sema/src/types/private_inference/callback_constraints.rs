@@ -6,14 +6,26 @@ pub(crate) fn private_callback_return_constraint_can_update(
     expected_callback: &Type,
     context: &PrivatePreludeCallbackReferenceContext<'_>,
 ) -> bool {
+    private_callback_return_constraint(segments, expected_callback, context)
+        .is_some_and(|(key, return_type)| context.returns_by_path.get(&key) != Some(return_type))
+}
+
+// Discovery and mutation must agree on the target and the admissible result.
+// Equality and first-selection reservation remain consumer-owned: an equal
+// result needs no discovery work, but still reserves the callback when applied.
+fn private_callback_return_constraint<'a>(
+    segments: &[String],
+    expected_callback: &'a Type,
+    context: &PrivatePreludeCallbackReferenceContext<'_>,
+) -> Option<(FunctionKey, &'a Type)> {
     let Type::Function { return_type, .. } = expected_callback else {
-        return false;
+        return None;
     };
     if return_type.contains_unknown() {
-        return false;
+        return None;
     }
     let [name] = segments else {
-        return false;
+        return None;
     };
     let key = context
         .bindings
@@ -29,22 +41,20 @@ pub(crate) fn private_callback_return_constraint_can_update(
             )
         });
     if !context.omitted_private_returns.contains(&key) {
-        return false;
+        return None;
     }
-    let Some(function) = context.function_by_path.get(&key) else {
-        return false;
-    };
+    let function = context.function_by_path.get(&key)?;
     let target_type_parameters = TypeParameterIdentityContext::function_parameters(function);
     if private_signature_contribution_has_foreign_type_parameter(
         return_type,
         &target_type_parameters,
     ) {
-        return false;
+        return None;
     }
     if !private_tail_can_use_expected(function, return_type, context.uses, context.adts) {
-        return false;
+        return None;
     }
-    context.returns_by_path.get(&key) != Some(return_type)
+    Some((key, return_type))
 }
 
 pub(crate) struct PrivatePreludeCallbackConstraintContext<'a> {
@@ -248,12 +258,6 @@ pub(crate) fn collect_private_callback_return_constraint(
     expected_callback: &Type,
     context: &mut PrivatePreludeCallbackConstraintContext<'_>,
 ) {
-    let Type::Function { return_type, .. } = expected_callback else {
-        return;
-    };
-    if return_type.contains_unknown() {
-        return;
-    }
     let ExprKind::NamePath { segments, .. } = &arg.kind else {
         return;
     };
@@ -265,52 +269,75 @@ pub(crate) fn collect_private_callback_return_constraint_for_segments(
     expected_callback: &Type,
     context: &mut PrivatePreludeCallbackConstraintContext<'_>,
 ) {
-    let Type::Function { return_type, .. } = expected_callback else {
+    let Some((key, return_type)) = private_callback_return_constraint(
+        segments,
+        expected_callback,
+        &PrivatePreludeCallbackReferenceContext {
+            current_module: context.current_module,
+            current_package: context.current_package,
+            uses: context.uses,
+            bindings: context.bindings,
+            omitted_private_returns: context.omitted_private_returns,
+            returns_by_path: context.returns_by_path,
+            function_by_path: context.function_by_path,
+            adts: context.adts,
+        },
+    ) else {
         return;
     };
-    if return_type.contains_unknown() {
-        return;
-    }
-    let [name] = segments else {
-        return;
-    };
-    let key = context
-        .bindings
-        .iter()
-        .rev()
-        .find(|binding| binding.name == *name)
-        .and_then(|binding| binding.private_function_value.clone())
-        .unwrap_or_else(|| {
-            (
-                context.current_package.map(str::to_string),
-                context.current_module.map(str::to_string),
-                name.clone(),
-            )
-        });
-    if !context.omitted_private_returns.contains(&key) {
-        return;
-    }
-    let Some(function) = context.function_by_path.get(&key) else {
-        return;
-    };
-    let target_type_parameters = TypeParameterIdentityContext::function_parameters(function);
-    if private_signature_contribution_has_foreign_type_parameter(
-        return_type,
-        &target_type_parameters,
-    ) {
-        return;
-    }
-    if !private_tail_can_use_expected(function, return_type, context.uses, context.adts) {
-        return;
-    }
     if !context.selected_callback_returns.insert(key.clone()) {
         return;
     }
     if context.returns_by_path.get(&key) == Some(return_type) {
         return;
     }
-    context
-        .returns_by_path
-        .insert(key, return_type.as_ref().clone());
+    context.returns_by_path.insert(key, return_type.clone());
     *context.changed = true;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equal_callback_return_reserves_the_first_monomorphic_constraint() {
+        let source = veln_source::SourceFile::new("main.veln", "fn empty(value: Int)\n []\nend\n");
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty());
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let function_by_path = function_ast_map(&module);
+        let key = (None, None, "empty".to_string());
+        let omitted_private_returns = BTreeSet::from([key.clone()]);
+        let ints = Type::vec(Type::int());
+        let mut returns_by_path = BTreeMap::from([(key.clone(), ints.clone())]);
+        let mut selected_callback_returns = BTreeSet::new();
+        let mut bindings = PrivateBindings::without_builtin(Vec::new());
+        let type_parameters = TypeParameterIdentityContext::new(&[]);
+        let adts = AdtRegistry::from_module(&module);
+        let mut changed = false;
+        let mut context = PrivatePreludeCallbackConstraintContext {
+            current_module: None,
+            current_package: None,
+            uses: &[],
+            type_parameters: &type_parameters,
+            bindings: &mut bindings,
+            function_by_path: &function_by_path,
+            omitted_private_returns: &omitted_private_returns,
+            returns_by_path: &mut returns_by_path,
+            selected_callback_returns: &mut selected_callback_returns,
+            adts: &adts,
+            changed: &mut changed,
+        };
+        let segments = ["empty".to_string()];
+        for result in [ints.clone(), Type::vec(Type::string())] {
+            collect_private_callback_return_constraint_for_segments(
+                &segments,
+                &Type::function(vec![Type::int()], result, Vec::new()),
+                &mut context,
+            );
+            assert_eq!(context.returns_by_path.get(&key), Some(&ints));
+            assert!(context.selected_callback_returns.contains(&key));
+            assert!(!*context.changed);
+        }
+    }
 }
