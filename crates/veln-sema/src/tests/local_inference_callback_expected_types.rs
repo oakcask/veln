@@ -323,3 +323,54 @@ fn callback_return_discovery_keeps_collecting_after_first_conditional_branch() {
         );
     }
 }
+
+#[test]
+fn callback_return_constraints_follow_scoped_aliases_and_module_owners() {
+    use crate::semantic_model::Type;
+    use crate::types::TypeEnvironment;
+    for reversed in [false, true] {
+        let mut sources = [("left", "Int", "String"), ("right", "String", "Bool")].map(
+            |(owner, outer, inner)| {
+                SourceFile::new(
+                    format!("{owner}.veln"),
+                    format!(
+                        "mod {owner}\n\
+                     fn outer(value: Int)\n []\nend\n\
+                     fn inner(value: Int)\n []\nend\n\
+                     pub fn results() -> Vec<Vec<{outer}>>\n\
+                       let callback = outer\n\
+                       begin\n\
+                         let inner_callback = inner\n\
+                         let checked: Vec<Vec<{inner}>> = vec_map([1], inner_callback)\n\
+                         ()\n\
+                       end\n\
+                       vec_map([1], callback)\n\
+                     end\n"
+                    ),
+                )
+            },
+        );
+        if reversed {
+            sources.reverse();
+        }
+        let module = merged_modules(sources.into());
+        let diagnostics = analyze_surface_module(&module);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        let environment = TypeEnvironment::from_module(&module);
+        for (owner, callback, expected) in [
+            ("left", "outer", Type::int()),
+            ("left", "inner", Type::string()),
+            ("right", "outer", Type::string()),
+            ("right", "inner", Type::bool()),
+        ] {
+            let signature = environment
+                .function_path_in_owner(&[callback.to_string()], Some(owner), None)
+                .expect("callback should be inferred in its own module");
+            assert_eq!(
+                signature.return_type,
+                Type::vec(expected),
+                "{owner}::{callback}, reversed={reversed}"
+            );
+        }
+    }
+}
