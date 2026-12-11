@@ -96,11 +96,7 @@ impl<'a> ManifestParser<'a> {
                 );
                 ValueAssertionOperation::WorkspaceFileUri(relative)
             }
-            "missing" => {
-                let missing = parse_bool(self.path, value);
-                debug_assert!(missing, "preflight rejects missing = false");
-                ValueAssertionOperation::Missing
-            }
+            "missing" => ValueAssertionOperation::Missing,
             _ => manifest_error(
                 self.path,
                 line_number,

@@ -8,12 +8,26 @@ use super::{
     validate_workspace_file_uri_operand_with_context, value_assertion_base_context,
 };
 
-pub(super) fn validate(path: &Path, statements: &[ManifestStatement<'_>]) {
+pub(super) struct PreflightedManifest<'a> {
+    statements: Vec<ManifestStatement<'a>>,
+}
+
+impl<'a> PreflightedManifest<'a> {
+    pub(super) fn into_statements(self) -> Vec<ManifestStatement<'a>> {
+        self.statements
+    }
+}
+
+pub(super) fn validate<'a>(
+    path: &Path,
+    statements: Vec<ManifestStatement<'a>>,
+) -> PreflightedManifest<'a> {
     let mut preflight = ManifestAssignmentPreflight::new(path);
-    for statement in statements {
+    for statement in &statements {
         preflight.observe(statement);
     }
     preflight.finish();
+    PreflightedManifest { statements }
 }
 
 struct ManifestAssignmentPreflight<'a> {
