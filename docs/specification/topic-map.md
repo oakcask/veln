@@ -87,8 +87,8 @@ discovery guidance; the linked subject pages own behavior and evidence.
   bytes, documentation digest, resource URI identity, gates, and disclosure
   boundaries: [package-documentation.md](package-documentation.md).
 - Transport-independent language-reference catalog artifact, digest, Markdown
-  renderer, MCP publication, source authorities, generation gates, and
-  freshness route:
+  renderer, MCP publication, source authorities, build generation, and
+  verification:
   [language-reference-catalog.md](language-reference-catalog.md).
 - Agent routing between published language topics and repository documentation:
   [agent-language-routing.md](agent-language-routing.md).

@@ -18,14 +18,16 @@ for a future public API.
 
 ## Compatibility Evidence
 
-The framing bytes, path and class ordering, length fields, cache version
-prefix, and lowercase checksum representation remain unchanged. Golden tests
-are the authority for digest compatibility:
+The backend change preserved framing bytes, path and class ordering, length
+fields, the cache version prefix, and lowercase checksum representation.
+Current tests check digest compatibility and cache-key behavior separately:
 
 - `crates/veln-project/src/tests.rs` fixes a representative source-tree
   checksum.
-- `crates/veln-cli/src/java.rs` fixes the JVM cache key and the standard empty
-  input and `abc` digests.
+- `crates/veln-cli/src/java/tests/launcher.rs` fixes the standard empty-input
+  and `abc` digests and checks incremental hashing. Its JVM cache-key tests
+  check hexadecimal shape and sensitivity to class paths, contents, and order;
+  they do not pin one complete cache-key digest.
 - `crates/veln-analysis/src/lib.rs` and `crates/veln-lsp/src/lib.rs` separately
   fix the diagnostic JSON and LSP wire behavior that moved in the same change.
 

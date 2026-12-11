@@ -151,18 +151,25 @@ function calls can instantiate these types; parsing a type application alone
 does not make its target callable.
 
 For nested named types in explicit call type arguments, parsing and lowering
-retain each type path's argument count, written spelling, and exact application
-span. Adjacent closers in `>>` or `>>>` do not merge those spans. For example,
-within `channel::Item<Option<Vec<Int>>>`, the `Vec` application's span covers
-only `Vec<Int>`, not its parents' closing angles. Each named application's
-argument count excludes commas inside callback parameter lists, record fields,
-and effect lists. For example,
+retain per-path argument-count metadata, bounded normalized type text, and
+exact application spans. Adjacent closers in `>>` or `>>>` do not merge those
+spans. For example, within `channel::Item<Option<Vec<Int>>>`, the `Vec`
+application's span covers only `Vec<Int>`, not its parents' closing angles.
+Each named application's argument count excludes commas inside callback
+parameter lists, record fields, and effect lists. For example,
 `channel::Pair<fn(Int, Int) -> Int effects [stdio, fs], {a: Int, b: Int}>`
 has two arguments to `Pair`. A named application inside either argument retains
-its own count and span. The AST wire form preserves these facts across encoding
-and decoding. The
-[`nested-type AST tests`](../../crates/veln-ast/src/tests/nested_generic_type_paths.rs)
-check these structural boundaries.
+its own count and span. Retained type text is normalized rather than a verbatim
+source slice. If an application's token spellings total more than 256 bytes,
+its retained text is only the qualified name, without shortening its application
+span. The AST wire form preserves these facts across encoding and decoding.
+The [`nested-type AST tests`](../../crates/veln-ast/src/tests/nested_generic_type_paths.rs)
+check nested argument counts, exact spans, and wire round trips.
+
+A trailing comma in a named type application is accepted syntax, but its
+per-path count metadata currently includes that comma as an extra argument.
+For example, `api::Item<Int,>` records a count of two rather than one. This is
+a metadata limitation, not a restriction on the source grammar.
 
 Parser preservation and formatter stability are checked in
 [`calls_and_generics.rs`](../../crates/veln-syntax/src/tests/calls_and_generics.rs).
@@ -471,11 +478,13 @@ test body instead of being promoted to a module item.
 A local `let` annotation inside `begin` or block `defer` retains the same type
 path structure as an annotation in the enclosing function body. For example,
 `api::Item<Vec<api::Item<Int>>>` retains each nested application, its argument
-count, normalized written type, complete application span, and individual path
-segment spans. Packed closing angles and whitespace-separated closing angles
-retain equivalent structure with their own source spans. Function-type effect
-labels remain separate effect entries, not nominal type paths. This structural
-preservation does not establish semantic validity or change block scope. The
+count, bounded normalized type text, complete application span, and individual
+path segment spans. Packed closing angles and whitespace-separated closing
+angles retain equivalent structure with their own source spans. Function-type
+effect labels remain separate effect entries, not nominal type paths. This structural
+preservation has the same [text bounds and trailing-comma count limitation](#explicit-call-type-arguments)
+as explicit call type arguments. It does not establish semantic validity or
+change block scope. The
 [`annotation-path parser tests`](../../crates/veln-syntax/src/tests/deferred_cleanup/annotation_paths.rs)
 check these distinctions in both block forms and in ordinary body annotations.
 

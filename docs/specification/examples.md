@@ -5,6 +5,11 @@ update-when: The user-facing application examples, executable specification case
 
 # Executable Examples
 
+The application launchers build the CLI by default, including the
+[embedded language reference](language-reference-catalog.md#usage). Check the
+repository-root `README.md` for build prerequisites and each example's README
+for additional tools.
+
 For a runnable application, start with the
 Order desk at `examples/order_desk/README.md`: a Veln HTTP/2
 backend and a TypeScript browser UI with integration checks in CI.
