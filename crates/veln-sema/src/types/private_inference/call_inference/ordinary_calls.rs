@@ -10,7 +10,7 @@ pub(super) fn infer_private_ordinary_call(
     if let Some(progress) =
         infer_private_ordinary_instance(signature, &arguments, expected, context)
     {
-        context.accepted &= progress.complete || progress.result_only_pending;
+        context.accepted &= progress.arguments_accepted();
         if context.retry_generic_arguments {
             progress.into_result_type()
         } else {
@@ -79,7 +79,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
                 &mut progress,
             );
         }
-        if progress.complete && (retry || local_completion.iter().any(|needed| *needed)) {
+        if progress.is_complete() && (retry || local_completion.iter().any(|needed| *needed)) {
             context.bindings.commit_inference_transaction();
         } else {
             context.bindings.rollback_inference_transaction();

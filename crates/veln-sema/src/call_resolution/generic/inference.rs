@@ -3,17 +3,30 @@ use super::*;
 pub(crate) struct InstanceProgress {
     pub(crate) instance: GenericCallInstance,
     pub(crate) ordinary_arguments: Vec<Type>,
-    pub(crate) complete: bool,
-    // All arguments are concrete; only binders occurring in the result remain.
-    // This may initialize a pending monotype, unlike an unselected callback.
-    pub(crate) result_only_pending: bool,
+    pub(crate) admission: InstanceAdmission,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InstanceAdmission {
+    Complete,
+    ArgumentsAcceptedResultPending,
+    ShapeOnly,
 }
 
 impl InstanceProgress {
+    pub(crate) fn is_complete(&self) -> bool {
+        self.admission == InstanceAdmission::Complete
+    }
+
+    pub(crate) fn arguments_accepted(&self) -> bool {
+        matches!(
+            self.admission,
+            InstanceAdmission::Complete | InstanceAdmission::ArgumentsAcceptedResultPending
+        )
+    }
+
     pub(crate) fn into_result_type(self) -> Type {
-        // An unused, unresolved binder must not look like a completed concrete
-        // result. Unknown-bearing results expose only independent sibling facts.
-        if self.complete || self.instance.result.contains_unknown() {
+        if self.is_complete() || self.instance.result.contains_unknown() {
             self.instance.result
         } else {
             Type::Unknown
@@ -38,8 +51,6 @@ pub(crate) struct InstanceArgument {
     pub(crate) accepted: bool,
 }
 
-// Pending is distinct from invalid: concrete sibling fields can constrain an
-// enclosing call, but only a complete instance may be published to consumers.
 pub(crate) fn infer_instance(
     function: &FunctionSignature,
     expected: Option<&Type>,
@@ -238,11 +249,16 @@ fn validated_instance_progress(
             result,
             callsite: function.callsite,
         },
-        complete,
-        result_only_pending: !complete
-            && arguments_accepted
+        admission: if complete {
+            InstanceAdmission::Complete
+        } else if arguments_accepted
             && !actuals.iter().any(Type::contains_unknown)
-            && unresolved_parameters_occur_in_result(function, solution),
+            && unresolved_parameters_occur_in_result(function, solution)
+        {
+            InstanceAdmission::ArgumentsAcceptedResultPending
+        } else {
+            InstanceAdmission::ShapeOnly
+        },
     })
 }
 

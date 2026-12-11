@@ -25,7 +25,7 @@ fn unavailable_probes_do_not_multiply_recursive_instance_queries() {
                 &environment,
                 &mut visits,
             );
-            assert_eq!(progress.complete, !ambiguous);
+            assert_eq!(progress.is_complete(), !ambiguous);
             assert_eq!(
                 progress.instance.result,
                 Type::vec(if ambiguous {
@@ -154,7 +154,7 @@ fn unavailable_probe_collects_a_wider_bound_before_contextual_completion() {
                 },
             );
             if expected == Some(&narrow) {
-                assert!(progress.is_none_or(|p| !p.complete));
+                assert!(progress.is_none_or(|p| !p.is_complete()));
             } else {
                 assert_widening_instance(progress, &broad, reverse);
             }
@@ -165,7 +165,7 @@ fn unavailable_probe_collects_a_wider_bound_before_contextual_completion() {
 
 fn assert_widening_instance(progress: Option<InstanceProgress>, broad: &Type, reverse: bool) {
     let progress = progress.expect("compatible independent bounds");
-    assert!(progress.complete);
+    assert!(progress.is_complete());
     assert_eq!(progress.instance.result, *broad);
     let expected_params = if reverse {
         vec![
@@ -179,4 +179,83 @@ fn assert_widening_instance(progress: Option<InstanceProgress>, broad: &Type, re
         ]
     };
     assert_eq!(progress.instance.params, expected_params);
+}
+
+#[test]
+fn instance_admission_separates_complete_results_pending_results_and_shape_only_evidence() {
+    let parsed = veln_syntax::parse(&veln_source::SourceFile::new(
+        "main.veln",
+        concat!(
+            "fn identity<T>(value: T) -> T\n value\nend\n",
+            "fn pending<T>(value: Int) -> Option<T>\n None\nend\n",
+            "fn unused<T>(value: Int) -> Int\n value\nend\n",
+        ),
+    ));
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let module = veln_ast::lower_surface_ast(&parsed.tree);
+    let environment = TypeEnvironment::from_module(&module);
+    for (name, actual, accepted, admission, exposed_result) in [
+        (
+            "identity",
+            Type::int(),
+            true,
+            InstanceAdmission::Complete,
+            Type::int(),
+        ),
+        (
+            "pending",
+            Type::int(),
+            true,
+            InstanceAdmission::ArgumentsAcceptedResultPending,
+            Type::option(Type::Unknown),
+        ),
+        (
+            "unused",
+            Type::int(),
+            true,
+            InstanceAdmission::ShapeOnly,
+            Type::Unknown,
+        ),
+        (
+            "identity",
+            Type::int(),
+            false,
+            InstanceAdmission::ShapeOnly,
+            Type::Unknown,
+        ),
+        (
+            "identity",
+            Type::Unknown,
+            true,
+            InstanceAdmission::ShapeOnly,
+            Type::Unknown,
+        ),
+    ] {
+        let progress = infer_instance_with_evidence(
+            environment.function(name).unwrap(),
+            None,
+            &environment.adts,
+            false,
+            |_, _, _| {
+                Some(InstanceArgument {
+                    ty: actual.clone(),
+                    accepted,
+                })
+            },
+        )
+        .expect(name);
+        assert_eq!(
+            progress.admission, admission,
+            "{name}: accepted={accepted}, actual={actual:?}"
+        );
+        assert_eq!(
+            progress.is_complete(),
+            admission == InstanceAdmission::Complete
+        );
+        assert_eq!(
+            progress.arguments_accepted(),
+            admission != InstanceAdmission::ShapeOnly
+        );
+        assert_eq!(progress.into_result_type(), exposed_result, "{name}");
+    }
 }

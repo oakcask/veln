@@ -19,9 +19,24 @@ pub(crate) struct LexicalNumericShapes {
 
 struct IndexedShape {
     ty: Option<Type>,
-    // Eligibility is frozen at region entry. Some(true) requires source-order
-    // discovery; Some(false) is independent; None has incomplete lexical inputs.
-    ordered: Option<bool>,
+    entry_discovery: EntryDiscovery,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EntryDiscovery {
+    Independent,
+    SourceOrdered,
+    Ineligible,
+}
+
+impl EntryDiscovery {
+    fn combine(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Ineligible, _) | (_, Self::Ineligible) => Self::Ineligible,
+            (Self::SourceOrdered, _) | (_, Self::SourceOrdered) => Self::SourceOrdered,
+            (Self::Independent, Self::Independent) => Self::Independent,
+        }
+    }
 }
 
 // Keep the source-order session off recursive inference frames, and allocate it
@@ -127,9 +142,6 @@ impl LexicalNumericShapes {
             }
             _ => None,
         };
-        // This is a proof over entry-frozen eligibility, not a pending-input
-        // outcome. An unanswered proof stays unanswered for this table even if
-        // real checking later completes an ineligible input.
         self.discovered
             .borrow_mut()
             .insert(expr.node_id, ty.clone());
@@ -146,18 +158,20 @@ impl LexicalNumericShapes {
     }
 
     pub(crate) fn needs_ordered_discovery(&self, operands: &[&Expr]) -> bool {
-        let mut scoped = false;
+        let mut discovery = EntryDiscovery::Independent;
         for expr in operands {
-            let Some(needs_scope) = self
-                .shapes
-                .get(&expr.node_id)
-                .and_then(|shape| shape.ordered)
-            else {
+            discovery = discovery.combine(self.entry_discovery(expr));
+            if discovery == EntryDiscovery::Ineligible {
                 return false;
-            };
-            scoped |= needs_scope;
+            }
         }
-        scoped
+        discovery == EntryDiscovery::SourceOrdered
+    }
+
+    fn entry_discovery(&self, expr: &Expr) -> EntryDiscovery {
+        self.shapes
+            .get(&expr.node_id)
+            .map_or(EntryDiscovery::Ineligible, |shape| shape.entry_discovery)
     }
 
     // Call this for *every* operand in source order, including known primitive
@@ -181,7 +195,9 @@ impl LexicalNumericShapes {
     ) -> Option<Type> {
         #[cfg(test)]
         record_numeric_shape_work();
-        self.shapes.get(&expr.node_id)?.ordered?;
+        if self.entry_discovery(expr) == EntryDiscovery::Ineligible {
+            return None;
+        }
         let ordered = self.ordered.get_or_init(Default::default);
         if let Some(ty) = ordered.shapes.borrow().get(&expr.node_id) {
             return Some(ty.clone());
@@ -226,7 +242,7 @@ impl LexicalNumericShapes {
     ) -> Option<Type> {
         #[cfg(test)]
         record_numeric_shape_work();
-        let mut leaf_eligibility = None;
+        let mut leaf_discovery = EntryDiscovery::Ineligible;
         let ty = match &expr.kind {
             ExprKind::IntLiteral(_) => Some(Type::int()),
             ExprKind::FloatLiteral { .. } => Some(Type::float()),
@@ -253,28 +269,26 @@ impl LexicalNumericShapes {
                 _ => None,
             },
             _ => {
-                leaf_eligibility = self.collect_structured_leaf(expr, local);
+                leaf_discovery = self.collect_structured_leaf(expr, local);
                 None
             }
         };
-        let ordered = self.composed_ordered_eligibility(expr, &ty, leaf_eligibility);
+        let entry_discovery = self.composed_entry_discovery(expr, &ty, leaf_discovery);
         self.shapes.insert(
             expr.node_id,
             IndexedShape {
                 ty: ty.clone(),
-                ordered,
+                entry_discovery,
             },
         );
         ty
     }
 
-    // Freeze leaf eligibility at region entry, not after a speculative probe
-    // completes a formerly unknown input: that completion may still roll back.
     fn collect_structured_leaf(
         &mut self,
         expr: &Expr,
         local: &mut impl FnMut(&str) -> Option<Type>,
-    ) -> Option<bool> {
+    ) -> EntryDiscovery {
         // Pending external inputs already rule out this fast path; avoid a
         // separate scope query until fixed inputs make the result reusable.
         if !self
@@ -284,7 +298,7 @@ impl LexicalNumericShapes {
             .filter_map(|name| local(name))
             .all(|ty| !crate::types::monotype_needs_context(&ty))
         {
-            return None;
+            return EntryDiscovery::Ineligible;
         }
         let scoped = self
             .dependencies()
@@ -292,45 +306,37 @@ impl LexicalNumericShapes {
         if !scoped {
             self.structured.get_mut().insert(expr.node_id, None);
         }
-        Some(scoped)
+        if scoped {
+            EntryDiscovery::SourceOrdered
+        } else {
+            EntryDiscovery::Independent
+        }
     }
 
-    // An arithmetic parent needs ordered discovery if either eligible child
-    // needs it; an ineligible child keeps the entire prefix on the fallback.
-    fn composed_ordered_eligibility(
+    fn composed_entry_discovery(
         &self,
         expr: &Expr,
         ty: &Option<Type>,
-        leaf_eligibility: Option<bool>,
-    ) -> Option<bool> {
+        leaf_discovery: EntryDiscovery,
+    ) -> EntryDiscovery {
         match &expr.kind {
             ExprKind::IntLiteral(_) | ExprKind::FloatLiteral { .. } | ExprKind::NamePath { .. }
                 if ty.is_some() =>
             {
-                Some(false)
+                EntryDiscovery::Independent
             }
             ExprKind::Prefix {
                 op: veln_ast::PrefixOp::Negate,
                 expr,
-            } => self
-                .shapes
-                .get(&expr.node_id)
-                .and_then(|shape| shape.ordered),
+            } => self.entry_discovery(expr),
             ExprKind::Binary {
                 op: BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Multiply | BinaryOp::Divide,
                 left,
                 right,
             } => self
-                .shapes
-                .get(&left.node_id)
-                .and_then(|shape| shape.ordered)
-                .zip(
-                    self.shapes
-                        .get(&right.node_id)
-                        .and_then(|shape| shape.ordered),
-                )
-                .map(|(left, right)| left || right),
-            _ => leaf_eligibility,
+                .entry_discovery(left)
+                .combine(self.entry_discovery(right)),
+            _ => leaf_discovery,
         }
     }
 }
@@ -380,5 +386,42 @@ pub(crate) fn capture_independent_numeric_leaf(
             !crate::types::numeric_shape_requires_scoped_discovery(expr, &mut local)
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod entry_discovery_tests {
+    use super::EntryDiscovery::{Independent, Ineligible, SourceOrdered};
+
+    #[test]
+    fn ineligible_inputs_dominate_ordered_discovery_and_independent_inputs_are_neutral() {
+        for (left, right, expected) in [
+            (Independent, Independent, Independent),
+            (Independent, SourceOrdered, SourceOrdered),
+            (Independent, Ineligible, Ineligible),
+            (SourceOrdered, Independent, SourceOrdered),
+            (SourceOrdered, SourceOrdered, SourceOrdered),
+            (SourceOrdered, Ineligible, Ineligible),
+            (Ineligible, Independent, Ineligible),
+            (Ineligible, SourceOrdered, Ineligible),
+            (Ineligible, Ineligible, Ineligible),
+        ] {
+            assert_eq!(left.combine(right), expected);
+        }
+    }
+
+    #[test]
+    fn discovery_composition_does_not_depend_on_arithmetic_tree_grouping() {
+        let states = [Independent, SourceOrdered, Ineligible];
+        for left in states {
+            for middle in states {
+                for right in states {
+                    assert_eq!(
+                        left.combine(middle).combine(right),
+                        left.combine(middle.combine(right))
+                    );
+                }
+            }
+        }
     }
 }
