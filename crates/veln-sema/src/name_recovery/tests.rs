@@ -421,3 +421,79 @@ fn missing_qualifier_lookup_work_scales_linearly() {
         );
     }
 }
+
+#[test]
+fn scoped_import_classifications_reuse_reentrant_modules_and_restore_nested_modules() {
+    let parse_module = |text| {
+        let source = veln_source::SourceFile::new("module.veln", text);
+        veln_ast::lower_surface_ast(&veln_syntax::parse(&source).tree)
+    };
+    let outer = parse_module("use alpha\n");
+    let inner = parse_module("use beta\n");
+    let before = SCOPED_IMPORT_CLASSIFICATIONS.with(|cache| cache.borrow().len());
+    with_import_classification(&outer, || {
+        let outer_classification = import_classification(&outer);
+        with_import_classification(&inner, || {
+            let inner_classification = import_classification(&inner);
+            assert!(!Rc::ptr_eq(&outer_classification, &inner_classification));
+            with_import_classification(&outer, || {
+                assert!(Rc::ptr_eq(
+                    &outer_classification,
+                    &import_classification(&outer)
+                ));
+                assert!(Rc::ptr_eq(
+                    &inner_classification,
+                    &import_classification(&inner)
+                ));
+            });
+            assert!(Rc::ptr_eq(
+                &inner_classification,
+                &import_classification(&inner)
+            ));
+        });
+        assert!(Rc::ptr_eq(
+            &outer_classification,
+            &import_classification(&outer)
+        ));
+        assert_eq!(
+            SCOPED_IMPORT_CLASSIFICATIONS.with(|cache| cache.borrow().len()),
+            before + 1
+        );
+    });
+    assert_eq!(
+        SCOPED_IMPORT_CLASSIFICATIONS.with(|cache| cache.borrow().len()),
+        before
+    );
+}
+
+#[test]
+fn scoped_import_classifications_remove_only_the_unwound_module() {
+    let source = veln_source::SourceFile::new("outer.veln", "use alpha\n");
+    let outer = veln_ast::lower_surface_ast(&veln_syntax::parse(&source).tree);
+    let source = veln_source::SourceFile::new("inner.veln", "use beta\n");
+    let inner = veln_ast::lower_surface_ast(&veln_syntax::parse(&source).tree);
+    let before = SCOPED_IMPORT_CLASSIFICATIONS.with(|cache| cache.borrow().len());
+    with_import_classification(&outer, || {
+        let outer_classification = import_classification(&outer);
+        let unwound = std::panic::catch_unwind(|| {
+            with_import_classification(&inner, || panic!("exercise scoped cache cleanup"));
+        });
+        assert!(unwound.is_err());
+        assert!(Rc::ptr_eq(
+            &outer_classification,
+            &import_classification(&outer)
+        ));
+        let uncached_inner = import_classification(&inner);
+        with_import_classification(&inner, || {
+            assert!(!Rc::ptr_eq(&uncached_inner, &import_classification(&inner)));
+        });
+        assert_eq!(
+            SCOPED_IMPORT_CLASSIFICATIONS.with(|cache| cache.borrow().len()),
+            before + 1
+        );
+    });
+    assert_eq!(
+        SCOPED_IMPORT_CLASSIFICATIONS.with(|cache| cache.borrow().len()),
+        before
+    );
+}

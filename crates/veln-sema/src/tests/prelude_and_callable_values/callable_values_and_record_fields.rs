@@ -570,3 +570,34 @@ fn suggests_vec_try_map_for_result_returning_map_callback() {
             .any(|related| { related.to_json().contains("Use `vec_try_map`") })
     );
 }
+
+#[test]
+fn local_binding_values_take_precedence_over_same_named_function_declarations() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "fn selected(value: String) -> String\n",
+            "  value\n",
+            "end\n",
+            "pub fn main() -> Int\n",
+            "  let selected: Int = 7\n",
+            "  selected\n",
+            "end\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.expect("checked core should be built");
+    let main = core
+        .functions
+        .iter()
+        .find(|function| function.name == "main")
+        .unwrap();
+    let CoreStmtKind::Return { expr } = &main.body.last().unwrap().kind else {
+        panic!("tail binding value should lower as return");
+    };
+    assert!(matches!(expr.kind, CoreExprKind::Local(_)), "{expr:?}");
+}

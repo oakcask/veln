@@ -68,8 +68,8 @@ pub(crate) struct ImportClassification {
 }
 
 thread_local! {
-    static IMPORT_CLASSIFICATION_SCOPES: RefCell<Vec<(usize, Rc<ImportClassification>)>> =
-        const { RefCell::new(Vec::new()) };
+    static SCOPED_IMPORT_CLASSIFICATIONS: RefCell<HashMap<usize, Rc<ImportClassification>>> =
+        RefCell::new(HashMap::new());
 }
 
 pub(crate) fn with_import_classification<T>(
@@ -77,47 +77,31 @@ pub(crate) fn with_import_classification<T>(
     operation: impl FnOnce() -> T,
 ) -> T {
     let key = module as *const SurfaceModule as usize;
-    let existing = IMPORT_CLASSIFICATION_SCOPES.with(|scopes| {
-        scopes
-            .borrow()
-            .iter()
-            .rev()
-            .find_map(|(candidate, classification)| {
-                (*candidate == key).then(|| Rc::clone(classification))
-            })
-    });
-    if existing.is_some() {
+    let existing = SCOPED_IMPORT_CLASSIFICATIONS
+        .with(|classifications| classifications.borrow().contains_key(&key));
+    if existing {
         return operation();
     }
     let classification = Rc::new(NormalUseGroups::collect(module));
-    IMPORT_CLASSIFICATION_SCOPES.with(|scopes| {
-        scopes.borrow_mut().push((key, classification));
+    SCOPED_IMPORT_CLASSIFICATIONS.with(|classifications| {
+        classifications.borrow_mut().insert(key, classification);
     });
-    struct ScopeGuard(usize);
-    impl Drop for ScopeGuard {
+    struct ImportClassificationScope(usize);
+    impl Drop for ImportClassificationScope {
         fn drop(&mut self) {
-            IMPORT_CLASSIFICATION_SCOPES.with(|scopes| {
-                let popped = scopes.borrow_mut().pop().map(|(key, _)| key);
-                debug_assert_eq!(popped, Some(self.0));
+            SCOPED_IMPORT_CLASSIFICATIONS.with(|classifications| {
+                classifications.borrow_mut().remove(&self.0);
             });
         }
     }
-    let _guard = ScopeGuard(key);
+    let _scope = ImportClassificationScope(key);
     operation()
 }
 
 pub(crate) fn import_classification(module: &SurfaceModule) -> Rc<ImportClassification> {
     let key = module as *const SurfaceModule as usize;
-    IMPORT_CLASSIFICATION_SCOPES
-        .with(|scopes| {
-            scopes
-                .borrow()
-                .iter()
-                .rev()
-                .find_map(|(candidate, classification)| {
-                    (*candidate == key).then(|| Rc::clone(classification))
-                })
-        })
+    SCOPED_IMPORT_CLASSIFICATIONS
+        .with(|classifications| classifications.borrow().get(&key).cloned())
         .unwrap_or_else(|| Rc::new(NormalUseGroups::collect(module)))
 }
 

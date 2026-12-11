@@ -127,18 +127,17 @@ impl FunctionChecker<'_> {
         expected: Option<&ExpectedType>,
     ) -> Type {
         match segments {
-            [name] => self.infer_bare_name(name, expr, expected),
+            [name] => self.infer_nonlocal_bare_name(name, expr, expected),
             _ => self.infer_qualified_function_value(segments, expr, expected),
         }
     }
 
-    fn infer_bare_name(
+    fn infer_nonlocal_bare_name(
         &mut self,
         name: &str,
         expr: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Type {
-        debug_assert!(self.visible_binding_index(name).is_none());
         if self.bare_prelude_import_is_ambiguous(name) {
             return self.ambiguous_function_value(name, expr);
         }
