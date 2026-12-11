@@ -185,8 +185,11 @@ fn recursive_rejection_preserves_inference_shape_without_admitting_completion() 
         .unwrap();
         let key = (None, None, "recursive".to_owned());
         index.restrict_recursive_progress(Some(&key), signature, &mut progress);
-        assert_eq!(progress.complete, accepted);
-        assert!(!progress.result_only_pending);
+        assert_eq!(progress.is_complete(), accepted);
+        assert_ne!(
+            progress.admission,
+            InstanceAdmission::ArgumentsAcceptedResultPending
+        );
         assert_eq!(progress.instance.params, instance.params);
         assert_eq!(progress.instance.result, instance.result);
     }

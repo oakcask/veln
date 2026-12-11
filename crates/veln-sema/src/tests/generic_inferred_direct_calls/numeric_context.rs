@@ -550,11 +550,8 @@ fn measure_structured_numeric_source(leaf: &str, terms: usize, source: &str) -> 
     ]
 }
 
-// A speculative query can complete an input and then roll it back while the
-// outer arithmetic region remains alive. It must not make a leaf that was
-// pending at region entry eligible for retained shape evidence.
 #[test]
-fn structured_numeric_regions_do_not_adopt_speculative_inputs() {
+fn structured_numeric_regions_freeze_pending_input_eligibility_at_entry() {
     let parsed = parse(&SourceFile::new(
         "main.veln",
         "fn value() -> Int\n x.value + x.value\nend\n",
@@ -564,13 +561,13 @@ fn structured_numeric_regions_do_not_adopt_speculative_inputs() {
     let veln_ast::BodyLineKind::Expr { expr } = &module.functions[0].body[0].kind else {
         panic!()
     };
-    let mut shapes = crate::operator_rules::LexicalNumericShapes::default();
+    let mut frozen_before_completion = crate::operator_rules::LexicalNumericShapes::default();
     let mut bound = Type::Record(vec![("value".into(), Type::Unknown)]);
-    shapes.enter(expr, |_| Some(bound.clone()));
+    frozen_before_completion.enter(expr, |_| Some(bound.clone()));
     bound = Type::Record(vec![("value".into(), Type::float())]);
     let mut probes = 0;
     assert_eq!(
-        shapes.shape_with_stable_leaves(expr, |_| {
+        frozen_before_completion.shape_with_stable_leaves(expr, |_| {
             probes += 1;
             bound.record_field("value").cloned()
         }),
@@ -581,13 +578,11 @@ fn structured_numeric_regions_do_not_adopt_speculative_inputs() {
         "pending entry inputs must not launch retained probes"
     );
 
-    // A new region after committed completion can discover and compose both
-    // fields once. Repeated overlapping queries then do no leaf preparation.
-    shapes = Default::default();
-    shapes.enter(expr, |_| Some(bound.clone()));
+    let mut fresh_after_completion = crate::operator_rules::LexicalNumericShapes::default();
+    fresh_after_completion.enter(expr, |_| Some(bound.clone()));
     for _ in 0..3 {
         assert_eq!(
-            shapes.shape_with_stable_leaves(expr, |_| {
+            fresh_after_completion.shape_with_stable_leaves(expr, |_| {
                 probes += 1;
                 bound.record_field("value").cloned()
             }),

@@ -312,10 +312,7 @@ impl ExplicitCallTypes {
         progress: &mut InstanceProgress,
     ) {
         if !self.recursive_arguments_accepted(caller, function, &progress.ordinary_arguments) {
-            // Keep the instantiated shape as constraint evidence, but neither
-            // a complete nor a result-only pending instance was admitted.
-            progress.complete = false;
-            progress.result_only_pending = false;
+            progress.admission = InstanceAdmission::ShapeOnly;
         }
     }
 

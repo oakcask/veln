@@ -414,9 +414,7 @@ pub(super) fn inferred_ordinary_call_effects(
     context: &ExprEffectContext<'_>,
 ) -> Option<(Vec<String>, EffectCallContext)> {
     let (progress, bindings) = infer_effect_call_instance(signature, args, expected, context)?;
-    // A callable shape is constraint evidence, not a selected callback. Only
-    // accepted arguments can retain effects while a result completes later.
-    (progress.complete || progress.result_only_pending).then(|| {
+    progress.arguments_accepted().then(|| {
         (
             signature.effects.clone(),
             EffectCallContext {
@@ -499,8 +497,7 @@ fn type_for_inferred_effect_call(
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
     infer_effect_call_instance(signature, args, Some(expected), context).map(|(progress, _)| {
-        if !progress.complete
-            && !progress.result_only_pending
+        if !progress.arguments_accepted()
             && let Some(incomplete) = context.incomplete_argument
         {
             incomplete.set(true);
