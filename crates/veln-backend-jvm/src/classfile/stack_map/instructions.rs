@@ -12,7 +12,7 @@ fn execute_instruction(
     let opcode = *code
         .get(offset)
         .ok_or_else(|| stack_map_error("instruction offset is outside method code"))?;
-    let end = instruction_end(code, offset)?;
+    instruction_end(code, offset)?;
     let successors = Vec::new();
     match opcode {
         0x00..=0x14 => execute_constant_instruction(pool, code, offset, opcode, &mut frame)?,
@@ -45,7 +45,6 @@ fn execute_instruction(
             )));
         }
     }
-    debug_assert!(end <= code.len());
     Ok((Some(frame), successors))
 }
 

@@ -52,8 +52,12 @@ fn generic_bounds_complete_structural_holes_without_changing_empty_bound_policy(
             Some(complete.clone())
         );
     }
-    // A single incomplete contribution retains its shape instead of turning
-    // into an unconstrained root hole.
+}
+
+#[test]
+fn a_single_incomplete_bound_retains_its_structure() {
+    let adts = AdtRegistry::from_validated_source_less_descriptors(vec![]).unwrap();
+    let left = record(&[("a", Type::int()), ("b", Type::Unknown)]);
     assert_eq!(
         bounded_generic_join_refs(&adts, &[&left]),
         Some(left.clone())
@@ -90,8 +94,18 @@ fn nested_callback_bounds_keep_input_meets_result_joins_and_effect_union() {
             bounded_generic_join_refs(&adts, &contributions),
             Some(joined.clone())
         );
-        // Neither contributed callback accepts the other. A meet must not
-        // reuse the structural join merely because the scheduler is shared.
+    }
+}
+
+#[test]
+fn unrelated_callback_meets_do_not_reuse_structurally_synthesized_joins() {
+    let adts = AdtRegistry::from_validated_source_less_descriptors(vec![]).unwrap();
+    let narrow = record(&[("id", Type::int())]);
+    let wide = record(&[("id", Type::int()), ("label", Type::string())]);
+    let first = record(&[("callback", variadic_callback(&narrow, &wide, &["zeta"]))]);
+    let second = record(&[("callback", variadic_callback(&wide, &narrow, &["alpha"]))]);
+    for contributions in [[&first, &second], [&second, &first]] {
+        assert!(bounded_join_refs(&adts, &contributions).is_some());
         assert_eq!(bounded_meet_refs(&adts, &contributions), None);
     }
 }
@@ -126,5 +140,52 @@ fn generic_callback_bounds_complete_holes_in_fixed_and_variadic_inputs() {
             bounded_generic_join_refs(&adts, &contributions),
             Some(complete.clone())
         );
+    }
+}
+
+#[test]
+fn contributed_candidate_cache_matches_all_pairs_after_every_admission() {
+    let adts = AdtRegistry::from_validated_source_less_descriptors(vec![]).unwrap();
+    let candidates = [
+        record(&[("id", Type::int())]),
+        record(&[("id", Type::int()), ("label", Type::string())]),
+        record(&[("other", Type::int())]),
+    ];
+    for direction in [BoundDirection::Join, BoundDirection::Meet] {
+        for sequence in 0..3_usize.pow(5) {
+            let mut sequence = sequence;
+            let mut contributions = Vec::new();
+            let mut state = ContributedCandidateState::new_refs(&adts, &[], direction);
+            assert!(state.valid.is_empty());
+            assert_eq!(state.result(), None);
+            for _ in 0..5 {
+                contributions.push(&candidates[sequence % 3]);
+                sequence /= 3;
+                state.admit_refs(&adts, &contributions);
+                let expected_valid = contributions
+                    .iter()
+                    .map(|candidate| {
+                        contributions
+                            .iter()
+                            .all(|other| candidate_relation(candidate, other, direction, &adts))
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(state.valid, expected_valid);
+                let expected_selected = contributions
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, _)| expected_valid[*index])
+                    .min_by_key(|(_, candidate)| candidate_order_key(candidate))
+                    .map(|(index, _)| index);
+                assert_eq!(state.selected, expected_selected);
+                assert_eq!(
+                    state.result(),
+                    expected_selected.map(|index| contributions[index].clone())
+                );
+                let rebuilt = ContributedCandidateState::new_refs(&adts, &contributions, direction);
+                assert_eq!(state.valid, rebuilt.valid);
+                assert_eq!(state.result(), rebuilt.result());
+            }
+        }
     }
 }

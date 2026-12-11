@@ -36,7 +36,7 @@ impl BoundedJoin {
         let resolved = if let Some(state) = &function_candidates {
             state.result(&contributions)
         } else if let Some(state) = &fallback {
-            state.result(&contributions)
+            state.result()
         } else {
             bounded_join(adts, &contributions)
         };
@@ -60,7 +60,7 @@ impl BoundedJoin {
         }
         if let Some(fallback) = &mut self.fallback {
             fallback.admit(adts, &self.contributions);
-            let resolved = fallback.result(&self.contributions);
+            let resolved = fallback.result();
             self.replace_resolved(resolved);
             return;
         }
@@ -150,7 +150,6 @@ impl ContributedCandidateState {
 
     fn admit_refs(&mut self, adts: &AdtRegistry, contributions: &[&Type]) {
         let new_index = contributions.len() - 1;
-        debug_assert_eq!(self.valid.len(), new_index);
         let representative = self.valid.iter().position(|valid| *valid);
         let prior_candidates_remain_valid = representative.is_some_and(|index| {
             candidate_relation(
@@ -195,13 +194,7 @@ impl ContributedCandidateState {
         self.update_resolved(contributions, selected);
     }
 
-    fn result(&self, contributions: &[Type]) -> Option<Type> {
-        let contributions = contributions.iter().collect::<Vec<_>>();
-        self.result_refs(&contributions)
-    }
-
-    fn result_refs(&self, contributions: &[&Type]) -> Option<Type> {
-        debug_assert_eq!(self.valid.len(), contributions.len());
+    fn result(&self) -> Option<Type> {
         if let Some(resolved) = &self.resolved {
             record_bounded_result_materialization(resolved);
         }
@@ -335,13 +328,9 @@ impl FunctionCandidateStates {
         let contribution_refs = contributions.iter().collect::<Vec<_>>();
         let effects = collect_function_bound_parts(&contribution_refs)?.effects;
         let parameter_count = functions.first()?.params.len();
-        let mut params = self.result_params(&functions, parameter_count)?;
+        let mut params = self.result_params(parameter_count)?;
         let variadic = if self.has_variadic {
-            let candidates = functions
-                .iter()
-                .map(|function| function.variadic.expect("variadic shape was checked"))
-                .collect::<Vec<_>>();
-            let Some(variadic) = self.inputs[parameter_count].result_refs(&candidates) else {
+            let Some(variadic) = self.inputs[parameter_count].result() else {
                 drop_types_iteratively(&mut params);
                 return None;
             };
@@ -364,18 +353,10 @@ impl FunctionCandidateStates {
         })
     }
 
-    fn result_params(
-        &self,
-        functions: &[FunctionBoundParts<'_>],
-        parameter_count: usize,
-    ) -> Option<Vec<Type>> {
+    fn result_params(&self, parameter_count: usize) -> Option<Vec<Type>> {
         let mut params = Vec::with_capacity(parameter_count);
-        for (index, state) in self.inputs.iter().take(parameter_count).enumerate() {
-            let candidates = functions
-                .iter()
-                .map(|function| &function.params[index])
-                .collect::<Vec<_>>();
-            let Some(param) = state.result_refs(&candidates) else {
+        for state in self.inputs.iter().take(parameter_count) {
+            let Some(param) = state.result() else {
                 drop_types_iteratively(&mut params);
                 return None;
             };

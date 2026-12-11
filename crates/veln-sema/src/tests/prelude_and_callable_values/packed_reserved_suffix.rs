@@ -1,7 +1,21 @@
 use super::*;
 
-fn assert_supported_trailing_reserved_widths(total_bit_width: u8) {
-    debug_assert!(matches!(total_bit_width, 8 | 16 | 24 | 32));
+#[derive(Clone, Copy)]
+enum PackedWidth {
+    OneByte = 8,
+    TwoBytes = 16,
+    ThreeBytes = 24,
+    FourBytes = 32,
+}
+
+#[derive(Clone, Copy)]
+enum UnsupportedSuffixWidth {
+    TwoBytes = 16,
+    ThreeBytes = 24,
+}
+
+fn assert_supported_trailing_reserved_widths(width: PackedWidth) {
+    let total_bit_width = width as u8;
 
     for visible_width in 1..=7 {
         let reserved_width = total_bit_width - visible_width;
@@ -78,8 +92,8 @@ fn assert_supported_trailing_reserved_widths(total_bit_width: u8) {
     }
 }
 
-fn assert_supported_leading_reserved_widths(total_bit_width: u8) {
-    debug_assert!(matches!(total_bit_width, 8 | 16 | 24 | 32));
+fn assert_supported_leading_reserved_widths(width: PackedWidth) {
+    let total_bit_width = width as u8;
 
     for reserved_width in (total_bit_width - 7)..=(total_bit_width - 1) {
         let visible_width = total_bit_width - reserved_width;
@@ -152,8 +166,8 @@ fn assert_supported_leading_reserved_widths(total_bit_width: u8) {
     }
 }
 
-fn assert_unsupported_trailing_reserved_shapes(total_bit_width: u8) {
-    debug_assert!(matches!(total_bit_width, 16 | 24));
+fn assert_unsupported_trailing_reserved_shapes(width: UnsupportedSuffixWidth) {
+    let total_bit_width = width as u8;
 
     let source = SourceFile::new(
         "main.veln",
@@ -212,50 +226,50 @@ fn assert_unsupported_trailing_reserved_shapes(total_bit_width: u8) {
 
 #[test]
 fn generated_schema_helpers_accept_all_one_byte_packed_reserved_suffix_widths() {
-    assert_supported_trailing_reserved_widths(8);
+    assert_supported_trailing_reserved_widths(PackedWidth::OneByte);
 }
 
 #[test]
 fn generated_schema_helpers_accept_all_two_byte_packed_reserved_suffix_widths() {
-    assert_supported_trailing_reserved_widths(16);
+    assert_supported_trailing_reserved_widths(PackedWidth::TwoBytes);
 }
 
 #[test]
 fn generated_schema_helpers_accept_all_three_byte_packed_reserved_suffix_widths() {
-    assert_supported_trailing_reserved_widths(24);
+    assert_supported_trailing_reserved_widths(PackedWidth::ThreeBytes);
 }
 
 #[test]
 fn generated_schema_helpers_accept_all_four_byte_packed_reserved_suffix_widths() {
-    assert_supported_trailing_reserved_widths(32);
+    assert_supported_trailing_reserved_widths(PackedWidth::FourBytes);
 }
 
 #[test]
 fn generated_schema_helpers_accept_all_one_byte_packed_reserved_widths() {
-    assert_supported_leading_reserved_widths(8);
+    assert_supported_leading_reserved_widths(PackedWidth::OneByte);
 }
 
 #[test]
 fn generated_schema_helpers_accept_all_two_byte_packed_reserved_widths() {
-    assert_supported_leading_reserved_widths(16);
+    assert_supported_leading_reserved_widths(PackedWidth::TwoBytes);
 }
 
 #[test]
 fn generated_schema_helpers_accept_all_three_byte_packed_reserved_widths() {
-    assert_supported_leading_reserved_widths(24);
+    assert_supported_leading_reserved_widths(PackedWidth::ThreeBytes);
 }
 
 #[test]
 fn generated_schema_helpers_accept_all_four_byte_packed_reserved_widths() {
-    assert_supported_leading_reserved_widths(32);
+    assert_supported_leading_reserved_widths(PackedWidth::FourBytes);
 }
 
 #[test]
 fn generated_schema_helpers_reject_unsupported_two_byte_packed_reserved_suffix_shapes() {
-    assert_unsupported_trailing_reserved_shapes(16);
+    assert_unsupported_trailing_reserved_shapes(UnsupportedSuffixWidth::TwoBytes);
 }
 
 #[test]
 fn generated_schema_helpers_reject_unsupported_three_byte_packed_reserved_suffix_shapes() {
-    assert_unsupported_trailing_reserved_shapes(24);
+    assert_unsupported_trailing_reserved_shapes(UnsupportedSuffixWidth::ThreeBytes);
 }
