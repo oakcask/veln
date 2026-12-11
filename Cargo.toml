@@ -70,6 +70,8 @@ veln-test = { path = "crates/veln-test" }
 unsafe_code = "forbid"
 
 # Compiler and model workloads retain deterministic work-count assertions in
-# debug builds; optimize execution without disabling those checks or symbols.
+# debug builds; retain assertions and line-table backtraces while keeping
+# optimized compiler archives within the guarded build's memory budget.
 [profile.test]
 opt-level = 1
+debug = 1
