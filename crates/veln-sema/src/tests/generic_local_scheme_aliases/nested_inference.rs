@@ -262,9 +262,8 @@ fn leaf_capture_queries(alias: bool, annotated: bool) -> Vec<usize> {
     for pair in measurements.windows(2) {
         assert!(pair[1] * 2 <= pair[0] * 5, "{measurements:?}");
     }
-    // At depth 8 the pending forms use about 2,600 queries, versus
-    // about 4,200 for the annotated controls. A shared 6,000-query
-    // ceiling leaves headroom for both, but rejects the old 24,654 /
+    // A shared 6,000-query ceiling leaves headroom for both pending
+    // locals and annotated controls, but rejects the old 24,654 /
     // 24,534 amplification even though it passed the ratio check.
     assert!(
         measurements[4] < 6_000,

@@ -1,0 +1,27 @@
+publication.veln:8:1: error[type.variant_refinement_private]: public function alias exposes private variant `publication::State::Hidden`
+  note: publication.veln:5:46: Result of target function `original` contains this refinement.
+  note: publication.veln:3:2: Private variant `publication::State::Hidden` is declared here.
+  note: publication.veln:8:1: Public function alias `renamed` exposes the target signature.
+host.veln:12:19: error[name.unresolved]: unresolved type `Missing`
+nested.veln:16:39: error[type.mismatch]: expected `fn(fn() -> Int) -> fn() -> Int`, but found `fn(fn() -> Int effects [net]) -> fn() -> Int effects [net]`
+  note: nested.veln:7:1: Nested type comparison failed at function result -> effect set (expected type accepts actual type).
+  note: nested.veln:7:1: Callee parameter type declared here.
+  note: nested.veln:16:2: Explicit type arguments fix this call's parameter types here.
+  note: nested.veln:7:11: Effect row `E` declared here.
+  note: nested.veln:7:12: Type parameter `T` declared here.
+nominal.veln:7:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: nominal.veln:8:2: Call to `consume` requires this effect.
+publication.veln:11:14: error[name.unresolved]: unresolved value `chained`
+publication.veln:12:2: error[type.explicit_type_arguments]: monomorphic value does not accept type arguments
+recovery.veln:9:21: error[name.unresolved]: unresolved type `Missing`
+recovery.veln:9:30: error[type.mismatch]: expected `Int`, but found `String`
+  note: recovery.veln:9:8: Explicit type arguments fix this call's parameter types here.
+  note: recovery.veln:1:12: Effect row `E` declared here.
+  note: recovery.veln:1:13: Type parameter `T` declared here.
+  note: recovery.veln:1:16: Type parameter `U` declared here.
+recovery.veln:16:30: error[name.unresolved]: unresolved type `Missing`
+recovery.veln:17:6: error[type.local_inference_incomplete]: omitted local binding `alias` has no concrete inferred type
+  note: recovery.veln:17:6: Add a type annotation or a later same-function use that fixes the type.
+recovery.veln:22:15: error[name.unresolved]: unresolved type `Missing`
+recovery.veln:21:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: recovery.veln:21:1: Add a return type annotation.

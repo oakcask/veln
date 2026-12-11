@@ -1,0 +1,11 @@
+# Compiler/CLI contract: diagnose invalid local effect annotations at their
+# own effect/row spans, without admitting invocation effects or local completion.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

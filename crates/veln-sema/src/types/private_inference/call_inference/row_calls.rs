@@ -27,28 +27,69 @@ pub(super) fn infer_private_row_call(
         };
         let masked = mask_call_bound_effect_row(param, row);
         let outcome = context.infer_expected_outcome(arg, &masked);
-        accepted &= outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown;
+        accepted &= outcome.is_complete_argument();
         comparisons.push((param, outcome.ty));
+    }
+    if let Some(first) = args.first() {
+        replay_private_row_comparisons(first, Some(row), &mut comparisons, context);
     }
     let substitutions = solve_call_bound_effect_row(
         Some(row),
         comparisons.iter().map(|(param, actual)| (*param, actual)),
     );
     accepted &= *context.failures == before
-        && comparisons.iter().all(|(param, actual)| {
-            crate::type_relations::is_assignable_with_registry(
-                &instantiate_effect_rows_in_type(param, &substitutions),
-                actual,
-                context.adts,
-            )
-        });
+        && substituted_arguments_are_assignable(&comparisons, &substitutions, context.adts);
+    finish_row_call_inference(return_type, &substitutions, accepted, context)
+}
+
+// Commit completion and the instantiated result together, or roll both back.
+fn finish_row_call_inference(
+    return_type: &Type,
+    substitutions: &crate::effect_rows::EffectRowSubstitutions,
+    accepted: bool,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
     if accepted {
         context.bindings.commit_inference_transaction();
-        instantiate_effect_rows_in_type(return_type, &substitutions)
+        instantiate_effect_rows_in_type(return_type, substitutions)
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
         context.accepted = false;
         Type::Unknown
     }
+}
+
+pub(in crate::types::private_inference) fn replay_private_row_comparisons(
+    expr: &Expr,
+    row: Option<&str>,
+    comparisons: &mut [(&Type, Type)],
+    context: &PrivateSignatureInferContext<'_, '_>,
+) {
+    if let Some(signatures) = context.signatures_by_path {
+        crate::types::call_query_facts::replay_row_comparisons(
+            expr,
+            row,
+            comparisons,
+            context.current_module,
+            context.current_package,
+            &signatures.cyclic_effect_arguments,
+            signatures.effect_observations.as_deref(),
+            context.adts,
+        );
+    }
+}
+
+fn substituted_arguments_are_assignable(
+    comparisons: &[(&Type, Type)],
+    substitutions: &crate::effect_rows::EffectRowSubstitutions,
+    adts: &AdtRegistry,
+) -> bool {
+    comparisons.iter().all(|(param, actual)| {
+        crate::type_relations::is_assignable_with_registry(
+            &instantiate_effect_rows_in_type(param, substitutions),
+            actual,
+            adts,
+        )
+    })
 }

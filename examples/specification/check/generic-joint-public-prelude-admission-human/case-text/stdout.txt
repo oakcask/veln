@@ -1,0 +1,8 @@
+main.veln:21:2: error[name.ambiguous]: ambiguous call_target `int_to_string`
+  note: main.veln:1:1: Imported module `first` exports `int_to_string`; use `first::int_to_string` to select it.
+  note: main.veln:2:1: Imported module `second` exports `int_to_string`; use `second::int_to_string` to select it.
+  note: main.veln:1:1: Imported module `std::prelude` exports `int_to_string`; use `prelude::int_to_string` to select it.
+main.veln:28:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:29:2: Call to `wrapper` requires this effect.
+main.veln:28:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:29:2: Call to `wrapper` requires this effect.

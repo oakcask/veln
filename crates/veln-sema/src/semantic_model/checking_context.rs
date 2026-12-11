@@ -62,8 +62,31 @@ pub(crate) struct EffectUse {
     pub(crate) symbol: String,
 }
 
+// Clones used by disposable lexical subsets keep declaration identity even
+// when their local indices and alias-group numbers are remapped.
+#[derive(Clone, Default)]
+pub(crate) struct BindingIdentity(std::sync::Arc<()>);
+
+impl PartialEq for BindingIdentity {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for BindingIdentity {}
+impl PartialOrd for BindingIdentity {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for BindingIdentity {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        std::sync::Arc::as_ptr(&self.0).cmp(&std::sync::Arc::as_ptr(&other.0))
+    }
+}
+
 #[cfg_attr(not(test), derive(Clone))]
 pub(crate) struct Binding {
+    pub(crate) identity: BindingIdentity,
     pub(crate) name: String,
     pub(crate) ty: Type,
     pub(crate) transparent_alias_group: Option<usize>,
@@ -76,6 +99,12 @@ pub(crate) struct Binding {
     pub(crate) generic_scheme: Option<std::sync::Arc<crate::types::FunctionSignature>>,
     pub(crate) schema_encode_callable: bool,
     pub(crate) is_diagnosed_unknown: bool,
+    // Private queries may retain a rejected initializer's diagnostic shape.
+    // Reading that shape must not certify a result or signature constraint.
+    pub(crate) private_recovery_only: super::ResultRecovery,
+    // Selected-value signature eligibility survives local transport separately
+    // from diagnostic recovery. None leaves ordinary local inference unchanged.
+    pub(crate) private_selected_constraints: Option<super::ResultRecovery>,
 }
 
 #[derive(Clone)]
@@ -98,6 +127,7 @@ impl Clone for Binding {
     fn clone(&self) -> Self {
         BINDING_CLONES.set(BINDING_CLONES.get() + 1);
         Self {
+            identity: self.identity.clone(),
             name: self.name.clone(),
             ty: self.ty.clone(),
             transparent_alias_group: self.transparent_alias_group,
@@ -109,6 +139,8 @@ impl Clone for Binding {
             generic_scheme: self.generic_scheme.clone(),
             schema_encode_callable: self.schema_encode_callable,
             is_diagnosed_unknown: self.is_diagnosed_unknown,
+            private_recovery_only: self.private_recovery_only.clone(),
+            private_selected_constraints: self.private_selected_constraints.clone(),
         }
     }
 }
@@ -137,6 +169,7 @@ pub(crate) fn max_scoped_binding_count() -> usize {
 impl Binding {
     pub(crate) fn new(name: String, ty: Type) -> Self {
         Self {
+            identity: Default::default(),
             name,
             ty,
             transparent_alias_group: None,
@@ -148,11 +181,14 @@ impl Binding {
             generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
+            private_recovery_only: Default::default(),
+            private_selected_constraints: None,
         }
     }
 
     pub(crate) fn builtin_callsite() -> Self {
         Self {
+            identity: Default::default(),
             name: "callsite".to_string(),
             ty: Type::source_location(),
             transparent_alias_group: None,
@@ -164,11 +200,14 @@ impl Binding {
             generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
+            private_recovery_only: Default::default(),
+            private_selected_constraints: None,
         }
     }
 
     pub(crate) fn private_function_value(name: String, ty: Type, target: FunctionKey) -> Self {
         Self {
+            identity: Default::default(),
             name,
             ty,
             transparent_alias_group: None,
@@ -180,11 +219,14 @@ impl Binding {
             generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: false,
+            private_recovery_only: Default::default(),
+            private_selected_constraints: None,
         }
     }
 
     pub(crate) fn diagnosed_unknown(name: String, ty: Type) -> Self {
         Self {
+            identity: Default::default(),
             name,
             ty,
             transparent_alias_group: None,
@@ -196,6 +238,8 @@ impl Binding {
             generic_scheme: None,
             schema_encode_callable: false,
             is_diagnosed_unknown: true,
+            private_recovery_only: Default::default(),
+            private_selected_constraints: None,
         }
     }
 }

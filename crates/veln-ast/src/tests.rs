@@ -6,6 +6,7 @@ mod direct_conditionals;
 mod function_body;
 mod invalid_names;
 mod legacy_wire;
+mod nested_generic_type_paths;
 mod node_id_inventory;
 mod predicate_remainders;
 mod traversal;

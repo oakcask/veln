@@ -1,0 +1,12 @@
+# Compiler/CLI contract: typed-call annotation refusals retain their source
+# diagnostics, legal invocations retain stdio, and selected clean fields alone
+# constrain private parameters. Exact human output also checks related notes.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

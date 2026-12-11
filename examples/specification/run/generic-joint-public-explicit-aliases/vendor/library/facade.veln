@@ -1,0 +1,4 @@
+use api
+pub fn exported = chained
+pub fn chained = api::bounded
+pub type Item = api::Item

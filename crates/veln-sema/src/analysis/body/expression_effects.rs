@@ -119,6 +119,15 @@ impl<'a> FunctionChecker<'a> {
         expr: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Type {
+        if self.cyclic_argument_replay != Some(expr.node_id)
+            && self.environment.has_cyclic_effect_argument(
+                expr,
+                expected.map(|e| &e.ty),
+                self.function,
+            )
+        {
+            return self.infer_cyclic_effect_argument(expr, expected);
+        }
         #[cfg(test)]
         crate::call_resolution::generic::inference_work::record_checker_visit();
         if let Some(inferred) = self.infer_atomic_expr(expr, expected) {
@@ -179,8 +188,9 @@ impl<'a> FunctionChecker<'a> {
             ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
                 self.infer_begin_body(body, expected)
             }
-            ExprKind::Prefix { op, expr } => self.infer_prefix(*op, expr, expected),
-            ExprKind::Binary { op, left, right } => self.infer_binary(*op, left, right, expected),
+            ExprKind::Prefix { .. } | ExprKind::Binary { .. } => {
+                self.infer_numeric_operator(expr, expected)
+            }
             ExprKind::Missing
             | ExprKind::Hole { .. }
             | ExprKind::NamePath { .. }
@@ -218,6 +228,32 @@ impl<'a> FunctionChecker<'a> {
             ExprKind::TypeApply { .. } => Some(Type::Unknown),
             _ => None,
         }
+    }
+
+    #[inline(never)]
+    fn infer_cyclic_effect_argument(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> Type {
+        // Only a retained feedback comparison needs this extra query frame.
+        // Ordinary/generated numeric expressions keep the direct recursive path.
+        let previous = self.cyclic_argument_replay.replace(expr.node_id);
+        let diagnostics_before = self.diagnostics.len();
+        let actual = self.infer_expr(expr, expected);
+        self.cyclic_argument_replay = previous;
+        // A more specific nested comparison already reports this rejected
+        // value. Do not replay its aggregate witness into a second cascade.
+        if self.diagnostics[diagnostics_before..]
+            .iter()
+            .any(|d| d.id == "type.mismatch")
+        {
+            return actual;
+        }
+        self.environment
+            .cyclic_effect_argument(expr, expected.map(|e| &e.ty), &actual, self.function)
+            .cloned()
+            .unwrap_or(actual)
     }
 
     fn infer_try_with_defer_restriction(

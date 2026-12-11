@@ -78,6 +78,7 @@ fn assert_rejected_input_queries(source: &SourceFile) {
         &[],
         &mut [],
         Some(environment.adts.clone()),
+        &environment,
         &explicit_calls,
     );
     let context = inference.function_context();
@@ -159,6 +160,7 @@ fn assert_transport_queries(source: &SourceFile, accepted: bool) {
         &[],
         &mut [],
         Some(environment.adts.clone()),
+        &environment,
         &explicit_calls,
     );
     let context = inference.function_context();

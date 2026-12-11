@@ -49,6 +49,7 @@ use veln_literals::parse_integer_literal;
 mod effects;
 mod module_boundaries;
 mod names_and_aliases;
+mod reserved_bits_diagnostics;
 pub(crate) mod schema_composition;
 mod schema_dispatch;
 mod schema_dispatch_helpers;
@@ -61,7 +62,10 @@ mod schema_type_references;
 mod schema_validation;
 mod schema_variant_refinement_decode;
 
-pub(crate) use effects::{check_declared_effect_labels, check_type_effect_labels};
+pub(crate) use effects::{
+    check_declared_effect_labels, check_explicit_type_effect_labels,
+    check_local_type_effect_labels, check_type_effect_labels,
+};
 pub(in crate::analysis) use module_boundaries::duplicate_name_diagnostic;
 pub(crate) use module_boundaries::{
     check_duplicate_constructor_names, check_duplicate_use_aliases, check_module_boundary,
@@ -73,6 +77,7 @@ pub(crate) use names_and_aliases::{
 };
 pub(in crate::analysis) use schema_composition::format_neutral_schema_encode_helper_diagnostic;
 pub(crate) use schema_entrypoints::{check_schema_field_primitives, check_schema_type_references};
+pub(crate) use schema_type_references::annotation_has_schema_primitive;
 pub(in crate::analysis) use schema_type_references::{
     exact_width_binary_primitive_name, exact_width_schema_primitive_diagnostic,
     lowercase_schema_primitive_position_diagnostic,
@@ -85,6 +90,7 @@ pub(crate) use schema_validation::{
 
 use module_boundaries::*;
 use names_and_aliases::*;
+use reserved_bits_diagnostics::*;
 use schema_composition::*;
 use schema_dispatch::*;
 use schema_dispatch_helpers::*;

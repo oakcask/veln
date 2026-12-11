@@ -1,0 +1,13 @@
+# Compiler execution gate: this marker is reachable only after an admitted
+# typed argument and enclosing joint call; channel values are not inspected.
+fn consume<T, effect E>(value: T) -> T effects [stdio]
+ stdio::println("called")
+ value
+end
+pub fn sink = consume
+pub fn caller() -> Int effects [concurrency]
+ sink<Int>(begin
+  channel::bounded<fn() -> Int effects [Missing]>(1)
+  42
+ end)
+end

@@ -1,0 +1,306 @@
+# CLI contract: JSON diagnostics identify each written effect occurrence,
+# not merely its label's first source slice or a semantic traversal index.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 18
+
+[[json_assert]]
+path = "summary.by_kind"
+equals = {"effect": 18}
+
+[[json_assert]]
+path = "diagnostics.0.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.0.message"
+equals = "function type effect `ghost::Absent` is not known"
+
+[[json_assert]]
+path = "diagnostics.0.span"
+equals = {"file": "main.veln", "start": {"line": 12, "column": 37, "offset": 365}, "end": {"line": 12, "column": 50, "offset": 378}}
+
+[[json_assert]]
+path = "diagnostics.0.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.1.message"
+equals = "function type effect `ghost::Absent` is not known"
+
+[[json_assert]]
+path = "diagnostics.1.span"
+equals = {"file": "main.veln", "start": {"line": 12, "column": 82, "offset": 410}, "end": {"line": 12, "column": 95, "offset": 423}}
+
+[[json_assert]]
+path = "diagnostics.1.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.2.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.2.message"
+equals = "function type effect `ghost::Absent` is not known"
+
+[[json_assert]]
+path = "diagnostics.2.span"
+equals = {"file": "main.veln", "start": {"line": 14, "column": 31, "offset": 504}, "end": {"line": 14, "column": 46, "offset": 519}}
+
+[[json_assert]]
+path = "diagnostics.2.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.3.message"
+equals = "function type effect `ghost::Variadic` is not known"
+
+[[json_assert]]
+path = "diagnostics.3.span"
+equals = {"file": "main.veln", "start": {"line": 15, "column": 27, "offset": 554}, "end": {"line": 15, "column": 42, "offset": 569}}
+
+[[json_assert]]
+path = "diagnostics.3.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.4.message"
+equals = "function type effect `ghost::Absent` is not known"
+
+[[json_assert]]
+path = "diagnostics.4.span"
+equals = {"file": "main.veln", "start": {"line": 16, "column": 28, "offset": 598}, "end": {"line": 16, "column": 41, "offset": 611}}
+
+[[json_assert]]
+path = "diagnostics.4.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.5.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.5.message"
+equals = "function type effect `ghost::Outer` is not known"
+
+[[json_assert]]
+path = "diagnostics.5.span"
+equals = {"file": "main.veln", "start": {"line": 16, "column": 62, "offset": 632}, "end": {"line": 16, "column": 74, "offset": 644}}
+
+[[json_assert]]
+path = "diagnostics.5.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "effect.row_unbound"
+
+[[json_assert]]
+path = "diagnostics.6.message"
+equals = "effect row variable `Unbound` is not bound"
+
+[[json_assert]]
+path = "diagnostics.6.span"
+equals = {"file": "main.veln", "start": {"line": 18, "column": 24, "offset": 690}, "end": {"line": 19, "column": 11, "offset": 704}}
+
+[[json_assert]]
+path = "diagnostics.6.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "effect.row_unbound"
+
+[[json_assert]]
+path = "diagnostics.7.message"
+equals = "effect row variable `Unbound` is not bound"
+
+[[json_assert]]
+path = "diagnostics.7.span"
+equals = {"file": "main.veln", "start": {"line": 20, "column": 28, "offset": 749}, "end": {"line": 20, "column": 38, "offset": 759}}
+
+[[json_assert]]
+path = "diagnostics.7.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.8.id"
+equals = "effect.row_unbound"
+
+[[json_assert]]
+path = "diagnostics.8.message"
+equals = "effect row variable `Unbound` is not bound"
+
+[[json_assert]]
+path = "diagnostics.8.span"
+equals = {"file": "main.veln", "start": {"line": 20, "column": 49, "offset": 770}, "end": {"line": 20, "column": 59, "offset": 780}}
+
+[[json_assert]]
+path = "diagnostics.8.details.boundary"
+equals = "explicit_type_argument"
+
+[[json_assert]]
+path = "diagnostics.9.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.9.message"
+equals = "function type effect `ghost::Absent` is not known"
+
+[[json_assert]]
+path = "diagnostics.9.span"
+equals = {"file": "main.veln", "start": {"line": 21, "column": 46, "offset": 833}, "end": {"line": 21, "column": 59, "offset": 846}}
+
+[[json_assert]]
+path = "diagnostics.9.details.boundary"
+equals = "local_type"
+
+[[json_assert]]
+path = "diagnostics.10.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.10.message"
+equals = "function type effect `ghost::Absent` is not known"
+
+[[json_assert]]
+path = "diagnostics.10.span"
+equals = {"file": "main.veln", "start": {"line": 21, "column": 91, "offset": 878}, "end": {"line": 21, "column": 104, "offset": 891}}
+
+[[json_assert]]
+path = "diagnostics.10.details.boundary"
+equals = "local_type"
+
+[[json_assert]]
+path = "diagnostics.11.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.11.message"
+equals = "function type effect `ghost::Absent` is not known"
+
+[[json_assert]]
+path = "diagnostics.11.span"
+equals = {"file": "main.veln", "start": {"line": 23, "column": 31, "offset": 978}, "end": {"line": 23, "column": 46, "offset": 993}}
+
+[[json_assert]]
+path = "diagnostics.11.details.boundary"
+equals = "local_type"
+
+[[json_assert]]
+path = "diagnostics.12.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.12.message"
+equals = "function type effect `ghost::Variadic` is not known"
+
+[[json_assert]]
+path = "diagnostics.12.span"
+equals = {"file": "main.veln", "start": {"line": 24, "column": 27, "offset": 1028}, "end": {"line": 24, "column": 42, "offset": 1043}}
+
+[[json_assert]]
+path = "diagnostics.12.details.boundary"
+equals = "local_type"
+
+[[json_assert]]
+path = "diagnostics.13.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.13.message"
+equals = "function type effect `ghost::Absent` is not known"
+
+[[json_assert]]
+path = "diagnostics.13.span"
+equals = {"file": "main.veln", "start": {"line": 25, "column": 28, "offset": 1072}, "end": {"line": 25, "column": 41, "offset": 1085}}
+
+[[json_assert]]
+path = "diagnostics.13.details.boundary"
+equals = "local_type"
+
+[[json_assert]]
+path = "diagnostics.14.id"
+equals = "effect.unknown"
+
+[[json_assert]]
+path = "diagnostics.14.message"
+equals = "function type effect `ghost::Outer` is not known"
+
+[[json_assert]]
+path = "diagnostics.14.span"
+equals = {"file": "main.veln", "start": {"line": 25, "column": 62, "offset": 1106}, "end": {"line": 25, "column": 74, "offset": 1118}}
+
+[[json_assert]]
+path = "diagnostics.14.details.boundary"
+equals = "local_type"
+
+[[json_assert]]
+path = "diagnostics.15.id"
+equals = "effect.row_unbound"
+
+[[json_assert]]
+path = "diagnostics.15.message"
+equals = "effect row variable `Unbound` is not bound"
+
+[[json_assert]]
+path = "diagnostics.15.span"
+equals = {"file": "main.veln", "start": {"line": 27, "column": 24, "offset": 1168}, "end": {"line": 28, "column": 11, "offset": 1182}}
+
+[[json_assert]]
+path = "diagnostics.15.details.boundary"
+equals = "local_type"
+
+[[json_assert]]
+path = "diagnostics.16.id"
+equals = "effect.row_unbound"
+
+[[json_assert]]
+path = "diagnostics.16.message"
+equals = "effect row variable `Unbound` is not bound"
+
+[[json_assert]]
+path = "diagnostics.16.span"
+equals = {"file": "main.veln", "start": {"line": 29, "column": 28, "offset": 1227}, "end": {"line": 29, "column": 38, "offset": 1237}}
+
+[[json_assert]]
+path = "diagnostics.16.details.boundary"
+equals = "local_type"
+
+[[json_assert]]
+path = "diagnostics.17.id"
+equals = "effect.row_unbound"
+
+[[json_assert]]
+path = "diagnostics.17.message"
+equals = "effect row variable `Unbound` is not bound"
+
+[[json_assert]]
+path = "diagnostics.17.span"
+equals = {"file": "main.veln", "start": {"line": 29, "column": 49, "offset": 1248}, "end": {"line": 29, "column": 59, "offset": 1258}}
+
+[[json_assert]]
+path = "diagnostics.17.details.boundary"
+equals = "local_type"

@@ -1,0 +1,15 @@
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn factory()
+ wrapper
+end
+fn wrapper() -> Int
+ let local = ((sink))
+ local<fn() -> Int>(factory())
+ 1
+end
+pub fn caller() -> Int
+ wrapper()
+end

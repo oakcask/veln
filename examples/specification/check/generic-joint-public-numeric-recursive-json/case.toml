@@ -1,0 +1,79 @@
+# Compiler/diagnostic contract: recursive admission must precede tentative
+# numeric-prefix completion for local and parenthesized transparent schemes.
+# No Vec<Float>/Int mismatch may accompany the two actual recursion failures.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 2
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+message = "recursive type argument `Float` changes the rigid instance"
+[diagnostics.span]
+file = "main.veln"
+line = 16
+column = 9
+
+[[diagnostics]]
+id = "type.polymorphic_recursion"
+message = "recursive type argument `Float` changes the rigid instance"
+[diagnostics.span]
+file = "main.veln"
+line = 22
+column = 15
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 14
+
+[[json_assert]]
+path = "diagnostics.1.span.end.column"
+equals = 20
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type_argument_count"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.related"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.1.related"
+length = 1
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Function `recursive` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Function `recursive` declares 1 ordinary type parameter(s)."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 11
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 11

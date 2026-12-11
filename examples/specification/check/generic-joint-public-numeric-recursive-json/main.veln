@@ -1,0 +1,36 @@
+fn head<A>(xs: Vec<A>) -> A
+ head<A>(xs)
+end
+fn noisy<A>(x: A) -> A effects [random]
+ x
+end
+fn argument() -> Int effects [fs]
+ 1
+end
+pub fn published = recursive
+fn recursive<T, effect E>(values: Vec<T>) -> ()
+ let local = published
+ let transparent = ((local))
+ let first = (begin
+  let xs = []
+  local<Float>(xs)
+  let fixed: Vec<Int> = xs
+  head(xs)
+ end) + noisy(argument())
+ let second = noisy(argument()) + (begin
+  let xs = []
+  transparent<Float>(xs)
+  let fixed: Vec<Int> = xs
+  head(xs)
+ end)
+ let unchanged = (begin
+  let xs = []
+  local<T>(values)
+  let fixed: Vec<Int> = xs
+  head(xs)
+ end) + noisy(argument())
+ ()
+end
+pub fn caller() -> () effects [fs, random]
+ recursive<Int>([1])
+end

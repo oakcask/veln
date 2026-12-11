@@ -11,7 +11,7 @@ use veln_ast::{
 use veln_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticText, JsonValue, Severity};
 use veln_source::SourceSpan;
 
-use crate::adt::descriptors::{AdtConstructor, AdtPayloadType, AdtVariantKind};
+use crate::adt::descriptors::{AdtConstructor, AdtPayloadType};
 use crate::adt::registry::ConstructorLookup;
 use crate::adt::{type_operations as adt, unification};
 use crate::aggregate_type_join::AggregateTypeJoin;
@@ -83,11 +83,13 @@ pub(crate) use body::{
 };
 pub(crate) use body::{VariantDiagnosticInterner, check_function_body_with_facts};
 pub(crate) use boundary::{
-    check_declared_effect_labels, check_duplicate_constructor_names, check_duplicate_effect_names,
+    annotation_has_schema_primitive, check_declared_effect_labels,
+    check_duplicate_constructor_names, check_duplicate_effect_names,
     check_duplicate_function_names, check_duplicate_schema_names, check_duplicate_type_names,
-    check_duplicate_use_aliases, check_module_boundary, check_public_aliases,
-    check_public_function_boundary, check_reserved_prelude_aliases, check_schema_field_primitives,
-    check_schema_type_references, check_test_declaration_boundary, check_type_effect_labels,
+    check_duplicate_use_aliases, check_explicit_type_effect_labels, check_local_type_effect_labels,
+    check_module_boundary, check_public_aliases, check_public_function_boundary,
+    check_reserved_prelude_aliases, check_schema_field_primitives, check_schema_type_references,
+    check_test_declaration_boundary, check_type_effect_labels,
 };
 pub(crate) use handlers::check_handler_declarations;
 #[cfg(test)]

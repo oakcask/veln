@@ -1,0 +1,56 @@
+# Compiler/CLI integration contract: the invalid effect annotation must
+# stop run before backend generation or real stdio can print the marker.
+command = ["run", "--json", "caller", "main.veln"]
+source_errors = "expected"
+exit = 1
+
+[stdout]
+format = "json"
+not_contains = ["called"]
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "status"
+equals = "error"
+
+[[json_assert]]
+path = "schema_version"
+equals = 1
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 1
+
+[[json_assert]]
+path = "stdout"
+missing = true
+
+[[json_assert]]
+path = "stderr"
+missing = true
+
+[[diagnostics]]
+id = "effect.unknown"
+message = "function type effect `Missing` is not known"
+[diagnostics.span]
+file = "main.veln"
+line = 10
+column = 41
+
+[[file_assert]]
+path = ".veln-harness-cache/jvm"
+missing = true
+
+[[json_assert]]
+path = "diagnostics.0.span.end.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 48
+
+[[json_assert]]
+path = "diagnostics.0.details.boundary"
+equals = "explicit_type_argument"

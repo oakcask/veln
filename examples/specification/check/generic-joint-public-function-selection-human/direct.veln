@@ -1,0 +1,16 @@
+# Compiler contract: only selected ordinary function values admit joint calls;
+# rejected selection rolls back completion but keeps independent evaluation effects.
+fn identity<T>(x: T) -> T
+ x
+end
+fn apply<T, effect E>(f: fn(T) -> T effects [...E], x: T) -> T effects [stdio, ...E]
+ f(x)
+end
+pub fn renamed = apply
+fn wrapper() -> ()
+ renamed<Int>(identity, 1)
+ ()
+end
+pub fn caller() -> ()
+ wrapper()
+end

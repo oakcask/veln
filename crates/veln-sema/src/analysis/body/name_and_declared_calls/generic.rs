@@ -125,10 +125,7 @@ impl FunctionChecker<'_> {
             self.infer_unconstrained_arguments(args);
             return (Type::Unknown, None);
         }
-        if !self.validate_scheme_call_arity(expr, callee, args.len(), function) {
-            self.infer_unconstrained_arguments(args);
-            return (Type::Unknown, None);
-        }
+        let valid_arity = self.validate_scheme_call_arity(expr, callee, args.len(), function);
         let Some(arguments) = self.parse_explicit_generic_arguments(callee) else {
             self.infer_unconstrained_arguments(args);
             return (Type::Unknown, None);
@@ -139,6 +136,23 @@ impl FunctionChecker<'_> {
         }
         let instance = generic::explicit_instance(function, &arguments, self.environment);
         let origin = generic::explicit_call_origin(function, self.environment);
+        if !valid_arity {
+            // Complete written ordinary types are independent context even on
+            // this arity exit. Never solve the rejected call's row: mask it
+            // before checking only the supplied prefix (extras have no context).
+            let params = instance
+                .params
+                .iter()
+                .map(|param| {
+                    instance.call_bound_row.as_deref().map_or_else(
+                        || param.clone(),
+                        |row| crate::effect_rows::mask_call_bound_effect_row(param, row),
+                    )
+                })
+                .collect::<Vec<_>>();
+            self.check_call_arguments_with_origin(args, &params, None, &origin, None, None);
+            return (Type::Unknown, None);
+        }
         let substitutions = self.check_call_arguments_with_origin(
             args,
             &instance.params,
@@ -154,8 +168,12 @@ impl FunctionChecker<'_> {
         } else {
             instance.result
         };
-        // Earlier name-resolution failures also reject this transaction, even
-        // when an unresolved, unused binder causes no argument mismatch here.
+        // Earlier name-resolution failures also reject enclosing argument
+        // transactions, even when a fixed result supplies a recovery shape
+        // and this phase has no new diagnostic to report.
+        if !resolved_arguments {
+            self.rejected_call_applications += 1;
+        }
         (result, substitutions.filter(|_| resolved_arguments))
     }
 
@@ -261,10 +279,11 @@ impl FunctionChecker<'_> {
         true
     }
 
-    fn parse_explicit_generic_arguments(&mut self, callee: &Expr) -> Option<Vec<Type>> {
+    pub(super) fn parse_explicit_generic_arguments(&mut self, callee: &Expr) -> Option<Vec<Type>> {
         let ExprKind::TypeApply {
             type_args,
             type_arg_paths,
+            type_arg_effect_labels,
             type_arg_refinements,
             ..
         } = &callee.kind
@@ -272,15 +291,24 @@ impl FunctionChecker<'_> {
             return None;
         };
         let mut arguments = Vec::new();
-        for ((argument, paths), refinements) in type_args
+        for (((argument, paths), refinements), labels) in type_args
             .iter()
             .zip(type_arg_paths)
             .zip(type_arg_refinements)
+            .zip(type_arg_effect_labels)
         {
             let span = paths
                 .first()
                 .map(|path| &path.application_span)
                 .unwrap_or(&callee.span);
+            self.diagnostics
+                .extend(super::super::super::check_explicit_type_effect_labels(
+                    argument,
+                    span,
+                    labels,
+                    self.function,
+                    self.environment,
+                ));
             let parsed = self.parse_annotation(
                 argument,
                 (refinements, paths),
@@ -310,26 +338,27 @@ impl FunctionChecker<'_> {
         {
             let caller =
                 crate::types::TypeParameterIdentityContext::function_parameters(self.function);
-            for (index, argument) in arguments.iter().enumerate() {
-                let same = caller.get(index).is_some_and(|parameter| matches!(argument,
-                    Type::Named { identity, args, .. } if args.is_empty() && identity.as_ref() == parameter.identity));
-                if !same {
-                    let span = type_arg_paths
-                        .and_then(|paths| paths.get(index))
-                        .and_then(|paths| paths.first())
-                        .map(|path| &path.application_span)
-                        .unwrap_or(&callee.span);
-                    self.generic_call_failure(
-                        span,
-                        function,
-                        "type.polymorphic_recursion",
-                        format!(
-                            "recursive type argument `{}` changes the rigid instance",
-                            argument.render()
-                        ),
-                    );
-                    return false;
-                }
+            let identities = caller
+                .into_iter()
+                .map(|parameter| parameter.identity)
+                .collect::<Vec<_>>();
+            if let Some(index) = generic::changing_recursive_argument(arguments, &identities) {
+                let argument = &arguments[index];
+                let span = type_arg_paths
+                    .and_then(|paths| paths.get(index))
+                    .and_then(|paths| paths.first())
+                    .map(|path| &path.application_span)
+                    .unwrap_or(&callee.span);
+                self.generic_call_failure(
+                    span,
+                    function,
+                    "type.polymorphic_recursion",
+                    format!(
+                        "recursive type argument `{}` changes the rigid instance",
+                        argument.render()
+                    ),
+                );
+                return false;
             }
         }
         true

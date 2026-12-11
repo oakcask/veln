@@ -1,0 +1,12 @@
+# Compiler/CLI contract: an unsupported omitted joint consumer does not supply
+# its fixed String parameter as nested result context. The accepted inner
+# invocation requires stdio as argument evaluation; rejected outer net is absent.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

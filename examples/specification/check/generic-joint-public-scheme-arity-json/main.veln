@@ -1,0 +1,110 @@
+# Compiler/diagnostic contract: scheme arity refusal preserves fixed prefix
+# context, original binders, argument fs and later db, but rolls back stdio/net.
+fn identity<T, effect E>(value: T) -> T effects [stdio]
+	value
+end
+pub fn exported = identity
+fn consume<U, effect F>(text: String, other: U) -> () effects [net]
+	()
+end
+pub fn sink = consume
+fn argument() -> Int effects [fs]
+	42
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+	xs
+end
+pub fn kept = keep
+fn complete<T>(value: T) -> T
+	value
+end
+
+fn missing_direct() -> ()
+	let xs = []
+	consume<Int>(exported<Int>(argument()))
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_missing_direct() -> ()
+	missing_direct()
+end
+
+fn extra_direct() -> ()
+	let xs = []
+	consume<Int>(exported<Int>(argument()), 1, 2)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_extra_direct() -> ()
+	extra_direct()
+end
+
+fn missing_public() -> ()
+	let xs = []
+	sink<Int>(exported<Int>(argument()))
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_missing_public() -> ()
+	missing_public()
+end
+
+fn extra_public() -> ()
+	let xs = []
+	sink<Int>(exported<Int>(argument()), 1, 2)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_extra_public() -> ()
+	extra_public()
+end
+
+fn missing_local() -> ()
+	let local = sink
+	let xs = []
+	local<Int>(begin
+		complete<Vec<Int>>(xs)
+		exported<Int>(argument())
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_missing_local() -> ()
+	missing_local()
+end
+
+fn extra_local() -> ()
+	let local = sink
+	let xs = []
+	local<Int>(begin
+		complete<Vec<Int>>(xs)
+		exported<Int>(argument())
+	end, 1, 2)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_extra_local() -> ()
+	extra_local()
+end
+
+fn extra_argument() -> ()
+	sink<Int>("ok", 1, exported<Int>(argument()))
+	()
+end
+pub fn boundary_extra_argument() -> ()
+	extra_argument()
+end
+
+fn accepted() -> ()
+	sink<Int>(exported<String>("ok"), argument())
+	()
+end
+pub fn boundary_accepted() -> ()
+	accepted()
+end

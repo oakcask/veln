@@ -1,0 +1,30 @@
+use first
+use second
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn identity<T>(x: T) -> T
+ x
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+ xs
+end
+pub fn kept = keep
+fn argument() -> Int effects [fs]
+ 1
+end
+fn wrapper() -> ()
+ let xs = []
+ sink<Int>(begin
+ identity<Vec<Int>>(xs)
+ int_to_string(argument())
+ 1
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn caller() -> ()
+ wrapper()
+end

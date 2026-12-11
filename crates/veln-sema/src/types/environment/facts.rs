@@ -1,3 +1,4 @@
+mod callable_inference;
 mod functions;
 mod initialization;
 
@@ -90,6 +91,8 @@ struct DeclarationFacts {
 }
 
 struct CallableFacts {
+    explicit_calls: Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    local_annotation_acceptance: Arc<LocalAnnotationAcceptance>,
     functions: Vec<FunctionSignature>,
     handlers: Vec<HandlerSignature>,
 }
@@ -146,7 +149,7 @@ fn from_module_with_base_classified(
     // Effect inference historically builds a module-only, pre-quarantine registry.
     // A base environment changes that input, so retain its existing fallback.
     let inference_adts = base.is_none().then(|| declarations.adts.clone());
-    let validation_environment =
+    let mut validation_environment =
         path_classification_environment(module, base, declarations.clone());
     quarantine_invalid_variant_refinement_declaration_types(
         module,
@@ -154,6 +157,10 @@ fn from_module_with_base_classified(
         &mut declarations.effects,
         &mut declarations.adts,
     );
+    // Path classification precedes declaration quarantine. Callable admission
+    // must see the resulting dependency quarantine, including newly rejected
+    // source ADTs, just as final function publication does.
+    validation_environment.adts = declarations.adts.clone();
     let callables = callable_facts(
         module,
         base,
@@ -515,6 +522,8 @@ fn declared_callable_facts(
     CallableFacts {
         functions,
         handlers,
+        local_annotation_acceptance: Arc::default(),
+        explicit_calls: Arc::default(),
     }
 }
 
@@ -528,6 +537,7 @@ fn callable_facts(
     let CallableFacts {
         mut functions,
         mut handlers,
+        ..
     } = declared_callable_facts(
         module,
         base,
@@ -544,46 +554,25 @@ fn callable_facts(
         validation_environment,
         &mut handlers,
     );
-    let explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(
+    let mut explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(
         module,
         &functions,
         validation_environment,
     ));
-    infer_private_function_body_return_types(
+    callable_inference::infer(
         module,
         &mut functions,
-        &declarations.adts,
-        &explicit_calls,
-    );
-    infer_private_function_call_site_signature_types(
-        module,
-        &mut functions,
-        &declarations.adts,
-        &explicit_calls,
-    );
-    infer_private_function_body_return_types(
-        module,
-        &mut functions,
-        &declarations.adts,
-        &explicit_calls,
-    );
-    infer_private_prelude_callback_return_types(module, &mut functions, &declarations.adts);
-    append_schema_helpers(module, &mut functions, &declarations.adts);
-    let declaration_count = functions.len();
-    functions.extend(function_alias_signatures(module, &functions));
-    infer_function_and_private_handler_effects(
-        module,
-        &mut functions,
-        &declarations.effects,
         &mut handlers,
+        declarations,
+        validation_environment,
         inference_adts,
-        &explicit_calls,
+        &mut explicit_calls,
     );
-    // Final publication rebuilds aliases from the inferred declarations.
-    functions.truncate(declaration_count);
     CallableFacts {
         functions,
         handlers,
+        local_annotation_acceptance: explicit_calls.local_annotations.clone(),
+        explicit_calls,
     }
 }
 

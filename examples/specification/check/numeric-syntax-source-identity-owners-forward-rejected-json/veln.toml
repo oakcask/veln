@@ -1,0 +1,8 @@
+[package]
+name = "numeric/app"
+
+[dependencies."numeric/first"]
+path = "vendor/first"
+
+[dependencies."numeric/second"]
+path = "vendor/second"

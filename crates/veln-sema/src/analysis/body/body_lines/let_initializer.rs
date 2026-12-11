@@ -29,15 +29,9 @@ impl FunctionChecker<'_> {
         annotation_paths: &[veln_ast::TypePathSegments],
         expr: &Expr,
     ) -> LetInitializer {
+        let enclosing_annotations_accepted = self.begin_annotation_query();
         let expected = annotation.and_then(|annotation| {
-            self.parse_annotation(
-                annotation,
-                (annotation_refinements, annotation_paths),
-                line.node_id,
-                &line.span,
-                ExpectedTypeSource::LocalAnnotation,
-                "Type annotation declared here.",
-            )
+            self.parse_let_annotation(line, annotation, annotation_refinements, annotation_paths)
         });
         let initializer_diagnostic_count = self.diagnostics.len();
         let (actual, pending_generic_call) = if single_binding && annotation.is_none() {
@@ -46,11 +40,8 @@ impl FunctionChecker<'_> {
         } else {
             (self.infer_expr(expr, expected.as_ref()), None)
         };
-        let diagnosed_unknown = actual.contains_unknown()
-            && (self.diagnostics[initializer_diagnostic_count..]
-                .iter()
-                .any(|diagnostic| diagnostic.id == "name.callsite_requires_modifier")
-                || self.expr_is_diagnosed_unknown_reference(expr));
+        let diagnosed_unknown =
+            self.let_initializer_is_diagnosed_unknown(expr, &actual, initializer_diagnostic_count);
         let deferred_diagnostic = annotation
             .is_none()
             .then(|| {
@@ -64,7 +55,9 @@ impl FunctionChecker<'_> {
         if let Some(expected) = &expected {
             self.check_assignable(expr, &expected.ty, &actual, expected, "assignable");
         }
-        let initializer_failed = self.diagnostics.len() != initializer_diagnostic_count;
+        let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
+        let initializer_failed =
+            self.diagnostics.len() != initializer_diagnostic_count || !annotations_accepted;
         let binding_type = expected
             .as_ref()
             .map_or_else(|| actual.clone(), |expected| expected.ty.clone());
@@ -78,6 +71,51 @@ impl FunctionChecker<'_> {
         )
     }
 
+    fn parse_let_annotation(
+        &mut self,
+        line: &BodyLine,
+        annotation: &str,
+        annotation_refinements: &[veln_ast::VariantRefinementType],
+        annotation_paths: &[veln_ast::TypePathSegments],
+    ) -> Option<ExpectedType> {
+        let BodyLineKind::Let {
+            annotation_structure,
+            ..
+        } = &line.kind
+        else {
+            unreachable!()
+        };
+        self.diagnostics
+            .extend(super::super::super::check_local_type_effect_labels(
+                annotation,
+                &line.span,
+                &annotation_structure.effect_labels,
+                self.function,
+                self.environment,
+            ));
+        self.parse_annotation(
+            annotation,
+            (annotation_refinements, annotation_paths),
+            line.node_id,
+            &line.span,
+            ExpectedTypeSource::LocalAnnotation,
+            "Type annotation declared here.",
+        )
+    }
+
+    fn let_initializer_is_diagnosed_unknown(
+        &self,
+        expr: &Expr,
+        actual: &Type,
+        diagnostic_start: usize,
+    ) -> bool {
+        actual.contains_unknown()
+            && (self.diagnostics[diagnostic_start..]
+                .iter()
+                .any(|diagnostic| diagnostic.id == "name.callsite_requires_modifier")
+                || self.expr_is_diagnosed_unknown_reference(expr))
+    }
+
     fn infer_unannotated_local_initializer(
         &mut self,
         expr: &Expr,
@@ -89,7 +127,7 @@ impl FunctionChecker<'_> {
             if let Some([name]) = expr.callee_name_path()
                 && let Some(index) = self.visible_binding_index(name)
             {
-                self.record_defer_capture(index, name);
+                self.record_defer_capture(index, name, expr.span.start.offset);
             }
             Some((scheme.ty(), None))
         } else {

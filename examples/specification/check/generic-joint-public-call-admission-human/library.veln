@@ -1,0 +1,12 @@
+pub fn touch() -> () effects [random]
+ ()
+end
+pub fn library_id<T>(x: T) -> T effects [random]
+ x
+end
+fn hidden(x: Int) -> Float effects [random]
+ 1.0
+end
+pub fn clash(x: Int) -> Float effects [random]
+ 1.0
+end

@@ -1,0 +1,52 @@
+pub effect Ask
+ value() -> Int
+end
+pub effect Other
+ value() -> Int
+end
+fn consume<T, effect E>(x: T) -> T effects [stdio]
+ x
+end
+pub fn sink = consume
+
+fn rejected()
+ sink<Int>(begin
+  let cb: fn() -> Int effects [Other] = ask
+  cb()
+ end)
+end
+fn local_rejected()
+ let local = ((sink))
+ local<Int>(begin
+  let cb: fn() -> Int effects [Other] = ask
+  cb()
+ end)
+end
+pub fn caller() -> () effects [Other]
+ let constrained: String = rejected()
+ let unresolved = local_rejected()
+ ()
+end
+
+# Infer the callback effect after its callers' provisional type queries.
+fn ask() -> Int
+ perform Ask::value()
+end
+
+fn accepted()
+ sink<Int>(begin
+  let cb: fn() -> Int effects [Ask] = ask
+  cb()
+ end)
+end
+fn annotation_free()
+ sink<Int>(begin
+  let cb = ask
+  cb()
+ end)
+end
+pub fn valid_caller() -> () effects [Ask, stdio]
+ let unused = accepted()
+ let also_unused = annotation_free()
+ ()
+end

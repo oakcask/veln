@@ -625,6 +625,37 @@ Bare names resolve to local bindings. Function calls resolve to:
 - implicit standard prelude helper imports by bare name or `prelude::function`
   form
 
+These rules also select calls inside argument blocks, including their
+initializers and non-tail statements. Bare imports, qualified paths, and
+explicit module aliases that select the same declaration retain its package
+and module owner. An exact test companion keeps its target-specific private
+access in these positions; an unrelated companion gains no such access.
+A failed lookup does not use an inaccessible declaration's result type to
+admit the enclosing argument. An ambiguous bare name remains rejected even
+when it has a compiler prelude signature. The checker does not select that
+signature as a fallback to admit the enclosing argument. A visible non-callable
+local still shadows an imported function, even when that function's return
+type would fit.
+
+A later valid block tail cannot restore a missing, ambiguous, inaccessible,
+or unsupported call. In particular, calling a record field as
+`record.callback(value)` remains unsupported method syntax, not selection of
+that field's function value. The [argument-admission rules](types.md#explicit-types-with-an-inferred-effect-row)
+define rejection and preserved local completion; the
+[effect rules](effects.md#effect-labels) distinguish independent operand
+evaluation from the rejected invocations. The call-admission
+[`human`](../../examples/specification/check/generic-joint-public-call-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-call-admission-json/)
+examples and the
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/call_admission.rs)
+corroborate these lookup boundaries, including package ownership and exact
+companion access in the semantic tests. The prelude-admission
+[`human`](../../examples/specification/check/generic-joint-public-prelude-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-prelude-admission-json/)
+examples corroborate ambiguous written imports conflicting with the implicit
+prelude, alongside legal bare and qualified prelude calls and same-module and
+lexical shadowing.
+
 A public function whose variant-refinement visibility check fails anywhere in
 a parameter or result can retain an all-`unknown` signature for same-module
 recovery without publishing a callable signature. A public source ADT whose
@@ -671,17 +702,26 @@ function from another module. Cyclic or missing targets do not publish a
 callable signature. Equal module or function spellings in another package
 are not fallback candidates.
 
-For a source-loaded ordinary generic function, the alias's public lookup name
-and the terminal declaration's owner remain distinct. Bare imports, qualified
-paths, and module import aliases select the exported name, while instantiation
-uses the terminal declaration under the
+For a source-loaded generic function with ordinary binders and an optional
+effect-row binder, the alias's public lookup name and the terminal declaration's
+owner remain distinct. Bare imports, qualified paths, and module import aliases
+select the exported name, while instantiation uses the terminal declaration
+under the
 [public scheme rules](types.md#public-generic-function-scheme-aliases).
+Joint schemes retain both binder lists through public chains and source-loaded
+dependency exports. They require a complete ordinary type-argument list and
+infer only the effect row; lookup does not enable omitted-argument joint
+inference or joint monotype selection.
 Executable reachability follows the selected chain to that declaration and
 retains the intervening aliases; it does not retain unrelated alias chains
 merely because they share a terminal declaration. The
 [`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases.rs)
 and [`reachability tests`](../../crates/veln-analysis/src/surface/tests/reachable_inputs.rs)
 corroborate owner selection, forward chains, cycles, and retained declarations.
+The checked [`joint public example`](../../examples/specification/check/generic-joint-public-explicit-aliases/)
+and [`joint semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint.rs)
+cover joint owner selection through bare imports, qualified paths, module import
+aliases, and source-loaded dependency exports.
 
 After `use net from "std"`, `net::connect` selects the exported `std::net`
 function declaration. Its source signature, nominal `net::IO` effect, and
@@ -825,6 +865,23 @@ identity as a deferred block containing only that expression. Its operand span
 is the deferred computation's scope; names declared inside an explicit operand
 block do not escape to subsequent body lines.
 
+Capture permits only a later replacement of that declaration. A reference
+written after a duplicate binding does not retroactively make that binding
+legal. The replacement has its own identity and needs its own deferred capture
+before it can be replaced again. These source-order rules also apply across
+numeric operands: a deferred reference in the left operand can permit a later
+replacement in the right operand, without exposing operand-local bindings
+outside their scopes. Rejecting tentative type completion does not erase the
+reference or move its capture earlier in the source. An `if` or `match`
+operand follows the same rule, including references in conditions and
+scrutinees: discovering a numeric result in a later operand cannot authorize
+an earlier duplicate declaration. A match pattern cannot shadow an outer
+binding, even after that binding has been captured. The
+[`branch capture tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context/branches.rs),
+[`binding-admission tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/binding_admission.rs)
+and [`numeric capture tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_defer_snapshot.rs)
+corroborate declaration identity, capture order, and sibling-operand visibility.
+
 In a deferred computation, calls through a [local generic function scheme alias](types.md#local-generic-function-scheme-aliases)
 reference and capture the source local binding, even though the call targets
 its owning declaration. This applies to explicit calls and, for ordinary-only
@@ -840,6 +897,17 @@ ordinary duplicate-name rule. The checked
 and [`semantic tests`](../../crates/veln-sema/src/tests/generic_local_scheme_aliases.rs)
 corroborate capture across call forms, owner preservation, rejected instances,
 and duplicate-name rejection.
+
+These binding identities also apply inside arguments of an
+[explicit joint call](types.md#explicit-types-with-an-inferred-effect-row).
+A constructor decomposition introduces its typed payload locals for later
+lines, including payloads nested in records or other constructors. Legal
+capture-based shadowing and subsequent payload reads preserve an otherwise
+accepted call's invocation effects; they are not unresolved or duplicate
+bindings. The binding-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-bindings-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-bindings-human/)
+examples corroborate this boundary through declarations and aliases.
 
 A `let` binding becomes visible only after its complete initializer. When that
 initializer is a multiline `begin`, references inside the initializer continue

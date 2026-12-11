@@ -23,16 +23,19 @@ function launch(t, args = [], { pnpm = false, env = process.env } = {}) {
     }, 3000);
     try { await completion; } finally { clearTimeout(timer); }
   });
+  async function waitForOutput(pattern, description, attempts = 100) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const match = output.match(pattern);
+      if (match) return match;
+      if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Launcher exited before ${description}. Inspect launcher output:\n${output}`);
+      await new Promise(resolveTick => setTimeout(resolveTick, 50));
+    }
+    assert.fail(`Launcher did not emit ${description}. Inspect launcher output to verify startup or live log forwarding:\n${output}`);
+  }
   return {
-    child, completion, output: () => output,
+    child, completion, output: () => output, waitForOutput,
     async ready() {
-      for (let attempt = 0; attempt < 600; attempt++) {
-        const match = output.match(/Order desk: (http:\/\/127\.0\.0\.1:\d+)/);
-        if (match) return match[1];
-        if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Launcher exited before readiness. Fix startup:\n${output}`);
-        await new Promise(resolveTick => setTimeout(resolveTick, 50));
-      }
-      throw new Error(`Launcher did not become ready. Inspect startup output:\n${output}`);
+      return (await waitForOutput(/Order desk: (http:\/\/127\.0\.0\.1:\d+)/, 'startup readiness', 600))[1];
     },
   };
 }
@@ -73,6 +76,9 @@ test('pnpm command builds, serves the application, streams logs, and stops both 
   assert.equal(reply.status, 200);
   assert.equal((await reply.json()).total_cents, 500);
   const backend = backendAddress(app.output());
+  // The HTTP reply can arrive before the file follower forwards its log record.
+  // Observe live forwarding before interrupting the processes that produce it.
+  await app.waitForOutput(/"message":"request.completed"/, 'the request.completed log');
   // Signal the foreground group as the terminal does; the JVM has its own group.
   process.kill(-app.child.pid, 'SIGINT');
   await app.completion;

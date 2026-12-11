@@ -1,0 +1,52 @@
+fn original<T, U, effect E>() -> Int effects [net]
+ 42
+end
+pub fn renamed = original
+fn relay(value) -> ()
+ ()
+end
+
+fn blocked_begin()
+ let selected = {bad: renamed}.bad
+ begin
+  selected
+ end
+end
+fn blocked_if()
+ let {bad: selected} = {bad: renamed}
+ if true
+  selected
+ else
+  selected
+ end
+end
+fn blocked_match()
+ let record = {bad: renamed}
+ match true
+  true => record.bad
+  false => record.bad
+ end
+end
+fn blocked_explicit()
+ let selected = {bad: renamed<Int, Missing>()}.bad
+ begin
+  selected
+ end
+end
+fn independent_field()
+ let selected = {good: "independent", bad: renamed}.good
+ if true
+  selected
+ else
+  selected
+ end
+end
+
+pub fn main() -> ()
+ relay(blocked_begin())
+ relay("valid")
+ relay(blocked_if())
+ relay(blocked_match())
+ relay(blocked_explicit())
+ relay(independent_field())
+end

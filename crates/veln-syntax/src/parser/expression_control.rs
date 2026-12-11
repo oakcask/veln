@@ -62,8 +62,7 @@ impl<'a> ExprParser<'a> {
     fn parse_cleanup_let_line(&mut self, start: TextRange) -> BodyLine {
         self.bump();
         let pattern = self.parse_pattern();
-        let (annotation, annotation_paths, annotation_refinements) =
-            self.parse_cleanup_let_annotation();
+        let (annotation, annotation_structure) = self.parse_cleanup_let_annotation();
         self.expect_expr_token(
             TokenKind::Equal,
             "parse.let_statement",
@@ -75,30 +74,26 @@ impl<'a> ExprParser<'a> {
         BodyLine::Let {
             pattern,
             annotation,
-            annotation_paths: annotation_paths.into_boxed_slice(),
-            annotation_refinements: annotation_refinements.into_boxed_slice(),
+            annotation_structure,
             expr,
             span: self.source.span(start.cover(end)),
         }
     }
 
-    fn parse_cleanup_let_annotation(
-        &mut self,
-    ) -> (
-        Option<String>,
-        Vec<TypePathSegments>,
-        Vec<VariantRefinementType>,
-    ) {
+    fn parse_cleanup_let_annotation(&mut self) -> (Option<String>, Box<LocalTypeAnnotation>) {
         if self.eat(TokenKind::Colon).is_none() {
-            return (None, Vec::new(), Vec::new());
+            return (None, Box::default());
         }
         let tokens = self.collect_cleanup_type_annotation_tokens();
         let refinements = self.validate_cleanup_variant_refinements(&tokens);
         let parts = tokens.iter().map(|token| token.text.clone()).collect();
         (
             Some(normalize_type_text(parts)),
-            cleanup_type_paths(self.source, &tokens),
-            refinements,
+            Box::new(LocalTypeAnnotation {
+                paths: type_paths_from_tokens(self.source, &tokens),
+                variant_refinements: refinements,
+                effect_labels: super::type_paths::annotation_effect_spans(self.source, &tokens),
+            }),
         )
     }
 
@@ -530,50 +525,4 @@ fn body_line_range(line: &BodyLine) -> TextRange {
             TextRange::new(span.start.offset, span.end.offset)
         }
     }
-}
-
-fn cleanup_type_paths(source: &SourceFile, tokens: &[Token]) -> Vec<TypePathSegments> {
-    let mut paths = Vec::new();
-    let mut cursor = 0usize;
-    while cursor < tokens.len() {
-        if !matches!(
-            tokens[cursor].kind,
-            TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole
-        ) || tokens.get(cursor + 1).map(|token| token.kind) != Some(TokenKind::DoubleColon)
-        {
-            cursor += 1;
-            continue;
-        }
-        let mut segments = vec![tokens[cursor].text.clone()];
-        let mut segment_spans = vec![source.span(tokens[cursor].range)];
-        cursor += 2;
-        while let Some(token) = tokens.get(cursor) {
-            if !matches!(
-                token.kind,
-                TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole
-            ) {
-                break;
-            }
-            segments.push(token.text.clone());
-            segment_spans.push(source.span(token.range));
-            cursor += 1;
-            if tokens.get(cursor).map(|token| token.kind) != Some(TokenKind::DoubleColon) {
-                break;
-            }
-            cursor += 1;
-        }
-        if segments.len() > 1 {
-            let mut application_span = segment_spans.first().expect("type path segment").clone();
-            application_span.end = segment_spans.last().expect("type path segment").end;
-            let written = segments.join("::");
-            paths.push(TypePathSegments {
-                segments,
-                segment_spans,
-                type_argument_count: 0,
-                application_span,
-                written,
-            });
-        }
-    }
-    paths
 }

@@ -6,9 +6,9 @@ update-when: Generic function binder syntax, rigid body checking, call instantia
 # Generic Functions
 
 Extend generic functions with omitted-argument joint type/row inference,
-joint public scheme aliases and monotype selection, artifact-only consumers,
-and remaining tooling support. Joint local schemes with complete explicit
-ordinary calls are current behavior, not remaining proposal work.
+joint monotype selection, artifact-only consumers, and remaining tooling
+support. Joint local and public schemes with complete explicit ordinary calls
+are current behavior, not remaining proposal work.
 This proposal is a Ready implementation target. Q1–Q9 have first-delivery
 decisions or explicit exclusions and an identified
 [implementation approach](#implementation-approach). The semantic, tooling,
@@ -27,8 +27,9 @@ own transparent source-loaded local aliases, including joint type/row schemes
 with complete explicit ordinary calls. Ordinary-only schemes also support
 inferred instances, pending call-result completion, and per-use monotype
 selection. The [public alias rules](../specification/types.md#public-generic-function-scheme-aliases)
-own source-loaded ordinary-type public alias chains and re-exports, including
-independent instantiation and monotype selection through package exports. The
+own source-loaded ordinary and joint type/row public alias chains and re-exports.
+Joint aliases accept complete explicit ordinary calls; ordinary-only aliases
+also support inference and monotype selection through package exports. The
 current [execution rules](../specification/execution.md#explicit-generic-call-execution)
 own their shared JVM body, representation, and evaluation behavior. The current
 [source-surface specification](../specification/source-surface.md#function-declaration-binders)
@@ -80,7 +81,7 @@ function values from source-loaded declarations, including imported owners.
 Transparent ordinary-type local and public aliases retain the source-loaded
 scheme and use these same call and monotype-selection rules. Artifact-only
 consumers, omitted-argument joint inference (including local aliases), joint
-pending locals, joint public scheme aliases, and joint monotype selection remain
+pending locals and joint monotype selection remain
 planned.
 The
 [effect specification](../specification/effects.md#effect-labels) already
@@ -125,9 +126,9 @@ explicit and inferred calls, and complete per-use monotype selection belong to
 the current [type rules](../specification/types.md#local-generic-function-scheme-aliases).
 Source-loaded ordinary-type public re-exports and their imports also belong to
 the current [public alias rules](../specification/types.md#public-generic-function-scheme-aliases).
-The current local rules also retain joint ordinary-type/effect-row schemes
-for complete explicit ordinary calls. Remaining alias work adds joint public
-schemes, omitted-argument joint local calls, joint monotype selection, and
+The current local and public rules also retain joint ordinary-type/effect-row
+schemes for complete explicit ordinary calls. Remaining alias work adds
+omitted-argument joint calls, joint monotype selection, and
 artifact-only consumers. Monotype selection must not change subsequent uses.
 Higher-rank callbacks remain outside this baseline.
 
@@ -144,7 +145,7 @@ The current type and execution specifications own rigid recursive groups,
 concrete-effect preservation, and shared bodies for explicit and inferred
 direct calls, completed ordinary-type pending locals, and complete monotype
 function values, transparent local schemes with explicit joint calls, and
-ordinary-only public schemes. The remaining inferred joint, joint public-alias,
+public schemes with explicit joint calls. The remaining inferred joint,
 joint monotype-selection, and artifact-only forms must preserve
 those restrictions. [Q5](#q5-type-and-effect-substitution) specifies the joint
 ordinary-type/effect-row extension; ordinary type parameters do not stand for
@@ -168,11 +169,11 @@ evidence belongs to implementation and is not a prerequisite for Ready.
 
 | Input or boundary | Required observation | Planned verification |
 | --- | --- | --- |
-| Failed omitted-argument joint instance or joint public-alias instance followed by a valid different instance | Failure leaves no tentative type or effect facts in the later call or enclosing local. | Recovery/state-preservation tests. |
-| Scheme-preserving re-export and artifact-only consumer | Retain the scheme, nominal identities, visibility, and independent instances across modules/packages. | Import and public-interface cases. |
-| Callback with concrete effects in omitted-argument joint inference or a joint public scheme alias | Retain concrete effects and rigid enclosing tails; commit or discard both substitutions together under Q5. | Effect-signature tests and boundary diagnostics. |
+| Failed omitted-argument joint instance followed by a valid different instance | Failure leaves no tentative type or effect facts in the later call or enclosing local. | Recovery/state-preservation tests. |
+| Scheme-preserving re-export to an artifact-only consumer | Retain the scheme, nominal identities, visibility, and independent instances across modules/packages. | Import and public-interface cases. |
+| Callback with concrete effects in omitted-argument joint inference | Retain concrete effects and rigid enclosing tails; commit or discard both substitutions together under Q5. | Effect-signature tests and boundary diagnostics. |
 | Generated docs, hover, and typed hole inside a generic body | Render the retained declaration binders and show rigid types without exposing internal inference identifiers. | Focused tool output cases. |
-| Artifact-only consumers, inferred joint calls, and joint public-alias instances with primitive, record, nested ADT, and callback arguments | Agree on checked result and runtime representation; no cross-instance cast or linkage failure. | JVM lowering and execution boundary cases. |
+| Artifact-only consumers and inferred joint calls with primitive, record, nested ADT, and callback arguments | Agree on checked result and runtime representation; no cross-instance cast or linkage failure. | JVM lowering and execution boundary cases. |
 
 The current source-surface specification owns accepted and rejected declaration
 fixtures plus formatter round trips. Put inference, rigidity, scheme scope,
@@ -230,23 +231,17 @@ an effect-row binder support explicit and inferred instantiation; joint
 ordinary-type/effect-row declarations support complete explicit ordinary lists
 with an inferred row. Both direct-call boundaries include visible cross-module
 and dependency functions selected through imports and module import aliases.
-Transparent joint local aliases retain both binder lists and accept complete
-explicit ordinary calls. Public ordinary-type re-exports also retain schemes.
-Remaining Q1 work is omitted-argument joint inference, joint public schemes,
-and joint monotype selection.
+Transparent joint local and public aliases retain both binder lists and accept
+complete explicit ordinary calls. Public ordinary-type re-exports also retain schemes.
+Remaining Q1 work is omitted-argument joint inference and joint monotype selection.
 Artifact-only cross-package consumption remains under Q7.
 
-The current explicit declaration and transparent local alias rules fix every
-ordinary parameter in declaration order and infer the declared effect row.
-Remaining public alias work must apply that same rule through a joint scheme.
+The current explicit declaration, transparent local alias, and public alias
+rules fix every ordinary parameter in declaration order and infer the declared
+effect row.
 A monomorphic function value cannot receive type arguments. Standalone `identity<Int>`
 function values and type application to arbitrary expressions remain unsupported;
 an annotated ordinary scheme binding selects a monomorphic function value instead.
-
-| Remaining typed-call boundary | Required observation |
-| --- | --- |
-| A joint ordinary-type/effect-row typed call through a public alias scheme | Check the complete explicit list against that scheme in declaration order. |
-| Such an alias call with wrong explicit arity or incompatible arguments | Reject without changing any reusable scheme. |
 
 ### Q2: Scheme preservation without new generalization
 
@@ -256,9 +251,9 @@ joint binder lists for complete explicit calls, parenthesis transparency,
 monomorphic parameter/local aliases, and the ordinary-only boundary requiring
 complete monotypes in evaluated expressions and aggregates.
 
-The current public alias rules also preserve source-loaded ordinary schemes
-through imports and re-exports. Remaining Q2 work extends public preservation
-to joint ordinary-type/effect-row schemes and adds artifact-only consumers.
+The current public alias rules also preserve source-loaded ordinary and joint
+schemes through imports and re-exports. Remaining Q2 work adds artifact-only
+consumers.
 Preserve their known binder lists, not new quantifiers inferred from a factory,
 field, branch, or container.
 The [OCaml shared-state example](https://ocaml.org/manual/5.3/polymorphism.html#ss:valrestriction)
@@ -300,10 +295,9 @@ complete an otherwise unresolved parameter.
 The current [explicit joint-call rules](../specification/types.md#explicit-types-with-an-inferred-effect-row)
 fix ordinary arguments and infer one row, recheck callbacks against the complete
 substitution, and commit or discard the instance together for declarations
-and transparent local schemes. Remaining Q5 work extends this to omitted
-ordinary arguments, joint pending locals, public aliases, monotype selection,
-and artifact-only consumers. Joint public aliases must retain both binder
-lists. Expected callback monotypes must constrain ordinary types and effect
+and transparent local and public schemes. Remaining Q5 work extends this to
+omitted ordinary arguments, joint pending locals, monotype selection, and
+artifact-only consumers. Expected callback monotypes must constrain ordinary types and effect
 inclusion together; resolving one kind must not discard the other's facts.
 
 Use the existing
@@ -337,7 +331,7 @@ Current [monotype function-value execution](../specification/execution.md#generi
 also uses this boundary, as do
 [local scheme aliases](../specification/execution.md#local-scheme-alias-execution)
 and source-loaded [public scheme aliases](../specification/execution.md#public-scheme-alias-execution).
-Remaining inferred joint calls, joint public schemes, joint monotype values,
+Remaining inferred joint calls, joint monotype values,
 and artifact-only consumers must select that owning shared body and
 preserve compatible primitive, record, ADT, and callback representations. A transparent
 alias cannot select a first-use specialization. Retain the accepted type and
@@ -346,8 +340,8 @@ arguments add no runtime type parameters. Use the existing function-value call
 boundary for callbacks. Schema reflection requiring a concrete runtime type
 descriptor remains outside this proposal without a separately designed witness.
 Defer monomorphization and hybrid specialization until a separate performance
-case justifies them. Artifact-only linkage, inferred joint calls, joint public
-scheme linkage, and joint monotype-value effect preservation still require
+case justifies them. Artifact-only linkage, inferred joint calls, and joint
+monotype-value effect preservation still require
 executable acceptance evidence.
 
 ### Q7: Artifacts, tooling, and diagnostics
@@ -383,14 +377,13 @@ using machine addresses or exposing transient solver identifiers as identities.
 
 | Remaining diagnostic work | Primary diagnostic location | Related context to add |
 | --- | --- | --- |
-| Wrong explicit type arity through joint type/row public aliases | Type argument list | Declared binder list and required count. |
-| Incompatible inferred joint or joint public-alias type/row substitution | Failed argument or explicit type argument | Relevant parameter/binder and conflicting bound. |
+| Incompatible inferred joint type/row substitution | Failed argument or explicit type argument | Relevant parameter/binder and conflicting bound. |
 | Unresolved joint type/row pending local | Omitted local binding | Initializing call and unresolved binder. |
 
 The current
 [diagnostic contract](../specification/diagnostics-json.md#diagnostic-families)
-owns explicit joint declaration and local-alias call count, substitution,
-row-bound provenance, and unsupported joint local-use diagnostics, source-loaded
+owns explicit joint declaration, local-alias, and public-alias call count,
+substitution, row-bound provenance, and unsupported joint-use diagnostics, source-loaded
 ordinary public-alias count, substitution, and monotype-selection diagnostics, immediate inferred ambiguity, ordinary-type pending-local diagnostics,
 and bound conflicts, as well as the
 implemented binder-shadow identifier, primary span, details, and related
@@ -452,11 +445,11 @@ support still needs the changes and acceptance coverage described here.
 
 | Concern | Existing starting point | Planned change |
 | --- | --- | --- |
-| Typed generic calls | Source-loaded explicit calls, including joint declarations and local aliases with fixed ordinary arguments, and ordinary-only inferred calls, pending locals, and monotype selections independently substitute declaration-owned binders through checking and typed lowering across modules and packages. | Extend Q1 to omitted-argument joint calls, joint public aliases, and joint monotype selection without changing the source grammar. |
-| Rigid definitions and independent instances | Semantic function signatures carry declaration-owned ordinary binders through complete annotations and rigid body checking; current private inference applies only to declarations without ordinary binders and rejects signature contributions containing another declaration's rigid parameter. | Preserve independent instantiation and rigid recursive-group checks for inferred joint calls, joint public aliases, and joint monotype selection under Q9. |
-| Type and effect inference | Ordinary direct calls collect complete polarity-sensitive bounds and can retain one pending local monotype; explicit joint declaration and local-alias calls fix ordinary types and substitute one row. | Extend Q3–Q5 to omitted-argument joint inference and joint pending locals, publishing type and row solutions together. |
-| Aliases and public interfaces | Name resolution identifies declarations and imports; source-loaded local schemes (including explicit joint calls), ordinary public schemes, and ordinary per-use monotype selection are implemented. | Extend public aliases and monotype selection to joint schemes, and retain binder identity in versioned interfaces under Q7. |
-| JVM emission | Source-loaded explicit calls, including joint declaration and local-alias calls, and ordinary-only inferred calls, pending locals, and monotype values use one shared Object method per declaration. | Extend the shared-body boundary to inferred joint calls, joint public schemes, joint monotype values, and artifact-only cross-package instances under Q6. |
+| Typed generic calls | Source-loaded explicit calls, including joint declarations and local and public aliases with fixed ordinary arguments, and ordinary-only inferred calls, pending locals, and monotype selections independently substitute declaration-owned binders through checking and typed lowering across modules and packages. | Extend Q1 to omitted-argument joint calls and joint monotype selection without changing the source grammar. |
+| Rigid definitions and independent instances | Semantic function signatures carry declaration-owned ordinary binders through complete annotations and rigid body checking; current private inference applies only to declarations without ordinary binders and rejects signature contributions containing another declaration's rigid parameter. | Preserve independent instantiation and rigid recursive-group checks for inferred joint calls and joint monotype selection under Q9. |
+| Type and effect inference | Ordinary direct calls collect complete polarity-sensitive bounds and can retain one pending local monotype; explicit joint declaration, local-alias, and public-alias calls fix ordinary types and substitute one row. | Extend Q3–Q5 to omitted-argument joint inference and joint pending locals, publishing type and row solutions together. |
+| Aliases and public interfaces | Name resolution identifies declarations and imports; source-loaded local and public schemes (including explicit joint calls), and ordinary per-use monotype selection are implemented. | Extend monotype selection to joint schemes, and retain binder identity in versioned interfaces under Q7. |
+| JVM emission | Source-loaded explicit calls, including joint declaration, local-alias, and public-alias calls, and ordinary-only inferred calls, pending locals, and monotype values use one shared Object method per declaration. | Extend the shared-body boundary to inferred joint calls, joint monotype values, and artifact-only cross-package instances under Q6. |
 
 Q1 identifies the current declaration syntax. Q4 and Q5 identify the current
 inference and effect rules being extended, and Q6 identifies the relevant
@@ -471,9 +464,8 @@ by themselves make the design unready.
 
 | Planned case | Required observation | Verification destination |
 | --- | --- | --- |
-| Public alias chains with joint binders, with calls in both type orders | Preserve type and row schemes without first-use freezing. | Scheme tests and indirect JVM execution. |
 | Joint-binder scheme alias in an `if`, record field, or factory-selected callable, with and without a complete monotype context | Accept only the supported monotype use; reject attempts to retain quantifiers. | Context and negative generalization tests. |
-| Omitted-argument or joint public-alias `apply` with pure, `stdio`, and rigid enclosing-row callbacks; incompatible input or row upper bound | Produce the Q5 substitutions; publish neither tentative type nor row on failure. | Joint-solver tests and effect-boundary cases. |
+| Omitted-argument joint `apply` with pure, `stdio`, and rigid enclosing-row callbacks; incompatible input or row upper bound | Produce the Q5 substitutions; publish neither tentative type nor row on failure. | Joint-solver tests and effect-boundary cases. |
 | Generic signature exported, serialized, loaded, and re-exported | Preserve owner identity, arity, visibility, and independent use; reject an unsupported schema version. | Artifact round-trip and separate consumer tests. |
 | Rigid-`T` hole with a local of `T` and an unrelated `Int` local | Render `T`; include the former candidate and exclude the latter. | Hover/hole JSON and human output cases. |
 

@@ -12,8 +12,10 @@ The browser UI, Node launcher, and integration tests remain outside the package.
 
 ## Run
 
-Requirements: Rust, JDK 25 or newer, Node 26 or newer, and pnpm (the version
-pinned in the repository's `packageManager` field). From the repository root:
+The default launcher builds the CLI, so install the
+[repository build prerequisites](../../README.md#try-it), including SWI-Prolog,
+first. Also install Node 26 or newer and pnpm (the version pinned in the
+repository's `packageManager` field). From the repository root:
 
 ```sh
 pnpm example:order-desk

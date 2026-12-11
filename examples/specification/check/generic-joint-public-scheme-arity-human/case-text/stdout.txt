@@ -1,0 +1,90 @@
+main.veln:24:2: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 1
+  note: main.veln:7:1: Function `consume` declares 1 ordinary type parameter(s).
+main.veln:24:15: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:24:15: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:3:12: Effect row `E` declared here.
+  note: main.veln:3:13: Type parameter `T` declared here.
+  note: main.veln:24:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:11: Effect row `F` declared here.
+  note: main.veln:7:12: Type parameter `U` declared here.
+main.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:30:2: Call to `missing_direct` requires this effect.
+main.veln:29:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:30:2: Call to `missing_direct` requires this effect.
+main.veln:35:2: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 3
+  note: main.veln:7:1: Function `consume` declares 1 ordinary type parameter(s).
+main.veln:35:15: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:35:15: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:3:12: Effect row `E` declared here.
+  note: main.veln:3:13: Type parameter `T` declared here.
+  note: main.veln:35:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:11: Effect row `F` declared here.
+  note: main.veln:7:12: Type parameter `U` declared here.
+main.veln:40:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:41:2: Call to `extra_direct` requires this effect.
+main.veln:40:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:41:2: Call to `extra_direct` requires this effect.
+main.veln:46:2: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 1
+  note: main.veln:7:1: Function `consume` declares 1 ordinary type parameter(s).
+main.veln:46:12: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:46:12: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:3:12: Effect row `E` declared here.
+  note: main.veln:3:13: Type parameter `T` declared here.
+  note: main.veln:46:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:11: Effect row `F` declared here.
+  note: main.veln:7:12: Type parameter `U` declared here.
+main.veln:51:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:52:2: Call to `missing_public` requires this effect.
+main.veln:51:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:52:2: Call to `missing_public` requires this effect.
+main.veln:57:2: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 3
+  note: main.veln:7:1: Function `consume` declares 1 ordinary type parameter(s).
+main.veln:57:12: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:57:12: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:3:12: Effect row `E` declared here.
+  note: main.veln:3:13: Type parameter `T` declared here.
+  note: main.veln:57:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:11: Effect row `F` declared here.
+  note: main.veln:7:12: Type parameter `U` declared here.
+main.veln:62:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:63:2: Call to `extra_public` requires this effect.
+main.veln:62:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:63:2: Call to `extra_public` requires this effect.
+main.veln:69:2: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 1
+  note: main.veln:7:1: Function `consume` declares 1 ordinary type parameter(s).
+main.veln:71:3: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:71:3: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:3:12: Effect row `E` declared here.
+  note: main.veln:3:13: Type parameter `T` declared here.
+  note: main.veln:69:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:11: Effect row `F` declared here.
+  note: main.veln:7:12: Type parameter `U` declared here.
+main.veln:77:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:78:2: Call to `missing_local` requires this effect.
+main.veln:77:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:78:2: Call to `missing_local` requires this effect.
+main.veln:84:2: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 3
+  note: main.veln:7:1: Function `consume` declares 1 ordinary type parameter(s).
+main.veln:86:3: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:86:3: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:3:12: Effect row `E` declared here.
+  note: main.veln:3:13: Type parameter `T` declared here.
+  note: main.veln:84:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:7:11: Effect row `F` declared here.
+  note: main.veln:7:12: Type parameter `U` declared here.
+main.veln:92:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:93:2: Call to `extra_local` requires this effect.
+main.veln:92:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:93:2: Call to `extra_local` requires this effect.
+main.veln:97:2: error[core.call_arity_mismatch]: call expects 2 argument(s), but got 3
+  note: main.veln:7:1: Function `consume` declares 1 ordinary type parameter(s).
+main.veln:100:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:101:2: Call to `extra_argument` requires this effect.
+main.veln:100:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:101:2: Call to `extra_argument` requires this effect.
+main.veln:108:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:109:2: Call to `accepted` requires this effect.
+main.veln:108:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:109:2: Call to `accepted` requires this effect.
+main.veln:108:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:109:2: Call to `accepted` requires this effect.

@@ -45,7 +45,14 @@ impl FunctionChecker<'_> {
         let function = local_scheme
             .as_deref()
             .or_else(|| generic::direct_function(callee, self.function, self.environment))?;
-        if local_scheme.is_some() && !generic::in_direct_scope(function, self.environment) {
+        // A named joint scheme needs explicit ordinary arguments regardless of
+        // whether resolution selected its declaration or a transparent alias.
+        // Do not fall back to a monomorphic call when its binders are unused:
+        // the effect collector rejects that same omitted invocation.
+        if !function.type_parameters.is_empty()
+            && generic::in_local_scheme_scope(function, self.environment)
+            && !generic::in_direct_scope(function, self.environment)
+        {
             self.reject_implicit_joint_scheme_call(callee, args, function);
             return Some((Type::Unknown, None));
         }
@@ -229,10 +236,13 @@ impl FunctionChecker<'_> {
         inference.contexts[index] = Some(parameter.clone());
         let context = call_argument_expected(parameter, &call.origin, None);
         let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
+        let enclosing_annotations_accepted = self.begin_annotation_query();
         let effects_before = self.inferred_effects.len();
         self.begin_binding_inference_transaction();
         let checked_before = std::mem::take(&mut self.checked_call_types);
         let actual = self.check_ordinary_argument_type(arg, parameter, &context);
+        let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
         let diagnostics = &self.diagnostics[diagnostics_before..];
         let incomplete = ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
         inference.contribute_checked_argument(
@@ -249,7 +259,12 @@ impl FunctionChecker<'_> {
         } else {
             inference.deferred_diagnostics[index].clear();
             self.commit_binding_inference_transaction();
-            inference.actuals[index] = Some((actual, self.diagnostics.len() == diagnostics_before));
+            inference.actuals[index] = Some((
+                actual,
+                self.diagnostics.len() == diagnostics_before
+                    && self.rejected_call_applications == rejected_before
+                    && annotations_accepted,
+            ));
         }
         self.finish_ordinary_checked_calls(checked_before, !incomplete);
         incomplete
@@ -398,6 +413,11 @@ impl FunctionChecker<'_> {
         result: &Type,
         actuals: Vec<Option<(Type, bool)>>,
     ) -> bool {
+        // Suppressed or earlier-phase diagnostics need not be emitted again,
+        // but their recovery types still cannot prove argument acceptance.
+        let arguments_accepted = actuals
+            .iter()
+            .all(|actual| actual.as_ref().is_some_and(|(_, accepted)| *accepted));
         let inferred = call
             .args
             .iter()
@@ -426,7 +446,7 @@ impl FunctionChecker<'_> {
             call.args,
             call.expected,
         );
-        valid && self.diagnostics.len() == call.diagnostic_start
+        arguments_accepted && valid && self.diagnostics.len() == call.diagnostic_start
     }
 
     fn inferred_generic_failure(

@@ -17,10 +17,10 @@ fn distinct_rigid_local_callable_mismatch_identifies_both_binder_owners() {
         "fn second<T, effect E>(value: T) -> T\n",
         "  value\n",
         "end\n",
-        // Joint type/row declarations remain outside ordinary scheme selection.
+        // A nontransparent declaration reference retains a rigid callable, not a fresh instance.
         "pub fn second_alias = second\n",
         "fn passes_to_second<T>(value: T) -> ()\n",
-        "  let monomorphic = second_alias\n  monomorphic(value)\n",
+        "  let monomorphic = begin\n    second\n  end\n  monomorphic(value)\n",
         "  ()\n",
         "end\n",
     ));
@@ -36,7 +36,7 @@ fn distinct_rigid_local_callable_mismatch_identifies_both_binder_owners() {
             .span
             .as_ref()
             .map(|span| (span.start.line, span.start.column)),
-        Some((7, 15))
+        Some((9, 15))
     );
     assert_eq!(mismatch.related.len(), 2, "{mismatch:#?}");
     let expected = mismatch.related[0].to_json();
@@ -70,7 +70,7 @@ fn distinct_rigid_provenance_work_is_bounded_by_binders_and_identity_probes() {
                 "fn expected{index}<T, effect E>(value: T) -> T\n  value\nend\n"
             ));
             source.push_str(&format!(
-                "pub fn alias{index} = expected{index}\nfn actual{index}<T>(value: T) -> ()\n  let monomorphic = alias{index}\n  monomorphic(value)\n  ()\nend\n"
+                "pub fn alias{index} = expected{index}\nfn actual{index}<T>(value: T) -> ()\n  let monomorphic = begin\n    expected{index}\n  end\n  monomorphic(value)\n  ()\nend\n"
             ));
         }
         source
@@ -113,7 +113,7 @@ fn distinct_rigid_provenance_work_is_bounded_by_binders_and_identity_probes() {
 }
 
 #[test]
-fn distinct_rigid_mismatch_through_alias_uses_original_binder_owner() {
+fn implicit_joint_public_alias_rejection_uses_original_declaration() {
     let (_, diagnostics) = analyze(concat!(
         "pub fn second<T, effect E>(value: T) -> T\n",
         "  value\n",
@@ -124,29 +124,16 @@ fn distinct_rigid_mismatch_through_alias_uses_original_binder_owner() {
         "  ()\n",
         "end\n",
     ));
-
-    let mismatch = diagnostics
-        .iter()
-        .find(|diagnostic| {
-            diagnostic.id == "type.mismatch" && diagnostic.message == "expected `T`, but found `T`"
-        })
-        .expect("distinct rigid argument mismatch through alias");
-    assert_eq!(mismatch.related.len(), 2, "{mismatch:#?}");
-    let expected = mismatch.related[0].to_json();
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    let diagnostic = &diagnostics[0];
+    assert_eq!(diagnostic.id, "type.explicit_type_arguments");
+    assert_eq!(diagnostic.span.as_ref().unwrap().start.line, 6);
+    let related = diagnostic.related[0].to_json();
     assert!(
-        expected.contains(
-            "\"message\":\"Expected type parameter `T` is declared by function `second` here.\""
-        ) && expected.contains("\"line\":1")
-            && expected.contains("\"column\":15"),
-        "{mismatch:#?}"
-    );
-    let actual = mismatch.related[1].to_json();
-    assert!(
-        actual.contains(
-            "\"message\":\"Actual type parameter `T` is declared by function `passes_to_alias` here.\""
-        ) && actual.contains("\"line\":5")
-            && actual.contains("\"column\":20"),
-        "{mismatch:#?}"
+        related.contains("generic_declaration")
+            && related.contains("Function `second`")
+            && related.contains("\"line\":1"),
+        "{related}"
     );
 }
 

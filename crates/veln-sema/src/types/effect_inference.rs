@@ -1,4 +1,14 @@
+mod effect_labels;
+pub(super) use effect_labels::{canonical_declared_effects, user_effect_signature_for_path};
+pub(crate) use effect_labels::{canonical_user_effect_label, imported_effect_is_visible};
+
 mod body_traversal;
+mod comparison_release;
+pub(super) use comparison_release::{
+    ReleaseChecks, ReleaseProbe, admission_groups, removal_components,
+};
+mod cyclic_admission;
+pub(super) use cyclic_admission::remove_comparison;
 mod dependency_graph;
 #[cfg(test)]
 mod dependency_tests;
@@ -11,7 +21,7 @@ mod pipeline_tests;
 mod row_argument_tests;
 
 use body_traversal::{ActiveHandledEffects, visit_effect_expr, visit_function_body_expressions};
-use dependency_graph::effect_dependency_graph;
+use dependency_graph::{EffectDependencyGraph, effect_dependency_graph};
 use handler_bodies::{collect_private_handler_effects, handler_parameter_bindings};
 
 use super::*;
@@ -27,9 +37,27 @@ pub(super) enum EffectDependencyNode {
     PrivateHandler(EffectFunctionKey),
 }
 
+// Effect growth is monotone until a contextual argument rejects an invocation.
+// Only a removal can make an orbit possible.
+#[derive(Clone, Copy, Default)]
+struct EffectChange {
+    changed: bool,
+    removed: bool,
+}
+
+fn effect_change(previous: &[String], inferred: &[String]) -> EffectChange {
+    EffectChange {
+        changed: !same_effect_set(previous, inferred),
+        removed: previous.iter().any(|effect| !inferred.contains(effect)),
+    }
+}
+
+#[derive(Clone, Copy)]
 struct FunctionEffectContext<'a> {
+    in_defer: bool,
     uses: &'a [UseDecl],
     adts: &'a AdtRegistry,
+    value_environment: &'a EffectModuleValues<'a>,
     functions: &'a [FunctionSignature],
     function_lookup: &'a EffectFunctionIndex,
     explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
@@ -37,6 +65,7 @@ struct FunctionEffectContext<'a> {
     user_effects: &'a [EffectSignature],
     handlers: &'a [HandlerSignature],
     effects_by_function: &'a EffectsByFunction,
+    declared_function_effects: &'a BTreeMap<EffectFunctionKey, Vec<String>>,
     companion_access_targets: &'a BTreeMap<String, String>,
     companion_effect_access_targets: &'a BTreeMap<String, CompanionAccessTarget>,
 }
@@ -46,9 +75,10 @@ impl FunctionEffectContext<'_> {
         &'a self,
         current_module: Option<&'a str>,
         current_package: Option<&'a str>,
-        bindings: &'a [Binding],
+        bindings: &'a PrivateBindings,
     ) -> ExprEffectContext<'a> {
         ExprEffectContext {
+            in_defer: self.in_defer,
             retry_generic_arguments: true,
             incomplete_argument: None,
             uses: self.uses,
@@ -56,6 +86,7 @@ impl FunctionEffectContext<'_> {
             current_package,
             bindings,
             adts: self.adts,
+            value_environment: self.value_environment,
             functions: self.functions,
             function_lookup: self.function_lookup,
             explicit_calls: self.explicit_calls,
@@ -72,6 +103,7 @@ impl FunctionEffectContext<'_> {
 struct HandlerEffectContext<'a> {
     module: &'a SurfaceModule,
     adts: &'a AdtRegistry,
+    value_environment: &'a EffectModuleValues<'a>,
     uses: &'a [UseDecl],
     user_effects: &'a [EffectSignature],
     functions: &'a [FunctionSignature],
@@ -79,6 +111,7 @@ struct HandlerEffectContext<'a> {
     explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     argument_types: &'a std::cell::OnceCell<CheckedEffectArgumentTypes>,
     effects_by_function: &'a EffectsByFunction,
+    declared_function_effects: &'a BTreeMap<EffectFunctionKey, Vec<String>>,
     handlers: &'a [HandlerSignature],
     companion_access_targets: &'a BTreeMap<String, String>,
     companion_effect_access_targets: &'a BTreeMap<String, CompanionAccessTarget>,
@@ -87,8 +120,10 @@ struct HandlerEffectContext<'a> {
 impl HandlerEffectContext<'_> {
     fn function_context(&self) -> FunctionEffectContext<'_> {
         FunctionEffectContext {
+            in_defer: false,
             uses: self.uses,
             adts: self.adts,
+            value_environment: self.value_environment,
             functions: self.functions,
             function_lookup: self.function_lookup,
             explicit_calls: self.explicit_calls,
@@ -96,29 +131,107 @@ impl HandlerEffectContext<'_> {
             user_effects: self.user_effects,
             handlers: self.handlers,
             effects_by_function: self.effects_by_function,
+            declared_function_effects: self.declared_function_effects,
             companion_access_targets: self.companion_access_targets,
             companion_effect_access_targets: self.companion_effect_access_targets,
         }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn infer_function_and_private_handler_effects(
     module: &SurfaceModule,
     functions: &mut [FunctionSignature],
     user_effects: &[EffectSignature],
     handlers: &mut [HandlerSignature],
     prepared_adts: Option<Arc<AdtRegistry>>,
+    value_environment: &TypeEnvironment,
     explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
-) {
-    EffectInference::new(
+    observations: Option<Arc<std::sync::Mutex<call_query_facts::EffectArgumentObservations>>>,
+) -> Arc<crate::call_resolution::generic::ExplicitCallTypes> {
+    let mut inference = EffectInference::new(
         module,
         functions,
         user_effects,
         handlers,
         prepared_adts,
+        value_environment,
         explicit_calls,
-    )
-    .run();
+    );
+    inference.outer_observations = observations;
+    inference.run()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn callable_comparison_snapshot(
+    module: &SurfaceModule,
+    functions: &mut [FunctionSignature],
+    user_effects: &[EffectSignature],
+    handlers: &mut [HandlerSignature],
+    prepared_adts: Option<Arc<AdtRegistry>>,
+    value_environment: &TypeEnvironment,
+    explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+) -> call_query_facts::EffectArgumentObservations {
+    let mut inference = EffectInference::new(
+        module,
+        functions,
+        user_effects,
+        handlers,
+        prepared_adts,
+        value_environment,
+        explicit_calls,
+    );
+    let observer = Arc::new(std::sync::Mutex::new(
+        call_query_facts::EffectArgumentObservations::default(),
+    ));
+    inference.observe_component_arguments(observer.clone());
+    let nodes = inference.graph.ordered_nodes.clone();
+    inference.raw_comparison_snapshot(&nodes, &observer)
+}
+
+// Prepare the dependency-to-user relation once for coupled release. Private
+// constraint invalidation adds reverse edges for resettable slots separately.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn callable_replay_dependencies(
+    module: &SurfaceModule,
+    functions: &mut [FunctionSignature],
+    user_effects: &[EffectSignature],
+    handlers: &mut [HandlerSignature],
+    prepared_adts: Option<Arc<AdtRegistry>>,
+    value_environment: &TypeEnvironment,
+    explicit_calls: &Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+) -> Option<BTreeMap<EffectFunctionKey, BTreeSet<EffectFunctionKey>>> {
+    let inference = EffectInference::new(
+        module,
+        functions,
+        user_effects,
+        handlers,
+        prepared_adts,
+        value_environment,
+        explicit_calls,
+    );
+    let mut dependencies = BTreeMap::<_, BTreeSet<_>>::new();
+    for node in inference.graph.ordered_nodes {
+        let EffectDependencyNode::Function(key) = node else {
+            return None;
+        };
+        dependencies.entry(key).or_default();
+    }
+    for (dependency, users) in inference.graph.dependents {
+        let EffectDependencyNode::Function(dependency) = dependency else {
+            return None;
+        };
+        for user in users {
+            let EffectDependencyNode::Function(user) = user else {
+                return None;
+            };
+            dependencies
+                .entry(dependency.clone())
+                .or_default()
+                .insert(user);
+        }
+    }
+    Some(dependencies)
 }
 
 pub(super) type EffectsByFunction = BTreeMap<EffectFunctionKey, FunctionEffectFact>;
@@ -132,10 +245,12 @@ struct EffectInference<'a> {
     module: &'a SurfaceModule,
     uses: Arc<[UseDecl]>,
     adts: Arc<AdtRegistry>,
+    value_environment: EffectModuleValues<'a>,
     functions: &'a mut [FunctionSignature],
     function_lookup: EffectFunctionIndex,
-    explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    explicit_calls: Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     argument_types: std::cell::OnceCell<CheckedEffectArgumentTypes>,
+    outer_observations: Option<Arc<std::sync::Mutex<call_query_facts::EffectArgumentObservations>>>,
     user_effects: &'a [EffectSignature],
     handlers: &'a mut [HandlerSignature],
     graph: EffectDependencyGraph,
@@ -143,13 +258,11 @@ struct EffectInference<'a> {
     companion_effect_access_targets: BTreeMap<String, CompanionAccessTarget>,
     clause_companion_access_targets: BTreeMap<String, String>,
     effects_by_function: EffectsByFunction,
+    declared_function_effects: BTreeMap<EffectFunctionKey, Vec<String>>,
     handler_index: BTreeMap<EffectFunctionKey, usize>,
     function_index: BTreeMap<EffectFunctionKey, usize>,
     aliases_by_declaration: BTreeMap<EffectFunctionKey, Vec<usize>>,
     function_ast_by_key: BTreeMap<EffectFunctionKey, &'a Function>,
-    queue: VecDeque<EffectDependencyNode>,
-    queued: BTreeSet<EffectDependencyNode>,
-    evaluated: BTreeSet<EffectDependencyNode>,
 }
 
 impl<'a> EffectInference<'a> {
@@ -159,123 +272,142 @@ impl<'a> EffectInference<'a> {
         user_effects: &'a [EffectSignature],
         handlers: &'a mut [HandlerSignature],
         prepared_adts: Option<Arc<AdtRegistry>>,
+        value_environment: &'a TypeEnvironment,
         explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     ) -> Self {
         let adts = prepared_adts.unwrap_or_else(|| Arc::new(AdtRegistry::from_module(module)));
         let function_lookup = EffectFunctionIndex::new(functions);
         let effects_by_function = effect_lookup_map(functions);
-        let mut inference = Self {
+        Self {
             module,
             uses: adts.import_scope(),
-            adts,
+            adts: adts.clone(),
+            value_environment: EffectModuleValues::new(module, value_environment),
             companion_access_targets: companion_function_access_targets(module),
             companion_effect_access_targets: companion_access_target_infos(module),
             clause_companion_access_targets: companion_access_targets_for_signatures(functions),
             effects_by_function,
+            declared_function_effects: declared_function_effects(module, user_effects, &adts),
             handler_index: handler_signature_index(handlers),
             function_index: function_signature_index(functions),
             aliases_by_declaration: alias_declaration_index(functions),
             function_ast_by_key: function_ast_index(module),
-            queue: VecDeque::new(),
-            queued: BTreeSet::new(),
-            evaluated: BTreeSet::new(),
             graph: EffectDependencyGraph::new(),
             functions,
             function_lookup,
-            explicit_calls,
+            explicit_calls: explicit_calls.clone(),
             argument_types: std::cell::OnceCell::new(),
+            outer_observations: None,
             user_effects,
             handlers,
-        };
-        let graph = effect_dependency_graph(module, &inference.function_context());
-        inference.queue = graph.ordered_nodes.iter().cloned().collect();
-        inference.queued = graph.nodes.clone();
-        inference.graph = graph;
-        inference
+        }
+        .with_dependency_graph()
     }
 
-    fn run(mut self) {
-        while let Some(node) = self.queue.pop_front() {
-            self.queued.remove(&node);
-            let is_reevaluation = self.evaluated.contains(&node);
-            let Some(changed) = self.evaluate_node(&node, is_reevaluation) else {
-                continue;
-            };
-            self.evaluated.insert(node.clone());
-            if changed {
-                self.enqueue_dependents(&node);
+    fn with_dependency_graph(mut self) -> Self {
+        let graph = effect_dependency_graph(self.module, &self.function_context());
+        self.graph = graph;
+        self
+    }
+
+    fn run(mut self) -> Arc<crate::call_resolution::generic::ExplicitCallTypes> {
+        // Edges point from dependencies to their users. Process components in
+        // that order so a provisional failure in an upstream component cannot
+        // be mistaken for a negative feedback cycle in a downstream one.
+        if let Some(observations) = &self.outer_observations {
+            self.observe_component_arguments(observations.clone());
+        }
+        for component in self.graph.components() {
+            let recursive = component.len() > 1
+                || self
+                    .graph
+                    .dependents
+                    .get(&component[0])
+                    .is_some_and(|nodes| nodes.contains(&component[0]));
+            if recursive {
+                self.solve_recursive_component(&component);
+            } else {
+                self.evaluate_node(&component[0], false);
             }
         }
+        self.explicit_calls
     }
 
     fn evaluate_node(
         &mut self,
         node: &EffectDependencyNode,
         is_reevaluation: bool,
-    ) -> Option<bool> {
+    ) -> Option<EffectChange> {
         if is_reevaluation {
             #[cfg(test)]
             effect_inference_counters::record_changed_reevaluation();
         }
+        let inferred = self.collect_node_effects(node)?;
+        Some(self.publish_node_effects(node, inferred))
+    }
+
+    fn collect_node_effects(&self, node: &EffectDependencyNode) -> Option<Vec<String>> {
         match node {
-            EffectDependencyNode::Function(function_key) => self.evaluate_function(function_key),
-            EffectDependencyNode::PrivateHandler(qualified_name) => {
-                self.evaluate_handler(qualified_name)
+            EffectDependencyNode::Function(key) => Some(collect_function_body_effects(
+                self.function_ast_by_key.get(key)?,
+                &self.function_context(),
+            )),
+            EffectDependencyNode::PrivateHandler(key) => {
+                let index = *self.handler_index.get(key)?;
+                Some(collect_private_handler_effects(
+                    &self.handlers[index],
+                    &HandlerEffectContext {
+                        module: self.module,
+                        adts: &self.adts,
+                        value_environment: &self.value_environment,
+                        uses: &self.uses,
+                        user_effects: self.user_effects,
+                        functions: self.functions,
+                        function_lookup: &self.function_lookup,
+                        explicit_calls: &self.explicit_calls,
+                        argument_types: &self.argument_types,
+                        effects_by_function: &self.effects_by_function,
+                        declared_function_effects: &self.declared_function_effects,
+                        handlers: self.handlers,
+                        companion_access_targets: &self.clause_companion_access_targets,
+                        companion_effect_access_targets: &self.companion_effect_access_targets,
+                    },
+                ))
             }
         }
     }
 
-    fn evaluate_function(&mut self, function_key: &EffectFunctionKey) -> Option<bool> {
-        let function = self.function_ast_by_key.get(function_key).copied()?;
-        let inferred = collect_function_body_effects(function, &self.function_context());
-        let changed = self
-            .effects_by_function
-            .get(function_key)
-            .map(|fact| &fact.effects)
-            != Some(&inferred);
-        if changed {
-            self.update_function_effects(function_key, inferred);
+    fn publish_node_effects(
+        &mut self,
+        node: &EffectDependencyNode,
+        inferred: Vec<String>,
+    ) -> EffectChange {
+        let change = effect_change(self.node_effects(node), &inferred);
+        if change.changed {
+            match node {
+                EffectDependencyNode::Function(key) => self.update_function_effects(key, inferred),
+                EffectDependencyNode::PrivateHandler(key) => {
+                    self.handlers[self.handler_index[key]].effects = inferred;
+                }
+            }
         }
-        Some(changed)
-    }
-
-    fn evaluate_handler(&mut self, qualified_name: &EffectFunctionKey) -> Option<bool> {
-        let index = self.handler_index.get(qualified_name).copied()?;
-        let inferred = collect_private_handler_effects(
-            &self.handlers[index],
-            &HandlerEffectContext {
-                module: self.module,
-                adts: &self.adts,
-                uses: &self.uses,
-                user_effects: self.user_effects,
-                functions: self.functions,
-                function_lookup: &self.function_lookup,
-                explicit_calls: self.explicit_calls,
-                argument_types: &self.argument_types,
-                effects_by_function: &self.effects_by_function,
-                handlers: self.handlers,
-                companion_access_targets: &self.clause_companion_access_targets,
-                companion_effect_access_targets: &self.companion_effect_access_targets,
-            },
-        );
-        let changed = self.handlers[index].effects != inferred;
-        if changed {
-            self.handlers[index].effects = inferred;
-        }
-        Some(changed)
+        change
     }
 
     fn function_context(&self) -> FunctionEffectContext<'_> {
         FunctionEffectContext {
+            in_defer: false,
             uses: &self.uses,
             adts: &self.adts,
+            value_environment: &self.value_environment,
             functions: self.functions,
             function_lookup: &self.function_lookup,
-            explicit_calls: self.explicit_calls,
+            explicit_calls: &self.explicit_calls,
             argument_types: &self.argument_types,
             user_effects: self.user_effects,
             handlers: self.handlers,
             effects_by_function: &self.effects_by_function,
+            declared_function_effects: &self.declared_function_effects,
             companion_access_targets: &self.companion_access_targets,
             companion_effect_access_targets: &self.companion_effect_access_targets,
         }
@@ -324,17 +456,6 @@ impl<'a> EffectInference<'a> {
             );
             if let Some(argument_types) = self.argument_types.get_mut() {
                 argument_types.update_effects(&key, &inferred);
-            }
-        }
-    }
-
-    fn enqueue_dependents(&mut self, node: &EffectDependencyNode) {
-        let Some(dependents) = self.graph.dependents.get(node) else {
-            return;
-        };
-        for dependent in dependents {
-            if self.queued.insert(dependent.clone()) {
-                self.queue.push_back(dependent.clone());
             }
         }
     }
@@ -430,37 +551,37 @@ fn function_ast_index(module: &SurfaceModule) -> BTreeMap<EffectFunctionKey, &Fu
         .collect()
 }
 
-struct EffectDependencyGraph {
-    nodes: BTreeSet<EffectDependencyNode>,
-    ordered_nodes: Vec<EffectDependencyNode>,
-    dependents: BTreeMap<EffectDependencyNode, BTreeSet<EffectDependencyNode>>,
-}
-
-impl EffectDependencyGraph {
-    fn new() -> Self {
-        Self {
-            nodes: BTreeSet::new(),
-            ordered_nodes: Vec::new(),
-            dependents: BTreeMap::new(),
-        }
-    }
-
-    fn insert_node(&mut self, node: EffectDependencyNode) {
-        if self.nodes.insert(node.clone()) {
-            self.ordered_nodes.push(node);
-        }
-    }
-
-    fn insert_dependency(
-        &mut self,
-        dependency: EffectDependencyNode,
-        dependent: EffectDependencyNode,
-    ) {
-        self.dependents
-            .entry(dependency)
-            .or_default()
-            .insert(dependent);
-    }
+fn declared_function_effects(
+    module: &SurfaceModule,
+    effects: &[EffectSignature],
+    adts: &AdtRegistry,
+) -> BTreeMap<EffectFunctionKey, Vec<String>> {
+    let quarantined_uses = crate::name_recovery::quarantined_use_decls(module);
+    let access = companion_access_target_infos(module);
+    let uses = adts.import_scope();
+    module
+        .functions
+        .iter()
+        .filter_map(|function| {
+            let key = (
+                function.package_name.clone(),
+                function.module_name.clone(),
+                function.name.clone()?,
+            );
+            Some((
+                key,
+                canonical_declared_effects(
+                    function.effects.clone().unwrap_or_default(),
+                    &uses,
+                    &quarantined_uses,
+                    function.module_name.as_deref(),
+                    function.package_name.as_deref(),
+                    effects,
+                    &access,
+                ),
+            ))
+        })
+        .collect()
 }
 
 fn collect_function_body_effects(
@@ -469,15 +590,18 @@ fn collect_function_body_effects(
 ) -> Vec<String> {
     #[cfg(test)]
     effect_inference_counters::record_function_body_collection();
-    let function_key = (
+    // Start from written effects, not the previous inferred union. Argument
+    // admission can change when a callback's effects become known; retaining
+    // the old union would keep invocation effects from a rejected call forever.
+    let key = (
         function.package_name.clone(),
         function.module_name.clone(),
         function.name.clone().unwrap_or_default(),
     );
     let mut inferred = context
-        .effects_by_function
-        .get(&function_key)
-        .map(|fact| fact.effects.clone())
+        .declared_function_effects
+        .get(&key)
+        .cloned()
         .unwrap_or_default();
     visit_function_body_expressions(
         function,
@@ -509,106 +633,8 @@ fn function_effect_dependencies(
     dependencies
 }
 
-pub(crate) fn canonical_user_effect_label(
-    segments: &[String],
-    uses: &[UseDecl],
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    effects: &[EffectSignature],
-    companion_effect_access_targets: &BTreeMap<String, CompanionAccessTarget>,
-) -> Option<String> {
-    user_effect_signature_for_path(
-        segments,
-        uses,
-        current_module,
-        current_package,
-        effects,
-        companion_effect_access_targets,
-    )
-    .map(|effect| effect.qualified_name.clone())
-}
-
-pub(super) fn user_effect_signature_for_path<'a>(
-    segments: &[String],
-    uses: &[UseDecl],
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    effects: &'a [EffectSignature],
-    companion_effect_access_targets: &BTreeMap<String, CompanionAccessTarget>,
-) -> Option<&'a EffectSignature> {
-    match segments {
-        [name] => effects.iter().find(|effect| {
-            effect.name == *name
-                && effect.module_name.as_deref() == current_module
-                && effect.package_name.as_deref() == current_package
-        }),
-        [_, .., name] => {
-            let use_decl = imported_use_for_path_in_owner(
-                uses,
-                &segments[..segments.len() - 1],
-                current_module,
-                current_package,
-            )?;
-            effects.iter().find(|effect| {
-                effect.name == *name
-                    && effect.module_name.as_deref() == Some(use_decl.name.as_str())
-                    && effect.package_name == use_decl.resolved_target().package
-                    && imported_effect_is_visible(
-                        use_decl,
-                        current_module,
-                        use_decl.name.as_str(),
-                        effect.visibility,
-                        companion_effect_access_targets,
-                    )
-            })
-        }
-        _ => None,
-    }
-}
-
-pub(super) fn quarantined_public_user_effect_label(
-    segments: &[String],
-    quarantined_uses: &[UseDecl],
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    effects: &[EffectSignature],
-) -> Option<String> {
-    let [_, .., name] = segments else {
-        return None;
-    };
-    let use_decl = imported_use_for_path_in_owner(
-        quarantined_uses,
-        &segments[..segments.len() - 1],
-        current_module,
-        current_package,
-    )?;
-    let mut matches = effects.iter().filter(|effect| {
-        effect.name == *name
-            && effect.module_name.as_deref() == Some(use_decl.name.as_str())
-            && effect.package_name == use_decl.resolved_target().package
-            && effect.visibility == Visibility::Public
-    });
-    let first = matches.next()?;
-    matches
-        .next()
-        .is_none()
-        .then(|| first.qualified_name.clone())
-}
-
-pub(crate) fn imported_effect_is_visible(
-    use_decl: &UseDecl,
-    current_module: Option<&str>,
-    target_module: &str,
-    visibility: Visibility,
-    companion_effect_access_targets: &BTreeMap<String, CompanionAccessTarget>,
-) -> bool {
-    visibility == Visibility::Public
-        || (use_decl.package.is_none()
-            && current_module.is_some_and(|current_module| {
-                (use_decl.importing_package.as_deref() == Some(veln_stdlib::PACKAGE_NAME)
-                    && target_module.starts_with("std::"))
-                    || companion_effect_access_targets
-                        .get(current_module)
-                        .is_some_and(|access| access.target_module == target_module)
-            }))
+// Effect order is presentation, not a new fixed-point state. Retain the first
+// stable presentation instead of oscillating on a permutation around a cycle.
+pub(super) fn same_effect_set(left: &[String], right: &[String]) -> bool {
+    left == right || (left.len() == right.len() && left.iter().all(|effect| right.contains(effect)))
 }

@@ -118,7 +118,7 @@ and
 [`generic semantic gap JSON`](../../examples/specification/check/generic-function-semantic-gap-json/)
 cases fix these rendered and structured outcomes.
 
-A joint declaration or transparent local alias call with a complete explicit
+A joint declaration, transparent local alias, or public scheme alias call with a complete explicit
 ordinary list reports a wrong type-argument count with `type.type_argument_count` at the type-applied
 callee and relates the owning declaration. A wrong value-argument count reports
 `core.call_arity_mismatch` at the call. An incompatible value, callback, or row
@@ -134,6 +134,85 @@ callee effects. Independent argument errors and effects remain observable.
 The checked [`joint human`](../../examples/specification/check/generic-explicit-joint-calls-human/)
 and [`joint JSON`](../../examples/specification/check/generic-explicit-joint-calls-json/)
 examples cover these facts and related locations.
+
+A result annotation that rejects an otherwise compatible explicit joint call
+reports the same `type.mismatch` at the call, with `constraint: "call_result"`.
+For example, `let bad: String = kept<Float>(xs)` reports expected `String` and
+actual `Vec<Float>` when `kept` returns `Vec<T>`. Related notes identify the
+explicit instantiation and the original effect-row and ordinary binders, even
+through a public or transparent local alias. Under the
+[type rollback rules](types.md#explicit-types-with-an-inferred-effect-row), the
+rejected call cannot cause extra mismatches at a later `Vec<Int>` use of the
+previously incomplete `xs`, or at an omitted ordinary sibling call using its
+subsequent `Int` shape. Independent invocation and argument effects can still
+report `effect.missing_public`, with the private wrapper call in related
+context; the rejected call's effects cannot. The result-rejection
+[`human`](../../examples/specification/check/generic-joint-public-rejected-results-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-rejected-results-json/)
+examples corroborate the primary mismatch, binder notes, absence of derivative
+mismatches, and retained effect provenance in both operand orders and separate
+statements.
+
+For monomorphic consumers, ordinary-only generic consumers, and joint consumers
+with a complete explicit ordinary list, a nested explicit joint call's result
+is constrained by known consumer parameters. When that result conflicts with a
+known parameter, `type.mismatch` spans the nested call, not the consumer or an
+enclosing `begin` block. Its details retain `constraint: "call_result"` and
+`expected_type_source: "declared_parameter"`, even if the consumer is rejected.
+The result is unchanged by a pure or effectful consumer, or by wrapping the
+argument in parentheses or a `begin` block. This diagnostic boundary also
+holds when ordinary type inference for the consumer fails, an explicit type
+argument is unresolved, or its value-argument count is wrong. A supplied argument
+corresponding to a known fixed parameter still receives that parameter's result
+constraint, including structure supplied by an independently resolved explicit
+type argument. Another unresolved type argument, or an unresolved nested part,
+does not erase that known structure. An extra argument has no parameter context;
+unresolved ordinary binders and rejected inferred substitutions do not provide
+one under the [inference rules](types.md#inference-rules).
+Related entries retain the nested call's explicit instantiation and original
+ordinary and effect-row binders.
+The [effect rules](effects.md#effect-labels) determine whether a public caller
+also reports `effect.missing_public`: rejected inner and outer invocation
+effects do not cause it, but independent argument-evaluation effects can.
+The result-context [`JSON`](../../examples/specification/check/generic-joint-public-result-contexts-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
+examples corroborate the call span, detail fields, binder notes, and effect
+provenance through public chains and transparent local aliases, including
+ordinary-inference failure and too many or too few value arguments. Accepted
+calls retain both inner and outer invocation-effect requirements; rejected
+calls retain only legitimate argument-evaluation effects.
+With a complete explicit ordinary list, those written types also determine the
+known prefix of a joint scheme consumer with invalid arity. The scheme-arity
+[`JSON`](../../examples/specification/check/generic-joint-public-scheme-arity-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-scheme-arity-human/)
+examples corroborate the nested call span and binder notes alongside the outer
+arity diagnostic, without using the rejected consumer's row solution.
+The unresolved-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
+examples show `name.unresolved` at `Missing` in a written `<String, Missing>`
+list alongside the inner call's result mismatch and binder notes. The resolved
+`String` still supplies the outer `T` parameter's result constraint; failure to
+resolve the other binder does not remove it. Only the independent argument's
+`fs` effect causes a public-effect diagnostic, not the rejected invocations'
+`stdio` or `net`. They contrast a wrong ordinary-type-list length and an invalid
+type annotation or unavailable refinement base, which exit before parameter checking:
+there is no nested result mismatch, and the independently valid nested call
+still requires its invocation effect.
+
+An unsupported joint consumer with an omitted ordinary list is outside this
+parameter-context guarantee, even for a fixed parameter type. It reports
+`type.explicit_type_arguments` and checks its arguments independently under the
+[inference rules](types.md#inference-rules). The omitted-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-omitted-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-omitted-consumer-human/)
+examples report no nested `call_result` mismatch: the accepted inner call's
+`stdio` remains required, but the rejected consumer's `net` does not. The
+explicit-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-explicit-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-explicit-consumer-human/)
+controls report the nested `call_result` mismatch with binder notes and neither
+invocation's missing-effect diagnostic.
 
 A monomorphic indirect call does not instantiate ordinary type binders. If its
 parameter retains one declaration's rigid `T`, an argument with a different
@@ -209,6 +288,16 @@ rules apply when an import path or module import alias selects a declaration in
 another module or source-loaded dependency package. Related declaration and binder spans
 refer to that declaration's source file, not a caller-local namesake.
 
+A type-changing recursive call in a numeric operand's block prefix retains this
+same diagnostic through public and transparent local scheme aliases. The
+[type rules](types.md#explicit-types-with-an-inferred-effect-row) discard its
+tentative local completion; it must not cause extra `type.mismatch` diagnostics
+at a later compatible annotation or inferred operand call. The recursive-prefix
+[`human`](../../examples/specification/check/generic-joint-public-numeric-recursive-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-numeric-recursive-json/)
+examples check the changing type-argument spans and original declaration notes
+without mismatches from discarded completion, in both operand orders.
+
 For [generic monotype function-value selection](types.md#generic-declarations-as-monomorphic-function-values),
 `type.mismatch` reports that the generic function cannot satisfy the expected
 function type at the declaration reference. An undetermined ordinary binder
@@ -222,6 +311,42 @@ argument mismatch, not a fresh generic instantiation. The checked
 [`human`](../../examples/specification/check/generic-monotype-function-values-human/)
 and [`JSON`](../../examples/specification/check/generic-monotype-function-values-json/)
 cases fix primary spans, expected-type messages, and related-note locations.
+
+An otherwise type-compatible selection that changes the caller's rigid
+instance within its recursive group instead reports
+`type.polymorphic_recursion` at the function reference. Its
+`generic_declaration` related note identifies the original declaration.
+The recursive-admission
+[`human`](../../examples/specification/check/generic-joint-public-recursive-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-recursive-admission-json/)
+examples contrast this reference span with an explicit recursive call's
+changing type-argument span. They also observe the
+[effect separation](effects.md#effect-labels): rejecting a selection inside an
+argument block preserves independent effects and later valid completion, but
+adds no missing-effect diagnostic for the rejected enclosing invocation.
+A recursive target rejected before parameter checking does not impose its
+fixed parameter on the nested argument call; that independently accepted call
+retains its own effect requirements. An unresolved explicit ordinary type name
+does not bypass this early rejection. In a source function, it adds
+`name.unresolved` at that type name alongside `type.polymorphic_recursion`,
+without a fabricated nested call-result mismatch. The recursive-admission
+examples retain both `stdio` from the accepted nested invocation and `fs` from
+its argument evaluation.
+
+An expected callable with a remaining effect-row tail is not a complete
+monotype selection context, even when all ordinary types are fixed. This
+includes an enclosing rigid row tail. The reference reports
+`type.generic_ambiguity` with `generic function value requires a complete
+monomorphic function type` and a `generic_declaration` related note. A
+concrete incompatible expected type instead reports `type.mismatch` with the
+selection provenance above. A valid tail after either rejected initializer
+does not admit an enclosing joint invocation or produce missing-effect
+diagnostics from that invocation. Independent evaluation effects and later
+valid calls retain their own effect requirements. The function-selection
+[`human`](../../examples/specification/check/generic-joint-public-function-selection-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-function-selection-json/)
+examples corroborate the reference spans, related notes, effect separation,
+and later local-type outcomes, with complete-selection controls.
 
 [Local scheme alias](types.md#local-generic-function-scheme-aliases) calls use the
 same explicit-count, argument-mismatch, bound-conflict, and recursive-instance
@@ -242,19 +367,515 @@ and [`JSON`](../../examples/specification/check/generic-local-scheme-aliases-jso
 examples pin primary failures, argument positions, declaration and binder notes,
 competing bound locations, and the monotype origin.
 
-A joint local scheme alias called without its ordinary type list reports
+A joint declaration, transparent local alias, or public scheme alias called
+without its ordinary type list reports
 `type.explicit_type_arguments` at the callee with the primary message
 `this function requires explicit ordinary type arguments`. A joint alias
 reference used as a function value outside a transparent initializer reports
 the same identifier at the reference with `joint generic function value
-requires an explicit call`. Both relate the original `generic_declaration`.
+requires an explicit call`. This value-selection rejection also applies to a
+joint declaration reference whose unchanged callable shape fits the complete
+expected monotype because its binders are unused. An annotated initializer does not
+turn that reference into an accepted monomorphic value. Both call and
+value-selection failures relate the original `generic_declaration`.
 The checked [`joint alias human`](../../examples/specification/check/generic-joint-local-explicit-aliases-human/)
 and [`JSON`](../../examples/specification/check/generic-joint-local-explicit-aliases-json/)
 examples cover these failures, original binders, and rejected-instance isolation.
+The [`joint public human`](../../examples/specification/check/generic-joint-public-explicit-aliases-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-explicit-aliases-json/)
+examples check the same diagnostics through public chains. Count notes select
+the terminal declaration; parameter, ordinary-binder, row-binder, and row-bound
+notes retain that owner and the contributing call arguments, not a new alias binder.
+
+The omitted-call rejection also applies when neither ordinary nor row binders
+appear in the value signature. Its `details.expected_type_argument_count`
+records the ordinary binder count, and its `generic_declaration` note identifies
+the terminal declaration through dependency re-exports. Under the
+[effect rules](effects.md#effect-labels), that rejected callee does not cause
+`effect.missing_public` at a public caller of a private wrapper. Independently
+evaluated argument effects can still cause that diagnostic, with the wrapper
+call as related provenance. The omitted-call
+[`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
+examples corroborate the rejection span, owning declaration note, and public
+effect provenance for direct declarations and dependency re-exports, with
+accepted explicit calls as controls.
+
+Nested argument failures retain their own diagnostic locations. An ordinary type
+mismatch in a `match` arm reports `type.mismatch` at the incompatible arm
+expression. An incompatible constructor payload pattern reports `type.mismatch`
+at that payload, with `constraint: "constructor_payload_pattern"`. A duplicate
+payload binding or one that shadows the built-in `callsite` keeps
+`name.duplicate` or `name.callsite_shadow` at the binding, with the original
+binding or modifier in related context. A nested joint call reports an omitted
+ordinary list at its callee, a wrong explicit count at its type-applied callee,
+or an unresolved explicit type at that type name. A fixed declared result type or a valid enclosing block tail does not
+suppress that failure. Under the [argument rejection rules](types.md#explicit-types-with-an-inferred-effect-row),
+neither the inner nor the outer rejected invocation causes an additional
+`effect.missing_public`. Independent argument effects still do, with the
+private-wrapper call as related provenance. Accepted inner and outer calls
+retain their effect requirements. The argument-admission
+[`human`](../../examples/specification/check/generic-joint-public-argument-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-argument-admission-json/)
+examples corroborate the primary spans, original-declaration notes, and effect
+provenance through bare calls and blocks containing initializers or non-tail
+statements. The scoped-admission
+[`human`](../../examples/specification/check/generic-joint-public-scoped-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-scoped-admission-json/)
+examples corroborate constructor payload and binding failures, unsupported
+joint value selection through declarations and aliases, and the separation
+of their diagnostics from public effect requirements. Accepted calls under
+arm-local refinements retain `effect.missing_public` for undeclared invocation
+effects; rejecting an enclosing argument does not add that diagnostic for
+the rejected callee.
+
+The same rejection rules apply when an argument block contains a failed
+ordinary-only monotype selection, field access, result propagation, deferred
+computation, `let` pattern, or value or call-target lookup. A successful block
+tail does not suppress the original failure or publish tentative local
+completion. The diagnostics retain these boundaries:
+
+| Failed argument operation | Primary diagnostic and span | Related context |
+| --- | --- | --- |
+| Selecting `identity<T>(value: T) -> T` as `fn(Int) -> String` | `type.mismatch` at the function reference | Original declaration and binder, expected monotype, and enclosing explicit instantiation. |
+| Reading `{present: 0}.missing` | `type.field_missing` at `missing` | `field_base` at the base expression. |
+| Propagating `1?` | `type.mismatch` at the propagation expression, expecting `Result<unknown, unknown>` rather than `Int` | Enclosing explicit instantiation and its original binders. |
+| Decomposing `{present: 0}` with `let {missing: value}` | `type.field_missing` at the missing pattern field | No field-access base note. |
+| Returning `42` from a deferred block | `defer.non_unit` at the non-Unit result | `repair_hint` at the deferred body; the hint remains a related note in human output. |
+| Registering another `defer` inside a deferred computation, including through a nested block or branch | `defer.nested` at the nested registration | `repair_hint` identifying where to move the registration. |
+| Using `?` inside a deferred computation | `defer.propagation` at the `?` token | `repair_hint` to handle the result inside the deferred computation. |
+| Leaving `let pending = []` unresolved when its block ends | `type.local_inference_incomplete` at the local binding | `repair_hint` to add an annotation or a constraining use. |
+| Leaving `let pending = None` unresolved when its block ends | `type.inference_ambiguous` at the constructor | No related context for this ambiguous constructor. |
+| Repeating a record literal field name | One `name.duplicate` at each repeated field name | `duplicate_origin` at the first field with that name. |
+| Using a literal in a `let` pattern, including inside a record or constructor | `pattern.refutable_let` at the offending literal | `let_pattern` with the supported pattern forms. |
+| Reading an unresolved value in an initializer | `name.unresolved` at the reference, with `details.namespace: "value"` | No additional binder or instantiation notes for the failed lookup. |
+| Calling a missing or inaccessible named target in an initializer or non-tail statement | `name.unresolved` at the callee, with `details.namespace: "call_target"` | No additional binder or instantiation notes for the failed lookup. |
+| Calling an ambiguous bare imported target | `name.ambiguous` at the callee | One `import_candidate` note per contributing import, with its qualified spelling. |
+| Calling a field with method syntax, such as `record.callback(value)` | `type.method_call` at `callback` | A `call_style` note at the call recommends a named function call with an explicit receiver. |
+
+The call-target and method-syntax failures also reject the enclosing
+argument when its block has an otherwise compatible tail. Independent
+callee-base and argument diagnostics remain visible. For example,
+`record.callback(missing(value))` retains both `type.method_call` and
+`name.unresolved`. Independent evaluation effects and later accepted calls can
+still require `effect.missing_public`, with private-wrapper call provenance;
+neither rejected invocation adds its own effects. The call-admission
+[`human`](../../examples/specification/check/generic-joint-public-call-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-call-admission-json/)
+examples corroborate the call-target spans, import candidates, method repair
+notes, and public-effect provenance. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/call_admission.rs)
+also check nested operand diagnostics and effects from evaluating a method's
+base expression.
+
+When written imports and the implicit prelude provide the same bare call
+name, `name.ambiguous` retains one `import_candidate` note for each candidate,
+including `std::prelude` with its `prelude::` spelling. A matching prelude
+signature does not suppress the ambiguity or admit the enclosing invocation.
+Independent argument effects and a later accepted call still appear in
+`details.inferred_effects`; rejected invocation effects do not. The
+prelude-admission
+[`human`](../../examples/specification/check/generic-joint-public-prelude-admission-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-prelude-admission-json/)
+examples corroborate the bare-name primary span, all three candidate notes,
+and private-wrapper effect provenance.
+
+Impossible, redundant, and non-exhaustive matches inside arguments retain
+`type.match_impossible_variant`, `type.match_redundant_arm`, and
+`type.match_non_exhaustive`, respectively, with their existing spans and related
+context. Non-exhaustive matching is still diagnosed for a block-valued scrutinee
+that cannot establish a stable refinement place. These failures do not require
+the rejected consumer's invocation effects. Independent argument effects and
+later valid instances can still require `effect.missing_public` through the
+private wrapper. With an otherwise compatible block tail, a non-Unit deferred
+result, unsupported `let` literal, or unresolved initializer retains its original
+diagnostic without an additional type error from the recovery result.
+The producer-admission
+[`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
+examples also corroborate static failures whose recovery types could fit the
+argument:
+
+- A literal zero remainder divisor reports `type.remainder_by_zero` at the divisor.
+- An out-of-range literal shift count reports `type.invalid_shift_count` at the count.
+- An incompatible enclosing `Result` error type reports `type.mismatch` at the `?` expression.
+- A malformed wildcard annotation reports `type.invalid_annotation` at the `let` statement.
+- A context-free discarded `None` reports `type.inference_ambiguous` at the constructor.
+
+None of these failures adds a missing-effect diagnostic for the rejected
+invocation. Independent argument evaluation and later valid calls can still
+require public effects, with the private-wrapper call in related context.
+Argument admission does not reissue these diagnostics. A rejected enclosing
+call does not complete an outer local; a later valid instance can
+complete it with a different type and require that later callee's effects.
+
+Semantic annotation failures retain their original diagnostics even when the
+annotation parses and its recovered type or the block tail fits the argument.
+An `Int::Bogus` annotation reports `type.variant_refinement_base` at the
+annotation, with the non-ADT provider explanation in a related note. A
+schema-only width type in an ordinary local annotation, including nested
+`Vec<UInt8>`, retains `schema.exact_width_primitive`. Wildcard bindings do not
+suppress these failures. Argument checking does not repeat an annotation
+diagnostic already emitted for the owning source.
+
+Conversely, a valid function-type annotation whose nominal effect resolves to
+the callback's declared effect does not produce a type or refinement diagnostic.
+An imported effect label remains an effect label, not a qualified type path.
+The [nominal annotation rules](effects.md#effect-labels) preserve an accepted
+enclosing invocation's effects through private wrappers. If a public caller
+declares only the callback's nominal effect but omits the enclosing invocation's
+`stdio`, `effect.missing_public` spans that public declaration. Its
+`details.inferred_effects` includes both the nominal owner-qualified effect and
+`stdio`; an `effect_provenance` note identifies the wrapper call. Declaring both
+effects adds no diagnostic. The nominal-annotation
+[`human`](../../examples/specification/check/generic-joint-public-nominal-annotations-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-nominal-annotations-json/)
+examples corroborate these outcomes for local and imported nominal effects,
+including calls through public and transparent local schemes.
+
+A legal qualified generic annotation inside an argument block, such as
+`api::Item<Int>`, likewise adds no annotation diagnostic and does not suppress
+`effect.missing_public` for the enclosing invocation. An unresolved explicit
+type argument in a compiler-known typed call such as
+`channel::bounded<Missing>(1)` instead reports `name.unresolved` at `Missing`.
+A nested `fn() -> Int effects [Missing]` type argument reports `effect.unknown`
+at `Missing`, and an unbound `...E` reports `effect.row_unbound` at the complete
+tail. These effect/row diagnostics identify `boundary: "explicit_type_argument"`
+and use the caller's scope, just as a source-generic explicit argument does.
+The annotation-selection
+[`human`](../../examples/specification/check/generic-joint-public-annotation-selection-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-annotation-selection-json/)
+examples retain those primary spans and the independent clean-field parameter
+constraint. An invalid typed-call annotation does not add an enclosing
+invocation's missing-effect diagnostic or a later mismatch derived only from that invocation's rolled-back local completion.
+Independent argument-evaluation effects remain required. The admission-boundary
+[`human`](../../examples/specification/check/generic-joint-public-admission-boundaries-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-admission-boundaries-json/)
+examples check these annotation outcomes and rejected-result recovery through
+private parameters, locals, and wrappers.
+
+The same diagnostic boundary follows a rejected selected value through `begin`,
+`if`, and `match` results under the
+[selected-value rules](types.md#inference-rules).
+An unsupported joint function value still reports `type.explicit_type_arguments`
+at the original declaration reference, with a `generic_declaration` note for
+its owner. An unresolved explicit type argument still reports `name.unresolved`
+at that type name. Neither recovery path adds a `type.mismatch` merely because
+an independent caller or clean sibling field supplies `String` to a private
+signature. It also adds no `effect.missing_public` for the rejected invocation.
+The selected-transport
+[`human`](../../examples/specification/check/generic-joint-public-selected-transport-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-selected-transport-json/)
+examples check the original refusals and absence of these derived diagnostics.
+
+Collections, constructor payloads, and payloads saved in annotated or
+unannotated locals preserve this diagnostic boundary. Extracting a refused
+callback through a projection or pattern and invoking it does not add a mismatch
+at an independent string caller or a public-effect error from that callback's
+recovery signature. Independent initializer effects and a clean payload's
+invocation effects still produce their own `effect.missing_public`, with the
+private wrapper call in related context. The aggregate-provenance
+[`human`](../../examples/specification/check/generic-joint-public-aggregate-provenance-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-aggregate-provenance-json/)
+examples check the original joint-value refusals without derivative diagnostics.
+The saved-payload
+[`human`](../../examples/specification/check/generic-joint-public-concrete-payload-locals-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-concrete-payload-locals-json/)
+examples distinguish those refused effects from independent `fs` and clean
+payload `db` requirements.
+
+Function-type annotations validate effect labels even when a pure value is
+assignable to their written effect set. Unknown or inaccessible labels report
+`effect.unknown` at the effect path. An unbound row reports
+`effect.row_unbound` at the complete `...Name` tail. Local annotations identify
+`boundary: "local_type"`; function types nested in explicit ordinary type
+arguments identify `boundary: "explicit_type_argument"`. Both preserve
+independent argument diagnostics but add no missing-public-effect diagnostic
+for the rejected invocation. Invalid explicit annotations make `check` report
+an error, not a successful check with an unavailable checked instance. Valid
+explicit annotations still require the callee's invocation effects. The
+annotation-error
+[`human`](../../examples/specification/check/generic-joint-public-effect-annotation-errors-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-effect-annotation-errors-json/)
+examples check the original source spans and later independent completion.
+The explicit-argument [`human`](../../examples/specification/check/generic-joint-public-explicit-effect-arguments-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-explicit-effect-arguments-json/)
+examples also check this distinction at explicit effect-entry spans.
+
+Each written occurrence has its own primary span, even when another nested
+function type uses the same label or row name. Known labels and bound rows do
+not consume or redirect another entry's location. This includes multiline
+annotations and nested parameter, result, and outer effect clauses. The
+occurrence [`human`](../../examples/specification/check/generic-joint-public-effect-occurrences-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-effect-occurrences-json/)
+examples check distinct offsets and line/column ranges for local annotations
+and explicit ordinary type arguments.
+
+Callback effect inference does not change the rejection diagnostics. An
+inferred `Ask` callback assigned to a binding permitting only `Other` retains
+`type.mismatch` at the initializer, with the annotation and original generic
+binders in related notes. An omitted private wrapper result retains
+`type.private_inference_incomplete`; an unused caller local without another
+constraint retains `type.local_inference_incomplete`. No additional mismatch
+may derive only from that rejected invocation's tentative result. The
+private-publication
+[`human`](../../examples/specification/check/generic-joint-public-private-effect-publication-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-private-effect-publication-json/)
+examples check these failures alongside valid inferred-effect controls.
+
+A recursive callback dependency retains that mismatch and its annotation and
+binder notes without adding `effect.missing_public` for effects supplied only
+by the rejected invocation. Written effects and independently evaluated
+arguments remain required. The cyclic-recovery
+[`human`](../../examples/specification/check/generic-joint-public-cyclic-effect-recovery-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-cyclic-effect-recovery-json/)
+examples check both outcomes.
+
+A separate peer-call cycle can keep propagating provisional effects while
+two consumers keep comparing the same callback. Checking still completes with
+`type.mismatch` at each incompatible callback argument, not a compiler failure.
+For a pure `fn() -> Int` bound, the primary message reports the observed
+`fn() -> Int effects [net]`. The nested effect-set comparison, declared
+parameter origin, explicit instantiation, and original ordinary and effect-row
+binders remain related notes. The rejected consumers add no
+`effect.missing_public` for `net`; independent `fs` and `db` requirements still
+report that diagnostic at a public caller, with its private call in related
+context. The constant-comparison
+[`human`](../../examples/specification/check/generic-joint-public-constant-comparison-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-constant-comparison-orbits-json/)
+examples check these spans and notes. The
+[`accepted controls`](../../examples/specification/check/generic-joint-public-constant-comparison-controls/)
+produce no diagnostics with a pure consumer or a widened callback bound.
+
+The same diagnostics apply when a record, list, or nested aggregate carries
+that monomorphic callback. A mismatch identifies the incompatible argument,
+including a local or field read that transports the aggregate. A wider callback
+bound that admits the invocation does not produce that mismatch; its invocation
+effects still contribute to public-effect checking. The aggregate-cycle
+[`human`](../../examples/specification/check/generic-joint-public-aggregate-cycles-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-aggregate-cycles-json/)
+examples check aggregate rejection and accepted widening alongside written,
+independent argument, and later-call effects. The
+[`transport semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_cyclic_values.rs)
+also check mismatch spans at local and field arguments in either declaration
+order.
+
+When another monomorphic function's parameter or result contains the callback,
+the diagnostic still reports `type.mismatch` at the incompatible argument.
+`details.nested_incompatibility` identifies the failing nested function position
+and effect set. Related notes retain the parameter's `expected_type_origin`,
+explicit instantiation, and original type and effect binders. A recursive
+comparison reports an observed incompatible callable type, not a synthetic
+union of effects from separate comparisons. The admission-boundary examples
+above check a nested function-result failure and its human related notes.
+When a shared row makes the conflict depend on multiple arguments in a
+recursive comparison, `effect_row_bound` notes distinguish a retained
+comparison's lower-bound effects from a callback's currently published effect
+requirements. The shared-row
+[`human`](../../examples/specification/check/generic-joint-public-shared-row-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-shared-row-orbits-json/)
+examples retain the nested input direction, bound source, explicit
+instantiation, and original binders without a missing-public-effect error
+from the rejected invocation.
+
+A monomorphic factory with an omitted return type can transport the recursive
+callback without invoking it. Under the
+[recursive effect rules](effects.md#effect-labels), an incompatible factory
+result still produces `type.mismatch` at the consumer's argument, rather than
+preventing `check` from completing. For example, a pure `fn() -> Int` parameter
+rejects a transported `fn() -> Int effects [net]`. The nested-type note identifies
+the effect-set comparison; parameter-origin notes remain attached to the
+consumer, and explicit calls retain their instantiation and original binder
+notes. A more specific nested mismatch does not also produce an aggregate
+mismatch from replaying the same rejected comparison. An independent call that
+becomes compatible after recursive rejection adds no stale mismatch. A widened
+callback bound remains accepted. The factory-orbit
+[`human`](../../examples/specification/check/generic-joint-public-factory-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-factory-orbits-json/)
+examples check the argument spans and related notes through joint aliases,
+ordinary-only generic consumers, and monomorphic consumers, without a
+missing-public-effect diagnostic for the rejected invocations.
+
+Omitting both the factory's and wrapper's result annotations still returns
+normal source diagnostics. A recursive mismatch can render an unresolved
+ordinary result as `unknown`, for example `fn() -> unknown effects [net]`;
+it does not infer `Int` solely from the rejected generic invocation. An omitted
+private result without an independent constraint also reports
+`type.private_inference_incomplete` at its function. The ordinary-shape-orbit
+[`human`](../../examples/specification/check/generic-joint-public-ordinary-shape-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-ordinary-shape-orbits-json/)
+examples check these spans and the retained nested-comparison and binder notes,
+with written-result, clean-tail, and accepted widening controls.
+
+A recursive group can contain both an ordinary argument mismatch and a
+callback effect rejection. In the
+[mixed-rejection example](effects.md#effect-labels), passing `b()` to a
+`fn() -> Int` parameter reports `type.mismatch` at the entire `b()` argument;
+passing `b` to the same pure callback bound reports a separate `type.mismatch`
+at that function reference. Checking completes with source diagnostics, not a
+compiler failure. The ordinary mismatch retains the explicit-instantiation and
+original binder notes. The callback mismatch also retains the nested effect-set
+comparison and the callee parameter's `expected_type_origin` before those
+instantiation and binder notes. Human output renders these as related notes,
+not as part of the primary mismatch message.
+
+The rejected invocations add no `effect.missing_public` for their provisional
+`net`. Independent argument evaluation and later accepted instances still
+contribute their own effects. If a public caller omits those requirements, each
+`effect.missing_public` spans that caller and relates the private call that
+requires the effect. The mixed-rejection
+[`human`](../../examples/specification/check/generic-joint-public-mixed-rejection-orbits-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-mixed-rejection-orbits-json/)
+examples check both argument spans, ordered provenance notes, independent
+`fs` and `db` requirements, and an accepted widened-callback control.
+
+A callable-result cycle can leave the ordinary result type itself unresolved,
+not just its effects. For the
+[factory/callback cycle](effects.md#effect-labels) that requires a result type
+containing itself, each unresolved private return reports
+`type.private_inference_incomplete` at its function declaration. The primary
+message identifies the missing inferred return type; the annotation hint is a
+related `repair_hint`, not part of that message. With a written result or an
+independent tail, a finite callable type can instead expose `type.mismatch` at
+the incompatible consumer argument. Its related notes retain the nested result
+comparison, parameter origin, explicit instantiation, and original binders.
+A written result also receives a mismatch at an incompatible tail. Independent
+argument effects remain required, without a missing-public-effect diagnostic
+from the rejected consumer, and a later valid instance remains independent.
+The callable-result-cycle
+[`human`](../../examples/specification/check/generic-joint-public-callable-result-cycles-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-callable-result-cycles-json/)
+examples check these diagnostics through direct calls, ordinary-only consumers,
+public aliases, and transparent local aliases, with annotated and independent-tail
+controls.
+
+A recovered independent comparison adds no stale mismatch even when two other
+recursive invocations remain rejected. Its own invocation effects can still
+produce `effect.missing_public` at a public caller, with the private call in
+related context. The conflicting-release
+[`human`](../../examples/specification/check/generic-joint-public-conflicting-release-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-conflicting-release-json/)
+examples retain both recursive argument mismatches and the independent `db`
+requirement, without a mismatch at the harmless invocation or a public `net`
+requirement from the rejected consumers.
+
+The deferred-computation diagnostics in the table also apply when the `defer`
+surrounds the call, rather than appearing inside its argument. A forbidden `?`
+or nested registration retains its primary span and repair hint in related
+notes, without an extra mismatch merely because the block tail has a usable
+type. The rejected invocation contributes no missing-public-effect diagnostic
+and commits no provisional local completion. Independent argument effects and
+a later valid call remain observable. Conversely, legal numeric operand
+widening and refined or inline `Result` propagation retain the accepted
+invocation's public-effect requirements. Through a private wrapper, any
+`effect.missing_public` spans the public caller and relates the wrapper call. The
+context-admission
+[`human`](../../examples/specification/check/generic-joint-public-admission-contexts-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-admission-contexts-json/)
+examples corroborate these outcomes for declaration, public-alias, and local-alias
+calls; the JSON example also checks the schema-only annotation failure.
+
+A numeric operand context can reject an omitted ordinary generic call before
+operator widening applies. For `identity<T>(value: T) -> T`, the operand call
+in `identity(1) + 1.0` reports `type.mismatch` at `1`, with expected `Float`,
+actual `Int`, and `constraint: "call_argument"`. Related notes identify the
+original type binder, the contributing argument, and the expected result
+context. When this expression occurs inside an explicit joint call's argument,
+notes for that enclosing instantiation and its original binders follow. A
+rejected call with an independently known `Float` shape can still give the
+sibling operand the same context; an incompatible sibling call reports its own
+argument mismatch. No extra operator-result mismatch replaces these failures.
+
+A valid fixed explicit `Int` instance, including one returned from a `begin`
+block, instead widens at the numeric operator without a mismatch. Under the
+[effect rules](effects.md#effect-labels), its invocation effects can require
+`effect.missing_public`; a rejected contextual invocation and its rejected
+consumer do not. Independent argument evaluation and later valid calls retain
+their public-effect diagnostics, with the private-wrapper call in related
+context. The numeric-operand
+[`human`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-json/)
+examples check the mismatch spans, ordered inference and instantiation notes,
+and accepted and rejected invocation-effect requirements.
+
+The sibling's `Float` context can also come from a legally propagated
+`Result<Float, String>` success value or source-order local completion in an operand
+block. An incompatible omitted ordinary call reports `type.mismatch` at its
+argument with `constraint: "call_argument"`. A producer with
+a complete valid ordinary type list but missing or extra value arguments
+reports `core.call_arity_mismatch` without suppressing that sibling mismatch.
+A valid explicit `Float` call through a transparent scheme created inside an
+operand block retains its `Float` result without a `call_result` mismatch. A rejected
+prefix call retains its original diagnostic, but cannot supply tentative local
+completion that causes a sibling argument mismatch. The numeric-shape
+[`human`](../../examples/specification/check/generic-joint-public-numeric-shapes-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-numeric-shapes-json/)
+examples check these outcomes, original binder and enclosing instantiation
+notes, and the retained public-effect diagnostics from independent evaluation
+and accepted calls.
+
+Known numeric context also applies inside an operand-block prefix. If an
+accepted prefix completes a local as `Float`, an incompatible omitted ordinary
+sibling call reports its `call_argument` mismatch at the sibling's argument,
+not at the prefix. Conversely, a prefix containing `identity(1) + 1.0` reports
+its mismatch at the inner `1`, with expected `Float`, actual `Int`, and the
+original binder and expected result context in related notes. That rejected
+prefix cannot cause a sibling mismatch through tentative completion. A later
+valid prefix call can still complete the local with another type. Rejection of
+the enclosing consumer discards that completion; without a later valid use,
+the local retains `type.local_inference_incomplete`. Neither failure adds a
+`call_result` mismatch merely because a numeric result is known. The
+contextual-prefix
+[`human`](../../examples/specification/check/generic-joint-public-contextual-prefix-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-contextual-prefix-json/)
+examples check these primary spans, related instantiation context, and the
+[public-effect distinctions](effects.md#effect-labels), including expected-only
+negation and fixed-`Float` comparison operands. The structured-peer
+[`human`](../../examples/specification/check/generic-joint-public-structured-peers-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-structured-peers-json/)
+examples check the same spans and related context for nested numeric results.
+
+Active match refinements of immutable fields and module values also apply to
+numeric operand-block prefixes, including reads through transparent aliases.
+A prefix call that accepts the refined value can establish the sibling's
+`Float` context. An incompatible omitted ordinary call then reports its argument
+mismatch, not a spurious mismatch at the refined field. A rejected monomorphic
+prefix instead retains its own argument diagnostic or
+`core.call_arity_mismatch`; its tentative completion does not constrain the
+sibling. A later accepted prefix call can still complete the local at another
+type. The scoped-prefix
+[`human`](../../examples/specification/check/generic-joint-public-scoped-prefixes-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-scoped-prefixes-json/)
+examples check the argument spans, original binder and enclosing instantiation
+notes, and private-wrapper provenance for independent public-effect requirements.
+Rejected prefixes and enclosing invocations add no missing-public-effect
+diagnostic for their own invocation effects.
+
+A legal replacement of a `defer`-captured binding likewise preserves the
+prefix's numeric context without a `name.duplicate` diagnostic. An incompatible
+omitted ordinary sibling call still reports `type.mismatch` at its argument,
+with the original binder, expected result, and enclosing joint instantiation
+in related notes. Rejection leaves an incomplete local available for later
+completion at another type. The captured-prefix
+[`human`](../../examples/specification/check/generic-joint-public-numeric-defer-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-numeric-defer-json/)
+examples check that mismatch and its related context. They also distinguish
+retained argument-evaluation effects from rejected invocation effects and
+an accepted explicit-instance control.
+
+Accepted module-data reads and top-level `match` literal
+patterns admitted by the [type recovery rules](types.md#explicit-types-with-an-inferred-effect-row)
+retain invocation-effect requirements. An unavailable module value instead
+reports `name.unresolved` at its reference; its declared annotation does not
+make the enclosing invocation valid. The admission-recovery
+[`human`](../../examples/specification/check/generic-joint-public-admission-recovery-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
+examples corroborate these primary spans, related notes, and public-effect
+provenance, including the accepted `let` decomposition control.
 
 [Public scheme aliases](types.md#public-generic-function-scheme-aliases) use
-the owning declaration's count, substitution, and monotype-selection diagnostic
-rules. An incorrect explicit count reports `type.type_argument_count` at the
+the owning declaration's count and substitution diagnostic rules. Ordinary-only
+schemes also use its monotype-selection diagnostics. An incorrect explicit count reports `type.type_argument_count` at the
 applied alias callee. Its `generic_declaration` note identifies the terminal
 function and binder count, not an intermediate re-export. An incompatible
 argument reports the expected and actual types at that argument; related
@@ -1381,6 +2002,11 @@ they do not repeat the causal privacy diagnostic at every edge. The checked
 and [`JSON`](../../examples/specification/check/generic-public-alias-publication-json/)
 examples corroborate both result and parameter publication failures with a legal
 neighboring scheme remaining usable.
+
+A rejected alias also remains unavailable through an unannotated local alias:
+references retain their name or call diagnostic without adding
+`effect.missing_public` for an invocation through the rejected alias. The
+admission-boundary examples above check this through a public alias chain.
 
 If initial-only casing recovery uniquely selects the base ADT and the written
 uppercase final segment resolves exactly, `name.invalid_case` precedes the

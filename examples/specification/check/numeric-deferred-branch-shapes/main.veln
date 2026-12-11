@@ -1,0 +1,46 @@
+pub type State
+	Ready
+	Closed
+end
+fn ready(state: State::Ready) -> Int
+	1
+end
+fn value(state: State) -> ()
+	let x = {value: 1}
+	defer
+		let fields = (if true
+			x.value
+		else
+			x.value
+		end) + (match true
+			true => x.value
+			false => x.value
+		end)
+		let literals = (if true
+			1
+		else
+			2
+		end) + (match true
+			true => 1
+			false => 2
+		end)
+		let condition = (if x.value > 0
+			1
+		else
+			2
+		end) + (match x
+			{value: item} => item
+		end)
+		let refined = (match state
+			Ready => ready(state)
+			Closed => 0
+		end) + (match state
+			Ready => ready(state)
+			Closed => 0
+		end)
+		()
+	end
+	let x = {value: 1.5}
+	let current: Float = x.value + x.value
+	()
+end

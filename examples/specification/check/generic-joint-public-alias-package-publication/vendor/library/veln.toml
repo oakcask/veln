@@ -1,0 +1,5 @@
+[package]
+name = "example/library"
+
+[lib]
+exports = ["facade.veln"]

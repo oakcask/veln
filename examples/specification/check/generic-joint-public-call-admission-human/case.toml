@@ -1,0 +1,11 @@
+# Compiler/human contract: preserve argument admission, independent evaluation effects,
+# and later local completion through joint public calls; reject no valid control.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

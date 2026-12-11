@@ -1,0 +1,99 @@
+# Compiler admission contract: an ambiguous prelude spelling cannot commit
+# a rejected outer joint instance; independent fs and later db effects survive.
+# The other modules are valid prelude and shadowing admission controls.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 3
+
+[[json_assert]]
+path = "summary.by_kind"
+equals = {"name": 1, "effect": 2}
+
+[[diagnostics]]
+id = "name.ambiguous"
+message = "ambiguous call_target `int_to_string`"
+[diagnostics.span]
+file = "main.veln"
+line = 21
+column = 2
+
+[[json_assert]]
+path = "diagnostics.0.span.end.line"
+equals = 21
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 15
+
+[[json_assert]]
+path = "diagnostics.0.related"
+equals = [{"kind": "import_candidate", "message": "Imported module `first` exports `int_to_string`; use `first::int_to_string` to select it.", "span": {"file": "main.veln", "start": {"line": 1, "column": 1, "offset": 0}, "end": {"line": 2, "column": 1, "offset": 10}}}, {"kind": "import_candidate", "message": "Imported module `second` exports `int_to_string`; use `second::int_to_string` to select it.", "span": {"file": "main.veln", "start": {"line": 2, "column": 1, "offset": 10}, "end": {"line": 3, "column": 1, "offset": 21}}}, {"kind": "import_candidate", "message": "Imported module `std::prelude` exports `int_to_string`; use `prelude::int_to_string` to select it.", "span": {"file": "main.veln", "start": {"line": 1, "column": 1, "offset": 0}, "end": {"line": 1, "column": 1, "offset": 0}}}]
+
+[[json_assert]]
+path = "diagnostics.0.details.resolution_status"
+equals = "ambiguous"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 28
+column = 1
+
+[[json_assert]]
+path = "diagnostics.1.span.end.line"
+equals = 31
+
+[[json_assert]]
+path = "diagnostics.1.span.end.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.related"
+equals = [{"kind": "effect_provenance", "message": "Call to `wrapper` requires this effect.", "span": {"file": "main.veln", "start": {"line": 29, "column": 2, "offset": 445}, "end": {"line": 29, "column": 11, "offset": 454}}}]
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.1.details.effect"
+equals = "fs"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `db`"
+[diagnostics.span]
+file = "main.veln"
+line = 28
+column = 1
+
+[[json_assert]]
+path = "diagnostics.2.span.end.line"
+equals = 31
+
+[[json_assert]]
+path = "diagnostics.2.span.end.column"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.2.related"
+equals = [{"kind": "effect_provenance", "message": "Call to `wrapper` requires this effect.", "span": {"file": "main.veln", "start": {"line": 29, "column": 2, "offset": 445}, "end": {"line": 29, "column": 11, "offset": 454}}}]
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["fs", "db"]
+
+[[json_assert]]
+path = "diagnostics.2.details.effect"
+equals = "db"

@@ -21,6 +21,9 @@ impl TypeEnvironment {
         let qualified_module_value_imports =
             facts::qualified_module_value_import_index(&selected.uses);
         Self {
+            explicit_calls: self.explicit_calls.clone(),
+            numeric_shape_types: Arc::default(),
+            local_annotation_acceptance: self.local_annotation_acceptance.clone(),
             resolution_use_index: Arc::default(),
             recursive_groups: self.recursive_groups.clone(),
             explicit_generic_declarations: self.explicit_generic_declarations.clone(),

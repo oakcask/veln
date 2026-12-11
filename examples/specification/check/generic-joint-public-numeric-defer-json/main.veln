@@ -1,0 +1,74 @@
+# Compiler contract: a numeric probe keeps the old defer-captured identity.
+# Legal shadowing lets the prefix establish Float context; rejection rolls back
+# xs completion and invocation effects, but keeps argument evaluation effects.
+fn fix<T>(xs: Vec<T>, ignored: ()) -> ()
+	()
+end
+fn head<T>(xs: Vec<T>) -> T
+	head<T>(xs)
+end
+fn noisy<T>(x: T) -> T effects [random]
+	x
+end
+fn argument() -> Int effects [fs]
+	1
+end
+fn consume<T, effect E>(x: T) -> () effects [net]
+	()
+end
+pub fn sink = consume
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T>
+	xs
+end
+pub fn kept = keep
+
+fn wrapper() -> ()
+	let x = 1
+	defer
+		let copied = x
+		()
+	end
+	let xs = []
+	sink<Int>(begin
+		let value = (begin
+			fix<Float>(xs, begin
+				let x = 2
+				()
+			end)
+			head(xs)
+		end) + noisy(argument())
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn caller() -> ()
+	wrapper()
+end
+
+# An explicit Int control keeps its instance and all invocation effects.
+fn accepted_wrapper() -> ()
+	let x = 1
+	defer
+		let copied = x
+		()
+	end
+	let xs = []
+	sink<Int>(begin
+		let value = (begin
+			fix<Float>(xs, begin
+				let x = 2
+				()
+			end)
+			head(xs)
+		end) + noisy<Int>(argument())
+		0
+	end)
+	kept<Float>(xs)
+	let fixed: Vec<Float> = xs
+	()
+end
+pub fn accepted() -> ()
+	accepted_wrapper()
+end

@@ -60,6 +60,11 @@ impl<'a> FunctionChecker<'a> {
                 )
             })
         {
+            // A branch-local refusal rejects the computation and its writes,
+            // not an independently checked sibling field. Keep record recovery
+            // outside the admitted join, so it cannot supply context to later
+            // branches or turn this branch into an accepted contribution.
+            result.retain_diagnosed_record(&self.environment.adts, &actual);
             self.rollback_binding_inference_transaction();
             return;
         }
@@ -231,6 +236,7 @@ pub(super) struct ControlFlowResultJoin {
     pub(super) recovery_type: Type,
     pub(super) joined: Option<AggregateTypeJoin>,
     failed: bool,
+    diagnosed_record: Option<Box<ControlFlowResultJoin>>,
 }
 
 impl ControlFlowResultJoin {
@@ -239,10 +245,28 @@ impl ControlFlowResultJoin {
             recovery_type,
             joined: None,
             failed: false,
+            diagnosed_record: None,
         }
     }
 
+    fn retain_diagnosed_record(&mut self, adts: &crate::adt::registry::AdtRegistry, actual: &Type) {
+        if !matches!(actual, Type::Record(_)) {
+            return;
+        }
+        let recovery = self
+            .diagnosed_record
+            .get_or_insert_with(|| Box::new(Self::new(Type::Unknown)));
+        contribute_control_flow_result(adts, recovery, actual);
+    }
+
     pub(super) fn materialize(self) -> Type {
+        if self.recovery_type == Type::Unknown
+            && self.joined.is_none()
+            && let Some(recovery) = self.diagnosed_record
+            && !recovery.failed
+        {
+            return recovery.materialize();
+        }
         if self.failed {
             self.recovery_type
         } else {

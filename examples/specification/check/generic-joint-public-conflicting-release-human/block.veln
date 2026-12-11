@@ -1,0 +1,25 @@
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn harmless<T, effect E>(x: T) -> T effects [db]
+ x
+end
+fn a() -> Int
+ let copied = harmless<fn() -> Int effects [db]>(a)
+ sink<fn() -> Int effects [db]>(begin
+ b
+ end)
+ 1
+end
+fn b() -> Int
+ sink<fn() -> Int effects [db]>(a)
+ 1
+end
+pub fn caller() -> Int
+ a()
+end
+pub fn outside() -> () effects [db]
+ harmless<fn() -> Int effects [db]>(a)
+ ()
+end

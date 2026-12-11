@@ -1,0 +1,370 @@
+# Compiler/CLI contract: reject only the fixed result mismatch, roll back
+# completion, and retain independent argument and sibling invocation effects.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 5
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `String`, but found `Vec<Float>`"
+[diagnostics.span]
+file = "main.veln"
+line = 19
+column = 26
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.0.details.actual_type"
+equals = "Vec<Float>"
+
+[[json_assert]]
+path = "diagnostics.0.details.constraint"
+equals = "call_result"
+
+[[json_assert]]
+path = "diagnostics.0.span.end.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 41
+
+[[json_assert]]
+path = "diagnostics.0.related"
+length = 3
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.message"
+equals = "Explicit type arguments fix this call's parameter types here."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.message"
+equals = "Effect row `E` declared here."
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.0.related.2.span.start.line"
+equals = 10
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `String`, but found `Vec<Float>`"
+[diagnostics.span]
+file = "main.veln"
+line = 30
+column = 26
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.1.details.actual_type"
+equals = "Vec<Float>"
+
+[[json_assert]]
+path = "diagnostics.1.details.constraint"
+equals = "call_result"
+
+[[json_assert]]
+path = "diagnostics.1.span.end.line"
+equals = 30
+
+[[json_assert]]
+path = "diagnostics.1.span.end.column"
+equals = 42
+
+[[json_assert]]
+path = "diagnostics.1.related"
+length = 3
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.message"
+equals = "Explicit type arguments fix this call's parameter types here."
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 30
+
+[[json_assert]]
+path = "diagnostics.1.related.1.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.1.message"
+equals = "Effect row `E` declared here."
+
+[[json_assert]]
+path = "diagnostics.1.related.1.span.start.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.2.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.1.related.2.span.start.line"
+equals = 10
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `String`, but found `Vec<Float>`"
+[diagnostics.span]
+file = "main.veln"
+line = 41
+column = 26
+
+[[json_assert]]
+path = "diagnostics.2.details.expected_type"
+equals = "String"
+
+[[json_assert]]
+path = "diagnostics.2.details.actual_type"
+equals = "Vec<Float>"
+
+[[json_assert]]
+path = "diagnostics.2.details.constraint"
+equals = "call_result"
+
+[[json_assert]]
+path = "diagnostics.2.span.end.line"
+equals = 41
+
+[[json_assert]]
+path = "diagnostics.2.span.end.column"
+equals = 41
+
+[[json_assert]]
+path = "diagnostics.2.related"
+length = 3
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.message"
+equals = "Explicit type arguments fix this call's parameter types here."
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 41
+
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.message"
+equals = "Effect row `E` declared here."
+
+[[json_assert]]
+path = "diagnostics.2.related.1.span.start.line"
+equals = 10
+
+[[json_assert]]
+path = "diagnostics.2.related.2.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.2.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.2.related.2.span.start.line"
+equals = 10
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `random`"
+[diagnostics.span]
+file = "main.veln"
+line = 49
+column = 1
+
+[[json_assert]]
+path = "diagnostics.3.details.effect"
+equals = "random"
+
+[[json_assert]]
+path = "diagnostics.3.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["random", "fs"]
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance"
+length = 3
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance.0.symbol"
+equals = "sum"
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance.1.symbol"
+equals = "reversed"
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance.2.symbol"
+equals = "control"
+
+[[json_assert]]
+path = "diagnostics.3.related"
+length = 3
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `sum` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 50
+
+[[json_assert]]
+path = "diagnostics.3.related.1.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.1.message"
+equals = "Call to `reversed` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.1.span.start.line"
+equals = 51
+
+[[json_assert]]
+path = "diagnostics.3.related.2.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.2.message"
+equals = "Call to `control` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.3.related.2.span.start.line"
+equals = 52
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 49
+column = 1
+
+[[json_assert]]
+path = "diagnostics.4.details.effect"
+equals = "fs"
+
+[[json_assert]]
+path = "diagnostics.4.details.declared_effects"
+equals = []
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["random", "fs"]
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance"
+length = 3
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.0.symbol"
+equals = "sum"
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.1.symbol"
+equals = "reversed"
+
+[[json_assert]]
+path = "diagnostics.4.details.provenance.2.symbol"
+equals = "control"
+
+[[json_assert]]
+path = "diagnostics.4.related"
+length = 3
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.message"
+equals = "Call to `sum` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span.start.line"
+equals = 50
+
+[[json_assert]]
+path = "diagnostics.4.related.1.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.4.related.1.message"
+equals = "Call to `reversed` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.4.related.1.span.start.line"
+equals = 51
+
+[[json_assert]]
+path = "diagnostics.4.related.2.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.4.related.2.message"
+equals = "Call to `control` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.4.related.2.span.start.line"
+equals = 52

@@ -1,0 +1,167 @@
+# Compiler contract: scoped match facts admit joint invocations; rejected patterns
+# and unsupported joint value selections do not publish invocation effects or completion.
+pub type State
+ Ready
+ Closed
+end
+pub type Event
+ Ready(value: Int)
+ Closed
+end
+fn take<T, effect E>(value: T) -> T effects [stdio]
+ value
+end
+pub fn renamed = take
+fn noisy<T, effect E>(x: Int) -> Int effects [stdio]
+ x
+end
+pub fn exported = noisy
+fn consume<U, effect F>(x: Int, y: U) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn identity<T>(x: T) -> T
+ x
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+ xs
+end
+pub fn kept = keep
+fn argument() -> () effects [fs]
+ ()
+end
+fn refined(state: State) -> ()
+ match state
+  State::Ready => renamed<State::Ready>(state)
+  State::Closed => State::Ready
+ end
+ ()
+end
+pub fn refined_caller(state: State) -> ()
+ refined(state)
+end
+fn literal(state: State) -> ()
+ match state
+  State::Ready => renamed<State::Ready>(State::Ready)
+  State::Closed => State::Ready
+ end
+ ()
+end
+pub fn literal_caller(state: State) -> ()
+ literal(state)
+end
+fn pattern_bad(event: Event) -> ()
+ let result = renamed<String>(match event
+  Event::Ready("bad") => begin
+
+   "ok"
+  end
+  Event::Closed => "ok"
+ end)
+ ()
+end
+pub fn pattern_bad_caller(event: Event) -> ()
+ pattern_bad(event)
+end
+fn pattern_fs(event: Event) -> ()
+ let result = renamed<String>(match event
+  Event::Ready("bad") => begin
+   argument()
+   "ok"
+  end
+  Event::Closed => "ok"
+ end)
+ ()
+end
+pub fn pattern_fs_caller(event: Event) -> ()
+ pattern_fs(event)
+end
+fn pattern_good(event: Event) -> ()
+ let result = renamed<String>(match event
+  Event::Ready(1) => begin
+
+   "ok"
+  end
+  Event::Closed => "ok"
+ end)
+ ()
+end
+pub fn pattern_good_caller(event: Event) -> ()
+ pattern_good(event)
+end
+fn value_bad() -> ()
+ let xs = []
+ let local = exported
+ sink<Int>(begin
+  let f: fn(Int) -> Int effects [stdio] = exported
+
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn value_bad_caller() -> ()
+ value_bad()
+end
+fn value_fs() -> ()
+ let xs = []
+ let local = exported
+ sink<Int>(begin
+  let f: fn(Int) -> Int effects [stdio] = local
+  argument()
+  identity<Vec<Int>>(xs)
+  0
+ end, 1)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn value_fs_caller() -> ()
+ value_fs()
+end
+fn nested_field(state: State) -> ()
+ let holder = {state: state}
+ match holder.state
+  remaining => match remaining
+   State::Ready => renamed<State::Ready>(holder.state)
+   State::Closed => State::Ready
+  end
+ end
+ ()
+end
+pub fn nested_field_caller(state: State) -> ()
+ nested_field(state)
+end
+fn duplicate_pattern(event: Event) -> ()
+ let x = 1
+ renamed<String>(match event
+  Event::Ready(x) => "ok"
+  Event::Closed => "ok"
+ end)
+ ()
+end
+pub fn duplicate_pattern_caller(event: Event) -> ()
+ duplicate_pattern(event)
+end
+fn reserved_pattern(event: Event) -> () callsite
+ renamed<String>(match event
+  Event::Ready(callsite) => "ok"
+  Event::Closed => "ok"
+ end)
+ ()
+end
+pub fn reserved_pattern_caller(event: Event) -> ()
+ reserved_pattern(event)
+end
+fn direct_value() -> ()
+ sink<Int>(begin
+  let f: fn(Int) -> Int effects [stdio] = noisy
+  0
+ end, 1)
+ ()
+end
+pub fn direct_value_caller() -> ()
+ direct_value()
+end

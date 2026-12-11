@@ -1,0 +1,11 @@
+# Backend contract: stable shared-row instances link to the original erased
+# body through direct, public, and transparent-local calls.
+command = ["run", "main", "."]
+exit = 0
+[requires]
+jdk = true
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+[stderr]
+format = "empty"

@@ -1,0 +1,118 @@
+fn produce<T, effect E>(x: T) -> T effects [stdio]
+    x
+end
+pub fn renamed = produce
+fn result<T, effect E>(x: T) -> Result<T, String>
+    Ok(x)
+end
+pub fn propagated = result
+fn noisy<T>(x: T) -> T effects [random]
+    x
+end
+fn argument() -> Int effects [fs]
+    1
+end
+fn consume<T, effect E>(x: T) -> () effects [net]
+    ()
+end
+pub fn sink = consume
+fn identity<T>(x: T) -> T
+    x
+end
+fn head<T>(xs: Vec<T>) -> T
+    head<T>(xs)
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+    xs
+end
+pub fn kept = keep
+
+fn rejected_try() -> Result<(), String>
+    sink<Int>(begin
+        let value = noisy(argument()) + propagated<Float>(1.0)?
+        0
+    end)
+    Ok(())
+end
+pub fn try_caller() -> ()
+    rejected_try()
+    ()
+end
+
+pub fn block_aliases() -> Float effects [stdio]
+    let left = (begin
+        let f = renamed
+        f<Float>(1.0)
+    end) + 1
+    left + (begin
+        let f = renamed
+        let chain = f
+        chain<Float>(1.0)
+    end)
+end
+
+fn rejected_arity() -> ()
+    let operand = renamed
+    let missing = operand<Float>() + noisy(argument())
+    let extra = noisy(argument()) + operand<Float>(1.0, argument())
+    ()
+end
+pub fn arity_caller() -> ()
+    rejected_arity()
+end
+
+fn rejected_prefix() -> ()
+    let xs = []
+    let before = kept<String>(["before"])
+    sink<Int>(begin
+        let value = (begin
+            identity<Vec<Float>>(xs)
+            head(xs)
+        end) + noisy(argument())
+        0
+    end)
+    kept<String>(xs)
+    let fixed: Vec<String> = xs
+    ()
+end
+pub fn prefix_caller() -> ()
+    rejected_prefix()
+end
+
+fn explicit_control() -> Result<(), String>
+    sink<Int>(begin
+        let value = noisy<Int>(argument()) + propagated<Float>(1.0)?
+        0
+    end)
+    Ok(())
+end
+pub fn missing_control_effects() -> () effects [fs]
+    explicit_control()
+    ()
+end
+pub fn complete_control() -> () effects [fs, net, random]
+    explicit_control()
+    ()
+end
+
+fn discard<T>(x: T, y: ()) -> () effects [stdio]
+    ()
+end
+fn rejected_statement() -> ()
+    let xs = []
+    let before = kept<String>(["before"])
+    sink<Int>(begin
+        let value = (begin
+            discard<Vec<Float>>(xs, identity<Int, String>(1))
+            identity<Vec<Int>>(xs)
+            head(xs)
+        end) + noisy(argument())
+        0
+    end)
+    kept<String>(xs)
+    let fixed: Vec<String> = xs
+    ()
+end
+pub fn statement_caller() -> ()
+    rejected_statement()
+end

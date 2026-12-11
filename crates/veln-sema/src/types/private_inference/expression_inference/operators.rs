@@ -1,0 +1,306 @@
+use super::*;
+
+pub(super) fn infer_private_prefix_type(
+    op: veln_ast::PrefixOp,
+    expr: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    let operand_context = match op {
+        veln_ast::PrefixOp::Not => Some(Type::bool()),
+        veln_ast::PrefixOp::BitwiseNot => Some(Type::int()),
+        veln_ast::PrefixOp::Negate => context.numeric_operand_context(expected, &[expr]),
+    };
+    let operand_expected =
+        crate::operator_rules::operand_expected_type(expr, operand_context.as_ref());
+    let outcome = context.infer_outcome(expr, operand_expected);
+    let operand_type = match op {
+        veln_ast::PrefixOp::Not => Type::bool(),
+        veln_ast::PrefixOp::Negate => {
+            if expected.is_some_and(|expected| expected == &Type::float())
+                || outcome.ty == Type::float()
+            {
+                Type::float()
+            } else {
+                Type::int()
+            }
+        }
+        veln_ast::PrefixOp::BitwiseNot => Type::int(),
+    };
+    reject_private_operator_operand(&outcome, &operand_type, context);
+    operand_type
+}
+
+pub(crate) fn infer_private_binary_type(
+    op: veln_ast::BinaryOp,
+    left: &Expr,
+    right: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    if op == veln_ast::BinaryOp::PipeGreater {
+        return infer_private_pipeline_outcome(left, right, expected, context).ty;
+    }
+
+    context.accepted &= !(op == veln_ast::BinaryOp::Remainder
+        && crate::operator_rules::is_literal_zero(right))
+        && crate::operator_rules::invalid_literal_shift_count(op, right).is_none();
+    let operand_context = private_binary_operand_context(op, left, right, expected, context);
+    if let Some(operand) = operand_context {
+        infer_private_contextual_binary(op, left, right, &operand, context)
+    } else {
+        infer_private_uncontextualized_binary(op, left, right, context)
+    }
+}
+
+fn private_binary_operand_context(
+    op: veln_ast::BinaryOp,
+    left: &Expr,
+    right: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Type> {
+    match op {
+        veln_ast::BinaryOp::Add
+        | veln_ast::BinaryOp::Subtract
+        | veln_ast::BinaryOp::Multiply
+        | veln_ast::BinaryOp::Divide => context.numeric_operand_context(expected, &[left, right]),
+        veln_ast::BinaryOp::Less
+        | veln_ast::BinaryOp::LessEqual
+        | veln_ast::BinaryOp::Greater
+        | veln_ast::BinaryOp::GreaterEqual => context.numeric_operand_context(None, &[left, right]),
+        veln_ast::BinaryOp::Or | veln_ast::BinaryOp::And => Some(Type::bool()),
+        veln_ast::BinaryOp::Equal | veln_ast::BinaryOp::NotEqual => Some(Type::Unknown),
+        _ => Some(Type::int()),
+    }
+}
+
+// Keep the recursive operand frame separate from mode selection and fallback
+// result construction. Deep generic/operator trees need only one outcome live.
+fn infer_private_contextual_binary(
+    op: veln_ast::BinaryOp,
+    left: &Expr,
+    right: &Expr,
+    operand: &Type,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    for expr in [left, right] {
+        let expected = crate::operator_rules::operand_expected_type(expr, Some(operand));
+        let outcome = context.infer_outcome(expr, expected);
+        reject_private_operator_operand(&outcome, operand, context);
+    }
+    private_binary_result_type(op, operand)
+}
+
+fn infer_private_uncontextualized_binary(
+    op: veln_ast::BinaryOp,
+    left: &Expr,
+    right: &Expr,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    let left = context.infer_outcome(left, None);
+    let right = context.infer_outcome(right, None);
+    let operand = if left.ty == Type::float() || right.ty == Type::float() {
+        Type::float()
+    } else {
+        Type::int()
+    };
+    reject_private_operator_operand(&left, &operand, context);
+    reject_private_operator_operand(&right, &operand, context);
+    private_binary_result_type(op, &operand)
+}
+
+fn private_binary_result_type(op: veln_ast::BinaryOp, operand: &Type) -> Type {
+    match op {
+        veln_ast::BinaryOp::Equal
+        | veln_ast::BinaryOp::NotEqual
+        | veln_ast::BinaryOp::Less
+        | veln_ast::BinaryOp::LessEqual
+        | veln_ast::BinaryOp::Greater
+        | veln_ast::BinaryOp::GreaterEqual
+        | veln_ast::BinaryOp::Or
+        | veln_ast::BinaryOp::And => Type::bool(),
+        _ => operand.clone(),
+    }
+}
+
+pub(super) fn infer_private_pipeline_outcome(
+    left: &Expr,
+    right: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let ExprKind::Call { callee, args } = &right.kind else {
+        context.infer_outcome(left, None);
+        context.infer_outcome(right, expected);
+        *context.failures += 1;
+        return PrivateExprInference::rejected(Type::Unknown);
+    };
+    if !matches!(callee.kind, ExprKind::NamePath { .. }) {
+        context.infer_outcome(left, None);
+        context.infer_outcome(right, expected);
+        *context.failures += 1;
+        return PrivateExprInference::rejected(Type::Unknown);
+    }
+    let mut piped_args = Vec::with_capacity(args.len() + 1);
+    piped_args.push(left.clone());
+    piped_args.extend(args.iter().cloned());
+    infer_private_signature_call_outcome(callee, &piped_args, expected, context)
+}
+
+fn reject_private_operator_operand(
+    outcome: &PrivateExprInference,
+    expected: &Type,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) {
+    if outcome.may_contribute
+        && !crate::operator_rules::permits_numeric_widening(expected, &outcome.ty)
+        && !crate::type_relations::is_assignable_with_registry(expected, &outcome.ty, context.adts)
+    {
+        *context.failures += 1;
+    }
+}
+
+impl PrivateSignatureInferContext<'_, '_> {
+    pub(super) fn stable_numeric_leaf_shape(&self, expr: &Expr) -> Option<Type> {
+        if (self.in_defer || self.bindings.defer_capture_boundary().is_some())
+            && !crate::operator_rules::capture_independent_numeric_leaf(expr, |name| {
+                self.bindings.visible_index(name).is_some()
+            })
+        {
+            return None;
+        }
+        if let ExprKind::NamePath { segments, .. } = &expr.kind
+            && let [name] = segments.as_slice()
+            && let Some(index) = self.bindings.visible_index(name)
+        {
+            return call_inference::private_fixed_numeric_type(&self.bindings[index].ty);
+        }
+        self.numeric_leaf_shape(expr, true)
+    }
+
+    fn numeric_leaf_shape(&self, expr: &Expr, detached: bool) -> Option<Type> {
+        // Independent precomputation must not advance first-defer-capture positions, even
+        // when a type transaction would roll back. Use the same scoped facts
+        // and owner as ordinary inference, but a disposable binding snapshot.
+        let mut bindings = referenced_private_bindings(expr, self.bindings);
+        if detached {
+            bindings.detach_numeric_shape_captures();
+        }
+        let mut failures = 0;
+        let mut query = PrivateSignatureInferContext {
+            current_module: self.current_module,
+            current_package: self.current_package,
+            uses: self.uses,
+            type_parameters: self.type_parameters,
+            bindings: &mut bindings,
+            signatures_by_path: self.signatures_by_path,
+            returns_by_path: self.returns_by_path,
+            adts: self.adts,
+            failures: &mut failures,
+            expected_is_admitted: false,
+            retry_generic_arguments: self.retry_generic_arguments,
+            independent_shapes: Some(Default::default()),
+            numeric_shapes: Default::default(),
+            effect_declarations: self.effect_declarations,
+            accepted: true,
+            in_defer: self.in_defer,
+            numeric_shape_only: true,
+        };
+        Some(query.infer_outcome(expr, None).ty)
+    }
+
+    // Conclusive result shapes do not need argument or prefix exploration.
+    // Non-immediate operands fall through to the shared lexical query below.
+    fn fixed_numeric_operand_type(&self, expr: &Expr) -> Option<Type> {
+        match &expr.kind {
+            ExprKind::Call { callee, .. } => {
+                call_inference::private_fixed_numeric_call_result(callee, self)
+            }
+            ExprKind::NamePath { segments, .. } => {
+                if let [name] = segments.as_slice()
+                    && let Some(index) = self.bindings.visible_index(name)
+                {
+                    return call_inference::private_fixed_numeric_type(&self.bindings[index].ty);
+                }
+                let environment = self.effect_declarations?.value_environment;
+                let crate::types::ModuleValueLookup::Available(value) = environment
+                    .module_value_path_in_owner(
+                        segments,
+                        self.current_module,
+                        self.current_package,
+                    )
+                else {
+                    return None;
+                };
+                call_inference::private_fixed_numeric_type(&value.ty)
+            }
+            _ => infer_private_leaf_type(expr),
+        }
+    }
+
+    fn numeric_operand_context(
+        &mut self,
+        expected: Option<&Type>,
+        operands: &[&Expr],
+    ) -> Option<Type> {
+        let ordered = self
+            .numeric_shapes
+            .lexical
+            .needs_ordered_discovery(operands);
+        crate::operator_rules::numeric_operand_type(expected, operands, |expr| {
+            if ordered
+                && let Some(ty) = self
+                    .numeric_shapes
+                    .lexical
+                    .shape_in_source_order(expr, |leaf| self.numeric_leaf_shape(leaf, false))
+            {
+                return Some(ty);
+            }
+            // Every structural operand uses lexical inference, including its
+            // source-order prefix admission. Memoize only this disposable
+            // query's result shape, keyed by the referenced lexical inputs.
+            // Re-entering an operand with Float context still performs a real
+            // admission/completion check; it never consumes this shape cache.
+            if let Some(ty) = self
+                .numeric_shapes
+                .lexical
+                .shape_with_stable_leaves(expr, |leaf| self.stable_numeric_leaf_shape(leaf))
+            {
+                return Some(ty);
+            }
+            if let Some(ty) =
+                self.numeric_shapes
+                    .syntax
+                    .shape(expr, self.current_module, self.current_package)
+            {
+                return Some(ty);
+            }
+            if let Some(ty) = self.fixed_numeric_operand_type(expr) {
+                return Some(ty);
+            }
+            #[cfg(test)]
+            crate::operator_rules::record_numeric_shape_work();
+            let query = independent_shapes::prepare_numeric(expr, self);
+            if let Some(ty) = query.cached() {
+                return Some(ty);
+            }
+            let failures = *self.failures;
+            let accepted = self.accepted;
+            let shapes = (!self.numeric_shape_only)
+                .then(|| self.independent_shapes.replace(Default::default()));
+            let numeric_shape_only = std::mem::replace(&mut self.numeric_shape_only, true);
+            self.bindings.begin_inference_transaction();
+            let outcome = self.infer_outcome(expr, None);
+            self.bindings.rollback_inference_transaction();
+            self.numeric_shape_only = numeric_shape_only;
+            if let Some(shapes) = shapes {
+                self.independent_shapes = shapes;
+            }
+            *self.failures = failures;
+            self.accepted = accepted;
+            query.retain(expr, self, &outcome.ty);
+            Some(outcome.ty)
+        })
+    }
+}

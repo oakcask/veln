@@ -1,0 +1,14 @@
+# Compiler/source-loader contract: independently lowered sources reuse NodeIds.
+# Numeric comparison context must remain source-owned in combined analysis.
+command = ["check", "--json", "."]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

@@ -1,0 +1,12 @@
+# Compiler/CLI contract: nested monomorphic callback cycles report ordinary
+# diagnostics; annotation and export admission preserve effects and rollback.
+# The channel call tests typed-call admission, not the channel API's values.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

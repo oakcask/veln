@@ -1,0 +1,92 @@
+# Compiler contract: legal captured shadows and payload reads retain net.
+fn consume<T, effect E>(value: T) -> T effects [net]
+	value
+end
+pub fn sink = consume
+
+fn captured_shadow_direct() -> Int
+	consume<Int>(begin
+		let x = 1
+		defer
+			let captured = x
+			()
+		end
+		let x = 2
+		x
+	end)
+end
+pub fn boundary_captured_shadow_direct() -> Int
+	captured_shadow_direct()
+end
+
+fn constructor_payload_direct() -> Int
+	consume<Int>(begin
+		let Some(x) = Some(1)
+		x
+	end)
+end
+pub fn boundary_constructor_payload_direct() -> Int
+	constructor_payload_direct()
+end
+
+fn captured_shadow_public() -> Int
+	sink<Int>(begin
+		let x = 1
+		defer
+			let captured = x
+			()
+		end
+		let x = 2
+		x
+	end)
+end
+pub fn boundary_captured_shadow_public() -> Int
+	captured_shadow_public()
+end
+
+fn constructor_payload_public() -> Int
+	sink<Int>(begin
+		let Some(x) = Some(1)
+		x
+	end)
+end
+pub fn boundary_constructor_payload_public() -> Int
+	constructor_payload_public()
+end
+
+fn captured_shadow_local() -> Int
+	let local = sink
+	local<Int>(begin
+		let x = 1
+		defer
+			let captured = x
+			()
+		end
+		let x = 2
+		x
+	end)
+end
+pub fn boundary_captured_shadow_local() -> Int
+	captured_shadow_local()
+end
+
+fn constructor_payload_local() -> Int
+	let local = sink
+	local<Int>(begin
+		let Some(x) = Some(1)
+		x
+	end)
+end
+pub fn boundary_constructor_payload_local() -> Int
+	constructor_payload_local()
+end
+
+fn nested_payload() -> Int
+	let {value: Some(Some(x))} = {value: Some(Some(1))}
+	sink<Int>(begin
+		x
+	end)
+end
+pub fn boundary_nested_payload() -> Int
+	nested_payload()
+end

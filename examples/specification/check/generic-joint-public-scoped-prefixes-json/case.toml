@@ -1,0 +1,219 @@
+# Compiler JSON contract: scoped read facts and call-owned completion agree
+# between body checking and effect admission. No recovery mismatch or rejected
+# callee invocation effect may leak; complete controls check without diagnostics.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 8
+
+[[json_assert]]
+path = "summary.by_kind"
+equals = {"effect": 5, "type": 3}
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Float`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 39
+column = 27
+
+[[diagnostics]]
+id = "type.type_argument_count"
+message = "expected 1 type argument(s), but found 2"
+[diagnostics.span]
+file = "main.veln"
+line = 58
+column = 25
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `()`, but found `Int`"
+[diagnostics.span]
+file = "main.veln"
+line = 77
+column = 23
+
+[[json_assert]]
+path = "diagnostics.0.details.constraint"
+equals = "call_argument"
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type"
+equals = "Float"
+
+[[json_assert]]
+path = "diagnostics.0.details.actual_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.0.span.end.line"
+equals = 39
+
+[[json_assert]]
+path = "diagnostics.0.span.end.column"
+equals = 37
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 13
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "generic_argument_bound"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.span.start.line"
+equals = 39
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "generic_result_context"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.span.start.line"
+equals = 39
+
+[[json_assert]]
+path = "diagnostics.0.related.3.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.0.related.3.span.start.line"
+equals = 38
+
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.4.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.0.related.5.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.5.span.start.line"
+equals = 19
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 23
+
+[[json_assert]]
+path = "diagnostics.5.details.constraint"
+equals = "call_argument"
+
+[[json_assert]]
+path = "diagnostics.5.details.expected_type"
+equals = "()"
+
+[[json_assert]]
+path = "diagnostics.5.details.actual_type"
+equals = "Int"
+
+[[json_assert]]
+path = "diagnostics.5.span.end.column"
+equals = 24
+
+[[json_assert]]
+path = "diagnostics.1.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.1.span.start.line"
+equals = 50
+
+[[json_assert]]
+path = "diagnostics.1.details.effect"
+equals = "fs"
+
+[[json_assert]]
+path = "diagnostics.1.details.inferred_effects"
+equals = ["fs"]
+
+[[json_assert]]
+path = "diagnostics.3.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.3.span.start.line"
+equals = 67
+
+[[json_assert]]
+path = "diagnostics.3.details.effect"
+equals = "random"
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["random", "fs"]
+
+[[json_assert]]
+path = "diagnostics.4.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.4.span.start.line"
+equals = 67
+
+[[json_assert]]
+path = "diagnostics.4.details.effect"
+equals = "fs"
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_effects"
+equals = ["random", "fs"]
+
+[[json_assert]]
+path = "diagnostics.6.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.6.span.start.line"
+equals = 86
+
+[[json_assert]]
+path = "diagnostics.6.details.effect"
+equals = "random"
+
+[[json_assert]]
+path = "diagnostics.6.details.inferred_effects"
+equals = ["random", "fs"]
+
+[[json_assert]]
+path = "diagnostics.7.id"
+equals = "effect.missing_public"
+
+[[json_assert]]
+path = "diagnostics.7.span.start.line"
+equals = 86
+
+[[json_assert]]
+path = "diagnostics.7.details.effect"
+equals = "fs"
+
+[[json_assert]]
+path = "diagnostics.7.details.inferred_effects"
+equals = ["random", "fs"]
+
+[[json_assert]]
+path = "diagnostics.0.related"
+length = 6

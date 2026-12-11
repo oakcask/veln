@@ -1,0 +1,9 @@
+# Compiler/CLI contract: effect comparison diagnostics keep source spans and
+# related context; rejected invocations do not create downstream requirements.
+command = ["check", "."]
+exit = 1
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+[stderr]
+format = "empty"

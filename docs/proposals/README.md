@@ -21,21 +21,21 @@ also states it.
   order through formatting and tooling, and complete stdlib adoption plus its
   API design-guideline update before closing the proposal.
 - [Preserve Callback Results Through Tracing](tracing-result-polymorphism.md):
-  generalize tracing wrappers after ordinary generic-function support; preserve
-  callback values, typed errors, effects, and cleanup behavior.
+  generalize tracing wrappers after the remaining generic-function dependencies;
+  preserve callback values, typed errors, effects, and cleanup behavior.
 - [Generic Functions](generic-functions.md): complete omitted-argument joint
-  type/effect inference, joint public aliases and joint monotype selection,
+  type/effect inference and joint monotype selection,
   artifact-only cross-package consumption, artifacts, and remaining
   tooling/backend acceptance.
   Source-loaded explicit direct calls across modules and dependency packages,
   including joint declarations with fixed ordinary arguments and an inferred row,
   expression-local ordinary-only omitted-argument inference, and ordinary-type
-  pending-local completion, transparent local schemes with explicit joint calls
-  and ordinary-only inferred calls,
-  source-loaded ordinary-type public alias chains and re-exports,
-  complete monotype function-value selection, and execution with shared JVM bodies, are current behavior in the
-  type and execution specifications, alongside rigid
-  definition checking.
+  pending-local completion, and transparent local and public schemes, including
+  re-exports, are current behavior in the type and execution specifications.
+  Joint schemes support complete explicit ordinary calls; ordinary-only schemes
+  also support inferred calls and complete monotype function-value selection.
+  Rigid definition checking and execution with shared JVM bodies also belong to
+  that current boundary.
   Qualified spellings with the same declaration owner, concrete private
   inference, and private-wrapper effect retention belong to that current boundary.
   Binder provenance for rejected body results, concrete-only body and contract

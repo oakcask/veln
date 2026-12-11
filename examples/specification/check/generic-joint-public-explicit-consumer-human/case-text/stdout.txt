@@ -1,0 +1,7 @@
+main.veln:10:26: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:10:26: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:9: Effect row `E` declared here.
+  note: main.veln:1:10: Type parameter `T` declared here.
+  note: main.veln:10:12: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:5:9: Effect row `E` declared here.
+  note: main.veln:5:10: Type parameter `T` declared here.

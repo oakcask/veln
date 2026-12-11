@@ -1,0 +1,70 @@
+use api as chosen
+
+pub effect Ask
+ value() -> Int
+end
+fn ask() -> Int
+ perform Ask::value()
+end
+fn consume<T, effect E>(x: T) -> T effects [stdio]
+ x
+end
+pub fn sink = consume
+
+fn direct()
+ consume<Int>(begin
+  let cb: fn() -> Int effects [Ask] = ask
+  cb()
+ end)
+end
+fn published()
+ sink<Int>(begin
+  let cb: fn() -> Int effects [Ask] = ask
+  cb()
+ end)
+end
+fn transparent()
+ let local = ((sink))
+ local<Int>(begin
+  let cb: fn() -> Int effects [Ask] = ask
+  cb()
+ end)
+end
+fn unannotated()
+ sink<Int>(begin
+  let cb = ask
+  cb()
+ end)
+end
+fn explicit_return() -> Int
+ sink<Int>(begin
+  let cb: fn() -> Int effects [Ask] = ask
+  cb()
+ end)
+end
+
+fn imported()
+ let local = ((chosen::sink))
+ local<Int>(begin
+  let cb: fn() -> Int effects [chosen::Ask] = chosen::ask
+  cb()
+ end)
+end
+
+fn relay(value)
+ value
+end
+
+pub fn caller() -> () effects [Ask, chosen::Ask, stdio]
+ let direct_value = direct()
+ let published_value = published()
+ let transparent_value = transparent()
+ let unannotated_value = unannotated()
+ let explicit_value = explicit_return()
+ let imported_value = imported()
+ let relayed_value = relay(sink<Int>(begin
+  let cb: fn() -> Int effects [Ask] = ask
+  cb()
+ end))
+ ()
+end

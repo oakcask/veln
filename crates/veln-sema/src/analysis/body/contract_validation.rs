@@ -456,6 +456,46 @@ impl<'a> FunctionChecker<'a> {
             && !(self.function.callsite.is_some() && result_binding.name == "callsite")
     }
 
+    // Each argument/initializer checks its own annotation acceptance while
+    // retaining any refusal for the enclosing query. This is independent of
+    // both recovery types and whether a phase issued a new diagnostic.
+    pub(super) fn begin_annotation_query(&mut self) -> bool {
+        std::mem::replace(&mut self.annotations_accepted, true)
+    }
+
+    pub(super) fn end_annotation_query(&mut self, enclosing_accepted: bool) -> bool {
+        let accepted = self.annotations_accepted;
+        self.annotations_accepted &= enclosing_accepted;
+        accepted
+    }
+
+    fn local_annotation_is_accepted(
+        &self,
+        parsed: Option<&Type>,
+        refinements: &[veln_ast::VariantRefinementType],
+        paths: &[veln_ast::TypePathSegments],
+        origin_span: &SourceSpan,
+    ) -> bool {
+        self.environment
+            .local_annotation_acceptance
+            .get(
+                origin_span,
+                self.function.module_name.as_deref(),
+                self.function.package_name.as_deref(),
+            )
+            .unwrap_or_else(|| {
+                parsed.is_some_and(|ty| {
+                    self.environment.annotation_is_accepted(
+                        ty,
+                        refinements,
+                        paths,
+                        self.function,
+                        &self.type_parameter_context,
+                    )
+                })
+            })
+    }
+
     pub(super) fn parse_annotation(
         &mut self,
         annotation: &str,
@@ -469,6 +509,13 @@ impl<'a> FunctionChecker<'a> {
         origin_message: &'static str,
     ) -> Option<ExpectedType> {
         let (refinements, paths) = structure;
+        let parsed = parse_type_annotation(annotation);
+        self.annotations_accepted &= self.local_annotation_is_accepted(
+            parsed.as_ref().ok(),
+            refinements,
+            paths,
+            origin_span,
+        );
         let invalid_refinement = !self.annotation_owner_prevalidated
             && super::super::annotation_has_unavailable_refinement_identity_with_context(
                 refinements,
@@ -511,7 +558,7 @@ impl<'a> FunctionChecker<'a> {
             );
             return None;
         }
-        match parse_type_annotation(annotation) {
+        match parsed {
             Ok(ty) => {
                 if !self.annotation_owner_prevalidated
                     && let Some(error) = self.environment.variant_refinement_annotation_error(

@@ -1,0 +1,134 @@
+# Compiler contract: accepted producers retain invocation effects; rejected
+# argument annotations and deferred bodies roll back instances and completion.
+fn consume<T, effect E>(value: T) -> T effects [net]
+	value
+end
+pub fn sink = consume
+fn identity<T>(value: T) -> T
+	value
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+	xs
+end
+pub fn kept = keep
+fn argument() -> () effects [fs]
+	()
+end
+
+fn numeric_public() -> ()
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let mixed = 1 + 1.0
+		let reverse = 1.0 + 1
+		let expected: Float = 1 + 1
+		let unary: Float = -1
+		let comparison = 1 < 1.0
+		identity<Vec<String>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_numeric_public() -> ()
+	numeric_public()
+end
+
+fn result_public() -> Result<(), String>
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let base: Result<Int, String> = Ok(1)
+		let base_value = base?
+		let ok: Result<Int, String>::Ok = Ok(1)
+		let ok_value = ok?
+		let err: Result<Int, String>::Err = Err("bad")
+		let err_value = err?
+		let union: Result<Int, String>::Ok | Result<Int, String>::Err = Ok(1)
+		let union_value = union?
+		let inline: Int = Ok(1)?
+		identity<Vec<String>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	Ok(())
+end
+pub fn boundary_result_public() -> Result<(), String>
+	result_public()
+end
+
+fn annotation_public() -> ()
+	let xs = []
+	sink<Int>(begin
+		argument()
+		let _: Int::Bogus = 0
+		identity<Vec<Int>>(xs)
+		0
+	end)
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_annotation_public() -> ()
+	annotation_public()
+end
+
+fn defer_try_public() -> ()
+	let xs = []
+	defer
+		sink<Int>(begin
+			argument()
+			let result: Result<Int, String> = Ok(1)
+			let value = result?
+			identity<Vec<Int>>(xs)
+			0
+		end)
+		()
+	end
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_defer_try_public() -> ()
+	defer_try_public()
+end
+
+fn defer_nested_public() -> ()
+	let xs = []
+	defer
+		sink<Int>(begin
+			argument()
+			defer ()
+			identity<Vec<Int>>(xs)
+			0
+		end)
+		()
+	end
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_defer_nested_public() -> ()
+	defer_nested_public()
+end
+
+fn defer_valid_public() -> ()
+	let xs = []
+	defer
+		sink<Int>(begin
+			argument()
+			let value = 1
+			identity<Vec<String>>(xs)
+			0
+		end)
+		()
+	end
+	kept<String>(xs)
+	let fixed: Vec<String> = xs
+	()
+end
+pub fn boundary_defer_valid_public() -> ()
+	defer_valid_public()
+end

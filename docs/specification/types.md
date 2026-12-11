@@ -147,6 +147,19 @@ public function must name every non-empty inferred effect, while a private
 function may infer its effect set. A pure public declaration omits the clause.
 Explicit empty `effects []` declaration clauses are rejected.
 
+An omitted private result must resolve to a finite ordinary type. A function
+can return another function as a value, and a finite chain of such results
+retains each callable's parameter, result, and effect types. In contrast, a
+factory that returns a callback whose body returns the original function can
+require a result type containing itself. Different nested callable effects do
+not resolve that ordinary type equation. The
+[callable-result cycle boundary](effects.md#effect-labels) leaves these private
+results unresolved and reports `type.private_inference_incomplete`; it does not
+infer recursive types or select a result solely from a rejected consumer.
+A written result annotation or an independent tail can supply a finite type
+and expose an ordinary incompatibility instead. Finite callable-result chains
+remain eligible for private parameter and result inference.
+
 The optional result binding in `-> name: Type` names the return value for
 postconditions, but the type annotation remains `Type`.
 
@@ -378,6 +391,13 @@ bound. A call-bound row with no lower bound becomes empty, including a row
 that occurs only in the result. Rows inside a written ordinary type argument
 remain rigid; they do not become the callee's row, even with the same spelling.
 
+Function-type effects nested in an ordinary type argument obey the caller's
+[effect-label and row-scope rules](effects.md#effect-labels). Unknown or
+inaccessible labels and unbound rows reject the written argument at its effect
+entry, even when a pure value could otherwise widen to that function type.
+Direct declarations, public schemes, and transparent local schemes use the
+same validation and rejection rules.
+
 Each call has an independent instance. The accepted parameter types, result
 and callback rows, and owning declaration survive checked core and typed IR
 lowering. The same-module, visible cross-module, and source-dependency import
@@ -394,12 +414,247 @@ Independent argument diagnostics and legitimate argument-evaluation effects
 remain observable. The rejected callee contributes no invocation effects; a
 later valid instance can complete the same local with another type.
 
+The same preservation rule applies to recursive callback dependencies.
+[Recursive rejection evidence](effects.md#effect-labels) can retain a callback
+comparison failure without publishing the rejected invocation's effects or
+tentative private-type constraints. Independent written types, accepted calls,
+and argument evaluation remain evidence; a recovered signature shape alone
+does not certify the rejected body or an accepted checked instance.
+
+This rule also applies to monomorphic callbacks inside records, lists, and
+nested combinations of those aggregates, whether the aggregate is constructed
+at the call or transported through a local or field. The aggregate does not
+turn the callback into a higher-rank scheme. A valid wider callback bound still
+admits the invocation and commits its argument-local completion. The
+aggregate-cycle [`JSON`](../../examples/specification/check/generic-joint-public-aggregate-cycles-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-aggregate-cycles-human/)
+examples observe rejection, independent effects, later valid instances, and
+accepted controls. The
+[`aggregate-value semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_cyclic_values.rs)
+also check transport through locals and fields in either declaration order.
+
+A recovery type does not make a rejected argument valid. A `match` argument
+must check each arm against the substituted parameter type; an incompatible
+arm rejects the call even if the match retains that expected type for recovery.
+Existing scoped [pattern refinements](#inference-rules) still apply when
+checking the arms. A rejected pattern, including an incompatible constructor
+payload pattern, also rejects the argument. This applies even when the
+scrutinee is not a stable place and each arm result has the required type.
+A nested call rejected for omitted ordinary arguments, a wrong explicit count,
+or an unresolved explicit type cannot supply an accepted argument merely
+because its declaration has a fixed result type. Wrapping it
+in a block does not change that rule. A rejected initializer or non-tail
+statement also rejects the argument block, even when its final expression has
+the required type. In particular, an annotated initializer cannot select a
+monomorphic value from a joint scheme, even if neither binder appears in its
+callable shape. An unannotated transparent scheme alias remains valid and
+inert. These argument failures prevent acceptance of an enclosing monomorphic,
+explicit generic, or ordinary-inferred generic call. Rejection includes failed
+ordinary-only monotype selection, an unavailable record field, invalid `?`
+propagation, a non-Unit deferred result, an unresolved value or callee in an
+initializer, an unsupported call form, and a rejected `let` decomposition pattern. Deferred statements
+also retain rejection from their bodies, even when the deferred result is Unit.
+Literal patterns, including literals nested in records or constructors, are
+unsupported in `let` statements. Existing impossible, redundant, and
+non-exhaustive match errors also reject the argument. Coverage
+checking does not require a stable scrutinee. Pattern admission follows the
+body checker's existing recovery rules: a top-level `match` literal pattern
+that does not establish a refinement does not by itself remove invocation
+effects. Constructor payload patterns must still match their payload types. These
+argument failures do not prevent a later independent valid instance or local
+completion. The
+[effect rules](effects.md#effect-labels) distinguish these rejected invocations
+from independently evaluated arguments.
+
+Argument admission includes lexical context and scope completion, not just a
+compatible result type. It uses the existing
+[local binding identities](name-resolution.md#value-calls-and-shadowing), including
+constructor payload bindings and legal replacement of a captured binding.
+Static checks still apply when an initializer's value is discarded; a wildcard
+does not turn an invalid annotation or ambiguous constructor into an accepted
+statement. Correct operand types alone do not admit a literal zero remainder
+divisor or a literal shift count outside `0..=63`. Result propagation must also
+satisfy the enclosing `Result` return's error type, when present; recovering the
+success type does not admit incompatible error propagation. Computed divisors
+and shift counts retain their existing runtime behavior.
+The [deferred-computation restrictions](#inference-rules)
+apply through nested blocks and branches. A normal Unit result does not permit
+nested registration or result propagation from a deferred computation. A new
+monomorphic local must complete before its declaring block ends; later uses
+inside that block can complete `[]` or `None`, but a normal block tail cannot
+hide a local that remains unresolved. Uses in nested blocks and independent
+sibling call arguments can supply that completion while the declaring block
+is still open. A successful enclosing call retains the compatible completion;
+a rejected enclosing call discards it. Merely leaving a nested block does not
+require still-pending locals from an enclosing scope to complete. Retained
+function schemes do not require monomorphic completion either. Duplicate
+record fields also reject an argument even when their value types agree.
+Each field retains its legitimate evaluation effects. In all these cases,
+rejection preserves the same transaction boundary described above, including
+later completion of an outer local with a different type.
+
+Admission uses the same operator and propagation rules as body checking.
+A legal numeric operator's `Int`-to-`Float` operand widening does not reject an
+argument; it does not permit ordinary `Float` assignments from `Int`.
+A fully explicit call such as `renamed<Int>(1) + 1.0` retains its `Int`
+instance and invocation effects; only the operator widens its result. An
+intervening `begin` block does not change that fixed instance; its other
+statements retain their own contexts. In contrast, an omitted ordinary call such as `identity(1) + 1.0` receives the
+operator's `Float` result context when selecting its instance. If that context
+fixes a bare result binder to `Float`, the `Int` argument is incompatible. A
+numeric recovery result does not admit that invocation or an enclosing call.
+An independently known `Float` result shape still supplies operator context to
+the other operand even when its producing invocation is rejected. The other
+operand must satisfy that context before its invocation effects can contribute.
+A complete explicit ordinary list fixes the shape even when the value-argument
+count is wrong. A wrong ordinary type-argument count or unresolved explicit type
+does not establish a fixed numeric shape. A transparent scheme created inside
+an operand block retains the valid explicit list's substitution; its declaration
+binder is not an unselected numeric type. Block-prefix statements supply their
+normal source-order local completion to the tail's shape. This includes nested
+numeric operators: an expected `Float` parameter or a neighboring `Float`
+literal still constrains an omitted ordinary call inside the prefix. For
+example, `fix<Float>(xs, head([]) + 1.0)` can complete `xs` before a later
+`head(xs)` supplies the enclosing operator's shape; `fix<Float>(xs, -head([]))`
+also uses the parameter context without a literal. A comparison's fixed
+`Float` operand, such as a monomorphic call returning `Float`, supplies the
+same operand context even when the comparison itself expects `Bool`.
+An independently known numeric result keeps that role through unary
+negation, nested arithmetic, blocks, and conditional or match results. For
+example, both `head([]) < -1.0` and `-1.0 > head([])` supply `Float` context
+to `head` when `head<T>(xs: Vec<T>) -> T`. Replacing `head([])` with
+`identity(1)` rejects the `Int` argument under that same context; enclosing
+the fixed peer in a block or conditional does not remove the constraint.
+Discovering that result shape alone neither accepts an invocation nor
+completes a local outside the expression being checked.
+Conversely, a prefix
+containing `identity(1) + 1.0` rejects that selected `Float` call argument and
+supplies no tentative completion to subsequent statements. The contextual-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-contextual-prefix-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-contextual-prefix-human/)
+examples check both directions, explicit and monomorphic controls, retained
+argument effects, and later completion with another type. The structured-peer
+[`JSON`](../../examples/specification/check/generic-joint-public-structured-peers-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-structured-peers-human/)
+examples check the same context and rollback rules through enclosing expressions.
+A legal replacement
+of a binding already captured by `defer` does not reject that prefix or erase
+its numeric context. The
+[source-order capture rules](name-resolution.md#value-calls-and-shadowing)
+also apply when the capture is written in a preceding operand. Retaining that
+lexical capture does not publish tentative monotype completion from numeric
+shape discovery. The captured-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-defer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-defer-human/)
+examples observe a rejected sibling instance and successful later completion
+with another type, alongside an accepted explicit-instance control. Active match
+refinements of immutable fields and module values apply to those prefix calls,
+including reads through transparent aliases. They do not narrow the root's
+written type or remain available after the arm ends. A rejected prefix call,
+including a monomorphic declaration or local callable, supplies no tentative
+completion to later statements. A value-arity error still rejects the enclosing
+argument even when checked lowering reports that error later.
+
+An initializer's result annotation can also reject a prefix call after its
+parameter and effect-row constraints succeed. That rejection discards the
+call's tentative argument-local completion before later statements supply a
+numeric shape. For example, after `let bad: String = kept<Float>(xs)` rejects
+its `Vec<Float>` result, a later `let fixed: Vec<Int> = xs` can complete the
+previously empty vector as `Vec<Int>`. A subsequent `head(xs)` then supplies
+`Int`, not `Float`, context to a sibling omitted ordinary call. The rejected
+call's own fixed result shape remains independent of this rollback; it does
+not make rejected completion available to later uses. Independent argument
+evaluation and accepted sibling invocation effects remain required, while the
+rejected invocation contributes none. The result-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-rejected-results-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-rejected-results-human/)
+examples corroborate these rules in both operand orders and with the expressions
+in separate statements. Shape discovery alone does not commit completion or
+admit a call. A rejected enclosing invocation still rolls completion back,
+without erasing earlier accepted facts.
+
+Numeric shape discovery uses the enclosing function's rigid binder scope and
+[recursive-group restrictions](#explicit-generic-direct-calls), including through
+public and transparent local scheme aliases. For a recursive declaration with
+binder `T`, a rejected `local<Float>(xs)` cannot complete `let xs = []` as
+`Vec<Float>`. A later `let fixed: Vec<Int> = xs` can still complete that local,
+so a following `head(xs)` supplies an `Int` operand shape. Calling the same
+recursive declaration with its unchanged rigid argument, as in
+`local<T>(values)`, remains valid. The alias spelling and operand order do not
+change these outcomes. The recursive-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-recursive-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-recursive-human/)
+examples corroborate rejection without leaked completion and the unchanged-rigid
+control.
+
+The numeric-shape
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-shapes-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-shapes-human/)
+examples check these boundaries, including a propagated `Float` peer and later
+completion with another element type. The scoped-prefix
+[`JSON`](../../examples/specification/check/generic-joint-public-scoped-prefixes-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-scoped-prefixes-human/)
+examples also check field-alias refinements and rejected monomorphic prefixes,
+with independent argument effects and accepted explicit controls. The
+numeric-operand
+[`JSON`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-numeric-operand-calls-human/)
+examples distinguish these accepted fixed instances from contextual argument
+rejection, including preserved argument effects and later local completion.
+A base, singleton, or complete-union `Result` operand retains its success type through
+`?`, including a refined success payload. Inline constructors receive the
+surrounding success context and the enclosing propagation error context.
+Conversely, parsing an annotation does not certify its semantic validity:
+invalid refinements and schema-only width types still reject the argument even
+when an earlier phase has already reported the diagnostic. A deferred
+computation's restrictions apply to a call nested inside it, as well as to a
+`defer` inside an argument. Leaving that deferred scope restores the ordinary
+propagation context; a separately declared callback has its own function scope.
+The context-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-contexts-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-contexts-human/)
+examples check accepted invocation effects and rejected-call state preservation.
+
 This joint facility requires a complete explicit ordinary list on a declaration
-call or a [transparent local scheme alias](#local-generic-function-scheme-aliases)
-call. It does not add omitted-argument joint inference, joint pending locals,
-joint public function scheme aliases or re-exports, joint monotype
-function-value selection, or artifact-only consumption. Those limits also apply
-when the declared effect binder is unused.
+call, a [public scheme alias or re-export](#public-generic-function-scheme-aliases),
+or a [transparent local scheme alias](#local-generic-function-scheme-aliases).
+It does not add omitted-argument joint inference, joint pending locals, joint
+monotype function-value selection, or artifact-only consumption. Those limits also apply
+when the declared effect binder is unused. An omitted ordinary list reports
+`type.explicit_type_arguments` at the callee, rather than treating an unused
+binder as permission for a monomorphic call. This rejection preserves the same
+local state as other rejected joint calls: tentative completion from nested
+argument calls is discarded, and a later valid explicit call can complete the
+local with a different type. Independent argument diagnostics and evaluation
+effects remain observable. The checked omitted-call
+[`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
+and [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
+examples corroborate this boundary and the separation of rejected invocation
+effects from argument-evaluation effects. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint.rs)
+also check omitted-call recovery through declarations, public aliases, and
+transparent local aliases, including nested argument completion.
+
+Module-data arguments use the existing owner-aware value lookup. A qualified
+immutable module value, its stable fields, and its direct transparent local
+aliases retain arm-local read refinements. These facts do not escape the arm
+or make an unavailable module value usable. The admission-recovery
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-recovery-human/)
+examples observe accepted module-data and literal-pattern calls, rejected
+argument blocks and match coverage, and independent effects and later local
+completion. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/admission_regressions.rs)
+also distinguish each rejection from its accepted control and check scoped
+identity, package ownership, and unavailable module data.
+The producer-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-producers-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-producers-human/)
+examples corroborate static refusal and later independent completion. The
+binding-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-bindings-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-bindings-human/)
+examples corroborate retained invocation effects when lexical binding is valid.
 
 The checked [`joint-call source`](../../examples/specification/check/generic-explicit-joint-calls/),
 [`human diagnostics`](../../examples/specification/check/generic-explicit-joint-calls-human/),
@@ -522,7 +777,21 @@ the expected type. Incompatible structure, concrete effects, or unresolved
 binders reject the reference. No binder receives a default type. A failed
 selection does not alter another local's inference or a later valid selection.
 The declaration is still checked once with rigid binders, and a selection in a
-recursive group must preserve the caller's unchanged rigid instance.
+recursive group must preserve the caller's unchanged rigid instance. Type
+compatibility alone does not admit a type-changing recursive selection or call.
+When such a rejected expression occurs in an argument block, the enclosing
+call publishes neither invocation effects nor tentative local completion;
+independent argument effects and a later valid instance remain. The recursive
+admission [`JSON`](../../examples/specification/check/generic-joint-public-recursive-admission-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-recursive-admission-human/)
+examples corroborate recursion rejection, discarded Int completion, and later
+String completion with only the legitimate evaluation and invocation effects.
+A recursive target rejected before parameter checking instead checks its
+arguments independently, without inventing consumer parameter context. This
+also applies when an explicit ordinary type name is unresolved: failure to form
+a complete instance does not bypass the recursive-group restriction or allow
+parameter context from the rejected target. An independently valid nested call
+retains its own invocation effects, as the same examples also show.
 
 The result is an ordinary monomorphic function value, not a stored scheme.
 An alias of `ints` above still accepts only `Int`, and aliasing a monomorphic
@@ -531,7 +800,20 @@ the declaration body or perform its invocation effects. Calling it uses the
 selected declaration's concrete effects; an effectful declaration cannot fill
 a pure callback type.
 
-This selection boundary requires a complete expected function type.
+This selection boundary requires a complete expected function type. A remaining
+effect-row tail, including an enclosing rigid tail, does not provide that
+complete selection context. A binder-free shape may still contribute to sibling
+inference, but it is not a selected function value. If an annotated initializer
+cannot select the reference, a valid block tail does not admit the enclosing
+call: tentative local completion and invocation effects are discarded. An
+independent argument's evaluation effects and a later valid instance remain.
+Selecting a complete monotype first, such as `let f: fn(Int) -> Int = identity`,
+allows that value to be passed to a row-polymorphic callback parameter without
+selecting the scheme again. The function-selection
+[`JSON`](../../examples/specification/check/generic-joint-public-function-selection-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-function-selection-human/)
+examples contrast rigid-row refusal, concrete incompatibility, and complete
+selection, including the different effects and later local types.
 An unannotated transparent local binding instead follows the
 [scheme alias rules](#local-generic-function-scheme-aliases). Selection does not add
 higher-rank callback types, standalone `identity<Int>` values, new
@@ -627,8 +909,8 @@ at its first call. A rejected call publishes no type/row instance, callee
 invocation effects, or tentative local completion. Independent argument errors
 and legitimate argument-evaluation effects remain observable. Joint alias
 creation is inert even when the declaration has concrete invocation effects.
-Omitted ordinary arguments, pending joint call-result completion, monotype
-selection from a joint scheme, and joint public aliases remain unsupported,
+Omitted ordinary arguments, pending joint call-result completion, and monotype
+selection from a joint scheme remain unsupported,
 including when the declared row binder is unused.
 
 The checked [`joint alias compiler example`](../../examples/specification/check/generic-joint-local-explicit-aliases/),
@@ -684,7 +966,7 @@ IR retain each accepted instance's types and owner through the
 
 Local scheme preservation is limited to fixed-arity source-loaded declarations
 with ordinary binders, optionally followed by one effect-row binder. Public
-aliases are supported only for ordinary-only schemes as described below.
+aliases retain the same ordinary and optional row binders as described below.
 Preservation does not consume compiled artifacts, infer omitted joint ordinary
 arguments, add higher-rank callables, or accept standalone `identity<Int>` values. Destructuring, factory calls, blocks, branches, records, fields, and
 collections do not create new quantified bindings. An ordinary-only scheme
@@ -709,7 +991,7 @@ monotype selection, visibility, recursion, and rejection-state preservation.
 ## Public generic function scheme aliases
 
 Use `pub fn renamed = identity` to export the reusable scheme of a source-loaded
-fixed-arity function with ordinary type binders and no effect-row binder:
+fixed-arity function with ordinary type binders and an optional effect-row binder:
 
 ```veln
 fn identity<T>(value: T) -> T
@@ -726,12 +1008,13 @@ end
 ```
 
 A public alias chain retains the terminal declaration's ordered binders and
-nominal identities. It does not create a new generic declaration. Each explicit
+nominal identities, including the identity of its optional row binder. It does
+not create a new generic declaration. For ordinary-only schemes, each explicit
 or inferred call independently uses the [ordinary call rules](#inferred-generic-direct-calls).
-A complete expected function monotype selects only that reference; it does not
-fix subsequent uses of the alias. A transparent local alias can retain the
+For ordinary-only schemes, a complete expected function monotype selects only
+that reference; it does not fix subsequent uses of the alias. A transparent local alias can retain the
 public alias's scheme under the [local rules](#local-generic-function-scheme-aliases).
-Pending call results use those same monomorphic completion rules. Neither a
+Ordinary-only pending call results use those same monomorphic completion rules. Neither a
 successful nor a rejected use changes the reusable scheme. Rejected instances
 publish no tentative local completion.
 
@@ -745,18 +1028,61 @@ types and dependencies on quarantined public ADTs. The source declaration remain
 private and usable locally; creating a public alias does not quarantine its local
 signature. A rejected alias is absent from callable facts, including through
 chains, imports, source-loaded package exports, and function-value selection.
+A rejected public alias cannot become a callable scheme through an unannotated
+local alias, nor add its terminal's invocation effects to a private wrapper.
 A legal neighboring export remains available. An alias cannot access a private
 function through another module's import or republish a quarantined public
 signature. Alias cycles do not create schemes.
 Existing visibility checks and rigid-instance restrictions in recursive groups
-continue to apply through every alias. Creating an alias or selecting a function
-value is inert; invocation requires the declaration's concrete effects.
+continue to apply through every alias. Creating an alias is inert, as is
+selecting an ordinary-only function value. Invocation requires the declaration's
+concrete effects.
 
 This facility preserves known schemes, not generalization of evaluated values.
 A selected monomorphic alias or callback parameter cannot acquire fresh binders.
 Factories, blocks, branches, and aggregates still require a complete monotype
-context at a generic function reference. Joint ordinary-type/effect-row schemes
-and artifact-only consumers remain unsupported.
+context at an ordinary-only generic function reference. Artifact-only consumers
+remain unsupported.
+
+For a joint ordinary-type/effect-row scheme, supply every ordinary argument
+and infer only the row under the [explicit joint-call rules](#explicit-types-with-an-inferred-effect-row):
+
+```veln
+pub fn renamed = apply
+pub fn exported = renamed
+
+fn answer() -> String
+	exported<Int, String>(text, 42)
+end
+```
+
+Here `apply` and `text` are the declarations in the explicit joint-call example.
+The public chain and any transparent local alias retain both binder lists
+from `apply`. Each call selects its own ordinary types and row, in either use
+order. Pure callbacks select empty; concrete effects and enclosing rigid tails
+remain required. Unused or result-only row binders follow the same empty-row
+rule. Alias creation does not invoke the body or require its effects.
+A count, type, result-context, or row upper-bound failure publishes no tentative
+type/row instance, callee invocation effects, or monomorphic local completion.
+Independent argument errors and evaluation effects remain observable, and a
+later valid call can select a different instance. The argument-admission
+[`JSON`](../../examples/specification/check/generic-joint-public-argument-admission-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-argument-admission-human/)
+examples corroborate rejection through mismatched match arms, nested calls,
+and block statements, alongside accepted invocation controls. Omitted ordinary arguments,
+joint pending locals, and joint monotype function-value selection remain
+unsupported, even when the row binder is unused.
+
+The checked [`joint public compiler example`](../../examples/specification/check/generic-joint-public-explicit-aliases/),
+[`human diagnostics`](../../examples/specification/check/generic-joint-public-explicit-aliases-human/),
+and [`JSON diagnostics`](../../examples/specification/check/generic-joint-public-explicit-aliases-json/)
+support these rules. The omitted-call [`JSON`](../../examples/specification/check/generic-joint-public-omitted-effects-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-omitted-effects-human/)
+examples check that private wrappers retain argument evaluation effects but not
+rejected callee effects, including through source-loaded package exports.
+The [`joint package publication example`](../../examples/specification/check/generic-joint-public-alias-package-publication/)
+checks that loading only an exported facade does not revive a rejected joint
+scheme from an unpublishable private terminal.
 
 The checked [`compiler example`](../../examples/specification/check/generic-public-scheme-aliases/)
 corroborates imports, independent calls, and monotype and pending-result contexts.
@@ -1301,6 +1627,176 @@ Expected types flow into holes and subexpressions from:
 - `match` arm results, `if` branch results, and constructor payload bindings
 - record pattern field bindings in `match` arms and `let` statements
 
+A concrete result from an accepted explicit generic call can determine an
+omitted private return type and an unannotated caller local. Neither position
+requires an expected type from another use. A valid callback annotation inside
+the argument does not prevent that inference. Its effect labels use the
+[nominal identity rules](effects.md#effect-labels), including imported and
+source-loaded dependency owners.
+
+```veln
+pub effect Ask
+	value() -> Int
+end
+fn ask() -> Int
+	perform Ask::value()
+end
+fn consume<T, effect E>(value: T) -> T effects [stdio]
+	value
+end
+pub fn sink = consume
+
+fn wrapper()
+	sink<Int>(begin
+		let cb: fn() -> Int effects [Ask] = ask
+		cb()
+	end)
+end
+pub fn caller() -> () effects [Ask, stdio]
+	let value = wrapper()
+	()
+end
+```
+
+Here `wrapper` returns `Int`, and `value` has type `Int` even though it is unused.
+The private wrapper still requires both `Ask` from invoking `cb` and `stdio`
+from invoking `consume`. A transparent local alias of `sink` follows the same
+rules. These are concrete monomorphic facts, not omitted-argument joint
+inference or generalization of the wrapper. Incompatible or inaccessible
+annotations still reject the argument under the
+[explicit joint-call rules](#explicit-types-with-an-inferred-effect-row); a
+rejected invocation cannot supply a tentative result or local completion.
+This rule does not depend on whether the callback declares its effects or
+infers them from its body, or on declaration order. If a callback annotation
+permits `Other` but its initializer requires `Ask`, the rejected call cannot
+infer `Int` for the wrapper, complete an unused caller local with `Int`, or
+supply that type to another private function's omitted parameter. Independent
+caller expectations can still constrain an omitted private slot; they do not
+make the rejected body valid. The private-publication
+[`JSON`](../../examples/specification/check/generic-joint-public-private-effect-publication-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-private-effect-publication-human/)
+examples retain the callback mismatch and incomplete inference without a
+caller mismatch derived from the rejected result.
+A recovery result from an unresolved explicit type argument cannot determine
+an omitted private parameter, even when the unresolved binder is unused in the
+signature. For example, a rejected `renamed<Int, Missing>(42)` passed to
+`relay(value)` does not fix `value` to `Int`; an independent `relay("valid")`
+can determine `String` in either call order. A local alias of that refused
+producer can still report an incomplete local monotype: the unrelated valid
+callee parameter is not completion evidence for the refused value. Transporting the rejected result
+through an unannotated local or private wrapper does not make it an accepted
+constraint. Known parameter structure still checks independent argument errors
+in the rejected producer. Earlier accepted aggregate members remain available
+for ordinary recovery; they are not substitutions from that rejected call.
+
+A local alias, record field projection, or destructuring and `match` binding
+that carries the rejected result cannot turn its recovery type into a private
+signature constraint. This restriction follows the selected value, not every
+value in the containing expression. For example,
+`{good: "independent", bad: renamed<Int, Missing>(42)}.good` can still determine
+an omitted private result or the parameter in `relay(record.good)` as `String`;
+selecting `.bad` cannot determine `Int`. Direct projection and a selected local
+such as `let selected = record.good; relay(selected)` supply the same
+independent constraint. This does not admit the rejected field or an enclosing
+joint invocation that evaluates it. A `match` arm that returns a binding of the
+rejected scrutinee retains the same restriction, whereas an independent string
+literal can still supply a result type. The original unresolved-type diagnostic
+remains in either case.
+
+The selected value must itself be supported, not merely have a recoverable type.
+For example, when `renamed` is a joint type/row scheme,
+`{good: "independent", bad: renamed}.good` can constrain a private parameter as
+`String`, but selecting `.bad` cannot supply a monomorphic callable constraint.
+[Joint monotype selection remains unsupported](#public-generic-function-scheme-aliases),
+even if the declaration's ordinary binders are unused in its signature. Moving
+that field through a local, a destructuring or `match` binding, or an omitted
+private return does not select an instance. Invoking that transported value
+cannot contribute its recovery result to private signature inference either.
+
+Wrapping a selected value in `begin`, an `if` branch, or a `match` result does
+not erase this distinction. Joins use independently supported branch values;
+an expected recovery type alone cannot certify an all-rejected result. A clean
+selected field remains a constraint even when an unselected sibling was
+rejected. A rejected selected value remains ineligible for an omitted private
+parameter or return, while an independent `relay("valid")` can still supply
+`String` in either call order. Whole-body rejection still prevents an enclosing
+invocation or tentative local completion from being admitted; it does not erase
+an unrelated clean tail's private type contribution. The selected-transport
+[`JSON`](../../examples/specification/check/generic-joint-public-selected-transport-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-selected-transport-human/)
+examples observe the original rejection without a derived `String` mismatch.
+The [`selected-field semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/selected_field_constraints.rs)
+also inspect producer and relay signatures with no independent caller, mixed
+branches, patterns, and later independent local completion.
+
+Collections and ADT constructors do not remove the restriction on a selected
+value. For example, `[{bad: renamed}.bad]`, a dictionary key or value containing
+that selection, and `Some({bad: renamed}.bad)` cannot publish its recovery
+callable shape through an omitted private return or parameter. An independent
+string caller may still determine that parameter in either source order.
+Clean selected fields and independently accepted aggregate members remain type
+constraints; a rejected sibling does not invalidate their contribution or
+independent evaluation effects.
+
+The same refusal applies when a transported callback is an argument of a later
+explicit generic call: a diagnostic-only callable shape does not justify an
+accepted type/row instance or tentative local completion. A separate clean
+payload and a later valid instance still retain their own substitutions and
+original declaration targets. The
+[`saved-payload compiler tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/concrete_payload_locals.rs)
+check these accepted-call facts as well as effects.
+
+Constructor payload patterns preserve the same distinction, including when a
+concrete payload annotation would otherwise reconstruct the refused callable
+shape. Extracting and invoking that payload does not publish the rejected
+callable's result or invocation effects. A separate clean payload may still
+constrain an omitted private result. The aggregate-provenance
+[`JSON`](../../examples/specification/check/generic-joint-public-aggregate-provenance-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-aggregate-provenance-human/)
+examples retain the joint-value rejection without a derived string mismatch or
+public `net` requirement. The
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/aggregate_selected_provenance.rs)
+also check wrapper expressions, constructor patterns, caller ordering, clean
+members, and retained evaluation effects.
+
+Saving a constructor in an unannotated or annotated local retains these payload
+facts for later aliases, projections, and patterns. Its declared nominal shape
+is not an admission certificate for a rejected payload. Independent initializer
+evaluation effects and a clean payload's invocation effects still remain. The
+[`saved-payload JSON example`](../../examples/specification/check/generic-joint-public-concrete-payload-locals-json/)
+and its [`human counterpart`](../../examples/specification/check/generic-joint-public-concrete-payload-locals-human/)
+contrast these requirements with the absence of the rejected callback's `net`.
+
+The same admission boundary applies to compiler-known typed calls inside a
+joint call's argument block. An unresolved annotation in
+`channel::bounded<Missing>(1)` rejects that enclosing instance. The channel
+expression's independent `concurrency` requirement remains, but the enclosing
+invocation's effects and tentative completion of outer locals do not.
+Function types written in those type arguments validate their effects and rows
+in the caller's package, imports, and rigid binder scope too. For example,
+`channel::bounded<fn() -> Int effects [Missing]>(1)` reports `effect.unknown`
+when `Missing` is not a visible effect; an undeclared `...E` instead reports
+`effect.row_unbound`. Neither annotation silently removes the enclosing
+invocation's effects from a successful program. With a legal type argument,
+the enclosing accepted call still requires its invocation effects. The
+annotation-selection
+[`JSON`](../../examples/specification/check/generic-joint-public-annotation-selection-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-annotation-selection-human/)
+examples also contrast direct clean-field constraints with rejected selected
+values, without an unrelated caller supplying the missing parameter type.
+A legal qualified generic block annotation such as `api::Item<Int>` instead
+preserves the enclosing invocation and its effects. The admission-boundary
+[`JSON`](../../examples/specification/check/generic-joint-public-admission-boundaries-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-admission-boundaries-human/)
+examples corroborate these distinctions and the rejected-export boundary.
+
+The checked
+[`private-result example`](../../examples/specification/check/generic-joint-public-nominal-private-results/)
+and
+[`semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/nominal_private_results.rs)
+corroborate inference without an outer expected type, including private
+parameter constraints from calls and returned callbacks.
+
 A module immutable value expression has its written annotation type. A module
 value is not callable, and explicit type arguments at the call site do not make
 it callable. When name resolution selects an available module value, the call
@@ -1308,6 +1804,61 @@ reports `type.not_callable`; when the selected identity is unavailable, the
 call does not invent a callable type. In both cases, each call argument is
 checked independently. The [name-resolution rules](name-resolution.md#namespaces-and-use-roles)
 define declaration selection and shadowing for these calls.
+
+A non-tail expression statement discards its result and does not receive the
+enclosing function's return type as an expected type. Its calls still select
+independent instances and contribute their invocation and argument-evaluation
+effects. Tail expressions, local annotations, and call parameters retain their
+expected-type constraints. For monomorphic consumers, ordinary-only generic
+consumers, and joint consumers with a complete explicit ordinary list, a known
+parameter type still constrains a nested argument call when the outer consumer
+is rejected, whether that consumer is pure or effectful. This also applies when
+ordinary type inference fails or an explicit type argument is unresolved:
+fixed parameter structure and independently resolved explicit substitutions
+remain known, but unresolved ordinary binders and rejected inferred solutions
+do not. An unresolved part of a written type does not erase its known record
+fields or surrounding resolved type constructors. For example, if
+`outer<T, U>(x: T)` receives
+`outer<String, Missing>(renamed<Int>(argument()))`, `T = String` still
+constrains the inner result even though `U` is unresolved. The inner call fails
+that result constraint, and neither invocation contributes effects. These
+recovery constraints do not accept the outer instance, solve its row, or commit
+argument-local completion. The unresolved-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
+examples also retain an independently evaluated argument's `fs` effect.
+A value-argument count mismatch preserves context for the supplied fixed prefix;
+an extra argument has no parameter context. Parentheses and a `begin` argument
+preserve known parameter context. A wrong ordinary-type-list length exits
+before parameter checking. An explicit annotation that cannot supply a recovery
+type does so too, for example an invalid type application such as
+`Vec<Int, String>` or an unavailable refinement identity in a source function.
+On these exits, arguments are checked independently, without consumer parameter
+context.
+An unresolved call-bound row or a rejected row solution does not provide
+independently known context. The [effect rules](effects.md#effect-labels)
+define which invocation and argument-evaluation effects survive rejection.
+The compiler and JVM examples under
+[public scheme aliases](#public-generic-function-scheme-aliases) corroborate
+discarded joint-call results. The checked result-context
+[`JSON`](../../examples/specification/check/generic-joint-public-result-contexts-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-result-contexts-human/)
+examples contrast rejected nested calls with accepted calls through private
+wrappers.
+
+A joint consumer with an omitted ordinary list is outside this parameter-context
+guarantee. The call reports `type.explicit_type_arguments` and checks its
+arguments independently, without guaranteeing consumer parameter context even
+for a fixed parameter type. For example, with a fixed `String` parameter,
+`rejected(renamed<Int>(1))` does not constrain the nested call's result to
+`String`. Writing `rejected<Int>(renamed<Int>(1))` supplies that context and
+reports the nested call's `Int`/`String` result mismatch. The omitted-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-omitted-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-omitted-consumer-human/)
+examples contrast this unsupported boundary with the explicit-consumer
+[`JSON`](../../examples/specification/check/generic-joint-public-explicit-consumer-json/)
+and [`human`](../../examples/specification/check/generic-joint-public-explicit-consumer-human/)
+examples.
 
 A `begin` expression checks its body in a nested lexical type environment. Its
 final expression supplies the `begin` type and receives the enclosing expected
@@ -1328,7 +1879,9 @@ operand. Postfix `?` anywhere in the deferred computation reports
 `defer` inside it reports `defer.nested`, including within a nested `begin`,
 conditional, or match expression. These restrictions prevent a
 deferred block from replacing the cleanup region's value or transferring
-result propagation out of the block.
+result propagation out of the block. Statements following the `defer` statement
+are checked in their enclosing context; a later `?` follows the normal
+[result-propagation rules](#result-propagation).
 
 Typed holes use the same concrete expected-type flow as other subexpressions.
 When a hole appears under a concrete return, call argument, record field, `if`
@@ -1356,6 +1909,26 @@ local binding slot and include the current inferred type.
 For a direct generic call initializer, the [pending-instance boundary](#inferred-generic-direct-calls)
 uses this same local completion flow and incompleteness diagnostic, with
 additional initializing-call and unresolved-binder provenance.
+
+A known numeric result does not by itself complete unknown parts of its
+inputs. For example, after `let values = []`, arithmetic using
+`vec_len(values)` can have type `Int` while the vector's element type remains
+unknown. A later `let fixed: Vec<String> = values` completes that element as
+`String`; an independent function can instead complete it as `Int`. This also
+applies when the arithmetic is inside `defer`, includes an annotated module
+value as another operand, or reads different transparent aliases of the same
+incomplete vector. Independent incomplete vectors remain independently
+constrainable even when they occur in the same arithmetic expression.
+Deferred captures retain the binding types available at registration. A later
+outer annotation can complete the enclosing local without replacing the
+incomplete element type in its earlier capture. Without a constraining later
+use, the incomplete vector still reports `type.local_inference_incomplete`.
+Discovering the numeric shape cannot commit speculative completion. Conversely,
+a constraining use in an evaluated operand block supplies its normal completion
+to later operands.
+The checked
+[`pending-local arithmetic example`](../../examples/specification/check/numeric-pending-local-fallback/)
+corroborates later completion in ordinary and deferred bodies.
 
 An unannotated immutable parameter or local and its unannotated transparent
 aliases share compatible type information inferred for any group member. A
@@ -2263,18 +2836,19 @@ diagnostic cases, and the
 The type checker retains ordinary function binders as declaration-owned rigid
 parameters. Complete explicit type lists instantiate the source-loaded direct
 calls described [above](#explicit-generic-direct-calls), including visible
-cross-module and dependency-owned declarations. Omitted lists use
-[direct-call inference and local completion](#inferred-generic-direct-calls).
+cross-module and dependency-owned declarations. For ordinary-only schemes,
+omitted lists use [direct-call inference and local completion](#inferred-generic-direct-calls).
 Transparent local aliases of fixed-arity source-loaded declarations with
 ordinary type binders retain the scheme under the
 [local alias rules](#local-generic-function-scheme-aliases), including an optional
 effect-row binder for complete explicit ordinary calls.
 [Public aliases and re-exports](#public-generic-function-scheme-aliases) preserve
-those source-loaded ordinary schemes as well. Artifact-only cross-package
-consumption and joint inference with omitted ordinary arguments remain unsupported.
+the same source-loaded ordinary and optional effect-row binders. Artifact-only
+cross-package consumption and joint inference with omitted ordinary arguments
+remain unsupported.
 Complete explicit ordinary lists can infer only the effect row on source-loaded
-declaration and transparent local alias calls; joint public scheme aliases
-and joint monotype selection remain unsupported. The
+declaration, transparent local alias, and public alias calls; joint monotype
+selection remains unsupported. The
 [source-surface specification](source-surface.md#function-declaration-binders)
 owns the implemented declaration syntax and its parser limits.
 
@@ -3631,6 +4205,36 @@ expects a numeric operand. This widening is limited to numeric operators;
 ordinary assignment, return, record, vec, and call argument checking still
 require `Float` where `Float` is declared.
 
+A completed `Int` local keeps its type when an operator widens its value. For
+example, with `small: Int` and `large: Float`, `-small * large / 2` has type
+`Float`, while a subsequent `let unchanged: Int = small` remains valid. Nested
+negation and arithmetic preserve the selected mode through checked core, typed
+IR, and execution. A deferred operand reads its captured binding; a later
+same-spelled replacement does not change that operand's type or freeze the
+replacement's independent type. Discovering an operand's shape does not skip
+its ordinary checks, invocation effects, or registration-time capture.
+
+These rules also apply to `if` and `match` numeric operands inside `defer`.
+Their conditions, scrutinees, patterns, and bodies retain the normal
+[source-order capture rules](name-resolution.md#value-calls-and-shadowing).
+Arm-local bindings and refinements can determine an arm's numeric result, but
+they do not escape the arm. An earlier `Int`-valued operand can capture a binding
+before a later `Float`-valued operand replaces it. Selecting `Float` for the
+chain does not reorder those references: a reference after the replacement
+cannot authorize that earlier replacement. Discovering a result type does not
+make a duplicate binding legal or permit nested cleanup registration. The checked
+[`deferred branch example`](../../examples/specification/check/numeric-deferred-branch-shapes/)
+illustrates field and literal results, fresh pattern bindings, arm refinements,
+and an independently typed replacement after capture.
+
+Numeric operand context belongs to the source and lexical bindings being
+checked. Loading an unrelated source in the same analysis does not change its
+selected generic instances or diagnostics. This remains true for distinct
+modules and for dependency packages with equal source paths and module names.
+Reordering those sources does not turn a fixed
+`Int` operand into a `Float` peer, erase a known `Float` context, or treat an
+unresolved shape as fixed.
+
 Float arithmetic and comparison operators lower as calls to compiler-known
 prelude functions. Every accepted dotted-decimal, decimal-exponent, or
 hexadecimal-exponent Float literal is rounded once to binary64 before typed
@@ -3743,9 +4347,135 @@ case covers that boundary. Schema predicates do not accept `%`.
 
 ## References
 
+- Callback-dependent private signature and caller-local inference:
+  [`private-publication tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_publication.rs)
+  inspect omitted results and transitive call-site parameter constraints for
+  accepted and rejected inferred-effect callbacks. The
+  [`caller-local tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/private_effect_locals.rs)
+  inspect actual local types, not only incomplete-inference diagnostics.
+- Rejected-result transport and independent recovery:
+  [`producer-publication semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/rejected_producer_publication.rs)
+  inspect omitted private signatures before and after independent caller
+  constraints, including local aliases, private wrappers, individual record
+  projections, destructuring, and match bindings. They also contrast valid and
+  unresolved compiler-known typed-call annotations inside a joint argument.
+  The [`selected-field tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/selected_field_constraints.rs)
+  inspect a private parameter supplied only by the selected field, and reject
+  callable constraints from an unselected joint field through local patterns
+  and private returns. The
+  [`typed-call annotation tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/typed_call_annotations.rs)
+  compare diagnostics with invocation admission, caller ownership, evaluation
+  effects, and local rollback.
 - Type inference and compatibility: `crates/veln-sema/src/types.rs` and
   `crates/veln-sema/src/type_annotation_parser.rs`.
 - Effect-row typing: `crates/veln-sema/src/effect_rows.rs`.
+- Numeric source isolation:
+  [`source-identity semantic tests`](../../crates/veln-sema/src/tests/calls_pipeline_and_float_types/numeric_syntax_source_identity.rs)
+  compare complete diagnostics and accepted generic instance facts for sources
+  analyzed alone, together, and in reversed order. They cover literal `Int`,
+  literal `Float`, and nonliteral peers, including same-named dependency sources.
+  CLI controls cover
+  [`separate`](../../examples/specification/check/numeric-syntax-source-identity-independent-int-json/),
+  [`combined`](../../examples/specification/check/numeric-syntax-source-identity-forward-json/),
+  [`reversed`](../../examples/specification/check/numeric-syntax-source-identity-reverse-json/),
+  and [`dependency-owned`](../../examples/specification/check/numeric-syntax-source-identity-owners-forward-json/)
+  inputs.
+- Numeric shape-discovery scaling:
+  [`numeric-context tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context.rs)
+  check non-generic addition chains with literal operands, repeated references
+  to one local, or distinct locals at depths 64, 128, and 256. Each doubling
+  permits at most twice the previous aggregate work plus 32.
+  Structured-operand chains use 32, 64, 128, and 256 terms. They cover repeated
+  and distinct record fields, monomorphic calls, blocks with local bindings,
+  and remainder expressions, each both in ordinary bodies and inside `defer`.
+  An ordinary-body control also covers calls under a match refinement. Each
+  doubling permits at most twice the previous work plus 64, both in aggregate
+  and separately for reference walks, capture construction, scoped-fact
+  construction, and private-inference visits. All these chains require no
+  diagnostics. Fixed `if` and `match` operands have the same bounds at 16, 32,
+  64, 128, and 256 terms, with record-field and literal-only results, inside and
+  outside `defer`. Additional controls wrap field-result branches in `begin`.
+  Literal-only branches require no lexical captures or scoped-place facts.
+  Capture-sensitive `if` chains use 16, 32, 64, and 128 terms with a legal
+  same-spelled replacement in each arm. The first reference occurs in a preceding
+  statement, inside the arm before its replacement, or in an earlier arithmetic
+  operand. These chains obey the same aggregate and per-category doubling bounds
+  above, and their largest inputs must also lower to checked core and typed IR.
+  A collision-free deferred field-branch chain supplies an equal-size control.
+  The [`private-query tests`](../../crates/veln-sema/src/types/private_inference/independent_shapes/tests.rs)
+  apply the same sizes and bounds to capture-sensitive branch chains queried
+  directly by private inference, including its query-preparation work. They
+  require an accepted `Int` result and preservation of the first binding capture.
+  The aggregate metric also counts query starts, syntax and lexical shape
+  probes, dependency-name insertion and copying, and alias-member construction.
+  Preparation work counts even before a retained shape is found. Elapsed time
+  is not a pass condition, and these bounds do not apply to arbitrary expressions.
+  The same module checks that speculative completion does not make an
+  initially incomplete binding a fixed numeric input. It also checks mixed-mode
+  lowering, retained `Int` locals, and independent generic instances and
+  invocation effects across deferred capture and shadowing. Field-read,
+  monomorphic-call, block, remainder, and branch controls contrast a reference
+  before a same-spelled replacement with one after it: shape discovery must not
+  make an otherwise duplicate binding legal by capturing a later reference early.
+  Separate guard checks distinguish capture-independent structured leaves from
+  blocks with an outer-name collision or a nested cleanup registration; a fixed
+  result type alone does not establish capture independence. Branch controls
+  include conditions, scrutinees, arm-local bindings and refinement restoration.
+  Mixed `Int`/`Float` operands check first-reference ordering in both operand
+  orders, and rejected joint calls must still roll back pending completion even
+  when an earlier operand makes a later replacement legal. Initially incomplete
+  inputs remain ineligible for retained fixed-input evidence after tentative
+  completion, including in capture-sensitive branches.
+  The checked [`deferred branch example`](../../examples/specification/check/numeric-deferred-branch-shapes/)
+  covers fixed field and literal results, condition and pattern inputs, arm-local
+  refinements, and an independently typed replacement after cleanup capture.
+- Numeric shape-discovery fallback:
+  [`fallback semantic tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context/fallback.rs)
+  compare addition chains of 16, 32, 64, and 128 terms using module values,
+  initially incomplete locals completed by later annotations, or unresolved
+  branch results. Module values include bare, imported, qualified, and
+  import-alias spellings. Local controls run inside and outside `defer`.
+  The [`changing-capture tests`](../../crates/veln-sema/src/tests/generic_inferred_direct_calls/numeric_context/fallback/changing_captures.rs)
+  use the same sizes with a different pending local in each term, either
+  independent empty vectors or transparent aliases of one pending vector.
+  Thus the reference set changes across overlapping prefixes in both cases;
+  alias equivalence also survives capture-subset remapping.
+  Each doubling permits at most four times the previous work plus 64, both in
+  aggregate and separately for reference walks, capture construction,
+  scoped-fact construction, and private-inference visits. The aggregate includes
+  query preparation before cache lookup, as in the fixed-input checks above,
+  including name-ID summaries, input validation, and alias-state comparisons.
+  Fixed lexical controls retain the twice-previous-work-plus-64 bound. Successful
+  inputs require no diagnostics; unresolved branches retain one diagnostic per
+  unresolved occurrence. These fallback bounds exclude repeated cubic discovery
+  for these workloads; they do not claim general linear analysis or a wall-clock
+  threshold.
+  The same tests check later completion with different element types, incomplete
+  locals without a constraining use, completion between evaluated siblings,
+  checked-core and typed-IR results, and registration-time deferred capture types.
+  Both changing-capture families lower their largest successful inputs to core
+  and IR. Separate later `Int` and `String` constraints must not be fixed by
+  numeric shape discovery. Deferred captures retain their registration-time
+  incomplete types.
+  [`Cache transition tests`](../../crates/veln-sema/src/types/private_inference/independent_shapes/tests/numeric_cache.rs)
+  check that completion, rollback, replaced or newly visible bindings, capture
+  writes, and changed arm-local facts do not reuse an incompatible result shape.
+  They also check reference-subset and group renumbering, direct type writes,
+  capture updates through sibling snapshots, and hidden alias writes that must
+  not become read-only argument evidence. Numeric snapshots and lexical subsets
+  retain the enclosing function's caller identity, ordinary binder scope, and
+  return context; a changed caller invalidates shape reuse. The
+  [`recursive-prefix semantic tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/numeric_recursive_prefix.rs)
+  compare cold and reused queries and direct, public, and transparent local
+  spellings under the same recursive-group restriction.
+  Shape reuse does not replace ordinary argument admission or invocation effects.
+  The
+  [`dependency-storage test`](../../crates/veln-sema/src/types/private_inference/aliases_and_bindings/reference_dependencies.rs)
+  compares `N = 32, 64, 128, 256` distinct referenced names. It counts retained
+  interned names and bounded shared name summaries once per allocation. Each size
+  retains at most `2 * N + 136` names, and each doubling retains at most twice the
+  preceding count. This bounds retained owned names, not compact name-ID sets,
+  capture projections, or all inference state.
 - Atomic state argument inference:
   `crates/veln-sema/src/tests/standard_library_effects/lowering_and_types/io_provider.rs`.
 - Refined-match coverage scaling:

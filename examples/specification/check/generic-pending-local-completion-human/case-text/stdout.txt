@@ -15,7 +15,6 @@ main.veln:35:19: error[type.generic_ambiguity]: ordinary type arguments are not 
 main.veln:36:2: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
   note: main.veln:2:1: Function `empty` declares 1 ordinary type parameter(s).
   note: main.veln:2:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
-  note: main.veln:26:1: Expected result `()` constrains this call here.
 main.veln:37:24: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
   note: main.veln:2:1: Function `empty` declares 1 ordinary type parameter(s).
   note: main.veln:2:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.

@@ -1,0 +1,15 @@
+# Includes a block-wrapped explicit local Int operand and Float result check.
+# Backend contract: fixed joint Int instances use operator-only Float widening;
+# each operand executes once, left to right, through public and local aliases.
+command = ["run", "main", "."]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

@@ -1,0 +1,44 @@
+callback.veln:9:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: callback.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: callback.veln:1:1: Callee parameter type declared here.
+  note: callback.veln:9:2: Explicit type arguments fix this call's parameter types here.
+  note: callback.veln:1:11: Effect row `E` declared here.
+  note: callback.veln:1:12: Type parameter `T` declared here.
+direct.veln:9:23: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: direct.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: direct.veln:1:1: Callee parameter type declared here.
+  note: direct.veln:9:2: Explicit type arguments fix this call's parameter types here.
+  note: direct.veln:1:11: Effect row `E` declared here.
+  note: direct.veln:1:12: Type parameter `T` declared here.
+local.veln:10:21: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: local.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: local.veln:1:1: Callee parameter type declared here.
+  note: local.veln:10:2: Explicit type arguments fix this call's parameter types here.
+  note: local.veln:1:11: Effect row `E` declared here.
+  note: local.veln:1:12: Type parameter `T` declared here.
+monomorphic.veln:9:7: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: monomorphic.veln:4:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: monomorphic.veln:4:1: Callee parameter type declared here.
+ordinary.veln:9:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: ordinary.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: ordinary.veln:1:1: Callee parameter type declared here.
+  note: ordinary.veln:9:2: Explicit type arguments fix this call's parameter types here.
+  note: ordinary.veln:1:12: Type parameter `T` declared here.
+public.veln:9:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: public.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: public.veln:1:1: Callee parameter type declared here.
+  note: public.veln:9:2: Explicit type arguments fix this call's parameter types here.
+  note: public.veln:1:11: Effect row `E` declared here.
+  note: public.veln:1:12: Type parameter `T` declared here.
+written.veln:9:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> Int effects [net]`
+  note: written.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: written.veln:1:1: Callee parameter type declared here.
+  note: written.veln:9:2: Explicit type arguments fix this call's parameter types here.
+  note: written.veln:1:11: Effect row `E` declared here.
+  note: written.veln:1:12: Type parameter `T` declared here.
+z_collateral.veln:13:33: error[type.mismatch]: expected `fn() -> Int effects [db]`, but found `fn() -> Int effects [net]`
+  note: z_collateral.veln:1:1: Nested type comparison failed at effect set (expected type accepts actual type).
+  note: z_collateral.veln:1:1: Callee parameter type declared here.
+  note: z_collateral.veln:13:2: Explicit type arguments fix this call's parameter types here.
+  note: z_collateral.veln:1:11: Effect row `E` declared here.
+  note: z_collateral.veln:1:12: Type parameter `T` declared here.

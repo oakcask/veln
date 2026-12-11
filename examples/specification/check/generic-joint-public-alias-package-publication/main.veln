@@ -1,0 +1,8 @@
+use facade from "example/library"
+
+pub fn main() -> ()
+	let number = facade::okay<Int>(1)
+	let selected = facade::okay<Int>(2)
+	let text = facade::okay<String>("s")
+	()
+end

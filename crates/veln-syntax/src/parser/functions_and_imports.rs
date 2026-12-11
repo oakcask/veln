@@ -564,23 +564,33 @@ impl<'a> Parser<'a> {
         } else if self.at(TokenKind::Let) {
             self.bump();
             let pattern = self.parse_let_pattern();
-            let (annotation, annotation_paths, annotation_refinements) =
-                if self.eat(TokenKind::Colon).is_some() {
-                    let (annotation, paths, refinements) = self.collect_type_paths_until(
-                        "let_statement",
-                        &[TokenKind::Equal, TokenKind::Newline, TokenKind::Eof],
-                    );
-                    (Some(annotation), paths, refinements)
-                } else {
-                    (None, Vec::new(), Vec::new())
-                };
+            let (annotation, annotation_structure) = if self.eat(TokenKind::Colon).is_some() {
+                let token_start = self.cursor;
+                let (annotation, paths, refinements) = self.collect_type_paths_until(
+                    "let_statement",
+                    &[TokenKind::Equal, TokenKind::Newline, TokenKind::Eof],
+                );
+                let effects = super::type_paths::annotation_effect_spans(
+                    self.source,
+                    &self.tokens[token_start..self.cursor],
+                );
+                (
+                    Some(annotation),
+                    Box::new(LocalTypeAnnotation {
+                        paths,
+                        variant_refinements: refinements,
+                        effect_labels: effects,
+                    }),
+                )
+            } else {
+                (None, Box::default())
+            };
             self.expect(TokenKind::Equal, "let_statement", vec!["="]);
             let (expr, end) = self.parse_expr_for_body_line("let_statement");
             BodyLine::Let {
                 pattern,
                 annotation,
-                annotation_paths: annotation_paths.into_boxed_slice(),
-                annotation_refinements: annotation_refinements.into_boxed_slice(),
+                annotation_structure,
                 expr,
                 span: self.source.span(start.cover(end)),
             }

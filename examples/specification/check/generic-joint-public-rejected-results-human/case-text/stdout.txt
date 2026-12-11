@@ -1,0 +1,20 @@
+main.veln:19:26: error[type.mismatch]: expected `String`, but found `Vec<Float>`
+  note: main.veln:19:26: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:10:8: Effect row `E` declared here.
+  note: main.veln:10:9: Type parameter `T` declared here.
+main.veln:30:26: error[type.mismatch]: expected `String`, but found `Vec<Float>`
+  note: main.veln:30:26: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:10:8: Effect row `E` declared here.
+  note: main.veln:10:9: Type parameter `T` declared here.
+main.veln:41:26: error[type.mismatch]: expected `String`, but found `Vec<Float>`
+  note: main.veln:41:26: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:10:8: Effect row `E` declared here.
+  note: main.veln:10:9: Type parameter `T` declared here.
+main.veln:49:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:50:2: Call to `sum` requires this effect.
+  note: main.veln:51:2: Call to `reversed` requires this effect.
+  note: main.veln:52:2: Call to `control` requires this effect.
+main.veln:49:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:50:2: Call to `sum` requires this effect.
+  note: main.veln:51:2: Call to `reversed` requires this effect.
+  note: main.veln:52:2: Call to `control` requires this effect.

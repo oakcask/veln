@@ -1,0 +1,5 @@
+fn noisy<T, effect E>(x: Int) -> Int effects [stdio]
+	x
+end
+
+pub fn exported = noisy

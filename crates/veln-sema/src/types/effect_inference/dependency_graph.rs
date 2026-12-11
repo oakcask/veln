@@ -126,3 +126,66 @@ fn handler_clause_effect_dependencies(
     bindings.truncate(binding_count);
     dependencies
 }
+
+pub(super) struct EffectDependencyGraph {
+    pub(super) nodes: BTreeSet<EffectDependencyNode>,
+    pub(super) ordered_nodes: Vec<EffectDependencyNode>,
+    pub(super) dependents: BTreeMap<EffectDependencyNode, BTreeSet<EffectDependencyNode>>,
+}
+
+impl EffectDependencyGraph {
+    pub(super) fn new() -> Self {
+        Self {
+            nodes: BTreeSet::new(),
+            ordered_nodes: Vec::new(),
+            dependents: BTreeMap::new(),
+        }
+    }
+
+    pub(super) fn components(&self) -> Vec<Vec<EffectDependencyNode>> {
+        let positions = self
+            .ordered_nodes
+            .iter()
+            .enumerate()
+            .map(|(index, node)| (node, index))
+            .collect::<BTreeMap<_, _>>();
+        let edges = self
+            .ordered_nodes
+            .iter()
+            .map(|node| {
+                self.dependents
+                    .get(node)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|dependent| positions.get(dependent).copied())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        crate::graph::strongly_connected_index_components(&edges)
+            .into_iter()
+            .map(|members| {
+                members
+                    .into_iter()
+                    .map(|index| self.ordered_nodes[index].clone())
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn insert_node(&mut self, node: EffectDependencyNode) {
+        if self.nodes.insert(node.clone()) {
+            self.ordered_nodes.push(node);
+        }
+    }
+
+    fn insert_dependency(
+        &mut self,
+        dependency: EffectDependencyNode,
+        dependent: EffectDependencyNode,
+    ) {
+        self.dependents
+            .entry(dependency)
+            .or_default()
+            .insert(dependent);
+    }
+}

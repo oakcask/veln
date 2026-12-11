@@ -1,6 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
+mod explicit_index;
 mod function_values;
+pub(crate) use crate::types::call_query_facts::{ExplicitCallType, ExplicitCallTypes};
 mod inference;
 pub(crate) use function_values::*;
 pub(crate) use inference::*;
@@ -135,8 +137,8 @@ pub(crate) fn in_direct_scope(function: &FunctionSignature, environment: &TypeEn
 }
 
 // Keeping a scheme does not grant ordinary inference or monotype selection.
-// Joint local aliases use the same explicit instance boundary as declarations,
-// while joint public aliases remain outside that boundary.
+// Joint local and public aliases use the same explicit instance boundary as
+// their source-loaded declarations, retaining the original owner and binders.
 pub(crate) fn in_local_scheme_scope(
     function: &FunctionSignature,
     environment: &TypeEnvironment,
@@ -152,10 +154,7 @@ pub(crate) fn in_explicit_direct_scope(
     function: &FunctionSignature,
     environment: &TypeEnvironment,
 ) -> bool {
-    environment.supports_explicit_generic_call(function)
-        && function.variadic.is_none()
-        && (environment.supports_ordinary_generic_call(function)
-            || function.alias_declaration.is_none())
+    environment.supports_explicit_generic_call(function) && function.variadic.is_none()
 }
 
 pub(crate) fn explicit_arguments(
@@ -166,30 +165,24 @@ pub(crate) fn explicit_arguments(
     let ExprKind::TypeApply {
         type_args,
         type_arg_paths,
+        type_arg_refinements,
         ..
     } = &callee.kind
     else {
         return None;
     };
     let context = TypeParameterIdentityContext::for_function(caller);
-    if !type_arg_paths.iter().flatten().all(|path| {
-        let name = path.segments.join("::");
-        (path.segments.len() == 1
-            && path.type_argument_count == 0
-            && context.identity(&name).is_some())
-            || environment.annotation_type_path_is_resolved_in_owner(
-                &name,
-                path.type_argument_count,
-                caller.module_name.as_deref(),
-                caller.package_name.as_deref(),
-            )
-    }) {
-        return None;
-    }
     type_args
         .iter()
-        .map(|argument| {
+        .zip(type_arg_paths)
+        .zip(type_arg_refinements)
+        .map(|((argument, paths), refinements)| {
             let ty = parse_type_annotation(argument).ok()?;
+            // Refinement bases are separate from ordinary type paths. A parsed
+            // recovery shape must not be indexed as an accepted substitution.
+            if !environment.annotation_is_accepted(&ty, refinements, paths, caller, &context) {
+                return None;
+            }
             Some(
                 environment.canonicalize_type_annotation_in_owner_with_context(
                     ty,
@@ -302,45 +295,6 @@ fn accepts_complete_explicit_instance(
         && argument_count == function.type_parameters.len()
 }
 
-// Immutable declaration/owner facts available before private signature and effect
-// inference. Building this index does not recursively construct a TypeEnvironment.
-#[derive(Clone, Default)]
-pub(crate) struct ExplicitCallTypes {
-    calls: HashMap<ExplicitCallSite, ExplicitCallType>,
-    arguments: HashMap<ExplicitCallSite, Vec<Type>>,
-    inferred_declarations: std::collections::HashSet<crate::semantic_model::FunctionKey>,
-    joint_schemes: HashMap<crate::semantic_model::FunctionKey, String>,
-}
-
-// Source paths are package-relative, not globally unique. Use caller ownership
-// for both insertion and lookup; a callee target cannot distinguish instances.
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct ExplicitCallSite {
-    package: Option<String>,
-    module: Option<String>,
-    file: veln_source::SourcePath,
-    offset: usize,
-}
-
-impl ExplicitCallSite {
-    fn new(callee: &Expr, module: Option<&str>, package: Option<&str>) -> Self {
-        Self {
-            package: package.map(str::to_owned),
-            module: module.map(str::to_owned),
-            file: callee.span.file.clone(),
-            offset: callee.span.start.offset,
-        }
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct ExplicitCallType {
-    pub(crate) target_name: String,
-    pub(crate) params: TypeArgs,
-    pub(crate) result: Type,
-    pub(crate) call_bound_row: Option<String>,
-}
-
 pub(crate) const EXPLICIT_CALL_ROW: &str = "$explicit_call_row";
 
 fn explicit_row_renaming(
@@ -402,6 +356,7 @@ fn explicit_instance_with_row(
             params,
             result,
             call_bound_row: None,
+            recursive_instance_accepted: true,
         };
     }
     let call_bound_row = Some(EXPLICIT_CALL_ROW.to_string());
@@ -429,249 +384,23 @@ fn explicit_instance_with_row(
             &substitutions,
         ),
         call_bound_row,
+        recursive_instance_accepted: true,
     }
 }
 
-fn joint_scheme_binders(
-    functions: &[FunctionSignature],
-    environment: &TypeEnvironment,
-) -> HashMap<crate::semantic_model::FunctionKey, String> {
-    functions
-        .iter()
-        .filter_map(|function| {
-            if function.type_parameters.is_empty() || !in_local_scheme_scope(function, environment)
-            {
-                return None;
-            }
-            let binder = environment.explicit_generic_effect_binder(function)?;
-            Some((
-                (
-                    function.package_name.clone(),
-                    function.module_name.clone(),
-                    function.name.clone(),
-                ),
-                binder.name.clone(),
-            ))
-        })
-        .collect()
-}
-
-fn inferred_declarations(
-    functions: &[FunctionSignature],
-    environment: &TypeEnvironment,
-) -> std::collections::HashSet<crate::semantic_model::FunctionKey> {
-    functions
-        .iter()
-        .filter(|function| {
-            !function.type_parameters.is_empty() && in_direct_scope(function, environment)
-        })
-        .map(|function| {
-            (
-                function.package_name.clone(),
-                function.module_name.clone(),
-                function.name.clone(),
-            )
-        })
-        .collect()
-}
-
-impl ExplicitCallTypes {
-    pub(crate) fn new(
-        module: &veln_ast::SurfaceModule,
-        functions: &[FunctionSignature],
-        environment: &TypeEnvironment,
-    ) -> Self {
-        let aliases = crate::types::public_aliases::function_alias_signatures(module, functions);
-        let with_aliases;
-        let functions = if aliases.is_empty() {
-            functions
-        } else {
-            with_aliases = functions.iter().cloned().chain(aliases).collect::<Vec<_>>();
-            &with_aliases
-        };
-        Self::from_signatures(module, functions, environment)
-    }
-
-    fn from_signatures(
-        module: &veln_ast::SurfaceModule,
-        functions: &[FunctionSignature],
-        environment: &TypeEnvironment,
-    ) -> Self {
-        if functions
-            .iter()
-            .all(|function| function.type_parameters.is_empty())
-        {
-            return Self::default();
-        }
-        let signatures = functions
-            .iter()
-            .map(|function| {
-                (
-                    (
-                        function.package_name.as_deref(),
-                        function.module_name.as_deref(),
-                        function.name.as_str(),
-                    ),
-                    function,
-                )
-            })
-            .collect::<HashMap<_, _>>();
-        let mut index = Self {
-            inferred_declarations: inferred_declarations(functions, environment),
-            joint_schemes: joint_scheme_binders(functions, environment),
-            ..Self::default()
-        };
-        for caller in &module.functions {
-            index.body(&caller.body, caller, environment, &signatures);
-        }
-        for handler in &module.handlers {
-            if let Some(effect) = environment.user_effect_path_in_owner(
-                &handler.effect,
-                handler.module_name.as_deref(),
-                handler.package_name.as_deref(),
-            ) {
-                for clause in &handler.operation_clauses {
-                    if let Some(operation) = effect.operations.iter().find(|operation| {
-                        Some(operation.name.as_str()) == clause.operation.as_deref()
-                    }) {
-                        let caller = crate::lowering::lower_handler_clause_function(
-                            handler, clause, operation,
-                        );
-                        index.body(&caller.body, &caller, environment, &signatures);
-                    }
-                }
-            }
-        }
-        index
-    }
-
-    pub(crate) fn supports_inference(&self, function: &FunctionSignature) -> bool {
-        self.inferred_declarations.contains(&(
-            function.package_name.clone(),
-            function.module_name.clone(),
-            function.name.clone(),
-        ))
-    }
-
-    pub(crate) fn supports_scheme(&self, function: &FunctionSignature) -> bool {
-        self.supports_inference(function) || self.joint_binder(function).is_some()
-    }
-
-    fn joint_binder(&self, function: &FunctionSignature) -> Option<&str> {
-        self.joint_schemes
-            .get(&(
-                function.package_name.clone(),
-                function.module_name.clone(),
-                function.name.clone(),
-            ))
-            .map(String::as_str)
-    }
-
-    pub(crate) fn get(
-        &self,
-        callee: &Expr,
-        current_module: Option<&str>,
-        current_package: Option<&str>,
-    ) -> Option<&ExplicitCallType> {
-        self.calls.get(&ExplicitCallSite::new(
-            callee,
-            current_module,
-            current_package,
-        ))
-    }
-
-    pub(crate) fn scheme_instance(
-        &self,
-        callee: &Expr,
-        function: &FunctionSignature,
-        module: Option<&str>,
-        package: Option<&str>,
-    ) -> Option<ExplicitCallType> {
-        if !self.supports_scheme(function) {
-            return None;
-        }
-        let arguments = self
-            .arguments
-            .get(&ExplicitCallSite::new(callee, module, package))?;
-        if arguments.len() != function.type_parameters.len() {
-            return None;
-        }
-        Some(explicit_instance_with_row(
-            function,
-            arguments,
-            self.joint_binder(function),
-        ))
-    }
-
-    fn body(
-        &mut self,
-        body: &[veln_ast::BodyLine],
-        caller: &Function,
-        environment: &TypeEnvironment,
-        signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
-    ) {
-        for line in body {
-            match &line.kind {
-                veln_ast::BodyLineKind::Let { expr, .. }
-                | veln_ast::BodyLineKind::Expr { expr } => {
-                    self.expr(expr, caller, environment, signatures)
-                }
-                veln_ast::BodyLineKind::Defer { body, .. } => {
-                    self.body(body, caller, environment, signatures)
-                }
-            }
-        }
-    }
-
-    fn expr(
-        &mut self,
-        expr: &Expr,
-        caller: &Function,
-        environment: &TypeEnvironment,
-        signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
-    ) {
-        let arguments = explicit_arguments(expr, caller, environment);
-        if let Some(arguments) = &arguments
-            && let Some(declaration) = explicit_function(expr, caller, environment)
-            && let Some(function) = signatures.get(&(
-                declaration.package_name.as_deref(),
-                declaration.module_name.as_deref(),
-                declaration.name.as_str(),
-            ))
-            && accepts_complete_explicit_instance(function, arguments.len(), environment)
-        {
-            self.calls.insert(
-                ExplicitCallSite::new(
-                    expr,
-                    caller.module_name.as_deref(),
-                    caller.package_name.as_deref(),
-                ),
-                explicit_instance(function, arguments, environment),
-            );
-        }
-
-        // Local schemes need resolved arguments even without a complete direct
-        // declaration instance. Move the parsed vector only after borrowing it.
-        if let Some(arguments) = arguments {
-            self.arguments.insert(
-                ExplicitCallSite::new(
-                    expr,
-                    caller.module_name.as_deref(),
-                    caller.package_name.as_deref(),
-                ),
-                arguments,
-            );
-        }
-
-        match &expr.kind {
-            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
-                self.body(body, caller, environment, signatures)
-            }
-            _ => {
-                expr.for_each_child(&mut |child| self.expr(child, caller, environment, signatures))
-            }
-        }
-    }
+// Report the first changing ordinary argument. Both diagnostic-producing body
+// checks and read-only admission use declaration-owned rigid identities.
+pub(crate) fn changing_recursive_argument(
+    arguments: &[Type],
+    caller_identities: &[String],
+) -> Option<usize> {
+    arguments.iter().enumerate().find_map(|(index, argument)| {
+        (!caller_identities.get(index).is_some_and(|parameter| {
+            matches!(argument,
+            Type::Named { identity, args, .. } if args.is_empty() && identity.as_ref() == parameter)
+        }))
+        .then_some(index)
+    })
 }
 
 #[cfg(test)]

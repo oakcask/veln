@@ -271,3 +271,416 @@ fn pipe_numeric_results_still_reject_a_written_int_context() {
         );
     }
 }
+
+// Count the real discovery work, not just type clones: query starts, private
+// inference visits, reference discovery visits and syntax-shape probes. Literal
+// arithmetic must not re-enter a fresh lexical query for every enclosing node.
+#[test]
+fn literal_numeric_chains_have_linear_shape_discovery_work() {
+    let measurements = [64, 128, 256].map(|depth| {
+        let source = format!(
+            "fn wrapper() -> ()\n let value = 1{}\n ()\nend\n",
+            " + 1".repeat(depth)
+        );
+        let parsed = parse(&SourceFile::new("main.veln", source));
+        assert!(parsed.diagnostics.is_empty());
+        let module = lower_surface_ast(&parsed.tree);
+        crate::operator_rules::take_numeric_shape_work();
+        let started = std::time::Instant::now();
+        let diagnostics = analyze_surface_module(&module);
+        let work = crate::operator_rules::take_numeric_shape_work();
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        eprintln!(
+            "literal numeric depth={depth}: analyze={:?}, shape_work={work}",
+            started.elapsed()
+        );
+        assert!(work > depth, "counter must cover the actual analysis");
+        work
+    });
+    for pair in measurements.windows(2) {
+        assert!(pair[1] <= pair[0] * 2 + 32, "{measurements:?}");
+    }
+}
+
+// Count visits, dependency name insertion/copy and lexical capture construction.
+// Both repeated and distinct local names must avoid overlapping scratch queries.
+#[test]
+fn lexical_numeric_chains_have_linear_shape_discovery_work() {
+    for distinct in [false, true] {
+        let measurements = [64, 128, 256].map(|depth| {
+            let names = (0..=depth).map(|i| if distinct { format!("x{i}") } else { "x".to_owned() }).collect::<Vec<_>>();
+            let declarations = if distinct {
+                names.iter().map(|name| format!(" let {name} = 1\n")).collect::<String>()
+            } else { " let x = 1\n".to_owned() };
+            let source = format!("fn wrapper() -> ()\n{declarations} let value = {}\n ()\nend\n", names.join(" + "));
+            let parsed = parse(&SourceFile::new("main.veln", source));
+            assert!(parsed.diagnostics.is_empty());
+            let module = lower_surface_ast(&parsed.tree);
+            crate::operator_rules::take_numeric_shape_work();
+            let started = std::time::Instant::now();
+            let diagnostics = analyze_surface_module(&module);
+            let work = crate::operator_rules::take_numeric_shape_work();
+            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+            eprintln!("lexical numeric distinct={distinct} depth={depth}: analyze={:?}, shape_work={work}", started.elapsed());
+            assert!(work > depth, "counter must cover actual analysis");
+            work
+        });
+        for pair in measurements.windows(2) {
+            assert!(
+                pair[1] <= pair[0] * 2 + 32,
+                "distinct={distinct}: {measurements:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mixed_lexical_numeric_modes_keep_closed_locals_and_lowered_float_operands() {
+    let (module, diagnostics) = analyze(
+        "fn caller(small: Int, large: Float) -> ()\n \
+         let value = -small * large / 2\n let unchanged: Int = small\n ()\nend\n",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let ir = lowered.ir.unwrap();
+    let core_caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
+    let ir_caller = ir.functions.iter().find(|f| f.name == "caller").unwrap();
+    for (name, expected) in [("value", Type::float()), ("unchanged", Type::int())] {
+        let core_value = core_caller
+            .body
+            .iter()
+            .find_map(|stmt| match &stmt.kind {
+                CoreStmtKind::Let {
+                    name: binding,
+                    expr,
+                    ..
+                } if binding == name => Some(expr),
+                _ => None,
+            })
+            .unwrap();
+        let ir_value = ir_caller
+            .body
+            .iter()
+            .find_map(|stmt| match &stmt.kind {
+                veln_ir::IrStmtKind::Let {
+                    name: binding,
+                    value,
+                    ..
+                } if binding == name => Some(value),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(core_value.ty, crate::type_lowering::core_type(&expected));
+        assert_eq!(ir_value.ty, core_value.ty);
+        if name == "value" {
+            let CoreExprKind::Call { args, .. } = &core_value.kind else {
+                panic!()
+            };
+            assert_eq!(args[0].ty, core_value.ty);
+            // Literal Int stays Int in core; the numeric call boundary widens it.
+            assert_eq!(args[1].ty, crate::type_lowering::core_type(&Type::int()));
+        }
+    }
+}
+
+#[test]
+fn lexical_numeric_defer_capture_and_shadow_keep_independent_primitive_instances() {
+    let source = "fn witness<T>(x: T) -> T effects [net]\n x\nend\n\
+         pub fn caller() -> () effects [net]\n let x = 1\n defer\n \
+         let captured = witness(x + -x)\n ()\nend\n \
+         let x = 1.5\n let current = witness(x + -x)\n ()\nend\n";
+    let (module, diagnostics) = analyze(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let (_, missing_effect) = analyze(&source.replace(
+        "pub fn caller() -> () effects [net]",
+        "pub fn caller() -> ()",
+    ));
+    assert_eq!(missing_effect.len(), 1, "{missing_effect:#?}");
+    assert_eq!(missing_effect[0].id, "effect.missing_public");
+    let environment = TypeEnvironment::from_module(&module);
+    let caller = module
+        .functions
+        .iter()
+        .find(|f| f.name.as_deref() == Some("caller"))
+        .unwrap();
+    let facts = crate::analysis::check_function_body_with_facts(
+        caller,
+        &environment,
+        &mut crate::analysis::VariantDiagnosticInterner::default(),
+    );
+    assert!(facts.diagnostics.is_empty(), "{:#?}", facts.diagnostics);
+    let instances = facts
+        .checked_call_types
+        .generic
+        .values()
+        .collect::<Vec<_>>();
+    assert_eq!(instances.len(), 2);
+    assert!(
+        instances
+            .iter()
+            .any(|instance| instance.result == Type::float())
+    );
+    assert!(
+        instances
+            .iter()
+            .any(|instance| instance.result == Type::int())
+    );
+    let lowered = lower_checked_surface_module(&module);
+    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+    assert!(lowered.core.is_some() && lowered.ir.is_some());
+}
+
+// A stable structured leaf still uses lexical inference, but only once per
+// arithmetic region. Count the preparation *before* cache lookup, including
+// reference walks, scoped capture/fact construction, and private inference.
+// A private-visit or binding-clone-only counter missed the original regression.
+#[test]
+fn structured_numeric_chains_have_linear_shape_discovery_work() {
+    for leaf in [
+        "field",
+        "distinct-field",
+        "deferred-field",
+        "deferred-distinct-field",
+        "deferred-call",
+        "deferred-block",
+        "deferred-remainder",
+        "call",
+        "block",
+        "remainder",
+        "refined-call",
+    ] {
+        let measurements =
+            [32, 64, 128, 256].map(|terms| measure_structured_numeric_work(leaf, terms));
+        for pair in measurements.windows(2) {
+            for category in 0..pair[0].len() {
+                assert!(
+                    pair[1][category] <= pair[0][category] * 2 + 64,
+                    "leaf={leaf}, category={category}: {measurements:?}"
+                );
+            }
+        }
+    }
+}
+
+fn structured_numeric_source(leaf: &str, terms: usize) -> String {
+    let deferred = leaf.starts_with("deferred-");
+    let leaf = leaf.strip_prefix("deferred-").unwrap_or(leaf);
+    let declarations = if leaf == "distinct-field" {
+        (0..terms)
+            .map(|i| format!(" let x{i} = {{value: 1}}\n"))
+            .collect::<String>()
+    } else {
+        " let x = {value: 1}\n".to_owned()
+    };
+    let expression = (0..terms)
+        .map(|i| match leaf {
+            "field" => "x.value".to_owned(),
+            "distinct-field" => format!("x{i}.value"),
+            "call" => "mono(x.value)".to_owned(),
+            "refined-call" => "mono(x.state)".to_owned(),
+            "block" => "begin\n let y = x.value\n y\nend".to_owned(),
+            "remainder" => "(x.value % 2)".to_owned(),
+            _ => branches::numeric_branch_leaf(leaf),
+        })
+        .collect::<Vec<_>>()
+        .join(" + ");
+    if leaf == "refined-call" {
+        format!(
+            "pub type State\n Ready\n Closed\nend\n\
+             fn mono(x: State::Ready) -> Int\n 1\nend\n\
+             fn value(state: State) -> Int\n let x = {{state: state}}\n\
+             match x.state\n Ready => {expression}\n Closed => 0\nend\nend\n"
+        )
+    } else if deferred {
+        format!(
+            "fn mono(x: Int) -> Int\n x\nend\n\
+             fn value() -> ()\n{declarations} defer\n let sum = {expression}\n ()\nend\n ()\nend\n"
+        )
+    } else {
+        format!(
+            "fn mono(x: Int) -> Int\n x\nend\n\
+             fn value() -> Int\n{declarations} {expression}\nend\n"
+        )
+    }
+}
+
+fn measure_structured_numeric_work(leaf: &str, terms: usize) -> [usize; 5] {
+    let source = structured_numeric_source(leaf, terms);
+    measure_structured_numeric_source(leaf, terms, &source)
+}
+
+fn measure_structured_numeric_source(leaf: &str, terms: usize, source: &str) -> [usize; 5] {
+    let parsed = parse(&SourceFile::new("main.veln", source));
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+    let module = lower_surface_ast(&parsed.tree);
+    crate::operator_rules::take_numeric_shape_work();
+    crate::operator_rules::take_numeric_shape_work_details();
+    let started = std::time::Instant::now();
+    let diagnostics = analyze_surface_module(&module);
+    let total = crate::operator_rules::take_numeric_shape_work();
+    let work = crate::operator_rules::take_numeric_shape_work_details();
+    assert!(diagnostics.is_empty(), "{leaf}: {diagnostics:#?}");
+    eprintln!(
+        "structured leaf={leaf} terms={terms}: analyze={:?}, total={total}, {work:?}",
+        started.elapsed()
+    );
+    assert!(work.references >= terms, "reference walks must be observed");
+    if leaf.contains("literal") {
+        assert_eq!(work.captures, 0, "literal branches have no lexical inputs");
+        assert_eq!(work.facts, 0, "literal branches have no scoped places");
+    } else {
+        assert!(
+            work.captures >= terms,
+            "snapshot construction must be observed"
+        );
+        assert!(work.facts >= terms, "scoped place facts must be observed");
+    }
+    assert!(
+        work.private_visits >= terms,
+        "private inference must be observed"
+    );
+    [
+        total,
+        work.references,
+        work.captures,
+        work.facts,
+        work.private_visits,
+    ]
+}
+
+// A speculative query can complete an input and then roll it back while the
+// outer arithmetic region remains alive. It must not make a leaf that was
+// pending at region entry eligible for retained shape evidence.
+#[test]
+fn structured_numeric_regions_do_not_adopt_speculative_inputs() {
+    let parsed = parse(&SourceFile::new(
+        "main.veln",
+        "fn value() -> Int\n x.value + x.value\nend\n",
+    ));
+    assert!(parsed.diagnostics.is_empty());
+    let module = lower_surface_ast(&parsed.tree);
+    let veln_ast::BodyLineKind::Expr { expr } = &module.functions[0].body[0].kind else {
+        panic!()
+    };
+    let mut shapes = crate::operator_rules::LexicalNumericShapes::default();
+    let mut bound = Type::Record(vec![("value".into(), Type::Unknown)]);
+    shapes.enter(expr, |_| Some(bound.clone()));
+    bound = Type::Record(vec![("value".into(), Type::float())]);
+    let mut probes = 0;
+    assert_eq!(
+        shapes.shape_with_stable_leaves(expr, |_| {
+            probes += 1;
+            bound.record_field("value").cloned()
+        }),
+        None
+    );
+    assert_eq!(
+        probes, 0,
+        "pending entry inputs must not launch retained probes"
+    );
+
+    // A new region after committed completion can discover and compose both
+    // fields once. Repeated overlapping queries then do no leaf preparation.
+    shapes = Default::default();
+    shapes.enter(expr, |_| Some(bound.clone()));
+    for _ in 0..3 {
+        assert_eq!(
+            shapes.shape_with_stable_leaves(expr, |_| {
+                probes += 1;
+                bound.record_field("value").cloned()
+            }),
+            Some(Type::float())
+        );
+    }
+    assert_eq!(probes, 2);
+}
+
+#[test]
+fn deferred_structured_shape_discovery_does_not_capture_a_later_reference_early() {
+    for reference in [
+        "x.value",
+        "mono(x.value)",
+        "begin\n let y = x.value\n y\nend",
+        "(x.value % 2)",
+    ] {
+        for reference_first in [false, true] {
+            let shadow = "begin\n let x = {value: 1.5}\n x.value\nend";
+            let expression = if reference_first {
+                format!("{reference} + ({shadow}) + {reference}")
+            } else {
+                format!("({shadow}) + {reference} + {reference}")
+            };
+            let source = format!(
+                "fn mono(x: Int) -> Int\n x\nend\n\
+             fn caller() -> ()\n let x = {{value: 1}}\n defer\n\
+             let sum = {expression}\n ()\nend\n\
+             let x = {{value: 2.5}}\n let current: Float = x.value + x.value\n ()\nend\n"
+            );
+            let (module, diagnostics) = analyze(&source);
+            if reference_first {
+                assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+                assert!(lower_checked_surface_module(&module).diagnostics.is_empty());
+            } else {
+                assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
+                assert_eq!(diagnostics[0].id, "name.duplicate");
+            }
+        }
+    }
+}
+
+// Capture safety is not a synonym for a fixed result type. An external name
+// collision or nested cleanup must still use ordered discovery, even when the
+// surrounding arithmetic could otherwise retain a structured leaf's shape.
+#[test]
+fn deferred_numeric_shape_capture_guard_distinguishes_scoped_work() {
+    for (leaf, safe) in [
+        ("mono(x.value)", true),
+        ("begin\n let y = x.value\n y\nend", true),
+        ("(x.value % 2)", true),
+        ("mono(begin\n let x = {value: 1}\n x.value\nend)", false),
+        ("begin\n let x = {value: 1}\n x.value\nend", false),
+        ("(begin\n let x = {value: 1}\n x.value\nend % 2)", false),
+        ("begin\n defer\n ()\nend\n x.value\nend", false),
+    ] {
+        let parsed = parse(&SourceFile::new(
+            "main.veln",
+            format!("fn value() -> Int\n {leaf}\nend\n"),
+        ));
+        assert!(
+            parsed.diagnostics.is_empty(),
+            "{leaf}: {:#?}",
+            parsed.diagnostics
+        );
+        let module = lower_surface_ast(&parsed.tree);
+        let veln_ast::BodyLineKind::Expr { expr } = &module.functions[0].body[0].kind else {
+            panic!()
+        };
+        assert_eq!(
+            crate::operator_rules::capture_independent_numeric_leaf(expr, |name| name == "x"),
+            safe,
+            "{leaf}"
+        );
+    }
+}
+
+mod branches;
+mod fallback;
+
+#[test]
+fn structural_numeric_queries_remain_independent_of_rejected_value_prefixes() {
+    for depth in [16, 32, 64] {
+        let mut expr = "begin\n let {x: x} = {x: 1.5}\n x\nend".to_owned();
+        for _ in 0..depth {
+            expr = format!("identity({expr}) + 0.0");
+        }
+        eprintln!("numeric tree after rejected prefix: depth={depth}");
+        let source = format!(
+            "{IDENTITY}fn original<T, effect E>() -> Int effects [net]\n 1\nend\npub fn renamed = original\nfn caller() -> ()\n let rejected = {{bad: renamed}}.bad\n let value = {expr}\n ()\nend\n"
+        );
+        let (_, diagnostics) = analyze(&source);
+        assert_eq!(diagnostics.len(), 1, "depth={depth}: {diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "type.explicit_type_arguments");
+    }
+}

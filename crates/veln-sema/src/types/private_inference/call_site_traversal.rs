@@ -53,6 +53,7 @@ pub(crate) fn collect_private_call_site_constraints(
         function,
         caller_key.as_ref(),
         context.signatures_by_path,
+        context.uses,
     );
 
     collect_private_call_site_body_constraints(
@@ -71,11 +72,17 @@ fn private_call_site_declared_return(
     function: &Function,
     caller_key: Option<&FunctionKey>,
     signatures_by_path: &FunctionSignatureMap,
+    uses: &[UseDecl],
 ) -> Option<Type> {
     if function.type_binders.is_empty()
         && let Some(return_type) = function.return_type.as_deref()
     {
-        return Some(parse_type_or_unknown(Some(return_type)));
+        return Some(signatures_by_path.canonicalize_annotation_effect_labels(
+            &parse_type_or_unknown(Some(return_type)),
+            uses,
+            function.module_name.as_deref(),
+            function.package_name.as_deref(),
+        ));
     }
     caller_key
         .and_then(|key| signatures_by_path.get(key))
@@ -105,15 +112,22 @@ fn collect_private_call_site_body_constraints(
                 let annotation_type = annotation.as_deref().map(|annotation| {
                     let ty = parse_type_or_unknown(Some(annotation));
                     if type_parameters.name_count() == 0 {
-                        ty
+                        context
+                            .signatures_by_path
+                            .canonicalize_annotation_effect_labels(
+                                &ty,
+                                context.uses,
+                                current_module,
+                                current_package,
+                            )
                     } else {
-                        canonicalize_private_call_site_annotation(
+                        context.signatures_by_path.canonicalize_annotation_type(
                             ty,
+                            context.uses,
                             current_module,
                             current_package,
-                            context.uses,
                             context.adts,
-                            type_parameters,
+                            Some(type_parameters),
                         )
                     }
                 });
@@ -209,9 +223,14 @@ pub(crate) fn collect_private_callback_let_bindings(
             )
         })
         .flatten();
+    let mut recovery_only = crate::semantic_model::ResultRecovery::default();
+    let mut selected_constraints = None;
     let ty = annotation_type.unwrap_or_else(|| {
+        if let Some(scheme) = &scheme {
+            return scheme.ty();
+        }
         let mut failures = 0;
-        infer_private_signature_expr_type_with_failures(
+        let outcome = infer_private_signature_expr_type_with_failures(
             expression,
             None,
             context.current_module,
@@ -222,11 +241,19 @@ pub(crate) fn collect_private_callback_let_bindings(
             context.returns_by_path,
             context.adts,
             &mut failures,
-        )
-        .ty
+        );
+        selected_constraints = outcome.selected_constraints;
+        recovery_only = outcome.recovery_only;
+        outcome.ty
     });
     let count = bindings.len();
     collect_let_pattern_bindings(pattern, &ty, initializer_private_function, bindings);
+    apply_result_recovery_to_pattern(pattern, &recovery_only, &mut bindings[count..]);
+    apply_selected_constraints_to_pattern(
+        pattern,
+        selected_constraints.as_ref(),
+        &mut bindings[count..],
+    );
     if let Some(binding) = bindings.get_mut(count) {
         binding.generic_scheme = scheme;
     }
@@ -307,27 +334,6 @@ pub(crate) fn collect_private_call_site_expr_constraints(
         | ExprKind::Unit
         | ExprKind::TypeApply { .. } => {}
     }
-}
-
-fn canonicalize_private_call_site_annotation(
-    ty: Type,
-    current_module: Option<&str>,
-    current_package: Option<&str>,
-    uses: &[UseDecl],
-    adts: &AdtRegistry,
-    type_parameters: &TypeParameterIdentityContext<'_>,
-) -> Type {
-    crate::types::signature_collection::canonicalize_type_effects_with_context(
-        ty,
-        uses,
-        &[],
-        current_module,
-        current_package,
-        &[],
-        adts,
-        &BTreeMap::new(),
-        Some(type_parameters),
-    )
 }
 
 pub(crate) fn collect_private_parameter_constraints(
@@ -465,7 +471,15 @@ fn collect_private_omitted_call_constraints(
                     context.constraints.adts,
                     &mut failures,
                 );
-                if failures == 0 && actual.may_contribute && !actual.ty.contains_unknown() {
+                // Recovery shapes support independent diagnostics, not an
+                // omitted signature slot. In particular, an unresolved unused
+                // explicit binder can leave a concrete but rejected result.
+                // Whole-expression refusal still rejects invocation evidence.
+                // Only an independently eligible selected value may constrain
+                // this omitted slot despite a rejected sibling computation.
+                if !actual.signature_constraint_recovery().has_recovery()
+                    && !actual.ty.contains_unknown()
+                {
                     update_private_signature_param(
                         context.constraints.functions,
                         target_key,

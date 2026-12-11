@@ -1,0 +1,31 @@
+# Compiler diagnostic contract: each written effect entry has its own span,
+# including repeated labels, nested parameter/result types, and outer clauses.
+fn one() -> Int
+ 1
+end
+fn consume<T, effect E>(value: T) -> T effects [net]
+ value
+end
+pub fn sink = consume
+fn caller<effect R>() -> () effects [...R]
+ let local = ((sink))
+ sink<{ first: fn() -> Int effects [ghost::Absent], second: fn() -> Int effects [ghost::Absent] }>({ first: one, second: one })
+ consume<Vec<fn(
+  fn() -> Int effects [stdio, ghost :: Absent, ...R],
+  ...fn() -> Int effects [ghost::Variadic]
+ ) -> fn() -> Int effects [ghost::Absent, ...R] effects [fs, ghost::Outer]>>([])
+ local<Vec<fn(
+  fn() -> Int effects [...
+   Unbound], ...fn() -> Int
+ ) -> fn() -> Int effects [...Unbound] effects [...Unbound]>>([])
+ let repeated: { first: fn() -> Int effects [ghost::Absent], second: fn() -> Int effects [ghost::Absent] } = { first: one, second: one }
+ let callback: Vec<fn(
+  fn() -> Int effects [stdio, ghost :: Absent, ...R],
+  ...fn() -> Int effects [ghost::Variadic]
+ ) -> fn() -> Int effects [ghost::Absent, ...R] effects [fs, ghost::Outer]> = []
+ let rows: Vec<fn(
+  fn() -> Int effects [...
+   Unbound], ...fn() -> Int
+ ) -> fn() -> Int effects [...Unbound] effects [...Unbound]> = []
+ ()
+end

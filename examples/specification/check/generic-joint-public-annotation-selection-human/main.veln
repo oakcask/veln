@@ -1,0 +1,55 @@
+# Compiler admission and private inference, not channel API behavior.
+fn consume<T, effect E>(value: T) -> T effects [stdio]
+ stdio::println("called")
+ value
+end
+pub fn sink = consume
+
+pub fn unknown_effect() -> Int effects [concurrency]
+ sink<Int>(begin
+  channel::bounded<fn() -> Int effects [Missing]>(1)
+  42
+ end)
+end
+
+pub fn unbound_row() -> Int effects [concurrency]
+ sink<Int>(begin
+  channel::bounded<fn() -> Int effects [...E]>(1)
+  42
+ end)
+end
+
+pub fn ordinary_missing() -> Int effects [concurrency]
+ sink<Int>(begin
+  channel::bounded<Missing>(1)
+  42
+ end)
+end
+
+pub fn lawful_annotation() -> Int effects [concurrency]
+ sink<Int>(begin
+  channel::bounded<Int>(1)
+  42
+ end)
+end
+
+fn original<T, U, effect E>(value: T) -> T
+ value
+end
+pub fn renamed = original
+
+fn relay_good(value) -> ()
+ ()
+end
+pub fn clean_projection() -> ()
+ let record = {good: "independent", bad: renamed<Int, Missing>(42)}
+ relay_good(record.good)
+end
+
+fn relay_bad(value) -> ()
+ ()
+end
+pub fn rejected_projection() -> ()
+ let record = {good: "independent", bad: renamed<Int, Missing>(42)}
+ relay_bad(record.bad)
+end

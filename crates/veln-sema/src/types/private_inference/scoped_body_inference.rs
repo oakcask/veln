@@ -168,7 +168,7 @@ pub(crate) fn infer_private_function_tail_type(
     let mut bindings = private_function_body_bindings(function, signatures_by_path);
     let mut failures = 0;
     let type_parameters = TypeParameterIdentityContext::for_function(function);
-    infer_private_body_type(
+    let outcome = infer_private_body_type(
         &function.body,
         None,
         function.module_name.as_deref(),
@@ -180,8 +180,20 @@ pub(crate) fn infer_private_function_tail_type(
         returns_by_path,
         adts,
         &mut failures,
-    )
-    .ty
+    );
+    // A selected rejected value cannot determine the private return either.
+    // Do not substitute body-wide admission here: independent clean tails can
+    // still contribute despite a rejected statement elsewhere in the body.
+    if !outcome.recovery_only.has_recovery()
+        && outcome
+            .selected_constraints
+            .as_ref()
+            .is_none_or(|fact| !fact.has_recovery())
+    {
+        outcome.ty
+    } else {
+        Type::Unknown
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -211,8 +223,11 @@ pub(super) fn infer_private_body_type(
         expected_is_admitted: false,
         retry_generic_arguments: true,
         independent_shapes: None,
+        numeric_shapes: Default::default(),
+        numeric_shape_only: false,
         effect_declarations: None,
         accepted: true,
+        in_defer: false,
     };
     infer_private_body_lines(body, expected, &mut context)
 }
@@ -222,6 +237,7 @@ pub(super) fn infer_private_body_lines(
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
+    let binding_count = context.bindings.len();
     let mut tail = PrivateExprInference::successful(Type::unit());
     let mut body_may_contribute = true;
     for (index, line) in body.iter().enumerate() {
@@ -255,6 +271,18 @@ pub(super) fn infer_private_body_lines(
         tail = line_tail;
         body_may_contribute &= line_may_contribute;
     }
+    // A normal tail cannot certify a body whose new monotypes never completed.
+    // Wait until all same-scope uses have run; captures belong to the enclosing
+    // scope and retained schemes do not require monomorphic completion.
+    context.accepted &= context.bindings[binding_count..]
+        .iter()
+        .all(|binding| binding.generic_scheme.is_some() || !binding.ty.contains_unknown());
+    // Capture the tail value's own evidence before combining body admission.
+    // A rejected preceding statement neither certifies that computation nor
+    // poisons an independent clean tail; negative tail provenance also survives.
+    if tail.selected_constraints.is_none() && tail.accepted && tail.may_contribute {
+        tail.selected_constraints = Some(tail.recovery_only.clone());
+    }
     tail.may_contribute &= body_may_contribute;
     tail.accepted &= context.accepted;
     tail
@@ -271,52 +299,44 @@ fn infer_private_body_line(
             annotation,
             expr,
             ..
-        } => infer_private_let_line(pattern, annotation.as_deref(), expr, context),
+        } => infer_private_let_line(line, pattern, annotation.as_deref(), expr, context),
         BodyLineKind::Expr { expr } => (context.infer_outcome(expr, expected), true),
         BodyLineKind::Defer { body, .. } => {
+            context.bindings.prepare_defer_body(body);
+            context.bindings.begin_defer_capture();
+            let in_defer = std::mem::replace(&mut context.in_defer, true);
+            context.accepted &= !in_defer;
             let expected_is_admitted = context.expected_is_admitted;
             context.expected_is_admitted = false;
-            context.infer_body(body, Some(&Type::unit()));
+            // Like the body checker, infer the deferred result without an
+            // expected type, then require Unit. Child rejection already lives
+            // in the context and must survive the statement's recovery shape.
+            let actual = context.infer_body(body, None);
+            context.bindings.end_defer_capture();
+            context.accepted &= actual == Type::Unknown
+                || crate::type_relations::is_assignable_with_registry(
+                    &Type::unit(),
+                    &actual,
+                    context.adts,
+                );
             context.expected_is_admitted = expected_is_admitted;
+            context.in_defer = in_defer;
             (PrivateExprInference::successful(Type::unit()), true)
         }
     }
 }
 
 fn infer_private_let_line(
+    line: &BodyLine,
     pattern: &Pattern,
     annotation: Option<&str>,
     expr: &Expr,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> (PrivateExprInference, bool) {
-    let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
-        .then(|| context.bindings.transparent_local_index(expr))
-        .flatten();
-    let annotation_type = annotation.map(|annotation| {
-        canonicalize_private_annotation_type(
-            parse_type_or_unknown(Some(annotation)),
-            context.uses,
-            context.current_module,
-            context.current_package,
-            context.adts,
-            context.type_parameters,
-        )
-    });
-    let (ty, may_contribute) = match annotation_type {
-        Some(annotation_type) => {
-            let actual = context.infer_outcome(expr, Some(&annotation_type));
-            let may_contribute = crate::type_relations::is_assignable_nested_with_registry(
-                &annotation_type,
-                &actual.ty,
-                context.adts,
-            );
-            if !may_contribute {
-                *context.failures += 1;
-            }
-            (annotation_type, may_contribute)
-        }
-        None => (context.infer_outcome(expr, None).ty, true),
-    };
+    let (alias_source, refinement_source) = private_let_alias_sources(pattern, expr, context);
+    let failures_before = *context.failures;
+    let annotation_type =
+        annotation.map(|annotation| infer_private_local_annotation(line, annotation, context));
     let scheme = (annotation.is_none() && matches!(pattern.kind, PatternKind::Binding(_)))
         .then(|| {
             private_transparent_generic_scheme(
@@ -329,10 +349,60 @@ fn infer_private_let_line(
             )
         })
         .flatten();
+    let (ty, may_contribute, initializer_accepted, recovery_only, selected_constraints) =
+        if let Some(scheme) = &scheme {
+            // Retaining a scheme is not monotype selection. Bypass the value
+            // query so an inert transparent alias does not reject its block.
+            (scheme.ty(), true, true, Default::default(), None)
+        } else {
+            infer_private_let_initializer(
+                expr,
+                annotation_type,
+                matches!(pattern.kind, PatternKind::Binding(_)),
+                context,
+            )
+        };
+    let pattern_accepted = private_let_pattern_accepted(
+        pattern,
+        &ty,
+        context.bindings,
+        context.current_module,
+        context.uses,
+        context.adts,
+    );
+    context.accepted &= initializer_accepted && pattern_accepted;
     let count = context.bindings.len();
-    collect_pattern_bindings(pattern, &ty, context.bindings);
+    if pattern_accepted {
+        collect_typed_let_pattern_bindings(
+            pattern,
+            &ty,
+            context.current_module,
+            context.uses,
+            context.adts,
+            context.bindings,
+        );
+    } else {
+        // Keep the existing private-signature recovery shape for rejected
+        // declarations. This cannot certify an invocation: rejection remains
+        // in the enclosing query, independently of all recovered local types.
+        collect_pattern_bindings(pattern, &ty, context.bindings);
+    }
+    apply_result_recovery_to_pattern(pattern, &recovery_only, &mut context.bindings[count..]);
+    apply_selected_constraints_to_pattern(
+        pattern,
+        selected_constraints.as_ref(),
+        &mut context.bindings[count..],
+    );
     if context.bindings.len() > count {
         context.bindings.link_monotype_alias(count, alias_source);
+        // Like the body checker, inherit identity only from a reliable direct
+        // lexical alias. Computed initializers and field reads are new values.
+        if initializer_accepted
+            && *context.failures == failures_before
+            && let Some(place) = refinement_source
+        {
+            context.bindings.link_match_refinement_alias(count, place);
+        }
     }
     if let Some(binding) = context.bindings.get_mut(count) {
         binding.generic_scheme = scheme;
@@ -343,6 +413,113 @@ fn infer_private_let_line(
     )
 }
 
+fn infer_private_local_annotation(
+    line: &BodyLine,
+    annotation: &str,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Type {
+    let parsed = crate::type_syntax::parse_type_annotation(annotation);
+    // Prior semantic validation survives even when canonicalization yields
+    // a useful recovery type and no diagnostic is emitted by this query.
+    let accepted = context.signatures_by_path.and_then(|signatures| {
+        signatures.explicit_calls.local_annotation_accepted(
+            &line.span,
+            context.current_module,
+            context.current_package,
+        )
+    });
+    context.accepted &= parsed.is_ok() && accepted.unwrap_or(true);
+    context.canonicalize_annotation_type(parsed.unwrap_or(Type::Unknown))
+}
+
+// Capture alias identities before checking the initializer or publishing locals.
+// Only direct lexical aliases and qualified module roots share a read place.
+fn private_let_alias_sources(
+    pattern: &Pattern,
+    expr: &Expr,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (Option<usize>, Option<usize>) {
+    let alias_source = matches!(pattern.kind, PatternKind::Binding(_))
+        .then(|| context.bindings.transparent_local_index(expr))
+        .flatten();
+    context.bindings.match_refinements.prepare_module_root(
+        expr,
+        context
+            .effect_declarations
+            .map(|declarations| declarations.value_environment),
+        context.current_module,
+        context.current_package,
+    );
+    let module_alias = (matches!(pattern.kind, PatternKind::Binding(_))
+        && matches!(&expr.kind, ExprKind::NamePath { segments, .. } if segments.len() > 1))
+    .then(|| context.bindings.match_refinements.stable_place(expr))
+    .flatten();
+    let refinement_source = alias_source
+        .filter(|&source| context.bindings[source].generic_scheme.is_none())
+        .map(|source| context.bindings.match_refinements.binding_place(source))
+        .or(module_alias);
+    (alias_source, refinement_source)
+}
+
+fn infer_private_let_initializer(
+    expr: &Expr,
+    annotation_type: Option<Type>,
+    single_binding: bool,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> (
+    Type,
+    bool,
+    bool,
+    crate::semantic_model::ResultRecovery,
+    Option<crate::semantic_model::ResultRecovery>,
+) {
+    match annotation_type {
+        Some(annotation_type) => {
+            // A call can admit its arguments before its fixed result is
+            // compared with this annotation. Keep completion tentative through
+            // that comparison, including inside disposable numeric snapshots.
+            context.bindings.begin_inference_transaction();
+            let actual = context.infer_outcome(expr, Some(&annotation_type));
+            let may_contribute = crate::type_relations::is_assignable_nested_with_registry(
+                &annotation_type,
+                &actual.ty,
+                context.adts,
+            );
+            if !may_contribute {
+                *context.failures += 1;
+            }
+            let accepted = may_contribute && actual.accepted;
+            if accepted {
+                context.bindings.commit_inference_transaction();
+            } else {
+                context.bindings.rollback_inference_transaction();
+            }
+            // The written local type is independent signature evidence;
+            // initializer refusal still rejects the enclosing computation.
+            (
+                annotation_type,
+                may_contribute,
+                accepted,
+                Default::default(),
+                None,
+            )
+        }
+        None => {
+            let actual = context.infer_unannotated_initializer_outcome(expr, single_binding);
+            (
+                actual.ty,
+                true,
+                actual.accepted,
+                actual.recovery_only,
+                actual.selected_constraints,
+            )
+        }
+    }
+}
+
+// Recovery-only queries without declaration facts use this canonicalizer.
+// Private signature discovery and admission queries must instead use
+// PrivateSignatureInferContext::canonicalize_annotation_type.
 pub(crate) fn canonicalize_private_annotation_type(
     ty: Type,
     uses: &[UseDecl],

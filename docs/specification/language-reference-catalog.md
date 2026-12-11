@@ -184,9 +184,9 @@ erased JVM body, with no runtime type or row arguments. The selected
 [`joint-call execution example`](../../examples/specification/run/generic-explicit-joint-calls/)
 illustrates independent ordinary types, callback invocation and transport,
 source-dependency linkage, and once-only left-to-right argument evaluation.
-Transparent local aliases retain both binder lists for these same explicit
-joint calls. Omitted-argument joint inference, joint pending locals, joint public
-scheme aliases and re-exports, joint monotype selection, and artifact-only
+Transparent local and public aliases retain both binder lists for these same
+explicit joint calls. Omitted-argument joint inference, joint pending locals,
+joint monotype selection, and artifact-only
 consumers remain outside this boundary, even for an unused effect binder. The
 [joint-call type rules](types.md#explicit-types-with-an-inferred-effect-row),
 [effect rules](effects.md#effect-labels),
@@ -232,8 +232,13 @@ The current [type rules](types.md#public-generic-function-scheme-aliases),
 [name-resolution rules](name-resolution.md#value-calls-and-shadowing),
 [diagnostic contract](diagnostics-json.md#diagnostic-families),
 and [execution contract](execution.md#public-scheme-alias-execution) own those
-boundaries. Joint public type/row schemes and artifact-only consumers remain
-unsupported.
+boundaries. Public chains also retain joint type/row schemes for complete
+explicit ordinary calls, including source-loaded package exports. They infer
+only the row, preserve independent instances and failure isolation, and use
+the original shared body. The
+[`joint public execution example`](../../examples/specification/run/generic-joint-public-explicit-aliases/)
+illustrates that boundary. Artifact-only consumers, omitted joint ordinary
+arguments, joint pending results, and joint monotype selection remain unsupported.
 
 The topic also publishes transparent local scheme aliases, including joint
 type/row schemes for complete explicit ordinary calls. Joint alias calls infer
@@ -485,8 +490,10 @@ The selected
 illustrates independent primitive, record, ADT, and callback instances,
 owner linkage, pure alias creation, and ordered single evaluation. Joint
 schemes and joint monotype selection remain outside those ordinary-only
-selection rules. Public joint re-exports, artifact-only consumers, and new
-quantification through evaluated initializers or aggregates remain excluded.
+selection rules, including when the scheme comes from a public re-export.
+Public re-exports support explicit joint calls under the joint alias rules above;
+artifact-only consumers and new quantification through evaluated initializers or
+aggregates remain excluded.
 The current [type rules](types.md#local-generic-function-scheme-aliases) and
 [execution contract](execution.md#local-scheme-alias-execution) own this boundary.
 

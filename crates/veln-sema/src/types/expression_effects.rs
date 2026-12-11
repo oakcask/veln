@@ -1,3 +1,7 @@
+mod dependencies;
+
+pub(super) use dependencies::collect_expr_effect_dependencies;
+
 use super::effect_inference::EffectsByFunction;
 use super::*;
 
@@ -6,6 +10,7 @@ use crate::effects::{is_stdio_call, prelude_effects, standard_library_effects};
 
 #[derive(Clone)]
 pub(super) struct ExprEffectContext<'a> {
+    pub(super) in_defer: bool,
     pub(super) retry_generic_arguments: bool,
     // Scoped to a single argument query. Partial nested-call shapes remain
     // available to constraints, but cannot prove this argument was accepted.
@@ -13,8 +18,9 @@ pub(super) struct ExprEffectContext<'a> {
     pub(super) uses: &'a [UseDecl],
     pub(super) current_module: Option<&'a str>,
     pub(super) current_package: Option<&'a str>,
-    pub(super) bindings: &'a [Binding],
+    pub(super) bindings: &'a PrivateBindings,
     pub(super) adts: &'a AdtRegistry,
+    pub(super) value_environment: &'a EffectModuleValues<'a>,
     pub(super) functions: &'a [FunctionSignature],
     pub(super) function_lookup: &'a EffectFunctionIndex,
     pub(super) explicit_calls: &'a Arc<crate::call_resolution::generic::ExplicitCallTypes>,
@@ -77,94 +83,18 @@ pub(in crate::types) fn handler_for_path_in_owner<'a>(
     }
 }
 
-pub(super) fn collect_expr_effect_dependencies(
-    expr: &Expr,
-    context: &ExprEffectContext<'_>,
-    dependencies: &mut BTreeSet<EffectDependencyNode>,
-) {
-    ExprEffectDependencyCollector {
-        context,
-        dependencies,
-    }
-    .collect(expr);
-}
-
-struct ExprEffectDependencyCollector<'context, 'data, 'output> {
-    context: &'context ExprEffectContext<'data>,
-    dependencies: &'output mut BTreeSet<EffectDependencyNode>,
-}
-
-impl ExprEffectDependencyCollector<'_, '_, '_> {
-    fn collect(&mut self, expr: &Expr) {
-        // Dependencies are a set of referenced owners. Unlike effect-row
-        // instantiation, they need no call or pipeline argument normalization.
-        match &expr.kind {
-            ExprKind::Handle { body, entries } => self.collect_handle(body, entries),
-            ExprKind::NamePath { segments, .. } => self.collect_name_path(segments),
-            ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
-            _ => expr.for_each_child(&mut |child| self.collect(child)),
-        }
-    }
-
-    fn collect_all(&mut self, expressions: &[Expr]) {
-        for expression in expressions {
-            self.collect(expression);
-        }
-    }
-
-    fn collect_handle(&mut self, body: &Expr, entries: &[veln_ast::HandlerApplication]) {
-        for entry in entries {
-            self.collect_all(&entry.args);
-            if let Some(handler) = handler_for_path(&entry.handler, self.context)
-                && handler.visibility != Visibility::Public
-            {
-                self.dependencies
-                    .insert(EffectDependencyNode::PrivateHandler((
-                        handler.package_name.clone(),
-                        handler.module_name.clone(),
-                        handler.name.clone(),
-                    )));
-            }
-        }
-        self.collect(body);
-    }
-
-    fn collect_name_path(&mut self, segments: &[String]) {
-        if let [name] = segments
-            && let Some(target) = self
-                .context
-                .bindings
-                .iter()
-                .rev()
-                .find(|binding| binding.name == *name)
-                .and_then(|binding| binding.private_function_value.clone())
-        {
-            self.dependencies
-                .insert(EffectDependencyNode::Function(target));
-            return;
-        }
-        if let Some(signature) = effect_function_signature_path(
-            segments,
-            self.context,
-            self.context.companion_access_targets,
-        ) {
-            let signature = signature.declaration();
-            self.dependencies.insert(EffectDependencyNode::Function((
-                signature.package_name.clone(),
-                signature.module_name.clone(),
-                signature.name.clone(),
-            )));
-        }
-    }
-}
-
 pub(super) fn collect_expr_effects(
     expr: &Expr,
     expected: Option<&Type>,
     context: &ExprEffectContext<'_>,
     inferred: &mut Vec<String>,
 ) {
-    ExprEffectCollector { context, inferred }.collect(expr, expected);
+    ExprEffectCollector {
+        context,
+        inferred,
+        lexical_numeric_shapes: Default::default(),
+    }
+    .collect(expr, expected);
 }
 
 pub(super) fn effect_call_context(
@@ -174,6 +104,7 @@ pub(super) fn effect_call_context(
     context: &ExprEffectContext<'_>,
 ) -> Option<EffectCallContext> {
     ExprEffectCollector {
+        lexical_numeric_shapes: Default::default(),
         context,
         inferred: &mut Vec::new(),
     }
@@ -183,10 +114,25 @@ pub(super) fn effect_call_context(
 struct ExprEffectCollector<'context, 'data, 'output> {
     context: &'context ExprEffectContext<'data>,
     inferred: &'output mut Vec<String>,
+    lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
 }
 
 impl ExprEffectCollector<'_, '_, '_> {
     fn collect(&mut self, expr: &Expr, expected: Option<&Type>) {
+        let previous = self.lexical_numeric_shapes.enter(expr, |name| {
+            self.context
+                .bindings
+                .visible_index(name)
+                .map(|index| self.context.bindings[index].ty.clone())
+        });
+        self.collect_in_numeric_region(expr, expected);
+        if let Some(previous) = previous {
+            self.lexical_numeric_shapes = *previous;
+        }
+    }
+
+    fn collect_in_numeric_region(&mut self, expr: &Expr, expected: Option<&Type>) {
+        self.context.bindings.record_defer_reference(expr);
         match &expr.kind {
             ExprKind::Call { callee, args } => {
                 self.collect_call(callee, EffectCallArguments::positional(args), expected)
@@ -206,12 +152,37 @@ impl ExprEffectCollector<'_, '_, '_> {
                 self.collect_handle(expr, body, entries, expected)
             }
             ExprKind::Begin { .. } | ExprKind::BranchBody { .. } => {}
-            // A comparison's Boolean result is not its operands' context.
             ExprKind::Binary { left, right, .. } => {
-                self.collect(left, None);
-                self.collect(right, None);
+                let operand = effect_operator_operand_type(
+                    expr,
+                    expected,
+                    self.context,
+                    Some(&self.lexical_numeric_shapes),
+                );
+                self.collect(
+                    left,
+                    crate::operator_rules::operand_expected_type(left, operand.as_ref()),
+                );
+                self.collect(
+                    right,
+                    crate::operator_rules::operand_expected_type(right, operand.as_ref()),
+                );
             }
-            ExprKind::Match { scrutinee, arms } => self.collect_match(scrutinee, arms, expected),
+            ExprKind::Prefix { expr: inner, .. } => {
+                let operand = effect_operator_operand_type(
+                    expr,
+                    expected,
+                    self.context,
+                    Some(&self.lexical_numeric_shapes),
+                );
+                self.collect(
+                    inner,
+                    crate::operator_rules::operand_expected_type(inner, operand.as_ref()),
+                );
+            }
+            ExprKind::Match { scrutinee, arms } => {
+                self.collect_match(expr, scrutinee, arms, expected)
+            }
             ExprKind::SchemaEncode { schema, value } => self.collect_schema_encode(schema, value),
             _ => {
                 any_private_constraint_child(expr, expected, &mut |child, child_expected| {
@@ -224,6 +195,7 @@ impl ExprEffectCollector<'_, '_, '_> {
 
     fn collect_match(
         &mut self,
+        expr: &Expr,
         scrutinee: &Expr,
         arms: &[veln_ast::MatchArm],
         expected: Option<&Type>,
@@ -232,39 +204,69 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: input
                 .as_ref()
-                .and_then(|input| input.bindings.as_deref())
-                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+                .and_then(|input| input.bindings.as_ref())
+                .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let scrutinee_expected = input.as_ref().and_then(|input| input.params.first());
         ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         }
         .collect(scrutinee, scrutinee_expected);
+        let result_facts = result_facts_for_effect_expr(scrutinee, scrutinee_expected, &context);
         let scrutinee_type = scrutinee_expected
             .cloned()
             .or_else(|| value_type_for_effect_expr(scrutinee, &context))
-            .unwrap_or(Type::Unknown);
+            .unwrap_or_else(|| result_facts.ty.clone());
+        let mut bindings = referenced_private_bindings(expr, context.bindings);
+        bindings.match_refinements.prepare_module_root(
+            scrutinee,
+            Some(context.value_environment),
+            context.current_module,
+            context.current_package,
+        );
+        let mut scope = result_facts.with_match_scope(PrivateMatchScope::new(
+            scrutinee,
+            scrutinee_type,
+            &mut bindings,
+            context.current_module,
+            context.adts,
+        ));
+        self.collect_match_arms(arms, expected, &context, &mut bindings, &mut scope);
+    }
+
+    fn collect_match_arms(
+        &mut self,
+        arms: &[veln_ast::MatchArm],
+        expected: Option<&Type>,
+        context: &ExprEffectContext<'_>,
+        bindings: &mut PrivateBindings,
+        scope: &mut PrivateMatchScope,
+    ) {
         for arm in arms {
-            let mut bindings = referenced_private_bindings(&arm.expr, context.bindings);
-            collect_typed_pattern_bindings(
+            let binding_count = bindings.len();
+            let frames = bindings.match_refinements.frame_count();
+            scope.bind_arm(
                 &arm.pattern,
-                &scrutinee_type,
-                self.context.current_module,
-                self.context.uses,
-                self.context.adts,
-                &mut bindings,
+                bindings,
+                context.current_module,
+                context.uses,
+                context.adts,
             );
-            let context = ExprEffectContext {
-                bindings: &bindings,
+            let arm_context = ExprEffectContext {
+                bindings,
                 ..context.clone()
             };
             ExprEffectCollector {
-                context: &context,
+                lexical_numeric_shapes: Default::default(),
+                context: &arm_context,
                 inferred: self.inferred,
             }
             .collect(&arm.expr, expected);
+            bindings.match_refinements.restore(frames);
+            bindings.truncate(binding_count);
         }
     }
 
@@ -273,11 +275,12 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: input
                 .as_ref()
-                .and_then(|input| input.bindings.as_deref())
-                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+                .and_then(|input| input.bindings.as_ref())
+                .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         }
@@ -299,11 +302,12 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: call
                 .as_ref()
-                .and_then(|call| call.bindings.as_deref())
-                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+                .and_then(|call| call.bindings.as_ref())
+                .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let mut collector = ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         };
@@ -323,6 +327,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         args: EffectCallArguments<'_>,
         expected: Option<&Type>,
     ) -> Option<EffectCallContext> {
+        self.context.bindings.record_defer_reference(callee);
         let segments = callee.callee_name_path()?;
         if effect_value_type_for_expr(callee, self.context).is_none()
             && let Some((_, call)) = effect_constructor_call(
@@ -339,7 +344,22 @@ impl ExprEffectCollector<'_, '_, '_> {
                 effect_value_type_for_expr(callee, self.context)
             && !signature.type_parameters.is_empty()
         {
-            let instance = explicit_effect_instance(callee, self.context)?;
+            let Some(instance) = explicit_effect_instance(callee, self.context) else {
+                // Recover only the parameter-checking path admitted by the
+                // body, preserving individually known written substitutions.
+                let arguments = self.context.explicit_calls.recovery_arguments(
+                    callee,
+                    signature,
+                    self.context.current_module,
+                    self.context.current_package,
+                    self.context.bindings.caller(),
+                )?;
+                return Some(recovered_explicit_argument_context(
+                    signature,
+                    arguments,
+                    args.len(),
+                ));
+            };
             if instance.target_name != signature.target_name {
                 return None;
             }
@@ -372,9 +392,6 @@ impl ExprEffectCollector<'_, '_, '_> {
                 .find(|binding| binding.name == *name)
                 .and_then(|binding| binding.generic_scheme.as_deref())
         {
-            if !self.context.explicit_calls.supports_inference(scheme) {
-                return None;
-            }
             let (effects, params) =
                 instantiate_call_effect_rows(scheme, args, expected, self.context)?;
             self.push_all(&effects);
@@ -501,11 +518,12 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: call
                 .as_ref()
-                .and_then(|call| call.bindings.as_deref())
-                .map_or(self.context.bindings, |bindings| bindings.as_slice()),
+                .and_then(|call| call.bindings.as_ref())
+                .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let mut collector = ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         };
@@ -531,12 +549,11 @@ impl ExprEffectCollector<'_, '_, '_> {
             argument_effects.push(self.inferred.split_off(before_handle));
         }
         let context = ExprEffectContext {
-            bindings: bindings
-                .as_deref()
-                .map_or(self.context.bindings, |b| b.as_slice()),
+            bindings: bindings.as_ref().unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         }
@@ -557,9 +574,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         bindings: &mut Option<PrivateBindings>,
     ) {
         let context = ExprEffectContext {
-            bindings: bindings
-                .as_deref()
-                .map_or(self.context.bindings, |b| b.as_slice()),
+            bindings: bindings.as_ref().unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let call = effect_handler_context(entry, &context);
@@ -573,12 +588,11 @@ impl ExprEffectCollector<'_, '_, '_> {
             );
         }
         let context = ExprEffectContext {
-            bindings: bindings
-                .as_deref()
-                .map_or(self.context.bindings, |b| b.as_slice()),
+            bindings: bindings.as_ref().unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
         let mut collector = ExprEffectCollector {
+            lexical_numeric_shapes: Default::default(),
             context: &context,
             inferred: self.inferred,
         };

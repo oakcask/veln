@@ -1,0 +1,28 @@
+fn discard<T>(value: T) -> ()
+ ()
+end
+fn make<T>(value: T) -> fn(T) -> ()
+ discard
+end
+fn consume<T, effect E>(accept: fn(fn() -> Int effects [...E]) -> (), value: fn() -> Int effects [...E]) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn pure() -> Int
+ 1
+end
+fn w3() -> Int
+ sink<Int>(make(w2), pure)
+ 1
+end
+fn w4() -> Int
+ sink<Int>(make(w4), w3)
+ 1
+end
+fn w2() -> Int
+ sink<Int>(make(w3), w4)
+ 1
+end
+pub fn caller() -> Int effects [net]
+ w4()
+end

@@ -1,0 +1,43 @@
+clean_tail.veln:6:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> fn() -> Int effects [fs]`
+  note: clean_tail.veln:1:1: Nested type comparison failed at function result (expected type accepts actual type).
+  note: clean_tail.veln:1:1: Callee parameter type declared here.
+  note: clean_tail.veln:6:2: Explicit type arguments fix this call's parameter types here.
+  note: clean_tail.veln:1:11: Effect row `E` declared here.
+  note: clean_tail.veln:1:12: Type parameter `T` declared here.
+direct.veln:4:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: direct.veln:4:1: Add a return type annotation.
+direct.veln:8:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: direct.veln:8:1: Add a return type annotation.
+direct.veln:11:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: direct.veln:11:1: Add a return type annotation.
+local.veln:5:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: local.veln:5:1: Add a return type annotation.
+local.veln:10:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: local.veln:10:1: Add a return type annotation.
+local.veln:13:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: local.veln:13:1: Add a return type annotation.
+ordinary.veln:4:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: ordinary.veln:4:1: Add a return type annotation.
+ordinary.veln:8:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: ordinary.veln:8:1: Add a return type annotation.
+ordinary.veln:11:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: ordinary.veln:11:1: Add a return type annotation.
+public.veln:5:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: public.veln:5:1: Add a return type annotation.
+public.veln:9:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: public.veln:9:1: Add a return type annotation.
+public.veln:12:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: public.veln:12:1: Add a return type annotation.
+pure.veln:5:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: pure.veln:5:1: Add a return type annotation.
+pure.veln:9:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: pure.veln:9:1: Add a return type annotation.
+pure.veln:12:1: error[type.private_inference_incomplete]: private function has no inferred return type
+  note: pure.veln:12:1: Add a return type annotation.
+written.veln:6:20: error[type.mismatch]: expected `fn() -> Int`, but found `fn() -> fn() -> Int effects [fs]`
+  note: written.veln:1:1: Nested type comparison failed at function result (expected type accepts actual type).
+  note: written.veln:1:1: Callee parameter type declared here.
+  note: written.veln:6:2: Explicit type arguments fix this call's parameter types here.
+  note: written.veln:1:11: Effect row `E` declared here.
+  note: written.veln:1:12: Type parameter `T` declared here.
+written.veln:7:2: error[type.mismatch]: expected `Int`, but found `fn() -> fn() -> Int effects [fs]`

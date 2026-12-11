@@ -1,0 +1,11 @@
+# Compiler/CLI contract: render original selected-value refusals and their
+# declaration context, without mismatches derived from rejected recovery types.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

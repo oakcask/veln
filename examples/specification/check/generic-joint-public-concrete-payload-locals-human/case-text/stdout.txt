@@ -1,0 +1,8 @@
+main.veln:18:9: error[type.explicit_type_arguments]: joint generic function value requires an explicit call
+  note: main.veln:1:1: Function `original` declares 2 ordinary type parameter(s).
+main.veln:33:9: error[type.explicit_type_arguments]: joint generic function value requires an explicit call
+  note: main.veln:1:1: Function `original` declares 2 ordinary type parameter(s).
+main.veln:39:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:40:2: Call to `bad_local` requires this effect.
+main.veln:42:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:43:2: Call to `good_local` requires this effect.

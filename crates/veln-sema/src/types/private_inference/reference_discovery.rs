@@ -248,6 +248,8 @@ pub(crate) fn signatures_by_path(
     explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) -> FunctionSignatureMap {
     FunctionSignatureMap {
+        effect_observations: None,
+        cyclic_effect_arguments: explicit_calls.cyclic_effect_arguments.clone(),
         explicit_calls: explicit_calls.clone(),
         signatures: functions
             .iter()
@@ -302,13 +304,36 @@ pub(crate) fn signatures_by_path_with_aliases(
     explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
 ) -> FunctionSignatureMap {
     let mut signatures = signatures_by_path(functions, explicit_calls);
+    if !module
+        .aliases
+        .iter()
+        .any(|alias| alias.kind == veln_ast::PublicAliasKind::Function)
+    {
+        return signatures;
+    }
+    // The environment builder supplied the admitted alias set. Refresh their
+    // target types as private inference progresses, but do not reconstruct a
+    // rejected source alias into a callable/local scheme.
+    let admitted_aliases = functions
+        .iter()
+        .filter(|function| function.alias_declaration.is_some())
+        .map(|function| {
+            (
+                function.package_name.clone(),
+                function.module_name.clone(),
+                function.name.clone(),
+            )
+        })
+        .collect::<BTreeSet<_>>();
     for alias in function_alias_signatures(module, functions) {
         let key = (
             alias.package_name.clone(),
             alias.module_name.clone(),
             alias.name.clone(),
         );
-        signatures.entry(key).or_insert(alias);
+        if admitted_aliases.contains(&key) {
+            signatures.insert(key, alias);
+        }
     }
     signatures
 }

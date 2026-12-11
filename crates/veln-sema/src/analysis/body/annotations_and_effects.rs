@@ -30,22 +30,13 @@ impl<'a> FunctionChecker<'a> {
             });
 
         self.check_variadic_parameter_shape(param, variadic_count, private_omitted_parameter);
-        let binding_type = if self.declaration_types_are_quarantined {
-            Type::Unknown
-        } else {
-            declared_type
-                .as_ref()
-                .map(|expected| {
-                    if param.is_variadic {
-                        Type::list(expected.ty.clone())
-                    } else {
-                        expected.ty.clone()
-                    }
-                })
-                .or_else(|| signature.and_then(|signature| signature.params.get(index).cloned()))
-                .or(inferred_private_param.filter(|ty| !ty.contains_unknown()))
-                .unwrap_or(Type::Unknown)
-        };
+        let binding_type = self.parameter_binding_type(
+            param,
+            index,
+            signature,
+            declared_type.as_ref(),
+            inferred_private_param,
+        );
         let type_origin = (declared_type.is_some()
             && matches!(binding_type, Type::Function { .. }))
         .then(|| TypeOrigin {
@@ -63,6 +54,31 @@ impl<'a> FunctionChecker<'a> {
             param.name_span.clone(),
             "parameter",
         );
+    }
+
+    fn parameter_binding_type(
+        &self,
+        param: &veln_ast::Param,
+        index: usize,
+        signature: Option<&FunctionSignature>,
+        declared_type: Option<&ExpectedType>,
+        inferred_private_param: Option<Type>,
+    ) -> Type {
+        if self.declaration_types_are_quarantined {
+            Type::Unknown
+        } else {
+            declared_type
+                .map(|expected| {
+                    if param.is_variadic {
+                        Type::list(expected.ty.clone())
+                    } else {
+                        expected.ty.clone()
+                    }
+                })
+                .or_else(|| signature.and_then(|signature| signature.params.get(index).cloned()))
+                .or(inferred_private_param.filter(|ty| !ty.contains_unknown()))
+                .unwrap_or(Type::Unknown)
+        }
     }
 
     pub(super) fn check_variadic_parameter_shape(
@@ -238,7 +254,8 @@ impl<'a> FunctionChecker<'a> {
         }
         let previous = self.local_names.get(name).cloned();
         if let Some((first_node_id, first_span)) = previous.as_ref()
-            && !(may_shadow_defer_capture && self.captured_local_bindings.contains(first_node_id))
+            && !(may_shadow_defer_capture
+                && self.captured_local_bindings.contains_key(first_node_id))
         {
             self.diagnostics.push(duplicate_name_diagnostic(
                 name,
@@ -309,14 +326,17 @@ impl<'a> FunctionChecker<'a> {
         true
     }
 
-    pub(super) fn record_defer_capture(&mut self, binding_index: usize, name: &str) {
+    pub(super) fn record_defer_capture(&mut self, binding_index: usize, name: &str, offset: usize) {
         if self
             .defer_capture_boundaries
             .last()
             .is_some_and(|boundary| binding_index < *boundary)
             && let Some((binding_id, _)) = self.local_names.get(name)
         {
-            self.captured_local_bindings.insert(binding_id.clone());
+            self.captured_local_bindings
+                .entry(binding_id.clone())
+                .and_modify(|first| *first = (*first).min(offset))
+                .or_insert(offset);
         }
     }
 

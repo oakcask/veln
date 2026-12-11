@@ -1,0 +1,12 @@
+# Compiler diagnostic contract: propagated and block-prefix Float shapes select
+# the omitted sibling call's Float instance. Value arity does not erase the
+# fixed shape; show the original binder/parameter context and retained effects.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

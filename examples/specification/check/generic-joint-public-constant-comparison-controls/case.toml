@@ -1,0 +1,14 @@
+# Compiler contract: the same recursive topology accepts a pure consumer or
+# a widened callback bound; recursive callbacks are not rejected wholesale.
+command = ["check", "--json", "."]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

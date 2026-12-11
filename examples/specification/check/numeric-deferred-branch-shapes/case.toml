@@ -1,0 +1,14 @@
+# Compiler contract: fixed numeric branches inside cleanup retain their lexical
+# input, admit fresh arm bindings/refinements, and do not freeze the replacement.
+command = ["check", "--json", "main.veln"]
+exit = 0
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 0

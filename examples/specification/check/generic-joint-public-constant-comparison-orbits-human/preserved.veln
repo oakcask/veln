@@ -1,0 +1,48 @@
+fn consume<T, effect E>(x: T) -> Int effects [net]
+ 1
+end
+pub fn sink = consume
+fn a()
+ c()
+ b()
+ sink<fn() -> Int effects [fs, db]>(a)
+ 1
+end
+fn b()
+ c()
+ let local = ((sink))
+ let xs = []
+ local<fn() -> Int effects [fs, db]>(begin
+  evaluate()
+  identity<Vec<Int>>(xs)
+  a
+ end)
+ kept<String>(text, xs)
+ let fixed: Vec<String> = xs
+ 1
+end
+fn c()
+ b()
+end
+fn evaluate() -> () effects [fs]
+ ()
+end
+fn identity<T>(x: T) -> T
+ x
+end
+fn text(x: String) -> String effects [db]
+ x
+end
+fn keep<T, effect R>(f: fn(T) -> T effects [...R], xs: Vec<T>) -> Vec<T> effects [...R]
+ xs
+end
+pub fn kept = keep
+fn later() -> Int effects [net]
+ sink<String>("independent")
+end
+pub fn declared() -> Int effects [fs, db]
+ a()
+end
+pub fn missing() -> Int
+ a()
+end

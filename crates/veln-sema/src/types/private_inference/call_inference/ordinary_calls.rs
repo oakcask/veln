@@ -69,9 +69,16 @@ pub(in super::super) fn infer_private_ordinary_instance(
     if owns_shapes {
         context.independent_shapes = None;
     }
-    if let Some(progress) = instance
+    if let Some(mut progress) = instance
         && *context.failures == before
     {
+        if let Some(signatures) = context.signatures_by_path {
+            signatures.explicit_calls.restrict_recursive_progress(
+                context.bindings.caller(),
+                signature,
+                &mut progress,
+            );
+        }
         if progress.complete && (retry || local_completion.iter().any(|needed| *needed)) {
             context.bindings.commit_inference_transaction();
         } else {
@@ -104,7 +111,12 @@ fn infer_private_instance_argument(
     let outcome = context.infer_outcome(arg, (param != &Type::Unknown).then_some(param));
     context.retry_generic_arguments = previous;
     context.accepted = accepted;
-    if !retry || (outcome.ty.contains_unknown() && *context.failures == before) {
+    // Accepted independent evidence may include a concrete same-scope use
+    // (for example, an annotated read in a sibling block). Keep those writes
+    // in the enclosing call's journal even for a no-retry probe. Discarding
+    // them would leave block locals incomplete while retaining the call shape.
+    // The parent still rolls all writes back if its instance is rejected.
+    if !outcome.accepted || (outcome.ty.contains_unknown() && *context.failures == before) {
         context.bindings.rollback_inference_transaction();
     } else {
         context.bindings.commit_inference_transaction();

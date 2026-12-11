@@ -12,7 +12,6 @@ main.veln:34:42: error[type.mismatch]: expected `{items: Vec<Int>, label: String
   note: main.veln:10:15: Type parameter `U` declared here; supply an annotation or explicit type arguments if needed.
   note: main.veln:34:10: Argument 1 contributes to this call's type constraints.
   note: main.veln:34:74: Argument 2 contributes to this call's type constraints.
-  note: main.veln:26:1: Expected result `()` constrains this call here.
 main.veln:34:83: error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined
   note: main.veln:6:1: Function `empty` declares 1 ordinary type parameter(s).
   note: main.veln:6:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
@@ -21,7 +20,6 @@ main.veln:34:83: error[type.generic_ambiguity]: ordinary type arguments are not 
   note: main.veln:10:15: Type parameter `U` declared here; supply an annotation or explicit type arguments if needed.
   note: main.veln:34:10: Argument 1 contributes to this call's type constraints.
   note: main.veln:34:74: Argument 2 contributes to this call's type constraints.
-  note: main.veln:26:1: Expected result `()` constrains this call here.
 main.veln:38:23: error[type.mismatch]: expected `Bool`, but found `Int`
   note: main.veln:2:13: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
   note: main.veln:35:24: Argument 1 contributes to this call's type constraints.

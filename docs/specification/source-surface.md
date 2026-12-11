@@ -87,10 +87,10 @@ Local aliases use ordinary unannotated single-name `let` bindings. They also
 retain joint type/row schemes for complete explicit ordinary calls:
 `let f = apply` followed by `f<Int, String>(callback, 42)`. Parentheses and
 transitive local aliases preserve that scheme. Public aliases and re-export
-chains use the existing `pub fn renamed = identity` form and retain only
-ordinary-type schemes without effect-row binders. Neither alias form adds a
+chains use the existing `pub fn renamed = identity` form and retain ordinary
+binders and an optional effect-row binder for complete explicit ordinary calls. Neither alias form adds a
 binder list to the alias or a new type-application form. Omitted-argument joint
-inference, joint public schemes, joint monotype selection, and consumption of
+inference, joint monotype selection, and consumption of
 schemes only from compiled package/interface artifacts remain outside that
 facility.
 
@@ -149,6 +149,27 @@ remain accepted, as in `identity<Vec<Option<Int>>>([])`. The
 [type rules](types.md#explicit-generic-direct-calls) define which ordinary
 function calls can instantiate these types; parsing a type application alone
 does not make its target callable.
+
+For nested named types in explicit call type arguments, parsing and lowering
+retain per-path argument-count metadata, bounded normalized type text, and
+exact application spans. Adjacent closers in `>>` or `>>>` do not merge those
+spans. For example, within `channel::Item<Option<Vec<Int>>>`, the `Vec`
+application's span covers only `Vec<Int>`, not its parents' closing angles.
+Each named application's argument count excludes commas inside callback
+parameter lists, record fields, and effect lists. For example,
+`channel::Pair<fn(Int, Int) -> Int effects [stdio, fs], {a: Int, b: Int}>`
+has two arguments to `Pair`. A named application inside either argument retains
+its own count and span. Retained type text is normalized rather than a verbatim
+source slice. If an application's token spellings total more than 256 bytes,
+its retained text is only the qualified name, without shortening its application
+span. The AST wire form preserves these facts across encoding and decoding.
+The [`nested-type AST tests`](../../crates/veln-ast/src/tests/nested_generic_type_paths.rs)
+check nested argument counts, exact spans, and wire round trips.
+
+A trailing comma in a named type application is accepted syntax, but its
+per-path count metadata currently includes that comma as an extra argument.
+For example, `api::Item<Int,>` records a count of two rather than one. This is
+a metadata limitation, not a restriction on the source grammar.
 
 Parser preservation and formatter stability are checked in
 [`calls_and_generics.rs`](../../crates/veln-syntax/src/tests/calls_and_generics.rs).
@@ -454,6 +475,19 @@ not consume the next module item. After a properly closed cleanup region, a
 following typed or untyped local `let` remains in the enclosing function or
 test body instead of being promoted to a module item.
 
+A local `let` annotation inside `begin` or block `defer` retains the same type
+path structure as an annotation in the enclosing function body. For example,
+`api::Item<Vec<api::Item<Int>>>` retains each nested application, its argument
+count, bounded normalized type text, complete application span, and individual
+path segment spans. Packed closing angles and whitespace-separated closing
+angles retain equivalent structure with their own source spans. Function-type
+effect labels remain separate effect entries, not nominal type paths. This structural
+preservation has the same [text bounds and trailing-comma count limitation](#explicit-call-type-arguments)
+as explicit call type arguments. It does not establish semantic validity or
+change block scope. The
+[`annotation-path parser tests`](../../crates/veln-syntax/src/tests/deferred_cleanup/annotation_paths.rs)
+check these distinctions in both block forms and in ordinary body annotations.
+
 The [type rules](types.md#inference-rules), [effect boundary](effects.md#effect-labels),
 and [binding visibility](name-resolution.md#value-calls-and-shadowing) are
 specified by their focused pages. Formatter behavior is specified by the
@@ -502,6 +536,16 @@ call type arguments. The syntax tree and lowered AST preserve the written base
 paths, type arguments, final segments, alternative order, duplicates, and
 source spans. Encoding and decoding the lowered AST through its wire format
 preserves that structure and those spans.
+
+Function-type effect clauses retain effect labels and row tails, not nominal
+type paths or variant refinements. For example, in
+`fn(api::Input) -> api::Output effects [signals::Ask, ...E]`, `api::Input` and
+`api::Output` remain type paths; `signals::Ask` and `E` do not become type paths
+or refinement alternatives. This distinction also applies to local annotations
+inside expression blocks. The
+[`block-annotation parser tests`](../../crates/veln-syntax/src/tests/deferred_cleanup.rs)
+corroborate that structural separation. The [effect rules](effects.md#effect-labels)
+own resolution of the retained effect labels in the caller's context.
 
 For each named or positional ADT payload field, the syntax tree and lowered
 AST preserve whether the source used a named field or a positional field and
@@ -658,14 +702,23 @@ bits. A rejected literal carries its invalid-syntax, overflow, or underflow
 result so diagnostic recovery can cross the public lowering boundary without
 inventing a value. Contract and `satisfy` predicate-token records retain the
 optional conversion result for each Float token. The AST wire form serializes
-the spellings and tagged results. The current wire header is `VLNAST31`, and
+the spellings and tagged results. The current wire header is `VLNAST33`, and
 the decoder rejects the preceding layout. Conditional AST nodes and their wire
 form also preserve whether a final `else` was written, along with the written
 branch bodies and source spans. Direct bodies have a distinct `BranchBody`
 node in syntax and surface AST, including body-line and block spans; explicit
 `Begin` nodes remain distinct. Wire round trips retain this distinction. An omitted branch is not a synthetic
 source child. AST round-trip tests cover these structural distinctions as well
-as Float spelling and conversion results.
+as Float spelling and conversion results. Local `let` annotations and explicit
+ordinary type arguments also retain each nested function-type effect label or
+row tail with its original source span, before type-text normalization. This
+metadata is separate from ordinary type paths: effect labels do not become
+type names. Ordinary and deferred body lines and type-applied callees preserve
+these entries through lowering and wire round trips, so diagnostics identify
+the written label rather than an offset into normalized text. The focused
+[`effect-annotation AST tests`](../../crates/veln-ast/src/tests/wire_round_trip/effect_annotations.rs)
+check original label and row-tail spans in local and deferred annotations and
+nested explicit type arguments, including separation from ordinary type paths.
 
 ## Integer Bitwise Tokens
 

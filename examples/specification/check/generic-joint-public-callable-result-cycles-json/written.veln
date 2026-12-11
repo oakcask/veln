@@ -1,0 +1,25 @@
+fn consume<T, effect E>(x: T) -> Int effects [net]
+ 1
+end
+pub fn sink = consume
+fn wrapper0() -> Int
+ sink<fn() -> Int>(factory())
+ factory()
+end
+fn evaluate() -> () effects [fs]
+ ()
+end
+fn factory()
+ evaluate()
+ wrapper1
+end
+fn wrapper1()
+ wrapper0
+end
+fn later() -> Int effects [net]
+ sink<String>("independent")
+end
+pub fn caller() -> () effects [fs]
+ wrapper0()
+ ()
+end

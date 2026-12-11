@@ -16,7 +16,9 @@ dependencies; its standard-library imports use the toolchain-provided `std`.
 
 ## Run
 
-Use the repository's Rust and JDK prerequisites. From the repository root:
+The default launcher builds the CLI. Use Node.js and the
+[repository build prerequisites](../../README.md#try-it), including SWI-Prolog.
+From the repository root:
 
 ```sh
 node examples/distributed_kvs/run.mjs

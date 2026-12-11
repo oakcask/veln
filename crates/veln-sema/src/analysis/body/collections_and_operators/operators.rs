@@ -11,7 +11,7 @@ impl<'a> FunctionChecker<'a> {
             self.try_inner_expected(expr, expected);
         let actual = self.infer_expr(inner, Some(&inner_expected));
         if expected.is_none()
-            && let Some((actual_value, _)) = adt::result_parts(&actual)
+            && let Some((actual_value, _)) = adt::propagation_result_parts(&actual)
         {
             inner_expected.ty = adt::result_type(actual_value.clone(), error_type);
         }
@@ -22,7 +22,7 @@ impl<'a> FunctionChecker<'a> {
             &inner_expected,
             "return_value",
         );
-        if let Some((actual_value, _)) = adt::result_parts(&actual) {
+        if let Some((actual_value, _)) = adt::propagation_result_parts(&actual) {
             // An incomplete parameter is not a fixed result. Preserve the
             // independent value facts needed by the enclosing call solver.
             adt::merge_type_holes(&mut value_type, actual_value);
@@ -42,7 +42,8 @@ impl<'a> FunctionChecker<'a> {
             .and_then(|return_type| parse_type_annotation(return_type).ok())
             .map(|ty| self.canonicalize_annotation(ty))
             .and_then(|return_type| {
-                adt::result_parts(&return_type).map(|(value, error)| (value.clone(), error.clone()))
+                adt::propagation_result_parts(&return_type)
+                    .map(|(value, error)| (value.clone(), error.clone()))
             });
         let (value_type, error_type) = match (expected, return_result) {
             (Some(expected), Some((_, error_type))) => (expected.ty.clone(), error_type),
@@ -288,7 +289,9 @@ impl<'a> FunctionChecker<'a> {
             declaration_span: None,
             origin_message: "Builtin operator parameter type inferred here.",
         };
-        let actual = self.infer_expr(arg, Some(&expected));
+        let context = crate::operator_rules::operand_expected_type(arg, Some(&expected.ty))
+            .map(|_| &expected);
+        let actual = self.infer_expr(arg, context);
         self.check_numeric_operator_assignable(arg, &expected.ty, &actual, &expected);
         return_type
     }
@@ -311,7 +314,9 @@ impl<'a> FunctionChecker<'a> {
                 declaration_span: None,
                 origin_message: "Builtin operator parameter type inferred here.",
             };
-            let actual = self.infer_expr(arg, Some(&expected));
+            let context = crate::operator_rules::operand_expected_type(arg, Some(&expected.ty))
+                .map(|_| &expected);
+            let actual = self.infer_expr(arg, context);
             self.check_numeric_operator_assignable(arg, &expected.ty, &actual, &expected);
         }
         return_type
@@ -324,7 +329,7 @@ impl<'a> FunctionChecker<'a> {
         actual: &Type,
         expected_context: &ExpectedType,
     ) {
-        if expected == &Type::float() && actual == &Type::int() {
+        if crate::operator_rules::permits_numeric_widening(expected, actual) {
             return;
         }
         self.check_assignable(expr, expected, actual, expected_context, "operator_operand");

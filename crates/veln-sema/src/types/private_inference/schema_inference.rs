@@ -6,6 +6,7 @@ use crate::types::schema_types::{
 
 pub(super) fn infer_private_schema_type(
     expr: &Expr,
+    expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Option<PrivateExprInference> {
     match &expr.kind {
@@ -39,18 +40,92 @@ pub(super) fn infer_private_schema_type(
             false,
             context,
         )),
-        ExprKind::FieldAccess { base, field, .. } => Some(PrivateExprInference::successful(
-            context
-                .infer(base, None)
-                .record_field(field)
-                .cloned()
-                .unwrap_or(Type::Unknown),
-        )),
-        ExprKind::Try { expr: inner, .. } => Some(PrivateExprInference::successful({
-            let inner_type = context.infer(inner, None);
-            adt::result_parts(&inner_type).map_or(Type::Unknown, |(value, _)| value.clone())
-        })),
+        ExprKind::FieldAccess { base, field, .. } => {
+            let base_outcome = context.infer_outcome(base, None);
+            let constraints = base_outcome.signature_constraint_recovery().field(field);
+            let base_type = base_outcome.ty;
+            let projected = base_type.record_field(field);
+            let missing = projected.is_none() && base_type != Type::Unknown;
+            let projected = projected.unwrap_or(&Type::Unknown);
+            let ty = context
+                .bindings
+                .match_refinements
+                .inferred_field_refinement(expr, base, field)
+                .map_or_else(
+                    || projected.clone(),
+                    |fact| private_refinement_presentation(projected, fact),
+                );
+            let mut outcome = if missing {
+                PrivateExprInference::rejected(ty)
+            } else {
+                PrivateExprInference::successful(ty)
+            };
+            outcome.recovery_only = base_outcome.recovery_only.field(field);
+            outcome.selected_constraints = Some(if missing {
+                crate::semantic_model::ResultRecovery::whole(true)
+            } else {
+                constraints
+            });
+            Some(outcome)
+        }
+        ExprKind::Try { expr: inner, .. } => Some(infer_private_try(inner, expected, context)),
         _ => None,
+    }
+}
+
+fn enclosing_result_error(context: &PrivateSignatureInferContext<'_, '_>) -> Option<Type> {
+    let enclosing_return = context.bindings.return_context.as_ref().map(|ret| {
+        ret.owner
+            .as_ref()
+            .and_then(|owner| context.signatures_by_path?.get(owner))
+            .map(|signature| std::borrow::Cow::Borrowed(&signature.return_type))
+            .unwrap_or_else(|| {
+                std::borrow::Cow::Owned(
+                    context
+                        .canonicalize_annotation_type(parse_type_or_unknown(Some(&ret.annotation))),
+                )
+            })
+    });
+    enclosing_return
+        .as_deref()
+        .and_then(adt::propagation_result_parts)
+        .map(|(_, error)| error.clone())
+}
+
+// Result propagation retains its recovery success type independently of whether
+// the enclosing return and defer context accept that propagation.
+fn infer_private_try(
+    inner: &Expr,
+    expected: Option<&Type>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> PrivateExprInference {
+    let expected_error = enclosing_result_error(context);
+    // As in body checking, supply both the surrounding value context and the
+    // enclosing error context to inline constructors, including Ok(1)?.
+    let inner_expected = adt::result_type(
+        expected.cloned().unwrap_or(Type::Unknown),
+        expected_error.clone().unwrap_or(Type::Unknown),
+    );
+    let inner_outcome = context.infer_outcome(inner, Some(&inner_expected));
+    let inner_type = inner_outcome.ty;
+    context.accepted &= !context.in_defer;
+    match adt::propagation_result_parts(&inner_type) {
+        Some((value, error)) => PrivateExprInference {
+            ty: value.clone(),
+            may_contribute: true,
+            accepted: expected_error.as_ref().is_none_or(|expected_error| {
+                crate::type_relations::is_assignable_with_registry(
+                    expected_error,
+                    error,
+                    context.adts,
+                )
+            }),
+            recovery_only: inner_outcome.recovery_only,
+            selected_constraints: None,
+            needs_constructor_context: false,
+        },
+        None if inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown),
+        None => PrivateExprInference::rejected(Type::Unknown),
     }
 }
 
@@ -91,6 +166,9 @@ fn infer_schema_call(
             ty: Type::Unknown,
             may_contribute: false,
             accepted: false,
+            recovery_only: Default::default(),
+            selected_constraints: None,
+            needs_constructor_context: false,
         }
     }
 }

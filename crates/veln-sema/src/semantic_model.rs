@@ -3,6 +3,8 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 mod checking_context;
+mod result_recovery;
+pub(crate) use result_recovery::ResultRecovery;
 mod type_lifecycle;
 mod type_structure;
 

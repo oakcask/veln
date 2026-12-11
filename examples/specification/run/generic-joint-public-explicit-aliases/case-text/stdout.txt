@@ -1,0 +1,34 @@
+aliases ready
+discarded invocation
+42
+text
+7
+reverse
+7
+43
+44
+45
+46
+rigid
+7
+returned
+7
+42
+float
+2
+first
+second
+body
+7
+invoked
+47
+invoked
+original
+48
+12
+nested callback
+345
+42
+12
+34
+local nominal

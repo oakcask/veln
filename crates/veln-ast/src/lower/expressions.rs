@@ -103,12 +103,14 @@ impl AstBuilder {
             SyntaxExprKind::TypeApply {
                 callee,
                 type_args,
+                type_arg_effect_labels,
                 type_arg_paths,
                 type_arg_refinements,
                 ..
             } => Some(ExprKind::TypeApply {
                 callee: Box::new(self.lower_expr(callee)),
                 type_args: type_args.clone(),
+                type_arg_effect_labels: type_arg_effect_labels.clone(),
                 type_arg_paths: type_arg_paths.clone(),
                 type_arg_refinements: type_arg_refinements.clone(),
             }),

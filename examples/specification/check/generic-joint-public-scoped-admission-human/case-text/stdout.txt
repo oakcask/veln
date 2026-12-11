@@ -1,0 +1,35 @@
+main.veln:40:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:41:2: Call to `refined` requires this effect.
+main.veln:50:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:51:2: Call to `literal` requires this effect.
+main.veln:55:16: error[type.mismatch]: expected `Int`, but found `String`
+  note: main.veln:54:15: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:11:8: Effect row `E` declared here.
+  note: main.veln:11:9: Type parameter `T` declared here.
+main.veln:68:16: error[type.mismatch]: expected `Int`, but found `String`
+  note: main.veln:67:15: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:11:8: Effect row `E` declared here.
+  note: main.veln:11:9: Type parameter `T` declared here.
+main.veln:76:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:77:2: Call to `pattern_fs` requires this effect.
+main.veln:89:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:90:2: Call to `pattern_good` requires this effect.
+main.veln:96:43: error[type.explicit_type_arguments]: joint generic function value requires an explicit call
+  note: main.veln:15:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:105:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:106:2: Call to `value_bad` requires this effect.
+main.veln:112:43: error[type.explicit_type_arguments]: joint generic function value requires an explicit call
+  note: main.veln:15:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:121:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:122:2: Call to `value_fs` requires this effect.
+main.veln:121:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:122:2: Call to `value_fs` requires this effect.
+main.veln:134:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:135:2: Call to `nested_field` requires this effect.
+main.veln:140:16: error[name.duplicate]: duplicate pattern binding name `x`
+  note: main.veln:138:6: First pattern binding with this name is here.
+main.veln:150:16: error[name.callsite_shadow]: pattern binding `callsite` shadows the built-in call-site location
+  note: main.veln:148:41: The `callsite` modifier introduces the built-in binding here.
+  note: main.veln:150:16: Rename this binding so the built-in `callsite` value remains visible.
+main.veln:160:43: error[type.explicit_type_arguments]: joint generic function value requires an explicit call
+  note: main.veln:15:1: Function `noisy` declares 1 ordinary type parameter(s).

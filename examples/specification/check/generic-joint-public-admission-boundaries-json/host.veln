@@ -1,0 +1,21 @@
+fn consume<T, effect E>(value: Vec<T>) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn keep<T, effect E>(value: Vec<T>) -> ()
+ ()
+end
+pub fn kept = keep
+fn wrapper() -> ()
+ let xs = []
+ sink<Int>(begin
+ channel::bounded<Missing>(1)
+ xs
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn main() -> () effects [concurrency]
+ wrapper()
+end

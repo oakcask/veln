@@ -1,0 +1,69 @@
+main.veln:20:11: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:19:12: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:8: Effect row `E` declared here.
+  note: main.veln:1:9: Type parameter `T` declared here.
+main.veln:32:11: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:31:12: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:8: Effect row `E` declared here.
+  note: main.veln:1:9: Type parameter `T` declared here.
+main.veln:43:11: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:42:12: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:8: Effect row `E` declared here.
+  note: main.veln:1:9: Type parameter `T` declared here.
+main.veln:48:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:49:2: Call to `effect_match_rejected` requires this effect.
+main.veln:59:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:60:2: Call to `match_accepted` requires this effect.
+main.veln:65:3: error[type.mismatch]: expected `String`, but found `Int`
+  note: main.veln:64:12: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:1:8: Effect row `E` declared here.
+  note: main.veln:1:9: Type parameter `T` declared here.
+main.veln:77:12: error[type.explicit_type_arguments]: this function requires explicit ordinary type arguments
+  note: main.veln:5:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:80:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:81:2: Call to `omitted_bare` requires this effect.
+main.veln:87:3: error[type.explicit_type_arguments]: this function requires explicit ordinary type arguments
+  note: main.veln:5:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:91:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:92:2: Call to `omitted_tail` requires this effect.
+main.veln:96:12: error[type.type_argument_count]: expected 1 type argument(s), but found 2
+  note: main.veln:5:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:99:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:100:2: Call to `count_direct` requires this effect.
+main.veln:104:12: error[type.type_argument_count]: expected 1 type argument(s), but found 2
+  note: main.veln:5:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:107:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:108:2: Call to `count_public` requires this effect.
+main.veln:112:21: error[name.unresolved]: unresolved type `Missing`
+main.veln:115:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:116:2: Call to `unresolved_public` requires this effect.
+main.veln:121:17: error[type.explicit_type_arguments]: this function requires explicit ordinary type arguments
+  note: main.veln:5:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:126:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:127:2: Call to `hidden_initializer` requires this effect.
+main.veln:132:3: error[type.explicit_type_arguments]: this function requires explicit ordinary type arguments
+  note: main.veln:5:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:137:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:138:2: Call to `hidden_statement` requires this effect.
+main.veln:143:17: error[type.type_argument_count]: expected 1 type argument(s), but found 2
+  note: main.veln:5:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:148:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:149:2: Call to `hidden_count` requires this effect.
+main.veln:154:17: error[type.explicit_type_arguments]: this function requires explicit ordinary type arguments
+  note: main.veln:5:1: Function `noisy` declares 1 ordinary type parameter(s).
+main.veln:167:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:168:2: Call to `bare_accepted` requires this effect.
+main.veln:167:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:168:2: Call to `bare_accepted` requires this effect.
+main.veln:167:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:168:2: Call to `bare_accepted` requires this effect.
+main.veln:178:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:179:2: Call to `hidden_accepted` requires this effect.
+main.veln:178:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:179:2: Call to `hidden_accepted` requires this effect.
+main.veln:178:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:179:2: Call to `hidden_accepted` requires this effect.
+main.veln:186:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:187:2: Call to `pure_accepted` requires this effect.
+main.veln:186:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:187:2: Call to `pure_accepted` requires this effect.

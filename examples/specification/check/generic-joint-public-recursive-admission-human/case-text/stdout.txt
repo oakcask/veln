@@ -1,0 +1,13 @@
+main.veln:19:48: error[type.polymorphic_recursion]: recursive type argument `Int` changes the rigid instance
+  note: main.veln:15:1: Function `recursive` declares 1 ordinary type parameter(s).
+main.veln:27:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:28:2: Call to `recursive` requires this effect.
+main.veln:27:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:28:2: Call to `recursive` requires this effect.
+main.veln:40:12: error[name.unresolved]: unresolved type `Missing`
+main.veln:40:12: error[type.polymorphic_recursion]: recursive type argument `Missing` changes the rigid instance
+  note: main.veln:39:1: Function `fixed_recursive` declares 1 ordinary type parameter(s).
+main.veln:43:1: error[effect.missing_public]: public function uses undeclared effect `stdio`
+  note: main.veln:44:2: Call to `fixed_recursive` requires this effect.
+main.veln:43:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:44:2: Call to `fixed_recursive` requires this effect.

@@ -1,0 +1,13 @@
+# Compiler/CLI contract: missing/extra scheme arguments preserve fixed prefix
+# call_result context and original binders, with fs/db but no stdio/net.
+# The surplus-argument control has stdio/fs and no invented parameter context;
+# the accepted control requires net/stdio/fs.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

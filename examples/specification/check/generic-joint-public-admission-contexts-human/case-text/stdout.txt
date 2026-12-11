@@ -1,0 +1,36 @@
+main.veln:34:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:35:2: Call to `numeric_public` requires this effect.
+main.veln:34:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:35:2: Call to `numeric_public` requires this effect.
+main.veln:34:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:35:2: Call to `numeric_public` requires this effect.
+main.veln:58:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:59:2: Call to `result_public` requires this effect.
+main.veln:58:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:59:2: Call to `result_public` requires this effect.
+main.veln:58:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:59:2: Call to `result_public` requires this effect.
+main.veln:66:10: error[type.variant_refinement_base]: variant-refinement base `Int` is not a finite ADT
+  note: Type `Int` resolves through the `type_syntax` provider without finite ADT variants.
+main.veln:74:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:75:2: Call to `annotation_public` requires this effect.
+main.veln:74:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:75:2: Call to `annotation_public` requires this effect.
+main.veln:84:22: error[defer.propagation]: deferred block cannot use `?`
+  note: main.veln:81:1: Handle the `Result` inside the deferred block instead of propagating it with `?`.
+main.veln:94:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:95:2: Call to `defer_try_public` requires this effect.
+main.veln:94:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:95:2: Call to `defer_try_public` requires this effect.
+main.veln:103:4: error[defer.nested]: deferred block cannot register another deferred block
+  note: main.veln:101:1: Move the nested `defer` to a cleanup-region body.
+main.veln:113:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:114:2: Call to `defer_nested_public` requires this effect.
+main.veln:113:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:114:2: Call to `defer_nested_public` requires this effect.
+main.veln:132:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:133:2: Call to `defer_valid_public` requires this effect.
+main.veln:132:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:133:2: Call to `defer_valid_public` requires this effect.
+main.veln:132:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:133:2: Call to `defer_valid_public` requires this effect.

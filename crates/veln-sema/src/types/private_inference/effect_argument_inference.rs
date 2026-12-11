@@ -1,9 +1,13 @@
 use super::*;
+use crate::types::effect_call_resolution::EffectModuleValues;
 
-// Borrow declaration and access data only at the effect-query boundary. Ordinary
-// private-signature inference keeps its existing recovery behavior.
+// Full effect queries also need values, handlers and a function resolver. Early
+// private-signature queries share only the nominal annotation declaration facts.
 #[derive(Clone, Copy)]
 pub(crate) struct EffectArgumentDeclarations<'a> {
+    // The caller's lexical cleanup scope, not the invoked callback's scope.
+    pub(crate) in_defer: bool,
+    pub(crate) value_environment: &'a EffectModuleValues<'a>,
     pub(crate) functions: crate::types::effect_call_resolution::EffectFunctionResolver<'a>,
     pub(crate) effects: &'a [crate::types::signatures::EffectSignature],
     pub(crate) handlers: &'a [crate::types::signatures::HandlerSignature],
@@ -14,6 +18,7 @@ pub(crate) struct EffectArgumentDeclarations<'a> {
 pub(crate) struct CheckedEffectArgumentTypes {
     signatures: FunctionSignatureMap,
     returns: FunctionReturnMap,
+    pub(in crate::types) numeric_syntax: crate::operator_rules::NumericSyntaxShapes,
 }
 
 impl CheckedEffectArgumentTypes {
@@ -26,7 +31,48 @@ impl CheckedEffectArgumentTypes {
         Self {
             signatures: signatures_by_path(functions, explicit_calls),
             returns: returns_by_path(functions),
+            numeric_syntax: Default::default(),
         }
+    }
+
+    pub(in crate::types) fn observe_effect_arguments(
+        &mut self,
+        observations: ArcEffectArgumentObservations,
+    ) {
+        self.signatures.effect_observations = Some(observations);
+    }
+
+    pub(in crate::types) fn observe_effect_argument(
+        &self,
+        expr: &Expr,
+        expected: Option<&Type>,
+        actual: &Type,
+        module: Option<&str>,
+        package: Option<&str>,
+    ) {
+        if let Some(observations) = &self.signatures.effect_observations {
+            observations
+                .lock()
+                .unwrap()
+                .record(expr, expected, actual, module, package);
+        }
+    }
+
+    pub(in crate::types) fn effect_observations(
+        &self,
+    ) -> Option<&std::sync::Mutex<crate::types::call_query_facts::EffectArgumentObservations>> {
+        self.signatures.effect_observations.as_deref()
+    }
+
+    pub(in crate::types) fn stop_observing_effect_arguments(&mut self) {
+        self.signatures.effect_observations = None;
+    }
+
+    pub(in crate::types) fn update_call_facts(
+        &mut self,
+        calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
+    ) {
+        self.signatures.cyclic_effect_arguments = calls.cyclic_effect_arguments.clone();
     }
 
     pub(crate) fn update_effects(&mut self, key: &FunctionKey, effects: &[String]) {
@@ -43,17 +89,296 @@ pub(crate) fn infer_checked_effect_argument_type(
     current_module: Option<&str>,
     current_package: Option<&str>,
     uses: &[UseDecl],
-    bindings: &[Binding],
+    bindings: &PrivateBindings,
     argument_types: &CheckedEffectArgumentTypes,
     adts: &AdtRegistry,
     retry_generic_arguments: bool,
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Option<crate::call_resolution::generic::InstanceArgument> {
+    let (outcome, failures) = infer_effect_argument(
+        expr,
+        Some(expected),
+        current_module,
+        current_package,
+        uses,
+        bindings,
+        argument_types,
+        adts,
+        retry_generic_arguments,
+        effect_declarations,
+    );
+    (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(
+        crate::call_resolution::generic::InstanceArgument {
+            ty: outcome.ty,
+            accepted: outcome.accepted,
+        },
+    )
+}
+
+// Value provenance must survive the read-only effect visitor's Type boundary.
+// The disposable query shares the private checker's lexical and owner facts;
+// it publishes neither tentative bindings nor invocation admission.
+pub(crate) struct EffectExpressionResultFacts {
+    pub(crate) ty: Type,
+    recovery: crate::semantic_model::ResultRecovery,
+    selected_constraints: Option<crate::semantic_model::ResultRecovery>,
+}
+
+impl EffectExpressionResultFacts {
+    pub(crate) fn clean() -> Self {
+        Self {
+            ty: Type::Unknown,
+            recovery: Default::default(),
+            selected_constraints: None,
+        }
+    }
+
+    pub(crate) fn leaf(expr: &Expr) -> Option<Self> {
+        super::expression_inference::infer_private_leaf_type(expr).map(|ty| Self {
+            ty,
+            recovery: Default::default(),
+            selected_constraints: None,
+        })
+    }
+
+    pub(crate) fn for_local(ty: Type, binding: &Binding) -> Self {
+        Self {
+            ty,
+            recovery: binding.private_recovery_only.clone(),
+            selected_constraints: binding.private_selected_constraints.clone(),
+        }
+    }
+
+    pub(crate) fn rejects_value(&self) -> bool {
+        self.recovery.has_recovery()
+            || self
+                .selected_constraints
+                .as_ref()
+                .is_some_and(|fact| fact.has_recovery())
+    }
+
+    pub(crate) fn apply_to_pattern(&self, pattern: &Pattern, bindings: &mut [Binding]) {
+        apply_result_recovery_to_pattern(pattern, &self.recovery, bindings);
+        apply_selected_constraints_to_pattern(
+            pattern,
+            self.selected_constraints.as_ref(),
+            bindings,
+        );
+    }
+
+    pub(crate) fn with_match_scope(self, scope: PrivateMatchScope) -> PrivateMatchScope {
+        scope.with_result_facts(self.recovery, self.selected_constraints)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_effect_expression_result_facts(
+    expr: &Expr,
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+) -> EffectExpressionResultFacts {
+    // Literal values have no selected/recovery dependencies. Do not clone a
+    // lexical/defer environment merely to rediscover that conclusive fact.
+    if let Some(ty) = super::expression_inference::infer_private_leaf_type(expr) {
+        return EffectExpressionResultFacts {
+            ty,
+            recovery: Default::default(),
+            selected_constraints: None,
+        };
+    }
+    // Complete monomorphic local reads already carry their value provenance.
+    // Borrow the binding and its active read refinement; no completion or
+    // function-value selection needs a disposable lexical environment here.
+    if let ExprKind::NamePath { segments, .. } = &expr.kind
+        && let [name] = segments.as_slice()
+        && let Some(index) = bindings.visible_index(name)
+        && bindings[index].generic_scheme.is_none()
+        && !bindings[index].ty.contains_unknown()
+        && empty_record_dictionary_context(&bindings[index].ty, expected).is_none()
+    {
+        let binding = &bindings[index];
+        let ty = bindings.match_refinements.for_binding(index).map_or_else(
+            || binding.ty.clone(),
+            |fact| private_refinement_presentation(&binding.ty, fact),
+        );
+        return EffectExpressionResultFacts {
+            ty,
+            recovery: binding.private_recovery_only.clone(),
+            selected_constraints: binding
+                .private_selected_constraints
+                .clone()
+                .or_else(|| Some(binding.private_recovery_only.clone())),
+        };
+    }
+    let (outcome, _) = infer_effect_argument(
+        expr,
+        expected,
+        current_module,
+        current_package,
+        uses,
+        bindings,
+        argument_types,
+        adts,
+        retry_generic_arguments,
+        effect_declarations,
+    );
+    EffectExpressionResultFacts {
+        ty: outcome.ty,
+        recovery: outcome.recovery_only,
+        selected_constraints: outcome.selected_constraints,
+    }
+}
+
+// Operator mode needs independent shape even from a rejected invocation. No
+// acceptance, completion or failure counter escapes this copy of just the
+// expression's referenced lexical bindings. Cached work stays in its arithmetic
+// region and is never consumed by ordinary argument admission.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_effect_numeric_operand_shape(
+    expr: &Expr,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+    cache: Option<&mut Option<Box<NumericShapeCache>>>,
+) -> Type {
+    if let Some(ty) = argument_types
+        .numeric_syntax
+        .shape(expr, current_module, current_package)
+    {
+        return ty;
+    }
+    infer_numeric_operand_shape(
+        expr,
+        None,
+        current_module,
+        current_package,
+        uses,
+        referenced_private_bindings(expr, bindings),
+        argument_types,
+        adts,
+        Some(effect_declarations),
+        cache,
+    )
+}
+
+// A lexical arithmetic region owns this disposable query state. It never
+// escapes into ordinary admission. Every reused outcome is checked against its
+// current lexical inputs, including incomplete monotypes and capture positions.
+#[derive(Default)]
+pub(crate) struct NumericShapeCache {
+    independent: IndependentArgumentShapes,
+    numeric: independent_shapes::NumericShapes,
+}
+
+// All numeric-mode queries use the same lexical inference, including schemes,
+// propagation and preceding statements. Only the shape escapes; bindings,
+// admission belong exclusively to this disposable query. Region-owned caches
+// retain input-checked evidence only for subsequent disposable shape queries.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn infer_numeric_operand_shape(
+    expr: &Expr,
+    type_parameters: Option<&crate::types::TypeParameterIdentityContext<'_>>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    mut bindings: PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    effect_declarations: Option<EffectArgumentDeclarations<'_>>,
+    cache: Option<&mut Option<Box<NumericShapeCache>>>,
+) -> Type {
+    #[cfg(test)]
+    crate::operator_rules::record_numeric_shape_work();
+    let mut cache = cache.map(|cache| cache.get_or_insert_with(Default::default));
+    let mut failures = 0;
+    let mut context = PrivateSignatureInferContext {
+        current_module,
+        current_package,
+        uses,
+        type_parameters,
+        bindings: &mut bindings,
+        signatures_by_path: Some(&argument_types.signatures),
+        returns_by_path: &argument_types.returns,
+        adts,
+        failures: &mut failures,
+        expected_is_admitted: false,
+        retry_generic_arguments: false,
+        independent_shapes: Some(
+            cache
+                .as_mut()
+                .map(|cache| std::mem::take(&mut cache.independent))
+                .unwrap_or_default(),
+        ),
+        numeric_shapes: cache
+            .as_mut()
+            .map(|cache| std::mem::take(&mut cache.numeric))
+            .unwrap_or_default(),
+        numeric_shape_only: true,
+        effect_declarations: effect_declarations.as_ref(),
+        accepted: true,
+        in_defer: effect_declarations.is_some_and(|d| d.in_defer),
+    };
+    // Detached stable leaves need no cross-query validity key or root cache.
+    // Preserve their ordinary disposable inference path without preparing the
+    // same captures again just to discard a cache at the end of this call.
+    let Some(cache) = cache else {
+        return context.infer_outcome(expr, None).ty;
+    };
+    cache.infer_and_retain(expr, &mut context)
+}
+
+impl NumericShapeCache {
+    fn infer_and_retain(
+        &mut self,
+        expr: &Expr,
+        context: &mut PrivateSignatureInferContext<'_, '_>,
+    ) -> Type {
+        // Both caches validate each node's projected lexical inputs, including
+        // actual refinement facts. An unrelated root capture disappearing must
+        // not discard compatible evidence for an overlapping prefix.
+        let query = independent_shapes::prepare_numeric(expr, context);
+        let ty = if let Some(ty) = query.cached() {
+            ty
+        } else {
+            let ty = context.infer_outcome(expr, None).ty;
+            query.retain(expr, context, &ty);
+            ty
+        };
+        self.independent = context.independent_shapes.take().unwrap_or_default();
+        self.numeric = std::mem::take(&mut context.numeric_shapes);
+        ty
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn infer_effect_argument(
+    expr: &Expr,
+    expected: Option<&Type>,
+    current_module: Option<&str>,
+    current_package: Option<&str>,
+    uses: &[UseDecl],
+    bindings: &PrivateBindings,
+    argument_types: &CheckedEffectArgumentTypes,
+    adts: &AdtRegistry,
+    retry_generic_arguments: bool,
+    effect_declarations: EffectArgumentDeclarations<'_>,
+) -> (PrivateExprInference, usize) {
     let mut bindings = referenced_private_bindings(expr, bindings);
     let mut failures = 0;
     let outcome = infer_private_signature_expr_type_with_expected_kind(
         expr,
-        Some(expected),
+        expected,
         current_module,
         current_package,
         uses,
@@ -65,13 +390,9 @@ pub(crate) fn infer_checked_effect_argument_type(
         Some(&effect_declarations),
         false,
         retry_generic_arguments,
+        false,
     );
-    (failures == 0 && outcome.may_contribute && outcome.ty != Type::Unknown).then_some(
-        crate::call_resolution::generic::InstanceArgument {
-            ty: outcome.ty,
-            accepted: outcome.accepted,
-        },
-    )
+    (outcome, failures)
 }
 
 // Reuse the private checker's argument acceptance and journal rather than
@@ -93,11 +414,12 @@ pub(crate) fn infer_checked_effect_call_instance(
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Option<crate::call_resolution::generic::InstanceProgress> {
     let mut failures = 0;
+    let type_parameters = bindings.caller_type_parameters();
     let mut context = PrivateSignatureInferContext {
         current_module,
         current_package,
         uses,
-        type_parameters: None,
+        type_parameters: type_parameters.as_deref(),
         bindings,
         signatures_by_path: Some(&argument_types.signatures),
         returns_by_path: &argument_types.returns,
@@ -106,8 +428,11 @@ pub(crate) fn infer_checked_effect_call_instance(
         expected_is_admitted: false,
         retry_generic_arguments,
         independent_shapes: None,
+        numeric_shapes: Default::default(),
+        numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
+        in_defer: effect_declarations.in_defer,
     };
     call_inference::infer_private_ordinary_instance(signature, args, expected, &mut context)
 }
@@ -131,11 +456,12 @@ pub(crate) fn infer_checked_effect_call_arguments(
     effect_declarations: EffectArgumentDeclarations<'_>,
 ) -> Option<Vec<Type>> {
     let mut failures = 0;
+    let type_parameters = bindings.caller_type_parameters();
     let mut context = PrivateSignatureInferContext {
         current_module,
         current_package,
         uses,
-        type_parameters: None,
+        type_parameters: type_parameters.as_deref(),
         bindings,
         signatures_by_path: Some(&argument_types.signatures),
         returns_by_path: &argument_types.returns,
@@ -144,19 +470,59 @@ pub(crate) fn infer_checked_effect_call_arguments(
         expected_is_admitted: false,
         retry_generic_arguments,
         independent_shapes: None,
+        numeric_shapes: Default::default(),
+        numeric_shape_only: false,
         effect_declarations: Some(&effect_declarations),
         accepted: true,
+        in_defer: effect_declarations.in_defer,
     };
-    args.iter()
+    checked_argument_evidence(params, variadic, row, args, &mut context)
+}
+
+fn checked_argument_evidence(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    args: &[&Expr],
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> Option<Vec<Type>> {
+    let actuals = args
+        .iter()
         .enumerate()
         .map(|(index, arg)| {
             let param = params.get(index).or(variadic)?;
             let masked = row.map(|row| crate::effect_rows::mask_call_bound_effect_row(param, row));
             let outcome = context.infer_outcome(arg, Some(masked.as_ref().unwrap_or(param)));
-            (outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown)
-                .then_some(outcome.ty)
+            (outcome.is_complete_argument()).then_some(outcome.ty)
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    replay_checked_argument_evidence(params, variadic, row, args, actuals, context)
+}
+
+fn replay_checked_argument_evidence(
+    params: &[Type],
+    variadic: Option<&Type>,
+    row: Option<&str>,
+    args: &[&Expr],
+    mut actuals: Vec<Type>,
+    context: &PrivateSignatureInferContext<'_, '_>,
+) -> Option<Vec<Type>> {
+    if let Some(first) = args.first()
+        && row.is_some()
+        && context.signatures_by_path.is_some_and(|signatures| {
+            !signatures.cyclic_effect_arguments.is_empty()
+                || signatures.effect_observations.is_some()
+        })
+    {
+        let mut comparisons = actuals
+            .into_iter()
+            .enumerate()
+            .map(|(index, actual)| Some((params.get(index).or(variadic)?, actual)))
+            .collect::<Option<Vec<_>>>()?;
+        call_inference::replay_private_row_comparisons(first, row, &mut comparisons, context);
+        actuals = comparisons.into_iter().map(|(_, actual)| actual).collect();
+    }
+    Some(actuals)
 }
 
 // Advance the lexical monotypes after one evaluated expression. Reuse the
@@ -228,6 +594,7 @@ pub(crate) fn complete_effect_expression_bindings(
         Some(&effect_declarations),
         false,
         true,
+        false,
     );
     if failures == 0
         && outcome.accepted

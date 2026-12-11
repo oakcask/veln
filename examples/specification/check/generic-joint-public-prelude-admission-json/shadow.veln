@@ -1,0 +1,15 @@
+use first
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn int_to_string(x: Int) -> String effects [random]
+ "shadow"
+end
+pub fn caller() -> () effects [net, random]
+ sink<Int>(begin
+ int_to_string(1)
+ 1
+ end)
+ ()
+end

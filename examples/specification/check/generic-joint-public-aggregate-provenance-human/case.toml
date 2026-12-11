@@ -1,0 +1,12 @@
+# Compiler/CLI contract: report only original joint-value refusals with their
+# generic declaration notes, not mismatches or net effects derived from an
+# ineligible collection member or constructor payload.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

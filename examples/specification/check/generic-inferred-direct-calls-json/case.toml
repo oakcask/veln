@@ -172,13 +172,10 @@ equals = "type_parameter_declaration"
 path = "diagnostics.3.related.1.span"
 equals = {"file":"main.veln","start":{"line":10,"column":11,"offset":177},"end":{"line":10,"column":12,"offset":178}}
 
+# A discarded non-tail call has no enclosing return-result constraint.
 [[json_assert]]
-path = "diagnostics.3.related.2.kind"
-equals = "generic_result_context"
-
-[[json_assert]]
-path = "diagnostics.3.related.2.span"
-equals = {"file":"main.veln","start":{"line":22,"column":1,"offset":322},"end":{"line":35,"column":1,"offset":673}}
+path = "diagnostics.3.related"
+length = 2
 
 [[json_assert]]
 path = "diagnostics.4.id"

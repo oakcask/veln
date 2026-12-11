@@ -1,0 +1,6 @@
+effect Hidden
+ value() -> Int
+end
+pub effect Visible
+ value() -> Int
+end

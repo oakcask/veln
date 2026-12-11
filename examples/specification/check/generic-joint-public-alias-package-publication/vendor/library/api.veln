@@ -1,0 +1,17 @@
+pub type State
+	pub Visible
+	Hidden
+end
+
+fn original<T, effect E>(value: T) -> State::Hidden
+	Hidden
+end
+
+pub fn direct = original
+pub fn chained = direct
+
+fn identity<T, effect E>(value: T) -> T
+	value
+end
+
+pub fn okay = identity

@@ -1,0 +1,8 @@
+use sink_210
+use consume_210
+use local_210
+pub fn main() -> () effects [net, stdio]
+ stdio::println(int_to_string(sink_210::caller()))
+ stdio::println(int_to_string(consume_210::caller()))
+ stdio::println(int_to_string(local_210::caller()))
+end

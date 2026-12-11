@@ -1,0 +1,16 @@
+# Compiler/backend contract: nested lexical arithmetic keeps Float mode through
+# core/IR, widens Int operands at the numeric call boundary, and leaves locals Int.
+fn mixed(small: Int, large: Float) -> () effects [stdio]
+	let value = -small * large / 2
+	let unchanged: Int = small
+	if value == -1.5
+		stdio::println("mixed")
+	else
+		stdio::println("wrong mode")
+	end
+	stdio::println(int_to_string(unchanged))
+end
+
+pub fn main() -> () effects [stdio]
+	mixed(2, 1.5)
+end

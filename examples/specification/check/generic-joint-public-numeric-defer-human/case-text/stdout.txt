@@ -1,0 +1,15 @@
+main.veln:39:16: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:10:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:39:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:39:10: Expected result `Float` constrains this call here.
+  note: main.veln:32:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:16:11: Effect row `E` declared here.
+  note: main.veln:16:12: Type parameter `T` declared here.
+main.veln:46:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:47:2: Call to `wrapper` requires this effect.
+main.veln:72:1: error[effect.missing_public]: public function uses undeclared effect `net`
+  note: main.veln:73:2: Call to `accepted_wrapper` requires this effect.
+main.veln:72:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:73:2: Call to `accepted_wrapper` requires this effect.
+main.veln:72:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:73:2: Call to `accepted_wrapper` requires this effect.

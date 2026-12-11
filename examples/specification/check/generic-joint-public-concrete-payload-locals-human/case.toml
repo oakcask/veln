@@ -1,0 +1,9 @@
+# Compiler/human diagnostic contract: saved rejected constructor callbacks do
+# not add net, while independent fs and a clean payload's db retain call notes.
+command = ["check", "."]
+exit = 1
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+[stderr]
+format = "empty"

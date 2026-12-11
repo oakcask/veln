@@ -1,11 +1,10 @@
 use super::super::private_companion_effect_target_diagnostic;
 use crate::effects::KNOWN_EFFECT_LABELS;
-use crate::semantic_model::Type;
 use crate::type_syntax::parse_type_annotation;
 use crate::types::{TypeEnvironment, signatures::UserEffectPathResolution};
 use veln_ast::{Function, FunctionKind, Visibility};
 use veln_diagnostics::{Diagnostic, DiagnosticKind, JsonValue, Severity};
-use veln_source::SourceSpan;
+use veln_source::{LineCol, SourceSpan};
 
 pub(crate) fn check_declared_effect_labels(
     function: &Function,
@@ -227,6 +226,121 @@ fn check_function_type_effect_labels(
     diagnostics
 }
 
+struct TypeEffectAnnotation<'a> {
+    text: &'a str,
+    span: &'a SourceSpan,
+    labels: &'a [(String, SourceSpan)],
+}
+
+struct TypeEffectEntry {
+    label: String,
+    span: SourceSpan,
+}
+
+impl TypeEffectAnnotation<'_> {
+    fn effect_clauses(&self) -> Vec<Vec<TypeEffectEntry>> {
+        let mut clauses = Vec::new();
+        let mut occurrence = 0;
+        let mut search_from = 0;
+        let mut fallback_position = self.span.start;
+        while let Some(relative) = self.text[search_from..].find("effects") {
+            let keyword = search_from + relative;
+            search_from = keyword + "effects".len();
+            if self.text[..keyword]
+                .chars()
+                .next_back()
+                .is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
+            {
+                continue;
+            }
+            let after_keyword = &self.text[search_from..];
+            let Some(clause) = after_keyword.trim_start().strip_prefix('[') else {
+                continue;
+            };
+            let open = self.text.len() - clause.len();
+            let Some(close_relative) = clause.find(']') else {
+                break;
+            };
+            let close = open + close_relative;
+            clauses.push(self.clause_entries(open..close, &mut occurrence, &mut fallback_position));
+            search_from = close + 1;
+        }
+        clauses
+    }
+
+    fn clause_entries(
+        &self,
+        range: std::ops::Range<usize>,
+        occurrence: &mut usize,
+        fallback_position: &mut LineCol,
+    ) -> Vec<TypeEffectEntry> {
+        let mut entries = Vec::new();
+        let mut offset = range.start;
+        for part in self.text[range].split(',') {
+            let label = part.trim();
+            let start = offset + part.len() - part.trim_start().len();
+            offset += part.len() + 1;
+            if label.is_empty() {
+                continue;
+            }
+            // Metadata and clause entries are both in source order. Count
+            // every entry, including known labels and bound rows, rather
+            // than counting diagnostics or searching by label spelling.
+            let span = self
+                .labels
+                .get(*occurrence)
+                .map(|(_, span)| span.clone())
+                .unwrap_or_else(|| {
+                    type_effect_span(self.text, self.span, start, label.len(), fallback_position)
+                });
+            entries.push(TypeEffectEntry {
+                label: label.split_whitespace().collect(),
+                span,
+            });
+            *occurrence += 1;
+        }
+        entries
+    }
+}
+
+pub(crate) fn check_local_type_effect_labels(
+    annotation: &str,
+    annotation_span: &SourceSpan,
+    labels: &[(String, SourceSpan)],
+    function: &Function,
+    environment: &TypeEnvironment,
+) -> Vec<Diagnostic> {
+    check_type_effect_annotation(
+        &TypeEffectAnnotation {
+            text: annotation,
+            span: annotation_span,
+            labels,
+        },
+        function,
+        environment,
+        "local_type",
+    )
+}
+
+pub(crate) fn check_explicit_type_effect_labels(
+    annotation: &str,
+    annotation_span: &SourceSpan,
+    labels: &[(String, SourceSpan)],
+    function: &Function,
+    environment: &TypeEnvironment,
+) -> Vec<Diagnostic> {
+    check_type_effect_annotation(
+        &TypeEffectAnnotation {
+            text: annotation,
+            span: annotation_span,
+            labels,
+        },
+        function,
+        environment,
+        "explicit_type_argument",
+    )
+}
+
 pub(crate) fn check_type_effect_labels(
     annotation: &str,
     annotation_span: &SourceSpan,
@@ -234,53 +348,44 @@ pub(crate) fn check_type_effect_labels(
     environment: &TypeEnvironment,
     boundary: &'static str,
 ) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
-    diagnostics.extend(check_annotation_effect_rows(
-        annotation,
-        annotation_span,
-        function,
-        boundary,
-    ));
-    let Ok(ty) = parse_type_annotation(annotation) else {
-        return diagnostics;
-    };
-    collect_unknown_type_effects(
-        &ty,
-        annotation,
-        annotation_span,
+    check_type_effect_annotation(
+        &TypeEffectAnnotation {
+            text: annotation,
+            span: annotation_span,
+            labels: &[],
+        },
         function,
         environment,
         boundary,
-        &mut diagnostics,
-    );
+    )
+}
+
+fn check_type_effect_annotation(
+    annotation: &TypeEffectAnnotation<'_>,
+    function: &Function,
+    environment: &TypeEnvironment,
+    boundary: &'static str,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let clauses = annotation.effect_clauses();
+    diagnostics.extend(check_annotation_effect_rows(&clauses, function, boundary));
+    if parse_type_annotation(annotation.text).is_err() {
+        return diagnostics;
+    }
+    collect_unknown_type_effects(&clauses, function, environment, boundary, &mut diagnostics);
     diagnostics
 }
 
 fn check_annotation_effect_rows(
-    annotation: &str,
-    annotation_span: &SourceSpan,
+    clauses: &[Vec<TypeEffectEntry>],
     function: &Function,
     boundary: &'static str,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let mut search_from = 0;
-    while let Some(relative_effects) = annotation[search_from..].find("effects") {
-        let effects_offset = search_from + relative_effects;
-        let Some(open_relative) = annotation[effects_offset..].find('[') else {
-            break;
-        };
-        let open = effects_offset + open_relative;
-        let Some(close_relative) = annotation[open..].find(']') else {
-            break;
-        };
-        let close = open + close_relative;
-        let entries = annotation[open + 1..close]
-            .split(',')
-            .map(str::trim)
-            .collect::<Vec<_>>();
+    for entries in clauses {
         let mut row_seen = false;
         for (index, entry) in entries.iter().enumerate() {
-            let Some(row) = entry.strip_prefix("...") else {
+            let Some(row) = entry.label.strip_prefix("...") else {
                 continue;
             };
             if row_seen {
@@ -289,7 +394,7 @@ fn check_annotation_effect_rows(
                     "effect.row_multiple",
                     "effect set has more than one row tail".to_string(),
                     row,
-                    type_effect_span(annotation, annotation_span, entry),
+                    Some(entry.span.clone()),
                     boundary,
                 ));
             }
@@ -299,7 +404,7 @@ fn check_annotation_effect_rows(
                     "effect.row_non_final",
                     "effect row tail must be the final effect".to_string(),
                     row,
-                    type_effect_span(annotation, annotation_span, entry),
+                    Some(entry.span.clone()),
                     boundary,
                 ));
             }
@@ -313,138 +418,65 @@ fn check_annotation_effect_rows(
                     "effect.row_unbound",
                     format!("effect row variable `{row}` is not bound"),
                     row,
-                    type_effect_span(annotation, annotation_span, entry),
+                    Some(entry.span.clone()),
                     boundary,
                 ));
             }
             row_seen = true;
         }
-        search_from = close + 1;
     }
     diagnostics
 }
 
 fn collect_unknown_type_effects(
-    ty: &Type,
-    annotation: &str,
-    annotation_span: &SourceSpan,
+    clauses: &[Vec<TypeEffectEntry>],
     function: &Function,
     environment: &TypeEnvironment,
     boundary: &'static str,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    match ty {
-        Type::Function {
-            params,
-            variadic,
-            return_type,
-            effects,
-        } => {
-            for effect in effects {
-                if effect_row_name(effect).is_some() {
-                    continue;
-                }
-                if KNOWN_EFFECT_LABELS.contains(&effect.as_str()) {
-                    continue;
-                }
-                let segments = effect.split("::").map(str::to_string).collect::<Vec<_>>();
-                match environment.resolve_user_effect_path_in_owner(
-                    &segments,
-                    function.module_name.as_deref(),
-                    function.package_name.as_deref(),
-                ) {
-                    UserEffectPathResolution::Found(_) => {}
-                    UserEffectPathResolution::QuarantinedImportTarget => {}
-                    UserEffectPathResolution::PrivateCompanionTargetMismatch {
-                        effect: signature,
-                        access,
-                    } => diagnostics.push(private_companion_effect_target_diagnostic(
-                        function.node_id.display(function.kind.node_prefix()),
-                        boundary,
-                        effect,
-                        signature,
-                        access,
-                        type_effect_span(annotation, annotation_span, effect)
-                            .unwrap_or_else(|| annotation_span.clone()),
-                    )),
-                    UserEffectPathResolution::Missing => {
-                        diagnostics.push(unknown_type_effect_diagnostic(
-                            function,
-                            effect,
-                            annotation,
-                            annotation_span,
-                            boundary,
-                        ))
-                    }
-                }
-            }
-            for param in params {
-                collect_unknown_type_effects(
-                    param,
-                    annotation,
-                    annotation_span,
-                    function,
-                    environment,
-                    boundary,
-                    diagnostics,
-                );
-            }
-            if let Some(variadic) = variadic {
-                collect_unknown_type_effects(
-                    variadic,
-                    annotation,
-                    annotation_span,
-                    function,
-                    environment,
-                    boundary,
-                    diagnostics,
-                );
-            }
-            collect_unknown_type_effects(
-                return_type,
-                annotation,
-                annotation_span,
-                function,
-                environment,
+    // Validate the written occurrences, not a traversal of the semantic type.
+    // In source order, nested parameter/result clauses precede the outer
+    // function's clause. A semantic walk that visits outer effects first (or
+    // collapses repeated type structure) cannot index source metadata safely.
+    for entry in clauses.iter().flatten() {
+        let effect = &entry.label;
+        if effect_row_name(effect).is_some() || KNOWN_EFFECT_LABELS.contains(&effect.as_str()) {
+            continue;
+        }
+        let segments = effect.split("::").map(str::to_string).collect::<Vec<_>>();
+        match environment.resolve_user_effect_path_in_owner(
+            &segments,
+            function.module_name.as_deref(),
+            function.package_name.as_deref(),
+        ) {
+            UserEffectPathResolution::Found(_)
+            | UserEffectPathResolution::QuarantinedImportTarget => {}
+            UserEffectPathResolution::PrivateCompanionTargetMismatch {
+                effect: signature,
+                access,
+            } => diagnostics.push(private_companion_effect_target_diagnostic(
+                function.node_id.display(function.kind.node_prefix()),
                 boundary,
-                diagnostics,
-            );
+                effect,
+                signature,
+                access,
+                entry.span.clone(),
+            )),
+            UserEffectPathResolution::Missing => diagnostics.push(unknown_type_effect_diagnostic(
+                function,
+                effect,
+                &entry.span,
+                boundary,
+            )),
         }
-        Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
-            for arg in args {
-                collect_unknown_type_effects(
-                    arg,
-                    annotation,
-                    annotation_span,
-                    function,
-                    environment,
-                    boundary,
-                    diagnostics,
-                );
-            }
-        }
-        Type::Record(fields) => {
-            for (_, field) in fields {
-                collect_unknown_type_effects(
-                    field,
-                    annotation,
-                    annotation_span,
-                    function,
-                    environment,
-                    boundary,
-                    diagnostics,
-                );
-            }
-        }
-        Type::Unknown => {}
     }
 }
 
 fn unknown_type_effect_diagnostic(
     function: &Function,
     effect: &str,
-    annotation: &str,
-    annotation_span: &SourceSpan,
+    span: &SourceSpan,
     boundary: &'static str,
 ) -> Diagnostic {
     Diagnostic::new(
@@ -452,7 +484,7 @@ fn unknown_type_effect_diagnostic(
         Severity::Error,
         DiagnosticKind::Effect,
         format!("function type effect `{effect}` is not known"),
-        type_effect_span(annotation, annotation_span, effect),
+        Some(span.clone()),
         JsonValue::object([
             ("phase", JsonValue::string("effect")),
             (
@@ -472,46 +504,34 @@ fn unknown_type_effect_diagnostic(
 fn type_effect_span(
     annotation: &str,
     annotation_span: &SourceSpan,
-    effect: &str,
-) -> Option<SourceSpan> {
-    let offset = effect_offset_in_effect_clause(annotation, effect)?;
-    let prefix_columns = annotation[..offset].chars().count();
-    let effect_columns = effect.chars().count();
-    Some(SourceSpan {
+    offset: usize,
+    len: usize,
+    position: &mut LineCol,
+) -> SourceSpan {
+    // Entries arrive in source order. Advance from the previous fallback
+    // entry instead of rescanning the annotation prefix for every label.
+    let previous_offset = position.offset - annotation_span.start.offset;
+    advance_type_effect_position(position, &annotation[previous_offset..offset]);
+    let start = *position;
+    advance_type_effect_position(position, &annotation[offset..offset + len]);
+    SourceSpan {
         file: annotation_span.file.clone(),
-        start: veln_source::LineCol {
-            line: annotation_span.start.line,
-            column: annotation_span.start.column + prefix_columns,
-            offset: annotation_span.start.offset + offset,
-        },
-        end: veln_source::LineCol {
-            line: annotation_span.start.line,
-            column: annotation_span.start.column + prefix_columns + effect_columns,
-            offset: annotation_span.start.offset + offset + effect.len(),
-        },
+        start,
+        end: *position,
         generated_origin: None,
-    })
+    }
 }
 
-fn effect_offset_in_effect_clause(annotation: &str, effect: &str) -> Option<usize> {
-    let mut search_from = 0;
-    while let Some(relative_effects) = annotation[search_from..].find("effects") {
-        let effects_offset = search_from + relative_effects;
-        let clause = &annotation[effects_offset..];
-        let Some(open_relative) = clause.find('[') else {
-            break;
-        };
-        let open = effects_offset + open_relative;
-        let Some(close_relative) = annotation[open..].find(']') else {
-            break;
-        };
-        let close = open + close_relative;
-        if let Some(relative_effect) = annotation[open + 1..close].find(effect) {
-            return Some(open + 1 + relative_effect);
+fn advance_type_effect_position(position: &mut LineCol, text: &str) {
+    for ch in text.chars() {
+        position.offset += ch.len_utf8();
+        if ch == '\n' {
+            position.line += 1;
+            position.column = 1;
+        } else {
+            position.column += 1;
         }
-        search_from = close + 1;
     }
-    None
 }
 
 fn declared_effect_boundary(function: &Function) -> &'static str {

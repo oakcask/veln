@@ -1,0 +1,98 @@
+main.veln:38:16: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:14:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:38:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:38:10: Expected result `Float` constrains this call here.
+  note: main.veln:34:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:20:11: Effect row `E` declared here.
+  note: main.veln:20:12: Type parameter `T` declared here.
+main.veln:32:6: error[type.local_inference_incomplete]: omitted local binding `xs` has no concrete inferred type
+  note: main.veln:32:6: Add a type annotation or a later same-function use that fixes the type.
+main.veln:43:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:44:2: Call to `minimal` requires this effect.
+main.veln:53:16: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:14:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:53:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:53:10: Expected result `Float` constrains this call here.
+  note: main.veln:49:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:20:11: Effect row `E` declared here.
+  note: main.veln:20:12: Type parameter `T` declared here.
+main.veln:60:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:61:2: Call to `omitted` requires this effect.
+main.veln:70:16: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:14:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:70:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:70:10: Expected result `Float` constrains this call here.
+  note: main.veln:66:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:20:11: Effect row `E` declared here.
+  note: main.veln:20:12: Type parameter `T` declared here.
+main.veln:77:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:78:2: Call to `expected_only` requires this effect.
+main.veln:87:16: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:14:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:87:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:87:10: Expected result `Float` constrains this call here.
+  note: main.veln:83:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:20:11: Effect row `E` declared here.
+  note: main.veln:20:12: Type parameter `T` declared here.
+main.veln:94:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:95:2: Call to `explicit_inner` requires this effect.
+main.veln:104:16: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:14:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:104:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:104:10: Expected result `Float` constrains this call here.
+  note: main.veln:100:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:20:11: Effect row `E` declared here.
+  note: main.veln:20:12: Type parameter `T` declared here.
+main.veln:111:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:112:2: Call to `monomorphic_inner` requires this effect.
+main.veln:119:28: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:11:13: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:119:28: Argument 1 contributes to this call's type constraints.
+  note: main.veln:119:19: Expected result `Float` constrains this call here.
+  note: main.veln:119:4: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:2:8: Type parameter `T` declared here.
+  note: main.veln:117:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:20:11: Effect row `E` declared here.
+  note: main.veln:20:12: Type parameter `T` declared here.
+main.veln:129:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:130:2: Call to `invalid_omitted` requires this effect.
+main.veln:129:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:130:2: Call to `invalid_omitted` requires this effect.
+main.veln:129:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:130:2: Call to `invalid_omitted` requires this effect.
+main.veln:137:19: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:137:4: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:2:8: Type parameter `T` declared here.
+  note: main.veln:135:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:20:11: Effect row `E` declared here.
+  note: main.veln:20:12: Type parameter `T` declared here.
+main.veln:147:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:148:2: Call to `invalid_literal` requires this effect.
+main.veln:147:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:148:2: Call to `invalid_literal` requires this effect.
+main.veln:147:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:148:2: Call to `invalid_literal` requires this effect.
+main.veln:177:16: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:14:10: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:177:16: Argument 1 contributes to this call's type constraints.
+  note: main.veln:177:10: Expected result `Float` constrains this call here.
+  note: main.veln:169:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:20:11: Effect row `E` declared here.
+  note: main.veln:20:12: Type parameter `T` declared here.
+main.veln:184:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:185:2: Call to `fixed_comparison` requires this effect.
+main.veln:191:31: error[type.mismatch]: expected `Float`, but found `Int`
+  note: main.veln:11:13: Type parameter `T` declared here; supply an annotation or explicit type arguments if needed.
+  note: main.veln:191:31: Argument 1 contributes to this call's type constraints.
+  note: main.veln:191:22: Expected result `Float` constrains this call here.
+  note: main.veln:191:4: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:2:8: Type parameter `T` declared here.
+  note: main.veln:189:2: Explicit type arguments fix this call's parameter types here.
+  note: main.veln:20:11: Effect row `E` declared here.
+  note: main.veln:20:12: Type parameter `T` declared here.
+main.veln:205:1: error[effect.missing_public]: public function uses undeclared effect `random`
+  note: main.veln:206:2: Call to `invalid_comparison` requires this effect.
+main.veln:205:1: error[effect.missing_public]: public function uses undeclared effect `fs`
+  note: main.veln:206:2: Call to `invalid_comparison` requires this effect.
+main.veln:205:1: error[effect.missing_public]: public function uses undeclared effect `db`
+  note: main.veln:206:2: Call to `invalid_comparison` requires this effect.

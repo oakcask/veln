@@ -19,28 +19,6 @@ impl std::ops::DerefMut for ShallowTypeQuery {
 }
 
 impl<'a> FunctionChecker<'a> {
-    pub(super) fn numeric_operand_type(
-        &self,
-        expected_result: Option<&ExpectedType>,
-        operands: &[&Expr],
-    ) -> Option<Type> {
-        if expected_result.is_some_and(|expected| expected.ty == Type::float()) {
-            return Some(Type::float());
-        }
-        let mut complete = true;
-        for expr in operands {
-            match self.shallow_expr_type(expr) {
-                Some(ty) if ty == Type::float() => return Some(ty),
-                Some(ty) if !ty.contains_unknown() => {}
-                _ => complete = false,
-            }
-        }
-        // Failure to answer this read-only query is not an Int constraint.
-        // The checker can type those operands once without a fabricated result
-        // context, then validate the numeric operation using the actual types.
-        complete.then(Type::int)
-    }
-
     fn shallow_generic_function(&self, callee: &Expr) -> Option<&FunctionSignature> {
         if !matches!(callee.kind, ExprKind::NamePath { .. }) {
             return None;
@@ -478,7 +456,8 @@ impl<'a> FunctionChecker<'a> {
                 self.function,
                 self.environment,
             )?;
-            if !crate::call_resolution::generic::in_direct_scope(&scheme, self.environment) {
+            if !crate::call_resolution::generic::in_explicit_direct_scope(&scheme, self.environment)
+            {
                 return None;
             }
             return (arguments.len() == scheme.type_parameters.len()

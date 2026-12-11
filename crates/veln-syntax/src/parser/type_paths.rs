@@ -4,6 +4,32 @@ pub(super) fn type_paths_from_tokens(
     source: &SourceFile,
     tokens: &[Token],
 ) -> Vec<TypePathSegments> {
+    // Metadata scanning needs individual closing angles, just like the type
+    // argument parser. Otherwise a packed `>>` or `>>>` makes a nested nominal
+    // application look unapplied and silently prevents checked call lowering.
+    let expanded = tokens
+        .iter()
+        .any(|token| closing_angle_count(token.kind) > 1)
+        .then(|| {
+            let mut expanded = Vec::with_capacity(tokens.len());
+            for token in tokens {
+                let count = closing_angle_count(token.kind);
+                if count > 1 {
+                    expanded.extend((0..count).map(|offset| Token {
+                        kind: TokenKind::Greater,
+                        text: ">".to_string(),
+                        range: TextRange::new(
+                            token.range.start + offset,
+                            token.range.start + offset + 1,
+                        ),
+                    }));
+                } else {
+                    expanded.push(token.clone());
+                }
+            }
+            expanded
+        });
+    let tokens = expanded.as_deref().unwrap_or(tokens);
     let mut paths = Vec::new();
     let mut cursor = 0usize;
     while cursor < tokens.len() {
@@ -165,18 +191,33 @@ pub(super) fn bounded_type_application_text(
 }
 
 fn generic_application(tokens: &[Token], opener: usize) -> Option<(usize, usize)> {
-    let mut depth = 0usize;
+    // A nominal argument can itself contain callback parameters, record
+    // fields, or effect lists. Only commas at this application's own delimiter
+    // level separate its arguments; inner nominal applications are scanned
+    // independently and retain their own arities.
+    let mut delimiters = Vec::new();
     let mut argument_count = 1usize;
     for (index, token) in tokens.iter().enumerate().skip(opener) {
         match token.kind {
-            TokenKind::Less => depth += 1,
-            TokenKind::Greater => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
+            TokenKind::Less | TokenKind::LParen | TokenKind::LBrace | TokenKind::LBracket => {
+                delimiters.push(token.kind);
+            }
+            TokenKind::Greater | TokenKind::RParen | TokenKind::RBrace | TokenKind::RBracket => {
+                let opener = match token.kind {
+                    TokenKind::Greater => TokenKind::Less,
+                    TokenKind::RParen => TokenKind::LParen,
+                    TokenKind::RBrace => TokenKind::LBrace,
+                    TokenKind::RBracket => TokenKind::LBracket,
+                    _ => unreachable!(),
+                };
+                if delimiters.pop() != Some(opener) {
+                    return None;
+                }
+                if delimiters.is_empty() {
                     return Some((argument_count, index + 1));
                 }
             }
-            TokenKind::Comma if depth == 1 => argument_count += 1,
+            TokenKind::Comma if delimiters.len() == 1 => argument_count += 1,
             _ => {}
         }
     }
@@ -211,4 +252,50 @@ pub(super) fn is_type_path_segment(token: &Token) -> bool {
         token.kind,
         TokenKind::Ident | TokenKind::Callsite | TokenKind::Hole
     )
+}
+
+// Effect entries are not ordinary type paths. Retain their token spans before
+// normalizing type text so local diagnostics also work across whitespace and
+// line boundaries.
+pub(super) fn annotation_effect_spans(
+    source: &SourceFile,
+    tokens: &[Token],
+) -> Vec<(String, SourceSpan)> {
+    let mut entries = Vec::new();
+    let mut cursor = 0;
+    while cursor < tokens.len() {
+        if tokens[cursor].kind != TokenKind::Effects
+            || tokens
+                .get(cursor + 1)
+                .is_none_or(|t| t.kind != TokenKind::LBracket)
+        {
+            cursor += 1;
+            continue;
+        }
+        cursor += 2;
+        while cursor < tokens.len() && tokens[cursor].kind != TokenKind::RBracket {
+            let start = cursor;
+            while cursor < tokens.len()
+                && !matches!(tokens[cursor].kind, TokenKind::Comma | TokenKind::RBracket)
+            {
+                cursor += 1;
+            }
+            if cursor > start {
+                entries.push((
+                    tokens[start..cursor]
+                        .iter()
+                        .map(|t| t.text.as_str())
+                        .collect(),
+                    source.span(tokens[start].range.cover(tokens[cursor - 1].range)),
+                ));
+            }
+            if tokens
+                .get(cursor)
+                .is_some_and(|t| t.kind == TokenKind::Comma)
+            {
+                cursor += 1;
+            }
+        }
+    }
+    entries
 }

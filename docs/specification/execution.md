@@ -70,9 +70,9 @@ callback factory and value argument. Its source comments identify the type
 substitution, result-row, and erased callback failures detected by those
 observations. The method-table tests above check one shared Object descriptor
 per declaration and no extra type or row parameters. Joint omitted-argument
-inference, public joint scheme aliases, and artifact-only linkage are not part
-of this boundary. Transparent local joint aliases use the
-[local alias boundary](#local-scheme-alias-execution).
+inference and artifact-only linkage are not part of this boundary. Transparent
+local and public joint aliases use the [local](#local-scheme-alias-execution)
+and [public alias boundaries](#public-scheme-alias-execution).
 
 ## Inferred generic call execution
 
@@ -314,25 +314,93 @@ monotype function value from a joint scheme.
 and re-export chains use the terminal declaration's existing shared JVM body.
 Each checked instance retains its concrete parameter and result types in checked
 core and typed IR. An alias adds neither a specialized method nor runtime type
-parameters. A selected monomorphic function value calls the same owning body
-through the existing indirect-call boundary. Source-loaded dependency exports
-and module import aliases change lookup, not linkage or representation.
+parameters. For an ordinary-only scheme, a selected monomorphic function value
+calls the same owning body through the existing indirect-call boundary.
+Source-loaded dependency exports and module import aliases change lookup, not
+linkage or representation.
 
-Creating an alias or selecting its function value does not execute the body.
-Calls evaluate arguments once in source order and retain the original
+An invalid explicit type argument inside a joint call remains a source error
+when the nested callee is compiler-known. `run` must reject an unknown effect
+in that annotation before executing the enclosing generic body; early effect
+inference refusing the instance cannot make the same source executable.
+The [`refused annotation example`](../../examples/specification/run/generic-joint-public-annotation-selection-refused/)
+checks that no body output or JVM artifact is produced. Its
+[`legal counterpart`](../../examples/specification/run/generic-joint-public-annotation-selection-accepted/)
+uses a valid type argument and declares both independent evaluation and
+invocation effects, then observes the shared body exactly once.
+
+Creating an alias or selecting an ordinary-only function value does not execute
+the body. Calls evaluate arguments once in source order and retain the original
 invocation effects, including through inferred private wrappers. Completing a
-pending call result does not replay the call. Primitive boxing, records, ADTs,
-and monomorphic callbacks cross the same representation boundary as direct
-instances. Reversing concrete type uses does not specialize the alias.
+pending ordinary-only call result does not replay the call. Primitive boxing,
+records, ADTs, and monomorphic callbacks cross the same representation boundary
+as direct instances. Reversing concrete type uses does not specialize the alias.
 
 The checked [`JVM example`](../../examples/specification/run/generic-public-scheme-aliases/)
 observes direct and selected-value linkage through a dependency package's public
 alias chain, nominally distinct ADTs, and ordered argument/body effects. The
 [`method-table test`](../../crates/veln-backend-jvm/src/tests/generic_explicit_direct_calls.rs)
 checks one Object method per original declaration and no alias-specific body.
-This boundary requires declaration sources and ordinary binders without an
-effect-row binder; artifact-only and joint public type/row scheme-alias linkage
-remain unsupported.
+A joint public scheme also uses the original shared body. Its complete
+ordinary arguments and inferred row survive checked core and typed IR,
+including callback parameter and result effects. When an accepted instance
+[determines an omitted private result](types.md#inference-rules), the wrapper
+signature and its caller's unannotated local retain that concrete result type
+in checked core and typed IR. A valid nominal callback annotation does not
+require a wrapper result annotation or a caller expected type for this
+preservation. The
+[`private-result lowering tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/nominal_private_results.rs)
+check those type facts for local, imported, and source-dependency aliases.
+A non-tail expression statement
+discards the returned value, not execution of the call: arguments and the owning
+body still run once in source order, with their required effects. Discarding an
+`Int` or `String` result in a function returning `()` does not constrain that
+instance to return `()` or fix the scheme for later calls. The checked
+[`joint public JVM example`](../../examples/specification/run/generic-joint-public-explicit-aliases/)
+observes independent type/row instances through dependency exports, nominal
+ADT and callback transport, inert creation, and ordered single argument
+evaluation. Dependency-owned ADTs retain their nested arguments across the
+shared body, such as `Item<Vec<Int>>` and `Item<Option<Vec<Int>>>`; matching
+the returned payload observes the same container values. The example checks
+both shapes through re-exports and a transparent local alias. The same boundary
+preserves callback and record payloads such as `Item<fn(Int, Int) -> Int>` and
+`Item<{a: Int, b: Int}>`. Their internal commas do not introduce additional
+arguments to `Item`. The example calls the returned binary callback and reads
+both returned record fields. It also observes
+an effectful discarded call through a transparent local alias and accepts
+discarded results through direct declarations and
+dependency re-exports. The method-table test also checks that joint aliases add
+no body or runtime type/row arguments. The
+[`admission-recovery JVM example`](../../examples/specification/run/generic-joint-public-admission-recovery/)
+also executes the owning body for module-data and literal-pattern match
+arguments, with results discarded through private wrappers. The corresponding
+[`check example`](../../examples/specification/check/generic-joint-public-admission-recovery-json/)
+requires their inferred invocation effects at the public boundary.
+The [`context-admission JVM example`](../../examples/specification/run/generic-joint-public-admission-contexts/)
+also checks accepted numeric widening, refined and inline `Result` propagation,
+and legal deferred calls through the same shared body. Argument and body markers
+detect replay or omission independently of the returned values.
+An explicit `Int` instance used as a `Float` operator operand still calls the
+same owning body with its `Int` parameter and result representation. Numeric
+widening occurs at the operator boundary, not by selecting a `Float` instance.
+The [`numeric-operand JVM example`](../../examples/specification/run/generic-joint-public-numeric-operand-calls/)
+observes single, left-to-right evaluation through public and transparent local
+aliases for arithmetic, comparison, and unary negation.
+A monomorphic higher-order callback produced by an ordinary generic function
+can cross the same joint-call boundary. Its nested parameter and result
+effects retain their static variance without adding runtime type arguments.
+A legal qualified generic annotation inside the argument block neither omits
+nor replays the owning body. The
+[`nested-callable annotation example`](../../examples/specification/run/generic-joint-public-nested-callable-annotations/)
+executes these accepted forms through the shared JVM body.
+Mutually compatible recursive callback bounds also retain the original body
+linkage. The [`stable shared-row example`](../../examples/specification/run/generic-joint-public-stable-shared-rows/)
+executes ordinary higher-order factories and their accepted joint consumers
+through direct, public, and transparent local calls in reverse declaration order.
+Transporting those callback values does not invoke their bodies.
+This boundary requires declaration sources;
+artifact-only linkage, omitted-argument joint inference, and joint monotype
+function-value selection remain unsupported.
 
 ## Runtime readiness and host boundaries
 
@@ -639,6 +707,15 @@ zero boundaries. The
 evidence covers that agreement together with exponent notation, integer and
 addition token boundaries, finite-subnormal values, and positive- and
 negative-zero execution.
+
+Numeric operators preserve the selected `Int` or `Float` mode through checked
+core and typed IR. Mixed arithmetic widens an `Int` value at the numeric call
+boundary without changing the source local's type. With `small = 2` and
+`large = 1.5`, `-small * large / 2` therefore evaluates to `-1.5`, while
+`small` remains usable as an `Int`. The
+[`lexical numeric-mode example`](../../examples/specification/run/lexical-numeric-mode/)
+checks the result and the unchanged local through JVM execution.
+
 Scalar `Float` comparisons at execution follow the
 [operator contract](types.md#operators-and-diagnostics), including its
 non-finite and signed-zero boundaries. The checked

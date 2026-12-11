@@ -1,0 +1,12 @@
+# CLI contract: rejected nested calls and mismatched match arms keep their own
+# diagnostics and argument effects, not recovered inner/outer invocation effects.
+# Accepted controls keep every invocation effect and human related notes.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

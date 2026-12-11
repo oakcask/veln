@@ -1,11 +1,76 @@
-use super::*;
-use crate::adt::registry::AdtRegistry;
-use crate::effect_rows::{
-    EffectRowSubstitutions, instantiate_effect_rows_in_type, mask_call_bound_effect_row,
-    solve_call_bound_effect_row,
+mod row_admission;
+
+pub(super) use row_admission::{
+    callable_argument_comparisons, checked_callable_row_substitutions,
+    effect_call_argument_comparisons,
 };
 
+use super::*;
+use crate::adt::registry::AdtRegistry;
+use crate::effect_rows::{instantiate_effect_rows_in_type, solve_call_bound_effect_row};
+
 pub(super) fn type_for_effect_call_argument(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<Type> {
+    let argument = effect_call_argument_evidence(expr, expected, context)?;
+    argument.accepted.then_some(argument.ty)
+}
+
+// Keep recovery shapes available to inference without making acceptance depend
+// on whether a caller supplied an optional notification cell. Every query
+// captures acceptance; known consumers require it, while inference may use the
+// shape only as constraint evidence.
+fn effect_call_argument_evidence(
+    expr: &Expr,
+    expected: &Type,
+    context: &ExprEffectContext<'_>,
+) -> Option<crate::call_resolution::generic::InstanceArgument> {
+    let incomplete = std::cell::Cell::new(false);
+    let mut context = context.clone();
+    context.incomplete_argument = Some(&incomplete);
+    let ty = query_effect_call_argument(expr, expected, &context)?;
+    let ty = contextual_effect_argument_type(expr, expected, ty, &context);
+    Some(crate::call_resolution::generic::InstanceArgument {
+        ty,
+        accepted: !incomplete.get(),
+    })
+}
+
+#[inline(never)]
+fn contextual_effect_argument_type(
+    expr: &Expr,
+    expected: &Type,
+    ty: Type,
+    context: &ExprEffectContext<'_>,
+) -> Type {
+    if let Some(arguments) = context.argument_types.get() {
+        arguments.observe_effect_argument(
+            expr,
+            Some(expected),
+            &ty,
+            context.current_module,
+            context.current_package,
+        );
+    }
+    context
+        .explicit_calls
+        .cyclic_effect_argument(
+            expr,
+            Some(expected),
+            &ty,
+            context.current_module,
+            context.current_package,
+            |actual| {
+                !crate::type_relations::is_assignable_with_registry(expected, actual, context.adts)
+            },
+        )
+        .cloned()
+        .unwrap_or(ty)
+}
+
+fn query_effect_call_argument(
     expr: &Expr,
     expected: &Type,
     context: &ExprEffectContext<'_>,
@@ -78,13 +143,37 @@ fn type_for_contextual_effect_argument(
         // A known scheme either selects here or awaits a complete
         // context. Private inference cannot add independent evidence;
         // do not copy visible bindings just to repeat that selection.
-        return crate::call_resolution::generic::function_value_inference_type(
+        let evidence = crate::call_resolution::generic::function_value_evidence(
             function,
             Some(expected),
             context.adts,
-        );
+            |arguments| {
+                context.explicit_calls.recursive_arguments_accepted(
+                    context.bindings.caller(),
+                    function,
+                    arguments,
+                )
+            },
+        )?;
+        if !evidence.selected
+            && let Some(incomplete) = context.incomplete_argument
+        {
+            incomplete.set(true);
+        }
+        return Some(evidence.ty);
     }
-    function_type_for_expr(expr, context)
+    let rejected_local = expr.callee_name_path().is_some_and(|path| {
+        matches!(path, [name] if context.bindings.visible_index(name).is_some_and(|index| {
+            let binding = &context.bindings[index];
+            binding.private_recovery_only.has_recovery()
+                || binding.private_selected_constraints.as_ref().is_some_and(|fact| fact.has_recovery())
+        }))
+    });
+    // Recovery-shaped locals must pass the shared value-admission query. A
+    // Type-only shortcut would forget the initializer's negative provenance.
+    (!rejected_local)
+        .then(|| function_type_for_expr(expr, context))
+        .flatten()
         .filter(|ty| {
             (!ty.contains_unknown() || expected.contains_unknown())
                 && empty_record_dictionary_context(ty, Some(expected)).is_none()
@@ -103,6 +192,8 @@ fn type_for_contextual_effect_argument(
                 context.adts,
                 context.retry_generic_arguments,
                 EffectArgumentDeclarations {
+                    in_defer: context.in_defer,
+                    value_environment: context.value_environment,
                     functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
                         context,
                     ),
@@ -185,6 +276,9 @@ fn type_for_effect_record(
     {
         return Some(dictionary.clone());
     }
+    if !record_fields_are_unique(fields) {
+        return None;
+    }
     let expected_fields = match expected {
         Type::Record(fields) => fields.as_slice(),
         Type::Unknown => &[],
@@ -239,16 +333,26 @@ fn type_for_effect_call(
         if let Some(instance) = explicit_effect_instance(callee, context) {
             return type_for_explicit_effect_call(&instance, args, context);
         }
+        // A failed application of a named scheme is not a monomorphic call,
+        // even when its declaration has a fixed result type. Compiler-known
+        // typed calls and constructors keep their separate fallback below.
         if matches!(callee.callee_name_path(), Some([name]) if context.bindings.iter().any(|binding| binding.name == *name))
+            || matches!(effect_value_type_for_expr(callee, context),
+                Some(EffectValueType::Function(signature))
+                    if context.explicit_calls.supports_scheme(signature))
         {
             return None;
         }
     }
 
     if let Some(EffectValueType::Function(signature)) = effect_value_type_for_expr(callee, context)
-        && context.explicit_calls.supports_inference(signature)
-        && args.len() == signature.params.len()
+        && !signature.type_parameters.is_empty()
     {
+        if !context.explicit_calls.supports_inference(signature)
+            || args.len() != signature.params.len()
+        {
+            return None;
+        }
         return type_for_inferred_effect_call(signature, args, expected, context);
     }
 
@@ -348,6 +452,8 @@ fn infer_effect_call_instance(
             context.adts,
             context.retry_generic_arguments,
             EffectArgumentDeclarations {
+                in_defer: context.in_defer,
+                value_environment: context.value_environment,
                 functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
                     context,
                 ),
@@ -362,24 +468,24 @@ fn infer_effect_call_instance(
     // Use the same bounded sibling completion and context-change retries as
     // type inference. In particular an aggregate of scheme references is
     // pending evidence, not an aggregate of rigid declaration types.
-    let progress = crate::call_resolution::generic::infer_instance_with_evidence(
+    let mut progress = crate::call_resolution::generic::infer_instance_with_evidence(
         signature,
         expected,
         context.adts,
         context.retry_generic_arguments,
         |index, param, retry| {
-            let incomplete = std::cell::Cell::new(false);
             let mut context = context.clone();
             context.retry_generic_arguments = retry;
-            context.incomplete_argument = Some(&incomplete);
-            let actual = type_for_effect_call_argument(arguments[index], param, &context);
+            let actual = effect_call_argument_evidence(arguments[index], param, &context);
             rejected[index] = actual.is_none() && !param.contains_unknown();
-            actual.map(|ty| crate::call_resolution::generic::InstanceArgument {
-                ty,
-                accepted: !incomplete.get(),
-            })
+            actual
         },
     )?;
+    context.explicit_calls.restrict_recursive_progress(
+        context.bindings.caller(),
+        signature,
+        &mut progress,
+    );
     // Result-only holes can still complete later, without changing concrete
     // invocation effects. A failed query under a complete argument context,
     // however, is rejection rather than evidence for a pending result.
@@ -412,6 +518,11 @@ fn type_for_explicit_effect_call(
     args: EffectCallArguments<'_>,
     context: &ExprEffectContext<'_>,
 ) -> Option<Type> {
+    if !instance.recursive_instance_accepted
+        && let Some(incomplete) = context.incomplete_argument
+    {
+        incomplete.set(true);
+    }
     if args.len() != instance.params.len() {
         return None;
     }
@@ -453,106 +564,6 @@ pub(super) fn checked_declared_arguments(
         params: params.to_vec().into(),
         bindings,
     })
-}
-
-// Solve and admit the row against every argument before publishing effects or
-// parameter context. Contextual completion remains separate from this check.
-pub(super) fn checked_callable_row_substitutions(
-    row: Option<&str>,
-    comparisons: &[(&Type, Type)],
-    adts: &AdtRegistry,
-) -> Option<EffectRowSubstitutions> {
-    let row_substitutions = solve_call_bound_effect_row(
-        row,
-        comparisons
-            .iter()
-            .map(|(expected, actual)| (*expected, actual)),
-    );
-    if comparisons.iter().any(|(expected, actual)| {
-        !crate::type_relations::is_assignable_with_registry(
-            &instantiate_effect_rows_in_type(expected, &row_substitutions),
-            actual,
-            adts,
-        )
-    }) {
-        return None;
-    }
-    Some(row_substitutions)
-}
-
-// Keep contextual argument completion separate from row solving and admission.
-// Both paths compare the same parameter/actual pairs; only incomplete lexical
-// monotypes need the binding journal and shared checked-argument inference.
-pub(super) fn callable_argument_comparisons<'a>(
-    params: &'a [Type],
-    variadic: Option<&'a Type>,
-    row: Option<&str>,
-    arguments: &[&Expr],
-    bindings: Option<&mut PrivateBindings>,
-    context: &ExprEffectContext<'_>,
-) -> Option<Vec<(&'a Type, Type)>> {
-    let mut comparisons = Vec::new();
-    if let Some(bindings) = bindings {
-        let actuals = infer_checked_effect_call_arguments(
-            params,
-            variadic,
-            row,
-            arguments,
-            context.current_module,
-            context.current_package,
-            context.uses,
-            bindings,
-            context.argument_types.get_or_init(|| {
-                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
-            }),
-            context.adts,
-            context.retry_generic_arguments,
-            EffectArgumentDeclarations {
-                functions: crate::types::effect_call_resolution::EffectFunctionResolver::new(
-                    context,
-                ),
-                effects: context.user_effects,
-                handlers: context.handlers,
-                companion_access_targets: context.companion_effect_access_targets,
-            },
-        )?;
-        for (index, actual) in actuals.into_iter().enumerate() {
-            comparisons.push((params.get(index).or(variadic)?, actual));
-        }
-    } else {
-        // Type and invocation-effect queries must gather the same row-masked
-        // evidence. Missing evidence rejects the call, never skips a parameter.
-        return effect_call_argument_comparisons(
-            arguments.iter().copied(),
-            params,
-            variadic,
-            row,
-            context,
-        );
-    }
-    Some(comparisons)
-}
-
-pub(super) fn effect_call_argument_comparisons<'a, 'e>(
-    args: impl Iterator<Item = &'e Expr>,
-    params: &'a [Type],
-    variadic: Option<&'a Type>,
-    row: Option<&str>,
-    context: &ExprEffectContext<'_>,
-) -> Option<Vec<(&'a Type, Type)>> {
-    args.enumerate()
-        .map(|(index, arg)| {
-            let expected = params.get(index).or(variadic)?;
-            // The call-bound row is not evidence for an independent ordinary
-            // instance inside this argument. Gather its actual type without
-            // that row, then let the caller solve and check the original
-            // parameter. Rigid enclosing rows remain in the expected type.
-            let masked = row.map(|row| mask_call_bound_effect_row(expected, row));
-            let actual =
-                type_for_effect_call_argument(arg, masked.as_ref().unwrap_or(expected), context)?;
-            Some((expected, actual))
-        })
-        .collect()
 }
 
 fn type_for_effect_schema_call(

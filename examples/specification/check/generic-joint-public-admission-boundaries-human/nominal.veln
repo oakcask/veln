@@ -1,0 +1,12 @@
+use api
+fn consume<T, effect E>(x: T) -> T effects [stdio]
+ stdio::println("called")
+ x
+end
+pub fn renamed = consume
+pub fn caller() -> Int
+ renamed<Int>(begin
+  let item: api::Item<Int> = api::Item(1)
+  1
+ end)
+end

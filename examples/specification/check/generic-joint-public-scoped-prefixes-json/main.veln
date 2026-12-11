@@ -1,0 +1,118 @@
+# Compiler contract: active field refinements legalize source-order prefix
+# completion. Rejected calls roll it back; independent argument effects remain.
+pub type State
+    Ready
+    Closed
+end
+fn fix<T>(xs: Vec<T>, state: State::Ready) -> ()
+    ()
+end
+fn head<T>(xs: Vec<T>) -> T
+    head<T>(xs)
+end
+fn noisy<T>(x: T) -> T effects [random]
+    x
+end
+fn argument() -> Int effects [fs]
+    1
+end
+fn consume<T, effect E>(x: T) -> () effects [net]
+    ()
+end
+pub fn sink = consume
+fn identity<T>(x: T) -> T
+    x
+end
+fn discard(xs: Vec<Float>, y: ()) -> () effects [stdio]
+    ()
+end
+fn complete(xs: Vec<Int>, y: ()) -> ()
+    ()
+end
+
+fn field(state: State) -> ()
+    let holder = {state: state}
+    let alias = holder
+    let xs = []
+    match alias.state
+    Ready => sink<Int>(begin
+        let value = noisy(argument()) + (begin
+            fix<Float>(xs, holder.state)
+            head(xs)
+        end)
+        0
+    end)
+    Closed => ()
+    end
+    let fixed: Vec<String> = xs
+    ()
+end
+pub fn field_caller(state: State) -> ()
+    field(state)
+end
+
+fn declared() -> ()
+    let xs = []
+    sink<Int>(begin
+        let value = (begin
+            discard(xs, identity<Int, String>(1))
+            complete(xs, ())
+            head(xs)
+        end) + noisy(argument())
+        0
+    end)
+    let fixed: Vec<String> = xs
+    ()
+end
+pub fn declared_caller() -> ()
+    declared()
+end
+
+fn lexical() -> ()
+    let local = discard
+    let next = complete
+    let xs = []
+    sink<Int>(begin
+        let value = (begin
+            local(xs, 1)
+            next(xs, ())
+            head(xs)
+        end) + noisy(argument())
+        0
+    end)
+    let fixed: Vec<String> = xs
+    ()
+end
+pub fn lexical_caller() -> ()
+    lexical()
+end
+
+pub fn explicit_control(state: State) -> () effects [fs, net, random]
+    let holder = {state: state}
+    let xs = []
+    match holder.state
+    Ready => sink<Int>(begin
+        let value = (begin
+            fix<Float>(xs, holder.state)
+            head(xs)
+        end) + noisy<Int>(argument())
+        0
+    end)
+    Closed => ()
+    end
+    let fixed: Vec<Float> = xs
+    ()
+end
+pub fn legal_prefix_control() -> () effects [fs, net, random, stdio]
+    let local = discard
+    let xs = []
+    sink<Int>(begin
+        let value = (begin
+            local(xs, ())
+            head(xs)
+        end) + noisy<Int>(argument())
+        0
+    end)
+    let fixed: Vec<Float> = xs
+    ()
+end

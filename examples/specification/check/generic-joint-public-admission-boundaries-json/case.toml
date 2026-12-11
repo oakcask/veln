@@ -1,0 +1,153 @@
+# Compiler/CLI contract: nested monomorphic callback cycles report ordinary
+# diagnostics; annotation and export admission preserve effects and rollback.
+# The channel call tests typed-call admission, not the channel API's values.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 12
+
+[[diagnostics]]
+id = "type.variant_refinement_private"
+message = "public function alias exposes private variant `publication::State::Hidden`"
+[diagnostics.span]
+file = "publication.veln"
+line = 8
+column = 1
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved type `Missing`"
+[diagnostics.span]
+file = "host.veln"
+line = 12
+column = 19
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn(fn() -> Int) -> fn() -> Int`, but found `fn(fn() -> Int effects [net]) -> fn() -> Int effects [net]`"
+[diagnostics.span]
+file = "nested.veln"
+line = 16
+column = 39
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "nominal.veln"
+line = 7
+column = 1
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved value `chained`"
+[diagnostics.span]
+file = "publication.veln"
+line = 11
+column = 14
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "monomorphic value does not accept type arguments"
+[diagnostics.span]
+file = "publication.veln"
+line = 12
+column = 2
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved type `Missing`"
+[diagnostics.span]
+file = "recovery.veln"
+line = 9
+column = 21
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `Int`, but found `String`"
+[diagnostics.span]
+file = "recovery.veln"
+line = 9
+column = 30
+
+[[json_assert]]
+path = "diagnostics.2.details.nested_incompatibility.path.0.kind"
+equals = "function_result"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.2.related.3.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.message"
+equals = "Call to `consume` requires this effect."
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "function_alias_signature"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "explicit_instantiation"
+
+[[json_assert]]
+path = "diagnostics.7.related.3.message"
+equals = "Type parameter `U` declared here."
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved type `Missing`"
+[diagnostics.span]
+file = "recovery.veln"
+line = 16
+column = 30
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved type `Missing`"
+[diagnostics.span]
+file = "recovery.veln"
+line = 22
+column = 15
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "recovery.veln"
+line = 21
+column = 1
+
+[[json_assert]]
+path = "summary.by_kind"
+equals = {"effect": 1, "name": 5, "type": 6}
+
+# A valid private String caller does not complete a local alias of the refused
+# explicit instance; report the alias's own incomplete monotype.
+[[diagnostics]]
+id = "type.local_inference_incomplete"
+message = "omitted local binding `alias` has no concrete inferred type"
+[diagnostics.span]
+file = "recovery.veln"
+line = 17
+column = 6

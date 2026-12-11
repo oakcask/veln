@@ -474,6 +474,7 @@ fn source_function_publication_key(function: &Function) -> FunctionPublicationKe
     )
 }
 
+mod cyclic_admission;
 mod effect_handlers;
 mod facts;
 mod recursive_groups;
@@ -487,6 +488,7 @@ pub(crate) fn reset_recovery_fact_declaration_visits() {
 pub(crate) fn take_recovery_fact_declaration_visits() -> usize {
     facts::take_recovery_fact_declaration_visits()
 }
+mod annotation_validation;
 mod quarantined_imports;
 mod refinement_case_recovery;
 mod refinements;
@@ -494,6 +496,9 @@ mod standard_subset;
 
 #[derive(Clone)]
 pub(crate) struct TypeEnvironment {
+    explicit_calls: Arc<crate::types::call_query_facts::ExplicitCallTypes>,
+    numeric_shape_types: Arc<std::sync::OnceLock<numeric_shapes::NumericShapeTypes>>,
+    pub(crate) local_annotation_acceptance: Arc<LocalAnnotationAcceptance>,
     module_values: Vec<ModuleValueSignature>,
     module_values_by_identity: HashMap<ModuleValueIdentity, ModuleValueIndex>,
     bare_module_value_exports: HashMap<String, BTreeMap<ModuleValueTarget, ModuleValueIdentity>>,
@@ -644,3 +649,6 @@ pub(crate) use type_parameters::{
     reset_function_type_parameter_provenance_work, reset_type_parameter_context_work,
     take_function_type_parameter_provenance_work, take_type_parameter_context_work,
 };
+
+mod expression_results;
+mod numeric_shapes;

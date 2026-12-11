@@ -1,0 +1,231 @@
+# CLI/source-loader contract: unsupported omitted joint declarations and aliases report
+# explicit arguments required, without saving its callee effects in a wrapper.
+# Argument evaluation effects and accepted explicit invocation effects remain.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 9
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "this function requires explicit ordinary type arguments"
+[diagnostics.span]
+file = "main.veln"
+line = 8
+column = 12
+
+[[json_assert]]
+path = "diagnostics.0.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.file"
+equals = "api.veln"
+
+[[json_assert]]
+path = "diagnostics.0.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.0.details.expected_type_argument_count"
+equals = 1
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "this function requires explicit ordinary type arguments"
+[diagnostics.span]
+file = "main.veln"
+line = 13
+column = 12
+
+[[json_assert]]
+path = "diagnostics.1.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.file"
+equals = "api.veln"
+
+[[json_assert]]
+path = "diagnostics.1.related.0.span.start.line"
+equals = 1
+
+[[json_assert]]
+path = "diagnostics.1.details.expected_type_argument_count"
+equals = 1
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 26
+column = 1
+
+[[json_assert]]
+path = "diagnostics.2.details.inferred_effects"
+equals = ["fs"]
+
+[[json_assert]]
+path = "diagnostics.2.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.2.related.0.span.start.line"
+equals = 27
+
+[[json_assert]]
+path = "diagnostics.2.details.provenance.0.symbol"
+equals = "rejected_effectful"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 30
+column = 1
+
+[[json_assert]]
+path = "diagnostics.3.details.inferred_effects"
+equals = ["stdio"]
+
+[[json_assert]]
+path = "diagnostics.3.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.3.related.0.span.start.line"
+equals = 31
+
+[[json_assert]]
+path = "diagnostics.3.details.provenance.0.symbol"
+equals = "accepted"
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "this function requires explicit ordinary type arguments"
+[diagnostics.span]
+file = "main.veln"
+line = 40
+column = 12
+
+[[json_assert]]
+path = "diagnostics.4.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span.file"
+equals = "main.veln"
+
+[[json_assert]]
+path = "diagnostics.4.related.0.span.start.line"
+equals = 34
+
+[[json_assert]]
+path = "diagnostics.4.details.expected_type_argument_count"
+equals = 1
+
+[[diagnostics]]
+id = "type.explicit_type_arguments"
+message = "this function requires explicit ordinary type arguments"
+[diagnostics.span]
+file = "main.veln"
+line = 45
+column = 17
+
+[[json_assert]]
+path = "diagnostics.5.related.0.kind"
+equals = "generic_declaration"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.span.file"
+equals = "main.veln"
+
+[[json_assert]]
+path = "diagnostics.5.related.0.span.start.line"
+equals = 34
+
+[[json_assert]]
+path = "diagnostics.5.details.expected_type_argument_count"
+equals = 1
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 58
+column = 1
+
+[[json_assert]]
+path = "diagnostics.6.details.inferred_effects"
+equals = ["fs"]
+
+[[json_assert]]
+path = "diagnostics.6.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.6.related.0.span.start.line"
+equals = 59
+
+[[json_assert]]
+path = "diagnostics.6.details.provenance.0.symbol"
+equals = "rejected_direct_effectful"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `stdio`"
+[diagnostics.span]
+file = "main.veln"
+line = 62
+column = 1
+
+[[json_assert]]
+path = "diagnostics.7.details.inferred_effects"
+equals = ["stdio", "fs"]
+
+[[json_assert]]
+path = "diagnostics.7.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.7.related.0.span.start.line"
+equals = 63
+
+[[json_assert]]
+path = "diagnostics.7.details.provenance.0.symbol"
+equals = "accepted_direct"
+
+[[diagnostics]]
+id = "effect.missing_public"
+message = "public function uses undeclared effect `fs`"
+[diagnostics.span]
+file = "main.veln"
+line = 62
+column = 1
+
+[[json_assert]]
+path = "diagnostics.8.details.inferred_effects"
+equals = ["stdio", "fs"]
+
+[[json_assert]]
+path = "diagnostics.8.related.0.kind"
+equals = "effect_provenance"
+
+[[json_assert]]
+path = "diagnostics.8.related.0.span.start.line"
+equals = 63
+
+[[json_assert]]
+path = "diagnostics.8.details.provenance.0.symbol"
+equals = "accepted_direct"

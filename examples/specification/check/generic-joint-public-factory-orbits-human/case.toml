@@ -1,0 +1,9 @@
+# Diagnostics contract: normal source mismatches retain parameter and binder
+# notes after coupled recursive inference; no timeout, panic or spurious net.
+command = ["check", "."]
+exit = 1
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+[stderr]
+format = "empty"

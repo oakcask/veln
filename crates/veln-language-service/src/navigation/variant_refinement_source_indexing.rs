@@ -184,11 +184,11 @@ fn collect_body_refinement_ranges(
     for line in body {
         match line {
             BodyLine::Let {
-                annotation_refinements,
+                annotation_structure,
                 expr,
                 ..
             } => {
-                collect_refinement_ranges(annotation_refinements, type_parameters, index);
+                collect_refinement_ranges(&annotation_structure.variant_refinements, type_parameters, index);
                 collect_expr_refinement_ranges(expr, type_parameters, index);
             }
             BodyLine::Expr { expr, .. } => {

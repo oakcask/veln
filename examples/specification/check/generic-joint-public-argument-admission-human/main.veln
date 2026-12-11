@@ -1,0 +1,188 @@
+fn take<T, effect E>(value: T) -> T effects [stdio]
+	value
+end
+pub fn renamed = take
+fn noisy<T, effect E>(x: Int) -> Int effects [stdio]
+	x
+end
+pub fn exported = noisy
+pub fn chained = exported
+fn argument() -> Int effects [fs]
+	42
+end
+fn consume<U, effect F>(x: Int, y: U) -> () effects [net]
+	()
+end
+pub fn sink = consume
+
+fn match_rejected() -> ()
+	let bad = renamed<String>(match true
+		true => 42
+		false => "ok"
+	end)
+	()
+end
+pub fn boundary_match_rejected() -> ()
+	match_rejected()
+end
+
+fn local_match_rejected() -> ()
+	let local = renamed
+	let bad = local<String>(match true
+		true => 42
+		false => "ok"
+	end)
+	()
+end
+pub fn boundary_local_match_rejected() -> ()
+	local_match_rejected()
+end
+
+fn effect_match_rejected() -> ()
+	let bad = renamed<String>(match true
+		true => argument()
+		false => "ok"
+	end)
+	()
+end
+pub fn boundary_effect_match_rejected() -> ()
+	effect_match_rejected()
+end
+
+fn match_accepted() -> ()
+	let good = renamed<String>(match true
+		true => "yes"
+		false => "ok"
+	end)
+	()
+end
+pub fn boundary_match_accepted() -> ()
+	match_accepted()
+end
+
+fn if_rejected() -> ()
+	let bad = renamed<String>(if true
+		42
+	else
+		"ok"
+	end)
+	()
+end
+pub fn boundary_if_rejected() -> ()
+	if_rejected()
+end
+
+fn omitted_bare() -> ()
+	let local = chained
+	sink<Int>(local(argument()), 1)
+	()
+end
+pub fn boundary_omitted_bare() -> ()
+	omitted_bare()
+end
+
+fn omitted_tail() -> ()
+	let local = chained
+	sink<Int>(begin
+		local(argument())
+	end, 1)
+	()
+end
+pub fn boundary_omitted_tail() -> ()
+	omitted_tail()
+end
+
+fn count_direct() -> ()
+	sink<Int>(noisy<Int, String>(argument()), 1)
+	()
+end
+pub fn boundary_count_direct() -> ()
+	count_direct()
+end
+
+fn count_public() -> ()
+	sink<Int>(chained<Int, String>(argument()), 1)
+	()
+end
+pub fn boundary_count_public() -> ()
+	count_public()
+end
+
+fn unresolved_public() -> ()
+	sink<Int>(exported<Missing>(argument()), 1)
+	()
+end
+pub fn boundary_unresolved_public() -> ()
+	unresolved_public()
+end
+
+fn hidden_initializer() -> ()
+	sink<Int>(begin
+		let invalid = exported(argument())
+		0
+	end, 1)
+	()
+end
+pub fn boundary_hidden_initializer() -> ()
+	hidden_initializer()
+end
+
+fn hidden_statement() -> ()
+	sink<Int>(begin
+		exported(argument())
+		0
+	end, 1)
+	()
+end
+pub fn boundary_hidden_statement() -> ()
+	hidden_statement()
+end
+
+fn hidden_count() -> ()
+	sink<Int>(begin
+		let invalid = exported<Int, String>(argument())
+		0
+	end, 1)
+	()
+end
+pub fn boundary_hidden_count() -> ()
+	hidden_count()
+end
+
+fn hidden_pure() -> ()
+	sink<Int>(begin
+		let invalid = exported(42)
+		0
+	end, 1)
+	()
+end
+pub fn boundary_hidden_pure() -> ()
+	hidden_pure()
+end
+
+fn bare_accepted() -> ()
+	sink<Int>(exported<Int>(argument()), 1)
+	()
+end
+pub fn boundary_bare_accepted() -> ()
+	bare_accepted()
+end
+
+fn hidden_accepted() -> ()
+	sink<Int>(begin
+		let valid = exported<Int>(argument())
+		0
+	end, 1)
+	()
+end
+pub fn boundary_hidden_accepted() -> ()
+	hidden_accepted()
+end
+
+fn pure_accepted() -> ()
+	sink<Int>(exported<Int>(42), 1)
+	()
+end
+pub fn boundary_pure_accepted() -> ()
+	pure_accepted()
+end

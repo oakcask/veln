@@ -591,8 +591,7 @@ impl AstBuilder {
             SyntaxBodyLine::Let {
                 pattern,
                 annotation,
-                annotation_paths,
-                annotation_refinements,
+                annotation_structure,
                 expr,
                 span,
             } => BodyLine {
@@ -601,8 +600,9 @@ impl AstBuilder {
                     pattern: self.lower_pattern(pattern),
                     annotation: annotation.clone(),
                     annotation_structure: Box::new(TypeAnnotationStructure {
-                        paths: annotation_paths.to_vec(),
-                        variant_refinements: annotation_refinements.to_vec(),
+                        effect_labels: annotation_structure.effect_labels.clone(),
+                        paths: annotation_structure.paths.clone(),
+                        variant_refinements: annotation_structure.variant_refinements.clone(),
                     }),
                     expr: self.lower_expr(expr),
                 },

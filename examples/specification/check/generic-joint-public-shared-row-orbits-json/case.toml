@@ -1,0 +1,108 @@
+# Compiler/CLI contract: shared-row callback cycles reject with structured
+# argument/row provenance instead of panic or a spurious public effect.
+command = ["check", "--json", "main.veln"]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 3
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn(fn() -> Int effects [net]) -> ()`, but found `fn(fn() -> Int) -> ()`"
+[diagnostics.span]
+file = "main.veln"
+line = 15
+column = 12
+
+[[json_assert]]
+path = "diagnostics.0.details.nested_incompatibility.path.0.kind"
+equals = "function_input"
+
+[[json_assert]]
+path = "diagnostics.0.details.nested_incompatibility.comparison_direction"
+equals = "actual_accepts_expected"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.kind"
+equals = "effect_row_bound"
+
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.5.kind"
+equals = "type_parameter_declaration"
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn(fn() -> Int effects [net]) -> ()`, but found `fn(fn() -> Int) -> ()`"
+[diagnostics.span]
+file = "main.veln"
+line = 19
+column = 12
+
+[[json_assert]]
+path = "diagnostics.1.details.nested_incompatibility.path.0.kind"
+equals = "function_input"
+
+[[json_assert]]
+path = "diagnostics.1.details.nested_incompatibility.comparison_direction"
+equals = "actual_accepts_expected"
+
+[[json_assert]]
+path = "diagnostics.1.related.2.kind"
+equals = "effect_row_bound"
+
+[[json_assert]]
+path = "diagnostics.1.related.4.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.1.related.5.kind"
+equals = "type_parameter_declaration"
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn(fn() -> Int effects [net]) -> ()`, but found `fn(fn() -> Int) -> ()`"
+[diagnostics.span]
+file = "main.veln"
+line = 23
+column = 12
+
+[[json_assert]]
+path = "diagnostics.2.details.nested_incompatibility.path.0.kind"
+equals = "function_input"
+
+[[json_assert]]
+path = "diagnostics.2.details.nested_incompatibility.comparison_direction"
+equals = "actual_accepts_expected"
+
+[[json_assert]]
+path = "diagnostics.2.related.2.kind"
+equals = "effect_row_bound"
+
+[[json_assert]]
+path = "diagnostics.2.related.4.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.5.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.2.message"
+equals = "This argument supplied row effects [net] in the retained recursive comparison, not a published callback requirement."
+
+# The retained whole-call tuple includes its fixed net source as comparison
+# evidence too; this does not change that callback's declared effect signature.
+[[json_assert]]
+path = "diagnostics.1.related.2.message"
+equals = "This argument supplied row effects [net] in the retained recursive comparison, not a published callback requirement."

@@ -120,9 +120,11 @@ impl<'a> TypeParameterIdentityContext<'a> {
             .map(|(_, identity)| identity.clone())
     }
 
-    pub(crate) fn for_function(function: &'a veln_ast::Function) -> Self {
+    pub(crate) fn for_function(
+        function: &veln_ast::Function,
+    ) -> TypeParameterIdentityContext<'static> {
         record_type_parameter_context(function.type_binders.len());
-        Self {
+        TypeParameterIdentityContext {
             type_parameters: None,
             positions: std::cell::OnceCell::from(
                 function

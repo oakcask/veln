@@ -1,0 +1,40 @@
+use api as chosen
+
+pub effect Ask
+ value() -> Int
+end
+fn ask() -> Int effects [Ask]
+ 1
+end
+fn consume<T, effect E>(x: T) -> T effects [stdio]
+ x
+end
+pub fn sink = consume
+
+fn wrapper() -> Int
+ sink<Int>(begin
+  let cb: fn() -> Int effects [Ask] = ask
+  cb()
+ end)
+end
+pub fn caller() -> Int effects [Ask]
+ wrapper()
+end
+
+fn imported_wrapper() -> Int
+ let local = ((chosen::sink))
+ local<Int>(begin
+  let cb: fn() -> Int effects [chosen::Ask] = chosen::ask
+  cb()
+ end)
+end
+pub fn imported_caller() -> Int effects [chosen::Ask]
+ imported_wrapper()
+end
+
+# Declaring both effects admits the same annotated calls.
+pub fn accepted() -> () effects [Ask, chosen::Ask, stdio]
+ wrapper()
+ imported_wrapper()
+ ()
+end

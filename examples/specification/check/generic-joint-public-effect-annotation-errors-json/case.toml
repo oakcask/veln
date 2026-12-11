@@ -1,0 +1,66 @@
+# Compiler/CLI contract: diagnose invalid local effect annotations at their
+# own effect/row spans, without admitting invocation effects or local completion.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 4
+
+[[diagnostics]]
+id = "name.unresolved"
+message = "unresolved value `absent`"
+[diagnostics.span]
+file = "main.veln"
+line = 26
+column = 3
+
+[[diagnostics]]
+id = "effect.unknown"
+message = "function type effect `ghost::Absent` is not known"
+[diagnostics.span]
+file = "main.veln"
+line = 27
+column = 31
+
+[[json_assert]]
+path = "diagnostics.1.span.end.column"
+equals = 46
+
+[[json_assert]]
+path = "diagnostics.1.details.boundary"
+equals = "local_type"
+
+[[diagnostics]]
+id = "effect.unknown"
+message = "function type effect `selected::Hidden` is not known"
+[diagnostics.span]
+file = "main.veln"
+line = 32
+column = 32
+
+[[json_assert]]
+path = "diagnostics.2.span.end.column"
+equals = 48
+
+[[diagnostics]]
+id = "effect.row_unbound"
+message = "effect row variable `Unbound` is not bound"
+[diagnostics.span]
+file = "main.veln"
+line = 36
+column = 32
+
+[[json_assert]]
+path = "diagnostics.3.span.end.column"
+equals = 42
+
+[[json_assert]]
+path = "diagnostics.3.details.row"
+equals = "Unbound"

@@ -1,0 +1,100 @@
+# Compiler contract: fixed explicit Int instances widen only at numeric operators.
+# Omitted ordinary inference still rejects Int arguments in a Float result context.
+fn produce<T, effect E>(value: T) -> T effects [stdio]
+ value
+end
+pub fn renamed = produce
+fn consume<T, effect E>(value: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn identity<T>(value: T) -> T
+ value
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+ xs
+end
+pub fn kept = keep
+fn argument() -> () effects [fs]
+ ()
+end
+fn explicit_operands() -> ()
+ let local = renamed
+ let left: Float = renamed<Int>(1) + 1.0
+ let right: Float = 1.0 + local<Int>(1)
+ let comparison: Bool = renamed<Int>(1) < 2.0
+ let negative: Float = -local<Int>(1)
+ ()
+end
+pub fn explicit_caller() -> ()
+ explicit_operands()
+end
+# Rejected enclosing invocation drops net and its tentative Vec<Int> completion,
+# but preserves argument evaluation fs and later accepted String completion db.
+fn rejected_operand() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let value: Float = identity(1) + 1.0
+  identity<Vec<Int>>(xs)
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn rejected_caller() -> ()
+ rejected_operand()
+end
+# Legal literal operand retains the enclosing invocation and String completion.
+fn literal_control() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let value: Float = 1 + 1.0
+  identity<Vec<String>>(xs)
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn literal_caller() -> ()
+ literal_control()
+end
+# A block tail keeps the fixed Int call; only the operator widens its result.
+fn block_explicit_operand() -> ()
+ let local = renamed
+ let value: Float = (begin
+  local<Int>(1)
+ end) + 1.0
+ ()
+end
+pub fn block_explicit_caller() -> ()
+ block_explicit_operand()
+end
+fn inferred<T>(value: T) -> T effects [time]
+ value
+end
+fn noisy<T>(value: T) -> T effects [random]
+ value
+end
+# Rejected inner Float shape still constrains the block-wrapped sibling call.
+# Neither invocation publishes effects; outer net/Vec<Int> also roll back.
+fn rejected_float_shape() -> ()
+ let xs = []
+ sink<Int>(begin
+  argument()
+  let value = (inferred(1) + 1.0) + (begin
+   noisy(1)
+  end)
+  identity<Vec<Int>>(xs)
+  0
+ end)
+ kept<String>(xs)
+ let fixed: Vec<String> = xs
+ ()
+end
+pub fn rejected_float_shape_caller() -> ()
+ rejected_float_shape()
+end

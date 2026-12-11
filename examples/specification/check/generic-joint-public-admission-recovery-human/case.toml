@@ -1,0 +1,11 @@
+# CLI diagnostic contract: argument rejection retains its cause and provenance,
+# while public effects distinguish rejected invocations from argument evaluation.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

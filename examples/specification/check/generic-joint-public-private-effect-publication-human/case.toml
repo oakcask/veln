@@ -1,0 +1,11 @@
+# Compiler/CLI contract: a callback whose effects are inferred cannot publish
+# a rejected explicit joint result into private signatures or caller locals.
+command = ["check", "."]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

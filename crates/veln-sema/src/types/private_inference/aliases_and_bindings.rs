@@ -1,9 +1,51 @@
 use super::*;
+use crate::types::TypeParameterIdentityContext;
 use crate::types::symbols::imported_function_is_visible;
 use std::ops::{Deref, DerefMut};
 
+mod defer_captures;
+use defer_captures::DeferCaptures;
+pub(crate) use defer_captures::NumericShapeCaptures;
+
+mod reference_dependencies;
+pub(super) use reference_dependencies::ReferenceDependencies;
+pub(crate) use reference_dependencies::{
+    numeric_shape_requires_scoped_discovery, referenced_binding_names,
+};
+
+mod match_refinements;
+use match_refinements::MatchRefinements;
+pub(in crate::types) use match_refinements::{PlaceKey, PlaceRootKey};
+
+#[derive(PartialEq, Eq)]
+pub(super) struct PrivateReturnContext {
+    pub(super) owner: Option<FunctionKey>,
+    pub(super) annotation: String,
+}
+
+// A numeric probe imports only paths reachable from its referenced roots.
+// Binding indices are local to the captured subset, never body indices.
+pub(crate) enum NumericShapeRoot<'a> {
+    Binding(usize),
+    ModuleValue(crate::types::ModuleValueIdentity, &'a Type),
+}
+
+pub(crate) struct NumericShapePlace<'a> {
+    pub(crate) root: NumericShapeRoot<'a>,
+    pub(crate) fields: Vec<String>,
+}
+
 pub(crate) struct PrivateBindings {
+    numeric_session: crate::semantic_model::BindingIdentity,
+    numeric_revision: usize,
+    type_write_revision: usize,
+    // Caller scope survives lexical subsets; it is not the invoked scheme owner.
+    caller: Option<FunctionKey>,
+    caller_type_parameters: Option<std::rc::Rc<TypeParameterIdentityContext<'static>>>,
+    pub(super) return_context: Option<std::sync::Arc<PrivateReturnContext>>,
+    pub(in crate::types) match_refinements: MatchRefinements,
     values: Vec<Binding>,
+    defer_captures: DeferCaptures,
     has_builtin_callsite: bool,
     alias_members: BTreeMap<usize, Vec<usize>>,
     inference_transactions: Vec<(usize, usize)>,
@@ -11,24 +53,115 @@ pub(crate) struct PrivateBindings {
 }
 
 impl PrivateBindings {
+    pub(super) fn type_write_revision(&self) -> usize {
+        self.type_write_revision
+    }
+    pub(super) fn has_builtin_callsite(&self) -> bool {
+        self.has_builtin_callsite
+    }
+
+    pub(super) fn numeric_input_stamp(
+        &self,
+    ) -> (crate::semantic_model::BindingIdentity, usize, usize, usize) {
+        (
+            self.numeric_session.clone(),
+            self.numeric_revision,
+            self.match_refinements.numeric_revision(),
+            self.defer_captures.revision.get(),
+        )
+    }
+
+    pub(crate) fn caller_type_parameters(
+        &self,
+    ) -> Option<std::rc::Rc<TypeParameterIdentityContext<'static>>> {
+        self.caller_type_parameters.clone()
+    }
+
+    pub(crate) fn caller(&self) -> Option<&FunctionKey> {
+        self.caller.as_ref()
+    }
+
+    pub(in crate::types) fn set_monomorphic_caller(&mut self, caller: FunctionKey) {
+        self.numeric_revision += 1;
+        self.caller = Some(caller);
+        self.caller_type_parameters = None;
+    }
+
+    // Both full-body inference and numeric snapshots need the lexical caller's
+    // scope. Keep this separate from preparing body-wide defer captures: a
+    // numeric query imports only its referenced subset, not the whole body.
+    fn initialize_function_context(&mut self, function: &Function) {
+        self.caller = function_key(function);
+        self.caller_type_parameters = (!function.type_binders.is_empty())
+            .then(|| std::rc::Rc::new(TypeParameterIdentityContext::for_function(function)));
+        self.return_context = function.return_type.as_deref().map(|annotation| {
+            std::sync::Arc::new(PrivateReturnContext {
+                owner: function_key(function),
+                annotation: annotation.to_owned(),
+            })
+        });
+        self.has_builtin_callsite = function.callsite.is_some();
+    }
+
     pub(crate) fn for_function(function: &Function) -> Self {
-        Self {
-            values: Vec::new(),
-            alias_members: BTreeMap::new(),
-            has_builtin_callsite: function.callsite.is_some(),
-            inference_transactions: Vec::new(),
-            inference_changes: Vec::new(),
+        let mut bindings = Self::without_builtin(Vec::new());
+        bindings.initialize_function_context(function);
+        bindings.defer_captures.prepare_body(&function.body);
+        bindings
+    }
+
+    pub(crate) fn for_numeric_shape(
+        function: &Function,
+        values: Vec<(usize, Binding, Option<usize>)>,
+        defer_boundaries: Vec<usize>,
+        captures: &mut NumericShapeCaptures,
+    ) -> Self {
+        let (values, captured) = values
+            .into_iter()
+            .map(|(_index, binding, at)| {
+                let identity = binding.identity.clone();
+                (binding, (identity, at))
+            })
+            .unzip::<_, _, Vec<_>, Vec<_>>();
+        let mut bindings = Self::without_builtin(values);
+        bindings.defer_captures =
+            DeferCaptures::from_snapshot(captured, defer_boundaries, captures);
+        bindings.initialize_function_context(function);
+        bindings
+    }
+
+    pub(crate) fn capture_numeric_shape_places(
+        &mut self,
+        bindings: Vec<(usize, NumericShapePlace<'_>, bool)>,
+        refinements: Vec<(NumericShapePlace<'_>, Type)>,
+    ) {
+        self.match_refinements
+            .capture_numeric_shape_places(bindings, refinements);
+        for (index, binding) in self.values.iter_mut().enumerate() {
+            binding.stable_place = Some(self.match_refinements.binding_place(index));
         }
     }
 
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
         let mut bindings = Self {
+            numeric_session: Default::default(),
+            numeric_revision: 0,
+            type_write_revision: 0,
+            caller: None,
+            caller_type_parameters: None,
+            return_context: None,
+            match_refinements: MatchRefinements::from_bindings(&values),
+            defer_captures: DeferCaptures::default(),
             values,
             has_builtin_callsite: false,
             alias_members: BTreeMap::new(),
             inference_transactions: Vec::new(),
             inference_changes: Vec::new(),
         };
+        for (index, binding) in bindings.values.iter_mut().enumerate() {
+            bindings.defer_captures.push();
+            binding.stable_place = Some(bindings.match_refinements.binding_place(index));
+        }
         // Captured subsets have their own indices. Preserve equivalence, not
         // group numbers from the source environment.
         let mut groups = BTreeMap::new();
@@ -42,7 +175,30 @@ impl PrivateBindings {
         bindings
     }
 
+    pub(crate) fn push(&mut self, mut binding: Binding) {
+        self.numeric_revision += 1;
+        self.match_refinements.push(&binding);
+        binding.stable_place = Some(self.match_refinements.binding_place(self.values.len()));
+        self.values.push(binding);
+        self.defer_captures.push();
+    }
+
+    pub(crate) fn extend(&mut self, bindings: impl IntoIterator<Item = Binding>) {
+        for binding in bindings {
+            self.push(binding);
+        }
+    }
+
+    pub(crate) fn visible_index(&self, name: &str) -> Option<usize> {
+        self.match_refinements.visible_index(name)
+    }
+
     pub(crate) fn truncate(&mut self, len: usize) {
+        if len == self.values.len() {
+            return;
+        }
+        self.numeric_revision += 1;
+        self.match_refinements.truncate(&self.values, len);
         for index in (len..self.values.len()).rev() {
             if let Some(group) = self.values[index].transparent_alias_group {
                 let members = self
@@ -56,15 +212,24 @@ impl PrivateBindings {
             }
         }
         self.values.truncate(len);
+        self.defer_captures.truncate(len);
     }
 
     // Only transparent monotype aliases share completion. A selected scheme
     // value is a new monotype and must never complete its declaration scheme.
     pub(crate) fn link_monotype_alias(&mut self, index: usize, source: Option<usize>) {
         let Some(source) = source else { return };
-        if self.values[source].generic_scheme.is_some()
-            || !monotype_needs_context(&self.values[source].ty)
-        {
+        self.numeric_revision += 1;
+        if self.values[source].generic_scheme.is_some() {
+            return;
+        }
+        // Preserve stable identity through capture subsets too. This does not
+        // expand completion groups to complete values (or their cache keys).
+        if crate::type_relations::is_assignable(&self.values[index].ty, &self.values[source].ty) {
+            let place = self.match_refinements.binding_place(source);
+            self.link_match_refinement_alias(index, place);
+        }
+        if !monotype_needs_context(&self.values[source].ty) {
             return;
         }
         let group = self.values[source]
@@ -78,16 +243,20 @@ impl PrivateBindings {
         self.alias_members.get_mut(&group).unwrap().push(index);
     }
 
+    pub(in crate::types) fn link_match_refinement_alias(&mut self, index: usize, place: usize) {
+        self.match_refinements.link(index, place);
+        self.values[index].stable_place = Some(place);
+    }
+
     pub(super) fn alias_group_members(&self, group: usize) -> &[usize] {
         &self.alias_members[&group]
     }
 
     pub(crate) fn transparent_local_index(&self, expr: &Expr) -> Option<usize> {
         match &expr.kind {
-            ExprKind::NamePath { segments, .. } if segments.len() == 1 => self
-                .values
-                .iter()
-                .rposition(|binding| binding.name == segments[0]),
+            ExprKind::NamePath { segments, .. } if segments.len() == 1 => {
+                self.visible_index(&segments[0])
+            }
             _ => None,
         }
     }
@@ -133,6 +302,8 @@ impl PrivateBindings {
             self.inference_changes
                 .push((index, self.values[index].ty.clone()));
         }
+        self.numeric_revision += 1;
+        self.type_write_revision += 1;
         self.values[index].ty = ty;
     }
 
@@ -159,7 +330,11 @@ impl PrivateBindings {
             .pop()
             .expect("private binding inference transaction");
         let changes = self.inference_changes.split_off(start);
+        if !changes.is_empty() {
+            self.numeric_revision += 1;
+        }
         for (index, ty) in changes.into_iter().rev() {
+            self.type_write_revision += 1;
             self.values[index].ty = ty;
         }
     }
@@ -175,6 +350,9 @@ impl Deref for PrivateBindings {
 
 impl DerefMut for PrivateBindings {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        // Direct mutable binding access must invalidate prepared inputs too.
+        self.numeric_revision += 1;
+        self.type_write_revision += 1;
         &mut self.values
     }
 }
@@ -246,20 +424,52 @@ pub(crate) fn function_signature_path<'a>(
 // A read-only expression probe needs only the lexical values it can reference.
 // Capture the nearest binding once per name, not the entire visible environment.
 // Nested declarations still shadow these captures in the normal scoped checker.
-pub(crate) fn referenced_private_bindings(expr: &Expr, bindings: &[Binding]) -> PrivateBindings {
-    PrivateBindings::without_builtin(
-        referenced_bindings([expr], bindings)
-            .into_iter()
-            .cloned()
+pub(crate) fn referenced_private_bindings(
+    expr: &Expr,
+    bindings: &PrivateBindings,
+) -> PrivateBindings {
+    capture_private_bindings([expr], bindings)
+}
+
+// Copy only referenced lexical values, but retain their scoped read facts.
+// Completion still belongs to the captured monotypes, not these refinements.
+pub(crate) fn capture_private_bindings<'e>(
+    exprs: impl IntoIterator<Item = &'e Expr>,
+    bindings: &PrivateBindings,
+) -> PrivateBindings {
+    let mut indices = referenced_binding_indices(exprs, bindings).collect::<Vec<_>>();
+    // Preserve lexical order so every active defer boundary remains a prefix
+    // after subset remapping (referenced names are discovered in name order).
+    indices.sort_unstable();
+    let mut captured = PrivateBindings::without_builtin(
+        indices
+            .iter()
+            .map(|&index| {
+                #[cfg(test)]
+                crate::operator_rules::record_numeric_capture_work();
+                bindings[index].clone()
+            })
             .collect(),
-    )
+    );
+    captured.has_builtin_callsite = bindings.has_builtin_callsite;
+    captured.defer_captures = bindings.defer_captures.capture(&indices);
+    captured.return_context = bindings.return_context.clone();
+    captured.caller = bindings.caller.clone();
+    captured.caller_type_parameters = bindings.caller_type_parameters.clone();
+    bindings
+        .match_refinements
+        .capture_into(&indices, &mut captured.match_refinements);
+    for (index, binding) in captured.values.iter_mut().enumerate() {
+        binding.stable_place = Some(captured.match_refinements.binding_place(index));
+    }
+    captured
 }
 
 // Capture once for the whole call, but only if lexical completion is needed.
 // Rebuild group indices together so two argument names retain their identity.
 pub(crate) fn incomplete_effect_call_bindings(
     args: &[&Expr],
-    bindings: &[Binding],
+    bindings: &PrivateBindings,
 ) -> Option<PrivateBindings> {
     if bindings.is_empty() {
         return None;
@@ -268,12 +478,12 @@ pub(crate) fn incomplete_effect_call_bindings(
     referenced
         .iter()
         .any(|binding| binding.generic_scheme.is_none() && monotype_needs_context(&binding.ty))
-        .then(|| PrivateBindings::without_builtin(referenced.into_iter().cloned().collect()))
+        .then(|| capture_private_bindings(args.iter().copied(), bindings))
 }
 
 pub(super) fn referenced_bindings<'a, 'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
-    bindings: &'a [Binding],
+    bindings: &'a PrivateBindings,
 ) -> Vec<&'a Binding> {
     referenced_binding_indices(exprs, bindings)
         .map(|index| &bindings[index])
@@ -282,23 +492,11 @@ pub(super) fn referenced_bindings<'a, 'e>(
 
 pub(super) fn referenced_binding_indices<'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
-    bindings: &[Binding],
+    bindings: &PrivateBindings,
 ) -> impl Iterator<Item = usize> {
-    fn names<'a>(expr: &'a Expr, result: &mut BTreeSet<&'a str>) {
-        if let ExprKind::NamePath { segments, .. } = &expr.kind
-            && let [name] = segments.as_slice()
-        {
-            result.insert(name);
-        }
-        expr.for_each_child(&mut |child| names(child, result));
-    }
-    let mut referenced = BTreeSet::new();
-    for expr in exprs {
-        names(expr, &mut referenced);
-    }
-    referenced
+    referenced_binding_names(exprs)
         .into_iter()
-        .filter_map(|name| bindings.iter().rposition(|binding| binding.name == name))
+        .filter_map(|name| bindings.visible_index(name))
 }
 
 pub(crate) fn collect_pattern_bindings(
@@ -355,12 +553,13 @@ pub(crate) fn is_rejected_callsite_binding(name: &str, bindings: &PrivateBinding
 // monotype local or parameter with the same callable shape never regains binders.
 pub(crate) fn private_transparent_generic_scheme(
     expr: &Expr,
-    bindings: &[Binding],
+    bindings: &PrivateBindings,
     current_module: Option<&str>,
     current_package: Option<&str>,
     uses: &[UseDecl],
     signatures: Option<&FunctionSignatureMap>,
 ) -> Option<std::sync::Arc<FunctionSignature>> {
+    bindings.record_defer_reference(expr);
     let ExprKind::NamePath { segments, .. } = &expr.kind else {
         return None;
     };
@@ -417,6 +616,9 @@ pub(super) fn infer_private_local_name_type(
         )
         .unwrap_or(Type::Unknown);
     }
+    if let Some(refinement) = bindings.match_refinements.for_binding(index) {
+        return private_refinement_presentation(&bindings[index].ty, refinement);
+    }
     let current = bindings[index].ty.clone();
     if let Some(expected) = empty_record_dictionary_context(&current, expected) {
         bindings.set_inferred_type(index, expected.clone());
@@ -434,94 +636,48 @@ pub(super) fn infer_private_local_name_type(
     current
 }
 
-#[cfg(test)]
-pub(crate) mod private_inference_counters {
-    use super::Cell;
-
-    thread_local! {
-        static SIGNATURE_LOOKUP_STEPS: Cell<usize> = const { Cell::new(0) };
-        static BODY_RETURN_SCANS: Cell<usize> = const { Cell::new(0) };
-        static CALL_SITE_DISCOVERY_SCANS: Cell<usize> = const { Cell::new(0) };
-        static CALL_SITE_SCANS: Cell<usize> = const { Cell::new(0) };
-        static CALLSITE_BUILTIN_PRESENCE_STEPS: Cell<usize> = const { Cell::new(0) };
-        static PRIVATE_REFERENCE_CANDIDATE_SCANS: Cell<usize> = const { Cell::new(0) };
-        static PRIVATE_REFERENCE_INDEX_SCANS: Cell<usize> = const { Cell::new(0) };
-        static PRELUDE_CALLBACK_DISCOVERY_SCANS: Cell<usize> = const { Cell::new(0) };
-        static PRELUDE_CALLBACK_SCANS: Cell<usize> = const { Cell::new(0) };
-    }
-
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub(crate) struct Snapshot {
-        pub(crate) signature_lookup_steps: usize,
-        pub(crate) body_return_scans: usize,
-        pub(crate) call_site_discovery_scans: usize,
-        pub(crate) call_site_scans: usize,
-        pub(crate) callsite_builtin_presence_steps: usize,
-        pub(crate) private_reference_candidate_scans: usize,
-        pub(crate) private_reference_index_scans: usize,
-        pub(crate) prelude_callback_discovery_scans: usize,
-        pub(crate) prelude_callback_scans: usize,
-    }
-
-    pub(crate) fn reset() {
-        SIGNATURE_LOOKUP_STEPS.set(0);
-        BODY_RETURN_SCANS.set(0);
-        CALL_SITE_DISCOVERY_SCANS.set(0);
-        CALL_SITE_SCANS.set(0);
-        CALLSITE_BUILTIN_PRESENCE_STEPS.set(0);
-        PRIVATE_REFERENCE_CANDIDATE_SCANS.set(0);
-        PRIVATE_REFERENCE_INDEX_SCANS.set(0);
-        PRELUDE_CALLBACK_DISCOVERY_SCANS.set(0);
-        PRELUDE_CALLBACK_SCANS.set(0);
-    }
-
-    pub(crate) fn snapshot() -> Snapshot {
-        Snapshot {
-            signature_lookup_steps: SIGNATURE_LOOKUP_STEPS.get(),
-            body_return_scans: BODY_RETURN_SCANS.get(),
-            call_site_discovery_scans: CALL_SITE_DISCOVERY_SCANS.get(),
-            call_site_scans: CALL_SITE_SCANS.get(),
-            callsite_builtin_presence_steps: CALLSITE_BUILTIN_PRESENCE_STEPS.get(),
-            private_reference_candidate_scans: PRIVATE_REFERENCE_CANDIDATE_SCANS.get(),
-            private_reference_index_scans: PRIVATE_REFERENCE_INDEX_SCANS.get(),
-            prelude_callback_discovery_scans: PRELUDE_CALLBACK_DISCOVERY_SCANS.get(),
-            prelude_callback_scans: PRELUDE_CALLBACK_SCANS.get(),
+// Preserve a narrower written presentation, just as body-checker alias reads
+// do. A shared arm fact must never widen an already refined member.
+pub(in crate::types) fn private_refinement_presentation(presentation: &Type, fact: &Type) -> Type {
+    let Type::VariantRefinement {
+        identity,
+        args,
+        variants,
+        ..
+    } = fact
+    else {
+        return presentation.clone();
+    };
+    match presentation {
+        Type::Named {
+            name,
+            identity: own_identity,
+            args: own_args,
         }
-    }
-
-    pub(crate) fn record_signature_lookup_step() {
-        SIGNATURE_LOOKUP_STEPS.set(SIGNATURE_LOOKUP_STEPS.get() + 1);
-    }
-
-    pub(crate) fn record_body_return_scan() {
-        BODY_RETURN_SCANS.set(BODY_RETURN_SCANS.get() + 1);
-    }
-
-    pub(crate) fn record_call_site_discovery_scan() {
-        CALL_SITE_DISCOVERY_SCANS.set(CALL_SITE_DISCOVERY_SCANS.get() + 1);
-    }
-
-    pub(crate) fn record_call_site_scan() {
-        CALL_SITE_SCANS.set(CALL_SITE_SCANS.get() + 1);
-    }
-
-    pub(crate) fn record_callsite_builtin_presence_step() {
-        CALLSITE_BUILTIN_PRESENCE_STEPS.set(CALLSITE_BUILTIN_PRESENCE_STEPS.get() + 1);
-    }
-
-    pub(crate) fn record_private_reference_candidate_scan() {
-        PRIVATE_REFERENCE_CANDIDATE_SCANS.set(PRIVATE_REFERENCE_CANDIDATE_SCANS.get() + 1);
-    }
-
-    pub(crate) fn record_private_reference_index_scan() {
-        PRIVATE_REFERENCE_INDEX_SCANS.set(PRIVATE_REFERENCE_INDEX_SCANS.get() + 1);
-    }
-
-    pub(crate) fn record_prelude_callback_discovery_scan() {
-        PRELUDE_CALLBACK_DISCOVERY_SCANS.set(PRELUDE_CALLBACK_DISCOVERY_SCANS.get() + 1);
-    }
-
-    pub(crate) fn record_prelude_callback_scan() {
-        PRELUDE_CALLBACK_SCANS.set(PRELUDE_CALLBACK_SCANS.get() + 1);
+        | Type::VariantRefinement {
+            name,
+            identity: own_identity,
+            args: own_args,
+            ..
+        } if own_identity == identity && own_args == args => {
+            if let Type::VariantRefinement {
+                variants: own_variants,
+                ..
+            } = presentation
+                && own_variants.len() <= variants.len()
+            {
+                return presentation.clone();
+            }
+            Type::resolved_variant_refinement_shared(
+                name.clone(),
+                identity.clone(),
+                args.to_vec(),
+                std::sync::Arc::clone(variants),
+            )
+        }
+        _ => presentation.clone(),
     }
 }
+
+#[cfg(test)]
+pub(crate) mod private_inference_counters;

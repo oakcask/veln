@@ -1,0 +1,116 @@
+# Compiler/CLI contract: a callback whose effects are inferred cannot publish
+# a rejected explicit joint result into private signatures or caller locals.
+command = ["check", "--json", "."]
+exit = 1
+
+[stdout]
+format = "json"
+
+[stderr]
+format = "empty"
+
+# Exact diagnostic count excludes both leaked stdio and derived String/Int
+# mismatches. The unused local must remain incomplete after the rejected call.
+[[json_assert]]
+path = "summary.diagnostic_count"
+equals = 5
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [main::Ask]`"
+[diagnostics.span]
+file = "main.veln"
+line = 14
+column = 41
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "main.veln"
+line = 12
+column = 1
+
+[[diagnostics]]
+id = "type.mismatch"
+message = "expected `fn() -> Int effects [main::Other]`, but found `fn() -> Int effects [main::Ask]`"
+[diagnostics.span]
+file = "main.veln"
+line = 21
+column = 41
+
+[[diagnostics]]
+id = "type.private_inference_incomplete"
+message = "private function has no inferred return type"
+[diagnostics.span]
+file = "main.veln"
+line = 18
+column = 1
+
+[[diagnostics]]
+id = "type.local_inference_incomplete"
+message = "omitted local binding `unresolved` has no concrete inferred type"
+[diagnostics.span]
+file = "main.veln"
+line = 27
+column = 6
+
+[[json_assert]]
+path = "diagnostics.4.details.inferred_type"
+equals = "unknown"
+
+[[json_assert]]
+path = "diagnostics.0.details.nested_incompatibility.path.0.kind"
+equals = "effect_set"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.message"
+equals = "Type annotation declared here."
+
+[[json_assert]]
+path = "diagnostics.0.related.3.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.3.message"
+equals = "Effect row `E` declared here."
+
+[[json_assert]]
+path = "diagnostics.0.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.4.message"
+equals = "Type parameter `T` declared here."
+
+[[json_assert]]
+path = "diagnostics.2.details.nested_incompatibility.path.0.kind"
+equals = "effect_set"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.kind"
+equals = "expected_type_origin"
+
+[[json_assert]]
+path = "diagnostics.2.related.1.message"
+equals = "Type annotation declared here."
+
+[[json_assert]]
+path = "diagnostics.2.related.3.kind"
+equals = "effect_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.3.message"
+equals = "Effect row `E` declared here."
+
+[[json_assert]]
+path = "diagnostics.2.related.4.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.2.related.4.message"
+equals = "Type parameter `T` declared here."

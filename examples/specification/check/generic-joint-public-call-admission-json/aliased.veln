@@ -1,0 +1,15 @@
+use library as selected
+fn consume<T, effect E>(x: T) -> () effects [net]
+ ()
+end
+pub fn sink = consume
+fn wrapper() -> ()
+ sink<Int>(begin
+ selected::library_id(1)
+ 1
+ end)
+ ()
+end
+pub fn caller() -> () effects [random]
+ wrapper()
+end

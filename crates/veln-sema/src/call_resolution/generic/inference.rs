@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct InstanceProgress {
     pub(crate) instance: GenericCallInstance,
+    pub(crate) ordinary_arguments: Vec<Type>,
     pub(crate) complete: bool,
     // All arguments are concrete; only binders occurring in the result remain.
     // This may initialize a pending monotype, unlike an unselected callback.
@@ -230,6 +231,7 @@ fn validated_instance_progress(
         return None;
     }
     Some(InstanceProgress {
+        ordinary_arguments: solution.to_vec(),
         instance: GenericCallInstance {
             target_name: function.target_name.clone(),
             params,

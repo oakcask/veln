@@ -1,0 +1,4 @@
+main.veln:26:3: error[name.unresolved]: unresolved value `absent`
+main.veln:27:31: error[effect.unknown]: function type effect `ghost::Absent` is not known
+main.veln:32:32: error[effect.unknown]: function type effect `selected::Hidden` is not known
+main.veln:36:32: error[effect.row_unbound]: effect row variable `Unbound` is not bound

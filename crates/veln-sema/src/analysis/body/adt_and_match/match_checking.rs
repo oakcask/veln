@@ -8,12 +8,8 @@ impl<'a> FunctionChecker<'a> {
         arms: &[MatchArm],
         expected: Option<&ExpectedType>,
     ) -> Type {
-        let inferred_scrutinee_type = self.infer_match_scrutinee(expr, scrutinee, arms);
-        let inferred_scrutinee_type = self
-            .stable_match_alias_group(scrutinee)
-            .map_or(inferred_scrutinee_type, |group| {
-                self.alias_group_match_type(group)
-            });
+        let (inferred_scrutinee_type, failed_scrutinee) =
+            self.checked_match_scrutinee(expr, scrutinee, arms);
         let stable_place = self.stable_match_place(scrutinee);
         let scrutinee_type = match stable_place {
             Some(StableMatchPlace::StablePlace(place)) => {
@@ -44,7 +40,10 @@ impl<'a> FunctionChecker<'a> {
                 .map(|expected| expected.ty.clone())
                 .unwrap_or(Type::Unknown),
         );
+        let result_facts =
+            self.expression_result_facts(scrutinee, Some(&scrutinee_type), failed_scrutinee);
         let domain = RefinedMatchDomain {
+            result_facts: &result_facts,
             ty: &scrutinee_type,
             stable_place,
         };
@@ -67,6 +66,26 @@ impl<'a> FunctionChecker<'a> {
             refined_coverage.as_ref(),
         );
         result.materialize()
+    }
+
+    fn checked_match_scrutinee(
+        &mut self,
+        expr: &Expr,
+        scrutinee: &Expr,
+        arms: &[MatchArm],
+    ) -> (Type, bool) {
+        let rejected_before = self.rejected_call_applications;
+        let diagnostics_before = self.diagnostics.len();
+        let inferred_scrutinee_type = self.infer_match_scrutinee(expr, scrutinee, arms);
+        let failed_scrutinee = self.rejected_call_applications != rejected_before
+            || self.diagnostics.len() != diagnostics_before;
+        self.value_provenance_required |= failed_scrutinee;
+        let inferred_scrutinee_type = self
+            .stable_match_alias_group(scrutinee)
+            .map_or(inferred_scrutinee_type, |group| {
+                self.alias_group_match_type(group)
+            });
+        (inferred_scrutinee_type, failed_scrutinee)
     }
 
     fn check_match_domain_exhaustiveness(
@@ -203,6 +222,9 @@ impl<'a> FunctionChecker<'a> {
         let scope = self.begin_match_arm_scope();
         let (pattern_bindings_admitted, arm_plan) =
             self.prepare_match_arm_pattern(domain, arm, refined_coverage);
+        domain
+            .result_facts
+            .apply_to_pattern(&arm.pattern, &mut self.bindings[scope.saved_bindings..]);
         self.push_match_arm_binding_refinement(
             domain.stable_place,
             &arm.pattern,

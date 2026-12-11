@@ -129,6 +129,18 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     binding_inference_transactions: Vec<BindingInferenceTransaction>,
     // Collect incomplete argument contexts once before nested completion.
     retry_generic_arguments: bool,
+    lexical_numeric_shapes: crate::operator_rules::LexicalNumericShapes,
+    // Name resolution may already have reported an invalid explicit type, or
+    // checked lowering may own an arity diagnostic. Such calls still reject
+    // enclosing arguments without emitting another diagnostic here.
+    rejected_call_applications: usize,
+    // Only failed value producers can introduce negative paths. Keep clean
+    // arithmetic/call trees off the disposable provenance inference path.
+    value_provenance_required: bool,
+    cyclic_argument_replay: Option<veln_ast::NodeId>,
+    // Semantic annotation refusals may already have diagnostics from an owner
+    // validation phase. Keep them observable to enclosing call transactions.
+    annotations_accepted: bool,
     binding_inference_changes: Vec<BindingInferenceChange>,
     binding_positions: HashMap<String, Vec<usize>>,
     next_stable_record_root: usize,
@@ -136,6 +148,8 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     transparent_alias_groups: Vec<TransparentAliasGroup>,
     transparent_alias_refinement_frames: Vec<usize>,
     stable_place_keys: HashMap<StablePlaceKey, usize>,
+    // Reverse lookup supports referenced-place capture without scanning the graph.
+    stable_place_origins: Vec<StablePlaceKey>,
     stable_place_feasible_types: HashMap<usize, StablePlaceFeasibleType>,
     stable_place_refinements: HashMap<usize, Vec<Type>>,
     stable_place_refinement_frames: Vec<usize>,
@@ -144,7 +158,7 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     omitted_local_bindings: Vec<OmittedLocalBinding>,
     pub(super) local_names: BTreeMap<String, LocalNameDeclaration>,
     local_name_scopes: Vec<Vec<ScopedLocalName>>,
-    captured_local_bindings: BTreeSet<String>,
+    captured_local_bindings: BTreeMap<String, usize>,
     defer_capture_boundaries: Vec<usize>,
     pub(super) inferred_effects: Vec<EffectUse>,
     pub(super) inferred_return_type: Option<Type>,
@@ -527,6 +541,11 @@ impl<'a> FunctionChecker<'a> {
             bindings: Vec::new(),
             binding_inference_transactions: Vec::new(),
             retry_generic_arguments: true,
+            lexical_numeric_shapes: Default::default(),
+            rejected_call_applications: 0,
+            value_provenance_required: false,
+            cyclic_argument_replay: None,
+            annotations_accepted: true,
             binding_inference_changes: Vec::new(),
             binding_positions: HashMap::new(),
             next_stable_record_root: 0,
@@ -534,6 +553,7 @@ impl<'a> FunctionChecker<'a> {
             transparent_alias_groups: Vec::new(),
             transparent_alias_refinement_frames: Vec::new(),
             stable_place_keys: HashMap::new(),
+            stable_place_origins: Vec::new(),
             stable_place_feasible_types: HashMap::new(),
             stable_place_refinements: HashMap::new(),
             stable_place_refinement_frames: Vec::new(),
@@ -542,7 +562,7 @@ impl<'a> FunctionChecker<'a> {
             omitted_local_bindings: Vec::new(),
             local_names: BTreeMap::new(),
             local_name_scopes: Vec::new(),
-            captured_local_bindings: BTreeSet::new(),
+            captured_local_bindings: BTreeMap::new(),
             defer_capture_boundaries: Vec::new(),
             inferred_effects: Vec::new(),
             inferred_return_type: None,
@@ -630,3 +650,10 @@ pub(crate) use work_counters::{
 };
 
 use binding_facts::transparent_alias_presented_type;
+
+mod numeric_shapes;
+mod result_facts;
+
+#[cfg(test)]
+#[path = "../tests/generic_public_scheme_aliases/joint/private_effect_locals.rs"]
+mod private_effect_locals;

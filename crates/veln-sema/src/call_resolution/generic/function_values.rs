@@ -80,10 +80,30 @@ pub(crate) fn function_value_inference_type(
     expected: Option<&Type>,
     adts: &AdtRegistry,
 ) -> Option<Type> {
+    function_value_evidence(function, expected, adts, |_| true).map(|evidence| evidence.ty)
+}
+
+// A shape can contribute constraints before a complete monotype is known, but
+// cannot certify argument admission, invocation effects, or local completion.
+// All admission queries consume this status rather than treating Some as success.
+pub(crate) struct FunctionValueEvidence {
+    pub(crate) ty: Type,
+    pub(crate) selected: bool,
+}
+
+pub(crate) fn function_value_evidence(
+    function: &FunctionSignature,
+    expected: Option<&Type>,
+    adts: &AdtRegistry,
+    admit: impl FnOnce(&[Type]) -> bool,
+) -> Option<FunctionValueEvidence> {
     if let Some(expected) = expected.filter(|expected| complete_function_context(expected)) {
-        return function_value_instance(function, expected, adts)
-            .ok()
-            .map(|(_, instance)| instance.ty);
+        return function_value_instance(function, expected, adts).ok().map(
+            |(arguments, instance)| FunctionValueEvidence {
+                ty: instance.ty,
+                selected: admit(&arguments),
+            },
+        );
     }
     let (params, result) = instantiate(
         function,
@@ -97,5 +117,10 @@ pub(crate) fn function_value_inference_type(
     };
     // A concrete shape with ordinary binders means those binders are unused.
     // No future context can select them; do not let the shape look accepted.
-    (function.type_parameters.is_empty() || shape.contains_unknown()).then_some(shape)
+    (function.type_parameters.is_empty() || shape.contains_unknown()).then_some(
+        FunctionValueEvidence {
+            ty: shape,
+            selected: false,
+        },
+    )
 }

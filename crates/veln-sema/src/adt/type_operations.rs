@@ -15,6 +15,15 @@ use super::builtin_descriptors::build_builtin_descriptors;
 #[cfg(test)]
 use super::lookup_validation::validate_adt_lookup_descriptors;
 
+pub(crate) fn nullary_constructor_needs_context(
+    inferred: &Type,
+    has_expected: bool,
+    constructor: AdtConstructor<'_>,
+) -> bool {
+    let is_list_nil = constructor.variant.kind == super::descriptors::AdtVariantKind::ListNil;
+    inferred.contains_unknown() && (has_expected == is_list_nil)
+}
+
 pub(crate) fn core_constructed_type(
     constructor: AdtConstructor<'_>,
     payloads: &[CoreType],
@@ -257,6 +266,31 @@ pub(crate) fn result_parts(ty: &Type) -> Option<(&Type, &Type)> {
     match ty {
         Type::Named { identity, args, .. }
             if identity == Type::COMPILER_RESULT_IDENTITY && args.len() == 2 =>
+        {
+            Some((&args[0], &args[1]))
+        }
+        _ => None,
+    }
+}
+
+// Propagation accepts the implemented finite Result refinements without
+// erasing the success payload (which may itself carry a nominal refinement).
+pub(crate) fn propagation_result_parts(ty: &Type) -> Option<(&Type, &Type)> {
+    if let Some(parts) = result_parts(ty) {
+        return Some(parts);
+    }
+    match ty {
+        Type::VariantRefinement {
+            identity,
+            args,
+            variants,
+            ..
+        } if identity == Type::COMPILER_RESULT_IDENTITY
+            && args.len() == 2
+            && !variants.is_empty()
+            && variants
+                .iter()
+                .all(|variant| matches!(variant.as_str(), "Ok" | "Err")) =>
         {
             Some((&args[0], &args[1]))
         }

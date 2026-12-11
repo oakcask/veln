@@ -1,0 +1,11 @@
+# Compiler human-diagnostic contract: specific failed facts and declaration/bound
+# provenance remain visible, without spurious completion or invocation failures.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

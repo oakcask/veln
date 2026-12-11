@@ -1,0 +1,132 @@
+# Compiler regression: monomorphic callbacks inside aggregates must terminate
+# joint cyclic admission without publishing a rejected invocation's effects.
+pub effect Other
+ value() -> Int
+end
+fn consume<T, effect E>(x: T) -> T effects [net]
+ x
+end
+pub fn sink = consume
+fn identity<T>(x: T) -> T
+ x
+end
+fn keep<T, effect E>(xs: Vec<T>) -> Vec<T> effects [db]
+ xs
+end
+pub fn kept = keep
+fn evaluate() -> () effects [fs]
+ ()
+end
+
+# record: record, consume, callback first.
+fn callback_record() -> Int
+ wrapper_record()
+end
+fn wrapper_record() -> Int
+ let local = ((sink))
+ consume<{cb: fn() -> Int effects [Other]}>({cb: callback_record})
+ 1
+end
+pub fn caller_record() -> Int
+ wrapper_record()
+end
+
+# list: list, sink, wrapper first.
+fn wrapper_list() -> Int
+ let local = ((sink))
+ sink<Vec<fn() -> Int effects [Other]>>([callback_list])
+ 1
+end
+fn callback_list() -> Int
+ wrapper_list()
+end
+pub fn caller_list() -> Int
+ wrapper_list()
+end
+
+# nested: nested, local, callback first.
+fn callback_nested() -> Int
+ wrapper_nested()
+end
+fn wrapper_nested() -> Int
+ let local = ((sink))
+ let xs = []
+ local<{items: Vec<{cb: fn() -> Int effects [Other, fs, db]}>}>(begin
+ evaluate()
+ let alias = xs
+ identity<Vec<Int>>(alias)
+ {items: [{cb: callback_nested}]}
+ end)
+ let good: Vec<String> = kept<String>(xs)
+ let fixed: Vec<String> = xs
+ 1
+end
+pub fn caller_nested() -> Int
+ wrapper_nested()
+end
+
+# wide: record, consume, wrapper first.
+fn wrapper_wide() -> Int
+ let local = ((sink))
+ consume<{cb: fn() -> Int effects [Other, net]}>({cb: callback_wide})
+ 1
+end
+fn callback_wide() -> Int
+ wrapper_wide()
+end
+pub fn caller_wide() -> Int
+ wrapper_wide()
+end
+
+# written: list, sink, callback first.
+fn callback_written() -> Int
+ wrapper_written()
+end
+fn wrapper_written() -> Int effects [net]
+ let local = ((sink))
+ sink<Vec<fn() -> Int effects [Other]>>([callback_written])
+ 1
+end
+pub fn caller_written() -> Int
+ wrapper_written()
+end
+
+# later: nested, local, wrapper first.
+fn wrapper_later() -> Int
+ let local = ((sink))
+ local<{items: Vec<{cb: fn() -> Int effects [Other]}>}>({items: [{cb: callback_later}]})
+ let later: String = sink<String>("later")
+ 1
+end
+fn callback_later() -> Int
+ wrapper_later()
+end
+pub fn caller_later() -> Int
+ wrapper_later()
+end
+
+# valid: nested, local, callback first.
+fn callback_valid() -> Int
+ wrapper_valid()
+end
+fn wrapper_valid() -> Int
+ let local = ((sink))
+ local<{items: Vec<{cb: fn() -> Int effects [Other, net]}>}>({items: [{cb: callback_valid}]})
+ 1
+end
+pub fn caller_valid() -> Int effects [net]
+ wrapper_valid()
+end
+
+# valid_written: list, sink, wrapper first.
+fn wrapper_valid_written() -> Int effects [net]
+ let local = ((sink))
+ sink<Vec<fn() -> Int effects [Other, net]>>([callback_valid_written])
+ 1
+end
+fn callback_valid_written() -> Int
+ wrapper_valid_written()
+end
+pub fn caller_valid_written() -> Int effects [net]
+ wrapper_valid_written()
+end

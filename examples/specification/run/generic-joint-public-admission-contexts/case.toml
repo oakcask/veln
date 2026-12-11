@@ -1,0 +1,14 @@
+# Backend contract: accepted producers use the original shared generic body;
+# markers detect duplicated argument evaluation or missing invocation.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

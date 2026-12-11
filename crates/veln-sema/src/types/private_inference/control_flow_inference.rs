@@ -1,11 +1,15 @@
 use super::*;
 
-pub(crate) fn infer_private_match_type(
+mod match_refinement;
+pub(crate) use match_refinement::PrivateMatchScope;
+pub(super) use match_refinement::private_let_pattern_accepted;
+
+pub(super) fn infer_private_match_type(
     scrutinee: &Expr,
     arms: &[MatchArm],
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let expected = expected.filter(|expected| !is_incomplete_compiler_covariant(expected));
     let scrutinee_expected = match infer_match_scrutinee_type_from_constructor_patterns(
         arms,
@@ -17,24 +21,43 @@ pub(crate) fn infer_private_match_type(
         MatchScrutineePatternInference::Uninferred
         | MatchScrutineePatternInference::Ambiguous(_) => None,
     };
-    let scrutinee_type = context.infer(scrutinee, scrutinee_expected.as_ref());
+    let scrutinee_outcome = context.infer_outcome(scrutinee, scrutinee_expected.as_ref());
+    let scrutinee_type = scrutinee_outcome.ty;
+    context.bindings.match_refinements.prepare_module_root(
+        scrutinee,
+        context
+            .effect_declarations
+            .map(|declarations| declarations.value_environment),
+        context.current_module,
+        context.current_package,
+    );
+    let scope = PrivateMatchScope::new(
+        scrutinee,
+        scrutinee_type,
+        context.bindings,
+        context.current_module,
+        context.adts,
+    )
+    .with_result_facts(
+        scrutinee_outcome.recovery_only,
+        scrutinee_outcome.selected_constraints,
+    );
     infer_private_control_flow_results(
         arms.iter().map(|arm| (&arm.expr, Some(&arm.pattern))),
-        Some(&scrutinee_type),
+        Some(scope),
         expected,
         context,
-        false,
     )
 }
 
-pub(crate) fn infer_private_if_result_type(
+pub(super) fn infer_private_if_result_type(
     condition: &Expr,
     then_branch: &Expr,
     else_if_branches: &[IfBranch],
     else_branch: &Option<Box<Expr>>,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-) -> Type {
+) -> PrivateExprInference {
     let unit = Type::unit();
     let expected = if else_branch.is_none() {
         Some(&unit)
@@ -53,78 +76,169 @@ pub(crate) fn infer_private_if_result_type(
         None,
         expected,
         context,
-        true,
     )
 }
 
 fn infer_private_control_flow_results<'a>(
     branches: impl Iterator<Item = (&'a Expr, Option<&'a Pattern>)>,
-    scrutinee_type: Option<&Type>,
+    mut scope: Option<PrivateMatchScope>,
     expected: Option<&Type>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
-    check_expected: bool,
-) -> Type {
-    // A partial expected type supplies context, not branch evidence. In
-    // particular a masked call-bound row leaves record fields unknown; seeding
-    // the result with that shape would erase the concrete callback and its
-    // invocation effects. Join actual branch results while still checking and
-    // selecting each branch under the original context.
-    let join_actuals = expected.is_none_or(Type::contains_unknown);
-    let mut result = expected
-        .filter(|_| !join_actuals)
-        .cloned()
-        .unwrap_or(Type::Unknown);
-    let mut joined_result = None;
-    let mut join_failed = false;
+) -> PrivateExprInference {
+    let mut results = ControlFlowResults::new(expected);
     for (branch, pattern) in branches {
         let binding_count = context.bindings.len();
         context.bindings.begin_inference_transaction();
-        if let Some(pattern) = pattern {
-            record_scoped_binding_count(context.bindings);
-            collect_typed_pattern_bindings(
-                pattern,
-                scrutinee_type.unwrap_or(&Type::Unknown),
-                context.current_module,
-                context.uses,
-                context.adts,
-                context.bindings,
-            );
-        }
-        let admitted_context = expected.is_none()
-            && joined_result.as_ref().is_some_and(
-                crate::aggregate_type_join::AggregateTypeJoin::has_compiler_covariant_root,
-            );
-        let branch_expected = expected.cloned().or_else(|| {
-            private_control_flow_branch_context(branch, &result, joined_result.as_ref(), context)
-        });
+        let refinement_frames = context.bindings.match_refinements.frame_count();
+        let pattern_accepted = bind_private_control_flow_pattern(pattern, scope.as_mut(), context);
         let outcome = infer_private_control_flow_branch(
             branch,
-            branch_expected.as_ref(),
-            admitted_context,
-            check_expected,
+            expected,
+            &results.result,
+            results.joined_result.as_ref(),
             context,
         );
-        if !outcome.may_contribute {
-            context.bindings.rollback_inference_transaction();
-            context.bindings.truncate(binding_count);
-            continue;
-        }
-        if !merge_private_control_flow_result(
-            &mut result,
-            &mut joined_result,
-            &mut join_failed,
-            outcome.ty,
-            context.adts,
-            join_actuals,
-        ) {
-            *context.failures += 1;
-            context.bindings.rollback_inference_transaction();
-        } else {
+        context
+            .bindings
+            .match_refinements
+            .restore(refinement_frames);
+        if results.consider(outcome, pattern_accepted, context) {
             context.bindings.commit_inference_transaction();
+        } else {
+            context.bindings.rollback_inference_transaction();
         }
         context.bindings.truncate(binding_count);
     }
-    materialize_private_control_flow_result(result, joined_result, join_failed)
+    if scope.as_ref().is_some_and(|scope| !scope.is_exhaustive()) {
+        *context.failures += 1;
+        context.accepted = false;
+    }
+    results.outcome()
+}
+
+struct ControlFlowResults {
+    result: Type,
+    joined_result: Option<crate::aggregate_type_join::AggregateTypeJoin>,
+    join_actuals: bool,
+    join_failed: bool,
+    has_branch_value: bool,
+    has_selected_evidence: bool,
+    has_rejected_value: bool,
+    selected_fields: SelectedFieldResults,
+}
+
+impl ControlFlowResults {
+    fn new(expected: Option<&Type>) -> Self {
+        // Partial expectations provide context, not branch evidence. In
+        // particular a masked row must not erase concrete callback effects.
+        let join_actuals = expected.is_none_or(Type::contains_unknown);
+        Self {
+            result: expected
+                .filter(|_| !join_actuals)
+                .cloned()
+                .unwrap_or(Type::Unknown),
+            joined_result: None,
+            join_actuals,
+            join_failed: false,
+            has_branch_value: false,
+            has_selected_evidence: false,
+            has_rejected_value: false,
+            selected_fields: SelectedFieldResults::default(),
+        }
+    }
+
+    // Return computation admission separately from private signature evidence.
+    // A clean selection may contribute even when an unrelated sibling failed,
+    // but that failure must still roll back tentative local completion.
+    fn consider(
+        &mut self,
+        outcome: PrivateExprInference,
+        pattern_accepted: bool,
+        context: &mut PrivateSignatureInferContext<'_, '_>,
+    ) -> bool {
+        let selected_rejected = outcome
+            .selected_constraints
+            .as_ref()
+            .is_some_and(|fact| fact.has_recovery());
+        let selected_clean = outcome
+            .selected_constraints
+            .as_ref()
+            .is_some_and(|fact| !fact.has_recovery());
+        self.has_rejected_value |= selected_rejected || outcome.recovery_only.has_recovery();
+        if !pattern_accepted
+            || (!outcome.may_contribute && !selected_clean)
+            || outcome.recovery_only.has_recovery()
+            || selected_rejected
+        {
+            if pattern_accepted && selected_rejected {
+                self.selected_fields.consider(&outcome, context.adts);
+            }
+            return false;
+        }
+        let branch_accepted = outcome.accepted && outcome.may_contribute;
+        self.has_branch_value = true;
+        self.has_selected_evidence |= selected_clean;
+        if !merge_private_control_flow_result(
+            &mut self.result,
+            &mut self.joined_result,
+            &mut self.join_failed,
+            outcome.ty,
+            context.adts,
+            self.join_actuals,
+        ) {
+            *context.failures += 1;
+            return false;
+        }
+        branch_accepted
+    }
+
+    fn outcome(self) -> PrivateExprInference {
+        if !self.has_branch_value
+            && let Some(outcome) = self.selected_fields.outcome()
+        {
+            return outcome;
+        }
+        let mut outcome =
+            PrivateExprInference::successful(materialize_private_control_flow_result(
+                self.result,
+                self.joined_result,
+                self.join_failed,
+            ));
+        // An expected/recovery shape alone is not a selected branch result. In
+        // particular an all-rejected join must not become successful evidence.
+        outcome.selected_constraints = if !self.has_branch_value && self.has_rejected_value {
+            Some(crate::semantic_model::ResultRecovery::whole(true))
+        } else if self.has_selected_evidence && !self.join_failed {
+            Some(crate::semantic_model::ResultRecovery::default())
+        } else {
+            None
+        };
+        outcome
+    }
+}
+
+// Pattern admission is independent of the recovered branch result. A rejected
+// pattern still visits its expression for context, but cannot commit bindings.
+fn bind_private_control_flow_pattern(
+    pattern: Option<&Pattern>,
+    scope: Option<&mut PrivateMatchScope>,
+    context: &mut PrivateSignatureInferContext<'_, '_>,
+) -> bool {
+    let accepted = match (pattern, scope) {
+        (Some(pattern), Some(scope)) => scope.bind_arm(
+            pattern,
+            context.bindings,
+            context.current_module,
+            context.uses,
+            context.adts,
+        ),
+        _ => true,
+    };
+    if !accepted {
+        *context.failures += 1;
+        context.accepted = false;
+    }
+    accepted
 }
 
 // Context admission and expected-type checking are distinct policies. Keep
@@ -132,13 +246,20 @@ fn infer_private_control_flow_results<'a>(
 fn infer_private_control_flow_branch(
     branch: &Expr,
     expected: Option<&Type>,
-    admitted_context: bool,
-    check_expected: bool,
+    result: &Type,
+    joined: Option<&crate::aggregate_type_join::AggregateTypeJoin>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> PrivateExprInference {
-    match expected {
+    let admitted_context = expected.is_none()
+        && joined.is_some_and(
+            crate::aggregate_type_join::AggregateTypeJoin::has_compiler_covariant_root,
+        );
+    let branch_expected = expected
+        .cloned()
+        .or_else(|| private_control_flow_branch_context(branch, result, joined, context));
+    match branch_expected.as_ref() {
         Some(expected) if admitted_context => context.infer_admitted_outcome(branch, expected),
-        Some(expected) if check_expected => context.infer_expected_outcome(branch, expected),
+        Some(expected) => context.infer_expected_outcome(branch, expected),
         expected => context.infer_outcome(branch, expected),
     }
 }
@@ -195,7 +316,9 @@ fn merge_private_control_flow_result(
         return true;
     }
     if !allow_join {
-        merge_expected_private_control_flow_result(result, &actual);
+        // Every contributing arm was checked against this complete expected
+        // type. Keep that admitted type rather than widening a singleton back
+        // to its ADT base and making the enclosing argument fail a second time.
         return true;
     }
     if *join_failed {
@@ -247,49 +370,113 @@ fn materialize_private_control_flow_result(
     }
 }
 
-fn merge_expected_private_control_flow_result(result: &mut Type, actual: &Type) {
-    let common_base = match (&*result, actual) {
-        (
-            Type::VariantRefinement {
-                name,
-                identity,
-                args,
-                ..
-            },
-            Type::VariantRefinement {
-                identity: actual_identity,
-                args: actual_args,
-                ..
-            }
-            | Type::Named {
-                identity: actual_identity,
-                args: actual_args,
-                ..
-            },
-        ) if identity == actual_identity && args == actual_args => Some(Type::resolved_named(
-            name.clone(),
-            identity.clone(),
-            args.to_vec(),
-        )),
-        (
-            Type::Named {
-                name,
-                identity,
-                args,
-            },
-            Type::VariantRefinement {
-                identity: actual_identity,
-                args: actual_args,
-                ..
-            },
-        ) if identity == actual_identity && args == actual_args => Some(Type::resolved_named(
-            name.clone(),
-            identity.clone(),
-            args.to_vec(),
-        )),
-        _ => None,
-    };
-    if let Some(common_base) = common_base {
-        *result = common_base;
+// Whole rejected branches cannot determine the result. Records and constructors
+// can nevertheless expose independently checked fields or payloads after a join.
+// Keep this fallback separate
+// from ordinary recovery joins, which intentionally retain useful failed bounds.
+#[derive(Default)]
+struct SelectedFieldResults {
+    result: Option<Type>,
+    joined: Option<crate::aggregate_type_join::AggregateTypeJoin>,
+    failed: bool,
+    constraints: crate::semantic_model::ResultRecovery,
+}
+
+impl SelectedFieldResults {
+    fn consider(&mut self, outcome: &PrivateExprInference, adts: &AdtRegistry) {
+        let Some(constraints) = outcome.selected_constraints.as_ref() else {
+            return;
+        };
+        let candidate = independent_selected_payload_type(&outcome.ty, constraints);
+        if !matches!(
+            candidate,
+            Type::Record(_) | Type::Named { .. } | Type::VariantRefinement { .. }
+        ) {
+            return;
+        }
+        self.constraints = self.constraints.union(constraints);
+        if self.result.as_ref() == Some(&candidate) {
+            return;
+        }
+        if self.result.is_none() {
+            self.joined = crate::aggregate_type_join::AggregateTypeJoin::new_resolved_refinement(
+                adts, &candidate,
+            );
+            self.result = Some(candidate);
+            return;
+        }
+        let result = self.result.as_mut().unwrap();
+        merge_private_control_flow_result(
+            result,
+            &mut self.joined,
+            &mut self.failed,
+            candidate,
+            adts,
+            true,
+        );
+    }
+
+    fn outcome(self) -> Option<PrivateExprInference> {
+        if self.failed {
+            return None;
+        }
+        let ty = materialize_private_control_flow_result(self.result?, self.joined, false);
+        let mut outcome = PrivateExprInference::successful(ty);
+        outcome.selected_constraints = Some(self.constraints);
+        Some(outcome)
+    }
+}
+
+pub(super) fn independent_selected_field_type(
+    ty: &Type,
+    constraints: &crate::semantic_model::ResultRecovery,
+) -> Type {
+    if !constraints.has_recovery() {
+        return ty.clone();
+    }
+    match ty {
+        Type::Record(fields) => Type::Record(
+            fields
+                .iter()
+                .map(|(name, ty)| {
+                    (
+                        name.clone(),
+                        independent_selected_field_type(ty, &constraints.field(name)),
+                    )
+                })
+                .collect(),
+        ),
+        _ => Type::Unknown,
+    }
+}
+
+// Constructor outcomes have already filtered their payload substitutions.
+// Retain that independently inferred nominal shape while carrying the refused
+// payload paths separately; expanding the ADT here would revisit recursive
+// declarations and could erase clean nested payloads.
+pub(super) fn independent_selected_payload_type(
+    ty: &Type,
+    constraints: &crate::semantic_model::ResultRecovery,
+) -> Type {
+    if !constraints.has_recovery() {
+        return ty.clone();
+    }
+    if constraints.is_whole() {
+        return Type::Unknown;
+    }
+    match ty {
+        Type::Record(fields) => Type::Record(
+            fields
+                .iter()
+                .map(|(name, ty)| {
+                    (
+                        name.clone(),
+                        independent_selected_payload_type(ty, &constraints.field(name)),
+                    )
+                })
+                .collect(),
+        ),
+        Type::Named { .. } | Type::VariantRefinement { .. } => ty.clone(),
+        _ => Type::Unknown,
     }
 }

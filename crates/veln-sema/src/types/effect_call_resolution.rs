@@ -1,9 +1,13 @@
+mod numeric_shapes;
+pub(super) use numeric_shapes::effect_operator_operand_type;
 mod call_context;
 mod callable_effects;
 mod constructor_context;
 mod effect_argument_types;
 mod explicit_calls;
 mod function_resolution;
+mod module_values;
+pub(crate) use module_values::EffectModuleValues;
 
 pub(super) use function_resolution::{
     EffectFunctionIndex, EffectFunctionResolver, effect_function_signature_path,
@@ -12,6 +16,7 @@ pub(super) use function_resolution::{
 pub(super) use call_context::EffectCallContext;
 pub(super) use callable_effects::{
     instantiate_call_effect_rows, instantiate_local_call_effect_rows,
+    recovered_explicit_argument_context,
 };
 pub(super) use constructor_context::effect_constructor_call;
 pub(super) use explicit_calls::{explicit_effect_instance, instantiate_explicit_call_effects};
@@ -227,12 +232,72 @@ pub(super) fn value_type_for_effect_expr(
     effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context)
 }
 
+// Result provenance is value-dependent, unlike whole-expression admission.
+// Use the shared disposable private query so nominal payload declarations do
+// not certify a rejected callback when its containing value is saved or matched.
+pub(super) fn result_facts_for_effect_expr(
+    expr: &Expr,
+    expected: Option<&Type>,
+    context: &ExprEffectContext<'_>,
+) -> EffectExpressionResultFacts {
+    infer_effect_expression_result_facts(
+        expr,
+        expected,
+        context.current_module,
+        context.current_package,
+        context.uses,
+        context.bindings,
+        context.argument_types.get_or_init(|| {
+            CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+        }),
+        context.adts,
+        context.retry_generic_arguments,
+        EffectArgumentDeclarations {
+            in_defer: context.in_defer,
+            value_environment: context.value_environment,
+            functions: EffectFunctionResolver::new(context),
+            effects: context.user_effects,
+            handlers: context.handlers,
+            companion_access_targets: context.companion_effect_access_targets,
+        },
+    )
+}
+
 pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_>) -> Option<Type> {
     if matches!(expr.kind, ExprKind::Call { .. }) {
         return effect_argument_types::type_for_effect_call_argument(expr, &Type::Unknown, context);
     }
+    if let ExprKind::NamePath { segments, .. } = &expr.kind
+        && !matches!(segments.as_slice(), [name] if context.bindings.visible_index(name).is_some())
+    {
+        match context.value_environment.module_value_path_in_owner(
+            segments,
+            context.current_module,
+            context.current_package,
+        ) {
+            ModuleValueLookup::Available(value) => {
+                return Some(
+                    context
+                        .bindings
+                        .match_refinements
+                        .for_module_value(&value.identity())
+                        .map_or_else(
+                            || value.ty.clone(),
+                            |fact| private_refinement_presentation(&value.ty, fact),
+                        ),
+                );
+            }
+            ModuleValueLookup::Unavailable | ModuleValueLookup::Ambiguous => return None,
+            ModuleValueLookup::Missing => {}
+        }
+    }
     effect_value_type_for_expr(expr, context).map(|value| match value {
-        EffectValueType::Binding(binding) => binding.ty.clone(),
+        EffectValueType::Binding(binding) => context
+            .bindings
+            .visible_index(&binding.name)
+            .and_then(|index| context.bindings.match_refinements.for_binding(index))
+            .map(|fact| private_refinement_presentation(&binding.ty, fact))
+            .unwrap_or_else(|| binding.ty.clone()),
         EffectValueType::Function(signature) => signature.ty(),
     })
 }
@@ -530,6 +595,3 @@ pub(super) fn push_unique_effect(effects: &mut Vec<String>, effect: &str) {
         effects.push(effect.to_string());
     }
 }
-
-// Only effects change during inference. Keep every identity collision in source
-// order so visibility filtering retains the original first-match behavior.

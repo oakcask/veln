@@ -1,0 +1,14 @@
+# Compiler/backend contract: qualified generic block annotations retain call
+# effects; higher-order monomorphic instances share the original generic body.
+command = ["run", "main", "."]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"
