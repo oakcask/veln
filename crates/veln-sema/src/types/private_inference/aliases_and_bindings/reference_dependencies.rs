@@ -4,12 +4,8 @@ use super::*;
 // Share small materialized sets across overlapping same-input prefixes, but
 // retain compact name-ID sets for high-cardinality inputs. Copying every growing prefix's
 // full set would retain quadratic numbers of owned names.
-type DependencyKey = (veln_source::SourcePath, veln_ast::NodeId);
-type SharedNames = std::rc::Rc<BTreeSet<String>>;
-
 #[derive(Default)]
 pub(crate) struct ReferenceDependencies {
-    captures: std::cell::RefCell<BTreeMap<DependencyKey, SharedNames>>,
     nodes: std::cell::RefCell<
         BTreeMap<(veln_source::SourcePath, veln_ast::NodeId, bool), std::rc::Rc<Dependencies>>,
     >,
@@ -36,9 +32,15 @@ impl ReferenceDependencies {
     pub(crate) fn capture_names(&self, expr: &Expr) -> std::rc::Rc<BTreeSet<String>> {
         #[cfg(test)]
         crate::operator_rules::record_numeric_reference_work();
-        let key = (expr.span.file.clone(), expr.node_id);
-        if let Some(names) = self.captures.borrow().get(&key) {
-            return names.clone();
+        // Independent argument queries may already own a postorder summary.
+        // Consume it rather than rescanning the same subtree, but do not
+        // eagerly build every growing prefix for a one-shot region capture.
+        if let Some(node) = self
+            .nodes
+            .borrow()
+            .get(&(expr.span.file.clone(), expr.node_id, false))
+        {
+            return self.materialize(node.clone());
         }
         let mut names = BTreeSet::new();
         let mut pending = vec![expr];
@@ -52,11 +54,13 @@ impl ReferenceDependencies {
             }
             current.for_each_child(&mut |child| pending.push(child));
         }
-        let names = std::rc::Rc::new(names);
         if names.len() <= MAX_SHARED_NAMES {
-            self.captures.borrow_mut().insert(key, names.clone());
+            // A small dependency alphabet can be shared across every nested
+            // prefix without retaining growing sets. Populate those summaries
+            // once; later argument captures can reuse the same allocation.
+            return self.materialize(self.node(expr, false));
         }
-        names
+        std::rc::Rc::new(names)
     }
 
     pub(crate) fn requires_scoped_discovery(
@@ -142,12 +146,19 @@ impl ReferenceDependencies {
             .collect()
     }
 
-    fn merged_child_bits(children: &[std::rc::Rc<Dependencies>]) -> std::rc::Rc<Vec<u64>> {
+    fn merged_child_bits(&self, children: &[std::rc::Rc<Dependencies>]) -> std::rc::Rc<Vec<u64>> {
         let mut bits = children
             .iter()
             .max_by_key(|child| child.bits.len())
             .map_or_else(|| std::rc::Rc::new(Vec::new()), |child| child.bits.clone());
         for child in children {
+            if let Some(names) = &child.shared {
+                for name in names.iter() {
+                    let id = self.names.borrow()[name.as_str()];
+                    Self::insert_bit(&mut bits, id);
+                }
+                continue;
+            }
             if std::rc::Rc::ptr_eq(&bits, &child.bits) {
                 continue;
             }
@@ -170,25 +181,28 @@ impl ReferenceDependencies {
 
     fn insert_direct_names(&self, bits: &mut std::rc::Rc<Vec<u64>>, direct: &[std::rc::Rc<str>]) {
         for name in direct {
-            let id = self.names.borrow()[name];
-            let (word, bit) = (id / 64, 1u64 << (id % 64));
+            Self::insert_bit(bits, self.names.borrow()[name]);
+        }
+    }
+
+    fn insert_bit(bits: &mut std::rc::Rc<Vec<u64>>, id: usize) {
+        let (word, bit) = (id / 64, 1u64 << (id % 64));
+        #[cfg(test)]
+        crate::operator_rules::record_numeric_reference_work();
+        if bits.get(word).is_none_or(|value| value & bit == 0) {
             #[cfg(test)]
-            crate::operator_rules::record_numeric_reference_work();
-            if bits.get(word).is_none_or(|value| value & bit == 0) {
-                #[cfg(test)]
-                if std::rc::Rc::strong_count(bits) > 1 {
-                    for _ in 0..bits.len() {
-                        crate::operator_rules::record_numeric_reference_work();
-                    }
-                }
-                #[cfg(test)]
-                for _ in bits.len()..word + 1 {
+            if std::rc::Rc::strong_count(bits) > 1 {
+                for _ in 0..bits.len() {
                     crate::operator_rules::record_numeric_reference_work();
                 }
-                let bits = std::rc::Rc::make_mut(bits);
-                bits.resize(bits.len().max(word + 1), 0);
-                bits[word] |= bit;
             }
+            #[cfg(test)]
+            for _ in bits.len()..word + 1 {
+                crate::operator_rules::record_numeric_reference_work();
+            }
+            let bits = std::rc::Rc::make_mut(bits);
+            bits.resize(bits.len().max(word + 1), 0);
+            bits[word] |= bit;
         }
     }
 
@@ -200,8 +214,13 @@ impl ReferenceDependencies {
         children: &[std::rc::Rc<Dependencies>],
     ) -> std::rc::Rc<Dependencies> {
         let shared = Self::shared_names(direct, children);
-        let mut bits = Self::merged_child_bits(children);
-        self.insert_direct_names(&mut bits, direct);
+        // Small summaries are already sparse sets. Allocating a dense bitmap
+        // for each singleton would grow with unrelated names interned earlier.
+        let mut bits = std::rc::Rc::new(Vec::new());
+        if shared.is_none() {
+            bits = self.merged_child_bits(children);
+            self.insert_direct_names(&mut bits, direct);
+        }
         let has_defer = children.iter().any(|child| child.has_defer)
             || matches!(&expr.kind, ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. }
                 if body.iter().any(|line| matches!(line.kind, BodyLineKind::Defer { .. })));
@@ -348,6 +367,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn small_capture_alphabet_populates_overlapping_prefixes_once() {
+        let work = [32, 64, 128].map(|terms| {
+            let source = veln_source::SourceFile::new(
+                "main.veln",
+                format!(
+                    "fn value() -> Int\n {}\nend\n",
+                    vec!["identity(x)"; terms].join(" + ")
+                ),
+            );
+            let parsed = veln_syntax::parse(&source);
+            assert!(parsed.diagnostics.is_empty());
+            let module = veln_ast::lower_surface_ast(&parsed.tree);
+            let BodyLineKind::Expr { expr } = &module.functions[0].body[0].kind else {
+                panic!()
+            };
+            let dependencies = ReferenceDependencies::default();
+            crate::operator_rules::take_numeric_shape_work();
+            let mut pending = vec![expr];
+            while let Some(current) = pending.pop() {
+                dependencies.capture_names(current);
+                current.for_each_child(&mut |child| pending.push(child));
+            }
+            assert!(
+                dependencies
+                    .nodes
+                    .borrow()
+                    .values()
+                    .all(|node| node.shared.is_some() && node.bits.is_empty())
+            );
+            crate::operator_rules::take_numeric_shape_work()
+        });
+        for pair in work.windows(2) {
+            assert!(pair[1] <= pair[0] * 2 + 64, "{work:?}");
+        }
+    }
+
+    #[test]
     fn distinct_prefixes_retain_linear_dependency_storage() {
         let measurements = [32, 64, 128, 256].map(|terms| {
             let sum = (0..terms)
@@ -379,8 +435,8 @@ mod tests {
                 current.for_each_child(&mut |child| pending.push(child));
             }
             let retained = retained_name_count(&dependencies);
-            // Interned names, two sets of singleton summaries, and only the
-            // bounded prefixes; neither cache retains all growing name sets.
+            // Interned names, singleton summaries, and only the bounded
+            // prefixes; large growing name sets remain bitmap summaries.
             assert!(retained <= 3 * terms + MAX_SHARED_NAMES * (MAX_SHARED_NAMES + 1));
             eprintln!(
                 "distinct dependencies terms={terms}: nodes={}, retained_names={retained}",
@@ -454,12 +510,6 @@ mod tests {
                 if allocations.insert(std::rc::Rc::as_ptr(names)) {
                     retained += names.len();
                 }
-            }
-        }
-        for names in dependencies.captures.borrow().values() {
-            assert!(names.len() <= MAX_SHARED_NAMES);
-            if allocations.insert(std::rc::Rc::as_ptr(names)) {
-                retained += names.len();
             }
         }
         retained

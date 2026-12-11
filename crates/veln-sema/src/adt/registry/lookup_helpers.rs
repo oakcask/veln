@@ -60,21 +60,28 @@ impl AdtRegistry {
                 .map(|index| self.descriptor_lookup_candidate(*index))
                 .find(|descriptor| Self::descriptor_matches_arity(descriptor, args_len));
         }
-        let mut matching_identities =
-            self.descriptors_by_source_identity
-                .iter()
-                .filter(|((_, module, type_name), _)| {
-                    module.as_deref() == current_module && type_name == name
-                });
-        let (_, indices) = matching_identities.next()?;
-        if matching_identities.next().is_some() {
-            return None;
+        // Without an import owner, ambiguity still concerns source identities,
+        // but only declarations with this name can participate. Do not scan
+        // every type in the registry for a missing or unscoped annotation.
+        let mut matching_package = None;
+        let mut selected = None;
+        for &index in self.descriptors_by_type_name.get(name)? {
+            #[cfg(test)]
+            descriptor_lookup_counters::record_candidate_scan();
+            let descriptor = self.descriptor_lookup_candidate(index);
+            if descriptor.module_name.as_deref() != current_module {
+                continue;
+            }
+            match matching_package {
+                Some(package) if package != descriptor.package_name.as_deref() => return None,
+                None => matching_package = Some(descriptor.package_name.as_deref()),
+                _ => {}
+            }
+            if Self::descriptor_matches_arity(descriptor, args_len) {
+                selected = Some(descriptor);
+            }
         }
-        indices
-            .iter()
-            .rev()
-            .map(|index| self.descriptor_lookup_candidate(*index))
-            .find(|descriptor| Self::descriptor_matches_arity(descriptor, args_len))
+        selected
     }
 
     pub(super) fn root_descriptor(

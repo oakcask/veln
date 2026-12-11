@@ -473,23 +473,21 @@ pub(crate) fn incomplete_effect_call_bindings(
     args: &[&Expr],
     bindings: &PrivateBindings,
 ) -> Option<PrivateBindings> {
-    if bindings.is_empty() {
-        return None;
-    }
-    let referenced = referenced_bindings(args.iter().copied(), bindings);
-    referenced
-        .iter()
-        .any(|binding| binding.generic_scheme.is_none() && monotype_needs_context(&binding.ty))
+    effect_call_needs_local_completion(args, bindings)
         .then(|| capture_private_bindings(args.iter().copied(), bindings))
 }
 
-pub(super) fn referenced_bindings<'a, 'e>(
-    exprs: impl IntoIterator<Item = &'e Expr>,
-    bindings: &'a PrivateBindings,
-) -> Vec<&'a Binding> {
-    referenced_binding_indices(exprs, bindings)
-        .map(|index| &bindings[index])
-        .collect()
+// Testing eligibility must not construct the disposable binding graph. The
+// private checker already owns a journal and only needs this predicate.
+pub(super) fn effect_call_needs_local_completion(
+    args: &[&Expr],
+    bindings: &PrivateBindings,
+) -> bool {
+    !bindings.is_empty()
+        && referenced_binding_indices(args.iter().copied(), bindings).any(|index| {
+            let binding = &bindings[index];
+            binding.generic_scheme.is_none() && monotype_needs_context(&binding.ty)
+        })
 }
 
 pub(super) fn referenced_binding_indices<'e>(

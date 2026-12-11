@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use veln_source::SourcePath;
 
-// Only literal arithmetic has a context-independent numeric shape. All calls,
-// places and lexical regions still need the ordinary scoped query. These facts
+// Literal arithmetic and branches with the same closed literal result have a
+// context-independent numeric shape. Calls and places need scoped queries. These facts
 // select operator mode; they never certify admission or replace operand checks.
 #[derive(Default)]
 pub(crate) struct NumericSyntaxShapes {
@@ -23,7 +23,7 @@ struct SourceOwner {
     path: SourcePath,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum NumericKind {
     Int,
     Float,
@@ -76,6 +76,31 @@ impl NumericSyntaxShapes {
                 (Some(NumericKind::Int), Some(NumericKind::Int)) => Some(NumericKind::Int),
                 _ => None,
             },
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+                match body.as_slice() {
+                    [
+                        veln_ast::BodyLine {
+                            kind: veln_ast::BodyLineKind::Expr { expr },
+                            ..
+                        },
+                    ] => Self::kind(expr, shapes),
+                    _ => None,
+                }
+            }
+            ExprKind::If {
+                then_branch,
+                else_if_branches,
+                else_branch: Some(other),
+                ..
+            } => {
+                let kind = Self::kind(then_branch, shapes);
+                kind.filter(|kind| {
+                    Self::kind(other, shapes) == Some(*kind)
+                        && else_if_branches
+                            .iter()
+                            .all(|branch| Self::kind(&branch.expr, shapes) == Some(*kind))
+                })
+            }
             _ => None,
         };
         shapes.insert(expr.node_id, kind);
@@ -143,3 +168,58 @@ work_counter!(record_capture_work, captures);
 work_counter!(record_fact_work, facts);
 #[cfg(test)]
 work_counter!(record_private_work, private_visits);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closed_branch_shapes_do_not_certify_condition_admission() {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            "fn value() -> Float\n if missing()\n 1.0\n else if true\n -2.0\n else\n 3.0\n end\nend\n",
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty());
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let veln_ast::BodyLineKind::Expr { expr } = &module.functions[0].body[0].kind else {
+            panic!("expected branch expression")
+        };
+        assert_eq!(
+            NumericSyntaxShapes::default().shape(expr, None, None),
+            Some(Type::float())
+        );
+        let diagnostics = crate::analyze_surface_module(&module);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.id == "name.unresolved")
+        );
+    }
+
+    #[test]
+    fn open_or_contextual_branch_results_need_scoped_queries() {
+        for expression in [
+            "if true\n 1.0\nend",
+            "if true\n 1.0\nelse\n 2\nend",
+            "if true\n head([])\nelse\n 2.0\nend",
+            "begin\n let x = head([])\n 1.0\nend",
+        ] {
+            let source = veln_source::SourceFile::new(
+                "main.veln",
+                format!("fn value()\n {expression}\nend\n"),
+            );
+            let parsed = veln_syntax::parse(&source);
+            assert!(parsed.diagnostics.is_empty());
+            let module = veln_ast::lower_surface_ast(&parsed.tree);
+            let veln_ast::BodyLineKind::Expr { expr } = &module.functions[0].body[0].kind else {
+                panic!("expected expression")
+            };
+            assert_eq!(
+                NumericSyntaxShapes::default().shape(expr, None, None),
+                None,
+                "{expression}"
+            );
+        }
+    }
+}

@@ -120,17 +120,33 @@ impl AdtRegistry {
         current_module: Option<&str>,
         uses: &[UseDecl],
     ) -> bool {
-        (segments.len() == 1
+        if !(segments.len() == 1
             || (segments.len() == 2 && segments.first() == Some(&descriptor.type_name)))
-            && uses.iter().any(|use_decl| {
-                use_decl.module_name.as_deref() == current_module
-                    && {
-                        let target = use_decl.resolved_target();
-                        descriptor.module_name.as_deref() == Some(target.module.as_str())
-                            && descriptor.package_name == target.package
-                    }
-                    && crate::name_recovery::use_decl_contributes_bare_exports(use_decl)
-            })
+        {
+            return false;
+        }
+        // Only the retained immutable scope may use its index; equal lengths
+        // do not identify an import set from another source or package.
+        if std::ptr::eq(uses, self.import_owner_scope.as_ref())
+            && let Some(owner) = self.import_owner_for_module(uses, current_module)
+        {
+            return descriptor.module_name.as_ref().is_some_and(|module| {
+                self.bare_import_targets_by_owner
+                    .get(&owner)
+                    .is_some_and(|targets| {
+                        targets.contains(&(descriptor.package_name.clone(), module.clone()))
+                    })
+            });
+        }
+        uses.iter().any(|use_decl| {
+            use_decl.module_name.as_deref() == current_module
+                && {
+                    let target = use_decl.resolved_target();
+                    descriptor.module_name.as_deref() == Some(target.module.as_str())
+                        && descriptor.package_name == target.package
+                }
+                && crate::name_recovery::use_decl_contributes_bare_exports(use_decl)
+        })
     }
 
     pub(super) fn variant_visible(

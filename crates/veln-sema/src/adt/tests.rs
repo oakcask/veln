@@ -705,6 +705,33 @@ fn constructor_lookup_skips_unrelated_adt_variants() {
 }
 
 #[test]
+fn unscoped_type_paths_do_not_scan_unrelated_descriptors() {
+    let scans = [0, 64, 128].map(|size| {
+        let mut descriptors = raw_builtin_descriptors_for_test();
+        let template = descriptors[0].clone();
+        for index in 0..size {
+            let mut descriptor = template.clone();
+            descriptor.type_name = format!("Unrelated{index}");
+            descriptors.push(descriptor);
+        }
+        let registry = AdtRegistry::from_parts(descriptors, Default::default());
+        descriptor_lookup_counters::reset();
+        assert!(
+            registry
+                .descriptor_for_type_path("Option", 1, None, &[])
+                .is_some()
+        );
+        assert!(
+            registry
+                .descriptor_for_type_path("Missing", 0, None, &[])
+                .is_none()
+        );
+        descriptor_lookup_counters::candidate_scans()
+    });
+    assert!(scans.iter().all(|count| *count == scans[0]), "{scans:?}");
+}
+
+#[test]
 fn descriptor_lookup_work_grows_with_lookups_not_unrelated_descriptors() {
     fn candidate_scans(size: usize) -> usize {
         let mut descriptors = raw_builtin_descriptors_for_test();

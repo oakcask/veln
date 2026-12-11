@@ -1,3 +1,4 @@
+mod analysis_fixture;
 mod support;
 
 use self::support::*;

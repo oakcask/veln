@@ -103,31 +103,64 @@ fn generic_local_scheme_aliases_annotated_alias_queries_have_bounded_work() {
 // Neither discarding a wildcard read nor completing a named binding from that
 // read may reopen retries in the independent recursive expression. The named
 // binding is annotated so it does not itself escape with an incomplete type.
-#[test]
-fn generic_local_scheme_aliases_mixed_direct_queries_have_bounded_work() {
-    mixed_argument_queries(false, false);
+// Each named case owns a complete adjacent-depth series. Independent read
+// forms do not need to share a test process or a failure report.
+macro_rules! mixed_work_test {
+    ($name:ident, $alias:expr, $annotated:expr, $read:expr) => {
+        #[test]
+        fn $name() {
+            dependent_initializer_queries($alias, $annotated, Some($read));
+        }
+    };
 }
-
-#[test]
-fn generic_local_scheme_aliases_mixed_alias_queries_have_bounded_work() {
-    mixed_argument_queries(true, false);
-}
-
-#[test]
-fn generic_local_scheme_aliases_mixed_annotated_direct_queries_have_bounded_work() {
-    mixed_argument_queries(false, true);
-}
-
-#[test]
-fn generic_local_scheme_aliases_mixed_annotated_alias_queries_have_bounded_work() {
-    mixed_argument_queries(true, true);
-}
-
-fn mixed_argument_queries(alias: bool, annotated: bool) {
-    for read in ["saved", "_"] {
-        dependent_initializer_queries(alias, annotated, Some(read));
-    }
-}
+mixed_work_test!(
+    generic_local_scheme_aliases_mixed_direct_queries_have_bounded_work,
+    false,
+    false,
+    "saved"
+);
+mixed_work_test!(
+    mixed_direct_discarded_queries_have_bounded_work,
+    false,
+    false,
+    "_"
+);
+mixed_work_test!(
+    generic_local_scheme_aliases_mixed_alias_queries_have_bounded_work,
+    true,
+    false,
+    "saved"
+);
+mixed_work_test!(
+    mixed_alias_discarded_queries_have_bounded_work,
+    true,
+    false,
+    "_"
+);
+mixed_work_test!(
+    generic_local_scheme_aliases_mixed_annotated_direct_queries_have_bounded_work,
+    false,
+    true,
+    "saved"
+);
+mixed_work_test!(
+    mixed_annotated_direct_discarded_queries_have_bounded_work,
+    false,
+    true,
+    "_"
+);
+mixed_work_test!(
+    generic_local_scheme_aliases_mixed_annotated_alias_queries_have_bounded_work,
+    true,
+    true,
+    "saved"
+);
+mixed_work_test!(
+    mixed_annotated_alias_discarded_queries_have_bounded_work,
+    true,
+    true,
+    "_"
+);
 
 fn dependent_initializer_queries(alias: bool, annotated: bool, read: Option<&str>) {
     let mut measurements = Vec::new();
@@ -222,15 +255,22 @@ fn dependent_initializer_workload(
 // adjacent depth; a ratio alone would allow the regression's near doubling.
 #[test]
 fn generic_local_scheme_aliases_leaf_capture_queries_have_bounded_work() {
-    for alias in [false, true] {
-        let pending = leaf_capture_queries(alias, false);
-        let controls = leaf_capture_queries(alias, true);
-        for (pending, control) in pending.into_iter().zip(controls) {
-            assert!(
-                pending <= control * 2,
-                "alias={alias}: pending={pending} control={control}"
-            );
-        }
+    compare_leaf_capture_queries(false);
+}
+
+#[test]
+fn aliased_leaf_capture_queries_have_bounded_work() {
+    compare_leaf_capture_queries(true);
+}
+
+fn compare_leaf_capture_queries(alias: bool) {
+    let pending = leaf_capture_queries(alias, false);
+    let controls = leaf_capture_queries(alias, true);
+    for (pending, control) in pending.into_iter().zip(controls) {
+        assert!(
+            pending <= control * 2,
+            "alias={alias}: pending={pending} control={control}"
+        );
     }
 }
 

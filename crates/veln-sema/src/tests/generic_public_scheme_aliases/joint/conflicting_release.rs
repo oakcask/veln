@@ -1,3 +1,4 @@
+use super::fixture::{analyze, facts};
 use super::*;
 
 #[test]
@@ -61,7 +62,7 @@ fn negative_feedback_pair_does_not_freeze_independent_comparison() {
                         usize::from(!independent.is_empty()),
                         "{source}\n{diagnostics:#?}"
                     );
-                    let environment = TypeEnvironment::from_module(&module);
+                    let environment = &module.environment;
                     for name in [a, b, "caller", "outside"] {
                         let effects = &environment.function(name).unwrap().effects;
                         assert!(
@@ -172,7 +173,7 @@ fn block_transported_sink_arguments_do_not_freeze_independent_invocations() {
             );
             assert_eq!(facts(&module, "a").generic.len(), 1, "{source}");
             assert!(facts(&module, "b").generic.is_empty(), "{source}");
-            let environment = TypeEnvironment::from_module(&module);
+            let environment = &module.environment;
             for name in ["a", "b", "caller", "outside"] {
                 assert!(
                     !environment
@@ -233,13 +234,13 @@ fn factory_feedback_source(route: &str, independent: &str, reverse: bool) -> Str
 }
 
 fn assert_factory_feedback_recovery(
-    module: &SurfaceModule,
+    module: &super::fixture::Fixture,
     diagnostics: &[Diagnostic],
     route: &str,
     independent: &str,
     source: &str,
 ) {
-    let environment = TypeEnvironment::from_module(module);
+    let environment = &module.environment;
     let effects = if independent.is_empty() {
         vec![]
     } else {

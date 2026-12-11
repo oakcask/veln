@@ -1,3 +1,4 @@
+use super::fixture::{analyze, facts};
 use super::*;
 
 const DECLARATIONS: &str = "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\ntype Pair<A, B>\n Pair(A, B)\nend\n";
@@ -99,7 +100,7 @@ fn rejected_aggregate_members_never_publish_private_callable_constraints() {
                             .contains(&d.id.as_str())),
                             "{source}\n{diagnostics:#?}"
                         );
-                        let environment = TypeEnvironment::from_module(&module);
+                        let environment = &module.environment;
                         let relay = &environment.function("relay").unwrap().params[0];
                         assert!(!contains_callable(relay), "{source}\n{relay:?}");
                         let produced = &environment.function("produce").unwrap().return_type;
@@ -151,7 +152,7 @@ fn aggregates_keep_clean_selected_fields_despite_rejected_siblings() {
                 "{source}\n{diagnostics:#?}"
             );
             assert!(!diagnostics.is_empty(), "{source}");
-            let environment = TypeEnvironment::from_module(&module);
+            let environment = &module.environment;
             let produced = &environment.function("produce").unwrap().return_type;
             let relay = &environment.function("relay").unwrap().params[0];
             assert!(!produced.contains_unknown(), "{source}\n{produced:?}");
@@ -197,7 +198,7 @@ fn constructor_patterns_preserve_clean_payload_fields_and_reject_bad_callbacks()
                 "{DECLARATIONS}fn produce()\n {setup} match {scrutinee}\n {pattern} => selected\n end\nend\nfn relay(value) -> ()\n ()\nend\npub fn main() -> ()\n relay(produce())\nend\n"
             );
             let (module, diagnostics) = analyze(&source);
-            let environment = TypeEnvironment::from_module(&module);
+            let environment = &module.environment;
             assert_eq!(
                 environment.function("produce").unwrap().return_type,
                 Type::string(),
@@ -225,7 +226,7 @@ fn rejected_constructor_callback_cannot_publish_derived_invocation_effects() {
                 "{DECLARATIONS}fn produce()\n {setup} match {scrutinee}\n Some(callback) => callback()\n None => 0\n end\nend\npub fn main() -> ()\n produce()\n ()\nend\n"
             );
             let (module, diagnostics) = analyze(&source);
-            let environment = TypeEnvironment::from_module(&module);
+            let environment = &module.environment;
             assert!(
                 diagnostics
                     .iter()
@@ -270,7 +271,7 @@ fn independent_aggregate_members_and_tails_keep_types_and_evaluation_effects() {
             "{DECLARATIONS}fn evaluate() -> () effects [fs]\n ()\nend\nfn produce()\n evaluate()\n {value}\nend\nfn relay(value) -> ()\n ()\nend\npub fn main() -> () effects [fs]\n relay(produce())\nend\n"
         );
         let (module, diagnostics) = analyze(&source);
-        let environment = TypeEnvironment::from_module(&module);
+        let environment = &module.environment;
         assert_eq!(
             environment.function("produce").unwrap().return_type,
             expected,
@@ -304,7 +305,7 @@ fn concrete_constructor_payload_does_not_recreate_rejected_callable_evidence() {
             "{DECLARATIONS}type Callbacks\n Callbacks(bad: fn() -> Int effects [net], good: fn() -> Int)\nend\nfn clean() -> Int\n 1\nend\nfn produce()\n match Callbacks({{bad: renamed}}.bad, clean)\n Callbacks(bad, good) => {selected}()\n end\nend\npub fn main() -> ()\n produce()\n ()\nend\n"
         );
         let (module, diagnostics) = analyze(&source);
-        let environment = TypeEnvironment::from_module(&module);
+        let environment = &module.environment;
         assert!(
             diagnostics
                 .iter()
@@ -352,7 +353,7 @@ fn rejected_aggregate_payloads_rollback_completion_but_keep_later_instances() {
                 .any(|d| d.id == "type.mismatch" || d.id == "effect.missing_public"),
             "{source}\n{diagnostics:#?}"
         );
-        let environment = TypeEnvironment::from_module(&module);
+        let environment = &module.environment;
         assert_eq!(
             environment.function("main").unwrap().effects,
             ["fs", "db"],
@@ -409,7 +410,7 @@ fn rejected_aggregates_do_not_publish_parameter_constraints_without_a_factory() 
                         .any(|d| d.id == "type.mismatch" || d.id == "effect.missing_public"),
                     "{source}\n{diagnostics:#?}"
                 );
-                let environment = TypeEnvironment::from_module(&module);
+                let environment = &module.environment;
                 let relay = &environment.function("relay").unwrap().params[0];
                 if caller == "none" {
                     assert_eq!(relay, &Type::Unknown, "{source}");
@@ -448,7 +449,7 @@ fn direct_aggregate_constraints_keep_independent_members_without_admitting_the_c
             expected.render()
         );
         let (module, diagnostics) = analyze(&source);
-        let environment = TypeEnvironment::from_module(&module);
+        let environment = &module.environment;
         assert_eq!(
             environment.function("relay").unwrap().params,
             [expected],

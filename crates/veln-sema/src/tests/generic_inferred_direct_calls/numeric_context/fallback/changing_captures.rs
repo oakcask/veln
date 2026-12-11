@@ -81,32 +81,54 @@ fn bound_fallback_preparation(aliases: bool, deferred: bool) {
     }
 }
 
-#[test]
-fn changing_pending_captures_preserve_completion_and_checked_lowering() {
-    for aliases in [false, true] {
-        for deferred in [false, true] {
-            // The largest scaling input must also reach both checked forms.
-            // A different later element type independently guards against
-            // numeric discovery silently fixing the vector element to Int.
-            for (terms, annotation, element) in
-                [(128, "Int", Type::int()), (3, "String", Type::string())]
-            {
-                let source = changing_local_source(aliases, deferred, terms, annotation);
-                let module = parsed_module(&source);
-                let lowered = lower_checked_surface_module(&module);
-                assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-                let core = lowered.core.expect("completed vectors reach core");
-                let ir = lowered.ir.expect("completed vectors reach typed IR");
-                let caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
-                let typed = ir.functions.iter().find(|f| f.name == "caller").unwrap();
-                let vector = crate::type_lowering::core_type(&Type::vec(element));
-                assert_completed_vectors(&caller.body, &typed.body, &vector, terms);
-                if deferred {
-                    assert_deferred_vectors(caller, typed, terms);
-                } else {
-                    assert_numeric_sum(&caller.body, &typed.body);
-                }
-            }
+macro_rules! checked_captures_test {
+    ($name:ident, $aliases:expr, $deferred:expr) => {
+        #[test]
+        fn $name() {
+            check_completed_captures($aliases, $deferred);
+        }
+    };
+}
+checked_captures_test!(
+    changing_pending_captures_preserve_completion_and_checked_lowering,
+    false,
+    false
+);
+checked_captures_test!(
+    changing_pending_deferred_locals_preserve_checked_lowering,
+    false,
+    true
+);
+checked_captures_test!(
+    changing_pending_aliases_preserve_checked_lowering,
+    true,
+    false
+);
+checked_captures_test!(
+    changing_pending_deferred_aliases_preserve_checked_lowering,
+    true,
+    true
+);
+
+fn check_completed_captures(aliases: bool, deferred: bool) {
+    // The largest scaling input must also reach both checked forms.
+    // A different later element type independently guards against
+    // numeric discovery silently fixing the vector element to Int.
+    for (terms, annotation, element) in [(128, "Int", Type::int()), (3, "String", Type::string())] {
+        let source = changing_local_source(aliases, deferred, terms, annotation);
+        let module = parsed_module(&source);
+        let lowered = lower_checked_surface_module(&module);
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+        let core = lowered.core.expect("completed vectors reach core");
+        let ir = lowered.ir.expect("completed vectors reach typed IR");
+        let caller = core.functions.iter().find(|f| f.name == "caller").unwrap();
+        let typed = ir.functions.iter().find(|f| f.name == "caller").unwrap();
+        let vector = crate::type_lowering::core_type(&Type::vec(element));
+        assert_completed_vectors(&caller.body, &typed.body, &vector, terms);
+        if deferred {
+            assert_deferred_vectors(caller, typed, terms);
+        } else {
+            assert_numeric_sum(&caller.body, &typed.body);
         }
     }
 }
