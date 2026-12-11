@@ -8,10 +8,8 @@ use defer_captures::DeferCaptures;
 pub(crate) use defer_captures::NumericShapeCaptures;
 
 mod reference_dependencies;
-pub(super) use reference_dependencies::ReferenceDependencies;
-pub(crate) use reference_dependencies::{
-    numeric_shape_requires_scoped_discovery, referenced_binding_names,
-};
+pub(crate) use reference_dependencies::ReferenceDependencies;
+pub(crate) use reference_dependencies::numeric_shape_requires_scoped_discovery;
 
 mod match_refinements;
 use match_refinements::MatchRefinements;
@@ -36,6 +34,8 @@ pub(crate) struct NumericShapePlace<'a> {
 }
 
 pub(crate) struct PrivateBindings {
+    // Immutable syntax summaries survive subset remapping and type rollback.
+    pub(crate) reference_dependencies: std::rc::Rc<ReferenceDependencies>,
     numeric_session: crate::semantic_model::BindingIdentity,
     numeric_revision: usize,
     type_write_revision: usize,
@@ -144,6 +144,7 @@ impl PrivateBindings {
 
     pub(crate) fn without_builtin(values: Vec<Binding>) -> Self {
         let mut bindings = Self {
+            reference_dependencies: Default::default(),
             numeric_session: Default::default(),
             numeric_revision: 0,
             type_write_revision: 0,
@@ -451,6 +452,7 @@ pub(crate) fn capture_private_bindings<'e>(
             })
             .collect(),
     );
+    captured.reference_dependencies = bindings.reference_dependencies.clone();
     captured.has_builtin_callsite = bindings.has_builtin_callsite;
     captured.defer_captures = bindings.defer_captures.capture(&indices);
     captured.return_context = bindings.return_context.clone();
@@ -494,9 +496,20 @@ pub(super) fn referenced_binding_indices<'e>(
     exprs: impl IntoIterator<Item = &'e Expr>,
     bindings: &PrivateBindings,
 ) -> impl Iterator<Item = usize> {
-    referenced_binding_names(exprs)
+    let names = exprs
         .into_iter()
-        .filter_map(|name| bindings.visible_index(name))
+        .flat_map(|expr| {
+            bindings
+                .reference_dependencies
+                .capture_names(expr)
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .collect::<BTreeSet<_>>();
+    names
+        .into_iter()
+        .filter_map(|name| bindings.visible_index(&name))
 }
 
 pub(crate) fn collect_pattern_bindings(

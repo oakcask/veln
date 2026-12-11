@@ -77,6 +77,7 @@ struct WorkspaceNavigationIndices {
 }
 
 impl SymbolIndex {
+    #[cfg(test)]
     pub(crate) fn new(
         sources: Vec<SourceFile>,
         direct_dependencies: &IndexedDependencies,
@@ -87,6 +88,7 @@ impl SymbolIndex {
             direct_dependencies,
             standard_library,
             true,
+            &ModuleValueNavigationCache::default(),
         )
     }
 
@@ -100,14 +102,16 @@ impl SymbolIndex {
             direct_dependencies,
             standard_library,
             false,
+            &ModuleValueNavigationCache::default(),
         )
     }
 
-    fn new_with_path_classification(
+    pub(crate) fn new_with_path_classification(
         sources: Vec<SourceFile>,
         direct_dependencies: &IndexedDependencies,
         standard_library: &IndexedDependencies,
         classify_workspace_paths: bool,
+        module_value_cache: &ModuleValueNavigationCache,
     ) -> Self {
         let WorkspaceIndexInput {
             mut files,
@@ -153,7 +157,8 @@ impl SymbolIndex {
             &mut complete_module,
             standard_library.module_value_navigation_module.clone(),
         );
-        let module_values = module_value_symbols(&files, &complete_module);
+        let module_values = module_value_cache.0
+            .get_or_init(|| module_value_symbols(&files, &complete_module)).clone();
         let module_value_indices_by_identity = module_member_indices_by_identity(&module_values);
         let file_indices_by_identity = file_indices_by_identity(&files);
         let workspace_file_indices_by_path = files

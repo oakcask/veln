@@ -123,8 +123,11 @@ impl FunctionChecker<'_> {
         // identity, first defer capture positions, and active boundaries.
         // Scoped place facts are imported separately from root types: narrowing
         // a record's declaration would outlive its match arm.
-        let mut indices = crate::types::referenced_binding_names([expr])
-            .into_iter()
+        let mut indices = self
+            .lexical_numeric_shapes
+            .dependencies()
+            .capture_names(expr)
+            .iter()
             .filter_map(|name| self.visible_binding_index(name))
             .collect::<Vec<_>>();
         indices.sort_unstable();
@@ -192,6 +195,7 @@ impl FunctionChecker<'_> {
                 Some((path, facts.last()?.clone()))
             })
             .collect();
+        bindings.reference_dependencies = self.lexical_numeric_shapes.dependencies().clone();
         bindings.capture_numeric_shape_places(captured_places, facts);
     }
 

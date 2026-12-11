@@ -132,8 +132,8 @@ fn referenced_indices(
     context: &PrivateSignatureInferContext<'_, '_>,
 ) -> Vec<Option<usize>> {
     context
-        .numeric_shapes
-        .dependencies
+        .bindings
+        .reference_dependencies
         .names(expr)
         .iter()
         .map(|name| {

@@ -35,34 +35,49 @@ fn changing_local_source(aliases: bool, deferred: bool, terms: usize, element: &
 }
 
 #[test]
-fn changing_pending_captures_bound_fallback_preparation() {
-    for aliases in [false, true] {
-        for deferred in [false, true] {
-            let label = format!(
-                "changing-{}-{}",
-                if aliases { "aliases" } else { "locals" },
-                if deferred { "defer" } else { "normal" }
-            );
-            let mut previous: Option<[usize; 5]> = None;
-            for terms in SIZES {
-                let work = measure(
-                    &label,
-                    terms,
-                    &parsed_module(&changing_local_source(aliases, deferred, terms, "Int")),
-                    false,
+fn changing_pending_locals_bound_fallback_preparation() {
+    bound_fallback_preparation(false, false);
+}
+
+#[test]
+fn changing_pending_locals_deferred_bound_fallback_preparation() {
+    bound_fallback_preparation(false, true);
+}
+
+#[test]
+fn changing_pending_aliases_bound_fallback_preparation() {
+    bound_fallback_preparation(true, false);
+}
+
+#[test]
+fn changing_pending_aliases_deferred_bound_fallback_preparation() {
+    bound_fallback_preparation(true, true);
+}
+
+fn bound_fallback_preparation(aliases: bool, deferred: bool) {
+    let label = format!(
+        "changing-{}-{}",
+        if aliases { "aliases" } else { "locals" },
+        if deferred { "defer" } else { "normal" }
+    );
+    let mut previous: Option<[usize; 5]> = None;
+    for terms in SIZES {
+        let work = measure(
+            &label,
+            terms,
+            &parsed_module(&changing_local_source(aliases, deferred, terms, "Int")),
+            false,
+        );
+        if let Some(previous) = previous {
+            for category in 0..CATEGORIES.len() {
+                assert!(
+                    work[category] <= previous[category] * 4 + 64,
+                    "{label} terms={terms} category={}: {previous:?} -> {work:?}",
+                    CATEGORIES[category]
                 );
-                if let Some(previous) = previous {
-                    for category in 0..CATEGORIES.len() {
-                        assert!(
-                            work[category] <= previous[category] * 4 + 64,
-                            "{label} terms={terms} category={}: {previous:?} -> {work:?}",
-                            CATEGORIES[category]
-                        );
-                    }
-                }
-                previous = Some(work);
             }
         }
+        previous = Some(work);
     }
 }
 

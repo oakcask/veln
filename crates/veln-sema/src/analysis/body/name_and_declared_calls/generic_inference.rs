@@ -190,10 +190,14 @@ impl FunctionChecker<'_> {
         let mut pending = (0..call.args.len()).collect::<Vec<_>>();
         loop {
             let (params, _) = generic::instantiate(call.function, &inference.solution);
-            let deferred = pending
-                .into_iter()
-                .filter(|&index| self.infer_ordinary_argument(call, inference, &params, index))
-                .collect::<Vec<_>>();
+            // Argument checking recursively re-enters this solver. Keep the
+            // iterator/collection adapter stack out of each recursive layer.
+            let mut deferred = Vec::new();
+            for index in pending {
+                if self.infer_ordinary_argument(call, inference, &params, index) {
+                    deferred.push(index);
+                }
+            }
             match inference.constraints.solve(&self.environment.adts) {
                 Ok(next)
                     if self.retry_generic_arguments

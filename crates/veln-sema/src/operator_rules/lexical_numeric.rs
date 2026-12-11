@@ -9,6 +9,7 @@ use std::collections::HashMap;
 // still visits every operand, including admission and defer capture writes.
 #[derive(Default)]
 pub(crate) struct LexicalNumericShapes {
+    pub(crate) dependencies: std::cell::OnceCell<std::rc::Rc<crate::types::ReferenceDependencies>>,
     shapes: HashMap<veln_ast::NodeId, IndexedShape>,
     structured: std::cell::RefCell<HashMap<veln_ast::NodeId, Option<Type>>>,
     discovered: std::cell::RefCell<HashMap<veln_ast::NodeId, Option<Type>>>,
@@ -32,6 +33,10 @@ struct OrderedNumericShapes {
 }
 
 impl LexicalNumericShapes {
+    pub(crate) fn dependencies(&self) -> &std::rc::Rc<crate::types::ReferenceDependencies> {
+        self.dependencies.get_or_init(Default::default)
+    }
+
     pub(crate) fn enter(
         &mut self,
         expr: &Expr,
@@ -42,7 +47,9 @@ impl LexicalNumericShapes {
         }
         // Only a saved region needs indirection: recursive checker frames must
         // retain a small rollback handle rather than a complete table header.
+        let dependencies = self.dependencies.clone();
         let previous = Box::new(std::mem::take(self));
+        self.dependencies = dependencies;
         self.collect(expr, &mut local);
         Some(previous)
     }
@@ -268,12 +275,20 @@ impl LexicalNumericShapes {
         expr: &Expr,
         local: &mut impl FnMut(&str) -> Option<Type>,
     ) -> Option<bool> {
-        let scoped = crate::types::numeric_shape_requires_scoped_discovery(expr, &mut |name| {
-            local(name).is_some()
-        });
-        if !fixed_numeric_inputs(expr, &mut *local) {
+        // Pending external inputs already rule out this fast path; avoid a
+        // separate scope query until fixed inputs make the result reusable.
+        if !self
+            .dependencies()
+            .capture_names(expr)
+            .iter()
+            .filter_map(|name| local(name))
+            .all(|ty| !crate::types::monotype_needs_context(&ty))
+        {
             return None;
         }
+        let scoped = self
+            .dependencies()
+            .requires_scoped_discovery(expr, &mut |name| local(name).is_some());
         if !scoped {
             self.structured.get_mut().insert(expr.node_id, None);
         }
@@ -331,18 +346,6 @@ fn is_arithmetic(expr: &Expr) -> bool {
             ..
         }
     )
-}
-
-// A region may reuse an independent shape only while all external monotypes
-// are already fixed. Include pattern-collision names as well as reads. Empty
-// records can still become dictionaries, so hole-free alone is not sufficient.
-// Owners and scoped facts are supplied by each caller's isolated query; this
-// predicate must not turn a NodeId into an environment-wide cache key.
-fn fixed_numeric_inputs(expr: &Expr, mut local: impl FnMut(&str) -> Option<Type>) -> bool {
-    crate::types::referenced_binding_names([expr])
-        .into_iter()
-        .filter_map(&mut local)
-        .all(|ty| !crate::types::monotype_needs_context(&ty))
 }
 
 // A detached shape query may read fixed inputs, call them, and check a local
