@@ -68,3 +68,13 @@ veln-test = { path = "crates/veln-test" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# Compiler and model workloads retain deterministic work-count assertions in
+# debug builds; retain assertions and line-table backtraces while keeping
+# optimized compiler archives within the guarded build's memory budget.
+[profile.test]
+opt-level = 1
+debug = 1
+# Non-incremental CI otherwise groups the large semantic test crate into only
+# a few LLVM modules, exceeding the same memory budget used for test execution.
+codegen-units = 256

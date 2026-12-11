@@ -1,3 +1,4 @@
+use super::fixture::{analyze, facts};
 use super::producer_regressions::assert_producer_admission;
 use super::*;
 
@@ -80,7 +81,7 @@ fn assert_fixed_operand_admission(source: &str, binder: &str) {
         "{source}\n{diagnostics:#?}"
     );
     assert_eq!(diagnostics.len(), 4, "{source}\n{diagnostics:#?}");
-    super::argument_admission::assert_effects(&module, &["db", "fs", "net", "stdio"], source);
+    super::fixture::assert_effects(&module, &["db", "fs", "net", "stdio"], source);
     let checked = facts(&module, "wrapper");
     if !binder.is_empty() {
         // Ordinary-only explicit declaration calls may use the
@@ -157,7 +158,7 @@ fn inferred_operand_rejection_discards_its_invocation_but_not_argument_evaluatio
                     } else {
                         &["db", "fs"]
                     };
-                    super::argument_admission::assert_effects(&module, expected, &source);
+                    super::fixture::assert_effects(&module, expected, &source);
                     let mismatches = diagnostics
                         .iter()
                         .filter(|d| d.id == "type.mismatch")
@@ -338,7 +339,7 @@ fn rejected_float_shapes_still_contextualize_sibling_invocations() {
                  pub fn caller() -> ()\n wrapper()\nend\n"
             );
             let (module, diagnostics) = analyze(&source);
-            super::argument_admission::assert_effects(&module, &["db", "fs"], &source);
+            super::fixture::assert_effects(&module, &["db", "fs"], &source);
             assert_eq!(diagnostics.len(), 4, "{source}\n{diagnostics:#?}");
             assert_eq!(
                 diagnostics

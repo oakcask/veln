@@ -74,84 +74,99 @@ fn factory_pairs_module(count: usize, wide: bool, route: &str) -> SurfaceModule 
     }
 }
 
-#[test]
-fn independent_factory_release_replays_are_dependency_local() {
-    for route in ["noalias", "unused", "joint", "reexport"] {
-        for wide in [false, true] {
-            for count in [32, 64, 128] {
-                let module = factory_pairs_module(count, wide, route);
-                crate::types::effect_inference_counters::reset();
-                crate::types::private_inference::private_inference_counters::reset();
-                let started = std::time::Instant::now();
-                let diagnostics = analyze_surface_module(&module);
-                let counters = crate::types::effect_inference_counters::snapshot();
-                let private =
-                    crate::types::private_inference::private_inference_counters::snapshot();
-                eprintln!(
-                    "factory release route={route} pairs={count} wide={wide}: analyze={:?}, counters={counters:?}, private={private:?}",
-                    started.elapsed()
-                );
-                assert_eq!(
-                    diagnostics.len(),
-                    if wide { 0 } else { count },
-                    "{diagnostics:#?}"
-                );
-                assert!(
-                    diagnostics.iter().all(|d| d.id == "type.mismatch"),
-                    "{diagnostics:#?}"
-                );
-                assert_eq!(counters.coupled_release_fallbacks, 0, "{counters:?}");
-                assert!(
-                    counters.comparison_group_expressions <= module.functions.len() * 8,
-                    "{counters:?}"
-                );
-                assert!(
-                    counters.coupled_private_reinference_functions <= module.functions.len() * 10,
-                    "{counters:?}"
-                );
-                assert!(
-                    counters.argument_signature_copies <= module.functions.len() * 12,
-                    "{counters:?}"
-                );
-                assert!(
-                    counters.dependency_discovery_scans <= module.functions.len() * 12,
-                    "{counters:?}"
-                );
-                assert!(
-                    counters.function_body_collections <= module.functions.len() * 22,
-                    "{counters:?}"
-                );
-                assert_eq!(
-                    private.body_return_scans,
-                    count * if wide { 2 } else { 10 },
-                    "{private:?}"
-                );
-                if wide {
-                    assert_eq!(counters.coupled_release_probes, 0, "{counters:?}");
-                    assert_eq!(counters.coupled_replay_plan_functions, 0, "{counters:?}");
-                } else {
-                    assert_eq!(counters.coupled_release_probes, count, "{counters:?}");
-                    assert_eq!(
-                        counters.coupled_release_probe_functions,
-                        count * 2,
-                        "{counters:?}"
-                    );
-                    assert_eq!(
-                        counters.coupled_replay_signature_copies,
-                        count * 3,
-                        "{counters:?}"
-                    );
-                    assert_eq!(
-                        counters.coupled_replay_witness_entries, count,
-                        "{counters:?}"
-                    );
-                    assert_eq!(
-                        counters.coupled_replay_plan_functions,
-                        module.functions.len(),
-                        "{counters:?}"
-                    );
-                }
-            }
+macro_rules! factory_release_test {
+    ($name:ident, $route:expr, $wide:expr) => {
+        #[test]
+        fn $name() {
+            factory_release_work($route, $wide);
+        }
+    };
+}
+factory_release_test!(
+    independent_factory_release_replays_are_dependency_local,
+    "noalias",
+    false
+);
+factory_release_test!(wide_factory_release_is_local, "noalias", true);
+factory_release_test!(unused_alias_factory_release_is_local, "unused", false);
+factory_release_test!(unused_alias_wide_factory_release_is_local, "unused", true);
+factory_release_test!(joint_factory_release_is_local, "joint", false);
+factory_release_test!(joint_wide_factory_release_is_local, "joint", true);
+factory_release_test!(reexport_factory_release_is_local, "reexport", false);
+factory_release_test!(reexport_wide_factory_release_is_local, "reexport", true);
+
+fn factory_release_work(route: &str, wide: bool) {
+    for count in [32, 64, 128] {
+        let module = factory_pairs_module(count, wide, route);
+        crate::types::effect_inference_counters::reset();
+        crate::types::private_inference::private_inference_counters::reset();
+        let started = std::time::Instant::now();
+        let diagnostics = analyze_surface_module(&module);
+        let counters = crate::types::effect_inference_counters::snapshot();
+        let private = crate::types::private_inference::private_inference_counters::snapshot();
+        eprintln!(
+            "factory release route={route} pairs={count} wide={wide}: analyze={:?}, counters={counters:?}, private={private:?}",
+            started.elapsed()
+        );
+        assert_eq!(
+            diagnostics.len(),
+            if wide { 0 } else { count },
+            "{diagnostics:#?}"
+        );
+        assert!(
+            diagnostics.iter().all(|d| d.id == "type.mismatch"),
+            "{diagnostics:#?}"
+        );
+        assert_eq!(counters.coupled_release_fallbacks, 0, "{counters:?}");
+        assert!(
+            counters.comparison_group_expressions <= module.functions.len() * 8,
+            "{counters:?}"
+        );
+        assert!(
+            counters.coupled_private_reinference_functions <= module.functions.len() * 10,
+            "{counters:?}"
+        );
+        assert!(
+            counters.argument_signature_copies <= module.functions.len() * 12,
+            "{counters:?}"
+        );
+        assert!(
+            counters.dependency_discovery_scans <= module.functions.len() * 12,
+            "{counters:?}"
+        );
+        assert!(
+            counters.function_body_collections <= module.functions.len() * 22,
+            "{counters:?}"
+        );
+        assert_eq!(
+            private.body_return_scans,
+            count * if wide { 2 } else { 10 },
+            "{private:?}"
+        );
+        if wide {
+            assert_eq!(counters.coupled_release_probes, 0, "{counters:?}");
+            assert_eq!(counters.coupled_replay_plan_functions, 0, "{counters:?}");
+        } else {
+            assert_eq!(counters.coupled_release_probes, count, "{counters:?}");
+            assert_eq!(
+                counters.coupled_release_probe_functions,
+                count * 2,
+                "{counters:?}"
+            );
+            assert_eq!(
+                counters.coupled_replay_signature_copies,
+                count * 3,
+                "{counters:?}"
+            );
+            assert_eq!(
+                counters.coupled_replay_witness_entries, count,
+                "{counters:?}"
+            );
+            assert_eq!(
+                counters.coupled_replay_plan_functions,
+                module.functions.len(),
+                "{counters:?}"
+            );
         }
     }
 }

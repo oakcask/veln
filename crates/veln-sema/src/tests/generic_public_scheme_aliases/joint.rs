@@ -1,4 +1,5 @@
 use super::*;
+use crate::tests::analysis_fixture as fixture;
 fn analyze(text: &str) -> (SurfaceModule, Vec<Diagnostic>) {
     let parsed = parse(&SourceFile::new("main.veln", text));
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);

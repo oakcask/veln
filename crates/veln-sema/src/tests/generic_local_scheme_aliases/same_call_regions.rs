@@ -134,21 +134,46 @@ fn assert_region_call(core: &veln_core::CoreExpr, ir: &veln_ir::IrExpr, pick: &s
 
 #[test]
 fn generic_local_scheme_aliases_same_call_regions_have_bounded_work() {
-    let mut inferred = Vec::new();
-    for pick in ["pick", "pick<Vec<Int>>", "mono_alias"] {
-        for mode in ["block", "match", "match_block"] {
-            let mut measurements = Vec::new();
-            for count in [32, 64, 128] {
-                let source = same_call_region_workload(mode, count, pick);
-                let (work, effects) =
-                    measure_same_call_region_workload(&source, &format!("{pick}/{mode}"), count);
-                measurements.push(work);
-                inferred.push(effects);
-            }
-            for pair in measurements.windows(2) {
-                assert!(pair[1] <= pair[0] * 3, "{mode}: {measurements:?}");
-            }
+    same_call_region_work("pick", "block");
+}
+
+macro_rules! region_work_test {
+    ($name:ident, $pick:expr, $mode:expr) => {
+        #[test]
+        fn $name() {
+            same_call_region_work($pick, $mode);
         }
+    };
+}
+region_work_test!(inferred_match_region_work, "pick", "match");
+region_work_test!(inferred_match_block_region_work, "pick", "match_block");
+region_work_test!(explicit_block_region_work, "pick<Vec<Int>>", "block");
+region_work_test!(explicit_match_region_work, "pick<Vec<Int>>", "match");
+region_work_test!(
+    explicit_match_block_region_work,
+    "pick<Vec<Int>>",
+    "match_block"
+);
+region_work_test!(monomorphic_block_region_work, "mono_alias", "block");
+region_work_test!(monomorphic_match_region_work, "mono_alias", "match");
+region_work_test!(
+    monomorphic_match_block_region_work,
+    "mono_alias",
+    "match_block"
+);
+
+fn same_call_region_work(pick: &str, mode: &str) {
+    let mut inferred = Vec::new();
+    let mut measurements = Vec::new();
+    for count in [32, 64, 128] {
+        let source = same_call_region_workload(mode, count, pick);
+        let (work, effects) =
+            measure_same_call_region_workload(&source, &format!("{pick}/{mode}"), count);
+        measurements.push(work);
+        inferred.push(effects);
+    }
+    for pair in measurements.windows(2) {
+        assert!(pair[1] <= pair[0] * 3, "{mode}: {measurements:?}");
     }
     assert!(
         inferred.iter().all(|effects| effects == &["stdio"]),
@@ -194,15 +219,17 @@ fn measure_same_call_region_workload(
     let lower_time = started.elapsed();
     crate::aggregate_type_join::reset_work();
     let started = std::time::Instant::now();
-    let (diagnostics, clones) =
-        crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
+    let ((fixture, diagnostics), clones) = crate::semantic_model::measure_type_clone_nodes(|| {
+        crate::tests::analysis_fixture::from_module(module)
+    });
     let analyze_time = started.elapsed();
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     let work = clones + crate::aggregate_type_join::take_work();
     eprintln!(
         "same-call region {mode} count={count}: parse={parse_time:?}, lower={lower_time:?}, analyze={analyze_time:?}, work={work}"
     );
-    let effects = TypeEnvironment::from_module(&module)
+    let effects = fixture
+        .environment
         .function("wrapper")
         .unwrap()
         .effects

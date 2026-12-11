@@ -228,6 +228,17 @@ pub fn analyze_surface_module(module: &SurfaceModule) -> Vec<Diagnostic> {
 }
 
 #[cfg(test)]
+pub(crate) fn analyze_surface_module_with_facts_for_test(
+    module: &SurfaceModule,
+    environment: &TypeEnvironment,
+) -> (Vec<Diagnostic>, crate::semantic_model::CheckedCallTypes) {
+    crate::name_recovery::with_import_classification(module, || {
+        let analysis = analyze_surface_module_with_environment(module, environment, true);
+        (analysis.diagnostics, analysis.checked_call_types)
+    })
+}
+
+#[cfg(test)]
 pub(crate) fn analyze_surface_module_with_base_for_test(
     module: &SurfaceModule,
     base: &TypeEnvironment,

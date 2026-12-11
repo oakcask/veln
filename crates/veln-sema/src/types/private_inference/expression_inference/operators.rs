@@ -248,6 +248,23 @@ impl PrivateSignatureInferContext<'_, '_> {
             .numeric_shapes
             .lexical
             .needs_ordered_discovery(operands);
+        // Mode probes roll back type writes. Outside source-order/capture
+        // regions, ask the smaller operand first so a conclusive Float shape
+        // does not repeatedly reopen a growing generic peer. Real operand
+        // admission below remains in source order.
+        let reordered;
+        let operands = if !ordered
+            && !self.in_defer
+            && self.bindings.defer_capture_boundary().is_none()
+            && let [left, right] = operands
+            && right.span.end.offset - right.span.start.offset
+                < left.span.end.offset - left.span.start.offset
+        {
+            reordered = [*right, *left];
+            reordered.as_slice()
+        } else {
+            operands
+        };
         crate::operator_rules::numeric_operand_type(expected, operands, |expr| {
             if ordered
                 && let Some(ty) = self

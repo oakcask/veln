@@ -1,3 +1,4 @@
+use super::fixture::{analyze, facts};
 use super::*;
 
 const ROUTES: [&str; 5] = ["public", "local", "direct", "ordinary", "monomorphic"];
@@ -98,8 +99,13 @@ fn constant_comparison_orbits_reject_without_order_or_route_dependent_panics() {
     }
 }
 
-fn assert_signatures(module: &SurfaceModule, names: &[&str], expected: &[&str], source: &str) {
-    let environment = TypeEnvironment::from_module(module);
+fn assert_signatures(
+    module: &super::fixture::Fixture,
+    names: &[&str],
+    expected: &[&str],
+    source: &str,
+) {
+    let environment = &module.environment;
     for name in names {
         let signature = environment.function(name).unwrap();
         let mut effects = signature.effects.clone();
@@ -306,7 +312,7 @@ fn constant_comparison_rejection_cannot_supply_private_parameter_constraints() {
             2,
             "{source}\n{diagnostics:#?}"
         );
-        let environment = TypeEnvironment::from_module(&module);
+        let environment = &module.environment;
         assert_eq!(
             environment.function("latent").unwrap().params,
             [Type::Unknown],

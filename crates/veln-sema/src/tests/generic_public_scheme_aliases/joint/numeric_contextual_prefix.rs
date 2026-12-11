@@ -1,3 +1,4 @@
+use super::fixture::{analyze, facts};
 use super::*;
 
 const DECLARATIONS: &str = "fn fix<T>(xs: Vec<T>, ignored: Float) -> ()\n ()\nend\n\
@@ -164,7 +165,7 @@ fn assert_prefix_evidence(source: &str, invalid: bool, explicit: bool, later: bo
         later,
         effects.len(),
     );
-    super::argument_admission::assert_effects(&module, effects, source);
+    super::fixture::assert_effects(&module, effects, source);
     assert_prefix_instances(&module, source, accepted, later);
     if accepted {
         let declared = source.replace(
@@ -227,7 +228,12 @@ fn assert_prefix_diagnostics(
     );
 }
 
-fn assert_prefix_instances(module: &SurfaceModule, source: &str, accepted: bool, later: bool) {
+fn assert_prefix_instances(
+    module: &super::fixture::Fixture,
+    source: &str,
+    accepted: bool,
+    later: bool,
+) {
     let checked = facts(module, "wrapper");
     // Complete ordinary lists resolve statically. The rejected enclosing
     // joint call discards speculative nested facts, including an accepted
@@ -337,6 +343,9 @@ fn contextual_prefix_work(label: &str, prefix: &str) {
             eprintln!("numeric contextual prefix {label} depth={depth}: {numeric:?}");
             [work, numeric.references, numeric.captures, numeric.facts, numeric.private_visits]
         });
+    // A conclusive small peer must not reopen the growing generic operand at
+    // every prefix. This absolute cap also catches a reduced quadratic multiplier.
+    assert!(measurements[2][0] < 1_000_000, "{label}: {measurements:?}");
     for pair in measurements.windows(2) {
         // Include preparation and cache-hit work, not just type clones.
         for category in 0..pair[0].len() {
@@ -362,17 +371,17 @@ fn numeric_recursive_peer_queries_have_bounded_work() {
         crate::aggregate_type_join::reset_work();
         crate::aggregate_type_join::reset_bounded_frames();
         let started = std::time::Instant::now();
-        let (diagnostics, clones) = crate::semantic_model::measure_type_clone_nodes(|| analyze_surface_module(&module));
+        let ((module, diagnostics), clones) = crate::semantic_model::measure_type_clone_nodes(|| super::fixture::from_module(module));
         let analyze_time = started.elapsed();
         let work = clones + crate::aggregate_type_join::take_work() + crate::aggregate_type_join::take_bounded_frames();
         eprintln!("numeric recursive peer depth={depth}: parse={parse_time:?}, lower={lower_time:?}, analyze={analyze_time:?}, work={work}");
         assert_prefix_diagnostics(&source, &diagnostics, false, false, true, 1);
-        super::argument_admission::assert_effects(&module, &["fs"], &source);
+        super::fixture::assert_effects(&module, &["fs"], &source);
         assert_prefix_instances(&module, &source, false, true);
         work
     });
     for pair in measurements.windows(2) {
-        assert!(pair[1] <= pair[0] * 5, "{measurements:?}");
+        assert!(pair[1] <= pair[0] * 2 + 64, "{measurements:?}");
     }
 }
 

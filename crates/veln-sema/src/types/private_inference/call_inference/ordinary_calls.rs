@@ -38,7 +38,7 @@ pub(in super::super) fn infer_private_ordinary_instance(
         Vec::new()
     } else {
         args.iter()
-            .map(|arg| incomplete_effect_call_bindings(&[arg], context.bindings).is_some())
+            .map(|arg| effect_call_needs_local_completion(&[arg], context.bindings))
             .collect::<Vec<_>>()
     };
     // Retain no-retry evidence for this whole call, not just for one local-

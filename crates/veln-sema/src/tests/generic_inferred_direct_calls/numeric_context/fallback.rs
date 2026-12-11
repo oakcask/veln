@@ -169,15 +169,13 @@ fn module_value_fallback_work_is_at_most_quadratic() {
     }
 }
 
-#[test]
-fn pending_local_fallback_work_is_at_most_quadratic() {
-    let measurements =
-        [(true, false), (true, true), (false, false), (false, true)].map(|(pending, deferred)| {
-            let label = format!(
-                "{}-{}",
-                if pending { "pending" } else { "fixed" },
-                if deferred { "defer" } else { "normal" }
-            );
+macro_rules! local_fallback_test {
+    ($name:ident, $pending:expr, $deferred:expr) => {
+        #[test]
+        fn $name() {
+            let pending = $pending;
+            let deferred = $deferred;
+            let label = format!("pending={pending}/deferred={deferred}");
             let work = SIZES.map(|terms| {
                 let module = parsed_module(&local_source(
                     pending,
@@ -187,12 +185,22 @@ fn pending_local_fallback_work_is_at_most_quadratic() {
                 ));
                 measure(&label, terms, &module, false)
             });
-            (label, pending, work)
-        });
-    for (label, pending, work) in measurements {
-        assert_growth(&label, &work, if pending { 4 } else { 2 });
-    }
+            assert_growth(&label, &work, if pending { 4 } else { 2 });
+        }
+    };
 }
+local_fallback_test!(
+    pending_local_fallback_work_is_at_most_quadratic,
+    true,
+    false
+);
+local_fallback_test!(
+    pending_deferred_local_fallback_work_is_at_most_quadratic,
+    true,
+    true
+);
+local_fallback_test!(fixed_local_fallback_work_is_linear, false, false);
+local_fallback_test!(fixed_deferred_local_fallback_work_is_linear, false, true);
 
 #[test]
 fn unknown_branch_fallback_work_is_at_most_quadratic() {
