@@ -36,7 +36,7 @@ use std::error::Error;
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
-use navigation::{IndexedDependencies, SymbolIndex};
+use navigation::{IndexedDependencies, ModuleValueNavigationCache, SymbolIndex};
 use veln_analysis::derive_export_source_module_path;
 use veln_project::{
     CapturedPackageSnapshot, CapturedPackageSource, PackageIdentity, ProjectManifest,
@@ -53,6 +53,7 @@ pub struct EffectiveProjectSnapshot {
     direct_dependency_schema_navigation_index: OnceLock<Arc<SymbolIndex>>,
     schema_navigation_index: OnceLock<Arc<SymbolIndex>>,
     navigation_index: OnceLock<Arc<SymbolIndex>>,
+    module_value_navigation: Arc<ModuleValueNavigationCache>,
     signature_function_names: OnceLock<Arc<HashSet<String>>>,
 }
 
@@ -67,6 +68,7 @@ impl EffectiveProjectSnapshot {
             direct_dependency_schema_navigation_index: OnceLock::new(),
             schema_navigation_index: OnceLock::new(),
             navigation_index: OnceLock::new(),
+            module_value_navigation: Arc::default(),
             signature_function_names: OnceLock::new(),
         }
     }
@@ -84,6 +86,7 @@ impl EffectiveProjectSnapshot {
             direct_dependency_schema_navigation_index: OnceLock::new(),
             schema_navigation_index: OnceLock::new(),
             navigation_index: OnceLock::new(),
+            module_value_navigation: Arc::default(),
             signature_function_names: OnceLock::new(),
         }
     }
@@ -92,6 +95,8 @@ impl EffectiveProjectSnapshot {
         self.indexed_standard_library = Arc::clone(&standard_library.indexed_navigation);
         self.standard_library = Some(standard_library);
         self.navigation_index = OnceLock::new();
+        self.schema_navigation_index = OnceLock::new();
+        self.module_value_navigation = Arc::default();
         self.signature_function_names = OnceLock::new();
         self
     }
@@ -109,6 +114,7 @@ impl EffectiveProjectSnapshot {
             direct_dependency_schema_navigation_index: OnceLock::new(),
             schema_navigation_index: OnceLock::new(),
             navigation_index: OnceLock::new(),
+            module_value_navigation: Arc::default(),
             signature_function_names: OnceLock::new(),
         }
     }
@@ -123,6 +129,7 @@ impl EffectiveProjectSnapshot {
             direct_dependency_schema_navigation_index: OnceLock::new(),
             schema_navigation_index: OnceLock::new(),
             navigation_index: OnceLock::new(),
+            module_value_navigation: Arc::default(),
             signature_function_names: OnceLock::new(),
         }
     }
@@ -175,6 +182,7 @@ impl EffectiveProjectSnapshot {
             direct_dependency_schema_navigation_index: OnceLock::new(),
             schema_navigation_index: OnceLock::new(),
             navigation_index: OnceLock::new(),
+            module_value_navigation: Arc::default(),
             signature_function_names: OnceLock::new(),
         }
     }
@@ -209,10 +217,12 @@ impl EffectiveProjectSnapshot {
                         self.standard_library.clone(),
                     ))
                 });
-                Arc::new(SymbolIndex::new_for_schema_navigation(
+                Arc::new(SymbolIndex::new_with_path_classification(
                     self.sources.clone(),
                     direct_dependencies,
                     standard_library,
+                    false,
+                    &self.module_value_navigation,
                 ))
             })
             .clone()
@@ -235,10 +245,12 @@ impl EffectiveProjectSnapshot {
                         self.standard_library.clone(),
                     ))
                 });
-                Arc::new(SymbolIndex::new(
+                Arc::new(SymbolIndex::new_with_path_classification(
                     self.sources.clone(),
                     direct_dependencies,
                     standard_library,
+                    true,
+                    &self.module_value_navigation,
                 ))
             })
             .clone()

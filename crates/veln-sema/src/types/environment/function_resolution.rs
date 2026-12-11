@@ -37,6 +37,10 @@ impl TypeEnvironment {
             .map(|index| &self.functions[*index])
     }
 
+    pub(crate) fn for_module_value_navigation(module: &SurfaceModule) -> Self {
+        facts::for_module_value_navigation(module)
+    }
+
     pub(crate) fn from_module(module: &SurfaceModule) -> Self {
         Self::from_module_with_base(module, None)
     }

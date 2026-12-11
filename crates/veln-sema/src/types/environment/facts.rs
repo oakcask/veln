@@ -141,6 +141,42 @@ pub(super) fn from_module_with_base(
     })
 }
 
+// Module initializers admit literals, records, constructors, and module-value
+// references, never ordinary function calls or function values. Their admission
+// therefore needs canonical declarations and quarantine, not body/effect inference.
+// This environment is only for module-value navigation, not function checking.
+pub(super) fn for_module_value_navigation(module: &SurfaceModule) -> TypeEnvironment {
+    crate::name_recovery::with_import_classification(module, || {
+        let mut declarations = declaration_facts(module, None);
+        let mut validation = path_classification_environment(module, None, declarations.clone());
+        quarantine_invalid_variant_refinement_declaration_types(
+            module,
+            &validation,
+            &mut declarations.effects,
+            &mut declarations.adts,
+        );
+        validation.adts = declarations.adts.clone();
+        let mut callables = declared_callable_facts(
+            module,
+            None,
+            &declarations,
+            FunctionSignaturePurpose::TypeChecking,
+        );
+        quarantine_invalid_variant_refinement_function_types(
+            module,
+            &validation,
+            &mut callables.functions,
+        );
+        quarantine_invalid_variant_refinement_handler_types(
+            module,
+            &validation,
+            &mut callables.handlers,
+        );
+        append_schema_helpers(module, &mut callables.functions, &declarations.adts);
+        finish_environment(module, None, declarations, callables)
+    })
+}
+
 fn from_module_with_base_classified(
     module: &SurfaceModule,
     base: Option<&TypeEnvironment>,

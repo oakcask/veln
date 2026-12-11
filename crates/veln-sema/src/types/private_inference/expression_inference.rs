@@ -459,14 +459,14 @@ impl PrivateSignatureInferContext<'_, '_> {
         &mut self,
         expr: &Expr,
     ) -> Option<Box<crate::operator_rules::LexicalNumericShapes>> {
-        let mut lexical = std::mem::take(&mut self.numeric_shapes.lexical);
-        let previous = lexical.enter(expr, |name| {
-            self.bindings
+        self.numeric_shapes.lexical.dependencies =
+            std::cell::OnceCell::from(self.bindings.reference_dependencies.clone());
+        let bindings = &self.bindings;
+        self.numeric_shapes.lexical.enter(expr, |name| {
+            bindings
                 .visible_index(name)
-                .map(|index| self.bindings[index].ty.clone())
-        });
-        self.numeric_shapes.lexical = lexical;
-        previous
+                .map(|index| bindings[index].ty.clone())
+        })
     }
 
     // Isolate per-expression acceptance and expected-context flags without

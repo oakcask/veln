@@ -92,22 +92,38 @@ fn numeric_contextual_prefix_admission_matches_body_facts_and_effects() {
 // The fixed peer is recursively composed, not necessarily an immediate leaf
 // or call. Both comparisons and the enclosing sum must be order independent.
 #[test]
-fn numeric_structured_peers_preserve_admission_completion_and_effects() {
-    for peer in [
+fn numeric_structured_literal_peers_preserve_admission_completion_and_effects() {
+    assert_structured_peers(&[
         "-1.0",
         "(begin\n 1.0\nend)",
         "(if true\n 1.0\nelse\n 2.0\nend)",
         "(1 + (2 * -1.0))",
+    ]);
+}
+
+#[test]
+fn numeric_structured_call_peers_preserve_admission_completion_and_effects() {
+    assert_structured_peers(&[
         "-empty_float([])",
         "(begin\n empty_float([])\nend)",
         "(if true\n empty_float([])\nelse\n -empty_float([])\nend)",
         "(empty_float([]) + (1 + empty_float([])))",
+    ]);
+}
+
+#[test]
+fn numeric_structured_scoped_peers_preserve_admission_completion_and_effects() {
+    assert_structured_peers(&[
         "(begin\n let known = -empty_float([])\n known\nend)",
         "(begin\n let known = empty_float\n known([])\nend)",
         "(match true\n true => -1.0\n false => 2.0\nend)",
         "(begin\n let ys = []\n fix<Float>(ys, 0.0)\n head(ys)\nend)",
         "(begin\n let chosen = identity\n chosen<Float>(1.0)\nend)",
-    ] {
+    ]);
+}
+
+fn assert_structured_peers(peers: &[&str]) {
+    for peer in peers {
         for invalid in [false, true] {
             for comparison_reverse in [false, true] {
                 let head = if invalid { "identity(1)" } else { "head([])" };
@@ -267,19 +283,28 @@ fn assert_prefix_instances(module: &SurfaceModule, source: &str, accepted: bool,
 }
 
 #[test]
-fn numeric_contextual_prefix_queries_have_bounded_work() {
-    for (label, prefix) in [
-        ("literal", "head([]) + 1.0"),
-        (
-            "fixed",
-            "if head([]) < empty_float([])\n 1.0\n else\n 2.0\n end",
-        ),
-        (
-            "structured",
-            "if head([]) < (begin\n if true\n -empty_float([]) + 1\n else\n 2.0\n end\n end)\n 1.0\n else\n 2.0\n end",
-        ),
-    ] {
-        let measurements = [16, 32, 64].map(|depth| {
+fn numeric_contextual_prefix_literal_queries_have_bounded_work() {
+    contextual_prefix_work("literal", "head([]) + 1.0");
+}
+
+#[test]
+fn numeric_contextual_prefix_fixed_queries_have_bounded_work() {
+    contextual_prefix_work(
+        "fixed",
+        "if head([]) < empty_float([])\n 1.0\n else\n 2.0\n end",
+    );
+}
+
+#[test]
+fn numeric_contextual_prefix_structured_queries_have_bounded_work() {
+    contextual_prefix_work(
+        "structured",
+        "if head([]) < (begin\n if true\n -empty_float([]) + 1\n else\n 2.0\n end\n end)\n 1.0\n else\n 2.0\n end",
+    );
+}
+
+fn contextual_prefix_work(label: &str, prefix: &str) {
+    let measurements = [16, 32, 64].map(|depth| {
             let mut expression = "head(xs)".to_owned();
             for _ in 0..depth {
                 expression = format!(
@@ -296,6 +321,8 @@ fn numeric_contextual_prefix_queries_have_bounded_work() {
             let started = std::time::Instant::now();
             let module = lower_surface_ast(&parsed.tree);
             let lower_time = started.elapsed();
+            crate::operator_rules::take_numeric_shape_work();
+            crate::operator_rules::take_numeric_shape_work_details();
             crate::aggregate_type_join::reset_work();
             crate::aggregate_type_join::reset_bounded_frames();
             let started = std::time::Instant::now();
@@ -306,11 +333,17 @@ fn numeric_contextual_prefix_queries_have_bounded_work() {
             let work = clones + crate::aggregate_type_join::take_work()
                 + crate::aggregate_type_join::take_bounded_frames();
             eprintln!("numeric contextual prefix {label} depth={depth}: parse={parse_time:?}, lower={lower_time:?}, analyze={:?}, work={work}", started.elapsed());
-            work
+            let numeric = crate::operator_rules::take_numeric_shape_work_details();
+            eprintln!("numeric contextual prefix {label} depth={depth}: {numeric:?}");
+            [work, numeric.references, numeric.captures, numeric.facts, numeric.private_visits]
         });
-        for pair in measurements.windows(2) {
-            // Use the existing prefix workload's growth cap, not a timing limit.
-            assert!(pair[1] <= pair[0] * 5, "{measurements:?}");
+    for pair in measurements.windows(2) {
+        // Include preparation and cache-hit work, not just type clones.
+        for category in 0..pair[0].len() {
+            assert!(
+                pair[1][category] <= pair[0][category] * 5 + 64,
+                "{label} category={category}: {measurements:?}"
+            );
         }
     }
 }

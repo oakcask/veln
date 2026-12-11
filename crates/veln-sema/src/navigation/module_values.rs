@@ -107,7 +107,7 @@ pub fn resolved_module_value_navigation(
     if module.module_values.is_empty() {
         return Vec::new();
     }
-    let mut environment = TypeEnvironment::from_module(module);
+    let mut environment = TypeEnvironment::for_module_value_navigation(module);
     let analysis = check_module_values(
         module,
         &mut environment,
@@ -358,6 +358,63 @@ fn collect_body_references(
                 );
                 bindings.truncate(binding_count);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod navigation_environment_tests {
+    use super::*;
+
+    #[test]
+    fn module_value_navigation_does_not_infer_unrelated_function_bodies() {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            "pub let answer: Int = 42\nfn read() -> Int\n answer\nend\n",
+        );
+        let module = veln_ast::lower_surface_ast(&veln_syntax::parse(&source).tree);
+        crate::types::effect_inference_counters::reset();
+        let resolved = resolved_module_value_navigation(&module);
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].references.len(), 1);
+        assert_eq!(
+            crate::types::effect_inference_counters::snapshot().function_body_collections,
+            0
+        );
+    }
+
+    #[test]
+    fn declaration_environment_keeps_full_initializer_availability() {
+        for declaration in [
+            "let value: Int = 1",
+            "let value: Int = later\nlet later: Int = 2",
+            "let value: Int = missing",
+            "let value: Int = value",
+            "let value: Int = identity(1)",
+            "let value: fn(Int) -> Int = identity",
+            "let value: Option<Int> = Some(1)",
+            "let value: Option<Int> = Some(\"bad\")",
+            "let value: {x: Int} = {x: 1}",
+            "let value: Vec<Int> = []",
+            "let value: Int = 1\nlet value: Int = 2",
+        ] {
+            let source = veln_source::SourceFile::new(
+                "main.veln",
+                format!("{declaration}\nfn identity<T>(x: T) -> T\n x\nend\n"),
+            );
+            let parsed = veln_syntax::parse(&source);
+            assert!(
+                parsed.diagnostics.is_empty(),
+                "{declaration}: {:#?}",
+                parsed.diagnostics
+            );
+            let module = veln_ast::lower_surface_ast(&parsed.tree);
+            let mut full = TypeEnvironment::from_module(&module);
+            let mut navigation = TypeEnvironment::for_module_value_navigation(&module);
+            let check = |env: &mut TypeEnvironment| {
+                check_module_values(&module, env, &mut VariantDiagnosticInterner::default()).invalid
+            };
+            assert_eq!(check(&mut full), check(&mut navigation), "{declaration}");
         }
     }
 }

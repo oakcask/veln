@@ -256,8 +256,8 @@ impl Inputs {
         let mut groups = AliasGroups::default();
         Self {
             captures: context
-                .numeric_shapes
-                .dependencies
+                .bindings
+                .reference_dependencies
                 .names(expr)
                 .iter()
                 .filter_map(|name| {
@@ -313,7 +313,6 @@ pub(super) struct NumericShapes {
     >,
     pub(super) syntax: crate::operator_rules::NumericSyntaxShapes,
     pub(super) lexical: crate::operator_rules::LexicalNumericShapes,
-    dependencies: aliases_and_bindings::ReferenceDependencies,
 }
 
 pub(super) enum NumericShapeQuery {

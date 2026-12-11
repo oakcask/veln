@@ -1,6 +1,49 @@
 mod navigation_module_value_tests {
     use super::*;
 
+    #[test]
+    fn schema_and_full_navigation_share_module_value_analysis_in_both_orders() {
+        for schema_first in [false, true] {
+            let snapshot = EffectiveProjectSnapshot::new(vec![source(
+                "main.veln", "pub let answer: Int = 42\nfn read() -> Int\n answer\nend\n")]);
+            crate::navigation::reset_module_value_projection_work();
+            if schema_first { snapshot.schema_navigation_index(); } else { snapshot.navigation_index(); }
+            assert_eq!(crate::navigation::module_value_projection_work().declaration_lookups, 1);
+            crate::navigation::reset_module_value_projection_work();
+            if schema_first { snapshot.navigation_index(); } else { snapshot.schema_navigation_index(); }
+            assert_eq!(crate::navigation::module_value_projection_work().declaration_lookups, 0);
+            assert!(query_snapshot(&snapshot, "main.veln", 3, 3).is_some());
+
+            let changed = snapshot.with_workspace_overlays([source("main.veln",
+                "pub let answer: Int = missing\nfn read() -> Int\n answer\nend\n")]);
+            assert!(!Arc::ptr_eq(&snapshot.module_value_navigation, &changed.module_value_navigation));
+            assert!(query_snapshot(&changed, "main.veln", 3, 3).is_none());
+            assert!(query_snapshot(&snapshot, "main.veln", 3, 3).is_some());
+        }
+    }
+
+    #[test]
+    fn module_value_analysis_is_invalidated_by_dependency_and_standard_layers() {
+        let snapshot = EffectiveProjectSnapshot::new(vec![source("main.veln",
+            "use values from \"example/pkg\"\nfn read() -> Int\n values::answer\nend\n")]);
+        snapshot.schema_navigation_index();
+        let dependency = dependency_snapshot("example/pkg", &[("values.veln", "pub let answer: Int = 42\n")], ["values.veln"]);
+        let changed = snapshot.with_direct_dependency_layer(vec![dependency]);
+        assert!(!Arc::ptr_eq(&snapshot.module_value_navigation, &changed.module_value_navigation));
+        assert!(query_snapshot(&changed, "main.veln", 3, 11).is_some());
+        assert!(query_snapshot(&snapshot, "main.veln", 3, 11).is_none());
+
+        let saved = EffectiveProjectSnapshot::new(vec![source("main.veln",
+            "use values from \"std\"\nfn read() -> Int\n values::answer\nend\n")])
+            .with_standard_library(standard_library_snapshot(&[("values.veln", "pub let answer: Int = 42\n")], ["values.veln"]));
+        saved.schema_navigation_index();
+        let replacement = saved.clone().with_standard_library(standard_library_snapshot(
+            &[("values.veln", "pub let other: Int = 42\n")], ["values.veln"]));
+        assert!(!Arc::ptr_eq(&saved.module_value_navigation, &replacement.module_value_navigation));
+        assert!(query_snapshot(&saved, "main.veln", 3, 11).is_some());
+        assert!(query_snapshot(&replacement, "main.veln", 3, 11).is_none());
+    }
+
     fn module_value_sources() -> Vec<SourceFile> {
         vec![
             source(

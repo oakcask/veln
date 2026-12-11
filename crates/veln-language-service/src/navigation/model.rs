@@ -1210,6 +1210,11 @@ enum IndexedOrigin {
     },
 }
 
+// Only an immutable effective snapshot may share these admitted declarations
+// and source occurrences. Workspace, dependency, and standard layers all matter.
+#[derive(Debug, Default)]
+pub(crate) struct ModuleValueNavigationCache(OnceLock<Vec<ModuleValueSymbol>>);
+
 #[derive(Debug)]
 pub(crate) struct IndexedDependencies {
     files: Vec<IndexedFile>,
