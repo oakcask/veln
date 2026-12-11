@@ -75,3 +75,6 @@ unsafe_code = "forbid"
 [profile.test]
 opt-level = 1
 debug = 1
+# Non-incremental CI otherwise groups the large semantic test crate into only
+# a few LLVM modules, exceeding the same memory budget used for test execution.
+codegen-units = 256
