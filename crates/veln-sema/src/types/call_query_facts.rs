@@ -439,7 +439,7 @@ fn contains_callable(ty: &Type) -> bool {
             args.iter().any(contains_callable)
         }
         Type::Record(fields) => fields.iter().any(|(_, ty)| contains_callable(ty)),
-        Type::Unknown | Type::RecoverySlot(_) => false,
+        Type::Unknown | Type::InferenceSlot(_) | Type::RecoverySlot(_) => false,
     }
 }
 

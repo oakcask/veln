@@ -128,7 +128,7 @@ pub(crate) fn instantiate_effect_rows_in_type(
 
 pub(crate) fn effect_row_in_type(ty: &Type) -> Option<String> {
     match ty {
-        Type::RecoverySlot(_) => None,
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => None,
         Type::Unknown => None,
         Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
             args.iter().find_map(effect_row_in_type)

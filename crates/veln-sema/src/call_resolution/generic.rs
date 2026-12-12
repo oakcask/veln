@@ -144,7 +144,7 @@ pub(crate) fn core_target(function: &FunctionSignature) -> CoreCallTarget {
 
 pub(crate) fn constraint_templates(function: &FunctionSignature) -> (TypeArgs, Type) {
     let parameters = (0..function.type_parameters.len())
-        .map(|index| Type::named(format!("$param{index}"), vec![]))
+        .map(Type::InferenceSlot)
         .collect::<Vec<_>>();
     instantiate(function, &parameters)
 }

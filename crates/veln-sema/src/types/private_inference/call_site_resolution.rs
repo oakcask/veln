@@ -481,7 +481,7 @@ pub(crate) fn private_signature_contribution_has_foreign_type_parameter(
     allowed: &[crate::types::signatures::FunctionTypeParameter],
 ) -> bool {
     match ty {
-        Type::RecoverySlot(_) => false,
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => false,
         Type::Unknown => false,
         Type::Named { identity, args, .. } | Type::VariantRefinement { identity, args, .. } => {
             (TypeParameterIdentityContext::is_identity(identity)

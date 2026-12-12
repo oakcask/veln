@@ -81,7 +81,7 @@ fn inferred_type_contains(inferred: &Type, current: &Type) -> bool {
         return false;
     }
     match inferred {
-        Type::RecoverySlot(_) => false,
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => false,
         Type::Unknown => false,
         Type::Named { args, .. } | Type::VariantRefinement { args, .. } => args
             .iter()

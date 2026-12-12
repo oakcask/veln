@@ -141,6 +141,9 @@ impl<'a> IntoIterator for &'a mut TypeArgs {
 pub(crate) enum Type {
     Unknown,
     RecoverySlot(usize),
+    // A call-local ordinary constraint variable, never a declaration binder.
+    // It must be solved before crossing a ground publication boundary.
+    InferenceSlot(usize),
     Named {
         name: Cow<'static, str>,
         identity: Cow<'static, str>,
@@ -172,6 +175,7 @@ impl Type {
 
     pub(crate) fn contains_unknown(&self) -> bool {
         match self {
+            Self::InferenceSlot(_) => true,
             Self::RecoverySlot(_) => false,
             Self::Unknown => true,
             Self::Named { args, .. } | Self::VariantRefinement { args, .. } => {
@@ -193,7 +197,7 @@ impl Type {
 
     pub(crate) fn contains_variant_refinement(&self) -> bool {
         match self {
-            Self::RecoverySlot(_) => false,
+            Self::InferenceSlot(_) | Self::RecoverySlot(_) => false,
             Self::VariantRefinement { .. } => true,
             Self::Named { args, .. } => args.iter().any(Self::contains_variant_refinement),
             Self::Record(fields) => fields
@@ -427,7 +431,7 @@ impl Type {
 
     pub(crate) fn render(&self) -> String {
         match self {
-            Self::RecoverySlot(_) => String::new(),
+            Self::InferenceSlot(_) | Self::RecoverySlot(_) => String::new(),
             Self::Unknown => "unknown".to_string(),
             Self::Named { name, args, .. } if name == "Unit" && args.is_empty() => "()".to_string(),
             Self::Named { name, args, .. } => render_named_type(name, args),

@@ -33,7 +33,7 @@ fn merge_projected_type_slots(slot: &mut Type, projected: &Type) {
             continue;
         }
         match slot {
-            Type::RecoverySlot(_) => {},
+            Type::InferenceSlot(_) | Type::RecoverySlot(_) => {},
             slot @ Type::Unknown => *slot = clone_context_type(projected),
             Type::Named { .. } | Type::VariantRefinement { .. } => {
                 queue_projected_adt_slots(slot, projected, &mut pending);

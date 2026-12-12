@@ -294,7 +294,7 @@ fn schedule_composite_bound<'a>(
     relation_cache: &mut HashMap<(String, String), bool>,
 ) {
     match contributions.first().copied() {
-        Some(Type::RecoverySlot(_)) => results.push(None),
+        Some(Type::InferenceSlot(_) | Type::RecoverySlot(_)) => results.push(None),
         Some(Type::Record(_)) => {
             schedule_record_bound(adts, tasks, results, contributions, relation_cache)
         }

@@ -81,6 +81,7 @@ fn process_type_clone_task<'a>(
 fn queue_type_clone<'a>(ty: &'a Type, tasks: &mut Vec<TypeCloneTask<'a>>, cloned: &mut Vec<Type>) {
     record_type_clone_node();
     match ty {
+        Type::InferenceSlot(index) => cloned.push(Type::InferenceSlot(*index)),
         Type::RecoverySlot(index) => cloned.push(Type::RecoverySlot(*index)),
         Type::Unknown => cloned.push(Type::Unknown),
         Type::Named {
@@ -232,7 +233,7 @@ pub(crate) fn drop_type_iteratively(root: Type) {
     let mut pending = vec![root];
     while let Some(ty) = pending.pop() {
         match ty {
-            Type::RecoverySlot(_) => {}
+            Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}
             Type::Unknown => {}
             Type::Named { args, .. } => pending.extend(args),
             Type::VariantRefinement {
@@ -364,5 +365,29 @@ mod tests {
             let _temporary = ty.clone();
         });
         assert_eq!(temporary_nodes, 4);
+    }
+}
+
+#[cfg(test)]
+mod inference_slot_tests {
+    use super::*;
+
+    #[test]
+    fn call_slots_are_distinct_from_rigid_names_and_recovery() {
+        let slot = Type::InferenceSlot(7);
+        assert_eq!(slot.clone(), Type::InferenceSlot(7));
+        assert_ne!(slot, Type::InferenceSlot(8));
+        assert_ne!(slot, Type::RecoverySlot(7));
+        assert_ne!(slot, Type::named("A", vec![]));
+        assert!(slot.contains_unknown());
+        assert!(!slot.contains_variant_refinement());
+        assert_eq!(
+            crate::type_lowering::core_type(&slot),
+            veln_core::CoreType::Unknown
+        );
+        assert_eq!(
+            slot.map_structure(&mut Clone::clone, &mut |a| a.to_vec()),
+            slot
+        );
     }
 }

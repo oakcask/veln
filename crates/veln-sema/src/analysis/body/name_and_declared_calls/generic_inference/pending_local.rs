@@ -149,7 +149,7 @@ impl PendingGenericCall {
             .enumerate()
             .map(|(index, ty)| {
                 if ty.contains_unknown() {
-                    Type::named(format!("$param{index}"), vec![])
+                    Type::InferenceSlot(index)
                 } else {
                     ty.clone()
                 }

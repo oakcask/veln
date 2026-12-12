@@ -5,7 +5,7 @@ fn type_retained_units(ty: &Type) -> usize {
     while let Some(ty) = pending.pop() {
         units += 1;
         match ty {
-            Type::RecoverySlot(_) => {},
+            Type::InferenceSlot(_) | Type::RecoverySlot(_) => {},
             Type::Unknown => {}
             Type::Named {
                 name,
@@ -134,7 +134,7 @@ fn optimized_join_retains_contributions(adts: &AdtRegistry, initial: &Type) -> b
     let mut pending = vec![initial];
     while let Some(ty) = pending.pop() {
         match ty {
-            Type::RecoverySlot(_) => {},
+            Type::InferenceSlot(_) | Type::RecoverySlot(_) => {},
             Type::Record(_) | Type::Function { .. } => return true,
             Type::Named { identity, args, .. } | Type::VariantRefinement { identity, args, .. } => {
                 if Type::is_compiler_covariant_identity(identity) {
@@ -178,7 +178,7 @@ fn queue_retainable_contribution_group<'a>(
     pending: &mut Vec<Vec<&'a Type>>,
 ) -> Option<bool> {
     match group.first().copied()? {
-        Type::RecoverySlot(_) => Some(false),
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => Some(false),
         Type::Function { .. } => Some(true),
         Type::Record(first_fields) => queue_retainable_record_group(first_fields, group, pending),
         Type::Named { .. } | Type::VariantRefinement { .. } => {

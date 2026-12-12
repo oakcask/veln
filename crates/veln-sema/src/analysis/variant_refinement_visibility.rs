@@ -563,7 +563,7 @@ fn refinement_alternative_identity(
 
 fn canonical_type_identity(ty: Type) -> Option<Type> {
     match ty {
-        Type::RecoverySlot(_) => None,
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => None,
         Type::Named { identity, args, .. } => {
             canonical_named_identity(identity.into_owned(), args.into_vec())
         }
