@@ -388,11 +388,11 @@ equals = "expected_type_origin"
 
 [[json_assert]]
 path = "diagnostics.18.related.1.message"
-equals = "Prelude helper parameter type inferred here."
+equals = "Callee parameter type declared here."
 
 [[json_assert]]
 path = "diagnostics.18.related.1.span.start.line"
-equals = 129
+equals = 429
 
 [[json_assert]]
 path = "diagnostics.19.id"
