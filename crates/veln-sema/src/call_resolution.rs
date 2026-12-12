@@ -348,6 +348,7 @@ fn core_name_path_call_signature(
         segments,
         expected,
         resolution.current_package,
+        evidence.first,
     ) {
         return Some(signature);
     }
@@ -363,8 +364,10 @@ fn qualified_core_prelude_builtin_call_signature(
     segments: &[String],
     expected: Option<&CoreType>,
     current_package: Option<&str>,
+    first: Option<&CoreType>,
 ) -> Option<CoreCallSignature> {
-    let signature = qualified_core_prelude_builtin_signature(segments, expected, current_package)?;
+    let signature =
+        qualified_core_prelude_builtin_signature(segments, expected, current_package, first)?;
     Some(core_call_signature_from_parts(signature))
 }
 
@@ -407,7 +410,7 @@ fn core_function_call_signature(
             function, expected, evidence,
         ));
     }
-    if let Some(signature) = qualified_core_prelude_signature(segments, expected) {
+    if let Some(signature) = qualified_core_prelude_signature(segments, expected, evidence.first) {
         return Some(core_call_signature_from_parts(signature));
     }
     unresolved_core_prelude_signature(segments, expected, evidence.first)
@@ -449,7 +452,7 @@ fn resolved_core_prelude_types(
             CoreType::named("List", vec![item.clone()]),
         ));
     }
-    core_prelude_signature(&function.name, expected)
+    core_prelude_signature(&function.name, expected, first)
         .map(|(_, params, return_type)| (params, return_type))
 }
 
@@ -470,7 +473,7 @@ fn unresolved_core_prelude_signature(
     let [name] = segments else {
         return None;
     };
-    core_prelude_signature(name, expected).map(core_call_signature_from_parts)
+    core_prelude_signature(name, expected, first).map(core_call_signature_from_parts)
 }
 
 fn lowered_function_types(function: &FunctionSignature) -> (Vec<CoreType>, CoreType) {

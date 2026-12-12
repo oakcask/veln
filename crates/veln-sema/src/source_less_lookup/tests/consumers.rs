@@ -115,12 +115,12 @@ fn core_prelude_lookup_consumes_published_standard_module_key() {
 
     with_source_less_lookup_provider_set_for_test(provider_set, || {
         assert!(
-            crate::prelude::qualified_core_prelude_signature(&path("prelude", "byte"), None)
+            crate::prelude::qualified_core_prelude_signature(&path("prelude", "byte"), None, None)
                 .is_none(),
             "core lookup must not use a registry-external prelude key"
         );
         assert!(
-            crate::prelude::qualified_core_prelude_signature(&path("stdlib", "byte"), None)
+            crate::prelude::qualified_core_prelude_signature(&path("stdlib", "byte"), None, None)
                 .is_some(),
             "core lookup should consume the published prelude key"
         );

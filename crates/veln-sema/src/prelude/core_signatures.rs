@@ -51,15 +51,28 @@ fn core_vec_try_map_signature(
 pub(crate) fn core_prelude_signature(
     name: &str,
     expected: Option<&CoreType>,
+    first: Option<&CoreType>,
 ) -> Option<(CoreCallTarget, Vec<CoreType>, CoreType)> {
     let descriptor = prelude_symbol(name)?;
-    core_compiler_adapter_signature(descriptor, expected)
+    core_compiler_adapter_signature(descriptor, expected, first)
 }
 
 fn core_compiler_adapter_signature(
     descriptor: &StandardSymbolDescriptor,
     expected: Option<&CoreType>,
+    first: Option<&CoreType>,
 ) -> Option<(CoreCallTarget, Vec<CoreType>, CoreType)> {
+    // Updates preserve the existing dictionary's key and value types even when
+    // their result is discarded and no concrete return context is available.
+    let expected = if matches!(descriptor.name, "dict_insert" | "dict_remove")
+        && expected.is_none_or(CoreType::contains_unknown)
+    {
+        first
+            .filter(|ty| ty.dict_parts().is_some() && !ty.contains_unknown())
+            .or(expected)
+    } else {
+        expected
+    };
     let expected = ExpectedCorePreludeParts::from_expected(expected);
     let signature = core_observation_export_signature(descriptor.name, &expected.direct)
         .or_else(|| core_production_metric_index_signature(descriptor.name))
@@ -99,6 +112,7 @@ pub(crate) fn qualified_core_prelude_builtin_signature(
     segments: &[String],
     expected: Option<&CoreType>,
     current_package: Option<&str>,
+    first: Option<&CoreType>,
 ) -> Option<(CoreCallTarget, Vec<CoreType>, CoreType)> {
     let [module, name] = segments else {
         return None;
@@ -109,12 +123,14 @@ pub(crate) fn qualified_core_prelude_builtin_signature(
     core_compiler_adapter_signature(
         compiler_adapter_symbol_in_package(name, current_package)?,
         expected,
+        first,
     )
 }
 
 pub(crate) fn qualified_core_prelude_signature(
     segments: &[String],
     expected: Option<&CoreType>,
+    first: Option<&CoreType>,
 ) -> Option<(CoreCallTarget, Vec<CoreType>, CoreType)> {
     let [module, name] = segments else {
         return None;
@@ -122,7 +138,7 @@ pub(crate) fn qualified_core_prelude_signature(
     if module != standard_module() {
         return None;
     }
-    core_prelude_signature(name, expected)
+    core_prelude_signature(name, expected, first)
 }
 
 struct ExpectedCorePreludeParts {
