@@ -414,7 +414,7 @@ pub fn byte_offset_to_int(value: ByteOffset) -> Int
 	end
 end
 
-pub fn vec_fold(items: Vec<A>, initial: B, f: fn(B, A) -> B) -> B
+pub fn vec_fold<A, B>(items: Vec<A>, initial: B, f: fn(B, A) -> B) -> B
 	prelude_builtin::vec_fold(items, initial, f)
 end
 

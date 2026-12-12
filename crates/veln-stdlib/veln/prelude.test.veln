@@ -1546,3 +1546,14 @@ test list_preserving_inference_keeps_order_and_independent_payloads() -> Result<
 	end
 	expect_prelude(reversed and independent, "list inference lost payload or order")
 end
+
+fn append_fold_digit(acc: String, item: Int) -> String
+	string::concat(acc, int_to_string(item))
+end
+
+test fold_infers_distinct_accumulators_and_empty_items() -> Result<(), String>
+	let sum = vec_fold([1, 2], 0, add_values)
+	let digits = vec_fold([1, 2], "", append_fold_digit)
+	let empty = vec_fold([], 0, add_values)
+	expect_prelude(sum == 3 and digits == "12" and empty == 0, "fold lost inferred payloads or iteration order")
+end

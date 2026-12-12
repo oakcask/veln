@@ -122,7 +122,10 @@ of a discarded empty Vec literal. `list_cons<A>` and `list_reverse<A>`
 also preserve their payload through ordinary instances. A known head can
 complete a `Nil` tail, and reversing a known `List<Int>` retains `List<Int>`
 without a result annotation. Reversing `Nil` alone still needs payload
-context. Other prelude helpers retain their contextual rules.
+context. `vec_fold<A, B>` likewise solves its item, accumulator, and pure callback
+constraints together. An empty input can obtain its item from the callback,
+while an `Int` initial value and a callback requiring a `String` accumulator
+are incompatible. Other prelude helpers retain their contextual rules.
 The tests in `crates/veln-sema/src/tests/prelude_schemes.rs` check instance
 completion, target identity, private result inference, and Core/IR types.
 The checked [`human diagnostics`](../../examples/specification/check/prelude-unwrap-inference-human/)
@@ -134,7 +137,15 @@ is checked in `crates/veln-stdlib/veln/prelude.test.veln`. The compiler
 regressions in `crates/veln-sema/src/tests/prelude_vec_schemes.rs` also check
 empty-sibling order, nested payloads, rejection, and Core/IR retention.
 The List counterparts are checked in
-`crates/veln-sema/src/tests/prelude_list_schemes.rs`.
+`crates/veln-sema/src/tests/prelude_list_schemes.rs`. Fold instance retention,
+rollback, aliases, function-value selection, and its pure callback boundary
+are checked in `crates/veln-sema/src/tests/prelude_fold_schemes.rs`. The
+[`human`](../../examples/specification/check/prelude-fold-inference-human/) and
+[`JSON`](../../examples/specification/check/prelude-fold-inference-json/) cases
+check rejected callback provenance; the
+[`Float fold ABI`](../../examples/specification/run/prelude-fold-generic-abi/)
+case checks the callback result through the loaded generic wrapper and a
+subsequent numeric operator.
 
 The private `net_system_*` compiler adapters back the operation clauses of
 `std::net::system()`. They are available through the reserved
