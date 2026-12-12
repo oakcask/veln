@@ -335,3 +335,93 @@ fn workspace_classification_matches_sema_for_qualified_and_invalid_paths() {
         assert_eq!(index.files[0].classified_paths.segments, expected, "{text}");
     }
 }
+
+#[test]
+fn classified_navigation_symbols_match_written_roles_for_valid_and_recovered_paths() {
+    let dependencies = IndexedDependencies::new_direct(Vec::new());
+    let standard_library = IndexedDependencies::new_standard_library(None);
+    let sources = vec![
+        SourceFile::new(
+            "api.veln",
+            concat!(
+                "pub type Item\n pub Ready\nend\n",
+                "pub type Alias = Item\n",
+                "pub let item: Item = Ready\n",
+                "pub fn target() -> Int\n 1\nend\n",
+                "pub fn selected = target\n",
+            ),
+        ),
+        SourceFile::new(
+            "main.veln",
+            concat!(
+                "use api as picked\n",
+                "fn caller(value: api::Item) -> api::Alias\n",
+                " let a = api::target()\n let b = api::selected\n",
+                " let c = api::item\n let d = api::Item::Ready\n",
+                " let e = picked::target()\n let f = Api::target()\n",
+                " let g = api::missing\n api::Item::Ready\nend\n",
+            ),
+        ),
+    ];
+    let index = SymbolIndex::new(sources, &dependencies, &standard_library);
+    let mut roles = BTreeSet::new();
+    let mut resolved = 0;
+    let mut unresolved = 0;
+    for file in &index.files {
+        for (token_index, token) in file.tokens.iter().enumerate() {
+            let selection = file.source.span(token.range);
+            let name = &file.source.text()[token.range.start..token.range.end];
+            let Some(classified) = index.classified_qualified_segment(
+                file,
+                &file.tokens,
+                token_index,
+                name,
+                &selection,
+            ) else {
+                continue;
+            };
+            if let Some(symbol) = &classified.symbol {
+                assert!(
+                    segment_role_matches_symbol(&classified.segment, symbol),
+                    "{name}: {classified:?}"
+                );
+                roles.insert(format!("{:?}", classified.segment.role));
+                resolved += 1;
+            } else {
+                unresolved += 1;
+            }
+        }
+    }
+    assert!(resolved >= 6, "resolved={resolved}, roles={roles:?}");
+    assert!(unresolved > 0);
+    for expected in ["Type", "Function", "Constructor", "ValueBinding"] {
+        assert!(roles.contains(expected), "missing {expected}: {roles:?}");
+    }
+}
+
+fn self_role_for_symbol(symbol: Option<&Symbol>) -> Option<NameClass> {
+    match symbol? {
+        Symbol::ImportAlias(_) => None,
+        Symbol::Schema(_)
+        | Symbol::SchemaAlias(_)
+        | Symbol::Effect(_)
+        | Symbol::Handler(_)
+        | Symbol::EffectOperation(_) => None,
+        Symbol::Type(_) | Symbol::TypeAlias(_) => Some(NameClass::Type),
+        Symbol::Function(_) => Some(NameClass::Function),
+        Symbol::ModuleValue(_) => Some(NameClass::ValueBinding),
+        Symbol::Constructor(_) => Some(NameClass::Constructor),
+        Symbol::Recovery(symbol) => symbol.name_class(),
+        Symbol::Local(_) => None,
+    }
+}
+
+fn segment_role_matches_symbol(segment: &QualifiedPathSegment, symbol: &Symbol) -> bool {
+    if self_role_for_symbol(Some(symbol)).is_some_and(|role| role == segment.role) {
+        return true;
+    }
+    matches!(
+        (segment.role, symbol),
+        (NameClass::ValueBinding, Symbol::Function(_))
+    )
+}

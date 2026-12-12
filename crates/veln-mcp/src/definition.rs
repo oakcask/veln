@@ -8,8 +8,7 @@ use veln_source::SourcePath;
 
 use crate::check_project::{
     CaptureCache, CapturedProject, NavigationAnalysis, analyze_navigation_capture,
-    capture_navigation_source, commit_cached_navigation_analysis, commit_navigation_analysis,
-    navigation_analysis_is_cached,
+    capture_navigation_source, commit_navigation_analysis, navigation_analysis_is_cached,
 };
 use crate::language_resources::{
     DependencyAnalysisScope, LanguageResources, NavigationSourceAnalysis,
@@ -158,18 +157,13 @@ fn commit_definition_analysis(
     language_resources: &mut LanguageResources,
     analysis: Option<NavigationAnalysis>,
 ) -> Result<(), ToolOutcome> {
-    if let Some(analysis) = analysis {
-        commit_navigation_analysis(
-            captured,
-            analysis_scope.clone(),
-            language_resources,
-            analysis,
-        )
-        .map_err(Into::into)
-    } else {
-        commit_cached_navigation_analysis(captured, analysis_scope, language_resources);
-        Ok(())
-    }
+    commit_navigation_analysis(
+        captured,
+        analysis_scope.clone(),
+        language_resources,
+        analysis,
+    )
+    .map_err(Into::into)
 }
 
 fn definition_location(

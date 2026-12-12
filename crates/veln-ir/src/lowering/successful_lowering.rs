@@ -536,13 +536,15 @@ fn assert_contract_and_effects(function: &IrFunction) {
     assert_eq!(function.contracts.len(), 1);
     assert_eq!(function.contracts[0].kind, ContractKind::Ensure);
     assert_eq!(
-        function.contracts[0].callsite_calls,
-        vec![CoreContractCall {
+        function.contracts[0]
+            .callsite_calls
+            .get("validation::accept"),
+        Some(&CoreContractCall {
             callee: "validation::accept".to_string(),
             target: "accept".to_string(),
             fixed_arg_count: 1,
             variadic: true,
-        }]
+        })
     );
     assert_eq!(
         function.contracts[0].obligation_status,

@@ -234,6 +234,18 @@ fn analyze_schema_predicate_expression(
     expression: Expr,
     decoded_fields: &BTreeMap<String, Type>,
 ) -> Result<SchemaPredicateAnalysis, SchemaPredicateOperandMismatch> {
+    let mut results = schema_predicate_expression_results(expression, decoded_fields)?;
+    let result = results.pop().expect("schema predicate result");
+    Ok(SchemaPredicateAnalysis {
+        actual: result.ty,
+        invalid_shift: result.invalid_shift,
+    })
+}
+
+fn schema_predicate_expression_results(
+    expression: Expr,
+    decoded_fields: &BTreeMap<String, Type>,
+) -> Result<Vec<SchemaPredicateExpressionInfo>, SchemaPredicateOperandMismatch> {
     let mut tasks = vec![SchemaPredicateAnalysisTask::Visit(Box::new(expression))];
     let mut results = Vec::new();
     while let Some(task) = tasks.pop() {
@@ -262,12 +274,7 @@ fn analyze_schema_predicate_expression(
             }
         }
     }
-    let result = results.pop().expect("schema predicate result");
-    debug_assert!(results.is_empty());
-    Ok(SchemaPredicateAnalysis {
-        actual: result.ty,
-        invalid_shift: result.invalid_shift,
-    })
+    Ok(results)
 }
 
 fn schedule_schema_predicate_expression(
@@ -621,4 +628,60 @@ pub(super) fn schema_validation_references(predicate: &str) -> Vec<String> {
         }
     }
     references.into_iter().collect()
+}
+
+#[cfg(test)]
+mod result_arity_tests {
+    use super::*;
+
+    fn expression(text: &str) -> Expr {
+        parse_schema_predicate_expression(text)
+            .unwrap_or_else(|| panic!("invalid predicate: {text}"))
+    }
+
+    #[test]
+    fn predicate_scheduler_produces_one_root_for_every_leaf_and_operator_shape() {
+        let fields = BTreeMap::from([
+            ("number".to_string(), Type::int()),
+            ("flag".to_string(), Type::bool()),
+        ]);
+        for text in [
+            "number",
+            "missing",
+            "holder.value",
+            "1",
+            "1.5",
+            "true",
+            "\"text\"",
+            "unknown()",
+            "not flag",
+            "-number",
+            "number + (2 * 3)",
+            "(number > 0) and (flag or not false)",
+            "(number << 65) == 0",
+            "((number % 3) + 1) > 0",
+        ] {
+            let results = schema_predicate_expression_results(expression(text), &fields).unwrap();
+            assert_eq!(results.len(), 1, "{text}: {results:?}");
+        }
+        for text in ["true + 1", "number and true", "not number"] {
+            assert!(
+                schema_predicate_expression_results(expression(text), &fields).is_err(),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn predicate_scheduler_consumes_all_children_at_adjacent_chain_sizes() {
+        for width in [32, 64, 128] {
+            let text = std::iter::repeat_n("true", width)
+                .collect::<Vec<_>>()
+                .join(" and ");
+            let results =
+                schema_predicate_expression_results(expression(&text), &BTreeMap::new()).unwrap();
+            assert_eq!(results.len(), 1);
+            assert_eq!(results[0].ty, Some(Type::bool()));
+        }
+    }
 }

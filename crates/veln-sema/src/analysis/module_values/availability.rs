@@ -40,6 +40,7 @@ pub(super) enum AvailabilityChange {
 }
 
 pub(super) struct StabilizedAvailability {
+    #[cfg(test)]
     pub(super) unavailable: BTreeSet<ModuleValueIdentity>,
     pub(super) rejected: BTreeSet<ModuleValueIdentity>,
     pub(super) recurrent_causes: Vec<(ModuleValueIdentity, veln_diagnostics::Diagnostic)>,
@@ -149,6 +150,7 @@ pub(super) fn stabilize_module_value_availability(
     }
 
     StabilizedAvailability {
+        #[cfg(test)]
         unavailable,
         rejected: recurrently_unavailable,
         recurrent_causes,

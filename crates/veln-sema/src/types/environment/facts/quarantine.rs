@@ -174,28 +174,82 @@ fn params_have_invalid_refinement(
     })
 }
 
+#[derive(PartialEq, Eq)]
+struct SourceDeclarationKey<'a> {
+    package: Option<&'a str>,
+    module: Option<&'a str>,
+    span: &'a veln_source::SourceSpan,
+}
+
+impl std::hash::Hash for SourceDeclarationKey<'_> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let position = |p: veln_source::LineCol| (p.line, p.column, p.offset);
+        self.package.hash(state);
+        self.module.hash(state);
+        self.span.file.hash(state);
+        position(self.span.start).hash(state);
+        position(self.span.end).hash(state);
+        self.span.original_path().hash(state);
+        self.span.original_start().map(position).hash(state);
+        self.span.original_end().map(position).hash(state);
+    }
+}
+
+fn source_declaration_key<'a>(
+    package: Option<&'a str>,
+    module: Option<&'a str>,
+    span: &'a veln_source::SourceSpan,
+) -> SourceDeclarationKey<'a> {
+    SourceDeclarationKey {
+        package,
+        module,
+        span,
+    }
+}
+
 pub(super) fn quarantine_invalid_variant_refinement_function_types(
     module: &SurfaceModule,
     environment: &TypeEnvironment,
     functions: &mut [FunctionSignature],
 ) {
-    let mut signatures = functions.iter_mut();
-    for function in &module.functions {
+    let declarations = module
+        .functions
+        .iter()
+        .filter(|function| {
+            function.kind == FunctionKind::Function
+                && function
+                    .name
+                    .as_ref()
+                    .is_some_and(|name| name.as_bytes().first().is_some_and(u8::is_ascii_lowercase))
+        })
+        .map(|function| {
+            crate::pipeline::record_variant_refinement_base_work(1);
+            (
+                (
+                    source_declaration_key(
+                        function.package_name.as_deref(),
+                        function.module_name.as_deref(),
+                        &function.span,
+                    ),
+                    function.node_id,
+                ),
+                function,
+            )
+        })
+        .collect::<HashMap<_, _>>();
+    for signature in functions {
         crate::pipeline::record_variant_refinement_base_work(1);
-        if function.kind != FunctionKind::Function
-            || !function
-                .name
-                .as_ref()
-                .is_some_and(|name| name.as_bytes().first().is_some_and(u8::is_ascii_lowercase))
-        {
+        let key = (
+            source_declaration_key(
+                signature.package_name.as_deref(),
+                signature.module_name.as_deref(),
+                &signature.span,
+            ),
+            signature.node_id,
+        );
+        let Some(function) = declarations.get(&key) else {
             continue;
-        }
-        let signature = signatures
-            .next()
-            .expect("ordinary function signature follows its source declaration");
-        crate::pipeline::record_variant_refinement_base_work(1);
-        debug_assert_eq!(signature.node_id, function.node_id);
-        debug_assert_eq!(signature.span, function.span);
+        };
         if !function_has_invalid_variant_refinement(module, function, environment) {
             continue;
         }
@@ -236,22 +290,58 @@ fn quarantine_invalid_variant_refinement_effect_types(
     environment: &TypeEnvironment,
     effects: &mut [EffectSignature],
 ) {
-    let mut signatures = effects.iter_mut();
-    for effect in &module.effects {
-        let Some(_) = effect.name.as_ref() else {
+    let declarations = module
+        .effects
+        .iter()
+        .filter(|effect| effect.name.is_some())
+        .map(|effect| {
+            (
+                source_declaration_key(
+                    effect.package_name.as_deref(),
+                    effect.module_name.as_deref(),
+                    &effect.span,
+                ),
+                effect,
+            )
+        })
+        .collect::<HashMap<_, _>>();
+    for signature in effects {
+        let key = source_declaration_key(
+            signature.package_name.as_deref(),
+            signature.module_name.as_deref(),
+            &signature.span,
+        );
+        let Some(effect) = declarations.get(&key) else {
             continue;
         };
-        let signature = signatures
-            .next()
-            .expect("effect signature follows its source declaration");
-        let mut operation_signatures = signature.operations.iter_mut();
-        for operation in &effect.operations {
-            let Some(_) = operation.name.as_ref() else {
+        let operations = effect
+            .operations
+            .iter()
+            .filter(|operation| operation.name.is_some())
+            .map(|operation| {
+                (
+                    (
+                        operation.node_id,
+                        (
+                            operation.name_span.start.offset,
+                            operation.name_span.end.offset,
+                        ),
+                    ),
+                    operation,
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        for signature in &mut signature.operations {
+            let key = (
+                signature.node_id,
+                (
+                    signature.name_span.start.offset,
+                    signature.name_span.end.offset,
+                ),
+            );
+            let Some(operation) = operations.get(&key) else {
                 continue;
             };
-            let signature = operation_signatures
-                .next()
-                .expect("effect operation signature follows its source declaration");
             crate::pipeline::record_variant_refinement_base_work(1);
             let invalid = params_have_invalid_refinement(
                 &operation.params,
@@ -267,7 +357,6 @@ fn quarantine_invalid_variant_refinement_effect_types(
             if !invalid {
                 continue;
             }
-            debug_assert_eq!(signature.node_id, operation.node_id);
             signature.params.fill(Type::Unknown);
             signature.return_type = Type::Unknown;
         }
@@ -279,15 +368,31 @@ pub(super) fn quarantine_invalid_variant_refinement_handler_types(
     environment: &TypeEnvironment,
     handlers: &mut [HandlerSignature],
 ) {
-    let mut signatures = handlers.iter_mut();
-    for handler in &module.handlers {
-        let Some(_) = handler.name.as_ref() else {
+    let declarations = module
+        .handlers
+        .iter()
+        .filter(|handler| handler.name.is_some())
+        .map(|handler| {
+            (
+                source_declaration_key(
+                    handler.package_name.as_deref(),
+                    handler.module_name.as_deref(),
+                    &handler.span,
+                ),
+                handler,
+            )
+        })
+        .collect::<HashMap<_, _>>();
+    for signature in handlers {
+        crate::pipeline::record_variant_refinement_base_work(1);
+        let key = source_declaration_key(
+            signature.package_name.as_deref(),
+            signature.module_name.as_deref(),
+            &signature.declaration_span,
+        );
+        let Some(handler) = declarations.get(&key) else {
             continue;
         };
-        let signature = signatures
-            .next()
-            .expect("handler signature follows its source declaration");
-        crate::pipeline::record_variant_refinement_base_work(1);
         if !params_have_invalid_refinement(
             &handler.params,
             handler.module_name.as_deref(),
@@ -295,8 +400,6 @@ pub(super) fn quarantine_invalid_variant_refinement_handler_types(
         ) {
             continue;
         }
-        debug_assert_eq!(signature.name, handler.name.as_deref().unwrap_or_default());
-        debug_assert_eq!(signature.module_name, handler.module_name);
         signature.params.fill(Type::Unknown);
     }
 }

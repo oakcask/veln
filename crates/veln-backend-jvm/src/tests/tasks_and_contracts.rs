@@ -950,3 +950,38 @@ fn bytecode_backend_javap_reports_target_version_and_entry_descriptor_when_avail
     assert!(stdout.contains("public static void main(java.lang.String[]);"));
     assert!(stdout.contains("descriptor: ([Ljava/lang/String;)V"));
 }
+
+#[test]
+fn function_value_classes_use_definition_abi_without_redundant_expression_flags() {
+    for callsite in [false, true] {
+        let annotation = if callsite { " callsite" } else { "" };
+        let mut ir = lower_to_ir(&format!(
+            "fn target() -> Int{annotation}\n 1\nend\npub fn main() -> fn() -> Int\n target\nend\n"
+        ));
+        let expected = generate_classfiles_with_entry(&ir, "main");
+        let main = ir
+            .functions
+            .iter_mut()
+            .find(|function| function.name == "main")
+            .unwrap();
+        let IrStmtKind::Return { value: expr } = &mut main.body.iter_mut().last().unwrap().kind
+        else {
+            panic!("expected returned function value")
+        };
+        let IrExprKind::FunctionValue {
+            callsite: expression_flag,
+            ..
+        } = &mut expr.kind
+        else {
+            panic!("expected function value")
+        };
+        assert_eq!(*expression_flag, callsite);
+        *expression_flag = !callsite;
+        let actual = generate_classfiles_with_entry(&ir, "main");
+        assert_eq!(actual.classes.len(), expected.classes.len());
+        for (actual, expected) in actual.classes.iter().zip(&expected.classes) {
+            assert_eq!(actual.path, expected.path);
+            assert_eq!(actual.contents, expected.contents);
+        }
+    }
+}

@@ -42,7 +42,6 @@ fn function_binders_are_retained_with_declaration_owned_rigid_identities() {
     assert_eq!(first.type_parameters.len(), 1);
     assert_eq!(first.visibility, veln_ast::Visibility::Public);
     assert_eq!(first.type_parameters[0].name, "T");
-    assert_eq!(first.type_parameters[0].ordinal, 0);
     assert_eq!(
         (
             first.type_parameters[0].span.start.line,
@@ -85,9 +84,7 @@ fn function_binders_retain_declaration_order_in_signature_annotations() {
     let ordered = environment.function("ordered").expect("ordered signature");
     assert_eq!(ordered.type_parameters.len(), 2);
     assert_eq!(ordered.type_parameters[0].name, "First");
-    assert_eq!(ordered.type_parameters[0].ordinal, 0);
     assert_eq!(ordered.type_parameters[1].name, "Second");
-    assert_eq!(ordered.type_parameters[1].ordinal, 1);
     assert_ne!(
         ordered.type_parameters[0].identity,
         ordered.type_parameters[1].identity

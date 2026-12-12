@@ -196,6 +196,20 @@ pub(crate) fn check_module_values(
     environment: &mut TypeEnvironment,
     variant_diagnostics: &mut VariantDiagnosticInterner,
 ) -> ModuleValueAnalysis {
+    check_module_values_with_stability(module, environment, variant_diagnostics).analysis
+}
+
+struct StabilizedModuleValueCheck {
+    analysis: ModuleValueAnalysis,
+    #[cfg(test)]
+    unavailable: BTreeSet<ModuleValueIdentity>,
+}
+
+fn check_module_values_with_stability(
+    module: &SurfaceModule,
+    environment: &mut TypeEnvironment,
+    variant_diagnostics: &mut VariantDiagnosticInterner,
+) -> StabilizedModuleValueCheck {
     let colliding_identities = colliding_module_value_identities(module);
     let mut unavailable = colliding_identities.clone();
     unavailable.extend(invalid_cased_module_value_identities(module));
@@ -228,8 +242,11 @@ pub(crate) fn check_module_values(
         &stabilized.rejected,
     );
     attach_recurrent_causes(module, &mut final_analysis, stabilized.recurrent_causes);
-    debug_assert_eq!(stabilized.unavailable, final_analysis.invalid);
-    final_analysis
+    StabilizedModuleValueCheck {
+        analysis: final_analysis,
+        #[cfg(test)]
+        unavailable: stabilized.unavailable,
+    }
 }
 
 fn attach_recurrent_causes(
@@ -663,4 +680,84 @@ fn span_identity(span: &veln_source::SourceSpan) -> SpanIdentity {
         span.original_start().map(position),
         span.original_end().map(position),
     )
+}
+
+#[cfg(test)]
+mod stability_tests {
+    use super::*;
+
+    fn assert_stable(text: &str, parse_error: Option<&str>) {
+        let source = veln_source::SourceFile::new("main.veln", text);
+        let parsed = veln_syntax::parse(&source);
+        assert_eq!(
+            parsed
+                .diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.id)
+                .collect::<Vec<_>>(),
+            parse_error.into_iter().collect::<Vec<_>>(),
+            "{text}",
+        );
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let mut environment = TypeEnvironment::for_path_classification(&module);
+        let checked = check_module_values_with_stability(
+            &module,
+            &mut environment,
+            &mut VariantDiagnosticInterner::default(),
+        );
+        assert_eq!(checked.unavailable, checked.analysis.invalid, "{text}");
+    }
+
+    #[test]
+    fn stabilized_unavailability_keeps_collisions_casing_and_initializer_recovery_consistent() {
+        for (text, parse_error) in [
+            (
+                "let same: Int = 1\nlet same: Int = 2\nlet dependent: Int = same\n",
+                None,
+            ),
+            (
+                "let Bad: Int = 1\nlet dependent: Int = Bad\n",
+                Some("parse.module_value_declaration"),
+            ),
+            (
+                "let same: Int = 1\nfn same() -> Int\n 1\nend\nlet dependent: Int = same\n",
+                None,
+            ),
+            (
+                "let first: Option<Int> = Some(1)\nlet dependent: Int = first\n",
+                None,
+            ),
+            (
+                "let first: Int = unknown()\nlet second: Int = first\nlet third: Int = second\n",
+                None,
+            ),
+            (
+                "let first: Int = second\nlet second: Int = first\nlet independent: Int = 1\n",
+                None,
+            ),
+        ] {
+            assert_stable(text, parse_error);
+        }
+    }
+
+    #[test]
+    fn stabilized_unavailability_matches_final_check_for_small_dependency_graphs_in_both_orders() {
+        for first in ["1", "\"wrong\"", "b", "c", "missing"] {
+            for second in ["2", "a", "c", "missing"] {
+                for third in ["3", "a", "b"] {
+                    for reverse in [false, true] {
+                        let mut declarations = [
+                            format!("let a: Int = {first}\n"),
+                            format!("let b: Int = {second}\n"),
+                            format!("let c: Int = {third}\n"),
+                        ];
+                        if reverse {
+                            declarations.reverse();
+                        }
+                        assert_stable(&declarations.concat(), None);
+                    }
+                }
+            }
+        }
+    }
 }

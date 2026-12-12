@@ -16,12 +16,6 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             (ContractKind::Invariant, ContractCheckPosition::Entry) => "caller",
             (ContractKind::Invariant, ContractCheckPosition::Return) => "implementation",
         };
-        let mut callsite_calls = HashMap::with_capacity(contract.callsite_calls.len());
-        for call in &contract.callsite_calls {
-            if let Some(existing) = callsite_calls.insert(call.callee.as_str(), call) {
-                debug_assert_eq!(existing, call, "one callee must have one contract-call ABI");
-            }
-        }
         #[cfg(test)]
         {
             code.contract_call_metadata_work += contract.callsite_calls.len();
@@ -39,7 +33,13 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             )
         })
         .collect();
-        self.emit_contract_value(code, &contract.predicate, &callsite_calls, 0, contract);
+        self.emit_contract_value(
+            code,
+            &contract.predicate,
+            &contract.callsite_calls,
+            0,
+            contract,
+        );
         let clause = match contract.kind {
             ContractKind::Require => "require",
             ContractKind::Ensure => "ensure",
@@ -66,7 +66,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         &mut self,
         code: &mut MethodCode,
         text: &str,
-        callsite_calls: &HashMap<&str, &CoreContractCall>,
+        callsite_calls: &HashMap<String, CoreContractCall>,
         operand_depth: usize,
         contract: &IrContract,
     ) {
@@ -127,7 +127,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         &mut self,
         code: &mut MethodCode,
         text: &str,
-        callsite_calls: &HashMap<&str, &CoreContractCall>,
+        callsite_calls: &HashMap<String, CoreContractCall>,
         operand_depth: usize,
         contract: &IrContract,
     ) -> bool {
@@ -191,7 +191,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         code: &mut MethodCode,
         value: &str,
         method: &str,
-        callsite_calls: &HashMap<&str, &CoreContractCall>,
+        callsite_calls: &HashMap<String, CoreContractCall>,
         operand_depth: usize,
         contract: &IrContract,
     ) {
@@ -208,7 +208,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         code: &mut MethodCode,
         operands: (&str, &str),
         op: BinaryOp,
-        callsite_calls: &HashMap<&str, &CoreContractCall>,
+        callsite_calls: &HashMap<String, CoreContractCall>,
         operand_depth: usize,
         contract: &IrContract,
     ) {
@@ -277,7 +277,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         code: &mut MethodCode,
         callee: &str,
         args: &[&str],
-        callsite_calls: &HashMap<&str, &CoreContractCall>,
+        callsite_calls: &HashMap<String, CoreContractCall>,
         operand_depth: usize,
         contract: &IrContract,
     ) {
@@ -285,7 +285,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         {
             code.contract_call_metadata_work += 1;
         }
-        let callsite_call = callsite_calls.get(callee).copied();
+        let callsite_call = callsite_calls.get(callee);
         let fixed_arg_count = callsite_call.map_or(args.len(), |call| call.fixed_arg_count);
         let abi_arg_count = fixed_arg_count
             + usize::from(callsite_call.is_some_and(|call| call.variadic))
@@ -319,7 +319,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         &mut self,
         code: &mut MethodCode,
         args: &[&str],
-        callsite_calls: &HashMap<&str, &CoreContractCall>,
+        callsite_calls: &HashMap<String, CoreContractCall>,
         operand_depth: usize,
         contract: &IrContract,
     ) {
@@ -353,7 +353,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         code: &mut MethodCode,
         base: &str,
         field: &str,
-        callsite_calls: &HashMap<&str, &CoreContractCall>,
+        callsite_calls: &HashMap<String, CoreContractCall>,
         operand_depth: usize,
         contract: &IrContract,
     ) {

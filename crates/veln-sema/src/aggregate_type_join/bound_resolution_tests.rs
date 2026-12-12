@@ -189,3 +189,59 @@ fn contributed_candidate_cache_matches_all_pairs_after_every_admission() {
         }
     }
 }
+
+#[test]
+fn bounded_scheduler_produces_exactly_one_root_for_success_failure_and_holes() {
+    let adts = AdtRegistry::from_validated_source_less_descriptors(vec![]).unwrap();
+    let narrow = record(&[("id", Type::int())]);
+    let wide = record(&[("id", Type::int()), ("label", Type::string())]);
+    let shapes = [
+        Type::Unknown,
+        Type::int(),
+        Type::string(),
+        record(&[]),
+        narrow.clone(),
+        wide.clone(),
+        record(&[("nested", record(&[("value", Type::Unknown)]))]),
+        Type::option(narrow.clone()),
+        Type::option(wide.clone()),
+        Type::Function {
+            params: vec![].into(),
+            variadic: None,
+            return_type: Box::new(Type::int()),
+            effects: vec![],
+        },
+        Type::Function {
+            params: vec![Type::int(), Type::Unknown].into(),
+            variadic: None,
+            return_type: Box::new(Type::option(Type::Unknown)),
+            effects: vec![],
+        },
+        variadic_callback(&narrow, &wide, &["a"]),
+        variadic_callback(&wide, &narrow, &["b"]),
+        record(&[("callback", variadic_callback(&wide, &narrow, &[]))]),
+    ];
+    for direction in [BoundDirection::Join, BoundDirection::Meet] {
+        for allow_holes in [false, true] {
+            assert_eq!(
+                resolve_bounded_results(&adts, &[], direction, allow_holes).len(),
+                1
+            );
+            for left in &shapes {
+                assert_eq!(
+                    resolve_bounded_results(&adts, &[left], direction, allow_holes).len(),
+                    1
+                );
+                for right in &shapes {
+                    let results =
+                        resolve_bounded_results(&adts, &[left, right], direction, allow_holes);
+                    assert_eq!(
+                        results.len(),
+                        1,
+                        "left={left:?}, right={right:?}, holes={allow_holes}"
+                    );
+                }
+            }
+        }
+    }
+}

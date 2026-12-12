@@ -672,14 +672,6 @@ impl<'a> ClassfileEmitter<'a> {
         emitter
     }
 
-    fn function_callsite(&self, name: &str) -> bool {
-        self.program
-            .functions
-            .iter()
-            .find(|function| function.name == name)
-            .is_some_and(|function| function.callsite)
-    }
-
     fn module_value_name(&self, identity: &CoreModuleValueIdentity) -> &str {
         self.module_value_names
             .get(identity)

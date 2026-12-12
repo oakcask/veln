@@ -133,22 +133,19 @@ pub(crate) fn transition_navigation_analysis(
     analysis_scope: DependencyAnalysisScope,
     language_resources: &mut LanguageResources,
 ) -> Result<(), crate::language_resources::ResourceCapacityError> {
-    if language_resources.reuse_analyzed_capture(&analysis_scope, captured.analysis_key) {
-        return Ok(());
-    }
-    let analysis = analyze_navigation_capture(captured);
-    commit_navigation_analysis(captured, analysis_scope, language_resources, analysis)
+    commit_navigation_analysis(captured, analysis_scope, language_resources, None)
 }
 
 pub(crate) fn commit_navigation_analysis(
     captured: &CapturedProject,
     analysis_scope: DependencyAnalysisScope,
     language_resources: &mut LanguageResources,
-    analysis: NavigationAnalysis,
+    analysis: Option<NavigationAnalysis>,
 ) -> Result<(), crate::language_resources::ResourceCapacityError> {
     if language_resources.reuse_analyzed_capture(&analysis_scope, captured.analysis_key) {
         return Ok(());
     }
+    let analysis = analysis.unwrap_or_else(|| analyze_navigation_capture(captured));
     if analysis.publication_failed {
         language_resources
             .reject_dependency_analysis(analysis_scope.clone(), &captured.dependencies);
@@ -169,15 +166,6 @@ pub(crate) fn navigation_analysis_is_cached(
     language_resources: &LanguageResources,
 ) -> bool {
     language_resources.has_analyzed_capture(analysis_scope, captured.analysis_key)
-}
-
-pub(crate) fn commit_cached_navigation_analysis(
-    captured: &CapturedProject,
-    analysis_scope: &DependencyAnalysisScope,
-    language_resources: &mut LanguageResources,
-) {
-    let reused = language_resources.reuse_analyzed_capture(analysis_scope, captured.analysis_key);
-    debug_assert!(reused, "cached navigation analysis must remain retained");
 }
 
 pub(crate) struct NavigationAnalysis {

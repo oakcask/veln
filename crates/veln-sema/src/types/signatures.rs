@@ -1,7 +1,6 @@
 use veln_ast::{ModuleValueDecl, NodeId, SchemaField, Visibility};
 use veln_source::SourceSpan;
 
-use super::TypeParameterIdentityContext;
 use crate::semantic_model::{Type, TypeArgs};
 
 #[derive(Clone)]
@@ -150,7 +149,6 @@ pub(crate) struct UnsupportedSchemaEncodeField {
 #[derive(Clone)]
 pub(crate) struct FunctionTypeParameter {
     pub(crate) name: String,
-    pub(crate) ordinal: usize,
     pub(crate) identity: String,
     pub(crate) span: SourceSpan,
 }
@@ -221,16 +219,6 @@ impl FunctionSignature {
     }
 
     pub(crate) fn ty(&self) -> Type {
-        debug_assert!(
-            self.type_parameters
-                .iter()
-                .enumerate()
-                .all(|(ordinal, parameter)| {
-                    parameter.ordinal == ordinal
-                        && !parameter.name.is_empty()
-                        && TypeParameterIdentityContext::is_identity(&parameter.identity)
-                })
-        );
         match &self.variadic {
             Some(variadic) => Type::variadic_function(
                 self.params.clone(),
