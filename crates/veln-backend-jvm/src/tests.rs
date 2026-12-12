@@ -29,6 +29,7 @@ use veln_syntax::parse;
 
 static NEXT_TEST_DIR: AtomicUsize = AtomicUsize::new(0);
 
+mod accepted_erasure;
 mod basic_backend;
 mod collections_and_tail_recursion;
 mod concurrency;

@@ -1,6 +1,10 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CoreType {
+    /// An unavailable type retained for diagnostics or recovery.
     Unknown,
+    /// An accepted empty aggregate's uninstantiated element type. This is not
+    /// an inference wildcard and must not stand in for a missing value's type.
+    Erased,
     Named {
         name: String,
         args: Vec<CoreType>,
@@ -18,6 +22,7 @@ impl CoreType {
     pub fn contains_unknown(&self) -> bool {
         match self {
             Self::Unknown => true,
+            Self::Erased => false,
             Self::Named { args, .. } => args.iter().any(Self::contains_unknown),
             Self::Record(fields) => fields.iter().any(|(_, ty)| ty.contains_unknown()),
             Self::Function {
@@ -121,6 +126,25 @@ impl CoreType {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepted_erasure_is_distinct_from_recovery_in_all_type_positions() {
+        assert_ne!(CoreType::Erased, CoreType::Unknown);
+        for ty in [
+            CoreType::Erased,
+            CoreType::vec(CoreType::Erased),
+            CoreType::Record(vec![("empty".into(), CoreType::vec(CoreType::Erased))]),
+            CoreType::Function {
+                params: vec![CoreType::vec(CoreType::Erased)],
+                variadic: Some(Box::new(CoreType::Erased)),
+                return_type: Box::new(CoreType::Erased),
+                effects: vec![],
+            },
+        ] {
+            assert!(!ty.contains_unknown());
+        }
+        assert!(CoreType::Record(vec![("missing".into(), CoreType::Unknown)]).contains_unknown());
+    }
 
     #[test]
     fn primitive_type_constructors_use_canonical_names_without_args() {

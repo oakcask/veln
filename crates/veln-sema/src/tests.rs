@@ -1,3 +1,4 @@
+mod accepted_erasure;
 mod analysis_fixture;
 mod support;
 
