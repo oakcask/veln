@@ -258,3 +258,25 @@ pub(crate) mod effect_inference_counters {
 #[cfg(test)]
 #[path = "types/tests.rs"]
 mod tests;
+
+// Build source-less schemes with the same owner-aware signature collector as
+// loaded declarations, without running private/effect inference recursively.
+pub(crate) fn source_prelude_scheme_signatures(
+    module: &SurfaceModule,
+) -> HashMap<String, FunctionSignature> {
+    signature_collection::ordinary_function_signatures(
+        module,
+        signature_collection::FunctionSignaturePurpose::TypeChecking,
+        &[],
+        &crate::adt::registry::AdtRegistry::from_module(module),
+        &BTreeMap::new(),
+    )
+    .into_iter()
+    .filter(|signature| !signature.type_parameters.is_empty())
+    .map(|mut signature| {
+        signature.lowering = signatures::FunctionLowering::PreludeBuiltin;
+        signature.target_name = signature.name.clone();
+        (signature.name.clone(), signature)
+    })
+    .collect()
+}

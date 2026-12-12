@@ -301,6 +301,11 @@ fn infer_private_prelude_call(
         context.accepted = false;
         return Some(Type::Unknown);
     }
+    if let Some(signature) = crate::prelude::source_less_scheme(segments, context.current_package) {
+        return Some(infer_private_ordinary_call(
+            signature, args, expected, context,
+        ));
+    }
     let (params, return_type) = match segments {
         [name] => crate::prelude::prelude_signature(name, expected)?,
         _ => {

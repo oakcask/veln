@@ -153,8 +153,15 @@ pub(crate) struct FunctionTypeParameter {
     pub(crate) span: SourceSpan,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FunctionLowering {
+    Declared,
+    PreludeBuiltin,
+}
+
 #[derive(Clone)]
 pub(crate) struct FunctionSignature {
+    pub(crate) lowering: FunctionLowering,
     // Public names own visibility and source locations; generic eligibility,
     // recursion, and declaration notes belong to the terminal declaration.
     pub(crate) alias_declaration: Option<std::sync::Arc<FunctionSignature>>,

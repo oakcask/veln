@@ -686,7 +686,7 @@ pub fn option_and_then(value: Option<A>, f: fn(A) -> Option<B>) -> Option<B>
 	end
 end
 
-pub fn option_unwrap_or(value: Option<A>, fallback: A) -> A
+pub fn option_unwrap_or<A>(value: Option<A>, fallback: A) -> A
 	match value
 		Some(inner) => inner
 		None => fallback

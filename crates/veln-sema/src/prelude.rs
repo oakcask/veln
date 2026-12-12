@@ -11,7 +11,9 @@ mod core_observation_signatures;
 mod core_signatures;
 mod expected_types;
 mod filesystem_signatures;
+mod schemes;
 mod source_signatures;
+pub(crate) use schemes::source_less_scheme;
 mod surface_signatures;
 
 pub(crate) use core_signatures::{

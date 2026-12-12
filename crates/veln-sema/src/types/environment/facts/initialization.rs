@@ -17,7 +17,9 @@ pub(super) fn initial_environment(
         local_annotation_acceptance: callables.local_annotation_acceptance,
         resolution_use_index: Arc::default(),
         recursive_groups: HashMap::new(),
-        explicit_generic_declarations: HashMap::new(),
+        explicit_generic_declarations: base
+            .map(|base| base.explicit_generic_declarations.clone())
+            .unwrap_or_default(),
         module_values,
         module_values_by_identity,
         bare_module_value_exports: HashMap::new(),

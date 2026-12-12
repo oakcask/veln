@@ -244,6 +244,7 @@ fn validated_instance_progress(
     Some(InstanceProgress {
         ordinary_arguments: solution.to_vec(),
         instance: GenericCallInstance {
+            lowering: function.lowering,
             target_name: function.target_name.clone(),
             params,
             result,

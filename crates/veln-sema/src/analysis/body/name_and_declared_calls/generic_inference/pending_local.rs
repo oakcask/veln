@@ -129,6 +129,7 @@ impl FunctionChecker<'_> {
         self.checked_call_types.generic.insert(
             pending.callee.node_id,
             crate::semantic_model::GenericCallInstance {
+                lowering: pending.function.lowering,
                 target_name: pending.function.target_name.clone(),
                 params,
                 result: result.clone(),

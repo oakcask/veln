@@ -1,0 +1,14 @@
+# Compiler/JVM contract: inferred Float survives the standard generic body,
+# erased invocation boxing, and the next operator's numeric selection.
+pub fn main() -> () effects [stdio]
+	let value = option_unwrap_or(None, 1.5)
+	stdio::println(float_render(value + 1))
+end
+
+fn float_render(value: Float) -> String
+	if value == 2.5
+		"Float ABI retained"
+	else
+		"incorrect Float ABI"
+	end
+end

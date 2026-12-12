@@ -6,24 +6,25 @@ use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind, Pattern, PatternKind};
 
 impl TypeEnvironment {
     pub(super) fn index_recursive_groups(&mut self, module: &SurfaceModule) {
-        self.explicit_generic_declarations = module
-            .functions
-            .iter()
-            .filter(|function| {
-                !function.type_binders.is_empty()
-                    && function.return_type.is_some()
-                    && function
-                        .params
-                        .iter()
-                        .all(|param| param.ty.is_some() && !param.is_variadic)
-            })
-            .map(|function| {
-                (
-                    source_function_publication_key(function),
-                    function.effect_binder.clone(),
-                )
-            })
-            .collect();
+        self.explicit_generic_declarations.extend(
+            module
+                .functions
+                .iter()
+                .filter(|function| {
+                    !function.type_binders.is_empty()
+                        && function.return_type.is_some()
+                        && function
+                            .params
+                            .iter()
+                            .all(|param| param.ty.is_some() && !param.is_variadic)
+                })
+                .map(|function| {
+                    (
+                        source_function_publication_key(function),
+                        function.effect_binder.clone(),
+                    )
+                }),
+        );
         if self.explicit_generic_declarations.is_empty() {
             return;
         }

@@ -73,7 +73,14 @@ fn substitute_unresolved_alternatives(
 impl GenericCallInstance {
     pub(crate) fn core_signature(&self) -> CoreCallSignature {
         CoreCallSignature {
-            target: core_target_from_signature_name(&self.target_name),
+            target: match self.lowering {
+                crate::types::signatures::FunctionLowering::Declared => {
+                    core_target_from_signature_name(&self.target_name)
+                }
+                crate::types::signatures::FunctionLowering::PreludeBuiltin => {
+                    CoreCallTarget::PreludeBuiltin(self.target_name.clone())
+                }
+            },
             params: self.params.iter().map(core_type).collect(),
             variadic: None,
             return_type: core_type(&self.result),
@@ -90,6 +97,14 @@ pub(crate) fn direct_function<'a>(
     let ExprKind::NamePath { segments, .. } = &callee.kind else {
         return None;
     };
+    resolve_generic_function(segments, caller, environment)
+}
+
+fn resolve_generic_function<'a>(
+    segments: &[String],
+    caller: &'a Function,
+    environment: &'a TypeEnvironment,
+) -> Option<&'a FunctionSignature> {
     resolve_function(
         segments,
         CallResolutionContext {
@@ -98,6 +113,33 @@ pub(crate) fn direct_function<'a>(
             current_package: caller.package_name.as_deref(),
         },
     )
+    .or_else(|| {
+        // An ambiguous source import must not become a standard fallback.
+        if let [name] = segments
+            && !matches!(
+                environment.unqualified_function_in_owner(
+                    name,
+                    caller.module_name.as_deref(),
+                    caller.package_name.as_deref()
+                ),
+                crate::types::signatures::FunctionLookup::Missing
+            )
+        {
+            return None;
+        }
+        crate::prelude::source_less_scheme(segments, caller.package_name.as_deref())
+    })
+}
+
+pub(crate) fn core_target(function: &FunctionSignature) -> CoreCallTarget {
+    match function.lowering {
+        crate::types::signatures::FunctionLowering::Declared => {
+            core_target_from_signature_name(&function.target_name)
+        }
+        crate::types::signatures::FunctionLowering::PreludeBuiltin => {
+            CoreCallTarget::PreludeBuiltin(function.name.clone())
+        }
+    }
 }
 
 pub(crate) fn constraint_templates(function: &FunctionSignature) -> (TypeArgs, Type) {
@@ -118,21 +160,15 @@ pub(crate) fn explicit_function<'a>(
     let ExprKind::NamePath { segments, .. } = &base.kind else {
         return None;
     };
-    resolve_function(
-        segments,
-        CallResolutionContext {
-            environment,
-            current_module: caller.module_name.as_deref(),
-            current_package: caller.package_name.as_deref(),
-        },
-    )
+    resolve_generic_function(segments, caller, environment)
 }
 
 pub(crate) fn in_direct_scope(function: &FunctionSignature, environment: &TypeEnvironment) -> bool {
     // Resolution has already selected the visible declaration through the caller's
     // imports, including source-loaded dependencies. Instantiate that owner; never
     // select a namesake or change declaration-owned binder identities here.
-    environment.supports_ordinary_generic_call(function)
+    (environment.supports_ordinary_generic_call(function)
+        || function.lowering == crate::types::signatures::FunctionLowering::PreludeBuiltin)
         && function.variadic.is_none()
         && crate::effect_rows::call_bound_effect_row(
             &function.params,
@@ -161,7 +197,9 @@ pub(crate) fn in_explicit_direct_scope(
     function: &FunctionSignature,
     environment: &TypeEnvironment,
 ) -> bool {
-    environment.supports_explicit_generic_call(function) && function.variadic.is_none()
+    (environment.supports_explicit_generic_call(function)
+        || function.lowering == crate::types::signatures::FunctionLowering::PreludeBuiltin)
+        && function.variadic.is_none()
 }
 
 pub(crate) fn explicit_arguments(
@@ -254,7 +292,7 @@ pub(crate) fn core_signature(
 ) -> Option<CoreCallSignature> {
     let (function, params, result) = instantiated_signature(callee, caller, environment)?;
     Some(CoreCallSignature {
-        target: core_target_from_signature_name(&function.target_name),
+        target: core_target(function),
         params: params.iter().map(core_type).collect(),
         variadic: None,
         return_type: core_type(&result),
