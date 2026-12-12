@@ -305,3 +305,40 @@ fn invalid_standard_symbol_case_diagnostic() -> Diagnostic {
         veln_diagnostics::ToolchainSymbolNameFailureReason::InvalidCase,
     )
 }
+
+#[test]
+fn navigation_transition_recovers_evicted_accepted_and_rejected_captures() {
+    for (text, rejected) in [
+        (clean_source(), false),
+        (
+            "pub type State\n Hidden\nend\npub fn exposed(value: State::Hidden) -> ()\n ()\nend\n",
+            true,
+        ),
+    ] {
+        let captured = captured_project(vec![("main.veln", text)], Some(""));
+        let scope = DependencyAnalysisScope::Project("original".to_string());
+        let mut resources = LanguageResources::for_test(Vec::new(), Vec::new());
+        resources.set_test_analyzed_dependency_scope_capacity(1);
+        assert_eq!(
+            analyze_navigation_capture(&captured).publication_failed(),
+            rejected
+        );
+        reset_project_analyses();
+        transition_navigation_analysis(&captured, scope.clone(), &mut resources).unwrap();
+        assert!(navigation_analysis_is_cached(&captured, &scope, &resources));
+        transition_navigation_analysis(
+            &captured,
+            DependencyAnalysisScope::Project("other".to_string()),
+            &mut resources,
+        )
+        .unwrap();
+        assert!(!navigation_analysis_is_cached(
+            &captured, &scope, &resources
+        ));
+        commit_navigation_analysis(&captured, scope.clone(), &mut resources, None).unwrap();
+        assert!(navigation_analysis_is_cached(&captured, &scope, &resources));
+        assert_eq!(project_analyses(), 3);
+        transition_navigation_analysis(&captured, scope, &mut resources).unwrap();
+        assert_eq!(project_analyses(), 3);
+    }
+}

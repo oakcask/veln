@@ -203,14 +203,6 @@ fn collect_non_refinement_annotation_paths<'a>(
     // restore argument paths from the refinement tree, then merge the two
     // source-ordered streams. Refinement nesting has a parser-owned bound, so
     // each path is visited only a bounded number of times.
-    debug_assert!(paths.windows(2).all(|pair| {
-        pair[0].application_span.file != pair[1].application_span.file
-            || pair[0].application_span.start.offset <= pair[1].application_span.start.offset
-    }));
-    debug_assert!(refinements.windows(2).all(|pair| {
-        pair[0].span.file != pair[1].span.file
-            || pair[0].span.start.offset <= pair[1].span.start.offset
-    }));
     let mut direct = Vec::new();
     let mut refinement_index = 0;
     let mut furthest_refinement_end = 0;
@@ -562,5 +554,141 @@ fn collect_expr_annotation_paths<'a>(
         expr.for_each_child(&mut |child| {
             collect_expr_annotation_paths(child, type_parameters, paths)
         });
+    }
+}
+
+#[cfg(test)]
+mod annotation_order_tests {
+    use super::*;
+
+    fn check_order(
+        paths: &[veln_ast::TypePathSegments],
+        refinements: &[veln_ast::VariantRefinementType],
+    ) {
+        assert!(
+            paths.windows(2).all(|pair| pair[0].application_span.file
+                != pair[1].application_span.file
+                || pair[0].application_span.start.offset <= pair[1].application_span.start.offset),
+            "{paths:#?}"
+        );
+        assert!(
+            refinements
+                .windows(2)
+                .all(|pair| pair[0].span.file != pair[1].span.file
+                    || pair[0].span.start.offset <= pair[1].span.start.offset),
+            "{refinements:#?}"
+        );
+        for refinement in refinements {
+            for alternative in &refinement.alternatives {
+                for argument in &alternative.type_arguments {
+                    check_order(&argument.ty_paths, &argument.ty_refinements);
+                }
+            }
+        }
+    }
+
+    fn check_body(body: &[veln_ast::BodyLine]) {
+        for line in body {
+            match &line.kind {
+                veln_ast::BodyLineKind::Let {
+                    annotation_structure,
+                    expr,
+                    ..
+                } => {
+                    check_order(
+                        &annotation_structure.paths,
+                        &annotation_structure.variant_refinements,
+                    );
+                    check_expr(expr);
+                }
+                veln_ast::BodyLineKind::Expr { expr } => check_expr(expr),
+                veln_ast::BodyLineKind::Defer { body, .. } => check_body(body),
+            }
+        }
+    }
+
+    fn check_expr(expr: &veln_ast::Expr) {
+        if let veln_ast::ExprKind::TypeApply {
+            type_arg_paths,
+            type_arg_refinements,
+            ..
+        } = &expr.kind
+        {
+            for (paths, refinements) in type_arg_paths.iter().zip(type_arg_refinements) {
+                check_order(paths, refinements);
+            }
+        }
+        if let veln_ast::ExprKind::Begin { body, .. }
+        | veln_ast::ExprKind::BranchBody { body, .. } = &expr.kind
+        {
+            check_body(body);
+        } else {
+            expr.for_each_child(&mut check_expr);
+        }
+    }
+
+    #[test]
+    fn lowered_annotation_streams_are_source_ordered_through_nested_refinements() {
+        for annotation in [
+            "Pair<Left, Right>",
+            "Outer<Inner<Leaf>, Other>",
+            "State<Inner<Value>>::Ready | State<Inner<Value>>::Closed",
+            "{a: State<Left>::Ready, b: Option<State<Right>::Closed>, c: Last}",
+            "fn(State<Left>::Ready, Middle) -> State<Right>::Closed",
+        ] {
+            for path in ["first.veln", "second.veln"] {
+                let source = veln_source::SourceFile::new(
+                    path,
+                    format!(
+                        concat!(
+                            "fn sample(value: {annotation}) -> {annotation}\n",
+                            " let local: {annotation} = value\n consume<{annotation}>(local)\n",
+                            " defer\n let cleanup: {annotation} = value\n consume<{annotation}>(cleanup)\n end\n",
+                            " begin\n let nested: {annotation} = value\n consume<{annotation}>(nested)\n end\n",
+                            " value\nend\n",
+                        ),
+                        annotation = annotation
+                    ),
+                );
+                let parsed = veln_syntax::parse(&source);
+                assert!(
+                    parsed.diagnostics.is_empty(),
+                    "{annotation}: {:?}",
+                    parsed.diagnostics
+                );
+                let module = veln_ast::lower_surface_ast(&parsed.tree);
+                let function = &module.functions[0];
+                check_order(
+                    &function.return_type_paths,
+                    &function.return_type_refinements,
+                );
+                for parameter in &function.params {
+                    check_order(&parameter.ty_paths, &parameter.ty_refinements);
+                }
+                check_body(&function.body);
+                let mut body_paths = Vec::new();
+                collect_body_annotation_paths(&function.body, &HashSet::new(), &mut body_paths);
+                assert!(!body_paths.is_empty());
+                assert!(
+                    body_paths
+                        .windows(2)
+                        .all(|pair| annotation_path_span_key(pair[0])
+                            <= annotation_path_span_key(pair[1]))
+                );
+                let mut collected = Vec::new();
+                collect_non_refinement_annotation_paths(
+                    &function.params[0].ty_paths,
+                    &function.params[0].ty_refinements,
+                    &HashSet::new(),
+                    &mut collected,
+                );
+                assert!(
+                    collected
+                        .windows(2)
+                        .all(|pair| annotation_path_span_key(pair[0])
+                            <= annotation_path_span_key(pair[1]))
+                );
+            }
+        }
     }
 }

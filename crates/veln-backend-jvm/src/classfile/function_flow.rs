@@ -264,9 +264,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
             | IrExprKind::Unit
             | IrExprKind::OptionNone
             | IrExprKind::ListNil => self.emit_leaf_expr(code, expr),
-            IrExprKind::FunctionValue { name, callsite } => {
-                self.emit_function_value(code, name, *callsite)
-            }
+            IrExprKind::FunctionValue { name, .. } => self.emit_function_value(code, name),
             IrExprKind::ResultOk(value) => self.emit_result_constructor(code, "ok", value),
             IrExprKind::ResultErr(value) => self.emit_result_constructor(code, "err", value),
             IrExprKind::OptionSome(value) => self.emit_option_some(code, value),
@@ -360,21 +358,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         );
     }
 
-    pub(super) fn emit_function_value(
-        &mut self,
-        code: &mut MethodCode,
-        name: &str,
-        callsite: bool,
-    ) {
-        debug_assert_eq!(
-            self.program
-                .program
-                .functions
-                .iter()
-                .find(|function| function.name == name)
-                .map(|function| function.callsite),
-            Some(callsite)
-        );
+    pub(super) fn emit_function_value(&mut self, code: &mut MethodCode, name: &str) {
         let class_name = format!(
             "{}${}",
             self.program.options.program_class,

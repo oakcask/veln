@@ -173,7 +173,11 @@ fn lower_function(function: &veln_core::CoreFunction) -> Result<IrFunction, IrLo
                     .map(|literal| (literal.spelling.clone(), literal.bits))
                     .collect(),
                 remainder_spans: contract.remainder_spans.clone(),
-                callsite_calls: contract.callsite_calls.clone(),
+                callsite_calls: contract
+                    .callsite_calls
+                    .iter()
+                    .map(|call| (call.callee.clone(), call.clone()))
+                    .collect(),
                 obligation_status: contract.obligation_status,
                 span: contract.span.clone(),
             })

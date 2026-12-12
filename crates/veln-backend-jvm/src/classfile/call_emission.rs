@@ -198,7 +198,7 @@ impl<'a, 'program> FunctionBytecodeEmitter<'a, 'program> {
         });
         self.emit_object_array(code, providers.len(), |this, code, index| {
             let name = &providers[index].function;
-            this.emit_function_value(code, name, this.program.function_callsite(name));
+            this.emit_function_value(code, name);
         });
         self.emit_object_array(code, context_args.len(), |this, code, index| {
             this.emit_expr(code, &context_args[index]);

@@ -7,7 +7,7 @@ use veln_source::{SourcePath, SourceSpan};
 
 use crate::check_project::{
     CaptureCache, CapturedProject, analyze_navigation_capture, capture_navigation_source,
-    commit_cached_navigation_analysis, commit_navigation_analysis, navigation_analysis_is_cached,
+    commit_navigation_analysis, navigation_analysis_is_cached,
 };
 use crate::definition::{Coordinate, coordinate, path_to_uri, valid_position};
 use crate::language_resources::{LanguageResources, NavigationSourceAnalysis};
@@ -117,17 +117,13 @@ fn collect_references(
         },
     );
     let (line, column) = validate_reference_position(selected_source.as_deref(), request)?;
-    if let Some(analysis) = analysis {
-        commit_navigation_analysis(
-            &captured,
-            analysis_scope.clone(),
-            language_resources,
-            analysis,
-        )
-        .map_err(ToolOutcome::from)?;
-    } else {
-        commit_cached_navigation_analysis(&captured, &analysis_scope, language_resources);
-    }
+    commit_navigation_analysis(
+        &captured,
+        analysis_scope.clone(),
+        language_resources,
+        analysis,
+    )
+    .map_err(ToolOutcome::from)?;
     let workspace_key = captured.key;
     let snapshot = language_resources.navigation_snapshot(
         captured.project.files,

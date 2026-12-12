@@ -271,7 +271,7 @@ pub struct IrContract {
     pub predicate: String,
     pub float_literals: HashMap<String, u64>,
     pub remainder_spans: Vec<PredicateRemainder>,
-    pub callsite_calls: Vec<CoreContractCall>,
+    pub callsite_calls: HashMap<String, CoreContractCall>,
     pub obligation_status: ContractObligationStatus,
     pub span: SourceSpan,
 }

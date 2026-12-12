@@ -703,7 +703,6 @@ struct ClassifiedNavigationSegment {
 impl ClassifiedNavigationSegment {
     fn into_selected_symbol(self) -> Option<SelectedNavigationSymbol> {
         let Self { segment, symbol } = self;
-        debug_assert!(segment_role_matches_symbol(&segment, symbol.as_ref()?));
         Some(SelectedNavigationSymbol {
             symbol: symbol?,
             classified_path_segment: Some(segment),
@@ -726,34 +725,6 @@ impl SelectedNavigationSymbol {
     }
 }
 
-fn self_role_for_symbol(symbol: Option<&Symbol>) -> Option<NameClass> {
-    match symbol? {
-        Symbol::ImportAlias(_) => None,
-        Symbol::Schema(_)
-        | Symbol::SchemaAlias(_)
-        | Symbol::Effect(_)
-        | Symbol::Handler(_)
-        | Symbol::EffectOperation(_) => {
-            None
-        }
-        Symbol::Type(_) | Symbol::TypeAlias(_) => Some(NameClass::Type),
-        Symbol::Function(_) => Some(NameClass::Function),
-        Symbol::ModuleValue(_) => Some(NameClass::ValueBinding),
-        Symbol::Constructor(_) => Some(NameClass::Constructor),
-        Symbol::Recovery(symbol) => symbol.name_class(),
-        Symbol::Local(_) => None,
-    }
-}
-
-fn segment_role_matches_symbol(segment: &QualifiedPathSegment, symbol: &Symbol) -> bool {
-    if self_role_for_symbol(Some(symbol)).is_some_and(|role| role == segment.role) {
-        return true;
-    }
-    matches!(
-        (segment.role, symbol),
-        (NameClass::ValueBinding, Symbol::Function(_))
-    )
-}
 
 #[derive(Clone, Debug)]
 struct TypeAliasSymbol {

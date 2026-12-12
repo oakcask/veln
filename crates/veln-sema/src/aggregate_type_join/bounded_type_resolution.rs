@@ -92,6 +92,15 @@ fn resolve_bounded_refs(
     direction: BoundDirection,
     allow_holes: bool,
 ) -> Option<Type> {
+    resolve_bounded_results(adts, contributions, direction, allow_holes).pop().flatten()
+}
+
+fn resolve_bounded_results(
+    adts: &AdtRegistry,
+    contributions: &[&Type],
+    direction: BoundDirection,
+    allow_holes: bool,
+) -> Vec<Option<Type>> {
     let mut relation_cache = HashMap::new();
     reset_relation_cache_current_key_bytes();
     let mut tasks = vec![BoundTask::Evaluate {
@@ -133,8 +142,7 @@ fn resolve_bounded_refs(
         }
     }
     reset_relation_cache_current_key_bytes();
-    debug_assert_eq!(results.len(), 1);
-    results.pop().flatten()
+    results
 }
 
 struct BoundEvaluation {

@@ -153,7 +153,6 @@ impl<'a> TypeParameterIdentityContext<'a> {
             .map(
                 |(ordinal, binder)| crate::types::signatures::FunctionTypeParameter {
                     name: binder.name.clone(),
-                    ordinal,
                     identity: function_type_parameter_identity(function, ordinal),
                     span: binder.span.clone(),
                 },
@@ -212,4 +211,47 @@ pub(super) fn function_type_parameter_identity(
     identity.push(':');
     identity.push_str(&ordinal.to_string());
     identity
+}
+
+#[cfg(test)]
+mod construction_tests {
+    use super::*;
+
+    #[test]
+    fn function_parameters_derive_ordered_nonempty_names_and_owned_identities_from_binders() {
+        let source = veln_source::SourceFile::new(
+            "same.veln",
+            "fn select<First, Second>(first: First, second: Second) -> Second\n second\nend\n",
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty());
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let mut identities = HashSet::new();
+        for package in [None, Some("one"), Some("two")] {
+            for owner in [None, Some("left"), Some("right")] {
+                let mut function = module.functions[0].clone();
+                function.package_name = package.map(str::to_string);
+                function.module_name = owner.map(str::to_string);
+                let parameters = TypeParameterIdentityContext::function_parameters(&function);
+                let context = TypeParameterIdentityContext::for_function(&function);
+                assert_eq!(parameters.len(), 2);
+                for (ordinal, (parameter, binder)) in
+                    parameters.iter().zip(&function.type_binders).enumerate()
+                {
+                    assert!(!parameter.name.is_empty());
+                    assert_eq!(parameter.name, binder.name);
+                    assert_eq!(parameter.span, binder.span);
+                    assert_eq!(context.ordinal(&parameter.name), Some(ordinal));
+                    assert_eq!(
+                        context.identity(&parameter.name).as_deref(),
+                        Some(parameter.identity.as_str())
+                    );
+                    assert!(TypeParameterIdentityContext::is_identity(
+                        &parameter.identity
+                    ));
+                    assert!(identities.insert(parameter.identity.clone()));
+                }
+            }
+        }
+    }
 }

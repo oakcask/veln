@@ -83,7 +83,7 @@ fn callsite_aware_contract_calls_lower_when_the_enclosing_function_has_callsite_
         .find(|function| function.name == "guarded")
         .expect("guarded function");
     assert_eq!(guarded.contracts[0].callsite_calls.len(), 1);
-    let call = &guarded.contracts[0].callsite_calls[0];
+    let call = &guarded.contracts[0].callsite_calls["located"];
     assert_eq!(call.callee, "located");
     assert_eq!(call.target, "located");
     assert_eq!(call.fixed_arg_count, 0);
@@ -117,7 +117,7 @@ fn grouped_callsite_contract_calls_keep_string_delimiters_inside_arguments() {
         .iter()
         .find(|function| function.name == "guarded")
         .expect("guarded function");
-    let call = &guarded.contracts[0].callsite_calls[0];
+    let call = &guarded.contracts[0].callsite_calls["located"];
     assert_eq!(call.callee, "located");
     assert_eq!(call.fixed_arg_count, 2);
 }
@@ -150,7 +150,7 @@ fn callsite_contract_calls_retain_alias_targets_and_variadic_abi() {
         .iter()
         .find(|function| function.name == "guarded")
         .expect("guarded function");
-    let call = &guarded.contracts[0].callsite_calls[0];
+    let call = &guarded.contracts[0].callsite_calls["observe"];
     assert_eq!(call.callee, "observe");
     assert_eq!(call.target, "located");
     assert_eq!(call.fixed_arg_count, 1);
@@ -590,4 +590,32 @@ fn source_location_is_the_exact_standard_record_shape() {
     ));
 
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+}
+
+#[test]
+fn repeated_contract_callees_have_one_ir_abi_without_losing_source_occurrences() {
+    let source = SourceFile::new(
+        "main.veln",
+        concat!(
+            "fn located(values: ...Int) -> Bool callsite\n callsite.start_line > 0\nend\n",
+            "pub fn observe = located\n",
+            "pub fn guarded() -> () callsite\nrequire observe(1) and observe(2, 3) and observe()\n ()\nend\n",
+        ),
+    );
+    let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let lowered = lower_project_reachable_surface_module(&lower_surface_ast(&parsed.tree));
+    assert!(lowered.diagnostics.is_empty(), "{:?}", lowered.diagnostics);
+    let core = lowered.core.unwrap();
+    let core_function = core.functions.iter().find(|f| f.name == "guarded").unwrap();
+    let occurrences = &core_function.contracts[0].callsite_calls;
+    assert_eq!(occurrences.len(), 3);
+    assert!(occurrences.iter().all(|call| call == &occurrences[0]));
+    let ir = lowered.ir.unwrap();
+    let function = ir.functions.iter().find(|f| f.name == "guarded").unwrap();
+    let calls = &function.contracts[0].callsite_calls;
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls["observe"], occurrences[0]);
+    assert!(calls["observe"].variadic);
+    assert_eq!(calls["observe"].target, "located");
 }
