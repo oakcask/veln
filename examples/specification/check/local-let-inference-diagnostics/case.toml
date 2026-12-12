@@ -81,12 +81,12 @@ path = "diagnostics.11.details.missing_fact"
 equals = "return_type"
 
 [[json_assert]]
-path = "diagnostics.13.details.slot_kind"
-equals = "local_binding"
+path = "diagnostics.13.details.expected_type_argument_count"
+equals = 2
 
 [[json_assert]]
-path = "diagnostics.13.details.inferred_type"
-equals = "Vec<unknown>"
+path = "diagnostics.13.related.0.kind"
+equals = "generic_declaration"
 
 [[diagnostics]]
 id = "type.local_inference_incomplete"
@@ -221,15 +221,15 @@ line = 59
 column = 1
 
 [[diagnostics]]
-id = "type.local_inference_incomplete"
+id = "type.generic_ambiguity"
 severity = "error"
 kind = "type"
-message = "omitted local binding `mapped` has no concrete inferred type"
+message = "ordinary type arguments are not uniquely determined"
 
 [diagnostics.span]
 file = "main.veln"
 line = 68
-column = 6
+column = 15
 
 [[diagnostics]]
 id = "type.mismatch"

@@ -40,7 +40,7 @@ fn compiler_adapter_helpers_report_direct_argument_diagnostics() {
                 "  vec_map(value, stringify)\n",
                 "end\n",
             ),
-            "expected `Vec<unknown>`, but found `Int`",
+            "expected `Vec<Int>`, but found `Int`",
         ),
         (
             "vec_try_map",

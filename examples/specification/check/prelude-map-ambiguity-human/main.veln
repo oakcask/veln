@@ -1,0 +1,8 @@
+fn empty(value: Int)
+	[]
+end
+
+pub fn main() -> Int
+	let mapped = vec_map([1], empty)
+	1
+end

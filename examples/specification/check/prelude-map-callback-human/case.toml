@@ -1,0 +1,11 @@
+# Compiler/CLI contract: a completed callback signature and repair hint survive ordinary generic rejection.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = ['expected `fn(Int) -> String`, but found `fn(Int) -> Result<String, String>`', 'Use `vec_try_map` when the callback returns `Result`.']
+not_contains = ["unknown", "$param"]
+
+[stderr]
+format = "empty"

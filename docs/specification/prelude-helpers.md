@@ -125,7 +125,10 @@ without a result annotation. Reversing `Nil` alone still needs payload
 context. `vec_fold<A, B>` likewise solves its item, accumulator, and pure callback
 constraints together. An empty input can obtain its item from the callback,
 while an `Int` initial value and a callback requiring a `String` accumulator
-are incompatible. Other prelude helpers retain their contextual rules.
+are incompatible. `vec_map<Item, A>` and its private worker share ordinary
+schemes too: a callback returning `Float` retains `Vec<Float>`, including
+when it determines the item of an empty input. Other prelude helpers retain
+their contextual rules.
 The tests in `crates/veln-sema/src/tests/prelude_schemes.rs` check instance
 completion, target identity, private result inference, and Core/IR types.
 The checked [`human diagnostics`](../../examples/specification/check/prelude-unwrap-inference-human/)
@@ -145,7 +148,15 @@ are checked in `crates/veln-sema/src/tests/prelude_fold_schemes.rs`. The
 check rejected callback provenance; the
 [`Float fold ABI`](../../examples/specification/run/prelude-fold-generic-abi/)
 case checks the callback result through the loaded generic wrapper and a
-subsequent numeric operator.
+subsequent numeric operator. Map callback constraints, empty input, and
+source-target retention are checked in
+`crates/veln-sema/src/tests/prelude_map_schemes.rs`; the
+[`Float map ABI`](../../examples/specification/run/prelude-map-generic-abi/)
+case exercises the source worker's generic record and callback boundary.
+The [`map callback diagnostic`](../../examples/specification/check/prelude-map-callback-human/)
+retains the completed input signature and fallible-traversal hint in human output;
+the [`JSON counterpart`](../../examples/specification/check/prelude-helper-diagnostics/)
+checks the same rejection through the machine interface.
 
 The private `net_system_*` compiler adapters back the operation clauses of
 `std::net::system()`. They are available through the reserved
@@ -411,9 +422,9 @@ vec_len(items: Vec<A>) -> Int
 vec_is_empty(items: Vec<A>) -> Bool
 vec_push<A>(items: Vec<A>, value: A) -> Vec<A>
 vec_concat<A>(left: Vec<A>, right: Vec<A>) -> Vec<A>
-vec_map(items: Vec<A>, f: fn(A) -> B) -> Vec<B>
+vec_map<Item, A>(items: Vec<Item>, f: fn(Item) -> A) -> Vec<A>
 vec_filter(items: Vec<A>, f: fn(A) -> Bool) -> Vec<A>
-vec_fold(items: Vec<A>, initial: B, f: fn(B, A) -> B) -> B
+vec_fold<A, B>(items: Vec<A>, initial: B, f: fn(B, A) -> B) -> B
 vec_try_map(items: Vec<A>, f: fn(A) -> Result<B, E>) -> Result<Vec<B>, E>
 vec_try_map_with(context: C, items: Vec<A>, f: fn(C, A) -> Result<B, E>) -> Result<Vec<B>, E>
 list_nil() -> List<A>
@@ -438,7 +449,7 @@ dict_try_map(dict: Dict<K, V>, f: fn(K, V) -> Result<A, E>) -> Result<Dict<K, A>
 dict_try_map_with(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
 option_map(value: Option<A>, f: fn(A) -> B) -> Option<B>
 option_and_then(value: Option<A>, f: fn(A) -> Option<B>) -> Option<B>
-option_unwrap_or(value: Option<A>, fallback: A) -> A
+option_unwrap_or<A>(value: Option<A>, fallback: A) -> A
 result_map(value: Result<A, E>, f: fn(A) -> B) -> Result<B, E>
 result_map_err(value: Result<A, E>, f: fn(E) -> F) -> Result<A, F>
 result_and_then(value: Result<A, E>, f: fn(A) -> Result<B, E>) -> Result<B, E>
