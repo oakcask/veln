@@ -1,0 +1,36 @@
+# Compiler/JVM contract: Float travels through context-carrying generic records,
+# fallible callback metadata, List construction and a generic Dict accumulator.
+pub fn main() -> () effects [stdio]
+	let dictionary = dict_map_with(1.5, {"key": 1}, floating)
+	let total = dict_fold(dictionary, 0.0, add)
+	let list = list_map(Cons(1, Nil), item_float)
+	let tried = vec_try_map_with(total, [], fallible)
+	match {list: list, tried: tried}
+		{list: Cons(value, Nil), tried: Ok(_)} => stdio::println(render(value + total))
+		_ => stdio::println("incorrect callback payload")
+	end
+end
+
+fn floating(context: Float, key: String, value: Int) -> Float
+	context
+end
+
+fn add(acc: Float, key: String, value: Float) -> Float
+	acc + value
+end
+
+fn item_float(value: Int) -> Float
+	1.5
+end
+
+fn fallible(context: Float, value: Int) -> Result<Float, String>
+	Ok(context)
+end
+
+fn render(value: Float) -> String
+	if value == 3.0
+		"collection Float ABI retained"
+	else
+		"incorrect Float transport"
+	end
+end

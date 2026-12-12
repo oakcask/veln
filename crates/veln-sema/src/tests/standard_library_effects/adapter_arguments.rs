@@ -52,7 +52,7 @@ fn compiler_adapter_helpers_report_direct_argument_diagnostics() {
                 "  vec_try_map(value, stringify)\n",
                 "end\n",
             ),
-            "expected `Vec<unknown>`, but found `Int`",
+            "expected `Vec<Int>`, but found `Int`",
         ),
         (
             "vec_try_map_with",
@@ -64,7 +64,7 @@ fn compiler_adapter_helpers_report_direct_argument_diagnostics() {
                 "  vec_try_map_with(\"prefix\", value, stringify)\n",
                 "end\n",
             ),
-            "expected `Vec<unknown>`, but found `Int`",
+            "expected `Vec<Int>`, but found `Int`",
         ),
         (
             "list_is_empty",
@@ -85,7 +85,7 @@ fn compiler_adapter_helpers_report_direct_argument_diagnostics() {
                 "  list_map(value, stringify)\n",
                 "end\n",
             ),
-            "expected `List<unknown>`, but found `Int`",
+            "expected `List<Int>`, but found `Int`",
         ),
         (
             "list_try_map",
@@ -97,7 +97,7 @@ fn compiler_adapter_helpers_report_direct_argument_diagnostics() {
                 "  list_try_map(value, stringify)\n",
                 "end\n",
             ),
-            "expected `List<unknown>`, but found `Int`",
+            "expected `List<Int>`, but found `Int`",
         ),
         (
             "dict_get",
@@ -106,7 +106,7 @@ fn compiler_adapter_helpers_report_direct_argument_diagnostics() {
                 "  dict_get(value, \"key\")\n",
                 "end\n",
             ),
-            "expected `Dict<unknown, String>`, but found `Int`",
+            "expected `Dict<String, String>`, but found `Int`",
         ),
         (
             "dict_contains",

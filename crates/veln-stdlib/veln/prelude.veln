@@ -448,12 +448,12 @@ fn vec_map_step<Item, A>(state: { values : Vec<A>, map : fn(Item) -> A }, item: 
 	{ values: vec_push(state.values, map(item)), map: map }
 end
 
-pub fn vec_filter(items: Vec<A>, f: fn(A) -> Bool) -> Vec<A>
+pub fn vec_filter<A>(items: Vec<A>, f: fn(A) -> Bool) -> Vec<A>
 	let state: { values : Vec<A>, keep : fn(A) -> Bool } = prelude_builtin::vec_fold(items, { values: [], keep: f }, vec_filter_step)
 	state.values
 end
 
-fn vec_filter_step(state: { values : Vec<A>, keep : fn(A) -> Bool }, item: A) -> { values : Vec<A>, keep : fn(A) -> Bool }
+fn vec_filter_step<A>(state: { values : Vec<A>, keep : fn(A) -> Bool }, item: A) -> { values : Vec<A>, keep : fn(A) -> Bool }
 	let keep = state.keep
 	if keep(item)
 		{ values: vec_push(state.values, item), keep: keep }
@@ -462,16 +462,16 @@ fn vec_filter_step(state: { values : Vec<A>, keep : fn(A) -> Bool }, item: A) ->
 	end
 end
 
-pub fn vec_try_map(items: Vec<Item>, f: fn(Item) -> Result<A, E>) -> Result<Vec<A>, E>
+pub fn vec_try_map<Item, A, E>(items: Vec<Item>, f: fn(Item) -> Result<A, E>) -> Result<Vec<A>, E>
 	let state: { values : Result<Vec<A>, E>, map : fn(Item) -> Result<A, E> } = prelude_builtin::vec_fold(items, vec_try_map_state(Ok([]), f), vec_try_map_step)
 	state.values
 end
 
-fn vec_try_map_state(values: Result<Vec<A>, E>, map: fn(Item) -> Result<A, E>) -> { values : Result<Vec<A>, E>, map : fn(Item) -> Result<A, E> }
+fn vec_try_map_state<Item, A, E>(values: Result<Vec<A>, E>, map: fn(Item) -> Result<A, E>) -> { values : Result<Vec<A>, E>, map : fn(Item) -> Result<A, E> }
 	{ values: values, map: map }
 end
 
-fn vec_try_map_step(state: { values : Result<Vec<A>, E>, map : fn(Item) -> Result<A, E> }, item: Item) -> { values : Result<Vec<A>, E>, map : fn(Item) -> Result<A, E> }
+fn vec_try_map_step<Item, A, E>(state: { values : Result<Vec<A>, E>, map : fn(Item) -> Result<A, E> }, item: Item) -> { values : Result<Vec<A>, E>, map : fn(Item) -> Result<A, E> }
 	let map = state.map
 	match state.values
 		Ok(values) => match map(item)
@@ -482,16 +482,16 @@ fn vec_try_map_step(state: { values : Result<Vec<A>, E>, map : fn(Item) -> Resul
 	end
 end
 
-pub fn vec_try_map_with(context: C, items: Vec<Item>, f: fn(C, Item) -> Result<A, E>) -> Result<Vec<A>, E>
+pub fn vec_try_map_with<C, Item, A, E>(context: C, items: Vec<Item>, f: fn(C, Item) -> Result<A, E>) -> Result<Vec<A>, E>
 	let state: { values : Result<Vec<A>, E>, map : fn(C, Item) -> Result<A, E>, context : C } = prelude_builtin::vec_fold(items, vec_try_map_with_state(Ok([]), f, context), vec_try_map_with_step)
 	state.values
 end
 
-fn vec_try_map_with_state(values: Result<Vec<A>, E>, map: fn(C, Item) -> Result<A, E>, context: C) -> { values : Result<Vec<A>, E>, map : fn(C, Item) -> Result<A, E>, context : C }
+fn vec_try_map_with_state<C, Item, A, E>(values: Result<Vec<A>, E>, map: fn(C, Item) -> Result<A, E>, context: C) -> { values : Result<Vec<A>, E>, map : fn(C, Item) -> Result<A, E>, context : C }
 	{ values: values, map: map, context: context }
 end
 
-fn vec_try_map_with_step(state: { values : Result<Vec<A>, E>, map : fn(C, Item) -> Result<A, E>, context : C }, item: Item) -> { values : Result<Vec<A>, E>, map : fn(C, Item) -> Result<A, E>, context : C }
+fn vec_try_map_with_step<C, Item, A, E>(state: { values : Result<Vec<A>, E>, map : fn(C, Item) -> Result<A, E>, context : C }, item: Item) -> { values : Result<Vec<A>, E>, map : fn(C, Item) -> Result<A, E>, context : C }
 	let map = state.map
 	let context = state.context
 	match state.values
@@ -518,7 +518,7 @@ pub fn list_is_empty(items: List<A>) -> Bool
 	end
 end
 
-pub fn list_fold(items: List<Item>, initial: B, f: fn(B, Item) -> B) -> B
+pub fn list_fold<Item, B>(items: List<Item>, initial: B, f: fn(B, Item) -> B) -> B
 	match items
 		Nil => initial
 		Cons(head, tail) => list_fold(tail, f(initial, head), f)
@@ -536,22 +536,22 @@ fn list_reverse_step<A>(items: List<A>, acc: List<A>) -> List<A>
 	end
 end
 
-pub fn list_map(items: List<Item>, f: fn(Item) -> A) -> List<A>
+pub fn list_map<Item, A>(items: List<Item>, f: fn(Item) -> A) -> List<A>
 	list_reverse(list_map_step(items, f, Nil))
 end
 
-fn list_map_step(items: List<Item>, f: fn(Item) -> A, acc: List<A>) -> List<A>
+fn list_map_step<Item, A>(items: List<Item>, f: fn(Item) -> A, acc: List<A>) -> List<A>
 	match items
 		Nil => acc
 		Cons(head, tail) => list_map_step(tail, f, Cons(f(head), acc))
 	end
 end
 
-pub fn list_filter(items: List<A>, f: fn(A) -> Bool) -> List<A>
+pub fn list_filter<A>(items: List<A>, f: fn(A) -> Bool) -> List<A>
 	list_reverse(list_filter_step(items, f, Nil))
 end
 
-fn list_filter_step(items: List<A>, f: fn(A) -> Bool, acc: List<A>) -> List<A>
+fn list_filter_step<A>(items: List<A>, f: fn(A) -> Bool, acc: List<A>) -> List<A>
 	match items
 		Nil => acc
 		Cons(head, tail) => if f(head)
@@ -562,14 +562,14 @@ fn list_filter_step(items: List<A>, f: fn(A) -> Bool, acc: List<A>) -> List<A>
 	end
 end
 
-pub fn list_try_map(items: List<Item>, f: fn(Item) -> Result<A, E>) -> Result<List<A>, E>
+pub fn list_try_map<Item, A, E>(items: List<Item>, f: fn(Item) -> Result<A, E>) -> Result<List<A>, E>
 	match list_try_map_step(items, f, Nil)
 		Ok(mapped) => Ok(list_reverse(mapped))
 		Err(error) => Err(error)
 	end
 end
 
-fn list_try_map_step(items: List<Item>, f: fn(Item) -> Result<A, E>, acc: List<A>) -> Result<List<A>, E>
+fn list_try_map_step<Item, A, E>(items: List<Item>, f: fn(Item) -> Result<A, E>, acc: List<A>) -> Result<List<A>, E>
 	match items
 		Nil => Ok(acc)
 		Cons(head, tail) => match f(head)
@@ -579,7 +579,7 @@ fn list_try_map_step(items: List<Item>, f: fn(Item) -> Result<A, E>, acc: List<A
 	end
 end
 
-pub fn dict_get(dict: Dict<K, V>, key: K) -> Option<V>
+pub fn dict_get<K, V>(dict: Dict<K, V>, key: K) -> Option<V>
 	prelude_builtin::dict_get(dict, key)
 end
 
@@ -590,39 +590,39 @@ pub fn dict_contains(dict: Dict<K, V>, key: K) -> Bool
 	end
 end
 
-pub fn dict_insert(dict: Dict<K, V>, key: K, value: V) -> Dict<K, V>
+pub fn dict_insert<K, V>(dict: Dict<K, V>, key: K, value: V) -> Dict<K, V>
 	prelude_builtin::dict_insert(dict, key, value)
 end
 
-pub fn dict_remove(dict: Dict<K, V>, key: K) -> Dict<K, V>
+pub fn dict_remove<K, V>(dict: Dict<K, V>, key: K) -> Dict<K, V>
 	prelude_builtin::dict_remove(dict, key)
 end
 
-pub fn dict_map(dict: Dict<K, V>, f: fn(K, V) -> A) -> Dict<K, A>
+pub fn dict_map<K, V, A>(dict: Dict<K, V>, f: fn(K, V) -> A) -> Dict<K, A>
 	prelude_builtin::dict_map(dict, f)
 end
 
-pub fn dict_map_with(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> A) -> Dict<K, A>
-	let state: { values : Dict<K, A>, map : fn(C, K, V) -> A, context : C } = prelude_builtin::dict_fold(dict, {}, dict_map_with_step)
+pub fn dict_map_with<C, K, V, A>(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> A) -> Dict<K, A>
+	let state: { values : Dict<K, A>, map : fn(C, K, V) -> A, context : C } = prelude_builtin::dict_fold(dict, { values: {}, map: f, context: context }, dict_map_with_step)
 	state.values
 end
 
-fn dict_map_with_step(state: { values : Dict<K, A>, map : fn(C, K, V) -> A, context : C }, key: K, value: V) -> { values : Dict<K, A>, map : fn(C, K, V) -> A, context : C }
+fn dict_map_with_step<C, K, V, A>(state: { values : Dict<K, A>, map : fn(C, K, V) -> A, context : C }, key: K, value: V) -> { values : Dict<K, A>, map : fn(C, K, V) -> A, context : C }
 	let map = state.map
 	let context = state.context
 	{ values: prelude_builtin::dict_insert(state.values, key, map(context, key, value)), map: map, context: context }
 end
 
-pub fn dict_filter(dict: Dict<K, V>, f: fn(K, V) -> Bool) -> Dict<K, V>
+pub fn dict_filter<K, V>(dict: Dict<K, V>, f: fn(K, V) -> Bool) -> Dict<K, V>
 	prelude_builtin::dict_filter(dict, f)
 end
 
-pub fn dict_filter_with(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Bool) -> Dict<K, V>
-	let state: { values : Dict<K, V>, keep : fn(C, K, V) -> Bool, context : C } = prelude_builtin::dict_fold(dict, {}, dict_filter_with_step)
+pub fn dict_filter_with<C, K, V>(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Bool) -> Dict<K, V>
+	let state: { values : Dict<K, V>, keep : fn(C, K, V) -> Bool, context : C } = prelude_builtin::dict_fold(dict, { values: {}, keep: f, context: context }, dict_filter_with_step)
 	state.values
 end
 
-fn dict_filter_with_step(state: { values : Dict<K, V>, keep : fn(C, K, V) -> Bool, context : C }, key: K, value: V) -> { values : Dict<K, V>, keep : fn(C, K, V) -> Bool, context : C }
+fn dict_filter_with_step<C, K, V>(state: { values : Dict<K, V>, keep : fn(C, K, V) -> Bool, context : C }, key: K, value: V) -> { values : Dict<K, V>, keep : fn(C, K, V) -> Bool, context : C }
 	let keep = state.keep
 	let context = state.context
 	if keep(context, key, value)
@@ -632,35 +632,35 @@ fn dict_filter_with_step(state: { values : Dict<K, V>, keep : fn(C, K, V) -> Boo
 	end
 end
 
-pub fn dict_fold(dict: Dict<K, V>, initial: A, f: fn(A, K, V) -> A) -> A
+pub fn dict_fold<K, V, A>(dict: Dict<K, V>, initial: A, f: fn(A, K, V) -> A) -> A
 	prelude_builtin::dict_fold(dict, initial, f)
 end
 
-pub fn dict_fold_with(context: C, dict: Dict<K, V>, initial: A, f: fn(C, A, K, V) -> A) -> A
+pub fn dict_fold_with<C, K, V, A>(context: C, dict: Dict<K, V>, initial: A, f: fn(C, A, K, V) -> A) -> A
 	let state: { acc : A, fold : fn(C, A, K, V) -> A, context : C } = prelude_builtin::dict_fold(dict, { acc: initial, fold: f, context: context }, dict_fold_with_step)
 	state.acc
 end
 
-fn dict_fold_with_step(state: { acc : A, fold : fn(C, A, K, V) -> A, context : C }, key: K, value: V) -> { acc : A, fold : fn(C, A, K, V) -> A, context : C }
+fn dict_fold_with_step<C, K, V, A>(state: { acc : A, fold : fn(C, A, K, V) -> A, context : C }, key: K, value: V) -> { acc : A, fold : fn(C, A, K, V) -> A, context : C }
 	let fold = state.fold
 	let context = state.context
 	{ acc: fold(context, state.acc, key, value), fold: fold, context: context }
 end
 
-pub fn dict_try_map(dict: Dict<K, V>, f: fn(K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
+pub fn dict_try_map<K, V, A, E>(dict: Dict<K, V>, f: fn(K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
 	prelude_builtin::dict_try_map(dict, f)
 end
 
-pub fn dict_try_map_with(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
+pub fn dict_try_map_with<C, K, V, A, E>(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
 	let state: { values : Result<Dict<K, A>, E>, map : fn(C, K, V) -> Result<A, E>, context : C } = prelude_builtin::dict_fold(dict, dict_try_map_with_state(Ok({}), f, context), dict_try_map_with_step)
 	state.values
 end
 
-fn dict_try_map_with_state(values: Result<Dict<K, A>, E>, map: fn(C, K, V) -> Result<A, E>, context: C) -> { values : Result<Dict<K, A>, E>, map : fn(C, K, V) -> Result<A, E>, context : C }
+fn dict_try_map_with_state<C, K, V, A, E>(values: Result<Dict<K, A>, E>, map: fn(C, K, V) -> Result<A, E>, context: C) -> { values : Result<Dict<K, A>, E>, map : fn(C, K, V) -> Result<A, E>, context : C }
 	{ values: values, map: map, context: context }
 end
 
-fn dict_try_map_with_step(state: { values : Result<Dict<K, A>, E>, map : fn(C, K, V) -> Result<A, E>, context : C }, key: K, value: V) -> { values : Result<Dict<K, A>, E>, map : fn(C, K, V) -> Result<A, E>, context : C }
+fn dict_try_map_with_step<C, K, V, A, E>(state: { values : Result<Dict<K, A>, E>, map : fn(C, K, V) -> Result<A, E>, context : C }, key: K, value: V) -> { values : Result<Dict<K, A>, E>, map : fn(C, K, V) -> Result<A, E>, context : C }
 	let map = state.map
 	let context = state.context
 	match state.values

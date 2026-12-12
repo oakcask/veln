@@ -139,7 +139,14 @@ error with a `String -> Bool` callback produces `Result<Int, Bool>`.
 Chaining must preserve the input error type. A bare `Ok(1)` does not by itself
 determine an unrelated error parameter; `result_map(Ok(1), floating)` still
 needs input or result context for that error, rather than defaulting it.
-Other prelude helpers retain their contextual rules.
+The remaining collection traversals, including fallible and context-carrying
+variants, also use ordinary binders for their item, key/value, callback,
+accumulator, context, and independent error parameters. For example,
+`dict_map_with(7, {}, callback)` can determine key and input value types
+from a typed callback without an output annotation; the worker retains both
+that callback and its context even on an empty dictionary. Query helpers
+(`vec_len`, `vec_is_empty`, `list_is_empty`, `dict_contains`) and the empty
+producer `list_nil` retain their contextual rules in this boundary.
 The tests in `crates/veln-sema/src/tests/prelude_schemes.rs` check instance
 completion, target identity, private result inference, and Core/IR types.
 The checked [`human diagnostics`](../../examples/specification/check/prelude-unwrap-inference-human/)
@@ -177,6 +184,13 @@ and source targets are checked in `crates/veln-sema/src/tests/prelude_result_sch
 The [`Float Result ABI`](../../examples/specification/run/prelude-result-generic-abi/)
 case carries the inferred payload through a callback, postfix `?`, and Float
 numeric lowering.
+
+The remaining collection constraints, rejected-call rollback, and loaded private
+workers are checked in `crates/veln-sema/src/tests/prelude_collection_schemes.rs`.
+The [`collection Float ABI`](../../examples/specification/run/prelude-collection-generic-abi/)
+case checks completed callback, record, and accumulator metadata through numeric
+lowering. Companion tests check exact traversal results, early errors, callback context,
+empty dictionaries, and preservation of original dictionary values.
 
 The private `net_system_*` compiler adapters back the operation clauses of
 `std::net::system()`. They are available through the reserved
@@ -443,30 +457,30 @@ vec_is_empty(items: Vec<A>) -> Bool
 vec_push<A>(items: Vec<A>, value: A) -> Vec<A>
 vec_concat<A>(left: Vec<A>, right: Vec<A>) -> Vec<A>
 vec_map<Item, A>(items: Vec<Item>, f: fn(Item) -> A) -> Vec<A>
-vec_filter(items: Vec<A>, f: fn(A) -> Bool) -> Vec<A>
+vec_filter<A>(items: Vec<A>, f: fn(A) -> Bool) -> Vec<A>
 vec_fold<A, B>(items: Vec<A>, initial: B, f: fn(B, A) -> B) -> B
-vec_try_map(items: Vec<A>, f: fn(A) -> Result<B, E>) -> Result<Vec<B>, E>
-vec_try_map_with(context: C, items: Vec<A>, f: fn(C, A) -> Result<B, E>) -> Result<Vec<B>, E>
+vec_try_map<Item, A, E>(items: Vec<Item>, f: fn(Item) -> Result<A, E>) -> Result<Vec<A>, E>
+vec_try_map_with<C, Item, A, E>(context: C, items: Vec<Item>, f: fn(C, Item) -> Result<A, E>) -> Result<Vec<A>, E>
 list_nil() -> List<A>
 list_cons<A>(head: A, tail: List<A>) -> List<A>
 list_is_empty(items: List<A>) -> Bool
-list_fold(items: List<A>, initial: B, f: fn(B, A) -> B) -> B
+list_fold<Item, B>(items: List<Item>, initial: B, f: fn(B, Item) -> B) -> B
 list_reverse<A>(items: List<A>) -> List<A>
-list_map(items: List<A>, f: fn(A) -> B) -> List<B>
-list_filter(items: List<A>, f: fn(A) -> Bool) -> List<A>
-list_try_map(items: List<A>, f: fn(A) -> Result<B, E>) -> Result<List<B>, E>
-dict_get(dict: Dict<K, V>, key: K) -> Option<V>
+list_map<Item, A>(items: List<Item>, f: fn(Item) -> A) -> List<A>
+list_filter<A>(items: List<A>, f: fn(A) -> Bool) -> List<A>
+list_try_map<Item, A, E>(items: List<Item>, f: fn(Item) -> Result<A, E>) -> Result<List<A>, E>
+dict_get<K, V>(dict: Dict<K, V>, key: K) -> Option<V>
 dict_contains(dict: Dict<K, V>, key: K) -> Bool
-dict_insert(dict: Dict<K, V>, key: K, value: V) -> Dict<K, V>
-dict_remove(dict: Dict<K, V>, key: K) -> Dict<K, V>
-dict_map(dict: Dict<K, V>, f: fn(K, V) -> A) -> Dict<K, A>
-dict_map_with(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> A) -> Dict<K, A>
-dict_filter(dict: Dict<K, V>, f: fn(K, V) -> Bool) -> Dict<K, V>
-dict_filter_with(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Bool) -> Dict<K, V>
-dict_fold(dict: Dict<K, V>, initial: A, f: fn(A, K, V) -> A) -> A
-dict_fold_with(context: C, dict: Dict<K, V>, initial: A, f: fn(C, A, K, V) -> A) -> A
-dict_try_map(dict: Dict<K, V>, f: fn(K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
-dict_try_map_with(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
+dict_insert<K, V>(dict: Dict<K, V>, key: K, value: V) -> Dict<K, V>
+dict_remove<K, V>(dict: Dict<K, V>, key: K) -> Dict<K, V>
+dict_map<K, V, A>(dict: Dict<K, V>, f: fn(K, V) -> A) -> Dict<K, A>
+dict_map_with<C, K, V, A>(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> A) -> Dict<K, A>
+dict_filter<K, V>(dict: Dict<K, V>, f: fn(K, V) -> Bool) -> Dict<K, V>
+dict_filter_with<C, K, V>(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Bool) -> Dict<K, V>
+dict_fold<K, V, A>(dict: Dict<K, V>, initial: A, f: fn(A, K, V) -> A) -> A
+dict_fold_with<C, K, V, A>(context: C, dict: Dict<K, V>, initial: A, f: fn(C, A, K, V) -> A) -> A
+dict_try_map<K, V, A, E>(dict: Dict<K, V>, f: fn(K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
+dict_try_map_with<C, K, V, A, E>(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
 option_map<A, B>(value: Option<A>, f: fn(A) -> B) -> Option<B>
 option_and_then<A, B>(value: Option<A>, f: fn(A) -> Option<B>) -> Option<B>
 option_unwrap_or<A>(value: Option<A>, fallback: A) -> A
