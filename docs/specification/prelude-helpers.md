@@ -131,6 +131,14 @@ when it determines the item of an empty input. `option_map<A, B>` and
 `option_and_then<A, B>` likewise infer the input from a typed pure callback
 and retain its output payload, even for `None`. Mapping does not invoke the
 callback for an absent input; chaining also preserves an absent callback result.
+`result_map<A, B, E>`, `result_map_err<A, E, F>`, and
+`result_and_then<A, B, E>` use the same ordinary path. Success and error
+parameters remain independent: mapping a `Result<Int, String>` with an
+`Int -> Float` callback produces `Result<Float, String>`, while mapping its
+error with a `String -> Bool` callback produces `Result<Int, Bool>`.
+Chaining must preserve the input error type. A bare `Ok(1)` does not by itself
+determine an unrelated error parameter; `result_map(Ok(1), floating)` still
+needs input or result context for that error, rather than defaulting it.
 Other prelude helpers retain their contextual rules.
 The tests in `crates/veln-sema/src/tests/prelude_schemes.rs` check instance
 completion, target identity, private result inference, and Core/IR types.
@@ -164,6 +172,11 @@ Option instance types, rejection rollback, source targets, and transparent
 aliases are checked in `crates/veln-sema/src/tests/prelude_option_schemes.rs`.
 The [`Float Option ABI`](../../examples/specification/run/prelude-option-generic-abi/)
 case checks callback and pattern payload metadata through the source wrappers.
+Result's independent parameters, rejected error constraints, unresolved errors,
+and source targets are checked in `crates/veln-sema/src/tests/prelude_result_schemes.rs`.
+The [`Float Result ABI`](../../examples/specification/run/prelude-result-generic-abi/)
+case carries the inferred payload through a callback, postfix `?`, and Float
+numeric lowering.
 
 The private `net_system_*` compiler adapters back the operation clauses of
 `std::net::system()`. They are available through the reserved
@@ -457,9 +470,9 @@ dict_try_map_with(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Result<A, E>) 
 option_map<A, B>(value: Option<A>, f: fn(A) -> B) -> Option<B>
 option_and_then<A, B>(value: Option<A>, f: fn(A) -> Option<B>) -> Option<B>
 option_unwrap_or<A>(value: Option<A>, fallback: A) -> A
-result_map(value: Result<A, E>, f: fn(A) -> B) -> Result<B, E>
-result_map_err(value: Result<A, E>, f: fn(E) -> F) -> Result<A, F>
-result_and_then(value: Result<A, E>, f: fn(A) -> Result<B, E>) -> Result<B, E>
+result_map<A, B, E>(value: Result<A, E>, f: fn(A) -> B) -> Result<B, E>
+result_map_err<A, E, F>(value: Result<A, E>, f: fn(E) -> F) -> Result<A, F>
+result_and_then<A, B, E>(value: Result<A, E>, f: fn(A) -> Result<B, E>) -> Result<B, E>
 string_split_once(text: String, separator: String) -> Option<{left: String, right: String}>
 string_parse_int(text: String) -> Result<Int, String>
 int_to_string(value: Int) -> String

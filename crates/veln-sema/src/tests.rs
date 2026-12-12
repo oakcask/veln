@@ -89,3 +89,5 @@ mod prelude_fold_schemes;
 mod prelude_map_schemes;
 
 mod prelude_option_schemes;
+
+mod prelude_result_schemes;
