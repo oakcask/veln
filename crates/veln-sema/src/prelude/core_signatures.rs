@@ -73,7 +73,16 @@ fn core_compiler_adapter_signature(
     } else {
         expected
     };
-    let expected = ExpectedCorePreludeParts::from_expected(expected);
+    let mut expected = ExpectedCorePreludeParts::from_expected(expected);
+    if descriptor.name == "dict_get"
+        && expected.option_item.contains_unknown()
+        && let Some((key, value)) = first.and_then(CoreType::dict_parts)
+        && !key.contains_unknown()
+        && !value.contains_unknown()
+    {
+        expected.dict_key = key.clone();
+        expected.option_item = value.clone();
+    }
     let signature = core_observation_export_signature(descriptor.name, &expected.direct)
         .or_else(|| core_production_metric_index_signature(descriptor.name))
         .or_else(|| core_net_system_signature(descriptor.name, &expected.direct))

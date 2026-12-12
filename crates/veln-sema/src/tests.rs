@@ -18,6 +18,7 @@ mod contract_rejections_and_result_scope;
 mod contract_static_boolean_proofs;
 mod declarations_and_names;
 mod deferred_cleanup;
+mod dict_lookup_core_types;
 mod dict_update_core_types;
 mod direct_conditional_bodies;
 mod effect_rows;
