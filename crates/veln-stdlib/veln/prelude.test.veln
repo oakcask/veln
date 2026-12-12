@@ -1557,3 +1557,14 @@ test fold_infers_distinct_accumulators_and_empty_items() -> Result<(), String>
 	let empty = vec_fold([], 0, add_values)
 	expect_prelude(sum == 3 and digits == "12" and empty == 0, "fold lost inferred payloads or iteration order")
 end
+
+fn map_half_step(value: Int) -> Float
+	1.5
+end
+
+test map_infers_payloads_without_an_expected_result() -> Result<(), String>
+	let mapped = vec_map([1, 2], double_value)
+	let floats = vec_map([1], map_half_step)
+	let empty = vec_map([], double_value)
+	expect_prelude(mapped == [2, 4] and floats == [1.5] and empty == [], "map lost inferred input or callback payload")
+end

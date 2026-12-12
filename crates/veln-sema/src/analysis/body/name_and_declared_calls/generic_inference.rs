@@ -231,7 +231,6 @@ impl FunctionChecker<'_> {
         params: &[Type],
         index: usize,
     ) -> bool {
-        let arg = &call.args[index];
         let parameter = params.get(index).unwrap_or(&Type::Unknown);
         // A different binder's progress is not a reason to recheck this tree.
         if inference.contexts[index].as_ref() == Some(parameter) {
@@ -245,7 +244,7 @@ impl FunctionChecker<'_> {
         let effects_before = self.inferred_effects.len();
         self.begin_binding_inference_transaction();
         let checked_before = std::mem::take(&mut self.checked_call_types);
-        let actual = self.check_ordinary_argument_type(arg, parameter, &context);
+        let actual = self.check_ordinary_argument_type(call, index, parameter, &context);
         let annotations_accepted = self.end_annotation_query(enclosing_annotations_accepted);
         let diagnostics = &self.diagnostics[diagnostics_before..];
         let incomplete = ordinary_argument_is_incomplete(parameter, &actual, diagnostics);
@@ -276,10 +275,12 @@ impl FunctionChecker<'_> {
 
     fn check_ordinary_argument_type(
         &mut self,
-        arg: &Expr,
+        call: &OrdinaryCall<'_>,
+        index: usize,
         parameter: &Type,
         context: &ExpectedType,
     ) -> Type {
+        let arg = &call.args[index];
         // An incomplete context is a constraint-gathering pass, not permission
         // for each nested call to run its own completion loop. Once this call
         // has gathered all siblings, it retries only with the improved context.
@@ -290,7 +291,15 @@ impl FunctionChecker<'_> {
         self.retry_generic_arguments = retry;
         // Reject fixed outer structure and fixed sibling fields before allowing
         // a nested binder to contribute a bound.
-        self.check_assignable(arg, parameter, &actual, context, "call_argument");
+        let declaration = call.function.declaration();
+        if declaration.lowering == crate::types::signatures::FunctionLowering::PreludeBuiltin
+            || (declaration.package_name.as_deref() == Some("std")
+                && declaration.module_name.as_deref() == Some("std::prelude"))
+        {
+            self.check_prelude_argument_assignable(&declaration.name, index, arg, context, &actual);
+        } else {
+            self.check_assignable(arg, parameter, &actual, context, "call_argument");
+        }
         actual
     }
 
@@ -594,7 +603,13 @@ fn ordinary_argument_is_incomplete(
 ) -> bool {
     parameter.contains_unknown()
         && (actual.contains_unknown() || !diagnostics.is_empty())
-        && (diagnostics.is_empty() || diagnostics.iter().any(ordinary_diagnostic_is_ambiguity))
+        // A mismatch in a partial context must be reported against the completed
+        // signature when independent siblings fill its holes. Its actual type
+        // still supplies no bounds (see contribute_checked_argument).
+        && (diagnostics.is_empty()
+            || diagnostics.iter().any(|diagnostic| {
+                ordinary_diagnostic_is_ambiguity(diagnostic) || diagnostic.id == "type.mismatch"
+            }))
 }
 
 fn ordinary_diagnostic_is_ambiguity(diagnostic: &Diagnostic) -> bool {

@@ -85,3 +85,5 @@ mod prelude_vec_schemes;
 mod prelude_list_schemes;
 
 mod prelude_fold_schemes;
+
+mod prelude_map_schemes;

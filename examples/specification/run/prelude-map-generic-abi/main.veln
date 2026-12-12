@@ -1,0 +1,23 @@
+# Compiler/JVM contract: a map callback's Float result survives the source
+# worker's generic record state, erased callback invocation, and next operator.
+pub fn main() -> () effects [stdio]
+	let values = vec_map([1], floating)
+	let value = vec_fold(values, 0.0, add)
+	stdio::println(float_render(value + 1))
+end
+
+fn floating(item: Int) -> Float
+	1.5
+end
+
+fn add(acc: Float, item: Float) -> Float
+	acc + item
+end
+
+fn float_render(value: Float) -> String
+	if value == 2.5
+		"Float map ABI retained"
+	else
+		"incorrect Float map ABI"
+	end
+end
