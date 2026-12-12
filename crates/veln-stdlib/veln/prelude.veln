@@ -672,14 +672,14 @@ fn dict_try_map_with_step(state: { values : Result<Dict<K, A>, E>, map : fn(C, K
 	end
 end
 
-pub fn option_map(value: Option<A>, f: fn(A) -> B) -> Option<B>
+pub fn option_map<A, B>(value: Option<A>, f: fn(A) -> B) -> Option<B>
 	match value
 		Some(inner) => Some(f(inner))
 		None => None
 	end
 end
 
-pub fn option_and_then(value: Option<A>, f: fn(A) -> Option<B>) -> Option<B>
+pub fn option_and_then<A, B>(value: Option<A>, f: fn(A) -> Option<B>) -> Option<B>
 	match value
 		Some(inner) => f(inner)
 		None => None

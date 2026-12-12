@@ -127,8 +127,11 @@ constraints together. An empty input can obtain its item from the callback,
 while an `Int` initial value and a callback requiring a `String` accumulator
 are incompatible. `vec_map<Item, A>` and its private worker share ordinary
 schemes too: a callback returning `Float` retains `Vec<Float>`, including
-when it determines the item of an empty input. Other prelude helpers retain
-their contextual rules.
+when it determines the item of an empty input. `option_map<A, B>` and
+`option_and_then<A, B>` likewise infer the input from a typed pure callback
+and retain its output payload, even for `None`. Mapping does not invoke the
+callback for an absent input; chaining also preserves an absent callback result.
+Other prelude helpers retain their contextual rules.
 The tests in `crates/veln-sema/src/tests/prelude_schemes.rs` check instance
 completion, target identity, private result inference, and Core/IR types.
 The checked [`human diagnostics`](../../examples/specification/check/prelude-unwrap-inference-human/)
@@ -157,6 +160,10 @@ The [`map callback diagnostic`](../../examples/specification/check/prelude-map-c
 retains the completed input signature and fallible-traversal hint in human output;
 the [`JSON counterpart`](../../examples/specification/check/prelude-helper-diagnostics/)
 checks the same rejection through the machine interface.
+Option instance types, rejection rollback, source targets, and transparent
+aliases are checked in `crates/veln-sema/src/tests/prelude_option_schemes.rs`.
+The [`Float Option ABI`](../../examples/specification/run/prelude-option-generic-abi/)
+case checks callback and pattern payload metadata through the source wrappers.
 
 The private `net_system_*` compiler adapters back the operation clauses of
 `std::net::system()`. They are available through the reserved
@@ -447,8 +454,8 @@ dict_fold(dict: Dict<K, V>, initial: A, f: fn(A, K, V) -> A) -> A
 dict_fold_with(context: C, dict: Dict<K, V>, initial: A, f: fn(C, A, K, V) -> A) -> A
 dict_try_map(dict: Dict<K, V>, f: fn(K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
 dict_try_map_with(context: C, dict: Dict<K, V>, f: fn(C, K, V) -> Result<A, E>) -> Result<Dict<K, A>, E>
-option_map(value: Option<A>, f: fn(A) -> B) -> Option<B>
-option_and_then(value: Option<A>, f: fn(A) -> Option<B>) -> Option<B>
+option_map<A, B>(value: Option<A>, f: fn(A) -> B) -> Option<B>
+option_and_then<A, B>(value: Option<A>, f: fn(A) -> Option<B>) -> Option<B>
 option_unwrap_or<A>(value: Option<A>, fallback: A) -> A
 result_map(value: Result<A, E>, f: fn(A) -> B) -> Result<B, E>
 result_map_err(value: Result<A, E>, f: fn(E) -> F) -> Result<A, F>
