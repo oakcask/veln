@@ -5,6 +5,9 @@ if [ "$#" -eq 0 ]; then
   exit 64
 fi
 
+# Cargo jobserver tokens also bound concurrent LLVM code generation.
+# Instrumented semantic test builds must not use every available runner CPU.
+export CARGO_BUILD_JOBS=2
 export VELN_AGENT_TIMEOUT=540s
 export VELN_AGENT_MEMORY_MB=4096
 export VELN_AGENT_JAVA_OPTIONS='-XX:+PerfDisableSharedMem -Xmx256m -XX:ActiveProcessorCount=2'
