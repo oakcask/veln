@@ -37,8 +37,20 @@ pub(super) fn infer_private_row_call(
         Some(row),
         comparisons.iter().map(|(param, actual)| (*param, actual)),
     );
+    let admission = crate::types::admission::admit(
+        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len()),
+        accepted && *context.failures == before,
+        comparisons
+            .iter()
+            .map(|(expected, actual)| (*expected, actual)),
+        &substitutions,
+        context.adts,
+    );
     accepted &= *context.failures == before
         && substituted_arguments_are_assignable(&comparisons, &substitutions, context.adts);
+    #[cfg(test)]
+    crate::types::admission::assert_agreement("private row query", accepted, &admission);
+    let _ = admission;
     finish_row_call_inference(return_type, &substitutions, accepted, context)
 }
 

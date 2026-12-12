@@ -16,16 +16,26 @@ pub(in crate::types::effect_call_resolution) fn checked_callable_row_substitutio
             .iter()
             .map(|(expected, actual)| (*expected, actual)),
     );
-    if comparisons.iter().any(|(expected, actual)| {
+    let admission = crate::types::admission::admit(
+        true,
+        true,
+        comparisons
+            .iter()
+            .map(|(expected, actual)| (*expected, actual)),
+        &row_substitutions,
+        adts,
+    );
+    let accepted = !comparisons.iter().any(|(expected, actual)| {
         !crate::type_relations::is_assignable_with_registry(
             &instantiate_effect_rows_in_type(expected, &row_substitutions),
             actual,
             adts,
         )
-    }) {
-        return None;
-    }
-    Some(row_substitutions)
+    });
+    #[cfg(test)]
+    crate::types::admission::assert_agreement("shared effect collectors", accepted, &admission);
+    let _ = admission;
+    accepted.then_some(row_substitutions)
 }
 
 // Keep contextual argument completion separate from row solving and admission.

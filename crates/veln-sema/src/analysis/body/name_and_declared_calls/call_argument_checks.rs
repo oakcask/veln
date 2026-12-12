@@ -119,7 +119,23 @@ impl FunctionChecker<'_> {
         if !valid_arguments {
             self.annotate_explicit_row_conflict(diagnostic_start, &inferred, call_bound_row);
         }
+        let admission = crate::types::admission::admit(
+            valid_arity,
+            inferred.iter().all(|(_, _, _, valid)| *valid),
+            inferred
+                .iter()
+                .map(|(_, expected, actual, _)| (&expected.ty, actual)),
+            &row_substitutions,
+            &self.environment.adts,
+        );
+        #[cfg(test)]
+        crate::types::admission::assert_agreement(
+            "body",
+            valid_arity && valid_arguments,
+            &admission,
+        );
         let accepted = valid_arity && valid_arguments;
+        let _ = admission;
         if accepted {
             self.commit_binding_inference_transaction();
         } else {
