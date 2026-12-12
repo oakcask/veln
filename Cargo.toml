@@ -78,3 +78,8 @@ debug = 1
 # Non-incremental CI otherwise groups the large semantic test crate into only
 # a few LLVM modules, exceeding the same memory budget used for test execution.
 codegen-units = 256
+
+# CLI tests are mostly generated drivers and process/JSON assertions. Keep the
+# compiler/model dependencies optimized without optimizing these large drivers.
+[profile.test.package.veln-cli]
+opt-level = 0
