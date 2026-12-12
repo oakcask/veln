@@ -1,6 +1,16 @@
 use super::{Type, TypeArgs};
 use std::ops::Deref;
 
+#[cfg(test)]
+thread_local! {
+    static VALIDATION_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_validation_work() -> usize {
+    VALIDATION_WORK.replace(0)
+}
+
 /// An immutable type tree suitable for publication as an accepted fact.
 /// Recovery trees remain `Type` and must cross this checked boundary explicitly.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -46,12 +56,17 @@ impl TryFrom<Type> for GroundType {
 }
 
 pub(crate) fn type_is_ground(ty: &Type) -> bool {
-    ground_type_work(ty).is_some()
+    types_are_ground(std::iter::once(ty))
+}
+
+pub(crate) fn types_are_ground<'a>(types: impl IntoIterator<Item = &'a Type>) -> bool {
+    ground_types_work(types).is_some()
 }
 
 // Validate owned structure once and shared argument trees once per allocation.
 // Alternatives are retained recovery metadata, so they belong to this boundary
 // even when the displayed refinement's arguments themselves are concrete.
+#[cfg(test)]
 fn ground_type_work(ty: &Type) -> Option<usize> {
     ground_types_work(std::iter::once(ty))
 }
@@ -62,6 +77,8 @@ fn ground_types_work<'a>(types: impl IntoIterator<Item = &'a Type>) -> Option<us
     let mut visits = 0;
     while let Some(node) = pending.pop() {
         visits += 1;
+        #[cfg(test)]
+        VALIDATION_WORK.set(VALIDATION_WORK.get() + 1);
         match node {
             Type::Unknown | Type::InferenceSlot(_) | Type::RecoverySlot(_) => return None,
             Type::Named { args, .. } => {
@@ -108,6 +125,14 @@ impl GroundArguments {
     #[cfg(test)]
     pub(crate) fn as_slice(&self) -> &[Type] {
         self.as_types()
+    }
+
+    pub(crate) fn into_type_args(self) -> TypeArgs {
+        self.0
+    }
+
+    pub(crate) fn as_type_args(&self) -> &TypeArgs {
+        &self.0
     }
 
     pub(crate) fn as_types(&self) -> &[Type] {

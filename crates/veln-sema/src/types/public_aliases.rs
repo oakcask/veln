@@ -12,14 +12,17 @@ enum Target {
     Missing,
 }
 
-pub(crate) fn function_alias_signatures(
+// These are declaration shapes for inference and diagnostics. Final environment
+// publication seals and classifies them in FunctionSignatureFacts; resolving an
+// alias edge alone is not evidence that its parameter/result types are ground.
+pub(crate) fn function_alias_declarations(
     module: &SurfaceModule,
     functions: &[FunctionSignature],
 ) -> Vec<FunctionSignature> {
-    function_alias_signatures_with_target_filter(module, functions, |_| true)
+    function_alias_declarations_with_target_filter(module, functions, |_| true)
 }
 
-pub(crate) fn function_alias_signatures_with_target_filter(
+pub(crate) fn function_alias_declarations_with_target_filter(
     module: &SurfaceModule,
     functions: &[FunctionSignature],
     target_is_publishable: impl Fn(&FunctionSignature) -> bool,

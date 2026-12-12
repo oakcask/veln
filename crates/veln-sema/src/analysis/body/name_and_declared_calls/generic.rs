@@ -190,7 +190,7 @@ impl FunctionChecker<'_> {
         callee: &Expr,
         function: &FunctionSignature,
         arguments: Vec<Type>,
-        instance: generic::ExplicitCallType,
+        instance: generic::ExplicitCallShape,
         substitutions: &EffectRowSubstitutions,
     ) -> Type {
         let result = instantiate_effect_rows_in_type(&instance.result, substitutions);

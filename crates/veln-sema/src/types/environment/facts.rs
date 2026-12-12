@@ -555,7 +555,16 @@ fn declared_callable_facts(
         &declarations.companion_effect_access_targets,
     );
     if let Some(base) = base {
-        functions.extend(base.published_functions().cloned());
+        functions.extend(
+            base.function_publications()
+                .map(|publication| match publication {
+                    FunctionPublication::Accepted(signature) => signature.as_signature().clone(),
+                    // A reusable standard environment also supplies contextual adapters
+                    // and diagnostic stubs. Retain these only as declaration shapes;
+                    // instance publication still requires checked ground types.
+                    FunctionPublication::Recovery(declaration) => declaration.clone(),
+                }),
+        );
     }
     CallableFacts {
         functions,

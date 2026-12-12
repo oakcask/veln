@@ -69,8 +69,14 @@ impl EffectInference<'_> {
         &mut self,
         observations: Arc<std::sync::Mutex<EffectArgumentObservations>>,
     ) {
-        self.argument_types
-            .get_or_init(|| CheckedEffectArgumentTypes::new(self.functions, &self.explicit_calls));
+        self.argument_types.get_or_init(|| {
+            CheckedEffectArgumentTypes::new(
+                self.functions
+                    .iter()
+                    .map(crate::types::FunctionPublication::from),
+                &self.explicit_calls,
+            )
+        });
         self.argument_types
             .get_mut()
             .unwrap()

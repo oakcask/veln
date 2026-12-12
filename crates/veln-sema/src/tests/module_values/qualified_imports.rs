@@ -312,7 +312,7 @@ fn bare_and_qualified_paths_select_the_same_module_value_declaration() {
         _ => panic!("expected qualified declaration"),
     };
 
-    assert!(std::ptr::eq(bare, qualified));
+    assert!(std::ptr::eq(bare.as_signature(), qualified.as_signature()));
 }
 
 #[test]

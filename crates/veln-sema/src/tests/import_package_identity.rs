@@ -121,7 +121,7 @@ fn module_value_for_alias<'a>(
     environment: &'a TypeEnvironment,
     alias: &str,
     name: &str,
-) -> &'a crate::types::ModuleValueSignature {
+) -> crate::types::PublishedModuleValueSignature<'a> {
     match environment.module_value_path_in_owner(
         &[alias.to_string(), name.to_string()],
         Some("owner/pkg::app"),
@@ -184,15 +184,19 @@ fn same_spelled_module_values_from_distinct_packages_keep_distinct_identity() {
                     if name == "answer" {
                         assert!(
                             matches!(
-                                &value.ty,
+                                value.ty().as_type(),
                                 Type::Named { identity, .. }
                                     if identity == &format!("{package}::shared::Marker")
                             ),
                             "alias={alias}, {context}: {:?}",
-                            value.ty
+                            value.ty()
                         );
                     } else {
-                        assert_eq!(value.ty, Type::int(), "alias={alias}, {context}");
+                        assert_eq!(
+                            value.ty().as_type(),
+                            &Type::int(),
+                            "alias={alias}, {context}"
+                        );
                     }
                 }
 
@@ -1079,14 +1083,14 @@ fn exact_import_matching_owner_module_selects_dependency_annotation_identity() {
             _ => panic!("expected rejected owner value"),
         };
         assert!(matches!(
-            &selected.ty,
+            selected.ty().as_type(),
             Type::Named { identity, .. } if identity == "dep/pkg::values::Secret"
         ));
         assert!(matches!(
-            &rejected.ty,
+            rejected.ty().as_type(),
             Type::Named { identity, .. } if identity == "owner/pkg::values::Secret"
         ));
-        assert_ne!(selected.ty, rejected.ty);
+        assert_ne!(selected.ty(), rejected.ty());
     }
 }
 

@@ -42,7 +42,7 @@ fn indexed_signature(environment: &TypeEnvironment, case: &str) -> FunctionSigna
 fn assert_complete_instance(
     case: &str,
     caller: &Function,
-    query: (crate::semantic_model::TypeArgs, Type),
+    query: (GroundArguments, GroundType),
     indexed: &ExplicitCallType,
 ) {
     let context = TypeParameterIdentityContext::for_function(caller);
@@ -52,9 +52,9 @@ fn assert_complete_instance(
         Type::int()
     };
     let (params, result) = query;
-    assert_eq!(params.as_slice(), std::slice::from_ref(&expected), "{case}");
+    assert_eq!(params.as_types(), std::slice::from_ref(&expected), "{case}");
     assert_eq!(result, expected, "{case}");
-    assert_eq!(indexed.params, params, "{case}");
+    assert_eq!(indexed.params.as_types(), params.as_types(), "{case}");
     assert_eq!(indexed.result, result, "{case}");
     assert_eq!(indexed.target_name, "fresh_identity");
     assert!(indexed.call_bound_row.is_none());
@@ -103,7 +103,7 @@ fn explicit_local_scheme_arguments_survive_missing_direct_declaration_instances(
         let instance = index.scheme_instance(callee, signature, None, None, None);
         assert_eq!(instance.is_some(), accepted, "{call}");
         if let Some(instance) = instance {
-            assert_eq!(instance.params.as_slice(), &[Type::int()]);
+            assert_eq!(instance.params.as_types(), &[Type::int()]);
             assert_eq!(instance.result, Type::int());
             assert_eq!(instance.target_name, signature.target_name);
             assert!(instance.call_bound_row.is_none());
@@ -143,7 +143,7 @@ fn recursive_rejection_preserves_explicit_query_shapes() {
         let instance = index.get(callee(&module.functions[0]), None, None).unwrap();
         let argument = recursive_argument(signature, accepted);
         assert_eq!(instance.recursive_instance_accepted, accepted);
-        assert_eq!(instance.params.as_slice(), std::slice::from_ref(&argument));
+        assert_eq!(instance.params.as_types(), std::slice::from_ref(&argument));
         assert_eq!(instance.result, argument);
     }
 }
@@ -190,7 +190,10 @@ fn recursive_rejection_preserves_inference_shape_without_admitting_completion() 
             progress.admission,
             InstanceAdmission::ArgumentsAcceptedResultPending
         );
-        assert_eq!(progress.instance.params, instance.params);
+        assert_eq!(
+            progress.instance.params.as_slice(),
+            instance.params.as_types()
+        );
         assert_eq!(progress.instance.result, instance.result);
     }
 }
@@ -231,4 +234,51 @@ fn explicit_recovery_retains_only_individually_known_written_types() {
         index.recovery_arguments(callee(caller), signature, None, None, None),
         Some([Type::Unknown].as_slice())
     );
+}
+
+#[test]
+fn explicit_query_publication_rejects_every_recovery_position() {
+    for recovery in [Type::Unknown, Type::InferenceSlot(4), Type::RecoverySlot(9)] {
+        for ty in [
+            recovery.clone(),
+            Type::option(recovery.clone()),
+            Type::Record(vec![("field".into(), recovery.clone())]),
+            Type::function(vec![Type::int()], recovery.clone(), vec![]),
+            Type::VariantRefinement {
+                name: "State".into(),
+                identity: "State".into(),
+                args: vec![Type::int()].into(),
+                variants: vec!["Ready".into()].into(),
+                unresolved_alternatives: vec![("Other".into(), vec![recovery], "Done".into())],
+            },
+        ] {
+            for in_result in [false, true] {
+                let shape = ExplicitCallShape {
+                    target_name: "identity".into(),
+                    params: vec![if in_result { Type::int() } else { ty.clone() }].into(),
+                    result: if in_result { ty.clone() } else { Type::int() },
+                    call_bound_row: Some("row".into()),
+                    recursive_instance_accepted: false,
+                };
+                assert!(ExplicitCallType::try_from(shape).is_err(), "{ty:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn explicit_query_publication_keeps_ground_shape_separate_from_admission() {
+    let argument = Type::function(vec![Type::int()], Type::string(), vec!["...R".into()]);
+    let instance = ExplicitCallType::try_from(ExplicitCallShape {
+        target_name: "identity".into(),
+        params: vec![argument.clone()].into(),
+        result: Type::string(),
+        call_bound_row: Some("R".into()),
+        recursive_instance_accepted: false,
+    })
+    .unwrap_or_else(|ty| panic!("unexpected recovery: {ty:?}"));
+    assert_eq!(instance.params.as_types(), &[argument]);
+    assert_eq!(instance.result.as_type(), &Type::string());
+    assert_eq!(instance.call_bound_row.as_deref(), Some("R"));
+    assert!(!instance.recursive_instance_accepted);
 }

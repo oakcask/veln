@@ -357,10 +357,10 @@ impl MatchRefinements {
     pub(in crate::types) fn register_module_value(
         &mut self,
         segments: &[String],
-        value: &crate::types::ModuleValueSignature,
+        value: crate::types::PublishedModuleValueSignature<'_>,
     ) {
         if segments.len() > 1 {
-            let place = self.intern_module_value(value.identity(), &value.ty);
+            let place = self.intern_module_value(value.identity(), value.ty());
             if self.module_paths.get(segments) != Some(&place) {
                 self.numeric_revision += 1;
             }

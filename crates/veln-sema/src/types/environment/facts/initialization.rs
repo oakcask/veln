@@ -32,7 +32,7 @@ pub(super) fn initial_environment(
         exact_module_value_imports: exact_module_value_import_paths(&uses),
         blocked_exact_module_value_imports: symbols.blocked_exact_import_paths,
         public_module_value_identities: HashSet::new(),
-        functions: callables.functions,
+        functions: callables.functions.into(),
         functions_by_name: HashMap::new(),
         function_type_parameters_by_identity: HashMap::new(),
         unpublished_functions: base

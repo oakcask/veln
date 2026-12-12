@@ -66,7 +66,7 @@ pub(super) fn finish_function_facts(module: &SurfaceModule, environment: &mut Ty
             .filter(|key| unpublishable.contains(key)),
     );
     let aliases =
-        function_alias_signatures_with_target_filter(module, &environment.functions, |target| {
+        function_alias_declarations_with_target_filter(module, &environment.functions, |target| {
             let key = function_publication_key(target.declaration());
             !unpublishable.contains(&key) && !environment.unpublished_functions.contains(&key)
         });

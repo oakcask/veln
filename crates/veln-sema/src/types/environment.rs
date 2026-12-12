@@ -515,7 +515,7 @@ pub(crate) struct TypeEnvironment {
     public_module_value_identities: HashSet<ModuleValueIdentity>,
     explicit_generic_declarations: HashMap<FunctionPublicationKey, Option<veln_ast::EffectBinder>>,
     recursive_groups: HashMap<FunctionPublicationKey, usize>,
-    functions: Vec<FunctionSignature>,
+    functions: FunctionSignatureFacts,
     functions_by_name: HashMap<String, Vec<usize>>,
     function_type_parameters_by_identity: HashMap<String, (usize, usize)>,
     unpublished_functions: HashSet<FunctionPublicationKey>,

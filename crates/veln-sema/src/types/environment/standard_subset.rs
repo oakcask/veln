@@ -39,7 +39,7 @@ impl TypeEnvironment {
             exact_module_value_imports,
             blocked_exact_module_value_imports: selected.blocked_exact_module_value_imports,
             public_module_value_identities,
-            functions: selected.functions,
+            functions: selected.functions.into(),
             functions_by_name,
             function_type_parameters_by_identity,
             unpublished_functions: selected.unpublished_functions,

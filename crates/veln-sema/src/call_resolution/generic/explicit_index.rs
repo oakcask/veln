@@ -154,7 +154,7 @@ impl ExplicitCallTypes {
         functions: &[FunctionSignature],
         environment: &TypeEnvironment,
     ) -> Self {
-        let aliases = crate::types::public_aliases::function_alias_signatures_with_target_filter(
+        let aliases = crate::types::public_aliases::function_alias_declarations_with_target_filter(
             module,
             functions,
             environment.function_alias_publication_filter(module, functions),
@@ -382,7 +382,7 @@ impl ExplicitCallTypes {
         );
         instance.recursive_instance_accepted =
             self.recursive_ground_arguments_accepted(caller, function, arguments);
-        Some(instance)
+        ExplicitCallType::try_from(instance).ok()
     }
 
     fn body(
@@ -482,6 +482,9 @@ impl ExplicitCallTypes {
             });
             instance.recursive_instance_accepted =
                 self.recursive_ground_arguments_accepted(caller_key.as_ref(), function, arguments);
+            let Ok(instance) = ExplicitCallType::try_from(instance) else {
+                return;
+            };
             self.calls.insert(
                 ExplicitCallSite::new(
                     expr,

@@ -19,7 +19,7 @@ impl FunctionChecker<'_> {
             self.function.package_name.as_deref(),
         ) {
             ModuleValueLookup::Available(value) => {
-                let ty = value.ty.clone();
+                let ty = value.ty().as_type().clone();
                 if segments.len() > 1
                     && self.active_stable_place_refinements()
                     && let Some(refinement) =
@@ -29,6 +29,7 @@ impl FunctionChecker<'_> {
                 }
                 return ty;
             }
+            ModuleValueLookup::Recovery(value) => return value.recovery_type().clone(),
             ModuleValueLookup::Unavailable => return Type::Unknown,
             ModuleValueLookup::Ambiguous => {
                 return self.ambiguous_module_value(segments, expr);

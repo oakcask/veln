@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use veln_ast::Expr;
 use veln_source::{SourcePath, SourceSpan};
 
-use crate::semantic_model::{GroundArguments, Type, TypeArgs};
+use crate::semantic_model::{GroundArguments, GroundType, Type, TypeArgs};
 
 // Shared query snapshots belong to the type facts, not to the resolution
 // routines that build them. Consumers retain these facts without depending on
@@ -108,14 +108,39 @@ impl ExplicitCallSite {
     }
 }
 
+// Diagnostic checking may retain incomplete written argument structure. It
+// cannot enter the shared query index without the checked conversion below.
 #[derive(Clone)]
-pub(crate) struct ExplicitCallType {
+pub(crate) struct ExplicitCallShape {
     pub(crate) target_name: String,
     pub(crate) params: TypeArgs,
     pub(crate) result: Type,
     pub(crate) call_bound_row: Option<String>,
-    // False preserves the instance shape, not invocation or completion evidence.
     pub(crate) recursive_instance_accepted: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct ExplicitCallType {
+    pub(crate) target_name: String,
+    pub(crate) params: GroundArguments,
+    pub(crate) result: GroundType,
+    pub(crate) call_bound_row: Option<String>,
+    // Representation completeness does not prove invocation admission.
+    pub(crate) recursive_instance_accepted: bool,
+}
+
+impl TryFrom<ExplicitCallShape> for ExplicitCallType {
+    type Error = Type;
+
+    fn try_from(shape: ExplicitCallShape) -> Result<Self, Self::Error> {
+        Ok(Self {
+            target_name: shape.target_name,
+            params: GroundArguments::try_from(shape.params)?,
+            result: GroundType::try_from(shape.result)?,
+            call_bound_row: shape.call_bound_row,
+            recursive_instance_accepted: shape.recursive_instance_accepted,
+        })
+    }
 }
 
 // Owner and source occurrence identify the annotation, not its recovered type

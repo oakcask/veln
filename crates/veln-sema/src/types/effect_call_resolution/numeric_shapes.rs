@@ -51,7 +51,13 @@ fn effect_numeric_operand_shape_cached(
         context.uses,
         context.bindings,
         context.argument_types.get_or_init(|| {
-            CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+            CheckedEffectArgumentTypes::new(
+                context
+                    .functions
+                    .iter()
+                    .map(crate::types::FunctionPublication::from),
+                context.explicit_calls,
+            )
         }),
         context.adts,
         EffectArgumentDeclarations {

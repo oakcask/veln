@@ -187,7 +187,13 @@ fn type_for_contextual_effect_argument(
                 context.uses,
                 context.bindings,
                 context.argument_types.get_or_init(|| {
-                    CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+                    CheckedEffectArgumentTypes::new(
+                        context
+                            .functions
+                            .iter()
+                            .map(crate::types::FunctionPublication::from),
+                        context.explicit_calls,
+                    )
                 }),
                 context.adts,
                 context.retry_generic_arguments,
@@ -445,7 +451,13 @@ fn infer_effect_call_instance(
             context.uses,
             &mut bindings,
             context.argument_types.get_or_init(|| {
-                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+                CheckedEffectArgumentTypes::new(
+                    context
+                        .functions
+                        .iter()
+                        .map(crate::types::FunctionPublication::from),
+                    context.explicit_calls,
+                )
             }),
             context.adts,
             context.retry_generic_arguments,

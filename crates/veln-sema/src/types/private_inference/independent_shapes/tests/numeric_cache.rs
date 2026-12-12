@@ -7,7 +7,7 @@ fn probe(
     context: &PrivateSignatureInferContext<'_, '_>,
     cache: &mut Option<Box<NumericShapeCache>>,
 ) -> Type {
-    let arguments = CheckedEffectArgumentTypes::new(&[], &Default::default());
+    let arguments = CheckedEffectArgumentTypes::new(std::iter::empty(), &Default::default());
     infer_numeric_operand_shape(
         expr,
         None,

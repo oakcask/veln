@@ -67,6 +67,12 @@ impl<'a> FunctionChecker<'a> {
             self.function.package_name.as_deref(),
         ) {
             ModuleValueLookup::Available(value) => {
+                self.diagnostics.push(module_value_not_callable_diagnostic(
+                    value.as_signature(),
+                    callee,
+                ));
+            }
+            ModuleValueLookup::Recovery(value) => {
                 self.diagnostics
                     .push(module_value_not_callable_diagnostic(value, callee));
             }

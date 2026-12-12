@@ -395,7 +395,9 @@ fn infer_private_explicit_call(
     // A shape query still advances valid argument completion in its scratch
     // lexical state: this call may precede another use in a block. Keep the
     // fixed result separately so value/row rejection cannot erase its shape.
-    let independent_result = context.numeric_shape_only.then(|| instance.result.clone());
+    let independent_result = context
+        .numeric_shape_only
+        .then(|| instance.result.as_type().clone());
     if !instance.recursive_instance_accepted {
         infer_rejected_explicit_arguments(args, None, context);
         return Some(independent_result.unwrap_or(Type::Unknown));
@@ -406,7 +408,7 @@ fn infer_private_explicit_call(
         independent_result.unwrap_or(result)
     } else {
         infer_private_monomorphic_arguments(&instance.params, None, args, context);
-        instance.result
+        instance.result.as_type().clone()
     };
     Some(result)
 }

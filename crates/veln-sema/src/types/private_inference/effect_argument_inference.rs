@@ -22,15 +22,38 @@ pub(crate) struct CheckedEffectArgumentTypes {
 }
 
 impl CheckedEffectArgumentTypes {
-    pub(crate) fn new(
-        functions: &[FunctionSignature],
+    pub(crate) fn new<'a>(
+        publications: impl IntoIterator<Item = crate::types::FunctionPublication<'a>>,
         explicit_calls: &std::sync::Arc<crate::call_resolution::generic::ExplicitCallTypes>,
     ) -> Self {
-        #[cfg(test)]
-        crate::types::effect_inference_counters::record_argument_signature_copies(functions.len());
+        let mut signatures = FunctionSignatureMap {
+            effect_observations: None,
+            cyclic_effect_arguments: explicit_calls.cyclic_effect_arguments.clone(),
+            explicit_calls: explicit_calls.clone(),
+            signatures: Default::default(),
+        };
+        let mut returns = FunctionReturnMap::new();
+        for publication in publications {
+            let function = match publication {
+                crate::types::FunctionPublication::Accepted(signature) => signature.as_signature(),
+                // Provisional private inference also needs incomplete declared
+                // context. This is a recovery shape, not an accepted instance;
+                // the shared explicit-call index retains only ground instances.
+                crate::types::FunctionPublication::Recovery(declaration) => declaration,
+            };
+            #[cfg(test)]
+            crate::types::effect_inference_counters::record_argument_signature_copies(1);
+            let key = (
+                function.package_name.clone(),
+                function.module_name.clone(),
+                function.name.clone(),
+            );
+            returns.insert(key.clone(), function.return_type.clone());
+            signatures.insert(key, function.clone());
+        }
         Self {
-            signatures: signatures_by_path(functions, explicit_calls),
-            returns: returns_by_path(functions),
+            signatures,
+            returns,
             numeric_syntax: Default::default(),
         }
     }
@@ -577,8 +600,14 @@ pub(crate) fn complete_effect_expression_bindings(
         return true;
     }
     bindings.begin_inference_transaction();
-    let argument_types =
-        argument_types.get_or_init(|| CheckedEffectArgumentTypes::new(functions, explicit_calls));
+    let argument_types = argument_types.get_or_init(|| {
+        CheckedEffectArgumentTypes::new(
+            functions
+                .iter()
+                .map(crate::types::FunctionPublication::from),
+            explicit_calls,
+        )
+    });
     let mut failures = 0;
     let outcome = infer_private_signature_expr_type_with_expected_kind(
         expr,

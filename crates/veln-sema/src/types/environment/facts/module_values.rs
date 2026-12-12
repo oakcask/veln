@@ -144,10 +144,11 @@ fn append_module_value_signatures(
             .module_values
             .iter()
             .filter(|value| value.name.is_some())
-            .map(|value| ModuleValueSignature {
-                declaration: value.clone(),
-                ty: parse_type_or_unknown(Some(&value.annotation)),
-                available: true,
+            .map(|value| {
+                ModuleValueSignature::new(
+                    value.clone(),
+                    parse_type_or_unknown(Some(&value.annotation)),
+                )
             }),
     );
 }
@@ -157,14 +158,14 @@ fn canonicalize_new_module_value_types(environment: &mut TypeEnvironment, first_
         .iter()
         .map(|value| {
             environment.canonicalize_type_annotation_in_owner(
-                value.ty.clone(),
+                value.recovery_type().clone(),
                 value.declaration.module_name.as_deref(),
                 value.declaration.package_name.as_deref(),
             )
         })
         .collect::<Vec<_>>();
     for (value, ty) in environment.module_values[first_new..].iter_mut().zip(types) {
-        value.ty = ty;
+        value.set_type(ty);
     }
 }
 

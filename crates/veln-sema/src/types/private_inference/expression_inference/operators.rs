@@ -233,7 +233,7 @@ impl PrivateSignatureInferContext<'_, '_> {
                 else {
                     return None;
                 };
-                call_inference::private_fixed_numeric_type(&value.ty)
+                call_inference::private_fixed_numeric_type(value.ty())
             }
             _ => infer_private_leaf_type(expr),
         }

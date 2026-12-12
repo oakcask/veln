@@ -325,7 +325,7 @@ pub(crate) fn signatures_by_path_with_aliases(
             )
         })
         .collect::<BTreeSet<_>>();
-    for alias in function_alias_signatures(module, functions) {
+    for alias in function_alias_declarations(module, functions) {
         let key = (
             alias.package_name.clone(),
             alias.module_name.clone(),

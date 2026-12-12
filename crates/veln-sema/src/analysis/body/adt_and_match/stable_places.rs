@@ -44,7 +44,8 @@ impl<'a> FunctionChecker<'a> {
             self.function.package_name.as_deref(),
         ) {
             crate::types::ModuleValueLookup::Available(value) => value,
-            crate::types::ModuleValueLookup::Unavailable
+            crate::types::ModuleValueLookup::Recovery(_)
+            | crate::types::ModuleValueLookup::Unavailable
             | crate::types::ModuleValueLookup::Ambiguous
             | crate::types::ModuleValueLookup::Missing => return None,
         };
@@ -52,7 +53,7 @@ impl<'a> FunctionChecker<'a> {
         self.stable_place_feasible_types
             .entry(place)
             .or_insert_with(|| {
-                StablePlaceFeasibleType::Root(clone_stable_place_feasible_type(&value.ty))
+                StablePlaceFeasibleType::Root(clone_stable_place_feasible_type(value.ty()))
             });
         Some(place)
     }
@@ -82,7 +83,8 @@ impl<'a> FunctionChecker<'a> {
             self.function.package_name.as_deref(),
         ) {
             crate::types::ModuleValueLookup::Available(value) => Some(value.identity()),
-            crate::types::ModuleValueLookup::Unavailable
+            crate::types::ModuleValueLookup::Recovery(_)
+            | crate::types::ModuleValueLookup::Unavailable
             | crate::types::ModuleValueLookup::Ambiguous
             | crate::types::ModuleValueLookup::Missing => None,
         }

@@ -293,7 +293,7 @@ impl ModuleValueLowerer<'_> {
         ) {
             return CoreExpr {
                 node_id: expr.node_id,
-                ty: core_type(&value.ty),
+                ty: core_type(value.ty()),
                 kind: CoreExprKind::ModuleValue(module_value_identity(&value.declaration)),
                 span: expr.span.clone(),
             };

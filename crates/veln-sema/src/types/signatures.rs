@@ -1,18 +1,45 @@
+mod publication;
+pub(in crate::types) use publication::FunctionSignatureFacts;
+pub(crate) use publication::{FunctionPublication, PublishedModuleValueSignature};
+
 use veln_ast::{ModuleValueDecl, NodeId, SchemaField, Visibility};
 use veln_source::SourceSpan;
 
-use crate::semantic_model::{Type, TypeArgs};
+use crate::semantic_model::{GroundType, Type, TypeArgs};
 
 #[derive(Clone)]
 pub(crate) struct ModuleValueSignature {
     pub(crate) declaration: ModuleValueDecl,
-    pub(crate) ty: Type,
+    ty: Result<GroundType, Type>,
     pub(crate) available: bool,
 }
 
 pub(crate) type ModuleValueIdentity = (Option<String>, Option<String>, String);
 
 impl ModuleValueSignature {
+    pub(in crate::types) fn new(declaration: ModuleValueDecl, ty: Type) -> Self {
+        Self {
+            declaration,
+            ty: GroundType::try_from(ty),
+            available: true,
+        }
+    }
+
+    pub(in crate::types) fn set_type(&mut self, ty: Type) {
+        self.ty = GroundType::try_from(ty);
+    }
+
+    pub(crate) fn recovery_type(&self) -> &Type {
+        match &self.ty {
+            Ok(ty) => ty.as_type(),
+            Err(ty) => ty,
+        }
+    }
+
+    pub(in crate::types) fn ground_type(&self) -> Option<&GroundType> {
+        self.ty.as_ref().ok()
+    }
+
     pub(crate) fn identity(&self) -> ModuleValueIdentity {
         (
             self.declaration.package_name.clone(),
@@ -39,7 +66,8 @@ pub(crate) enum ModuleValueIndex {
 }
 
 pub(crate) enum ModuleValueLookup<'a> {
-    Available(&'a ModuleValueSignature),
+    Available(PublishedModuleValueSignature<'a>),
+    Recovery(&'a ModuleValueSignature),
     Unavailable,
     Ambiguous,
     Missing,

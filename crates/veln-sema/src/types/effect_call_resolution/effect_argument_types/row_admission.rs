@@ -51,7 +51,13 @@ pub(in crate::types::effect_call_resolution) fn callable_argument_comparisons<'a
             context.uses,
             bindings,
             context.argument_types.get_or_init(|| {
-                CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+                CheckedEffectArgumentTypes::new(
+                    context
+                        .functions
+                        .iter()
+                        .map(crate::types::FunctionPublication::from),
+                    context.explicit_calls,
+                )
             }),
             context.adts,
             context.retry_generic_arguments,

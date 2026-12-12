@@ -40,7 +40,7 @@ mod reference_discovery;
 mod schema_inference;
 mod scoped_body_inference;
 
-use super::public_aliases::function_alias_signatures;
+use super::public_aliases::function_alias_declarations;
 pub(crate) use aggregate_inference::*;
 pub(crate) use aliases_and_bindings::*;
 use call_inference::*;

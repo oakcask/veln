@@ -31,7 +31,7 @@ pub(in crate::types) fn instantiate_explicit_call_effects(
         .collect();
     let effects = crate::effect_rows::instantiate_effect_rows(&signature.effects, &rows);
     instantiate_callable_effect_rows_with_row(
-        &instance.params,
+        instance.params.as_type_args(),
         None,
         &effects,
         instance.call_bound_row.as_deref(),
@@ -39,7 +39,7 @@ pub(in crate::types) fn instantiate_explicit_call_effects(
         context,
         expected
             .filter(|_| instance.call_bound_row.is_some())
-            .map(|expected| (&instance.result, expected)),
+            .map(|expected| (instance.result.as_type(), expected)),
     )
 }
 

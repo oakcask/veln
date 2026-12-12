@@ -131,7 +131,7 @@ fn append_publishable_aliases(
     }
     let target_is_publishable =
         validation_environment.function_alias_publication_filter(module, functions);
-    let aliases = function_alias_signatures(module, functions)
+    let aliases = function_alias_declarations(module, functions)
         .into_iter()
         .filter(|alias| target_is_publishable(alias));
     functions.extend(aliases);

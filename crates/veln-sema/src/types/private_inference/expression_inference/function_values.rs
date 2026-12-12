@@ -27,10 +27,13 @@ pub(super) fn infer_private_signature_name_type(
                     .match_refinements
                     .for_module_value(&value.identity())
                     .map_or_else(
-                        || value.ty.clone(),
-                        |fact| private_refinement_presentation(&value.ty, fact),
+                        || value.ty().as_type().clone(),
+                        |fact| private_refinement_presentation(value.ty(), fact),
                     );
                 return PrivateExprInference::successful(ty);
+            }
+            crate::types::ModuleValueLookup::Recovery(value) => {
+                return PrivateExprInference::successful(value.recovery_type().clone());
             }
             crate::types::ModuleValueLookup::Unavailable
             | crate::types::ModuleValueLookup::Ambiguous => {
