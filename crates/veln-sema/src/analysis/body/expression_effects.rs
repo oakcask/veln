@@ -166,9 +166,9 @@ impl<'a> FunctionChecker<'a> {
                 expr: inner,
                 question_span,
             } => self.infer_try_with_defer_restriction(expr, inner, question_span, expected),
-            ExprKind::Record(fields) => self.infer_record(expr, fields, expected),
-            ExprKind::Dict(entries) => self.infer_dict(expr, entries, expected),
-            ExprKind::List(items) => self.infer_list(expr, items, expected),
+            ExprKind::Record(_) | ExprKind::Dict(_) | ExprKind::List(_) => {
+                self.infer_constructed_aggregate(expr, expected)
+            }
             ExprKind::Match { scrutinee, arms } => {
                 self.infer_match(expr, scrutinee, arms, expected)
             }
@@ -201,6 +201,28 @@ impl<'a> FunctionChecker<'a> {
             | ExprKind::Unit
             | ExprKind::TypeApply { .. } => unreachable!("atomic expression handled above"),
         }
+    }
+
+    fn infer_constructed_aggregate(
+        &mut self,
+        expr: &Expr,
+        expected: Option<&ExpectedType>,
+    ) -> Type {
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
+        let ty = match &expr.kind {
+            ExprKind::Record(fields) => self.infer_record(expr, fields, expected),
+            ExprKind::Dict(entries) => self.infer_dict(expr, entries, expected),
+            ExprKind::List(items) => self.infer_list(expr, items, expected),
+            _ => unreachable!("aggregate dispatcher received another expression kind"),
+        };
+        // An unconstrained empty record can still complete as a dictionary
+        // through a later local use; its structural shape is not a final fact.
+        if !matches!((&expr.kind, &ty), (ExprKind::Record(fields), Type::Record(actual)) if fields.is_empty() && actual.is_empty())
+        {
+            self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
+        }
+        ty
     }
 
     fn infer_atomic_expr(&mut self, expr: &Expr, expected: Option<&ExpectedType>) -> Option<Type> {

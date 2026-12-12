@@ -21,8 +21,10 @@ fn joint_public_nested_dependency_adt_instances_lower_to_core_and_ir() {
         .core
         .expect("accepted nested ADT calls need checked core");
     assert_eq!(core.readiness, veln_core::CoreReadiness::Complete);
-    let ir = veln_ir::lower_checked_core(&core)
-        .expect("accepted dependency-owned nested ADT instances must lower to typed IR");
+    let ir = veln_ir::lower_checked_core(
+        &veln_core::CompleteProgram::try_from(&core).expect("complete core"),
+    )
+    .expect("accepted dependency-owned nested ADT instances must lower to typed IR");
     assert!(
         lowered.ir.is_some(),
         "pipeline must retain executable typed IR"
@@ -79,8 +81,10 @@ fn joint_public_nested_dependency_adt_let_instances_keep_owner_types_and_callbac
             let callback = nested_callback_type(&nested);
             let owner = nested_let_owner(&core, alias);
             assert_nested_let_core(&core, &nested, &callback, &owner);
-            let ir =
-                veln_ir::lower_checked_core(&core).expect("accepted let initializer must lower");
+            let ir = veln_ir::lower_checked_core(
+                &veln_core::CompleteProgram::try_from(&core).expect("complete core"),
+            )
+            .expect("accepted let initializer must lower");
             assert_nested_let_ir(&ir, &nested, &callback, &owner);
             assert_nested_let_shared_body(&ir, &owner);
         }
@@ -122,7 +126,9 @@ fn nested_callback_type(nested: &veln_core::CoreType) -> veln_core::CoreType {
 
 fn nested_let_owner(core: &veln_core::CheckedProgram, alias: &str) -> String {
     if alias == "local" {
-        "apply".to_string()
+        // The full application also declares support::apply. Pruning
+        // its body must not rename the retained main-module declaration.
+        "main::apply".to_string()
     } else {
         let owner = core
             .functions
@@ -151,7 +157,8 @@ fn assert_nested_let_core(
         panic!("expected call")
     };
     assert!(
-        matches!(target, veln_core::CoreCallTarget::CallbackBoundary { target: veln_core::CoreCallbackTarget::Function(name), .. } if name == owner)
+        matches!(target, veln_core::CoreCallTarget::CallbackBoundary { target: veln_core::CoreCallbackTarget::Function(name), .. } if name == owner),
+        "expected callback owner {owner}"
     );
     assert_eq!(args.len(), 2);
     assert_eq!(&args[0].ty, callback);

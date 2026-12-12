@@ -451,7 +451,17 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&Type>,
         evidence: crate::call_resolution::CallArgumentEvidence<'_, Type>,
     ) -> Option<(TypeArgs, Option<Type>, Type, CallOrigin)> {
-        let effective_bindings = self.effective_visible_bindings();
+        // Name-path resolution only consults an unqualified callee binding.
+        // Do not clone every live local for each unrelated declared call.
+        let effective_bindings = match &callee.kind {
+            ExprKind::NamePath { segments, .. } => match segments.as_slice() {
+                [name] => self
+                    .visible_binding_index(name)
+                    .map(|index| (index, self.binding_type(index))),
+                _ => None,
+            },
+            _ => None,
+        };
         let bindings = effective_bindings
             .iter()
             .map(|(index, ty)| crate::call_resolution::TypeBinding {

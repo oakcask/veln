@@ -321,6 +321,15 @@ impl FunctionChecker<'_> {
             previous.completed_locals.extend(std::mem::take(
                 &mut self.checked_call_types.completed_locals,
             ));
+            previous.pattern_bindings.extend(std::mem::take(
+                &mut self.checked_call_types.pattern_bindings,
+            ));
+            previous.completed_expressions.extend(std::mem::take(
+                &mut self.checked_call_types.completed_expressions,
+            ));
+            previous.equality_operands.extend(std::mem::take(
+                &mut self.checked_call_types.equality_operands,
+            ));
             previous
                 .state
                 .extend(std::mem::take(&mut self.checked_call_types.state));

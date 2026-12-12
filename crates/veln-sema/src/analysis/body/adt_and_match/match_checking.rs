@@ -8,6 +8,8 @@ impl<'a> FunctionChecker<'a> {
         arms: &[MatchArm],
         expected: Option<&ExpectedType>,
     ) -> Type {
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         let (inferred_scrutinee_type, failed_scrutinee) =
             self.checked_match_scrutinee(expr, scrutinee, arms);
         let stable_place = self.stable_match_place(scrutinee);
@@ -65,7 +67,9 @@ impl<'a> FunctionChecker<'a> {
             arms,
             refined_coverage.as_ref(),
         );
-        result.materialize()
+        let ty = result.materialize();
+        self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
+        ty
     }
 
     fn checked_match_scrutinee(
@@ -462,6 +466,8 @@ impl<'a> FunctionChecker<'a> {
             _ => None,
         };
         let mut all_admitted = true;
+        let diagnostics_before = self.diagnostics.len();
+        let mut completed = Vec::new();
         for binding in self.pattern_bindings_with_recovery(
             pattern,
             scrutinee_type,
@@ -485,6 +491,9 @@ impl<'a> FunctionChecker<'a> {
                 continue;
             }
             let binding_type = binding.ty;
+            if let Ok(ty) = crate::semantic_model::GroundType::try_from(binding_type.clone()) {
+                completed.push((binding.node_id, ty));
+            }
             let mut admitted = Binding::new(binding.name, binding_type.clone());
             admitted.transparent_alias_group = if complete_binding == Some(admitted.name.as_str()) {
                 if complete_stable_place.is_some() {
@@ -500,6 +509,15 @@ impl<'a> FunctionChecker<'a> {
                 admitted.stable_place = complete_stable_place;
             }
             self.push_binding(admitted);
+        }
+        if all_admitted && self.diagnostics.len() == diagnostics_before {
+            for (node_id, ty) in completed {
+                let previous = self.checked_call_types.pattern_bindings.insert(node_id, ty);
+                if !self.binding_inference_transactions.is_empty() {
+                    self.binding_inference_changes
+                        .push(BindingInferenceChange::PatternBinding { node_id, previous });
+                }
+            }
         }
         all_admitted
     }
@@ -530,6 +548,8 @@ impl<'a> FunctionChecker<'a> {
         else_branch: &Option<Box<Expr>>,
         expected: Option<&ExpectedType>,
     ) -> Type {
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         self.check_if_condition(expr, condition);
         let unit_expected = ExpectedType {
             ty: Type::unit(),
@@ -559,7 +579,9 @@ impl<'a> FunctionChecker<'a> {
         if let Some(else_branch) = else_branch {
             self.infer_if_branch(expr, else_branch, expected, &mut result);
         }
-        result.materialize()
+        let ty = result.materialize();
+        self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
+        ty
     }
 }
 

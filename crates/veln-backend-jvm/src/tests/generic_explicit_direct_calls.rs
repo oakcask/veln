@@ -544,7 +544,11 @@ fn generic_public_scheme_aliases_link_one_shared_body_per_original_declaration()
     let reachable = analysis.lower_reachable_entry("main", FunctionKind::Function);
     let lowered = reachable.lowered;
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let ir = veln_ir::lower_checked_core(lowered.core.as_ref().unwrap()).unwrap();
+    let ir = veln_ir::lower_checked_core(
+        &veln_core::CompleteProgram::try_from(lowered.core.as_ref().unwrap())
+            .expect("complete core"),
+    )
+    .unwrap();
     let program = generate_classfiles_with_entry(&ir, "main");
     let methods = class_methods(program.class("VelnProgram.class").unwrap());
     for name in ["identity", "empty", "emit"] {
@@ -630,7 +634,11 @@ fn assert_joint_alias_shared_bodies(case: &str) {
         .lower_reachable_entry("main", FunctionKind::Function)
         .lowered;
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let ir = veln_ir::lower_checked_core(lowered.core.as_ref().unwrap()).unwrap();
+    let ir = veln_ir::lower_checked_core(
+        &veln_core::CompleteProgram::try_from(lowered.core.as_ref().unwrap())
+            .expect("complete core"),
+    )
+    .unwrap();
     let program = generate_classfiles_with_entry(&ir, "main");
     let methods = class_methods(program.class("VelnProgram.class").unwrap());
     for (name, count) in [

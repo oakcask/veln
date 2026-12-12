@@ -1,5 +1,8 @@
 //! Source-linked checked core representation.
 
+mod complete;
+pub use complete::{CompleteProgram, CoreCompletionError};
+
 pub mod model;
 pub mod readiness;
 pub mod types;

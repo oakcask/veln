@@ -202,6 +202,18 @@ enum BindingInferenceChange {
     CompletedGenericCall {
         callee: NodeId,
     },
+    PatternBinding {
+        node_id: NodeId,
+        previous: Option<crate::semantic_model::GroundType>,
+    },
+    CompletedExpression {
+        node_id: NodeId,
+        previous: Option<crate::semantic_model::GroundType>,
+    },
+    EqualityOperand {
+        node_id: NodeId,
+        previous: Option<crate::semantic_model::GroundType>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

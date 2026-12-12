@@ -10,6 +10,7 @@ impl<'a> FunctionChecker<'a> {
         constructor: AdtConstructor,
     ) -> Type {
         let diagnostic_count = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         let has_aggregate_context = expected.is_some()
             && Type::is_compiler_covariant_identity(&constructor.descriptor.identity());
         let expected = expected
@@ -33,7 +34,9 @@ impl<'a> FunctionChecker<'a> {
                 &inferred_base,
             );
         }
-        adt::refined_constructed_type_from_args(constructor, type_args)
+        let inferred = adt::refined_constructed_type_from_args(constructor, type_args);
+        self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
+        inferred
     }
 
     fn infer_constructor_type_args(

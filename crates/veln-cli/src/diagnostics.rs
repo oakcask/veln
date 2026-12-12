@@ -258,6 +258,32 @@ mod tests {
     }
 
     #[test]
+    fn human_core_completion_failure_keeps_explanation_in_a_related_note() {
+        let mut diagnostic = Diagnostic::new(
+            "core.type_incomplete",
+            Severity::Error,
+            DiagnosticKind::Type,
+            "type is unresolved at the checked-core boundary",
+            Some(span("main.veln", 2, 3)),
+            JsonValue::object(Vec::<(String, JsonValue)>::new()),
+        );
+        diagnostic.related.push(JsonValue::object([
+            ("kind", JsonValue::string("completion_boundary")),
+            (
+                "message",
+                JsonValue::string("Type checking must complete this type before IR lowering."),
+            ),
+        ]));
+        assert_eq!(
+            diagnostic_human_lines(&diagnostic),
+            [
+                "main.veln:2:3: error[core.type_incomplete]: type is unresolved at the checked-core boundary",
+                "  note: Type checking must complete this type before IR lowering.",
+            ]
+        );
+    }
+
+    #[test]
     fn human_diagnostic_output_keeps_cause_in_related_note() {
         let mut diagnostic = Diagnostic::new(
             "effect.missing_public",

@@ -97,6 +97,8 @@ impl FunctionChecker<'_> {
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor<'_>,
     ) -> Type {
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         let matching_expected = expected
             .filter(|expected| adt::type_matches_descriptor(&expected.ty, constructor.descriptor));
         let inferred_args = matching_expected
@@ -117,6 +119,7 @@ impl FunctionChecker<'_> {
             }
             return inferred;
         }
+        self.retain_expression_type(expr, &inferred, diagnostics_before, rejected_before);
         inferred
     }
 

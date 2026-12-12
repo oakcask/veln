@@ -1,7 +1,7 @@
 use veln_ast::NodeId;
 use veln_core::{
-    CheckedProgram, CoreBlocker, CoreCallTarget, CoreCallbackTarget, CoreExpr, CoreExprKind,
-    CoreReadiness, CoreSchemaRefinementPlan, CoreSchemaRefinementPlanNode, CoreStmt, CoreStmtKind,
+    CompleteProgram, CoreCallTarget, CoreCallbackTarget, CoreExpr, CoreExprKind,
+    CoreSchemaRefinementPlan, CoreSchemaRefinementPlanNode, CoreStmt, CoreStmtKind,
 };
 
 use crate::{
@@ -31,19 +31,21 @@ impl ExpressionLowering {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IrLowerError {
-    Blocked(CoreBlocker),
     UnresolvedCallTarget { node_id: NodeId, symbol: String },
     ValueCallMissingCallsite { node_id: NodeId, symbol: String },
     MissingExpression { node_id: NodeId },
     Hole { node_id: NodeId },
 }
 
-pub fn lower_checked_core(program: &CheckedProgram) -> Result<TypedProgram, IrLowerError> {
-    if let CoreReadiness::Blocked(blockers) = &program.readiness
-        && let Some(blocker) = blockers.first()
-    {
-        return Err(IrLowerError::Blocked(blocker.clone()));
-    }
+/// Lower only a validated complete core snapshot.
+///
+/// ```compile_fail
+/// fn skip_completion(program: &veln_core::CheckedProgram) {
+///     let _ = veln_ir::lower_checked_core(program);
+/// }
+/// ```
+pub fn lower_checked_core(program: &CompleteProgram<'_>) -> Result<TypedProgram, IrLowerError> {
+    let program = program.as_checked();
 
     let functions = program
         .functions

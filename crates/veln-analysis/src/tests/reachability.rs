@@ -179,3 +179,84 @@ fn reachable_lowering_does_not_diagnose_blocked_exact_alias_fallback_body() {
         );
     }
 }
+
+#[test]
+fn reachable_companion_keeps_private_parameters_inferred_before_pruning() {
+    let fixture = TempProject::new("companion-private-inference");
+    fixture.write(
+        "math.veln",
+        concat!(
+            "fn emit(value) -> () effects [stdio]\n stdio::println(value)\nend\n",
+            "pub fn production() -> () effects [stdio]\n emit(\"production\")\nend\n",
+        ),
+    );
+    fixture.write(
+        "math.test.veln",
+        "use math\ntest companion() -> () effects [stdio]\n math::emit(\"companion\")\nend\n",
+    );
+    let project = Project::discover(fixture.root(), &[PathBuf::from("math.test.veln")]).unwrap();
+    let analysis = analyze_project(project, DoctestMode::Exclude);
+    assert!(
+        analysis.checked_diagnostics().is_empty(),
+        "{:#?}",
+        analysis.checked_diagnostics()
+    );
+    let entry = analysis
+        .module
+        .functions
+        .iter()
+        .find(|function| function.kind == FunctionKind::Test)
+        .unwrap();
+    let reachable = analysis.lower_reachable_function(entry);
+    assert!(
+        reachable.lowered.diagnostics.is_empty(),
+        "{:#?}",
+        reachable.lowered.diagnostics
+    );
+    assert!(reachable.lowered.ir.is_some());
+    let core = reachable.lowered.core.unwrap();
+    let emit = core
+        .functions
+        .iter()
+        .find(|function| function.name.ends_with("$emit") || function.name == "emit")
+        .unwrap();
+    assert_eq!(emit.params[0].ty, veln_core::CoreType::string());
+    assert!(
+        core.functions.iter().all(
+            |function| !function.name.ends_with("$production") && function.name != "production"
+        )
+    );
+}
+
+#[test]
+fn reachable_standard_observation_bodies_publish_completed_facts() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/specification/run/observability-buffered-json-lines-host-boundary");
+    let project = Project::discover(
+        root,
+        &[PathBuf::from("main.veln"), PathBuf::from("clock.veln")],
+    )
+    .unwrap();
+    let analysis = analyze_project(project, DoctestMode::Exclude);
+    assert!(
+        analysis.checked_diagnostics().is_empty(),
+        "{:#?}",
+        analysis.checked_diagnostics()
+    );
+    let reachable = analysis.lower_reachable_entry("main", FunctionKind::Function);
+    assert!(
+        reachable.lowered.diagnostics.is_empty(),
+        "{:#?}",
+        reachable.lowered.diagnostics
+    );
+    assert!(reachable.lowered.ir.is_some());
+    assert!(
+        reachable
+            .lowered
+            .core
+            .unwrap()
+            .functions
+            .iter()
+            .any(|function| function.name.ends_with("$drain_buffered_export_batch"))
+    );
+}

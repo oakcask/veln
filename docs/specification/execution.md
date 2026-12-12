@@ -404,6 +404,33 @@ function-value selection remain unsupported.
 
 ## Runtime readiness and host boundaries
 
+Typed IR requires a complete checked-Core snapshot. Readiness must be
+`Complete`, and every retained type position must be free of unresolved
+`Unknown` types, including nested container, record and callable types. The
+check covers declarations, module initializers, local bindings, deferred
+captures, expression children, hidden call-site values and handler context
+arguments, not only reachable call results. A blocked snapshot cannot enter IR
+lowering even if its blocker list is empty. The immutable completion witness
+borrows that snapshot; it cannot certify a subsequently mutated program.
+
+Legitimate empty-value erasure remains
+distinct from an unresolved type. Bound declaration parameters also remain
+valid; completion does not require every generic declaration to be specialized.
+If otherwise ready Core contains an unresolved type, the compiler reports
+`core.type_incomplete` at the retained source span and emits no typed IR. The
+explanation remains a related note. Core completion tests and the checked
+pipeline regression inject unresolved types independently of the checker;
+compile-fail examples ensure raw or mutable Core cannot bypass the IR boundary.
+
+Reachable execution retains parameter types inferred from the complete
+application before pruning unreachable bodies. Pruning does not discard the
+constraints that completed a retained private function. Every retained body,
+including a selected standard-library body, supplies its checked type facts
+before Core construction. The
+[`reachability regressions`](../../crates/veln-analysis/src/tests/reachability.rs)
+check private companion calls and reachable standard bodies without restoring
+unreachable application bodies to the executable program.
+
 Building the JVM backend requires `javac` major version 25 or newer. The build
 checks the selected compiler version before runtime compilation, reports both
 required major 25 and the detected older major, and compiles the bundled

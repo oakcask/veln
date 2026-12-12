@@ -133,7 +133,18 @@ impl<'a> FunctionChecker<'a> {
                 return self.infer_builtin_binary_call(name, left, right);
             }
         }
+        let equality_context = matches!(op, BinaryOp::Equal | BinaryOp::NotEqual)
+            .then(|| {
+                self.equality_constructor_context(left, right)
+                    .or_else(|| self.equality_constructor_context(right, left))
+            })
+            .flatten();
         let (operand_type, result_type) = binary_operator_types(op, numeric_type);
+        let operand_type = equality_context
+            .as_ref()
+            .map_or(operand_type, |(_, ty)| ty.as_type().clone());
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         let expected = ExpectedType {
             ty: operand_type,
             source: ExpectedTypeSource::Inferred,
@@ -158,7 +169,69 @@ impl<'a> FunctionChecker<'a> {
             &expected,
             "operator_operand",
         );
+        if self.diagnostics.len() == diagnostics_before
+            && self.rejected_call_applications == rejected_before
+            && let Some((node_id, context)) = equality_context
+        {
+            let previous = self
+                .checked_call_types
+                .equality_operands
+                .insert(node_id, context);
+            if !self.binding_inference_transactions.is_empty() {
+                self.binding_inference_changes
+                    .push(BindingInferenceChange::EqualityOperand { node_id, previous });
+            }
+        }
         result_type
+    }
+
+    // A known peer supplies context only to an owner-matched nullary
+    // constructor, not to arbitrary heterogeneous equality operands.
+    fn equality_constructor_context(
+        &self,
+        operand: &Expr,
+        peer: &Expr,
+    ) -> Option<(NodeId, crate::semantic_model::GroundType)> {
+        let ExprKind::NamePath { segments, .. } = &operand.kind else {
+            return None;
+        };
+        if self.shallow_expr_type(operand).is_some() {
+            return None;
+        }
+        let context =
+            crate::semantic_model::GroundType::try_from(self.shallow_expr_type(peer)?).ok()?;
+        let descriptor = self.environment.adts.descriptor_for_type_prefer_module(
+            context.as_type(),
+            self.function.module_name.as_deref(),
+        )?;
+        self.environment
+            .adts
+            .constructor_for_descriptor(
+                segments,
+                descriptor,
+                self.function.module_name.as_deref(),
+                &self.resolution_uses,
+            )
+            .filter(|constructor| constructor.variant.payload_fields.is_empty())?;
+        // A peer's selected variant supplies ordinary payload arguments, not
+        // a requirement that the compared constructor has that same variant.
+        let context = match context.into_type() {
+            Type::VariantRefinement {
+                name,
+                identity,
+                args,
+                ..
+            } => Type::Named {
+                name,
+                identity,
+                args,
+            },
+            ty => ty,
+        };
+        Some((
+            operand.node_id,
+            crate::semantic_model::GroundType::try_from(context).ok()?,
+        ))
     }
 
     fn binary_numeric_operand_type(
