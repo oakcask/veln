@@ -298,6 +298,7 @@ fn collect_type_constraints(
         #[cfg(test)]
         variance_solver_counters::record_collection_visit();
         match ty {
+            Type::RecoverySlot(_) => {}
             Type::Named {
                 name,
                 identity,

@@ -168,17 +168,16 @@ fn collect_recovery_replacements(
     replacements: &mut Vec<RecoveredType>,
 ) -> bool {
     match ty {
-        ty @ Type::Named { args, .. } => {
-            if ty.is_recovery_slot() {
-                let Some(Some(child)) = child_refinements.next() else {
-                    return false;
-                };
-                replacements.push(child);
-                return true;
-            }
-            args.iter()
-                .all(|arg| collect_recovery_replacements(arg, child_refinements, replacements))
+        Type::RecoverySlot(_) => {
+            let Some(Some(child)) = child_refinements.next() else {
+                return false;
+            };
+            replacements.push(child);
+            true
         }
+        Type::Named { args, .. } => args
+            .iter()
+            .all(|arg| collect_recovery_replacements(arg, child_refinements, replacements)),
         Type::VariantRefinement { args, .. } => args
             .iter()
             .all(|arg| collect_recovery_replacements(arg, child_refinements, replacements)),
@@ -204,10 +203,8 @@ fn collect_recovery_replacements(
 }
 
 fn replace_recovery_slots(ty: Type, replacements: &mut impl Iterator<Item = Type>) -> Type {
-    if ty.is_recovery_slot() {
-        return replacements.next().unwrap_or(Type::Unknown);
-    }
     match ty {
+        Type::RecoverySlot(_) => replacements.next().unwrap_or(Type::Unknown),
         Type::Unknown => Type::Unknown,
         Type::Named {
             name,

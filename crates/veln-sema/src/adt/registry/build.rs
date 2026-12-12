@@ -413,6 +413,7 @@ impl AdtRegistry {
                     let mut work = vec![ty];
                     while let Some(ty) = work.pop() {
                         match ty {
+                            Type::RecoverySlot(_) => {}
                             Type::Named { name, args, .. }
                             | Type::VariantRefinement { name, args, .. } => {
                                 if let Some(target) = self.unique_descriptor_for_type_path_in_owner(

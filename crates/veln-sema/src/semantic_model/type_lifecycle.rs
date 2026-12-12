@@ -81,6 +81,7 @@ fn process_type_clone_task<'a>(
 fn queue_type_clone<'a>(ty: &'a Type, tasks: &mut Vec<TypeCloneTask<'a>>, cloned: &mut Vec<Type>) {
     record_type_clone_node();
     match ty {
+        Type::RecoverySlot(index) => cloned.push(Type::RecoverySlot(*index)),
         Type::Unknown => cloned.push(Type::Unknown),
         Type::Named {
             name,
@@ -231,6 +232,7 @@ pub(crate) fn drop_type_iteratively(root: Type) {
     let mut pending = vec![root];
     while let Some(ty) = pending.pop() {
         match ty {
+            Type::RecoverySlot(_) => {}
             Type::Unknown => {}
             Type::Named { args, .. } => pending.extend(args),
             Type::VariantRefinement {
@@ -263,6 +265,26 @@ pub(crate) fn drop_type_iteratively(root: Type) {
 #[cfg(test)]
 mod tests {
     use super::{Type, TypeArgs, measure_type_clone_nodes};
+
+    #[test]
+    fn recovery_slots_have_structural_identity_and_survive_type_rebuilding() {
+        let slot = Type::recovery_slot(7);
+        assert_eq!(slot, Type::RecoverySlot(7));
+        assert_ne!(slot, Type::RecoverySlot(8));
+        // Source or registry names cannot impersonate an internal recovery slot.
+        assert_ne!(
+            slot,
+            Type::resolved_named("", "internal:recovery-slot:7", vec![])
+        );
+        assert_eq!(slot.clone(), slot);
+        assert_eq!(
+            slot.map_structure(&mut Clone::clone, &mut |a| a.to_vec()),
+            slot
+        );
+        assert!(!slot.contains_unknown());
+        assert!(!slot.contains_variant_refinement());
+        assert_eq!(slot.render(), "");
+    }
 
     #[test]
     fn extending_empty_type_arguments_keeps_other_types_empty() {

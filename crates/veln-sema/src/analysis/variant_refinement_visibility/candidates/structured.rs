@@ -104,6 +104,7 @@ fn collect_type_exposures<'a>(
     candidates: &mut Vec<RefinementExposureCandidate>,
 ) {
     match ty {
+        Type::RecoverySlot(_) => {}
         Type::Named { name, args, .. } => {
             collect_named_type_exposures(context, name, args, refinements, path, candidates);
         }

@@ -48,6 +48,8 @@ fn queue_structural_cover_pair<'a>(
     pending: &mut Vec<(&'a Type, &'a Type)>,
 ) -> bool {
     match (cover, covered) {
+        (Type::RecoverySlot(left), Type::RecoverySlot(right)) => left == right,
+        (Type::RecoverySlot(_), _) | (_, Type::RecoverySlot(_)) => false,
         (Type::Function { .. }, Type::Function { .. }) => {
             queue_compatible_function_shape(cover, covered, pending)
         }
@@ -254,6 +256,7 @@ fn type_contains_function(ty: &Type, cache: &mut HashMap<*const Type, bool>) -> 
         }
         if expanded {
             let contains = match current {
+                Type::RecoverySlot(_) => false,
                 Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
                     args.iter().any(|child| cache[&std::ptr::from_ref(child)])
                 }
@@ -268,6 +271,7 @@ fn type_contains_function(ty: &Type, cache: &mut HashMap<*const Type, bool>) -> 
         }
         record_function_scan_node();
         match current {
+            Type::RecoverySlot(_) => { cache.insert(key, false); },
             Type::Function { .. } => {
                 cache.insert(key, true);
             }

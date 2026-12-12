@@ -18,6 +18,7 @@ pub(super) fn format_neutral_schema_written_constructors_are_visible(
 ) -> bool {
     let context = (module, current_module, current_package, adts, traversal);
     match ty {
+        Type::RecoverySlot(_) => true,
         Type::Named { name, args, .. } => named_constructors_are_visible(context, name, args),
         Type::VariantRefinement {
             name,
@@ -259,6 +260,7 @@ fn written_type_contains_adt_refinement(
     ty: &Type,
 ) -> bool {
     match ty {
+        Type::RecoverySlot(_) => false,
         Type::Named { name, args, .. } => {
             name.rsplit_once("::").is_some_and(|(base, _)| {
                 let base = Type::named(base, args.to_vec());

@@ -56,6 +56,7 @@ impl TypeEnvironment {
     fn annotation_effects_are_accepted(&self, ty: &Type, caller: &veln_ast::Function) -> bool {
         let accepts = |ty: &Type| self.annotation_effects_are_accepted(ty, caller);
         match ty {
+            Type::RecoverySlot(_) => true,
             Type::Function {
                 params,
                 variadic,
