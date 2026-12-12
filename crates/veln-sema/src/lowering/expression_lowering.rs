@@ -7,6 +7,13 @@ use crate::types::ModuleValueLookup;
 
 impl<'a> CoreLowerer<'a> {
     pub(super) fn lower_expr(&mut self, expr: &Expr, expected: Option<&CoreType>) -> CoreExpr {
+        let checked_context = self
+            .checked_call_types
+            .equality_operands
+            .get(&expr.node_id)
+            .or_else(|| self.checked_call_types.constructed_types.get(&expr.node_id))
+            .map(|ty| core_type(ty.as_type()));
+        let expected = checked_context.as_ref().or(expected);
         match &expr.kind {
             ExprKind::Missing | ExprKind::Hole { .. } | ExprKind::NamePath { .. } => {
                 self.lower_reference_expr(expr, expected)

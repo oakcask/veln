@@ -53,7 +53,17 @@ impl NamedTypeArguments for CoreType {
     }
 
     fn matches_adt_descriptor(&self, descriptor: &AdtDescriptor) -> bool {
-        matches!(self, Self::Named { name, .. } if name == &descriptor.type_name)
+        let Self::Named { name, .. } = self else {
+            return false;
+        };
+        // Alias descriptors preserve their written name, while constructed
+        // Core types use the canonical nominal name from the same owner.
+        name == &descriptor.type_name
+            || descriptor
+                .identity()
+                .rsplit("::")
+                .next()
+                .is_some_and(|canonical| name == canonical)
     }
 }
 

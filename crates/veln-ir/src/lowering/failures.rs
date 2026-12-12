@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn blocked_readiness_returns_first_blocker_before_lowering_body() {
+fn blocked_readiness_cannot_produce_a_complete_snapshot() {
     let module = fixture_ids();
     let surface = main_function(&module);
     let invalid_expr = expr_line(&surface.body[2]);
@@ -35,10 +35,10 @@ fn blocked_readiness_returns_first_blocker_before_lowering_body() {
         readiness: CoreReadiness::Blocked(vec![first.clone(), second]),
     };
 
-    assert_eq!(
-        lower_checked_core(&program),
-        Err(IrLowerError::Blocked(first))
-    );
+    assert!(matches!(
+        CompleteProgram::try_from(&program),
+        Err(CoreCompletionError::Blocked(blockers)) if blockers.first() == Some(&first)
+    ));
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn complete_program_reports_unresolved_call_target_with_call_node() {
             CoreStmtKind::Return {
                 expr: core_expr(
                     call,
-                    CoreType::Unknown,
+                    CoreType::unit(),
                     CoreExprKind::Call {
                         target: CoreCallTarget::Unresolved("missing".to_string()),
                         args: Vec::new(),
@@ -66,7 +66,7 @@ fn complete_program_reports_unresolved_call_target_with_call_node() {
 
     assert_ne!(call.node_id, callee.node_id);
     assert_eq!(
-        lower_checked_core(&program),
+        lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture")),
         Err(IrLowerError::UnresolvedCallTarget {
             node_id: call.node_id,
             symbol: "missing".to_string()
@@ -101,7 +101,7 @@ fn complete_program_rejects_value_call_without_callsite_metadata() {
     }]);
 
     assert_eq!(
-        lower_checked_core(&program),
+        lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture")),
         Err(IrLowerError::ValueCallMissingCallsite {
             node_id: call.node_id,
             symbol: "mapper".to_string(),
@@ -133,13 +133,16 @@ fn complete_program_rejects_missing_and_hole_expressions() {
             body: CoreCleanupRegion::new(vec![core_stmt(
                 &surface.body[0],
                 CoreStmtKind::Return {
-                    expr: core_expr(expr, CoreType::Unknown, kind),
+                    expr: core_expr(expr, CoreType::unit(), kind),
                 },
             )]),
             ..function_shell(surface)
         }]);
 
-        assert_eq!(lower_checked_core(&program), Err(expected));
+        assert_eq!(
+            lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture")),
+            Err(expected)
+        );
     }
 }
 
@@ -180,7 +183,7 @@ fn complete_program_reports_missing_expression_from_nested_record_field() {
                         CoreRecordField {
                             node_id: value.node_id,
                             name: "value".to_string(),
-                            expr: core_expr(&value.expr, CoreType::Unknown, CoreExprKind::Missing),
+                            expr: core_expr(&value.expr, CoreType::unit(), CoreExprKind::Missing),
                             span: value.span.clone(),
                         },
                     ]),
@@ -191,7 +194,7 @@ fn complete_program_reports_missing_expression_from_nested_record_field() {
     }]);
 
     assert_eq!(
-        lower_checked_core(&program),
+        lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture")),
         Err(IrLowerError::MissingExpression {
             node_id: value.expr.node_id
         })
@@ -212,12 +215,12 @@ fn complete_program_reports_unresolved_call_target_from_nested_call_argument() {
             CoreStmtKind::Return {
                 expr: core_expr(
                     outer_call,
-                    CoreType::Unknown,
+                    CoreType::unit(),
                     CoreExprKind::Call {
                         target: CoreCallTarget::Function("wrap".to_string()),
                         args: vec![core_expr(
                             inner_call,
-                            CoreType::Unknown,
+                            CoreType::unit(),
                             CoreExprKind::Call {
                                 target: CoreCallTarget::Unresolved("missing".to_string()),
                                 args: Vec::new(),
@@ -231,7 +234,7 @@ fn complete_program_reports_unresolved_call_target_from_nested_call_argument() {
     }]);
 
     assert_eq!(
-        lower_checked_core(&program),
+        lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture")),
         Err(IrLowerError::UnresolvedCallTarget {
             node_id: inner_call.node_id,
             symbol: "missing".to_string()

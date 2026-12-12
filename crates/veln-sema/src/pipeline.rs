@@ -2,8 +2,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 use veln_ast::{FunctionKind, PublicAliasKind, SurfaceModule, Visibility};
-use veln_core::CheckedProgram;
-use veln_diagnostics::{Diagnostic, Severity};
+use veln_core::{CheckedProgram, CompleteProgram, CoreCompletionError};
+use veln_diagnostics::{Diagnostic, DiagnosticKind, JsonValue, Severity};
 use veln_ir::{TypedProgram, lower_checked_core};
 
 use crate::analysis::{
@@ -26,6 +26,8 @@ use crate::types::{
     prepare_reusable_standard_environment,
 };
 
+#[cfg(test)]
+mod core_completion_tests;
 mod declaration_checks;
 mod diagnostic_ordering;
 mod identifier_casing;
@@ -578,6 +580,7 @@ pub fn lower_project_reachable_surface_module_with_standard_environment(
 
 pub fn lower_project_reachable_surface_modules_with_standard_environment_and_target(
     reachable_module: &SurfaceModule,
+    application_module: &SurfaceModule,
     selected_standard_module: &SurfaceModule,
     standard: &ReusableStandardEnvironment,
     selected_function: Option<&veln_ast::Function>,
@@ -587,7 +590,7 @@ pub fn lower_project_reachable_surface_modules_with_standard_environment_and_tar
             return (lowered_internal_failure(vec![failure.diagnostic()]), None);
         }
         let environment = TypeEnvironment::from_application_module_with_standard(
-            reachable_module,
+            application_module,
             selected_standard_module,
             standard,
         );
@@ -608,11 +611,9 @@ fn lower_project_reachable_surface_module_with_environment(
     if let Err(failure) = validate_source_less_lookup_registries() {
         return lowered_internal_failure(vec![failure.diagnostic()]);
     }
-    let analysis = analyze_surface_module_with_environment(
-        module,
-        &environment,
-        should_validate_standard_bodies(module),
-    );
+    // Execution emits the selected standard bodies too. Their checked facts
+    // cannot be omitted merely because the program also contains application code.
+    let analysis = analyze_surface_module_with_environment(module, &environment, true);
     lower_analyzed_surface_module_with_environment(
         module,
         analysis.diagnostics,
@@ -675,8 +676,8 @@ fn lower_analyzed_surface_module_with_environment(
     let ir = if diagnostics.iter().any(blocks_core_lowering) {
         None
     } else {
-        lower_checked_core(&lowered_core.program)
-            .ok()
+        complete_core_for_ir(&lowered_core.program, &mut diagnostics)
+            .and_then(|complete| lower_checked_core(&complete).ok())
             .map(|mut ir| {
                 ir.schema_decoders = schema::ir::schema_decode_specs(module);
                 ir
@@ -689,6 +690,39 @@ fn lower_analyzed_surface_module_with_environment(
         ir,
         unpublished_declarations,
         module_value_publication,
+    }
+}
+
+fn complete_core_for_ir<'a>(
+    program: &'a CheckedProgram,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Option<CompleteProgram<'a>> {
+    match CompleteProgram::try_from(program) {
+        Ok(complete) => Some(complete),
+        Err(CoreCompletionError::Blocked(_)) => None,
+        Err(CoreCompletionError::UnknownType { node_id, span }) => {
+            let mut diagnostic = Diagnostic::new(
+                "core.type_incomplete",
+                Severity::Error,
+                DiagnosticKind::Type,
+                "type is unresolved at the checked-core boundary",
+                Some(span),
+                JsonValue::object([
+                    ("phase", JsonValue::string("core")),
+                    ("node_id", JsonValue::string(node_id.display("core"))),
+                    ("reason", JsonValue::string("unknown_type")),
+                ]),
+            );
+            diagnostic.related.push(JsonValue::object([
+                ("kind", JsonValue::string("completion_boundary")),
+                (
+                    "message",
+                    JsonValue::string("Type checking must complete this type before IR lowering."),
+                ),
+            ]));
+            diagnostics.push(diagnostic);
+            None
+        }
     }
 }
 

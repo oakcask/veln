@@ -355,7 +355,11 @@ impl<'a> CoreLowerer<'a> {
             | PatternKind::Unit => Vec::new(),
             PatternKind::Binding(name) => vec![CoreBinding {
                 name: name.clone(),
-                ty: scrutinee_type.clone(),
+                ty: self
+                    .checked_call_types
+                    .pattern_bindings
+                    .get(&pattern.node_id)
+                    .map_or_else(|| scrutinee_type.clone(), |ty| core_type(ty.as_type())),
             }],
             PatternKind::Record(fields) => fields
                 .iter()

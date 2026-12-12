@@ -25,7 +25,8 @@ fn lower_module_value_preserves_declaration_and_reference_identity() {
         span: surface.span.clone(),
     });
 
-    let ir = lower_checked_core(&program).expect("module value should lower");
+    let ir = lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture"))
+        .expect("module value should lower");
     assert_lowered_module_value(&ir.module_values[0], surface, expr, &identity);
 }
 
@@ -118,7 +119,8 @@ fn lower_complete_program_preserves_function_shape_and_calls() {
         &result_unit,
     )]);
 
-    let ir = lower_checked_core(&program).expect("complete core should lower");
+    let ir = lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture"))
+        .expect("complete core should lower");
 
     assert_eq!(ir.functions.len(), 1);
     let function = &ir.functions[0];
@@ -317,7 +319,8 @@ fn lower_preserves_contracts_result_binding_dict_match_and_builtin_targets() {
     assert_surface_callee_ids(surface);
     let program = complete_program(vec![contracts_and_builtins_fixture(surface)]);
 
-    let ir = lower_checked_core(&program).expect("complete core should lower");
+    let ir = lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture"))
+        .expect("complete core should lower");
     let function = &ir.functions[0];
     assert_contract_and_effects(function);
     assert_match_statement(function);

@@ -497,6 +497,7 @@ impl ProjectAnalysis {
             Ok(standard) => {
                 veln_sema::lower_project_reachable_surface_modules_with_standard_environment_and_target(
                     &module,
+                    &self.module,
                     &self.selected_standard,
                     &standard.environment,
                     selected_function,

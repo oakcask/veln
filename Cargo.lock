@@ -429,6 +429,7 @@ version = "0.1.0"
 dependencies = [
  "veln-ast",
  "veln-source",
+ "veln-syntax",
 ]
 
 [[package]]

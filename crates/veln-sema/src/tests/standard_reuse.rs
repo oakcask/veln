@@ -27,6 +27,7 @@ fn reachable_lowering_without_selected_function_returns_no_target() {
     let (lowered, target) =
         lower_project_reachable_surface_modules_with_standard_environment_and_target(
             &application.module,
+            &application.module,
             &standard,
             &reusable,
             None,

@@ -1,6 +1,34 @@
 use super::*;
 
 impl FunctionChecker<'_> {
+    pub(in crate::analysis::body) fn retain_constructed_type(
+        &mut self,
+        expr: &Expr,
+        ty: &Type,
+        diagnostics_before: usize,
+        rejected_before: usize,
+    ) {
+        if self.diagnostics.len() != diagnostics_before
+            || self.rejected_call_applications != rejected_before
+        {
+            return;
+        }
+        let Ok(ty) = crate::semantic_model::GroundType::try_from(ty.clone()) else {
+            return;
+        };
+        let previous = self
+            .checked_call_types
+            .constructed_types
+            .insert(expr.node_id, ty);
+        if !self.binding_inference_transactions.is_empty() {
+            self.binding_inference_changes
+                .push(BindingInferenceChange::ConstructedType {
+                    node_id: expr.node_id,
+                    previous,
+                });
+        }
+    }
+
     pub(in crate::analysis) fn fresh_transparent_alias_group(
         &mut self,
         feasible_type: Type,
@@ -188,7 +216,10 @@ impl FunctionChecker<'_> {
                     BindingInferenceChange::PendingGenericCall { group, .. } => {
                         *group < parent.alias_group_count
                     }
-                    BindingInferenceChange::CompletedGenericCall { .. } => true,
+                    BindingInferenceChange::CompletedGenericCall { .. }
+                    | BindingInferenceChange::ConstructedType { .. }
+                    | BindingInferenceChange::EqualityOperand { .. }
+                    | BindingInferenceChange::PatternBinding { .. } => true,
                 }));
         } else {
             self.binding_inference_changes.clear();
@@ -206,6 +237,33 @@ impl FunctionChecker<'_> {
                 BindingInferenceChange::Binding { index, ty } => self.bindings[index].ty = ty,
                 BindingInferenceChange::PendingGenericCall { group, pending } => {
                     self.transparent_alias_groups[group].pending_generic_call = Some(pending);
+                }
+                BindingInferenceChange::PatternBinding { node_id, previous } => {
+                    if let Some(previous) = previous {
+                        self.checked_call_types
+                            .pattern_bindings
+                            .insert(node_id, previous);
+                    } else {
+                        self.checked_call_types.pattern_bindings.remove(&node_id);
+                    }
+                }
+                BindingInferenceChange::ConstructedType { node_id, previous } => {
+                    if let Some(previous) = previous {
+                        self.checked_call_types
+                            .constructed_types
+                            .insert(node_id, previous);
+                    } else {
+                        self.checked_call_types.constructed_types.remove(&node_id);
+                    }
+                }
+                BindingInferenceChange::EqualityOperand { node_id, previous } => {
+                    if let Some(previous) = previous {
+                        self.checked_call_types
+                            .equality_operands
+                            .insert(node_id, previous);
+                    } else {
+                        self.checked_call_types.equality_operands.remove(&node_id);
+                    }
                 }
                 BindingInferenceChange::CompletedGenericCall { callee } => {
                     self.checked_call_types.generic.remove(&callee);

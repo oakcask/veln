@@ -71,6 +71,29 @@ the payload. This partial-context composition is also checked with a
 source-declared recursive ADT in
 `crates/veln-sema/src/tests/prelude_list_schemes.rs`.
 
+Completed constructor and aggregate expression types are retained from the
+checker for Core lowering. This includes alias-qualified empty constructors,
+nested payload constraints and aggregate members whose payload context comes
+from another member. Lowering consumes those checked types rather than deriving
+a different instance from the first payload or element. Rejected enclosing
+invocations publish none of these tentative facts. The construction and
+aggregate regressions in
+`crates/veln-sema/src/pipeline/core_completion_tests.rs` check this boundary.
+
+For `==` and `!=`, an independently known operand type can supply ordinary
+payload context to the other operand when that operand is a nullary constructor
+of the same nominal ADT. For example, comparing an `Option<String>` value with
+`None`, in either order, completes that constructor as `Option<String>`; comparing
+`Some(1)` with `None` supplies `Int`, not a requirement that both variants be
+`Some`. Constructor lookup preserves the declaration owner, and this rule does
+not impose same-type context on arbitrary heterogeneous equality operands. The
+checker retains the completed constructor context for Core lowering, and a
+rejected enclosing call does not publish it. Two unconstrained empty constructors
+do not supply one another a default payload type and produce no executable IR.
+The compiler regressions in
+`crates/veln-sema/src/pipeline/core_completion_tests.rs` check retained literal
+Core types, both operand orders, source ADTs, ambiguity and rollback.
+
 The standard prelude byte vocabulary uses `Byte` for one byte value,
 `ByteChunk` for an immutable owned byte sequence, `ByteView` for a bounded
 immutable view into byte data, `ByteCount` for byte lengths and consumed or
@@ -2248,6 +2271,12 @@ A binding pattern has the scrutinee type. `Some(value)`,
 `Result::Err(error)`, `Cons(head, tail)`, and `List::Cons(head, tail)`, and
 source-declared constructor patterns bind their payload patterns to the
 corresponding descriptor argument when the scrutinee type is known.
+Completed match-pattern binding types are retained from the checker for Core
+lowering, including nested constructor payloads. Another module's same-spelled
+ADT does not change those binding types when declarations are reordered; a
+rejected enclosing invocation publishes none of its tentative pattern facts.
+The declaration-order and rejection regressions in
+`crates/veln-sema/src/pipeline/core_completion_tests.rs` exercise this boundary.
 Source-declared constructor patterns may use bare, type-qualified,
 import-alias-qualified, or import-alias-and-type-qualified names when the
 constructor is visible. A qualified constructor pattern whose final segment is

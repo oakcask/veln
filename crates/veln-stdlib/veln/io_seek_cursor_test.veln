@@ -32,9 +32,9 @@ type State
 end
 
 pub type CursorObservation
-	Known(offset: Int)
-	Unknown
-	Closed
+	pub Known(offset: Int)
+	pub Unknown
+	pub Closed
 end
 
 pub type Snapshot
