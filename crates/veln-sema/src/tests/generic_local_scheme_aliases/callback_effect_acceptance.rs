@@ -276,11 +276,7 @@ fn generic_local_scheme_aliases_nested_rejected_calls_do_not_authorize_outer_eff
                 let checked = facts(&module, "wrapper");
                 assert_eq!(
                     checked.generic.len(),
-                    if selected {
-                        2 + usize::from(inner == "inner")
-                    } else {
-                        1
-                    },
+                    if selected { 3 } else { 1 },
                     "{source}"
                 );
                 let after = checked

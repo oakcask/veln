@@ -87,7 +87,7 @@ fn joint_propagation_keeps_refined_success_payload_and_nominal_identity() {
             let instance = checked.generic.values().next().unwrap();
             let Type::VariantRefinement {
                 identity, variants, ..
-            } = &instance.result
+            } = instance.result.as_type()
             else {
                 panic!("unexpected success type: {:?}", instance.result)
             };

@@ -158,9 +158,7 @@ fn mixed_rejection_orbit_controls_keep_accepted_calls_and_written_effects() {
                 assert_eq!(
                     checked.generic.len(),
                     usize::from(
-                        !callback_rejected
-                            && control != "no_callback"
-                            && !["ordinary", "monomorphic"].contains(&route)
+                        !callback_rejected && control != "no_callback" && route != "monomorphic"
                     ),
                     "{source}"
                 );
@@ -265,7 +263,7 @@ fn assert_independent_later_instance(module: &SurfaceModule, source: &str, route
     let checked = facts(module, "later");
     assert_eq!(
         checked.generic.len(),
-        usize::from(!["ordinary", "monomorphic"].contains(&route)),
+        usize::from(route != "monomorphic"),
         "{source}"
     );
     if let Some(instance) = checked.generic.values().next() {
@@ -303,7 +301,7 @@ fn mixed_rejection_single_owner_and_valid_widened_recursion_keep_their_boundarie
             for name in ["a", "b"] {
                 assert_eq!(
                     facts(&module, name).generic.len(),
-                    usize::from(!["ordinary", "monomorphic"].contains(&route)),
+                    usize::from(route != "monomorphic"),
                     "{source}"
                 );
             }

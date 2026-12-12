@@ -230,7 +230,7 @@ fn assert_nested_completion_publication(module: &SurfaceModule, source: &str, ac
     let checked = facts(module, "wrapper");
     assert_eq!(
         checked.generic.len(),
-        if accepted { 3 } else { 2 },
+        if accepted { 4 } else { 2 },
         "{source}"
     );
     let kept = checked
@@ -250,13 +250,13 @@ fn assert_nested_completion_publication(module: &SurfaceModule, source: &str, ac
         accepted,
         "{source}"
     );
-    // The direct ordinary-only identity call uses its signature
-    // query during lowering, not the joint/local instance table.
-    assert!(
-        !checked
+    // The explicit inner instance survives only with its enclosing call.
+    assert_eq!(
+        checked
             .generic
             .values()
-            .any(|i| i.target_name == "identity")
+            .any(|i| i.target_name == "identity"),
+        accepted,
     );
     assert!(checked.generic_values.is_empty());
     assert!(checked.row_calls.is_empty());

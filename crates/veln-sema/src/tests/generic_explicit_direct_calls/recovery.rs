@@ -93,8 +93,10 @@ fn generic_explicit_wrong_value_arity_does_not_complete_a_shared_local() {
         " let good = first<Vec<String>>(xs, [\"good\"])\n",
         " ()\nend\n",
     ));
-    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-    // Value arity is diagnosed by checked lowering, after semantic recovery.
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    assert_eq!(diagnostics[0].id, "core.call_arity_mismatch");
+    assert_eq!(diagnostics[0].span.as_ref().unwrap().start.line, 6);
+    // Semantic admission rejects arity before publishing a checked instance.
     let lowered = lower_checked_surface_module(&module);
     assert_eq!(lowered.diagnostics.len(), 1, "{:#?}", lowered.diagnostics);
     assert_eq!(lowered.diagnostics[0].id, "core.call_arity_mismatch");

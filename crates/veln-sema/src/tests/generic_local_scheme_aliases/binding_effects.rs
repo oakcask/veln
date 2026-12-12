@@ -1,5 +1,4 @@
 use super::*;
-use veln_ast::{BodyLineKind, Expr, ExprKind};
 
 const NOISY: &str =
     "fn noisy<T>(value: T) -> T effects [stdio]\n stdio::println(\"body\")\n value\nend\n";
@@ -47,49 +46,21 @@ fn assert_binding_instance(source: &str, expected: Type) {
     assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
 }
 
-// Checked facts hold inferred/alias instances; explicit direct calls are
-// recorded by ExplicitCallTypes. Collect both representations before asserting.
+// Every accepted direct and alias instance is now retained by the checker.
 pub(super) fn binding_call_instances(
     module: &SurfaceModule,
 ) -> Vec<(String, crate::semantic_model::TypeArgs, Type)> {
-    let checked = facts(module, "wrapper");
-    let mut instances = checked
+    facts(module, "wrapper")
         .generic
         .values()
-        .map(|i| (i.target_name.clone(), i.params.clone(), i.result.clone()))
-        .collect::<Vec<_>>();
-    let env = TypeEnvironment::from_module(module);
-    let explicit = crate::call_resolution::generic::ExplicitCallTypes::new(
-        module,
-        &[env.function("noisy").unwrap().clone()],
-        &env,
-    );
-    fn collect(
-        expr: &Expr,
-        explicit: &crate::call_resolution::generic::ExplicitCallTypes,
-        instances: &mut Vec<(String, crate::semantic_model::TypeArgs, Type)>,
-    ) {
-        if let ExprKind::Call { callee, .. } = &expr.kind
-            && let Some(i) = explicit.get(callee, None, None)
-        {
-            instances.push((i.target_name.clone(), i.params.clone(), i.result.clone()));
-        }
-        expr.for_each_child(&mut |child| collect(child, explicit, instances));
-    }
-    let wrapper = module
-        .functions
-        .iter()
-        .find(|f| f.name.as_deref() == Some("wrapper"))
-        .unwrap();
-    for line in &wrapper.body {
-        match &line.kind {
-            BodyLineKind::Let { expr, .. } | BodyLineKind::Expr { expr } => {
-                collect(expr, &explicit, &mut instances)
-            }
-            _ => panic!(),
-        }
-    }
-    instances
+        .map(|i| {
+            (
+                i.target_name.clone(),
+                i.params.as_types().to_vec().into(),
+                i.result.as_type().clone(),
+            )
+        })
+        .collect()
 }
 
 #[test]

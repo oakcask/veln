@@ -94,19 +94,19 @@ fn generic_local_scheme_aliases_keep_schema_argument_effects() {
 }
 
 // Semantic acceptance is checked separately from the public effect diagnostic:
-// inferred instances, explicit declarations, and monotypes use different facts.
+// Generic calls retain checked instances; monotypes use declaration facts.
 fn assert_schema_call_types(
     module: &SurfaceModule,
     schema: SchemaArgument,
     monomorphic: bool,
-    callee: &str,
+    _callee: &str,
     source: &str,
 ) {
     let env = TypeEnvironment::from_module(module);
     let result = schema.declared_result(&env);
     let owner = env.function("noisy").unwrap();
     let checked = facts(module, "wrapper");
-    if !monomorphic && !callee.starts_with("noisy<") {
+    if !monomorphic {
         assert_eq!(checked.generic.len(), 1, "{source}");
         let instance = checked.generic.values().next().unwrap();
         assert_eq!(instance.target_name, owner.target_name);
@@ -114,42 +114,15 @@ fn assert_schema_call_types(
         assert_eq!(instance.result, result);
     } else {
         assert!(checked.generic.is_empty(), "{source}");
-        let (node_id, params, return_type) = if monomorphic {
-            (
-                owner.node_id,
-                owner.params.clone(),
-                owner.return_type.clone(),
-            )
-        } else {
-            let signature = explicit_schema_call_signature(module, &env);
-            (
-                signature.origin.node_id,
-                signature.params,
-                signature.return_type,
-            )
-        };
+        let (node_id, params, return_type) = (
+            owner.node_id,
+            owner.params.clone(),
+            owner.return_type.clone(),
+        );
         assert_eq!(node_id, owner.node_id);
         assert_eq!(params, [Type::vec(Type::int()), result.clone()]);
         assert_eq!(return_type, result);
     }
-}
-
-fn explicit_schema_call_signature(
-    module: &SurfaceModule,
-    env: &TypeEnvironment,
-) -> crate::call_resolution::TypeCallSignature {
-    let caller = module
-        .functions
-        .iter()
-        .find(|f| f.name.as_deref() == Some("wrapper"))
-        .unwrap();
-    let veln_ast::BodyLineKind::Let { expr, .. } = &caller.body[2].kind else {
-        panic!()
-    };
-    let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
-        panic!()
-    };
-    crate::call_resolution::generic::type_signature(callee, caller, env).unwrap()
 }
 
 #[test]

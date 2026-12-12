@@ -92,8 +92,12 @@ fn assert_function_selection_facts(module: &SurfaceModule, rejected: bool, compl
         }
     } else {
         assert_eq!(checked.generic_values.len(), 1);
-        assert_eq!(checked.generic.len(), 1);
-        let instance = checked.generic.values().next().unwrap();
+        assert_eq!(checked.generic.len(), 1 + usize::from(completion));
+        let instance = checked
+            .generic
+            .values()
+            .find(|i| i.target_name == "consume")
+            .unwrap();
         assert_eq!(instance.target_name, "consume");
         assert_eq!(instance.params.as_slice(), &[Type::int()]);
         assert_eq!(instance.result, Type::unit());

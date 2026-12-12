@@ -69,7 +69,7 @@ fn nested_argument_module(payload: &str, value: &str) -> SurfaceModule {
 
 fn assert_nested_instance(instance: &crate::semantic_model::GenericCallInstance, expected: Type) {
     assert_eq!(instance.target_name, "dependency/pkg::api::apply");
-    let Type::Named { identity, args, .. } = &instance.result else {
+    let Type::Named { identity, args, .. } = instance.result.as_type() else {
         panic!("expected Item")
     };
     assert!(
@@ -77,7 +77,7 @@ fn assert_nested_instance(instance: &crate::semantic_model::GenericCallInstance,
         "{identity}"
     );
     assert_eq!(args.as_slice(), &[expected]);
-    assert_eq!(instance.params[1], instance.result);
+    assert_eq!(&instance.params[1], instance.result.as_type());
     let Type::Function {
         params,
         return_type,
@@ -87,7 +87,10 @@ fn assert_nested_instance(instance: &crate::semantic_model::GenericCallInstance,
     else {
         panic!("expected callback")
     };
-    assert_eq!(params.as_slice(), std::slice::from_ref(&instance.result));
-    assert_eq!(return_type.as_ref(), &instance.result);
+    assert_eq!(
+        params.as_slice(),
+        std::slice::from_ref(instance.result.as_type())
+    );
+    assert_eq!(return_type.as_ref(), instance.result.as_type());
     assert_eq!(effects, &["stdio".to_owned()]);
 }

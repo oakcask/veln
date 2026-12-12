@@ -131,17 +131,6 @@ fn resolve_generic_function<'a>(
     })
 }
 
-pub(crate) fn core_target(function: &FunctionSignature) -> CoreCallTarget {
-    match function.lowering {
-        crate::types::signatures::FunctionLowering::Declared => {
-            core_target_from_signature_name(&function.target_name)
-        }
-        crate::types::signatures::FunctionLowering::PreludeBuiltin => {
-            CoreCallTarget::PreludeBuiltin(function.name.clone())
-        }
-    }
-}
-
 pub(crate) fn constraint_templates(function: &FunctionSignature) -> (TypeArgs, Type) {
     let parameters = (0..function.type_parameters.len())
         .map(Type::InferenceSlot)
@@ -282,21 +271,6 @@ pub(crate) fn type_signature(
         variadic: None,
         return_type: result,
         origin: call_origin(function),
-    })
-}
-
-pub(crate) fn core_signature(
-    callee: &Expr,
-    caller: &Function,
-    environment: &TypeEnvironment,
-) -> Option<CoreCallSignature> {
-    let (function, params, result) = instantiated_signature(callee, caller, environment)?;
-    Some(CoreCallSignature {
-        target: core_target(function),
-        params: params.iter().map(core_type).collect(),
-        variadic: None,
-        return_type: core_type(&result),
-        callsite: function.callsite,
     })
 }
 

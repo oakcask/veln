@@ -308,7 +308,7 @@ fn assert_pending_dependency_instances(module: &SurfaceModule) {
             "{}",
             instance.target_name
         );
-        let Type::Record(fields) = &instance.result else {
+        let Type::Record(fields) = instance.result.as_type() else {
             panic!()
         };
         let Type::Named { identity, .. } = &fields[0].1 else {
@@ -317,7 +317,7 @@ fn assert_pending_dependency_instances(module: &SurfaceModule) {
         assert!(identity.contains("dependency/pkg"), "{identity}");
     }
     let second = &facts.checked_call_types.generic[&let_call_callee(&caller.body[1]).node_id];
-    let Type::Record(fields) = &second.result else {
+    let Type::Record(fields) = second.result.as_type() else {
         panic!()
     };
     let Type::Named { args, .. } = &fields[1].1 else {

@@ -235,11 +235,15 @@ fn assert_prefix_instances(
     later: bool,
 ) {
     let checked = facts(module, "wrapper");
-    // Complete ordinary lists resolve statically. The rejected enclosing
-    // joint call discards speculative nested facts, including an accepted
-    // omitted noisy<Int> in the invalid-prefix case; its random effect remains.
-    assert!(
-        !checked.generic.values().any(|i| i.target_name == "noisy"),
+    // The enclosing acceptance boundary keeps the explicit noisy instance only
+    // on commit; rejected scratch instances cannot survive with their effects.
+    assert_eq!(
+        checked
+            .generic
+            .values()
+            .filter(|i| i.target_name == "noisy")
+            .count(),
+        usize::from(accepted),
         "{source}"
     );
     assert_eq!(

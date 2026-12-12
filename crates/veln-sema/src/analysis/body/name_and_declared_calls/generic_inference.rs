@@ -131,7 +131,14 @@ impl FunctionChecker<'_> {
         allow_pending: bool,
     ) -> (Type, Option<std::sync::Arc<PendingGenericCall>>) {
         if !self.validate_scheme_call_arity(expr, callee, args.len(), function) {
-            self.infer_unconstrained_arguments(args);
+            // A rejected arity supplies no solved ordinary arguments. Fixed
+            // declaration structure still contextualizes the supplied prefix;
+            // extras have no invented parameter and the outer transaction
+            // rolls back all speculative completions and checked instances.
+            let unsolved = vec![Type::Unknown; function.type_parameters.len()];
+            let (params, _) = generic::instantiate(function, &unsolved);
+            let origin = generic::call_origin(function);
+            self.check_call_arguments_with_origin(args, &params, None, &origin, None, None);
             return (Type::Unknown, None);
         }
         let call = OrdinaryCall {
@@ -400,25 +407,36 @@ impl FunctionChecker<'_> {
                 Type::Unknown
             };
         }
-        if !self.validate_recursive_generic_arguments(callee, function, &inference.solution) {
-            return Type::Unknown;
-        }
         let (params, result) = generic::instantiate(function, &inference.solution);
-        if !self.validate_ordinary_instance(call, &params, &result, inference.actuals) {
+        let Ok(instance) = crate::semantic_model::GenericCallInstance::try_new(
+            function,
+            inference.solution,
+            params,
+            result.clone(),
+        ) else {
+            self.reject_incomplete_call_fact(callee);
+            return Type::Unknown;
+        };
+        if !self.validate_recursive_generic_arguments(
+            callee,
+            function,
+            &instance.ordinary_arguments,
+        ) {
             return Type::Unknown;
         }
-        if args.len() == params.len() {
+        if !self.validate_ordinary_instance(
+            call,
+            &instance.params,
+            &instance.result,
+            inference.actuals,
+        ) {
+            return Type::Unknown;
+        }
+        if args.len() == instance.params.len() {
             self.record_call_effects(expr, &call.origin, &Default::default());
-            self.checked_call_types.generic.insert(
-                callee.node_id,
-                crate::semantic_model::GenericCallInstance {
-                    lowering: function.lowering,
-                    target_name: function.target_name.clone(),
-                    params,
-                    result: result.clone(),
-                    callsite: function.callsite,
-                },
-            );
+            self.checked_call_types
+                .generic
+                .insert(callee.node_id, instance);
         }
         result
     }

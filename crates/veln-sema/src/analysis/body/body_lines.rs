@@ -531,10 +531,10 @@ impl<'a> FunctionChecker<'a> {
     fn check_omitted_local_inference_from(&mut self, start: usize) {
         for omitted in &self.omitted_local_bindings[start..] {
             let inferred = self.binding_type(omitted.binding_index);
-            if !inferred.contains_unknown() {
+            if let Ok(ground) = crate::semantic_model::GroundType::try_from(inferred.clone()) {
                 self.checked_call_types
                     .completed_locals
-                    .insert(omitted.node_id, inferred);
+                    .insert(omitted.node_id, ground);
                 if let Some(index) = omitted.deferred_initializer_diagnostic {
                     self.suppressed_diagnostic_indices.insert(index);
                 }

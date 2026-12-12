@@ -136,7 +136,7 @@ fn ordinary_shape_orbits_terminate_without_rejected_constraints_or_invocation_ef
                 let checked = facts(&module, "wrapper");
                 assert_eq!(
                     checked.generic.len(),
-                    usize::from(wide && !["ordinary", "monomorphic"].contains(&route)),
+                    usize::from(wide && route != "monomorphic"),
                     "{source}"
                 );
                 assert!(checked.row_calls.is_empty(), "{source}");

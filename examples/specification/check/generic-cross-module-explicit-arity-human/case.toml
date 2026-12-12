@@ -1,4 +1,4 @@
-# CLI contract: checked lowering rejects value arity at the call and relates the imported declaration, without leaking tentative local types.
+# CLI contract: semantic admission rejects value arity at the call and relates the imported declaration, without leaking tentative local types.
 command = ["check", "."]
 exit = 1
 

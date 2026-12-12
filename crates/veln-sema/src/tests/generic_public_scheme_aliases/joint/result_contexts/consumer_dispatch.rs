@@ -106,21 +106,20 @@ fn check_dispatch(kind: &str) {
                     assert_eq!(actual, expected, "{kind}\n{source}\n{diagnostics:#?}");
                     assert_eq!(
                         diagnostics.len(),
-                        expected.len() + usize::from(!accepted),
+                        expected.len()
+                            + usize::from(!accepted)
+                            + usize::from(
+                                arity_rejected
+                                    && (kind.starts_with("generic")
+                                        || kind.starts_with("explicit"))
+                            ),
                         "{kind}: {diagnostics:#?}"
                     );
                     if !accepted {
                         assert_parameter_result_rejection(&source, &call, &diagnostics);
                     }
                     let checked = facts(&module, "wrapper");
-                    assert_eq!(
-                        checked.generic.len(),
-                        if accepted {
-                            1 + usize::from(kind == "inferred")
-                        } else {
-                            0
-                        }
-                    );
+                    assert_eq!(checked.generic.len(), if accepted { 2 } else { 0 });
                     if accepted {
                         let instance = checked
                             .generic
@@ -158,7 +157,14 @@ fn rejected_dispatch_does_not_complete_locals_or_retain_row_instances() {
                  pub fn caller() -> ()\n wrapper()\nend\n"
             ).replace("fn consume(x: String) -> ()\n ()\nend\n", "");
             let (module, diagnostics) = analyze(&source);
-            assert_eq!(diagnostics.len(), 2, "{kind}: {diagnostics:#?}");
+            assert_eq!(
+                diagnostics.len(),
+                2 + usize::from(
+                    (kind.contains("extra") || kind.contains("missing"))
+                        && (kind.starts_with("generic") || kind.starts_with("explicit"))
+                ),
+                "{kind}: {diagnostics:#?}"
+            );
             assert_parameter_result_rejection(&source, &call, &diagnostics);
             assert_eq!(
                 TypeEnvironment::from_module(&module)

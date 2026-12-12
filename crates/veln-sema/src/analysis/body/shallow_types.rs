@@ -126,7 +126,7 @@ impl<'a> FunctionChecker<'a> {
         locals: &[(String, Type)],
     ) -> Option<Type> {
         if let Some(instance) = self.checked_call_types.generic_values.get(&expr.node_id) {
-            return Some(instance.ty.clone());
+            return Some(instance.ty.as_type().clone());
         }
         if !matches!(segments, [name] if locals.iter().any(|(local, _)| local == name))
             && let Some(function) = self.shallow_generic_function(expr)

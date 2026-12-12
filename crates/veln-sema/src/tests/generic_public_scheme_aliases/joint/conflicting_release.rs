@@ -85,7 +85,7 @@ fn negative_feedback_pair_does_not_freeze_independent_comparison() {
                             .values()
                             .filter(|i| i.target_name == "harmless")
                             .count(),
-                        usize::from(!["ordinary", "monomorphic"].contains(&route)),
+                        usize::from(route != "monomorphic"),
                         "{source}"
                     );
                     assert!(facts(&module, b).generic.is_empty(), "{source}");
@@ -273,7 +273,7 @@ fn assert_factory_feedback_recovery(
             .values()
             .filter(|i| i.target_name == "harmless")
             .count(),
-        usize::from(!["ordinary", "monomorphic"].contains(&route)),
+        usize::from(route != "monomorphic"),
         "{source}"
     );
     for name in [

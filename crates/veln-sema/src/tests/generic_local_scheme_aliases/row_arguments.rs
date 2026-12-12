@@ -84,7 +84,7 @@ fn generic_local_scheme_aliases_keep_row_argument_effects_during_completion() {
 fn assert_outer_instance(
     module: &SurfaceModule,
     binders: &str,
-    callee: &str,
+    _callee: &str,
     result: Type,
     source: &str,
 ) {
@@ -96,7 +96,7 @@ fn assert_outer_instance(
         .values()
         .filter(|instance| instance.target_name == owner.target_name)
         .collect::<Vec<_>>();
-    if !binders.is_empty() && !callee.starts_with("noisy<") {
+    if !binders.is_empty() {
         assert_eq!(outer_instances.len(), 1, "{source}");
         let instance = outer_instances[0];
         assert_eq!(instance.target_name, owner.target_name, "{source}");
@@ -108,54 +108,15 @@ fn assert_outer_instance(
         assert_eq!(instance.result, result, "{source}");
     } else {
         assert!(outer_instances.is_empty(), "{source}");
-        let (node_id, params, return_type) = if binders.is_empty() {
-            (
-                owner.node_id,
-                owner.params.clone(),
-                owner.return_type.clone(),
-            )
-        } else {
-            let signature = explicit_outer_signature(module, &env);
-            (
-                signature.origin.node_id,
-                signature.params,
-                signature.return_type,
-            )
-        };
+        let (node_id, params, return_type) = (
+            owner.node_id,
+            owner.params.clone(),
+            owner.return_type.clone(),
+        );
         assert_eq!(node_id, owner.node_id, "{source}");
         assert_eq!(params, [Type::vec(Type::int()), result.clone()], "{source}");
         assert_eq!(return_type, result, "{source}");
     }
-}
-
-// Explicit direct calls publish their signature through the declaration query,
-// rather than the inferred-instance facts used by scheme aliases.
-fn explicit_outer_signature(
-    module: &SurfaceModule,
-    env: &TypeEnvironment,
-) -> crate::call_resolution::TypeCallSignature {
-    let caller = module
-        .functions
-        .iter()
-        .find(|f| f.name.as_deref() == Some("wrapper"))
-        .unwrap();
-    let expr = caller
-        .body
-        .iter()
-        .find_map(|line| match &line.kind {
-            veln_ast::BodyLineKind::Let { expr, .. }
-                if matches!(&expr.kind, veln_ast::ExprKind::Call { callee, .. }
-                if callee.callee_name_path().is_some_and(|path| path == ["noisy"])) =>
-            {
-                Some(expr)
-            }
-            _ => None,
-        })
-        .expect("expected the explicit outer call initializer");
-    let veln_ast::ExprKind::Call { callee, .. } = &expr.kind else {
-        panic!("expected an outer call")
-    };
-    crate::call_resolution::generic::type_signature(callee, caller, env).unwrap()
 }
 
 #[test]

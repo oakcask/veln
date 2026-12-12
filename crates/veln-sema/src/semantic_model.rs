@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 mod checking_context;
 mod ground_type;
-pub(crate) use ground_type::{GroundArguments, type_is_ground};
+pub(crate) use ground_type::{GroundArguments, GroundType, type_is_ground};
 mod result_recovery;
 pub(crate) use result_recovery::ResultRecovery;
 mod type_lifecycle;

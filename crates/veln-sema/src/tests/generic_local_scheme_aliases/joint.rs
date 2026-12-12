@@ -143,7 +143,7 @@ fn joint_local_aliases_preserve_rigid_rows_empty_rows_and_unused_binders() {
         assert_eq!(effects, &[format!("...{row}")]);
         let rigid = facts(&module, "rigid");
         let instance = rigid.generic.values().next().unwrap();
-        let Type::Function { effects, .. } = &instance.result else {
+        let Type::Function { effects, .. } = instance.result.as_type() else {
             panic!("unexpected instance type")
         };
         assert_eq!(effects, &[format!("...{row}")]);

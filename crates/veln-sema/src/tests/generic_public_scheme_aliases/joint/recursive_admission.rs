@@ -88,10 +88,13 @@ fn recursive_argument_rejection_rolls_back_completion_but_keeps_independent_effe
                     "{source}\n{diagnostics:#?}"
                 );
                 assert_eq!(checked.generic_values.len(), 1);
-                assert_eq!(checked.generic.len(), 1);
-                assert_eq!(
-                    checked.generic.values().next().unwrap().target_name,
-                    "consume"
+                assert_eq!(checked.generic.len(), 2);
+                assert!(checked.generic.values().any(|i| i.target_name == "consume"));
+                assert!(
+                    checked
+                        .generic
+                        .values()
+                        .any(|i| i.target_name == "identity")
                 );
             }
             assert_eq!(diagnostics.len(), errors.len() + 2, "{diagnostics:#?}");
@@ -130,11 +133,7 @@ fn explicit_recursive_calls_use_the_same_argument_admission_and_rollback() {
                         ["fs", "net"],
                         "{source}\n{diagnostics:#?}"
                     );
-                    assert_eq!(
-                        checked.generic.len(),
-                        if joint || reference == "local" { 2 } else { 1 },
-                        "{source}\n{diagnostics:#?}"
-                    );
+                    assert_eq!(checked.generic.len(), 3, "{source}\n{diagnostics:#?}");
                     assert!(
                         checked
                             .generic
@@ -147,7 +146,7 @@ fn explicit_recursive_calls_use_the_same_argument_admission_and_rollback() {
                             .values()
                             .filter(|instance| instance.target_name == "recursive")
                             .count(),
-                        usize::from(joint || reference == "local")
+                        1
                     );
                 } else {
                     assert_eq!(errors.len(), 1, "{source}\n{diagnostics:#?}");
@@ -261,7 +260,7 @@ fn inferred_recursive_calls_cannot_admit_a_changing_instance_or_its_completion()
                     ["fs", "net"],
                     "{source}\n{diagnostics:#?}"
                 );
-                assert_eq!(checked.generic.len(), 2);
+                assert_eq!(checked.generic.len(), 3);
                 assert!(
                     checked
                         .generic

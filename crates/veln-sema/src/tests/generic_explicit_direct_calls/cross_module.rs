@@ -170,7 +170,19 @@ fn assert_direct_lowering(
     checked: &CoreStmt,
     typed: &IrStmt,
 ) {
-    let signature = generic::core_signature(callee, caller, env).unwrap();
+    let body_facts =
+        crate::analysis::check_function_body_with_facts(caller, env, &mut Default::default());
+    assert!(
+        body_facts.diagnostics.is_empty(),
+        "{:#?}",
+        body_facts.diagnostics
+    );
+    let signature = body_facts
+        .checked_call_types
+        .generic
+        .get(&callee.node_id)
+        .unwrap()
+        .core_signature();
     assert_eq!(
         signature.target,
         CoreCallTarget::Function(owner.target_name.clone())

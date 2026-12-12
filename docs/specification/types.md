@@ -1511,8 +1511,17 @@ recovery, and the immediate versus local-incomplete boundary.
 Rejected calls preserve enclosing monomorphic locals, including incomplete
 collection types and transparent local aliases. Independent argument errors
 remain observable, and a later valid call can infer a different type. An
-accepted instance retains its parameter and result types through checked core
-and typed IR, with the selected declaration owner and nominal identities.
+accepted instance retains its ordinary type arguments, substituted parameters
+and result through checked core and typed IR, with the selected declaration
+owner and nominal identities. Explicit direct calls, inferred calls, completed
+pending initializers and monomorphic function selections cross the same
+completed-type publication boundary. Diagnostic recovery and unsolved
+call-local variables are not accepted substitutions. Lowering consumes the
+retained instance rather than independently selecting its ordinary types again.
+This representation check does not replace argument compatibility, effect,
+owner or recursion admission; a ground but incompatible instance still rejects.
+The accepted-fact tests in `crates/veln-sema/src/tests/accepted_type_facts.rs`
+check independent ordinary-argument expectations and rejected-call isolation.
 Inferred recursion must use the caller's unchanged rigid parameters in
 [recursive declaration order](#explicit-generic-direct-calls); inference cannot
 admit type-changing recursion. Concrete declaration effects, argument effects,
@@ -2134,10 +2143,13 @@ apply to constructor paths written through the invalid explicit alias and
 through the quarantined import's full written target path. They do not accept
 the import, publish a type fact, or make the containing module executable.
 
-Compiler-known collection and option/result helpers propagate concrete callback context.
-The input container determines callback item types; an explicit `_with` context is the
-first callback argument; a concrete helper result determines the callback return
-context. The supported families are:
+The payload-observing collection and option/result helpers use their
+[source-owned ordinary schemes](prelude-helpers.md#inference-boundary-inventory).
+Container, callback, accumulator and expected-result constraints jointly
+complete their declared type parameters. An independently typed callback can
+therefore determine an empty input's payload; a query's scalar result does not
+default an otherwise missing payload. An explicit `_with` context supplies the
+first callback argument. The callback relationships include:
 
 | Input | Helpers | Callback facts |
 | --- | --- | --- |

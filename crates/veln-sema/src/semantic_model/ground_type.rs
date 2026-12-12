@@ -1,4 +1,5 @@
-use super::Type;
+use super::{Type, TypeArgs};
+use std::ops::Deref;
 
 /// An immutable type tree suitable for publication as an accepted fact.
 /// Recovery trees remain `Type` and must cross this checked boundary explicitly.
@@ -8,6 +9,27 @@ pub(crate) struct GroundType(Type);
 impl GroundType {
     pub(crate) fn as_type(&self) -> &Type {
         &self.0
+    }
+    pub(crate) fn into_type(self) -> Type {
+        self.0
+    }
+}
+
+impl Deref for GroundType {
+    type Target = Type;
+    fn deref(&self) -> &Type {
+        &self.0
+    }
+}
+
+impl PartialEq<Type> for GroundType {
+    fn eq(&self, other: &Type) -> bool {
+        self.as_type() == other
+    }
+}
+impl PartialEq<GroundType> for Type {
+    fn eq(&self, other: &GroundType) -> bool {
+        self == other.as_type()
     }
 }
 
@@ -31,7 +53,11 @@ pub(crate) fn type_is_ground(ty: &Type) -> bool {
 // Alternatives are retained recovery metadata, so they belong to this boundary
 // even when the displayed refinement's arguments themselves are concrete.
 fn ground_type_work(ty: &Type) -> Option<usize> {
-    let mut pending = vec![ty];
+    ground_types_work(std::iter::once(ty))
+}
+
+fn ground_types_work<'a>(types: impl IntoIterator<Item = &'a Type>) -> Option<usize> {
+    let mut pending = types.into_iter().collect::<Vec<_>>();
     let mut seen_arguments = std::collections::HashSet::new();
     let mut visits = 0;
     while let Some(node) = pending.pop() {
@@ -76,27 +102,62 @@ fn ground_type_work(ty: &Type) -> Option<usize> {
 /// An accepted argument list. Its contents are read-only;
 /// substitution can borrow it without cloning type trees on every query.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct GroundArguments(Vec<GroundType>);
+pub(crate) struct GroundArguments(TypeArgs);
 
 impl GroundArguments {
-    pub(crate) fn iter(&self) -> impl ExactSizeIterator<Item = &Type> + Clone {
-        self.0.iter().map(GroundType::as_type)
+    #[cfg(test)]
+    pub(crate) fn as_slice(&self) -> &[Type] {
+        self.as_types()
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.0.len()
+    pub(crate) fn as_types(&self) -> &[Type] {
+        &self.0
+    }
+}
+
+impl Deref for GroundArguments {
+    type Target = [Type];
+    fn deref(&self) -> &[Type] {
+        self.as_types()
+    }
+}
+
+#[cfg(test)]
+impl<T, const N: usize> PartialEq<[T; N]> for GroundArguments
+where
+    Type: PartialEq<T>,
+{
+    fn eq(&self, other: &[T; N]) -> bool {
+        self.len() == N && self.iter().zip(other).all(|(a, b)| a == b)
+    }
+}
+
+#[cfg(test)]
+impl<T> PartialEq<Vec<T>> for GroundArguments
+where
+    Type: PartialEq<T>,
+{
+    fn eq(&self, other: &Vec<T>) -> bool {
+        self.len() == other.len() && self.iter().zip(other).all(|(a, b)| a == b)
+    }
+}
+
+impl TryFrom<TypeArgs> for GroundArguments {
+    type Error = Type;
+    fn try_from(types: TypeArgs) -> Result<Self, Self::Error> {
+        if ground_types_work(types.iter()).is_some() {
+            Ok(Self(types))
+        } else {
+            // Failure-only search retains the original incomplete subtree.
+            Err(types.into_iter().find(|ty| !type_is_ground(ty)).unwrap())
+        }
     }
 }
 
 impl TryFrom<Vec<Type>> for GroundArguments {
     type Error = Type;
-
     fn try_from(types: Vec<Type>) -> Result<Self, Self::Error> {
-        types
-            .into_iter()
-            .map(GroundType::try_from)
-            .collect::<Result<Vec<_>, _>>()
-            .map(Self)
+        Self::try_from(TypeArgs::from(types))
     }
 }
 
@@ -133,6 +194,11 @@ mod tests {
                 ty = Type::named("Pair", vec![ty.clone(), ty]);
             }
             assert_eq!(ground_type_work(&ty), Some(2 * depth + 1));
+            assert_eq!(ground_types_work([&ty, &ty]), Some(2 * depth + 2));
+            let shared: TypeArgs = vec![ty.clone(), ty.clone()].into();
+            let allocation = shared.allocation_ptr();
+            let accepted_arguments = GroundArguments::try_from(shared).unwrap();
+            assert_eq!(accepted_arguments.0.allocation_ptr(), allocation);
             let accepted = GroundType::try_from(ty).unwrap();
             assert!(matches!(accepted.as_type(), Type::Named { name, .. } if name == "Pair"));
         }
