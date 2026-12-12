@@ -544,7 +544,7 @@ fn vec_fold_is_declared_by_the_standard_package() {
         .find(|file| file.path == "prelude.veln")
         .expect("prelude source");
     assert_eq!(symbol.kind, StandardSymbolKind::Prelude);
-    assert!(source.text.contains("fn vec_fold("));
+    assert!(source.text.contains("pub fn vec_fold<A, B>("));
 }
 
 #[test]

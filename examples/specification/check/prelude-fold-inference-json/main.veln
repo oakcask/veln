@@ -1,0 +1,7 @@
+fn step(acc: String, item: Int) -> String
+	string::concat(acc, int_to_string(item))
+end
+
+pub fn main() -> Bool
+	vec_fold([1], 0, step) == "value"
+end

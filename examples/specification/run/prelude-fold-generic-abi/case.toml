@@ -1,0 +1,14 @@
+# Compiler/JVM contract: boxing/unboxing of an inferred Float standard helper
+# result must preserve the Float operator, rather than truncate through Int.
+command = ["run", "main", "main.veln"]
+exit = 0
+
+[requires]
+jdk = true
+
+[stdout]
+format = "text"
+equals_file = "case-text/stdout.txt"
+
+[stderr]
+format = "empty"

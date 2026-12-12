@@ -1,0 +1,11 @@
+# Compiler/CLI contract: incompatible accumulator and callback must fail before IR, with binder provenance.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = ["error[type.mismatch]", "Type parameter `B` declared here;", "Argument 2 contributes to this call's type constraints."]
+not_contains = ["$param", "type-parameter:"]
+
+[stderr]
+format = "empty"

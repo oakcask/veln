@@ -1,0 +1,18 @@
+# Compiler/JVM contract: inferred Float survives a generic callback and erased
+# fold invocation, then selects the Float operator instead of truncating to Int.
+pub fn main() -> () effects [stdio]
+	let value = vec_fold([0.5, 1.0], 0.0, add)
+	stdio::println(float_render(value + 1))
+end
+
+fn add(acc: Float, item: Float) -> Float
+	acc + item
+end
+
+fn float_render(value: Float) -> String
+	if value == 2.5
+		"Float fold ABI retained"
+	else
+		"incorrect Float fold ABI"
+	end
+end
