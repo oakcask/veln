@@ -104,7 +104,8 @@ fn owning_connect(address: net::Address, deadline: Option<Deadline>, token: Opti
 	let current_phase: String = option_unwrap_or(channel::recv(phase.rx), "adapter")
 	let _ = channel::send(phase.tx, current_phase)
 	if current_phase == "setup"
-		match prelude_builtin::net_system_connect(address, deadline, token)
+		let connected: Result<net::Stream, net::NetError> = prelude_builtin::net_system_connect(address, deadline, token)
+		match connected
 			Ok(stream) => begin
 				let captured: Option<net::Stream> = option_unwrap_or(channel::recv(expected.rx), None)
 				let retained: Option<net::Stream> = match captured None => Some(stream) Some(value) => Some(value) end
