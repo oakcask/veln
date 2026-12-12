@@ -9,8 +9,6 @@ mod duplication;
 mod nextest_suites;
 
 #[cfg(test)]
-mod ci_runner;
-#[cfg(test)]
 mod package_layout;
 
 pub use duplication::{escape_annotation_message, render_duplication_summary};
