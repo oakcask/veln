@@ -35,7 +35,7 @@ impl<'a> FunctionChecker<'a> {
             );
         }
         let inferred = adt::refined_constructed_type_from_args(constructor, type_args);
-        self.retain_constructed_type(expr, &inferred, diagnostic_count, rejected_before);
+        self.retain_expression_type(expr, &inferred, diagnostic_count, rejected_before);
         inferred
     }
 

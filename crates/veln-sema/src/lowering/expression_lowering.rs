@@ -11,7 +11,11 @@ impl<'a> CoreLowerer<'a> {
             .checked_call_types
             .equality_operands
             .get(&expr.node_id)
-            .or_else(|| self.checked_call_types.constructed_types.get(&expr.node_id))
+            .or_else(|| {
+                self.checked_call_types
+                    .completed_expressions
+                    .get(&expr.node_id)
+            })
             .map(|ty| core_type(ty.as_type()));
         let expected = checked_context.as_ref().or(expected);
         match &expr.kind {

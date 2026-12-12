@@ -206,7 +206,7 @@ enum BindingInferenceChange {
         node_id: NodeId,
         previous: Option<crate::semantic_model::GroundType>,
     },
-    ConstructedType {
+    CompletedExpression {
         node_id: NodeId,
         previous: Option<crate::semantic_model::GroundType>,
     },

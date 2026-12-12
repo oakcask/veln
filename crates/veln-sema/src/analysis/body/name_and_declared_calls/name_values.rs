@@ -119,7 +119,7 @@ impl FunctionChecker<'_> {
             }
             return inferred;
         }
-        self.retain_constructed_type(expr, &inferred, diagnostics_before, rejected_before);
+        self.retain_expression_type(expr, &inferred, diagnostics_before, rejected_before);
         inferred
     }
 

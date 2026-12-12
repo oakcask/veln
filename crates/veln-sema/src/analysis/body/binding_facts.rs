@@ -1,7 +1,7 @@
 use super::*;
 
 impl FunctionChecker<'_> {
-    pub(in crate::analysis::body) fn retain_constructed_type(
+    pub(in crate::analysis::body) fn retain_expression_type(
         &mut self,
         expr: &Expr,
         ty: &Type,
@@ -18,11 +18,11 @@ impl FunctionChecker<'_> {
         };
         let previous = self
             .checked_call_types
-            .constructed_types
+            .completed_expressions
             .insert(expr.node_id, ty);
         if !self.binding_inference_transactions.is_empty() {
             self.binding_inference_changes
-                .push(BindingInferenceChange::ConstructedType {
+                .push(BindingInferenceChange::CompletedExpression {
                     node_id: expr.node_id,
                     previous,
                 });
@@ -217,7 +217,7 @@ impl FunctionChecker<'_> {
                         *group < parent.alias_group_count
                     }
                     BindingInferenceChange::CompletedGenericCall { .. }
-                    | BindingInferenceChange::ConstructedType { .. }
+                    | BindingInferenceChange::CompletedExpression { .. }
                     | BindingInferenceChange::EqualityOperand { .. }
                     | BindingInferenceChange::PatternBinding { .. } => true,
                 }));
@@ -247,13 +247,15 @@ impl FunctionChecker<'_> {
                         self.checked_call_types.pattern_bindings.remove(&node_id);
                     }
                 }
-                BindingInferenceChange::ConstructedType { node_id, previous } => {
+                BindingInferenceChange::CompletedExpression { node_id, previous } => {
                     if let Some(previous) = previous {
                         self.checked_call_types
-                            .constructed_types
+                            .completed_expressions
                             .insert(node_id, previous);
                     } else {
-                        self.checked_call_types.constructed_types.remove(&node_id);
+                        self.checked_call_types
+                            .completed_expressions
+                            .remove(&node_id);
                     }
                 }
                 BindingInferenceChange::EqualityOperand { node_id, previous } => {

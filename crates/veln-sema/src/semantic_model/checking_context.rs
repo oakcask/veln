@@ -12,7 +12,7 @@ pub(crate) struct FunctionCallTypes {
     pub(crate) completed_locals: HashMap<NodeId, GroundType>,
     pub(crate) state: HashMap<NodeId, GroundType>,
     pub(crate) pattern_bindings: HashMap<NodeId, GroundType>,
-    pub(crate) constructed_types: HashMap<NodeId, GroundType>,
+    pub(crate) completed_expressions: HashMap<NodeId, GroundType>,
     pub(crate) equality_operands: HashMap<NodeId, GroundType>,
     pub(crate) row_calls: HashMap<NodeId, RowCallInstance>,
     pub(crate) generic: HashMap<NodeId, GenericCallInstance>,
@@ -24,7 +24,7 @@ impl FunctionCallTypes {
         self.completed_locals.is_empty()
             && self.state.is_empty()
             && self.pattern_bindings.is_empty()
-            && self.constructed_types.is_empty()
+            && self.completed_expressions.is_empty()
             && self.equality_operands.is_empty()
             && self.row_calls.is_empty()
             && self.generic.is_empty()

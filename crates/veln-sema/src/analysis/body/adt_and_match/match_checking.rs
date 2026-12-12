@@ -8,6 +8,8 @@ impl<'a> FunctionChecker<'a> {
         arms: &[MatchArm],
         expected: Option<&ExpectedType>,
     ) -> Type {
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         let (inferred_scrutinee_type, failed_scrutinee) =
             self.checked_match_scrutinee(expr, scrutinee, arms);
         let stable_place = self.stable_match_place(scrutinee);
@@ -65,7 +67,9 @@ impl<'a> FunctionChecker<'a> {
             arms,
             refined_coverage.as_ref(),
         );
-        result.materialize()
+        let ty = result.materialize();
+        self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
+        ty
     }
 
     fn checked_match_scrutinee(
@@ -544,6 +548,8 @@ impl<'a> FunctionChecker<'a> {
         else_branch: &Option<Box<Expr>>,
         expected: Option<&ExpectedType>,
     ) -> Type {
+        let diagnostics_before = self.diagnostics.len();
+        let rejected_before = self.rejected_call_applications;
         self.check_if_condition(expr, condition);
         let unit_expected = ExpectedType {
             ty: Type::unit(),
@@ -573,7 +579,9 @@ impl<'a> FunctionChecker<'a> {
         if let Some(else_branch) = else_branch {
             self.infer_if_branch(expr, else_branch, expected, &mut result);
         }
-        result.materialize()
+        let ty = result.materialize();
+        self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
+        ty
     }
 }
 

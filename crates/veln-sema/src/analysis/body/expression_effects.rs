@@ -220,7 +220,7 @@ impl<'a> FunctionChecker<'a> {
         // through a later local use; its structural shape is not a final fact.
         if !matches!((&expr.kind, &ty), (ExprKind::Record(fields), Type::Record(actual)) if fields.is_empty() && actual.is_empty())
         {
-            self.retain_constructed_type(expr, &ty, diagnostics_before, rejected_before);
+            self.retain_expression_type(expr, &ty, diagnostics_before, rejected_before);
         }
         ty
     }

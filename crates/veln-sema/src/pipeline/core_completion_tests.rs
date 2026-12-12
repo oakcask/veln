@@ -315,8 +315,8 @@ fn completed_pattern_and_equality_facts_scale_linearly() {
         assert_eq!(checked.checked_call_types.pattern_bindings.len(), count);
         assert_eq!(checked.checked_call_types.equality_operands.len(), count);
         assert_eq!(
-            checked.checked_call_types.constructed_types.len(),
-            count * 6
+            checked.checked_call_types.completed_expressions.len(),
+            count * 7
         );
         assert!(
             checked
@@ -427,16 +427,16 @@ fn alias_qualified_empty_constructor_retains_checked_arguments() {
 }
 
 #[test]
-fn rejected_parent_does_not_publish_constructed_types() {
+fn rejected_parent_does_not_publish_completed_expressions() {
     let source = SourceFile::new(
         "main.veln",
         concat!(
             "type Box<A>\n Boxed(A)\nend\n",
             "fn consume<A>(value: Box<Vec<String>>, other: A) -> A\n other\nend\n",
-            "fn caller() -> ()\n",
-            " let before = Boxed([\"before\"])\n",
-            " let bad = consume<Int>(Boxed([\"bad\"]), \"wrong\")\n",
-            " let after = Boxed([\"after\"])\n ()\nend\n",
+            "fn caller(flag: Bool) -> ()\n",
+            " let before = if flag\n Boxed([\"before\"])\n else\n Boxed([\"before too\"])\n end\n",
+            " let bad = consume<Int>(if flag\n Boxed([\"bad\"])\n else\n Boxed([\"bad too\"])\n end, \"wrong\")\n",
+            " let after = if flag\n Boxed([\"after\"])\n else\n Boxed([\"after too\"])\n end\n ()\nend\n",
         ),
     );
     let parsed = veln_syntax::parse(&source);
@@ -449,13 +449,68 @@ fn rejected_parent_does_not_publish_constructed_types() {
         &mut Default::default(),
     );
     assert!(checked.diagnostics.iter().any(|d| d.id == "type.mismatch"));
-    assert_eq!(checked.checked_call_types.constructed_types.len(), 4);
+    assert_eq!(checked.checked_call_types.completed_expressions.len(), 10);
     assert!(
         checked
             .checked_call_types
-            .constructed_types
+            .completed_expressions
             .values()
             .all(|ty| !ty.as_type().contains_unknown())
     );
     assert!(crate::lower_checked_surface_module(&module).ir.is_none());
+}
+
+#[test]
+fn joined_result_branches_retain_their_completed_type_before_propagation() {
+    for (empty, full) in [
+        ("Ok(None)", "Ok(Some(seed()?))"),
+        ("Ok(Some(seed()?))", "Ok(None)"),
+    ] {
+        for selection in [
+            format!("if flag\n {empty}\n else\n {full}\n end"),
+            format!("match flag\n true => {empty}\n false => {full}\n end"),
+        ] {
+            let source = SourceFile::new(
+                "main.veln",
+                format!(
+                    "fn seed() -> Result<Int, String>\n Ok(7)\nend\nfn main(flag: Bool) -> Result<String, String>\n let entry = {selection}?\n if entry == None\n Ok(\"empty\")\n else\n Ok(\"value\")\n end\nend\n"
+                ),
+            );
+            let parsed = veln_syntax::parse(&source);
+            assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+            let module = veln_ast::lower_surface_ast(&parsed.tree);
+            let lowered = crate::lower_checked_surface_module(&module);
+            assert!(
+                lowered.diagnostics.is_empty(),
+                "{selection}: {:#?}",
+                lowered.diagnostics
+            );
+            assert!(lowered.ir.is_some());
+            let core = lowered.core.unwrap();
+            let main = core
+                .functions
+                .iter()
+                .find(|function| function.name == "main")
+                .unwrap();
+            let veln_core::CoreStmtKind::Let { expr, .. } = &main.body[0].kind else {
+                panic!()
+            };
+            assert_eq!(
+                expr.ty,
+                veln_core::CoreType::option(veln_core::CoreType::int())
+            );
+            let veln_core::CoreExprKind::Try(inner) = &expr.kind else {
+                panic!()
+            };
+            assert_eq!(
+                inner.ty,
+                veln_core::CoreType::result(
+                    veln_core::CoreType::option(veln_core::CoreType::int()),
+                    veln_core::CoreType::string()
+                )
+            );
+            veln_core::CompleteProgram::try_from(&core)
+                .expect("every branch retains complete types");
+        }
+    }
 }

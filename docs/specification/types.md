@@ -71,11 +71,14 @@ the payload. This partial-context composition is also checked with a
 source-declared recursive ADT in
 `crates/veln-sema/src/tests/prelude_list_schemes.rs`.
 
-Completed constructor and aggregate expression types are retained from the
-checker for Core lowering. This includes alias-qualified empty constructors,
+Completed constructor, aggregate and control-flow expression types are retained
+from the checker for Core lowering. This includes alias-qualified empty constructors,
 nested payload constraints and aggregate members whose payload context comes
 from another member. Lowering consumes those checked types rather than deriving
-a different instance from the first payload or element. Rejected enclosing
+a different instance from the first payload, element or branch. A joined
+`Result` retains its completed success and error types before postfix `?`
+lowering, including an earlier `Ok(None)` branch completed by a later
+`Ok(Some(...))` branch. Rejected enclosing
 invocations publish none of these tentative facts. The construction and
 aggregate regressions in
 `crates/veln-sema/src/pipeline/core_completion_tests.rs` check this boundary.
