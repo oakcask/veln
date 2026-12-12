@@ -97,7 +97,7 @@ fn record_state_initializer_lowering_work(update: impl FnOnce(&mut StateInitiali
 #[cfg(test)]
 fn core_type_node_count(ty: &CoreType) -> usize {
     match ty {
-        CoreType::Unknown => 1,
+        CoreType::Unknown | CoreType::Erased => 1,
         CoreType::Named { args, .. } => 1 + args.iter().map(core_type_node_count).sum::<usize>(),
         CoreType::Record(fields) => {
             1 + fields
@@ -496,6 +496,7 @@ fn expected_concurrency_type_arg_count(segments: &[String]) -> Option<usize> {
 fn render_core_type(ty: &CoreType) -> String {
     match ty {
         CoreType::Unknown => "unknown".to_string(),
+        CoreType::Erased => "erased".to_string(),
         CoreType::Named { name, args } if name == "Unit" && args.is_empty() => "()".to_string(),
         CoreType::Named { name, args } if args.is_empty() => name.clone(),
         CoreType::Named { name, args } => {

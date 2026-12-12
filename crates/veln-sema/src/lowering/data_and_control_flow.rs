@@ -148,7 +148,7 @@ impl<'a> CoreLowerer<'a> {
         let item_type = item_expected.unwrap_or_else(|| {
             items
                 .first()
-                .map_or(CoreType::Unknown, |item| item.ty.clone())
+                .map_or(CoreType::Erased, |item| item.ty.clone())
         });
         self.core_expr(expr, CoreType::vec(item_type), CoreExprKind::List(items))
     }

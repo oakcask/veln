@@ -43,6 +43,7 @@ pub(crate) fn substitute_core_type_parameters(template: &CoreType, args: &[CoreT
             effects: effects.clone(),
         },
         CoreType::Unknown => CoreType::Unknown,
+        CoreType::Erased => CoreType::Erased,
     }
 }
 
