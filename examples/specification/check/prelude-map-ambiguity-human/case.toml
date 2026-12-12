@@ -1,0 +1,11 @@
+# CLI diagnostic contract: an unresolved map result reports the call's ordinary binders, not a completed local.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = ['error[type.generic_ambiguity]: ordinary type arguments are not uniquely determined', 'Type parameter `Item` declared here;', "Argument 2 contributes to this call's type constraints."]
+not_contains = ['omitted local binding `mapped`', '$param']
+
+[stderr]
+format = "empty"
