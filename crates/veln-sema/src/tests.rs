@@ -7,6 +7,7 @@ use self::support::*;
 mod bounded_function_inference;
 mod calls_pipeline_and_float_types;
 mod channel_effects_and_contract_predicates;
+mod channel_recv_type_context;
 mod checked_float_literal_lowering;
 mod compiler_owned_covariant_inference;
 mod completed_local_core_types;
