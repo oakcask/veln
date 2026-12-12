@@ -335,7 +335,7 @@ fn visit_nested_effect_regions(
             visit_effect_region_children(
                 expr,
                 expected,
-                call.as_ref().map(|call| call.params.as_slice()),
+                call.as_ref().map(|call| call.params().as_slice()),
                 operand.as_ref(),
                 &mut visit_child,
             );
@@ -374,7 +374,7 @@ fn visit_handler_effect_regions(
             visit_nested_effect_regions(
                 arg,
                 region_nodes,
-                call.as_ref().and_then(|call| call.params.get(index)),
+                call.as_ref().and_then(|call| call.params().get(index)),
                 current_module,
                 current_package,
                 context,
@@ -427,12 +427,12 @@ fn visit_pattern_effect_regions(
     let input = effect_match_scrutinee_context(scrutinee, arms, &expr_context);
     let result_facts = result_facts_for_effect_expr(
         scrutinee,
-        input.as_ref().and_then(|input| input.params.first()),
+        input.as_ref().and_then(|input| input.params().first()),
         &context.expression_context(current_module, current_package, bindings),
     );
     let scrutinee_type = input
         .as_ref()
-        .and_then(|input| input.params.first())
+        .and_then(|input| input.params().first())
         .cloned()
         .or_else(|| value_type_for_effect_expr(scrutinee, &expr_context))
         .unwrap_or_else(|| result_facts.ty.clone());
@@ -441,7 +441,7 @@ fn visit_pattern_effect_regions(
     }
     visit(
         scrutinee,
-        input.as_ref().and_then(|input| input.params.first()),
+        input.as_ref().and_then(|input| input.params().first()),
         bindings,
     );
     bindings.match_refinements.prepare_module_root(

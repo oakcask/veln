@@ -3,13 +3,41 @@ use veln_source::SourceSpan;
 
 use crate::{CoreReadiness, CoreType};
 
+/// An immutable checked-core snapshot. Builders remain separate from the
+/// completed program witness; rebuilding always requires completion validation.
+///
+/// ```compile_fail
+/// use veln_core::CheckedProgram;
+/// fn edit(program: &mut CheckedProgram) { program.functions.clear(); }
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct CheckedProgram {
+    pub(crate) parts: CheckedProgramParts,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedProgramParts {
     pub functions: Vec<CoreFunction>,
     pub effects: Vec<CoreEffectDecl>,
     pub module_values: Vec<CoreModuleValueDecl>,
     pub schema_refinement_validators: Vec<CoreSchemaRefinementValidationSpec>,
     pub readiness: CoreReadiness,
+}
+
+impl CheckedProgram {
+    pub fn new(parts: CheckedProgramParts) -> Self {
+        Self { parts }
+    }
+    pub fn into_parts(self) -> CheckedProgramParts {
+        self.parts
+    }
+}
+
+impl std::ops::Deref for CheckedProgram {
+    type Target = CheckedProgramParts;
+    fn deref(&self) -> &Self::Target {
+        &self.parts
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -568,6 +568,7 @@ fn infer_private_monomorphic_arguments(
     if !accepted {
         *context.failures += 1;
     }
+    let mut comparisons = Vec::with_capacity(args.len());
     for (index, arg) in args.iter().enumerate() {
         let outcome = if let Some(param) = params.get(index).or(variadic) {
             context.infer_expected_outcome(arg, param)
@@ -575,11 +576,29 @@ fn infer_private_monomorphic_arguments(
             context.infer_outcome(arg, None)
         };
         accepted &= outcome.accepted && outcome.may_contribute && outcome.ty != Type::Unknown;
+        if let Some(param) = params.get(index).or(variadic) {
+            comparisons.push((param, outcome.ty));
+        }
     }
     // A refusal already diagnosed by name/type-application validation may not
     // increment this query's failure counter. It still rejects the whole call
     // and cannot complete a preceding operand's scratch monotype.
-    if accepted && *context.failures == failures {
+    let admission = crate::types::admission::admit(
+        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len()),
+        accepted && *context.failures == failures,
+        comparisons
+            .iter()
+            .map(|(expected, actual)| (*expected, actual)),
+        &Default::default(),
+        context.adts,
+    );
+    #[cfg(test)]
+    crate::types::admission::assert_agreement(
+        "private monomorphic",
+        accepted && *context.failures == failures,
+        &admission,
+    );
+    if admission.is_some() {
         context.bindings.commit_inference_transaction();
     } else {
         context.bindings.rollback_inference_transaction();

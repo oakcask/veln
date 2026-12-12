@@ -8,12 +8,14 @@ fn incomplete_core_refuses_ir_with_the_original_type_span() {
     let module = veln_ast::lower_surface_ast(&parsed.tree);
     let lowered = crate::lower_checked_surface_module(&module);
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let mut core = lowered.core.unwrap();
+    let core = lowered.core.unwrap();
     let mut diagnostics = Vec::new();
     assert!(complete_core_for_ir(&core, &mut diagnostics).is_some());
-    let parameter = &mut core.functions[0].params[0];
+    let mut parts = core.into_parts();
+    let parameter = &mut parts.functions[0].params[0];
     let span = parameter.span.clone();
     parameter.ty = veln_core::CoreType::vec(veln_core::CoreType::Unknown);
+    let core = veln_core::CheckedProgram::new(parts);
     assert!(complete_core_for_ir(&core, &mut diagnostics).is_none());
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0].id, "core.type_incomplete");

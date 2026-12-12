@@ -14,6 +14,13 @@ pub(crate) struct Admission {
     rows: EffectRowSubstitutions,
 }
 
+impl std::ops::Deref for Admission {
+    type Target = EffectRowSubstitutions;
+    fn deref(&self) -> &Self::Target {
+        self.rows()
+    }
+}
+
 impl Admission {
     pub(crate) fn rows(&self) -> &EffectRowSubstitutions {
         &self.rows

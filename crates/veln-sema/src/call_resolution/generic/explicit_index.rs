@@ -331,7 +331,7 @@ impl ExplicitCallTypes {
         progress: &mut InstanceProgress,
     ) {
         if !self.recursive_arguments_accepted(caller, function, &progress.ordinary_arguments) {
-            progress.admission = InstanceAdmission::ShapeOnly;
+            progress.reject();
         }
     }
 

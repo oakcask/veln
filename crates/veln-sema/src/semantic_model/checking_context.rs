@@ -33,19 +33,45 @@ impl FunctionCallTypes {
 }
 
 pub(crate) struct RowCallInstance {
+    _admission: crate::types::admission::Admission,
+    data: RowCallInstanceData,
+}
+
+#[derive(Clone)]
+pub(crate) struct RowCallInstanceData {
     pub(crate) params: GroundArguments,
     pub(crate) variadic: Option<GroundType>,
     pub(crate) result: GroundType,
 }
 
+impl std::ops::Deref for RowCallInstance {
+    type Target = RowCallInstanceData;
+    fn deref(&self) -> &Self::Target {
+        &self.data
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct GenericCallInstance {
+    _admission: crate::types::admission::Admission,
+    data: GenericCallInstanceData,
+}
+
+#[derive(Clone)]
+pub(crate) struct GenericCallInstanceData {
     pub(crate) lowering: crate::types::signatures::FunctionLowering,
     pub(crate) target_name: String,
     pub(crate) ordinary_arguments: GroundArguments,
     pub(crate) params: GroundArguments,
     pub(crate) result: GroundType,
     pub(crate) callsite: bool,
+}
+
+impl std::ops::Deref for GenericCallInstance {
+    type Target = GenericCallInstanceData;
+    fn deref(&self) -> &Self::Target {
+        &self.data
+    }
 }
 
 #[derive(Clone)]
@@ -59,6 +85,31 @@ pub(crate) struct GenericFunctionValueInstance {
 impl GenericCallInstance {
     // Groundness certifies representation only, not assignability, recursion,
     // effect admission or declaration ownership. The checker proves those first.
+    pub(crate) fn try_new(
+        admission: &crate::types::admission::Admission,
+        function: &crate::types::FunctionSignature,
+        ordinary_arguments: Vec<Type>,
+        params: TypeArgs,
+        result: Type,
+    ) -> Result<Self, Type> {
+        Ok(Self::admitted(
+            GenericCallInstanceData::try_new(function, ordinary_arguments, params, result)?,
+            admission,
+        ))
+    }
+
+    pub(crate) fn admitted(
+        data: GenericCallInstanceData,
+        admission: &crate::types::admission::Admission,
+    ) -> Self {
+        Self {
+            _admission: admission.clone(),
+            data,
+        }
+    }
+}
+
+impl GenericCallInstanceData {
     pub(crate) fn try_new(
         function: &crate::types::FunctionSignature,
         ordinary_arguments: Vec<Type>,
@@ -78,14 +129,18 @@ impl GenericCallInstance {
 
 impl RowCallInstance {
     pub(crate) fn try_new(
+        admission: &crate::types::admission::Admission,
         params: TypeArgs,
         variadic: Option<Type>,
         result: Type,
     ) -> Result<Self, Type> {
         Ok(Self {
-            params: GroundArguments::try_from(params)?,
-            variadic: variadic.map(GroundType::try_from).transpose()?,
-            result: GroundType::try_from(result)?,
+            _admission: admission.clone(),
+            data: RowCallInstanceData {
+                params: GroundArguments::try_from(params)?,
+                variadic: variadic.map(GroundType::try_from).transpose()?,
+                result: GroundType::try_from(result)?,
+            },
         })
     }
 }

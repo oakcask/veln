@@ -99,7 +99,16 @@ impl FunctionChecker<'_> {
             // assignment diagnose the same fixed result structure again.
             return Type::Unknown;
         }
+        let admission = crate::types::admission::admit(
+            params.len() == pending.actuals.len(),
+            true,
+            params.iter().zip(&pending.actuals),
+            &Default::default(),
+            &self.environment.adts,
+        )
+        .expect("completed pending call passed argument checks");
         let Ok(instance) = crate::semantic_model::GenericCallInstance::try_new(
+            &admission,
             &pending.function,
             solution,
             params,

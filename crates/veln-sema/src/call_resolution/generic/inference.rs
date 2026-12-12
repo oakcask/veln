@@ -8,7 +8,8 @@ pub(crate) struct CallInstanceShape {
 pub(crate) struct InstanceProgress {
     pub(crate) instance: CallInstanceShape,
     pub(crate) ordinary_arguments: Vec<Type>,
-    pub(crate) admission: InstanceAdmission,
+    pub(super) admission: InstanceAdmission,
+    argument_admission: Option<crate::types::admission::Admission>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,10 +25,25 @@ impl InstanceProgress {
     }
 
     pub(crate) fn arguments_accepted(&self) -> bool {
-        matches!(
-            self.admission,
-            InstanceAdmission::Complete | InstanceAdmission::ArgumentsAcceptedResultPending
-        )
+        #[cfg(test)]
+        assert_eq!(
+            self.argument_admission.is_some(),
+            matches!(
+                self.admission,
+                InstanceAdmission::Complete | InstanceAdmission::ArgumentsAcceptedResultPending
+            ),
+            "ordinary inference admission changed"
+        );
+        self.argument_admission.is_some()
+    }
+
+    pub(crate) fn argument_admission(&self) -> Option<&crate::types::admission::Admission> {
+        self.argument_admission.as_ref()
+    }
+
+    pub(super) fn reject(&mut self) {
+        self.admission = InstanceAdmission::ShapeOnly;
+        self.argument_admission = None;
     }
 
     pub(crate) fn into_result_type(self) -> Type {
@@ -246,7 +262,16 @@ fn validated_instance_progress(
     }) {
         return None;
     }
+    let argument_admission = crate::types::admission::admit(
+        true,
+        arguments_accepted && !actuals.iter().any(Type::contains_unknown),
+        params.iter().zip(actuals),
+        &Default::default(),
+        adts,
+    )
+    .filter(|_| complete || unresolved_parameters_occur_in_result(function, solution));
     Some(InstanceProgress {
+        argument_admission,
         ordinary_arguments: solution.to_vec(),
         instance: CallInstanceShape { params, result },
         admission: if complete {

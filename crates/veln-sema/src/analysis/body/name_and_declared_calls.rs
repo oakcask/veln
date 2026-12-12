@@ -1,5 +1,4 @@
 use super::*;
-use crate::effect_rows::EffectRowSubstitutions;
 use crate::types::ModuleValueLookup;
 
 mod call_argument_checks;
@@ -432,8 +431,24 @@ impl<'a> FunctionChecker<'a> {
         );
         let valid_arguments =
             self.check_inferred_call_arguments(&inferred, &origin, &row_substitutions);
-        if valid_arity && valid_arguments {
-            self.record_call_effects(expr, &origin, &row_substitutions);
+        let admission = crate::types::admission::admit(
+            valid_arity,
+            inferred.iter().all(|(_, _, _, valid)| *valid),
+            inferred
+                .iter()
+                .map(|(_, expected, actual, _)| (&expected.ty, actual)),
+            &row_substitutions,
+            &self.environment.adts,
+        );
+        #[cfg(test)]
+        crate::types::admission::assert_agreement(
+            "host body",
+            valid_arity && valid_arguments,
+            &admission,
+        );
+        let _ = valid_arguments;
+        if let Some(admission) = admission {
+            self.record_call_effects(expr, &origin, &admission);
             let return_type = instantiate_effect_rows_in_type(&return_type, &row_substitutions);
             if operation == "state" {
                 let Ok(ground) = crate::semantic_model::GroundType::try_from(return_type.clone())

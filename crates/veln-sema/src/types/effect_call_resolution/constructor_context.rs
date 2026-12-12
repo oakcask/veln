@@ -44,10 +44,7 @@ pub(in crate::types) fn effect_constructor_call(
     let bindings = complete_constructor_bindings(args, &params, context)?;
     Some((
         result,
-        EffectCallContext {
-            params: params.into(),
-            bindings,
-        },
+        EffectCallContext::admitted(params.into(), bindings, &row_substitutions),
     ))
 }
 
@@ -136,7 +133,7 @@ fn checked_constructor_payload_rows(
     payload_comparisons: &[(Type, Type)],
     expected: &Type,
     context: &ExprEffectContext<'_>,
-) -> Option<crate::effect_rows::EffectRowSubstitutions> {
+) -> Option<crate::types::admission::Admission> {
     let call_bound_row = effect_row_in_type(expected);
     let row_substitutions = solve_call_bound_effect_row(
         call_bound_row.as_deref(),
@@ -144,16 +141,15 @@ fn checked_constructor_payload_rows(
             .iter()
             .map(|(expected, actual)| (expected, actual)),
     );
-    if payload_comparisons.iter().any(|(expected, actual)| {
-        !crate::type_relations::is_assignable_with_registry(
-            &instantiate_effect_rows_in_type(expected, &row_substitutions),
-            actual,
-            context.adts,
-        )
-    }) {
-        return None;
-    }
-    Some(row_substitutions)
+    crate::types::admission::admit(
+        true,
+        true,
+        payload_comparisons
+            .iter()
+            .map(|(expected, actual)| (expected, actual)),
+        &row_substitutions,
+        context.adts,
+    )
 }
 
 fn complete_constructor_type_args(actual_args: &mut [Type], expected_args: &[Type]) {
