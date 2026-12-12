@@ -506,11 +506,6 @@ impl<'a> CoreLowerer<'a> {
         if let Some(instance) = self.checked_call_types.generic.get(&callee.node_id) {
             return Some(instance.core_signature());
         }
-        if let Some(signature) =
-            crate::call_resolution::generic::core_signature(callee, self.function, self.environment)
-        {
-            return Some(signature);
-        }
         let bindings = self
             .bindings
             .iter()
@@ -532,7 +527,7 @@ impl<'a> CoreLowerer<'a> {
         )?;
         if let Some(instance) = self.checked_call_types.row_calls.get(&callee.node_id) {
             signature.params = instance.params.iter().map(core_type).collect();
-            signature.variadic = instance.variadic.as_ref().map(core_type);
+            signature.variadic = instance.variadic.as_deref().map(core_type);
             signature.return_type = core_type(&instance.result);
         }
         Some(signature)

@@ -1,7 +1,12 @@
 use super::*;
 
+pub(crate) struct CallInstanceShape {
+    pub(crate) params: TypeArgs,
+    pub(crate) result: Type,
+}
+
 pub(crate) struct InstanceProgress {
-    pub(crate) instance: GenericCallInstance,
+    pub(crate) instance: CallInstanceShape,
     pub(crate) ordinary_arguments: Vec<Type>,
     pub(crate) admission: InstanceAdmission,
 }
@@ -243,13 +248,7 @@ fn validated_instance_progress(
     }
     Some(InstanceProgress {
         ordinary_arguments: solution.to_vec(),
-        instance: GenericCallInstance {
-            lowering: function.lowering,
-            target_name: function.target_name.clone(),
-            params,
-            result,
-            callsite: function.callsite,
-        },
+        instance: CallInstanceShape { params, result },
         admission: if complete {
             InstanceAdmission::Complete
         } else if arguments_accepted

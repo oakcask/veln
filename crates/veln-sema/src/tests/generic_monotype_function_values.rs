@@ -284,7 +284,7 @@ fn monotype_function_values_use_source_dependency_binders_not_consumer_namesakes
     let identities = instances
         .iter()
         .map(|instance| {
-            let Type::Function { params, .. } = &instance.ty else {
+            let Type::Function { params, .. } = instance.ty.as_type() else {
                 panic!()
             };
             let Type::Named { identity, .. } = &params[0] else {

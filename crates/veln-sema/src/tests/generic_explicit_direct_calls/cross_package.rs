@@ -107,7 +107,15 @@ fn assert_instance_signatures(
     assert_eq!(&semantic.return_type, expected);
     assert_eq!(semantic.origin.node_id, declaration.node_id);
     assert_eq!(semantic.origin.span.file, declaration.span.file);
-    let signature = generic::core_signature(callee, caller, env).unwrap();
+    let checked =
+        crate::analysis::check_function_body_with_facts(caller, env, &mut Default::default());
+    assert!(checked.diagnostics.is_empty(), "{:#?}", checked.diagnostics);
+    let signature = checked
+        .checked_call_types
+        .generic
+        .get(&callee.node_id)
+        .unwrap()
+        .core_signature();
     let expected_core = crate::type_lowering::core_type(expected);
     assert_eq!(
         signature.target,

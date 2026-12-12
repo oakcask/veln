@@ -164,7 +164,13 @@ impl FunctionChecker<'_> {
         let resolved_arguments =
             generic::explicit_arguments(callee, self.function, self.environment).is_some();
         let result = if resolved_arguments && let Some(substitutions) = &substitutions {
-            self.instantiate_explicit_call_rows(callee, function, instance, substitutions)
+            self.instantiate_explicit_call_rows(
+                callee,
+                function,
+                arguments,
+                instance,
+                substitutions,
+            )
         } else {
             instance.result
         };
@@ -177,31 +183,38 @@ impl FunctionChecker<'_> {
         (result, substitutions.filter(|_| resolved_arguments))
     }
 
-    // Preserve the complete row-substituted instance for checked lowering;
-    // ordinary direct calls can still use their existing signature query.
+    // Preserve the admitted ordinary and row-substituted instance for lowering.
+    // Direct-scope calls cross the same publication boundary as aliases.
     fn instantiate_explicit_call_rows(
         &mut self,
         callee: &Expr,
         function: &FunctionSignature,
+        arguments: Vec<Type>,
         instance: generic::ExplicitCallType,
         substitutions: &EffectRowSubstitutions,
     ) -> Type {
         let result = instantiate_effect_rows_in_type(&instance.result, substitutions);
-        if self.local_generic_scheme(callee).is_some()
-            || !generic::in_direct_scope(function, self.environment)
-        {
-            self.checked_call_types.generic.insert(
-                callee.node_id,
-                crate::semantic_model::GenericCallInstance {
-                    lowering: function.lowering,
-                    target_name: function.target_name.clone(),
-                    params: instance
-                        .params
-                        .iter()
-                        .map(|param| instantiate_effect_rows_in_type(param, substitutions))
-                        .collect(),
-                    result: result.clone(),
-                    callsite: function.callsite,
+        let params = instance
+            .params
+            .iter()
+            .map(|param| instantiate_effect_rows_in_type(param, substitutions))
+            .collect();
+        let Ok(accepted) = crate::semantic_model::GenericCallInstance::try_new(
+            function,
+            arguments,
+            params,
+            result.clone(),
+        ) else {
+            self.reject_incomplete_call_fact(callee);
+            return Type::Unknown;
+        };
+        self.checked_call_types
+            .generic
+            .insert(callee.node_id, accepted);
+        if !self.binding_inference_transactions.is_empty() {
+            self.binding_inference_changes.push(
+                super::super::BindingInferenceChange::CompletedGenericCall {
+                    callee: callee.node_id,
                 },
             );
         }
@@ -211,14 +224,11 @@ impl FunctionChecker<'_> {
     pub(super) fn validate_scheme_call_arity(
         &mut self,
         expr: &Expr,
-        callee: &Expr,
+        _callee: &Expr,
         actual: usize,
         function: &FunctionSignature,
     ) -> bool {
-        if (self.local_generic_scheme(callee).is_none()
-            && generic::in_direct_scope(function, self.environment))
-            || actual == function.params.len()
-        {
+        if actual == function.params.len() {
             return true;
         }
         let expected = function.params.len();

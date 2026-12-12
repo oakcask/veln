@@ -15,7 +15,7 @@ pub(crate) fn function_value_instance(
     function: &FunctionSignature,
     expected: &Type,
     adts: &AdtRegistry,
-) -> Result<(Vec<Type>, GenericFunctionValueInstance), FunctionValueFailure> {
+) -> Result<GenericFunctionValueInstance, FunctionValueFailure> {
     let (params, result) = constraint_templates(function);
     let template = Type::Function {
         params,
@@ -41,14 +41,15 @@ pub(crate) fn function_value_instance(
     if arguments.iter().any(Type::contains_unknown) {
         return Err(FunctionValueFailure::Ambiguous);
     }
-    Ok((
-        arguments,
-        GenericFunctionValueInstance {
-            target_name: function.target_name.clone(),
-            ty,
-            callsite: function.callsite,
-        },
-    ))
+    let instance = GenericFunctionValueInstance {
+        target_name: function.target_name.clone(),
+        ordinary_arguments: crate::semantic_model::GroundArguments::try_from(arguments)
+            .map_err(|_| FunctionValueFailure::Ambiguous)?,
+        ty: crate::semantic_model::GroundType::try_from(ty)
+            .map_err(|_| FunctionValueFailure::Ambiguous)?,
+        callsite: function.callsite,
+    };
+    Ok(instance)
 }
 
 pub(crate) fn complete_function_context(expected: &Type) -> bool {
@@ -98,12 +99,15 @@ pub(crate) fn function_value_evidence(
     admit: impl FnOnce(&[Type]) -> bool,
 ) -> Option<FunctionValueEvidence> {
     if let Some(expected) = expected.filter(|expected| complete_function_context(expected)) {
-        return function_value_instance(function, expected, adts).ok().map(
-            |(arguments, instance)| FunctionValueEvidence {
-                ty: instance.ty,
-                selected: admit(&arguments),
-            },
-        );
+        return function_value_instance(function, expected, adts)
+            .ok()
+            .map(|instance| {
+                let selected = admit(&instance.ordinary_arguments);
+                FunctionValueEvidence {
+                    ty: instance.ty.into_type(),
+                    selected,
+                }
+            });
     }
     let (params, result) = instantiate(
         function,

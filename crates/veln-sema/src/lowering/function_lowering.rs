@@ -360,7 +360,7 @@ impl<'a> CoreLowerer<'a> {
                 self.checked_call_types
                     .completed_locals
                     .get(&pattern.node_id)
-                    .map(core_type)
+                    .map(|ty| core_type(ty.as_type()))
             });
         let lowered = self.lower_expr(expr, expected.as_ref());
         let ty = expected.unwrap_or_else(|| lowered.ty.clone());

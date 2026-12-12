@@ -104,8 +104,8 @@ fn generic_public_scheme_aliases_support_bare_imports_and_same_module_chains() {
     ]);
     let diagnostics = analyze_surface_module(&module);
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-    assert_eq!(facts(&module, "caller").generic.len(), 1);
-    assert_eq!(facts(&module, "local").generic.len(), 1);
+    assert_eq!(facts(&module, "caller").generic.len(), 2);
+    assert_eq!(facts(&module, "local").generic.len(), 2);
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn generic_public_scheme_aliases_keep_rejected_instances_transactional_and_origi
     assert!(note.contains("identity"), "{note}");
     assert!(note.contains("api.veln"), "{note}");
     let checked = facts(&module, "caller");
-    assert_eq!(checked.generic.len(), 1);
+    assert_eq!(checked.generic.len(), 2);
     assert!(
         checked
             .generic
@@ -376,7 +376,7 @@ fn generic_public_scheme_aliases_select_aggregate_members_but_not_factory_result
 
 fn assert_alias_instance_identity(module: &SurfaceModule, owner: &str) {
     let checked = facts(module, "caller");
-    assert_eq!(checked.generic.len(), 4);
+    assert_eq!(checked.generic.len(), 6);
     assert_eq!(checked.generic_values.len(), 2);
     assert!(
         checked
@@ -394,7 +394,7 @@ fn assert_alias_instance_identity(module: &SurfaceModule, owner: &str) {
     let items = checked
         .generic
         .values()
-        .filter_map(|i| match &i.result {
+        .filter_map(|i| match i.result.as_type() {
             Type::Named { name, identity, .. } if name.ends_with("Item") => Some(identity),
             _ => None,
         })

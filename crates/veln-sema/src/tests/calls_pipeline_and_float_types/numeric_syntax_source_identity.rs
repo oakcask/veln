@@ -75,7 +75,7 @@ fn evidence(module: &SurfaceModule) -> SourceEvidence {
                         id,
                         instance.target_name,
                         instance.params.to_vec(),
-                        instance.result,
+                        instance.result.into_type(),
                     )
                 })
                 .collect::<Vec<_>>();

@@ -99,7 +99,16 @@ impl FunctionChecker<'_> {
             // assignment diagnose the same fixed result structure again.
             return Type::Unknown;
         }
-        self.publish_pending_generic_local(index, group, pending, params, &result);
+        let Ok(instance) = crate::semantic_model::GenericCallInstance::try_new(
+            &pending.function,
+            solution,
+            params,
+            result.clone(),
+        ) else {
+            self.reject_incomplete_call_fact(&pending.callee);
+            return Type::Unknown;
+        };
+        self.publish_pending_generic_local(index, group, pending, instance, &result);
         result
     }
 
@@ -108,7 +117,7 @@ impl FunctionChecker<'_> {
         index: usize,
         group: usize,
         pending: std::sync::Arc<PendingGenericCall>,
-        params: crate::semantic_model::TypeArgs,
+        instance: crate::semantic_model::GenericCallInstance,
         result: &Type,
     ) {
         self.set_binding_type(index, result.clone());
@@ -126,16 +135,9 @@ impl FunctionChecker<'_> {
                 });
         }
         self.transparent_alias_groups[group].pending_generic_call = None;
-        self.checked_call_types.generic.insert(
-            pending.callee.node_id,
-            crate::semantic_model::GenericCallInstance {
-                lowering: pending.function.lowering,
-                target_name: pending.function.target_name.clone(),
-                params,
-                result: result.clone(),
-                callsite: pending.function.callsite,
-            },
-        );
+        self.checked_call_types
+            .generic
+            .insert(pending.callee.node_id, instance);
     }
 }
 

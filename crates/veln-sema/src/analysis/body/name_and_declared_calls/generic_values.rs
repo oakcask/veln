@@ -126,11 +126,15 @@ impl FunctionChecker<'_> {
             return Type::Unknown;
         };
         match generic::function_value_instance(function, &expected.ty, &self.environment.adts) {
-            Ok((arguments, instance)) => {
-                if !self.validate_recursive_generic_arguments(expr, function, &arguments) {
+            Ok(instance) => {
+                if !self.validate_recursive_generic_arguments(
+                    expr,
+                    function,
+                    &instance.ordinary_arguments,
+                ) {
                     return Type::Unknown;
                 }
-                let ty = instance.ty.clone();
+                let ty = instance.ty.as_type().clone();
                 self.checked_call_types
                     .generic_values
                     .insert(expr.node_id, instance);

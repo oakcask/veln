@@ -70,12 +70,6 @@ impl<'a> CoreLowerer<'a> {
             .checked_call_types
             .generic
             .contains_key(&callee.node_id)
-            || crate::call_resolution::generic::core_signature(
-                callee,
-                self.function,
-                self.environment,
-            )
-            .is_some()
         {
             return self.lower_general_call(expr, callsite_expr, callee, args, expected);
         }
@@ -330,7 +324,8 @@ impl<'a> CoreLowerer<'a> {
         {
             return None;
         }
-        let Type::Named { args, .. } = self.checked_call_types.state.get(&expr.node_id)? else {
+        let Type::Named { args, .. } = self.checked_call_types.state.get(&expr.node_id)?.as_type()
+        else {
             return None;
         };
         let item = args.first().map(core_type)?;

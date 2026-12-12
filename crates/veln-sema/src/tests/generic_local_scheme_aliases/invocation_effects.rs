@@ -120,7 +120,7 @@ fn generic_local_scheme_aliases_keep_aggregate_callback_invocation_effects() {
                 let callback = checked.generic_values.values().next().unwrap();
                 assert_eq!(callback.target_name, "identity");
                 assert!(
-                    matches!(&callback.ty, Type::Function { params, return_type, effects, .. }
+                    matches!(callback.ty.as_type(), Type::Function { params, return_type, effects, .. }
                     if params == &[Type::int()] && return_type.as_ref() == &Type::int() && effects.is_empty())
                 );
                 assert_eq!(diagnostics.len(), 1, "{source}\n{diagnostics:#?}");
@@ -207,7 +207,7 @@ fn generic_local_scheme_aliases_reject_aggregate_callbacks_without_callee_effect
             let callback = checked.generic_values.values().next().unwrap();
             assert_eq!(callback.target_name, "identity");
             assert!(
-                matches!(&callback.ty, Type::Function { params, return_type, .. }
+                matches!(callback.ty.as_type(), Type::Function { params, return_type, .. }
                 if params == &[Type::string()] && return_type.as_ref() == &Type::string())
             );
         }

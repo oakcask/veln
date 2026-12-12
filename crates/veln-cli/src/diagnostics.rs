@@ -232,6 +232,32 @@ mod tests {
     }
 
     #[test]
+    fn human_incomplete_call_fact_keeps_repair_in_a_related_note() {
+        let mut diagnostic = Diagnostic::new(
+            "type.call_inference_incomplete",
+            Severity::Error,
+            DiagnosticKind::Type,
+            "call instance contains an unresolved type",
+            Some(span("main.veln", 2, 3)),
+            JsonValue::object([("phase", JsonValue::string("type_check"))]),
+        );
+        diagnostic.related.push(JsonValue::object([
+            ("kind", JsonValue::string("repair")),
+            (
+                "message",
+                JsonValue::string("Supply complete argument or result type context."),
+            ),
+        ]));
+        assert_eq!(
+            diagnostic_human_lines(&diagnostic),
+            [
+                "main.veln:2:3: error[type.call_inference_incomplete]: call instance contains an unresolved type",
+                "  note: Supply complete argument or result type context.",
+            ]
+        );
+    }
+
+    #[test]
     fn human_diagnostic_output_keeps_cause_in_related_note() {
         let mut diagnostic = Diagnostic::new(
             "effect.missing_public",

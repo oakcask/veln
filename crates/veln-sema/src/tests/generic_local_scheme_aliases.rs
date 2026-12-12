@@ -247,7 +247,7 @@ fn assert_imported_alias_facts(checked: &crate::semantic_model::FunctionCallType
     let identities = checked
         .generic
         .values()
-        .filter_map(|i| match &i.result {
+        .filter_map(|i| match i.result.as_type() {
             Type::Named { name, identity, .. } if name.ends_with("Item") => Some(identity),
             _ => None,
         })

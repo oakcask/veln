@@ -430,9 +430,12 @@ impl<'a> FunctionChecker<'a> {
             self.record_call_effects(expr, &origin, &row_substitutions);
             let return_type = instantiate_effect_rows_in_type(&return_type, &row_substitutions);
             if operation == "state" {
-                self.checked_call_types
-                    .state
-                    .insert(expr.node_id, return_type.clone());
+                let Ok(ground) = crate::semantic_model::GroundType::try_from(return_type.clone())
+                else {
+                    self.reject_incomplete_call_fact(callee);
+                    return Some(Type::Unknown);
+                };
+                self.checked_call_types.state.insert(expr.node_id, ground);
             }
             return Some(return_type);
         }

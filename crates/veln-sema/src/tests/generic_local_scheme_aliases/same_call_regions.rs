@@ -35,7 +35,7 @@ fn generic_local_scheme_aliases_transport_same_call_completion_into_regions() {
 fn assert_region_effects_and_instances(source: &str, pick: &str) {
     let (module, diagnostics) = analyze(source);
     let checked = facts(&module, "wrapper");
-    let generic_outer = !["mono", "mono_alias", "choose<Vec<Int>>"].contains(&pick);
+    let generic_outer = !["mono", "mono_alias"].contains(&pick);
     assert_eq!(
         checked.generic.len(),
         if generic_outer { 2 } else { 1 },
@@ -319,7 +319,7 @@ fn generic_local_scheme_aliases_completed_regions_keep_arm_scopes_and_alias_grou
             let checked = facts(&module, "wrapper");
             assert_eq!(
                 checked.generic.len(),
-                if ["mono", "mono_alias", "choose<()>"].contains(&pick) {
+                if ["mono", "mono_alias"].contains(&pick) {
                     4
                 } else {
                     5

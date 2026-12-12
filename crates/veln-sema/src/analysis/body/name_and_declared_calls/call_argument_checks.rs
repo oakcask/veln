@@ -1,6 +1,26 @@
 use super::*;
 
 impl FunctionChecker<'_> {
+    pub(super) fn reject_incomplete_call_fact(&mut self, callee: &Expr) {
+        let mut diagnostic = Diagnostic::new(
+            "type.call_inference_incomplete",
+            Severity::Error,
+            DiagnosticKind::Type,
+            "call instance contains an unresolved type",
+            Some(callee.span.clone()),
+            JsonValue::object([("phase", JsonValue::string("type_check"))]),
+        );
+        diagnostic.related.push(JsonValue::object([
+            ("kind", JsonValue::string("repair")),
+            (
+                "message",
+                JsonValue::string("Supply complete argument or result type context."),
+            ),
+        ]));
+        self.diagnostics.push(diagnostic);
+        self.rejected_call_applications += 1;
+    }
+
     pub(in crate::analysis::body) fn infer_unconstrained_arguments(&mut self, args: &[Expr]) {
         for arg in args {
             self.infer_expr(arg, None);
@@ -20,18 +40,21 @@ impl FunctionChecker<'_> {
     ) -> Type {
         let result = instantiate_effect_rows_in_type(return_type, substitutions);
         if !substitutions.is_empty() {
-            self.checked_call_types.row_calls.insert(
-                callee.node_id,
-                crate::semantic_model::RowCallInstance {
-                    params: params
-                        .iter()
-                        .map(|param| instantiate_effect_rows_in_type(param, substitutions))
-                        .collect(),
-                    variadic: variadic
-                        .map(|param| instantiate_effect_rows_in_type(param, substitutions)),
-                    result: result.clone(),
-                },
-            );
+            let params = params
+                .iter()
+                .map(|param| instantiate_effect_rows_in_type(param, substitutions))
+                .collect();
+            let variadic =
+                variadic.map(|param| instantiate_effect_rows_in_type(param, substitutions));
+            let Ok(instance) =
+                crate::semantic_model::RowCallInstance::try_new(params, variadic, result.clone())
+            else {
+                self.reject_incomplete_call_fact(callee);
+                return Type::Unknown;
+            };
+            self.checked_call_types
+                .row_calls
+                .insert(callee.node_id, instance);
         }
         result
     }

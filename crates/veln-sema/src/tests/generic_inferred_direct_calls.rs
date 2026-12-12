@@ -37,7 +37,7 @@ fn checked_types(text: &str, count: usize) -> Vec<Type> {
         .map(|(line, statement)| {
             let callee = let_call_callee(line);
             let ty = if let Some(instance) = facts.checked_call_types.generic.get(&callee.node_id) {
-                instance.result.clone()
+                instance.result.as_type().clone()
             } else {
                 crate::call_resolution::generic::type_signature(callee, caller, &environment)
                     .unwrap()
@@ -351,7 +351,8 @@ fn inferred_argument_count_rejection_does_not_complete_an_outer_local() {
         "fn first<T>(values: Vec<T>, value: T) -> T\n value\nend\n",
         "fn caller() -> ()\n let xs = []\n let bad = first(xs, 1, 2)\n let good: Vec<String> = xs\n ()\nend\n",
     ));
-    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    assert_eq!(diagnostics[0].id, "core.call_arity_mismatch");
     let lowered = lower_checked_surface_module(&module);
     assert!(
         lowered

@@ -133,7 +133,7 @@ fn constant_comparison_orbit_controls_accept_pure_and_widened_consumers() {
                 for name in ["a", "b"] {
                     assert_eq!(
                         facts(&module, name).generic.len(),
-                        usize::from(!["ordinary", "monomorphic"].contains(&route)),
+                        usize::from(route != "monomorphic"),
                         "{source}"
                     );
                 }
@@ -179,7 +179,7 @@ fn constant_comparison_orbits_preserve_evaluation_locals_and_later_instances() {
                 let checked = facts(&module, "later");
                 assert_eq!(
                     checked.generic.len(),
-                    usize::from(!["ordinary", "monomorphic"].contains(&route)),
+                    usize::from(route != "monomorphic"),
                     "{source}"
                 );
                 if let Some(instance) = checked.generic.values().next() {

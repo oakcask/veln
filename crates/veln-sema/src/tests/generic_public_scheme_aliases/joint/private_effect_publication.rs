@@ -459,7 +459,7 @@ fn callback_factory_coupled_type_effect_orbit_rejects_without_publishing_invocat
                 let checked = facts(&module, "wrapper");
                 assert_eq!(
                     checked.generic.len(),
-                    usize::from(wide && !["ordinary", "monomorphic"].contains(&route)),
+                    usize::from(wide && route != "monomorphic"),
                     "{source}"
                 );
                 assert!(checked.row_calls.is_empty(), "{source}");

@@ -34,7 +34,7 @@ fn incomplete_fallback_passes_do_not_duplicate_argument_or_declaration_effects()
         assert_eq!(uses.len(), 2);
         assert_ne!(uses[0].node_id, uses[1].node_id);
     }
-    assert_eq!(checker.checked_call_types.generic.len(), 4);
+    assert_eq!(checker.checked_call_types.generic.len(), 5);
 }
 
 #[test]

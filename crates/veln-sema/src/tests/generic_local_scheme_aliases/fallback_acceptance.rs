@@ -61,11 +61,7 @@ fn assert_nested_region_acceptance_and_state(
     let checked = facts(&module, "wrapper");
     assert_eq!(
         checked.generic.len(),
-        3 + if selected {
-            1 + usize::from(inner == "inner")
-        } else {
-            0
-        },
+        if selected { 5 } else { 3 },
         "{source}"
     );
     for ty in [Type::string(), Type::int()] {
@@ -197,7 +193,7 @@ fn generic_local_scheme_aliases_selected_nested_list_calls_keep_both_owners() {
                 "{source}"
             );
             let checked = facts(&module, "wrapper");
-            assert_eq!(checked.generic.len(), 1 + usize::from(inner == "inner"));
+            assert_eq!(checked.generic.len(), 2);
             assert!(
                 checked
                     .generic
@@ -239,11 +235,7 @@ fn generic_local_scheme_aliases_empty_lists_need_element_selection() {
                 "{source}"
             );
             let checked = facts(&module, "wrapper");
-            assert_eq!(
-                checked.generic.len(),
-                usize::from(selected && callee == "outer"),
-                "{source}"
-            );
+            assert_eq!(checked.generic.len(), usize::from(selected), "{source}");
         }
         let source = format!(
             "fn consume<T>(value: T) -> T effects [stdio]\n stdio::println(\"body\")\n value\nend\nfn wrapper() -> ()\n let outer = consume\n let result: Vec<Int> = {callee}([])\n ()\nend\npub fn entry() -> ()\n wrapper()\nend\n"

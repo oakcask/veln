@@ -131,11 +131,7 @@ fn rejected_callable_result_cycles_keep_argument_effects_and_independent_instanc
             assert!(facts(&module, "wrapper0").generic.is_empty(), "{source}");
             let later = facts(&module, "later");
             // Ordinary-only instances use the separate ordinary-call facts.
-            assert_eq!(
-                later.generic.len(),
-                usize::from(route != "ordinary"),
-                "{source}"
-            );
+            assert_eq!(later.generic.len(), 1, "{source}");
             if let Some(instance) = later.generic.values().next() {
                 assert_eq!(instance.params.as_slice(), &[Type::string()]);
                 assert_eq!(instance.target_name, "consume");

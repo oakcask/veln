@@ -25,9 +25,8 @@ fn joint_non_tail_calls_discard_results_without_a_return_constraint() {
                     "{binders}/{callee}/{reverse}: {diagnostics:#?}"
                 );
                 let checked = facts(&module, "caller");
-                let records_instances = binders.contains("effect") || callee == "local";
-                assert_eq!(checked.generic.len(), if records_instances { 2 } else { 0 });
-                if records_instances {
+                assert_eq!(checked.generic.len(), 2);
+                {
                     let mut results = checked
                         .generic
                         .values()
@@ -35,7 +34,7 @@ fn joint_non_tail_calls_discard_results_without_a_return_constraint() {
                             assert_eq!(instance.target_name, "identity");
                             assert_eq!(
                                 instance.params.as_slice(),
-                                std::slice::from_ref(&instance.result)
+                                std::slice::from_ref(instance.result.as_type())
                             );
                             instance.result.render()
                         })

@@ -1,4 +1,4 @@
-use super::{Type, TypeArgs};
+use super::{GroundArguments, GroundType, Type, TypeArgs};
 use std::collections::HashMap;
 use veln_ast::NodeId;
 use veln_source::SourceSpan;
@@ -9,8 +9,8 @@ pub(crate) type CheckedCallTypes = HashMap<FunctionKey, FunctionCallTypes>;
 #[derive(Default)]
 pub(crate) struct FunctionCallTypes {
     // Final monotypes for omitted local patterns, after same-scope completion.
-    pub(crate) completed_locals: HashMap<NodeId, Type>,
-    pub(crate) state: HashMap<NodeId, Type>,
+    pub(crate) completed_locals: HashMap<NodeId, GroundType>,
+    pub(crate) state: HashMap<NodeId, GroundType>,
     pub(crate) row_calls: HashMap<NodeId, RowCallInstance>,
     pub(crate) generic: HashMap<NodeId, GenericCallInstance>,
     pub(crate) generic_values: HashMap<NodeId, GenericFunctionValueInstance>,
@@ -27,25 +27,61 @@ impl FunctionCallTypes {
 }
 
 pub(crate) struct RowCallInstance {
-    pub(crate) params: TypeArgs,
-    pub(crate) variadic: Option<Type>,
-    pub(crate) result: Type,
+    pub(crate) params: GroundArguments,
+    pub(crate) variadic: Option<GroundType>,
+    pub(crate) result: GroundType,
 }
 
 #[derive(Clone)]
 pub(crate) struct GenericCallInstance {
     pub(crate) lowering: crate::types::signatures::FunctionLowering,
     pub(crate) target_name: String,
-    pub(crate) params: TypeArgs,
-    pub(crate) result: Type,
+    pub(crate) ordinary_arguments: GroundArguments,
+    pub(crate) params: GroundArguments,
+    pub(crate) result: GroundType,
     pub(crate) callsite: bool,
 }
 
 #[derive(Clone)]
 pub(crate) struct GenericFunctionValueInstance {
     pub(crate) target_name: String,
-    pub(crate) ty: Type,
+    pub(crate) ordinary_arguments: GroundArguments,
+    pub(crate) ty: GroundType,
     pub(crate) callsite: bool,
+}
+
+impl GenericCallInstance {
+    // Groundness certifies representation only, not assignability, recursion,
+    // effect admission or declaration ownership. The checker proves those first.
+    pub(crate) fn try_new(
+        function: &crate::types::FunctionSignature,
+        ordinary_arguments: Vec<Type>,
+        params: TypeArgs,
+        result: Type,
+    ) -> Result<Self, Type> {
+        Ok(Self {
+            lowering: function.lowering,
+            target_name: function.target_name.clone(),
+            ordinary_arguments: GroundArguments::try_from(ordinary_arguments)?,
+            params: GroundArguments::try_from(params)?,
+            result: GroundType::try_from(result)?,
+            callsite: function.callsite,
+        })
+    }
+}
+
+impl RowCallInstance {
+    pub(crate) fn try_new(
+        params: TypeArgs,
+        variadic: Option<Type>,
+        result: Type,
+    ) -> Result<Self, Type> {
+        Ok(Self {
+            params: GroundArguments::try_from(params)?,
+            variadic: variadic.map(GroundType::try_from).transpose()?,
+            result: GroundType::try_from(result)?,
+        })
+    }
 }
 
 pub(crate) struct CallOrigin {
