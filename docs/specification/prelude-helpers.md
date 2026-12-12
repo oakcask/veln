@@ -145,8 +145,12 @@ accumulator, context, and independent error parameters. For example,
 `dict_map_with(7, {}, callback)` can determine key and input value types
 from a typed callback without an output annotation; the worker retains both
 that callback and its context even on an empty dictionary. Query helpers
-(`vec_len`, `vec_is_empty`, `list_is_empty`, `dict_contains`) and the empty
-producer `list_nil` retain their contextual rules in this boundary.
+(`vec_len`, `vec_is_empty`, `list_is_empty`, `dict_contains`) retain their
+contextual rules in this boundary. The empty producer `list_nil<A>` uses an
+ordinary binder. A local initialized with `list_nil()` can wait for an independent
+same-scope use, such as `list_cons(1, empty)`, to complete its payload. A scalar
+query alone does not determine that payload; `list_is_empty(list_nil())` rejects
+as ambiguous instead of leaving an unknown type for lowering.
 The tests in `crates/veln-sema/src/tests/prelude_schemes.rs` check instance
 completion, target identity, private result inference, and Core/IR types.
 The checked [`human diagnostics`](../../examples/specification/check/prelude-unwrap-inference-human/)
@@ -461,7 +465,7 @@ vec_filter<A>(items: Vec<A>, f: fn(A) -> Bool) -> Vec<A>
 vec_fold<A, B>(items: Vec<A>, initial: B, f: fn(B, A) -> B) -> B
 vec_try_map<Item, A, E>(items: Vec<Item>, f: fn(Item) -> Result<A, E>) -> Result<Vec<A>, E>
 vec_try_map_with<C, Item, A, E>(context: C, items: Vec<Item>, f: fn(C, Item) -> Result<A, E>) -> Result<Vec<A>, E>
-list_nil() -> List<A>
+list_nil<A>() -> List<A>
 list_cons<A>(head: A, tail: List<A>) -> List<A>
 list_is_empty(items: List<A>) -> Bool
 list_fold<Item, B>(items: List<Item>, initial: B, f: fn(B, Item) -> B) -> B
@@ -942,6 +946,50 @@ function entry points, and `dict_contains` derives its result from the
 builtin get operation. Private support functions such as
 `vec_try_map_with_step` and `list_try_map_step` are ordinary support source and
 are not public compiler adapter entries.
+
+### Inference boundary inventory
+
+The source package owns public declarations and their explicit binders; a
+compiler descriptor does not make a same-spelled application declaration a
+standard helper. The following inventory distinguishes ordinary schemes from
+intentional contextual boundaries. Context-only does not mean that an unknown
+payload can be replaced with Object, a host resource, or erased payload.
+
+| Family and source owner | Export and type contract | Fact producer and consumers | Core/IR target and evidence |
+| --- | --- | --- | --- |
+| Option and Result transformations, `std::prelude` | Public map/chaining/default helpers have explicit ordinary binders; success and error remain independent | Ordinary checker instances; shared scheme kernel also supplies private and effect queries | Loaded source function/callback boundary, source-less authorized intrinsic; `prelude_schemes`, `prelude_option_schemes`, `prelude_result_schemes` |
+| Vec and List payload operations, `std::prelude` | Public push/concat/cons/reverse/map/filter/fold/fallible helpers and their private workers have explicit binders | Ordinary argument/result constraints and accepted call instances; private worker inference and effect acceptance use the same declaration scheme | Source function or callback boundary, private intrinsic only where declared; `prelude_vec_schemes`, `prelude_list_schemes`, `prelude_map_schemes`, `prelude_fold_schemes`, `prelude_collection_schemes` |
+| Dict payload operations, `std::prelude` | Public get/insert/remove and map/filter/fold/fallible variants have independent key/value, context, accumulator, and error binders as applicable | Ordinary instances retain all callback and container types; private workers carry callback/context in their state | Source function/callback boundary; `prelude_collection_schemes` and companion tests check declared workers and input preservation |
+| Empty List producer, `std::prelude` | Public `list_nil<A>` owns an ordinary result-only binder | Ordinary call admission retains its selected instance; pending local initialization waits for an independent same-scope payload constraint | Standard source function or authorized source-less intrinsic; `prelude_query_boundaries` checks independent Int/String instances, pending completion and unresolved rejection |
+| Unobserving queries, `std::prelude` | Public `vec_len`, `vec_is_empty`, `list_is_empty` and `dict_contains` retain contextual signatures rather than requiring an immediately selected ordinary instance | Contextual checker accepts known payloads and permits later same-scope local completion; completed locals supply lowering's concrete local types | Standard source functions or authorized source-less intrinsics; `prelude_query_boundaries` checks payloads, targets, later completion and unresolved rejection |
+| Option/Result/List constructors, match, and postfix `?` | Compiler-owned ADT identities with contextual payload constraints; not ordinary helper schemes | Constructor constraints, checked scrutinee and try operand types; pattern and try lowering consume those payloads | Constructor/match/try Core nodes; ADT, match and try-operand regressions |
+| Byte/string/numeric utilities, `std::prelude` | Public byte/chunk/view/count/offset and text utilities, plus private arithmetic support, have concrete payload contracts | Declared or fixed descriptor signatures, not generic payload defaults | Source functions and their fixed private intrinsics; byte/string companions and compiler adapter argument tests |
+| Stream adapter forwards, `std::prelude` | Public forwards have concrete stream/input/action types and declared net/concurrency/time effects | Ordinary declared signatures and callback/effect checks | Source wrappers and net call boundaries; net companions and standard-library effect tests |
+| Atomic state, `std::io_provider` | Public `state`/`update` are contextual facades preserving the nominal `State<T>`, callback context, replacement and result; not ordinary binder normalization | Owner-resolved state evidence and checked state allocation facts; private/effect queries preserve the same typed boundary | Standard source facade and private state callback adapter; `standard_library_effects::lowering_and_types::io_provider` and `io_provider.test.veln` |
+| Private IO dispatch and resource adapters | Only standard owners can call the descriptor adapters; wrappers fix nominal effect/operation and resource ABI, supplying the result context | Contextual dispatch/state/resource signatures and wrapper/handler annotations | Private host adapters, not new public helpers; filesystem/IO integration and io-provider companion tests |
+| Private network, filesystem, observation and metric adapters | Descriptor-owned fixed ABI; genuinely contextual results come from their wrapper/handler contract | Contextual host signatures and fixed argument checks, not generic inference defaults | Private host boundaries; standard-library effect tests and scoped Veln support plus real-host integration |
+| Effect-row forwarding utilities | Explicit effect-row schemes retain their existing supported result/callback contract; no implicit ordinary/effect-row joint inference is added | Existing explicit-call/row substitutions, callable selection and effect acceptance | Source calls/callback boundaries; generic scheme-alias and effect-row regressions |
+
+For queries, `vec_len([])`, `list_is_empty(Nil)`, and
+`dict_contains({}, "key")` lack the payload context required by their direct
+empty arguments and are rejected. A local `items = []` may instead be observed
+by `vec_len(items)` and subsequently completed as `Vec<Int>` or `Vec<String>`
+by an independent same-scope constraint. The query result does not choose that
+element type. Without a completing constraint the local remains an error, not
+an erased accepted argument. The existing numeric-fallback and changing-capture
+regressions also check this distinction through branches, aliases and deferred
+captures with bounded work.
+
+Names and values retain their existing selection rules. Bare/qualified names,
+implicit imports, declaration aliases/re-exports, transparent local schemes,
+and complete function-value selections preserve the selected declaration owner.
+A local or foreign declaration cannot acquire private adapter authority by name.
+Source-less descriptor fallback for a direct call does not promise the full
+loaded package's function-value/export surface. Ordinary generic function
+values in aggregates still need an admissible complete monotype; recovery
+shapes do not certify a selected value. The scheme, scheme-alias, monotype-value,
+source-less lookup and io-provider resolution tests cover these independent
+contracts.
 
 ### Compiler-Support Source
 

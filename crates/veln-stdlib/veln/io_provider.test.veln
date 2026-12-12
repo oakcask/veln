@@ -1019,11 +1019,11 @@ test all_five_families_preserve_first_registration_for_every_duplicate_order() -
 end
 
 test atomic_state_allocations_are_independent_and_publish_result_with_replacement() -> Result<(), String> effects [concurrency]
-	let first: io_provider::State<String> = io_provider::state("first")
-	let second: io_provider::State<String> = io_provider::state("first")
-	let prior: String = io_provider::update(first, "replacement", io_provider_state_test::replace_string)
-	let first_after: String = io_provider::update(first, (), io_provider_state_test::observe_string)
-	let second_after: String = io_provider::update(second, (), io_provider_state_test::observe_string)
+	let first = io_provider::state("first")
+	let second = io_provider::state("first")
+	let prior = io_provider::update(first, "replacement", io_provider_state_test::replace_string)
+	let first_after = io_provider::update(first, (), io_provider_state_test::observe_string)
+	let second_after = io_provider::update(second, (), io_provider_state_test::observe_string)
 	if prior == "first" and first_after == "replacement" and second_after == "first"
 		Ok(())
 	else
@@ -1067,9 +1067,9 @@ test atomic_state_callback_failure_preserves_state_and_releases_admission() -> R
 		Err(_) => true
 		Ok(_) => false
 	end
-	let before_survivor: Int = io_provider::update(cell, (), io_provider_state_test::observe_int)
-	let survivor_result: Int = io_provider::update(cell, 1, io_provider_state_test::add)
-	let after_survivor: Int = io_provider::update(cell, (), io_provider_state_test::observe_int)
+	let before_survivor = io_provider::update(cell, (), io_provider_state_test::observe_int)
+	let survivor_result = io_provider::update(cell, 1, io_provider_state_test::add)
+	let after_survivor = io_provider::update(cell, (), io_provider_state_test::observe_int)
 	if failure_observed and before_survivor == 7 and survivor_result == 7 and after_survivor == 8
 		Ok(())
 	else

@@ -231,7 +231,6 @@ fn prelude_list_signature(
 
 fn prelude_list_basic_signature(name: &str, list_item: &Type) -> Option<(Vec<Type>, Type)> {
     match name {
-        "list_nil" => Some((Vec::new(), adt::list_type(list_item.clone()))),
         "list_cons" => Some((
             vec![list_item.clone(), adt::list_type(list_item.clone())],
             adt::list_type(list_item.clone()),

@@ -344,7 +344,6 @@ fn core_prelude_list_basic_signature(
     list_item: &CoreType,
 ) -> Option<(Vec<CoreType>, CoreType)> {
     match name {
-        "list_nil" => Some((Vec::new(), adt::core_list_type(list_item.clone()))),
         "list_cons" => Some((
             vec![list_item.clone(), adt::core_list_type(list_item.clone())],
             adt::core_list_type(list_item.clone()),
