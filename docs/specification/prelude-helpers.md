@@ -114,8 +114,12 @@ Independent calls can select different payload types. An unresolved instance
 is not defaulted to Object or admitted through runtime erasure. Loaded calls
 retain the standard Veln declaration target; low-level source-less analysis
 uses a cached scheme collected from the same embedded declaration and retains
-the intrinsic target. This migration does not change the contextual rules of
-other prelude helpers.
+the intrinsic target. The payload-preserving `vec_push<A>` and `vec_concat<A>` helpers use the
+same ordinary constraints. For example, `vec_concat([], [1])` and
+`vec_concat([1], [])` both infer `Vec<Int>`; without any payload context,
+`vec_concat([], [])` is ambiguous. This does not change the accepted erasure
+of a discarded empty Vec literal. Other prelude helpers retain their
+contextual rules.
 The tests in `crates/veln-sema/src/tests/prelude_schemes.rs` check instance
 completion, target identity, private result inference, and Core/IR types.
 The checked [`human diagnostics`](../../examples/specification/check/prelude-unwrap-inference-human/)
@@ -123,7 +127,9 @@ and [`JSON diagnostics`](../../examples/specification/check/prelude-unwrap-infer
 exercise incompatible payload provenance through the CLI. The checked
 [`generic Float ABI`](../../examples/specification/run/prelude-unwrap-generic-abi/)
 case exercises the loaded body and subsequent numeric lowering. API value behavior
-is checked in `crates/veln-stdlib/veln/prelude.test.veln`.
+is checked in `crates/veln-stdlib/veln/prelude.test.veln`. The compiler
+regressions in `crates/veln-sema/src/tests/prelude_vec_schemes.rs` also check
+empty-sibling order, nested payloads, rejection, and Core/IR retention.
 
 The private `net_system_*` compiler adapters back the operation clauses of
 `std::net::system()`. They are available through the reserved
@@ -387,8 +393,8 @@ stream_adapter_drain_actions(stream: NetStream, handler: fn(StreamInput) -> List
 stream_adapter_drain_actions_until_cancellable(stream: NetStream, handler: fn(StreamInput) -> List<StreamAdapterAction>, deadline: Deadline, token: CancelToken) -> StreamWriteOutcome effects [net, time, concurrency]
 vec_len(items: Vec<A>) -> Int
 vec_is_empty(items: Vec<A>) -> Bool
-vec_push(items: Vec<A>, value: A) -> Vec<A>
-vec_concat(left: Vec<A>, right: Vec<A>) -> Vec<A>
+vec_push<A>(items: Vec<A>, value: A) -> Vec<A>
+vec_concat<A>(left: Vec<A>, right: Vec<A>) -> Vec<A>
 vec_map(items: Vec<A>, f: fn(A) -> B) -> Vec<B>
 vec_filter(items: Vec<A>, f: fn(A) -> Bool) -> Vec<A>
 vec_fold(items: Vec<A>, initial: B, f: fn(B, A) -> B) -> B
