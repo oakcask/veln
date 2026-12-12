@@ -4,6 +4,7 @@ use crate::semantic_model::Type;
 
 trait SignatureType: Clone + PartialEq {
     fn unknown() -> Self;
+    fn contains_unknown(&self) -> bool;
     fn int() -> Self;
     fn bool() -> Self;
     fn unit() -> Self;
@@ -50,6 +51,10 @@ macro_rules! common_signature_type_methods {
     () => {
         fn unknown() -> Self {
             Self::Unknown
+        }
+
+        fn contains_unknown(&self) -> bool {
+            Self::contains_unknown(self)
         }
 
         fn int() -> Self {
@@ -264,10 +269,12 @@ fn receiver_recv_signature<T: SignatureType>(
     expected: Option<&T>,
     handle_type: Option<&T>,
 ) -> Option<(Vec<T>, T)> {
-    let item = expected
-        .and_then(SignatureType::option_part)
+    let contextual = expected.and_then(SignatureType::option_part);
+    let item = contextual
+        .filter(|item| !item.contains_unknown())
         .cloned()
         .or_else(|| receiver_item_type(handle_type))
+        .or_else(|| contextual.cloned())
         .unwrap_or_else(T::unknown);
     Some((
         vec![T::named("Receiver", vec![item.clone()])],

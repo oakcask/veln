@@ -1820,6 +1820,15 @@ Reading the endpoint through a record field does not create a different
 payload identity. These compiler-known calls retain their separate typing
 rules; their type arguments do not enable joint ordinary-type/effect-row
 inference for user-defined generic functions.
+For `channel::recv`, a complete expected `Option<T>` constrains the receiver
+payload and rejects an incompatible receiver. When that expected payload is
+incomplete, the receiver's known item type supplies the result instead of
+being replaced by a hole-bearing context. This also supplies constraints to
+an enclosing inferred generic call. If no receiver item type is available,
+the partial expected payload remains recovery context, not a completed type.
+The [receiver-context semantic tests](../../crates/veln-sema/src/tests/channel_recv_type_context.rs)
+check surface and Core signatures and generic-call completion.
+
 `channel::clone` returns another sender endpoint for the same channel and
 preserves the sender item type. `channel::send` waits while a positive-capacity
 channel is full, returns `Ok(())` when the value is queued or transferred
