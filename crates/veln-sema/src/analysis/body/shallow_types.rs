@@ -565,7 +565,7 @@ impl<'a> FunctionChecker<'a> {
                 self.function.package_name.as_deref(),
             )
         {
-            return Some(value.ty.clone());
+            return Some(value.ty().as_type().clone());
         }
         let function = match segments {
             [name] => self

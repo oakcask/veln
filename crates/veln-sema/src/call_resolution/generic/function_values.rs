@@ -38,9 +38,6 @@ pub(crate) fn function_value_instance(
     if !crate::type_relations::is_assignable_with_registry(expected, &ty, adts) {
         return Err(FunctionValueFailure::Incompatible);
     }
-    if arguments.iter().any(Type::contains_unknown) {
-        return Err(FunctionValueFailure::Ambiguous);
-    }
     let instance = GenericFunctionValueInstance {
         target_name: function.target_name.clone(),
         ordinary_arguments: crate::semantic_model::GroundArguments::try_from(arguments)

@@ -65,7 +65,7 @@ fn assert_annotation_queries(
     let environment = TypeEnvironment::from_module(&module);
     assert_inferred_annotation_effects(&environment, accepted, &source);
     let functions = environment
-        .published_functions()
+        .exportable_function_declarations()
         .cloned()
         .collect::<Vec<_>>();
     let index = EffectFunctionIndex::new(&functions);
@@ -196,7 +196,13 @@ fn assert_private_annotation_query(
         context.uses,
         context.bindings,
         context.argument_types.get_or_init(|| {
-            CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+            CheckedEffectArgumentTypes::new(
+                context
+                    .functions
+                    .iter()
+                    .map(crate::types::FunctionPublication::from),
+                context.explicit_calls,
+            )
         }),
         context.adts,
         true,

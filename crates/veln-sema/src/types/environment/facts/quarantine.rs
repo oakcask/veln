@@ -9,11 +9,13 @@ pub(super) fn quarantine_invalid_variant_refinement_signatures(
     environment: &mut TypeEnvironment,
 ) {
     let validation_environment = environment.clone();
+    let mut declarations = std::mem::take(&mut environment.functions).into_declarations();
     quarantine_invalid_variant_refinement_function_types(
         module,
         &validation_environment,
-        &mut environment.functions,
+        &mut declarations,
     );
+    environment.functions = declarations.into();
     quarantine_invalid_variant_refinement_effect_types(
         module,
         &validation_environment,

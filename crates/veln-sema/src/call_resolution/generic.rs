@@ -2,13 +2,15 @@ use std::collections::{BTreeSet, HashMap};
 
 mod explicit_index;
 mod function_values;
-pub(crate) use crate::types::call_query_facts::{ExplicitCallType, ExplicitCallTypes};
+pub(crate) use crate::types::call_query_facts::{
+    ExplicitCallShape, ExplicitCallType, ExplicitCallTypes,
+};
 mod inference;
 pub(crate) use function_values::*;
 pub(crate) use inference::*;
 
 use super::*;
-use crate::semantic_model::GenericCallInstance;
+use crate::semantic_model::{GenericCallInstance, GroundArguments, GroundType};
 use crate::types::TypeParameterIdentityContext;
 use veln_ast::Function;
 use veln_diagnostics::{JsonValue, source_span_to_json};
@@ -267,9 +269,9 @@ pub(crate) fn type_signature(
 ) -> Option<TypeCallSignature> {
     let (function, params, result) = instantiated_signature(callee, caller, environment)?;
     Some(TypeCallSignature {
-        params,
+        params: params.into_type_args(),
         variadic: None,
-        return_type: result,
+        return_type: result.into_type(),
         origin: call_origin(function),
     })
 }
@@ -278,7 +280,7 @@ fn instantiated_signature<'a>(
     callee: &Expr,
     caller: &'a Function,
     environment: &'a TypeEnvironment,
-) -> Option<(&'a FunctionSignature, TypeArgs, Type)> {
+) -> Option<(&'a FunctionSignature, GroundArguments, GroundType)> {
     let function = explicit_function(callee, caller, environment)?;
     let (params, result) = instance_types(function, callee, caller, environment)?;
     Some((function, params, result))
@@ -289,7 +291,7 @@ fn instance_types(
     callee: &Expr,
     caller: &Function,
     environment: &TypeEnvironment,
-) -> Option<(TypeArgs, Type)> {
+) -> Option<(GroundArguments, GroundType)> {
     let ExprKind::TypeApply { type_args, .. } = &callee.kind else {
         return None;
     };
@@ -297,7 +299,11 @@ fn instance_types(
         return None;
     }
     let arguments = explicit_arguments(callee, caller, environment)?;
-    Some(instantiate(function, &arguments))
+    let (params, result) = instantiate(function, &arguments);
+    Some((
+        GroundArguments::try_from(params).ok()?,
+        GroundType::try_from(result).ok()?,
+    ))
 }
 
 // Silent queries and the pre-inference index admit the same complete signature.
@@ -309,8 +315,6 @@ fn accepts_complete_explicit_instance(
 ) -> bool {
     in_explicit_direct_scope(function, environment)
         && !function.type_parameters.is_empty()
-        && !function.return_type.contains_unknown()
-        && !function.params.iter().any(Type::contains_unknown)
         && argument_count == function.type_parameters.len()
 }
 
@@ -352,7 +356,7 @@ pub(crate) fn explicit_instance(
     function: &FunctionSignature,
     arguments: &[Type],
     environment: &TypeEnvironment,
-) -> ExplicitCallType {
+) -> ExplicitCallShape {
     explicit_instance_with_row(
         function,
         arguments,
@@ -366,7 +370,7 @@ fn explicit_instance_with_row(
     function: &FunctionSignature,
     arguments: &[Type],
     binder: Option<&str>,
-) -> ExplicitCallType {
+) -> ExplicitCallShape {
     explicit_instance_from_arguments(function, arguments.iter(), binder)
 }
 
@@ -374,11 +378,11 @@ fn explicit_instance_from_arguments<'a>(
     function: &FunctionSignature,
     arguments: impl Iterator<Item = &'a Type>,
     binder: Option<&str>,
-) -> ExplicitCallType {
+) -> ExplicitCallShape {
     use crate::effect_rows::instantiate_effect_rows_in_type;
     if binder.is_none() {
         let (params, result) = instantiate_arguments(function, arguments);
-        return ExplicitCallType {
+        return ExplicitCallShape {
             target_name: function.target_name.clone(),
             params,
             result,
@@ -394,7 +398,7 @@ fn explicit_instance_from_arguments<'a>(
         .zip(arguments)
         .map(|(parameter, argument)| (parameter.identity.as_str(), argument))
         .collect::<HashMap<_, _>>();
-    ExplicitCallType {
+    ExplicitCallShape {
         target_name: function.target_name.clone(),
         params: function
             .params

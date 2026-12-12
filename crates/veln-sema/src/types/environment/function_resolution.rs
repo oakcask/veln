@@ -162,11 +162,28 @@ impl TypeEnvironment {
         })
     }
 
-    pub(in crate::types) fn published_functions(&self) -> impl Iterator<Item = &FunctionSignature> {
+    #[cfg(test)]
+    pub(in crate::types) fn exportable_function_declarations(
+        &self,
+    ) -> impl Iterator<Item = &FunctionSignature> {
         self.functions.iter().filter(|function| {
             !self
                 .unpublished_functions
                 .contains(&function_publication_key(function))
+        })
+    }
+
+    pub(in crate::types) fn function_publications(
+        &self,
+    ) -> impl Iterator<Item = FunctionPublication<'_>> {
+        self.functions.publications().filter(|publication| {
+            let declaration = match publication {
+                FunctionPublication::Accepted(signature) => signature.as_signature(),
+                FunctionPublication::Recovery(declaration) => declaration,
+            };
+            !self
+                .unpublished_functions
+                .contains(&function_publication_key(declaration))
         })
     }
 

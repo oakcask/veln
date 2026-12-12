@@ -64,7 +64,7 @@ fn assert_rejected_input_queries(source: &SourceFile) {
     let module = lower_surface_ast(&parsed.tree);
     let environment = TypeEnvironment::from_module(&module);
     let mut functions = environment
-        .published_functions()
+        .exportable_function_declarations()
         .cloned()
         .collect::<Vec<_>>();
     let explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(
@@ -146,7 +146,7 @@ fn assert_transport_queries(source: &SourceFile, accepted: bool) {
     );
     let environment = TypeEnvironment::from_module(&module);
     let mut functions = environment
-        .published_functions()
+        .exportable_function_declarations()
         .cloned()
         .collect::<Vec<_>>();
     let explicit_calls = Arc::new(crate::call_resolution::generic::ExplicitCallTypes::new(

@@ -602,7 +602,10 @@ impl TypeEnvironment {
             ModuleValueIndex::Unique(index) => {
                 let value = &self.module_values[index];
                 if value.available {
-                    ModuleValueLookup::Available(value)
+                    match PublishedModuleValueSignature::try_from(value) {
+                        Ok(value) => ModuleValueLookup::Available(value),
+                        Err(value) => ModuleValueLookup::Recovery(value),
+                    }
                 } else {
                     ModuleValueLookup::Unavailable
                 }

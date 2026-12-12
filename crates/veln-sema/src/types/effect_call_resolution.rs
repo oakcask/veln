@@ -248,7 +248,13 @@ pub(super) fn result_facts_for_effect_expr(
         context.uses,
         context.bindings,
         context.argument_types.get_or_init(|| {
-            CheckedEffectArgumentTypes::new(context.functions, context.explicit_calls)
+            CheckedEffectArgumentTypes::new(
+                context
+                    .functions
+                    .iter()
+                    .map(crate::types::FunctionPublication::from),
+                context.explicit_calls,
+            )
         }),
         context.adts,
         context.retry_generic_arguments,
@@ -282,11 +288,12 @@ pub(super) fn function_type_for_expr(expr: &Expr, context: &ExprEffectContext<'_
                         .match_refinements
                         .for_module_value(&value.identity())
                         .map_or_else(
-                            || value.ty.clone(),
-                            |fact| private_refinement_presentation(&value.ty, fact),
+                            || value.ty().as_type().clone(),
+                            |fact| private_refinement_presentation(value.ty(), fact),
                         ),
                 );
             }
+            ModuleValueLookup::Recovery(value) => return Some(value.recovery_type().clone()),
             ModuleValueLookup::Unavailable | ModuleValueLookup::Ambiguous => return None,
             ModuleValueLookup::Missing => {}
         }

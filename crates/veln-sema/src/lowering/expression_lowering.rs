@@ -465,7 +465,7 @@ impl<'a> CoreLowerer<'a> {
         ) {
             return self.core_expr(
                 expr,
-                core_type(&value.ty),
+                core_type(value.ty()),
                 CoreExprKind::ModuleValue(module_value_identity(&value.declaration)),
             );
         }
@@ -519,7 +519,7 @@ impl<'a> CoreLowerer<'a> {
         ) {
             self.core_expr(
                 expr,
-                core_type(&value.ty),
+                core_type(value.ty()),
                 CoreExprKind::ModuleValue(module_value_identity(&value.declaration)),
             )
         } else if let Some(function) = self.environment.function_path_for_value_in_owner(

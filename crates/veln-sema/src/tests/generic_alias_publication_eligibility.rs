@@ -68,7 +68,7 @@ fn assert_rejected_aliases_have_no_early_scheme(module: &SurfaceModule, env: &Ty
     // Recreate the pre-inference input: declaration signatures, without the
     // final accepted alias table. Final lookup alone cannot prove this gate.
     let functions = env
-        .published_functions()
+        .exportable_function_declarations()
         .filter(|function| function.alias_declaration.is_none())
         .cloned()
         .collect::<Vec<_>>();
@@ -76,7 +76,7 @@ fn assert_rejected_aliases_have_no_early_scheme(module: &SurfaceModule, env: &Ty
     let private = crate::types::private_inference::signatures_by_path_with_aliases(
         module, &functions, &explicit,
     );
-    for alias in super::function_alias_signatures(module, &functions) {
+    for alias in super::function_alias_declarations(module, &functions) {
         let key = (
             alias.package_name.clone(),
             alias.module_name.clone(),
