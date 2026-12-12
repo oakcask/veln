@@ -354,7 +354,14 @@ impl<'a> CoreLowerer<'a> {
         expr: &Expr,
         body: &mut Vec<CoreStmt>,
     ) {
-        let expected = annotation.map(|annotation| self.core_type_annotation(annotation));
+        let expected = annotation
+            .map(|annotation| self.core_type_annotation(annotation))
+            .or_else(|| {
+                self.checked_call_types
+                    .completed_locals
+                    .get(&pattern.node_id)
+                    .map(core_type)
+            });
         let lowered = self.lower_expr(expr, expected.as_ref());
         let ty = expected.unwrap_or_else(|| lowered.ty.clone());
         self.lower_let_pattern(line.node_id, &line.span, pattern, lowered, ty, body);

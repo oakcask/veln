@@ -170,7 +170,7 @@ impl<'a> FunctionChecker<'a> {
         if context.omitted_annotation
             && (!context.initializer_failed || context.deferred_diagnostic.is_some())
             && !context.pattern_failed
-            && binding.ty.contains_unknown()
+            && crate::types::monotype_needs_context(&binding.ty)
         {
             self.omitted_local_bindings.push(OmittedLocalBinding {
                 binding_index,
@@ -532,6 +532,9 @@ impl<'a> FunctionChecker<'a> {
         for omitted in &self.omitted_local_bindings[start..] {
             let inferred = self.binding_type(omitted.binding_index);
             if !inferred.contains_unknown() {
+                self.checked_call_types
+                    .completed_locals
+                    .insert(omitted.node_id, inferred);
                 if let Some(index) = omitted.deferred_initializer_diagnostic {
                     self.suppressed_diagnostic_indices.insert(index);
                 }

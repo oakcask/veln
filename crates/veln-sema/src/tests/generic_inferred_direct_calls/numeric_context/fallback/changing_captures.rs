@@ -126,7 +126,7 @@ fn check_completed_captures(aliases: bool, deferred: bool) {
         let vector = crate::type_lowering::core_type(&Type::vec(element));
         assert_completed_vectors(&caller.body, &typed.body, &vector, terms);
         if deferred {
-            assert_deferred_vectors(caller, typed, terms);
+            assert_deferred_vectors(caller, typed, &vector, terms);
         } else {
             assert_numeric_sum(&caller.body, &typed.body);
         }
@@ -165,6 +165,7 @@ fn assert_completed_vectors(
 fn assert_deferred_vectors(
     caller: &veln_core::CoreFunction,
     typed: &veln_ir::IrFunction,
+    completed: &veln_core::CoreType,
     terms: usize,
 ) {
     let block = caller
@@ -185,10 +186,9 @@ fn assert_deferred_vectors(
         .unwrap();
     assert_eq!(block.captures.len(), terms);
     assert_eq!(ir_block.captures.len(), terms);
-    let pending = crate::type_lowering::core_type(&Type::vec(Type::Unknown));
     for (capture, typed_capture) in block.captures.iter().zip(&ir_block.captures) {
-        assert_eq!(capture.ty, pending);
-        assert_eq!(typed_capture.ty, pending);
+        assert_eq!(&capture.ty, completed);
+        assert_eq!(&typed_capture.ty, completed);
         assert_eq!(capture.name, typed_capture.name);
     }
     assert_numeric_sum(&block.body, &ir_block.body);
