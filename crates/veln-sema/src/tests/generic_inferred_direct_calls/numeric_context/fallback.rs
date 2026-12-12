@@ -238,7 +238,7 @@ fn pending_fallback_preserves_later_completion_and_deferred_capture_types() {
             let typed = ir.functions.iter().find(|f| f.name == "caller").unwrap();
             let vector = crate::type_lowering::core_type(&Type::vec(element));
             assert_completed_binding(&caller.body, &typed.body, &vector);
-            let (core_body, ir_body) = numeric_bodies(&caller.body, &typed.body, deferred);
+            let (core_body, ir_body) = numeric_bodies(&caller.body, &typed.body, deferred, &vector);
             assert_numeric_sum(core_body, ir_body);
         }
     }
@@ -274,6 +274,7 @@ fn numeric_bodies<'a>(
     core: &'a [veln_core::CoreStmt],
     ir: &'a [veln_ir::IrStmt],
     deferred: bool,
+    expected_capture: &veln_core::CoreType,
 ) -> (&'a [veln_core::CoreStmt], &'a [veln_ir::IrStmt]) {
     if !deferred {
         return (core, ir);
@@ -292,17 +293,18 @@ fn numeric_bodies<'a>(
             _ => None,
         })
         .expect("IR cleanup");
-    assert_registration_capture(block, typed_block);
+    assert_registration_capture(block, typed_block, expected_capture);
     (&block.body, &typed_block.body)
 }
 
-fn assert_registration_capture(core: &veln_core::CoreDeferredBlock, ir: &veln_ir::IrDeferredBlock) {
+fn assert_registration_capture(
+    core: &veln_core::CoreDeferredBlock,
+    ir: &veln_ir::IrDeferredBlock,
+    expected: &veln_core::CoreType,
+) {
     assert_eq!(core.captures.len(), 1);
     assert_eq!(core.captures[0].name, "x");
-    assert_eq!(
-        core.captures[0].ty,
-        crate::type_lowering::core_type(&Type::vec(Type::Unknown))
-    );
+    assert_eq!(&core.captures[0].ty, expected);
     assert_eq!(ir.captures.len(), 1);
     assert_eq!(ir.captures[0].name, "x");
     assert_eq!(ir.captures[0].ty, core.captures[0].ty);

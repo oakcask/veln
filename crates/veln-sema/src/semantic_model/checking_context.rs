@@ -8,6 +8,8 @@ pub(crate) type CheckedCallTypes = HashMap<FunctionKey, FunctionCallTypes>;
 
 #[derive(Default)]
 pub(crate) struct FunctionCallTypes {
+    // Final monotypes for omitted local patterns, after same-scope completion.
+    pub(crate) completed_locals: HashMap<NodeId, Type>,
     pub(crate) state: HashMap<NodeId, Type>,
     pub(crate) row_calls: HashMap<NodeId, RowCallInstance>,
     pub(crate) generic: HashMap<NodeId, GenericCallInstance>,
@@ -16,7 +18,8 @@ pub(crate) struct FunctionCallTypes {
 
 impl FunctionCallTypes {
     pub(crate) fn is_empty(&self) -> bool {
-        self.state.is_empty()
+        self.completed_locals.is_empty()
+            && self.state.is_empty()
             && self.row_calls.is_empty()
             && self.generic.is_empty()
             && self.generic_values.is_empty()
