@@ -163,7 +163,7 @@ pub(super) fn canonicalize_binding_effects(
     context: &FunctionEffectContext<'_>,
 ) {
     match ty {
-        Type::RecoverySlot(_) => {}
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}
         Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
             for arg in args {
                 canonicalize_binding_effects(arg, current_module, current_package, context);

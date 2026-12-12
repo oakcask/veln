@@ -108,7 +108,7 @@ fn collect_type_parameter_occurrences(
     occurrences: &mut Vec<usize>,
 ) {
     match ty {
-        Type::RecoverySlot(_) => {}
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}
         Type::Named { name, args, .. } => {
             if args.is_empty()
                 && let Some(index) = type_parameters.ordinal(name)
@@ -158,7 +158,7 @@ fn collect_type_parameter_occurrences(
 
 fn canonical_identity_type(ty: Type) -> Type {
     match ty {
-        ty @ Type::RecoverySlot(_) => ty,
+        ty @ (Type::InferenceSlot(_) | Type::RecoverySlot(_)) => ty,
         Type::Named { identity, args, .. } => Type::Named {
             name: identity.clone(),
             identity,

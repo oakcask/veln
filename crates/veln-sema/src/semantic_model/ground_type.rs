@@ -37,7 +37,7 @@ fn ground_type_work(ty: &Type) -> Option<usize> {
     while let Some(node) = pending.pop() {
         visits += 1;
         match node {
-            Type::Unknown | Type::RecoverySlot(_) => return None,
+            Type::Unknown | Type::InferenceSlot(_) | Type::RecoverySlot(_) => return None,
             Type::Named { args, .. } => {
                 if seen_arguments.insert(std::ptr::from_ref(&**args)) {
                     pending.extend(args.iter());
@@ -151,7 +151,11 @@ mod tests {
 
     #[test]
     fn rejects_recovery_at_every_type_position_and_returns_original() {
-        for recovery in [Type::Unknown, Type::recovery_slot(7)] {
+        for recovery in [
+            Type::Unknown,
+            Type::recovery_slot(7),
+            Type::InferenceSlot(7),
+        ] {
             let candidates = [
                 recovery.clone(),
                 Type::option(recovery.clone()),

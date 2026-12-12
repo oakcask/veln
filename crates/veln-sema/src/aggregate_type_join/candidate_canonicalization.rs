@@ -18,7 +18,7 @@ fn uses_outer_contributed_fallback(contributions: &[Type]) -> bool {
         return false;
     };
     match first {
-        Type::RecoverySlot(_) => false,
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => false,
         Type::Function { .. } | Type::Unknown => false,
         Type::Record(first_fields) => contributions.iter().skip(1).any(|contribution| {
             let Type::Record(fields) = contribution else {
@@ -150,7 +150,7 @@ fn append_candidate_order_type<'a>(
 ) {
     record_candidate_order_node();
     match ty {
-        Type::RecoverySlot(_) => {},
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => {},
         Type::Unknown => key.push_str("unknown"),
         Type::Named { name, args, .. } if name == "Unit" && args.is_empty() => key.push_str("()"),
         Type::Named { name, args, .. } => {
@@ -277,6 +277,7 @@ fn append_relation_type_key<'a>(
 ) {
     record_relation_key_node();
     match ty {
+        Type::InferenceSlot(index) => { key.push_str("inference:"); key.push_str(&index.to_string()); },
         Type::RecoverySlot(index) => { key.push_str("recovery:"); key.push_str(&index.to_string()); },
         Type::Unknown => key.push('U'),
         Type::Named { identity, args, .. } => {

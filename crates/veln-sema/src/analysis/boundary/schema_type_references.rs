@@ -74,7 +74,7 @@ pub(super) fn collect_schema_type_references<'a>(
     schemas: &mut Vec<&'a SchemaDecl>,
 ) {
     match ty {
-        Type::RecoverySlot(_) => {}
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}
         Type::Named { name, args, .. } | Type::VariantRefinement { name, args, .. } => {
             if !name.contains("::")
                 && type_parameters.is_some_and(|parameters| parameters.ordinal(name).is_some())
@@ -142,7 +142,7 @@ pub(super) fn collect_exact_width_schema_primitive_references<'a>(
     primitives: &mut Vec<&'a str>,
 ) {
     match ty {
-        Type::RecoverySlot(_) => {}
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}
         Type::Named { name, args, .. } | Type::VariantRefinement { name, args, .. } => {
             if let Some(primitive) = exact_width_binary_primitive_name(name) {
                 primitives.push(primitive);
@@ -175,7 +175,7 @@ pub(super) fn collect_lowercase_schema_primitive_references<'a>(
     primitives: &mut Vec<&'a str>,
 ) {
     match ty {
-        Type::RecoverySlot(_) => {}
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}
         Type::Named { name, args, .. } | Type::VariantRefinement { name, args, .. } => {
             if lowercase_schema_primitive(name).is_some() {
                 primitives.push(name);

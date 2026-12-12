@@ -75,6 +75,10 @@ impl GenericTypeConstraints {
     }
 
     fn project(&mut self, template: &Type, expected: &Type, adts: &AdtRegistry) {
+        if let Type::InferenceSlot(index) = template {
+            self.parameters[*index].context.push(expected.clone());
+            return;
+        }
         if let Type::Named { name, args, .. } = template
             && args.is_empty()
             && let Some(index) = name

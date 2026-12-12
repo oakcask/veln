@@ -102,7 +102,7 @@ pub(crate) fn merge_type_slot(slot: &mut Type, actual: &Type) -> bool {
             continue;
         }
         match slot {
-            Type::RecoverySlot(_) => {}
+            Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}
             slot @ Type::Unknown => {
                 *slot = actual.clone();
                 changed = true;
@@ -531,7 +531,7 @@ pub(super) fn visit_type_parameter_indices(template: &Type, visit: &mut impl FnM
     let mut pending = vec![template];
     while let Some(ty) = pending.pop() {
         match ty {
-            Type::RecoverySlot(_) => {}
+            Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}
             Type::Named { name, args, .. } if name.starts_with("$param") && args.is_empty() => {
                 if let Ok(index) = name.trim_start_matches("$param").parse::<usize>() {
                     visit(index);

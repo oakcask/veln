@@ -168,6 +168,7 @@ fn collect_recovery_replacements(
     replacements: &mut Vec<RecoveredType>,
 ) -> bool {
     match ty {
+        Type::InferenceSlot(_) => true,
         Type::RecoverySlot(_) => {
             let Some(Some(child)) = child_refinements.next() else {
                 return false;
@@ -204,6 +205,7 @@ fn collect_recovery_replacements(
 
 fn replace_recovery_slots(ty: Type, replacements: &mut impl Iterator<Item = Type>) -> Type {
     match ty {
+        Type::InferenceSlot(index) => Type::InferenceSlot(index),
         Type::RecoverySlot(_) => replacements.next().unwrap_or(Type::Unknown),
         Type::Unknown => Type::Unknown,
         Type::Named {

@@ -49,7 +49,7 @@ pub(crate) fn substitute_core_type_parameters(template: &CoreType, args: &[CoreT
 
 pub(crate) fn core_type_template(ty: &Type) -> CoreType {
     match ty {
-        Type::RecoverySlot(_) => CoreType::Unknown,
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => CoreType::Unknown,
         Type::Unknown => CoreType::Unknown,
         Type::Named { name, args, .. } => CoreType::Named {
             name: name.to_string(),

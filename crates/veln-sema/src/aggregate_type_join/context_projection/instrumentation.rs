@@ -7,7 +7,7 @@ fn owned_type_nodes(ty: &Type, seen_args: &mut HashSet<*const Vec<Type>>) -> usi
     while let Some(ty) = pending.pop() {
         nodes += 1;
         match ty {
-            Type::RecoverySlot(_) => {},
+            Type::InferenceSlot(_) | Type::RecoverySlot(_) => {},
             Type::Unknown => {}
             Type::Named { args, .. } => {
                 if seen_args.insert(args.allocation_ptr()) {

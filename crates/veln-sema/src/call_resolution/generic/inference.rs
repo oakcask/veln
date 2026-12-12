@@ -280,7 +280,7 @@ pub(crate) fn unresolved_parameters_occur_in_result(
 
 fn collect_result_identities<'a>(ty: &'a Type, identities: &mut BTreeSet<&'a str>) {
     match ty {
-        Type::RecoverySlot(_) => {}
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => {}
         Type::Named { identity, args, .. } | Type::VariantRefinement { identity, args, .. } => {
             identities.insert(identity.as_ref());
             for arg in args.iter() {

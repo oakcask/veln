@@ -679,7 +679,7 @@ impl TypeEnvironment {
     ) -> bool {
         match ty {
             Type::Unknown => false,
-            Type::RecoverySlot(_) => true,
+            Type::InferenceSlot(_) | Type::RecoverySlot(_) => true,
             Type::Named { name, args, .. } => self.named_type_annotation_is_fully_resolved(
                 ty,
                 name,
@@ -993,7 +993,7 @@ impl TypeEnvironment {
 
 fn type_children(ty: &Type) -> Vec<&Type> {
     match ty {
-        Type::RecoverySlot(_) => Vec::new(),
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => Vec::new(),
         Type::Named { args, .. } | Type::VariantRefinement { args, .. } => args.iter().collect(),
         Type::Record(fields) => fields.iter().map(|(_, ty)| ty).collect(),
         Type::Function {

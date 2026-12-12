@@ -101,7 +101,7 @@ pub(super) fn source_prelude_known_type_names(module: &SurfaceModule) -> BTreeSe
 
 pub(super) fn source_prelude_concrete_type(ty: &Type, known_types: &BTreeSet<String>) -> Type {
     match ty {
-        Type::RecoverySlot(_) => Type::Unknown,
+        Type::InferenceSlot(_) | Type::RecoverySlot(_) => Type::Unknown,
         Type::Unknown => Type::Unknown,
         Type::Named { name, args, .. } if source_prelude_type_name_is_known(name, known_types) => {
             source_prelude_concrete_named_type(name, args, known_types)
