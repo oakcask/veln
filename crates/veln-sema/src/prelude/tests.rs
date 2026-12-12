@@ -162,8 +162,9 @@ fn assert_dictionary_callback_signature(
 fn core_dictionary_callback_signatures_preserve_context_and_result_shapes() {
     let mapped = CoreType::dict(CoreType::string(), CoreType::bool());
     let expected = CoreType::result(mapped.clone(), CoreType::int());
-    let (_, params, return_type) = core_prelude_signature("dict_try_map_with", Some(&expected))
-        .expect("core dictionary callback signature");
+    let (_, params, return_type) =
+        core_prelude_signature("dict_try_map_with", Some(&expected), None)
+            .expect("core dictionary callback signature");
 
     assert_eq!(
         params,
@@ -282,8 +283,9 @@ fn surface_and_core_signature_routes_agree_for_each_builtin_family() {
         let (surface_params, surface_return) = prelude_signature(name, Some(&expected))
             .unwrap_or_else(|| panic!("surface signature for {name}"));
         let core_expected = core_type(&expected);
-        let (_, core_params, core_return) = core_prelude_signature(name, Some(&core_expected))
-            .unwrap_or_else(|| panic!("core signature for {name}"));
+        let (_, core_params, core_return) =
+            core_prelude_signature(name, Some(&core_expected), None)
+                .unwrap_or_else(|| panic!("core signature for {name}"));
 
         assert_eq!(
             surface_params.iter().map(core_type).collect::<Vec<_>>(),
@@ -319,6 +321,7 @@ fn http2_diagnostic_signatures_preserve_preview_representation_across_routes() {
             &segments,
             None,
             Some(veln_stdlib::PACKAGE_NAME),
+            None,
         )
         .unwrap_or_else(|| panic!("core signature for {name}"));
 
@@ -340,7 +343,7 @@ fn private_filesystem_adapters_require_standard_package_provenance() {
     ];
 
     assert!(qualified_prelude_builtin_signature_with_input(&segments, None, None).is_none());
-    assert!(qualified_core_prelude_builtin_signature(&segments, None, None).is_none());
+    assert!(qualified_core_prelude_builtin_signature(&segments, None, None, None).is_none());
 
     let (_, params, return_type) = qualified_prelude_builtin_signature_with_input_in_package(
         &segments,
@@ -352,9 +355,13 @@ fn private_filesystem_adapters_require_standard_package_provenance() {
     assert!(params.is_empty());
     assert_eq!(return_type, Type::named("IoOwner", Vec::new()));
 
-    let (_, core_params, core_return_type) =
-        qualified_core_prelude_builtin_signature(&segments, None, Some(veln_stdlib::PACKAGE_NAME))
-            .expect("standard package core call should reach private filesystem adapter");
+    let (_, core_params, core_return_type) = qualified_core_prelude_builtin_signature(
+        &segments,
+        None,
+        Some(veln_stdlib::PACKAGE_NAME),
+        None,
+    )
+    .expect("standard package core call should reach private filesystem adapter");
     assert!(core_params.is_empty());
     assert_eq!(core_return_type, CoreType::named("IoOwner", Vec::new()));
 }
@@ -376,4 +383,30 @@ fn filesystem_adapter_contract_does_not_follow_the_callers_expected_type() {
 
     assert!(params.is_empty());
     assert_eq!(return_type, Type::named("IoOwner", Vec::new()));
+}
+
+#[test]
+fn dict_updates_use_ground_input_context_without_overriding_concrete_expectations() {
+    let input = CoreType::dict(CoreType::string(), CoreType::int());
+    let concrete = CoreType::dict(CoreType::string(), CoreType::float());
+    let partial = CoreType::dict(CoreType::string(), CoreType::Unknown);
+    for name in ["dict_insert", "dict_remove"] {
+        for expected in [None, Some(&CoreType::Unknown), Some(&partial)] {
+            let (_, params, result) = core_prelude_signature(name, expected, Some(&input)).unwrap();
+            assert_eq!(result, input);
+            assert_eq!(params[0], input);
+        }
+        let (_, _, result) = core_prelude_signature(name, Some(&concrete), Some(&input)).unwrap();
+        assert_eq!(result, concrete);
+        let (_, _, result) = core_prelude_signature(name, None, Some(&partial)).unwrap();
+        assert!(
+            result.contains_unknown(),
+            "recovery inputs are not evidence"
+        );
+    }
+    let (_, _, result) = core_prelude_signature("dict_get", None, Some(&input)).unwrap();
+    assert!(
+        result.contains_unknown(),
+        "only type-preserving updates use this context"
+    );
 }
