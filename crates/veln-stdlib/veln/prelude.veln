@@ -503,7 +503,7 @@ fn vec_try_map_with_step<C, Item, A, E>(state: { values : Result<Vec<A>, E>, map
 	end
 end
 
-pub fn list_nil() -> List<A>
+pub fn list_nil<A>() -> List<A>
 	Nil
 end
 
