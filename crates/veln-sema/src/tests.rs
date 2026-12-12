@@ -77,3 +77,5 @@ mod variant_refinement_private_aggregate_failures;
 mod generic_local_scheme_aliases;
 mod generic_monotype_function_values;
 mod generic_public_scheme_aliases;
+
+mod prelude_schemes;

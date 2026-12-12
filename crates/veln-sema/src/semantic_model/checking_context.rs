@@ -34,6 +34,7 @@ pub(crate) struct RowCallInstance {
 
 #[derive(Clone)]
 pub(crate) struct GenericCallInstance {
+    pub(crate) lowering: crate::types::signatures::FunctionLowering,
     pub(crate) target_name: String,
     pub(crate) params: TypeArgs,
     pub(crate) result: Type,

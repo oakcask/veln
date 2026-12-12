@@ -182,6 +182,7 @@ fn schema_decode_function_signatures_for_schema(
     vec![
         FunctionSignature {
             alias_declaration: None,
+            lowering: crate::types::signatures::FunctionLowering::Declared,
             name: schema_decode_function_name(schema_name),
             target_name: format!(
                 "{SCHEMA_DECODE_TARGET_PREFIX}{}",
@@ -201,6 +202,7 @@ fn schema_decode_function_signatures_for_schema(
         },
         FunctionSignature {
             alias_declaration: None,
+            lowering: crate::types::signatures::FunctionLowering::Declared,
             name: schema_decode_step_function_name(schema_name),
             target_name: format!(
                 "{SCHEMA_DECODE_STEP_TARGET_PREFIX}{}",
@@ -342,6 +344,7 @@ fn schema_function_signature(
 ) -> FunctionSignature {
     FunctionSignature {
         alias_declaration: None,
+        lowering: crate::types::signatures::FunctionLowering::Declared,
         name,
         target_name,
         module_name: schema.module_name.clone(),

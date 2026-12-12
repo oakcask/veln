@@ -1511,3 +1511,14 @@ test channel_receive_and_selection_preserve_fairness_priority_and_timeouts() -> 
 	end
 	expect_prelude(received and selected and first and second and priority and timed_out and result_timeout, "channel fairness, priority, or timeout changed")
 end
+
+test unwrap_infers_independent_payloads_from_defaults() -> Result<(), String>
+	let number = option_unwrap_or(None, 7)
+	let text = option_unwrap_or(None, "fallback")
+	let present = option_unwrap_or(Some("kept"), "unused")
+	let nested = option_unwrap_or(None, { count: 2, items: [3, 4] })
+	let _ = expect_prelude(number == 7, "unwrap lost the inferred numeric default")?
+	let _ = expect_prelude(text == "fallback", "unwrap lost the inferred text default")?
+	let _ = expect_prelude(present == "kept", "unwrap replaced a present payload")?
+	expect_prelude(nested.count == 2 and nested.items == [3, 4], "unwrap lost a nested payload")
+end

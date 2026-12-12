@@ -193,6 +193,7 @@ impl FunctionChecker<'_> {
             self.checked_call_types.generic.insert(
                 callee.node_id,
                 crate::semantic_model::GenericCallInstance {
+                    lowering: function.lowering,
                     target_name: function.target_name.clone(),
                     params: instance
                         .params

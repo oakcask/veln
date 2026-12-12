@@ -106,6 +106,25 @@ No `List`/`Vec` conversion helpers are part of this public helper set; names
 such as `list_to_vec` or `vec_to_list` resolve only when user declarations put
 them in scope.
 
+`option_unwrap_or<A>(value: Option<A>, fallback: A) -> A` uses ordinary
+inferred generic constraints. The payload and fallback constrain the same
+parameter, so `option_unwrap_or(None, 7)` determines `A = Int` without a
+result annotation, while `option_unwrap_or(Some("text"), 7)` is rejected.
+Independent calls can select different payload types. An unresolved instance
+is not defaulted to Object or admitted through runtime erasure. Loaded calls
+retain the standard Veln declaration target; low-level source-less analysis
+uses a cached scheme collected from the same embedded declaration and retains
+the intrinsic target. This migration does not change the contextual rules of
+other prelude helpers.
+The tests in `crates/veln-sema/src/tests/prelude_schemes.rs` check instance
+completion, target identity, private result inference, and Core/IR types.
+The checked [`human diagnostics`](../../examples/specification/check/prelude-unwrap-inference-human/)
+and [`JSON diagnostics`](../../examples/specification/check/prelude-unwrap-inference-json/)
+exercise incompatible payload provenance through the CLI. The checked
+[`generic Float ABI`](../../examples/specification/run/prelude-unwrap-generic-abi/)
+case exercises the loaded body and subsequent numeric lowering. API value behavior
+is checked in `crates/veln-stdlib/veln/prelude.test.veln`.
+
 The private `net_system_*` compiler adapters back the operation clauses of
 `std::net::system()`. They are available through the reserved
 `prelude_builtin` route, but they are not bare prelude helpers or public

@@ -161,6 +161,7 @@ fn ordinary_function_signature(
     let shape = context.signature_shape(function);
     Some(FunctionSignature {
         alias_declaration: None,
+        lowering: crate::types::signatures::FunctionLowering::Declared,
         target_name: crate::standard_symbols::function_link_name(
             current_module,
             function.package_name.as_deref(),

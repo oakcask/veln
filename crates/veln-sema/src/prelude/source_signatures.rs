@@ -1,8 +1,12 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
-use veln_ast::{SurfaceModule, lower_surface_ast};
+use veln_ast::SurfaceModule;
+#[cfg(test)]
+use veln_ast::lower_surface_ast;
+#[cfg(test)]
 use veln_source::SourceFile;
+#[cfg(test)]
 use veln_syntax::parse;
 
 use crate::semantic_model::Type;
@@ -30,17 +34,12 @@ pub(super) fn compiler_adapter_callback_signature(
 pub(super) fn source_prelude_callback_signatures() -> &'static [SourcePreludeSignature] {
     SOURCE_PRELUDE_CALLBACK_SIGNATURES
         .get_or_init(|| {
-            let package = veln_stdlib::package_bundle();
-            let source = package
-                .files
-                .iter()
-                .find(|file| file.path == "prelude.veln")
-                .expect("standard package should contain prelude.veln");
-            source_prelude_callback_signatures_from_text(source.path, source.text)
+            source_prelude_callback_signatures_from_module(super::schemes::source_module())
         })
         .as_slice()
 }
 
+#[cfg(test)]
 pub(super) fn source_prelude_callback_signatures_from_text(
     path: &'static str,
     text: &'static str,
@@ -51,7 +50,13 @@ pub(super) fn source_prelude_callback_signatures_from_text(
         return Vec::new();
     }
     let module = lower_surface_ast(&parsed.tree);
-    let known_types = source_prelude_known_type_names(&module);
+    source_prelude_callback_signatures_from_module(&module)
+}
+
+fn source_prelude_callback_signatures_from_module(
+    module: &SurfaceModule,
+) -> Vec<SourcePreludeSignature> {
+    let known_types = source_prelude_known_type_names(module);
 
     module
         .functions

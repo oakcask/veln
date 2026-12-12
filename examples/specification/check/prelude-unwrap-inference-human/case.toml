@@ -1,0 +1,11 @@
+# Compiler/CLI contract: reject incompatible shared payload bounds before IR, retaining argument and binder provenance.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = ['error[type.mismatch]: expected `String`, but found `Int`', 'Type parameter `A` declared here;', "Argument 1 contributes to this call's type constraints."]
+not_contains = ["$param", "type-parameter:"]
+
+[stderr]
+format = "empty"
