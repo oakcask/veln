@@ -1,0 +1,7 @@
+fn stringify(key: String, value: String) -> String
+	key
+end
+
+pub fn main(items: Dict<String, Int>) -> Dict<String, String>
+	dict_map(items, stringify)
+end

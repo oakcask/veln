@@ -1625,3 +1625,63 @@ test result_transformations_preserve_independent_variants_and_payloads() -> Resu
 		_ => Err("Result transformations must keep success and error payloads independent")
 	end
 end
+
+fn collection_float(value: Int) -> Float
+	1.5
+end
+
+fn collection_float_result(value: Int) -> Result<Float, String>
+	if value == 2
+		Err("stop")
+	else
+		Ok(1.5)
+	end
+end
+
+fn collection_float_with(context: Int, value: Int) -> Result<Float, String>
+	if value == context
+		Err("context stop")
+	else
+		Ok(1.5)
+	end
+end
+
+fn collection_float_fold(acc: Float, value: Int) -> Float
+	acc + 1
+end
+
+fn contextual_dict_map(context: Int, key: String, value: Int) -> Int
+	context + value
+end
+
+fn contextual_dict_keep(context: Int, key: String, value: Int) -> Bool
+	value > context
+end
+
+test collection_traversals_infer_without_result_annotations() -> Result<(), String>
+	let filtered = vec_filter([1, 2, 3], keep_non_two)
+	let tried = vec_try_map([1, 2, 3], collection_float_result)
+	let contextual = vec_try_map_with(2, [1, 2, 3], collection_float_with)
+	let mapped_list = list_map(Cons(1, Nil), collection_float)
+	let filtered_list = list_filter(Cons(1, Cons(2, Nil)), keep_non_two)
+	let tried_list = list_try_map(Cons(1, Cons(2, Nil)), collection_float_result)
+	let folded_list = list_fold(Cons(1, Cons(2, Nil)), 0.5, collection_float_fold)
+	let _ = expect_prelude(filtered == [1, 3], "filter must retain element order")?
+	match {tried: tried, contextual: contextual, list: mapped_list, kept: filtered_list, failed: tried_list, folded: folded_list}
+		{tried: Err("stop"), contextual: Err("context stop"), list: Cons(1.5, Nil), kept: Cons(1, Nil), failed: Err("stop"), folded: 2.5} => Ok(())
+		_ => Err("traversal instances must retain payloads, order, failure and accumulation")
+	end
+end
+
+test contextual_dict_helpers_initialize_callback_and_context_for_source_workers() -> Result<(), String>
+	let input = {"first": 2, "second": 4}
+	let mapped = dict_map_with(3, input, contextual_dict_map)
+	let filtered = dict_filter_with(3, input, contextual_dict_keep)
+	let empty_mapped = dict_map_with(3, {}, contextual_dict_map)
+	let empty_filtered = dict_filter_with(3, {}, contextual_dict_keep)
+	let _ = expect_prelude(not dict_contains(empty_mapped, "first") and not dict_contains(empty_filtered, "first"), "empty contextual dictionaries must retain initialized worker state")?
+	match {first: dict_get(mapped, "first"), second: dict_get(mapped, "second"), removed: dict_get(filtered, "first"), kept: dict_get(filtered, "second"), original_first: dict_get(input, "first"), original_second: dict_get(input, "second")}
+		{first: Some(5), second: Some(7), removed: None, kept: Some(4), original_first: Some(2), original_second: Some(4)} => Ok(())
+		_ => Err("contextual dict helpers must retain callback, context, selected values and original input")
+	end
+end
