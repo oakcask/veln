@@ -118,8 +118,11 @@ the intrinsic target. The payload-preserving `vec_push<A>` and `vec_concat<A>` h
 same ordinary constraints. For example, `vec_concat([], [1])` and
 `vec_concat([1], [])` both infer `Vec<Int>`; without any payload context,
 `vec_concat([], [])` is ambiguous. This does not change the accepted erasure
-of a discarded empty Vec literal. Other prelude helpers retain their
-contextual rules.
+of a discarded empty Vec literal. `list_cons<A>` and `list_reverse<A>`
+also preserve their payload through ordinary instances. A known head can
+complete a `Nil` tail, and reversing a known `List<Int>` retains `List<Int>`
+without a result annotation. Reversing `Nil` alone still needs payload
+context. Other prelude helpers retain their contextual rules.
 The tests in `crates/veln-sema/src/tests/prelude_schemes.rs` check instance
 completion, target identity, private result inference, and Core/IR types.
 The checked [`human diagnostics`](../../examples/specification/check/prelude-unwrap-inference-human/)
@@ -130,6 +133,8 @@ case exercises the loaded body and subsequent numeric lowering. API value behavi
 is checked in `crates/veln-stdlib/veln/prelude.test.veln`. The compiler
 regressions in `crates/veln-sema/src/tests/prelude_vec_schemes.rs` also check
 empty-sibling order, nested payloads, rejection, and Core/IR retention.
+The List counterparts are checked in
+`crates/veln-sema/src/tests/prelude_list_schemes.rs`.
 
 The private `net_system_*` compiler adapters back the operation clauses of
 `std::net::system()`. They are available through the reserved
@@ -401,10 +406,10 @@ vec_fold(items: Vec<A>, initial: B, f: fn(B, A) -> B) -> B
 vec_try_map(items: Vec<A>, f: fn(A) -> Result<B, E>) -> Result<Vec<B>, E>
 vec_try_map_with(context: C, items: Vec<A>, f: fn(C, A) -> Result<B, E>) -> Result<Vec<B>, E>
 list_nil() -> List<A>
-list_cons(head: A, tail: List<A>) -> List<A>
+list_cons<A>(head: A, tail: List<A>) -> List<A>
 list_is_empty(items: List<A>) -> Bool
 list_fold(items: List<A>, initial: B, f: fn(B, A) -> B) -> B
-list_reverse(items: List<A>) -> List<A>
+list_reverse<A>(items: List<A>) -> List<A>
 list_map(items: List<A>, f: fn(A) -> B) -> List<B>
 list_filter(items: List<A>, f: fn(A) -> Bool) -> List<A>
 list_try_map(items: List<A>, f: fn(A) -> Result<B, E>) -> Result<List<B>, E>

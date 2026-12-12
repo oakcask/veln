@@ -19,7 +19,11 @@ impl ConstructorTypeArgConstraints {
             .and_then(|expected| {
                 let expected_args = unification::adt_args(expected, constructor.descriptor)?;
                 adt::payload_type_with_resolved_args(constructor, payload_index, |type_index| {
-                    expected_args[type_index].clone()
+                    let mut argument = expected_args[type_index].clone();
+                    if !crate::semantic_model::type_is_ground(&argument) {
+                        adt::merge_type_holes(&mut argument, &self.result(type_index, None));
+                    }
+                    argument
                 })
             })
             .or_else(|| {

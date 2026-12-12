@@ -1532,3 +1532,17 @@ test vector_preserving_inference_completes_empty_siblings() -> Result<(), String
 	expect_prelude(pushed == ["value"], "push supplies payload")?
 	Ok(())
 end
+
+test list_preserving_inference_keeps_order_and_independent_payloads() -> Result<(), String>
+	let numbers = list_reverse(Cons(1, Cons(2, Nil)))
+	let text = list_cons("kept", Nil)
+	let reversed = match numbers
+		Cons(2, Cons(1, Nil)) => true
+		_ => false
+	end
+	let independent = match text
+		Cons("kept", Nil) => true
+		_ => false
+	end
+	expect_prelude(reversed and independent, "list inference lost payload or order")
+end
