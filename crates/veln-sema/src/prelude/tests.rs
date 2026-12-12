@@ -404,9 +404,33 @@ fn dict_updates_use_ground_input_context_without_overriding_concrete_expectation
             "recovery inputs are not evidence"
         );
     }
-    let (_, _, result) = core_prelude_signature("dict_get", None, Some(&input)).unwrap();
+    let (_, _, result) = core_prelude_signature("dict_map", None, Some(&input)).unwrap();
     assert!(
         result.contains_unknown(),
         "only type-preserving updates use this context"
+    );
+}
+
+#[test]
+fn dict_lookup_uses_known_input_payload_without_overriding_expected_option() {
+    let input = CoreType::dict(CoreType::string(), CoreType::int());
+    let partial = CoreType::dict(CoreType::string(), CoreType::Unknown);
+    for expected in [
+        None,
+        Some(&CoreType::Unknown),
+        Some(&CoreType::option(CoreType::Unknown)),
+    ] {
+        let (_, params, result) =
+            core_prelude_signature("dict_get", expected, Some(&input)).unwrap();
+        assert_eq!(result, CoreType::option(CoreType::int()));
+        assert_eq!(params, vec![input.clone(), CoreType::string()]);
+    }
+    let concrete = CoreType::option(CoreType::float());
+    let (_, _, result) = core_prelude_signature("dict_get", Some(&concrete), Some(&input)).unwrap();
+    assert_eq!(result, concrete);
+    let (_, _, result) = core_prelude_signature("dict_get", None, Some(&partial)).unwrap();
+    assert!(
+        result.contains_unknown(),
+        "lookup cannot manufacture payload evidence"
     );
 }
