@@ -507,7 +507,7 @@ pub fn list_nil() -> List<A>
 	Nil
 end
 
-pub fn list_cons(head: A, tail: List<A>) -> List<A>
+pub fn list_cons<A>(head: A, tail: List<A>) -> List<A>
 	Cons(head, tail)
 end
 
@@ -525,11 +525,11 @@ pub fn list_fold(items: List<Item>, initial: B, f: fn(B, Item) -> B) -> B
 	end
 end
 
-pub fn list_reverse(items: List<A>) -> List<A>
+pub fn list_reverse<A>(items: List<A>) -> List<A>
 	list_reverse_step(items, Nil)
 end
 
-fn list_reverse_step(items: List<A>, acc: List<A>) -> List<A>
+fn list_reverse_step<A>(items: List<A>, acc: List<A>) -> List<A>
 	match items
 		Nil => acc
 		Cons(head, tail) => list_reverse_step(tail, Cons(head, acc))

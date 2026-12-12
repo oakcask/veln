@@ -15,12 +15,16 @@ impl TryFrom<Type> for GroundType {
     type Error = Type;
 
     fn try_from(ty: Type) -> Result<Self, Self::Error> {
-        if ground_type_work(&ty).is_some() {
+        if type_is_ground(&ty) {
             Ok(Self(ty))
         } else {
             Err(ty)
         }
     }
+}
+
+pub(crate) fn type_is_ground(ty: &Type) -> bool {
+    ground_type_work(ty).is_some()
 }
 
 // Validate owned structure once and shared argument trees once per allocation.

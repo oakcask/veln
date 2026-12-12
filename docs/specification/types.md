@@ -63,7 +63,13 @@ module like function annotations. An exact singleton payload is accepted, but
 the direct-widening rule does not recurse into a payload type.
 Nullary generic constructors require surrounding type context; when no
 assignment, return, call, match, or other expected type determines the omitted
-parameter, inference reports an ambiguous constructor type.
+parameter, inference reports an ambiguous constructor type. A partial
+expected ADT type does not discard bounds already obtained from a payload:
+for example, a head of type `Int` completes the `Nil` tail in
+`list_reverse(Cons(1, Nil))`. Concrete expected components continue to constrain
+the payload. This partial-context composition is also checked with a
+source-declared recursive ADT in
+`crates/veln-sema/src/tests/prelude_list_schemes.rs`.
 
 The standard prelude byte vocabulary uses `Byte` for one byte value,
 `ByteChunk` for an immutable owned byte sequence, `ByteView` for a bounded
