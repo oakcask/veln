@@ -28,6 +28,7 @@ fn aggregate(value: &str, kind: &str) -> String {
 
 fn contains_callable(ty: &Type) -> bool {
     match ty {
+        Type::RecoverySlot(_) => false,
         Type::Unknown => false,
         Type::Function { .. } => true,
         Type::Record(fields) => fields.iter().any(|(_, ty)| contains_callable(ty)),

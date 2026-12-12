@@ -6,6 +6,7 @@ pub(super) fn span_occurrence(span: &SourceSpan) -> PathOccurrence {
 
 pub(super) fn type_node_count(ty: &Type) -> usize {
     match ty {
+        Type::RecoverySlot(_) => 1,
         Type::Unknown => 1,
         Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
             1 + args.iter().map(type_node_count).sum::<usize>()

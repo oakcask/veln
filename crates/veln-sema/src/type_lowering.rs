@@ -4,6 +4,7 @@ use crate::semantic_model::Type;
 
 pub(crate) fn core_type(ty: &Type) -> CoreType {
     match ty {
+        Type::RecoverySlot(_) => CoreType::Unknown,
         Type::Unknown => CoreType::Unknown,
         Type::Named { name, args, .. } => {
             CoreType::named(name.clone(), args.iter().map(core_type).collect())

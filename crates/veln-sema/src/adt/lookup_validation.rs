@@ -305,6 +305,7 @@ fn type_parameters_to_placeholders_with_indices(
     type_parameter_indices: &HashMap<&str, usize>,
 ) -> Type {
     match ty {
+        ty @ Type::RecoverySlot(_) => ty,
         Type::Named {
             name,
             identity,

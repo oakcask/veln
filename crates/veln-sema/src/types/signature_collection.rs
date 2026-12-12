@@ -93,7 +93,7 @@ impl TypeCanonicalizer<'_> {
     fn canonicalize(&self, ty: Type) -> Type {
         record_type_canonicalization_visit();
         match ty {
-            ty @ Type::Named { .. } if ty.is_recovery_slot() => ty,
+            ty @ Type::RecoverySlot(_) => ty,
             Type::Named { name, args, .. } => {
                 self.canonicalize_named(name.into_owned(), args.into_vec())
             }

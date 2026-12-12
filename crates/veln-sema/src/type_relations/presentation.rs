@@ -165,6 +165,7 @@ fn extend_presentation_state_children<'a>(
     other: &'a TypePresentationState,
 ) {
     match joined {
+        Type::RecoverySlot(_) => {}
         Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
             pending.extend(
                 args.iter_mut()

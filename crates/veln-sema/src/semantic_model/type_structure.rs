@@ -11,6 +11,7 @@ impl Type {
         ) -> Vec<(String, Vec<Type>, String)>,
     ) -> Type {
         match self {
+            Self::RecoverySlot(index) => Self::RecoverySlot(*index),
             Self::Unknown => Self::Unknown,
             Self::Named {
                 name,

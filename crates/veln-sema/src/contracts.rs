@@ -186,6 +186,7 @@ fn float_comparison_requires_runtime(
 
 fn type_contains_float(ty: &Type) -> bool {
     match ty {
+        Type::RecoverySlot(_) => false,
         Type::Unknown => false,
         Type::Named { name, args, .. } | Type::VariantRefinement { name, args, .. } => {
             (name == "Float" && args.is_empty()) || args.iter().any(type_contains_float)

@@ -201,6 +201,7 @@ fn template_has_non_invariant_parameter(
     adts: &AdtRegistry,
 ) -> bool {
     match template {
+        Type::RecoverySlot(_) => false,
         Type::Named { name, args, .. } if name.starts_with("$param") && args.is_empty() => {
             polarity != Variance::Invariant
         }
@@ -336,6 +337,7 @@ fn type_shape_with_setup_work(ty: &Type, setup_work: bool) -> (usize, bool) {
             record_setup_type_node();
         }
         match ty {
+            Type::RecoverySlot(_) => {},
             Type::Unknown => contains_unknown = true,
             Type::Named { args, .. } | Type::VariantRefinement { args, .. } => {
                 pending.extend(args);

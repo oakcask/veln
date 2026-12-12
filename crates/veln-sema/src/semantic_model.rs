@@ -138,6 +138,7 @@ impl<'a> IntoIterator for &'a mut TypeArgs {
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Type {
     Unknown,
+    RecoverySlot(usize),
     Named {
         name: Cow<'static, str>,
         identity: Cow<'static, str>,
@@ -160,7 +161,6 @@ pub(crate) enum Type {
 }
 
 impl Type {
-    const RECOVERY_SLOT_IDENTITY_PREFIX: &'static str = "internal:recovery-slot:";
     pub(crate) const COMPILER_OPTION_IDENTITY: &'static str = "internal:compiler::Option";
     pub(crate) const COMPILER_RESULT_IDENTITY: &'static str = "internal:compiler::Result";
     pub(crate) const COMPILER_LIST_IDENTITY: &'static str = "internal:compiler::List";
@@ -170,6 +170,7 @@ impl Type {
 
     pub(crate) fn contains_unknown(&self) -> bool {
         match self {
+            Self::RecoverySlot(_) => false,
             Self::Unknown => true,
             Self::Named { args, .. } | Self::VariantRefinement { args, .. } => {
                 args.iter().any(Self::contains_unknown)
@@ -190,6 +191,7 @@ impl Type {
 
     pub(crate) fn contains_variant_refinement(&self) -> bool {
         match self {
+            Self::RecoverySlot(_) => false,
             Self::VariantRefinement { .. } => true,
             Self::Named { args, .. } => args.iter().any(Self::contains_variant_refinement),
             Self::Record(fields) => fields
@@ -212,18 +214,7 @@ impl Type {
     }
 
     pub(crate) fn recovery_slot(index: usize) -> Self {
-        Self::resolved_named(
-            "",
-            format!("{}{index}", Self::RECOVERY_SLOT_IDENTITY_PREFIX),
-            Vec::new(),
-        )
-    }
-
-    pub(crate) fn is_recovery_slot(&self) -> bool {
-        let Self::Named { identity, args, .. } = self else {
-            return false;
-        };
-        args.is_empty() && identity.starts_with(Self::RECOVERY_SLOT_IDENTITY_PREFIX)
+        Self::RecoverySlot(index)
     }
 
     pub(crate) fn named(name: impl Into<String>, args: Vec<Type>) -> Self {
@@ -434,6 +425,7 @@ impl Type {
 
     pub(crate) fn render(&self) -> String {
         match self {
+            Self::RecoverySlot(_) => String::new(),
             Self::Unknown => "unknown".to_string(),
             Self::Named { name, args, .. } if name == "Unit" && args.is_empty() => "()".to_string(),
             Self::Named { name, args, .. } => render_named_type(name, args),
