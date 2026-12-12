@@ -1,0 +1,11 @@
+# CLI contract: render the fixed Dict payload conflict and ordinary binder/argument provenance.
+command = ["check", "main.veln"]
+exit = 1
+
+[stdout]
+format = "text"
+contains = ["error[type.mismatch]: expected `String`, but found `Int`", "Type parameter `V` declared here", "Argument 1 contributes to this call's type constraints.", "Argument 2 contributes to this call's type constraints."]
+not_contains = ["unknown", "$param"]
+
+[stderr]
+format = "empty"

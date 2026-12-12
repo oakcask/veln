@@ -3,7 +3,7 @@ exit = 1
 
 [stdout]
 format = "json"
-contains = ["\"id\":\"type.mismatch\"", "expected `fn(String, Int) -> String`, but found `fn(String, String) -> String`"]
+contains = ["\"id\":\"type.mismatch\"", "expected `String`, but found `Int`"]
 
 [stderr]
 format = "empty"
@@ -20,9 +20,21 @@ equals = 1
 id = "type.mismatch"
 severity = "error"
 kind = "type"
-message = "expected `fn(String, Int) -> String`, but found `fn(String, String) -> String`"
+message = "expected `String`, but found `Int`"
 
 [diagnostics.span]
 file = "main.veln"
 line = 6
 column = 18
+
+[[json_assert]]
+path = "diagnostics.0.details.constraint"
+equals = "generic_call_bound"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.kind"
+equals = "type_parameter_declaration"
+
+[[json_assert]]
+path = "diagnostics.0.related.1.message"
+equals = "Type parameter `V` declared here; supply an annotation or explicit type arguments if needed."
