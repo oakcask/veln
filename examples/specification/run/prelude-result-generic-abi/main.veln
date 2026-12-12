@@ -1,0 +1,21 @@
+# JVM contract: ordinary Result instances preserve Float callback/pattern metadata and postfix-try success type.
+fn floating(value: Int) -> Float
+	1.5
+end
+
+fn source() -> Result<Int, String>
+	Ok(1)
+end
+
+fn checked() -> Result<Float, String>
+	let mapped = result_map(source(), floating)
+	let payload = mapped?
+	Ok(payload + 1)
+end
+
+pub fn main() -> () effects [stdio]
+	match checked()
+		Ok(2.5) => stdio::println("Float Result ABI retained")
+		_ => stdio::println("incorrect Result payload")
+	end
+end

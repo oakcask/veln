@@ -20,8 +20,9 @@ test collection_callback_reaches_private_helper() -> Result<(), String>
 end
 
 test option_and_result_helpers_use_veln_bodies() -> Result<(), String>
+	let success: Result<Int, String> = Ok(2)
 	match option_map(Some(1), increment)
-		Some(2) => match result_map(Ok(2), increment)
+		Some(2) => match result_map(success, increment)
 			Ok(3) => Ok(())
 			_ => Err("result map did not match")
 		end
@@ -1590,5 +1591,37 @@ test option_transformations_infer_present_and_absent_payloads() -> Result<(), St
 	match {present: present, absent: absent, chained: chained, stopped: stopped, empty: empty_chain}
 		{present: Some(1.5), absent: None, chained: Some(1.5), stopped: None, empty: None} => Ok(())
 		_ => Err("Option callbacks must retain mapped payloads and preserve absence")
+	end
+end
+
+fn result_float(value: Int) -> Float
+	1.5
+end
+
+fn result_error_flag(error: String) -> Bool
+	error == "original"
+end
+
+fn result_next(value: Int) -> Result<Float, String>
+	if value > 0
+		Ok(1.5)
+	else
+		Err("callback")
+	end
+end
+
+test result_transformations_preserve_independent_variants_and_payloads() -> Result<(), String>
+	let success: Result<Int, String> = Ok(1)
+	let failure: Result<Int, String> = Err("original")
+	let mapped = result_map(success, result_float)
+	let preserved = result_map(failure, result_float)
+	let errors = result_map_err(failure, result_error_flag)
+	let untouched = result_map_err(success, result_error_flag)
+	let chained = result_and_then(success, result_next)
+	let stopped = result_and_then(failure, result_next)
+	let callback_error = result_and_then(Ok(0), result_next)
+	match {mapped: mapped, preserved: preserved, errors: errors, untouched: untouched, chained: chained, stopped: stopped, callback_error: callback_error}
+		{mapped: Ok(1.5), preserved: Err("original"), errors: Err(true), untouched: Ok(1), chained: Ok(1.5), stopped: Err("original"), callback_error: Err("callback")} => Ok(())
+		_ => Err("Result transformations must keep success and error payloads independent")
 	end
 end
