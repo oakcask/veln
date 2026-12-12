@@ -79,3 +79,5 @@ mod generic_monotype_function_values;
 mod generic_public_scheme_aliases;
 
 mod prelude_schemes;
+
+mod prelude_vec_schemes;

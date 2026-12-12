@@ -1522,3 +1522,13 @@ test unwrap_infers_independent_payloads_from_defaults() -> Result<(), String>
 	let _ = expect_prelude(present == "kept", "unwrap replaced a present payload")?
 	expect_prelude(nested.count == 2 and nested.items == [3, 4], "unwrap lost a nested payload")
 end
+
+test vector_preserving_inference_completes_empty_siblings() -> Result<(), String>
+	let left = vec_concat([], [1, 2])
+	let right = vec_concat([3, 4], [])
+	let pushed = vec_push([], "value")
+	expect_prelude(left == [1, 2], "left empty prefix")?
+	expect_prelude(right == [3, 4], "right empty suffix")?
+	expect_prelude(pushed == ["value"], "push supplies payload")?
+	Ok(())
+end
