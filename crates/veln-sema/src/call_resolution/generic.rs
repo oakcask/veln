@@ -16,6 +16,13 @@ use veln_diagnostics::{JsonValue, source_span_to_json};
 // Substitution keys are declaration-owned identities, never source spellings.
 // This operation owns its result and cannot mutate a reusable signature.
 pub(crate) fn instantiate(function: &FunctionSignature, arguments: &[Type]) -> (TypeArgs, Type) {
+    instantiate_arguments(function, arguments.iter())
+}
+
+fn instantiate_arguments<'a>(
+    function: &FunctionSignature,
+    arguments: impl Iterator<Item = &'a Type>,
+) -> (TypeArgs, Type) {
     let substitutions = function
         .type_parameters
         .iter()
@@ -348,9 +355,17 @@ fn explicit_instance_with_row(
     arguments: &[Type],
     binder: Option<&str>,
 ) -> ExplicitCallType {
+    explicit_instance_from_arguments(function, arguments.iter(), binder)
+}
+
+fn explicit_instance_from_arguments<'a>(
+    function: &FunctionSignature,
+    arguments: impl Iterator<Item = &'a Type>,
+    binder: Option<&str>,
+) -> ExplicitCallType {
     use crate::effect_rows::instantiate_effect_rows_in_type;
     if binder.is_none() {
-        let (params, result) = instantiate(function, arguments);
+        let (params, result) = instantiate_arguments(function, arguments);
         return ExplicitCallType {
             target_name: function.target_name.clone(),
             params,
@@ -394,7 +409,14 @@ pub(crate) fn changing_recursive_argument(
     arguments: &[Type],
     caller_identities: &[String],
 ) -> Option<usize> {
-    arguments.iter().enumerate().find_map(|(index, argument)| {
+    changing_recursive_argument_iter(arguments.iter(), caller_identities)
+}
+
+fn changing_recursive_argument_iter<'a>(
+    arguments: impl Iterator<Item = &'a Type>,
+    caller_identities: &[String],
+) -> Option<usize> {
+    arguments.enumerate().find_map(|(index, argument)| {
         (!caller_identities.get(index).is_some_and(|parameter| {
             matches!(argument,
             Type::Named { identity, args, .. } if args.is_empty() && identity.as_ref() == parameter)

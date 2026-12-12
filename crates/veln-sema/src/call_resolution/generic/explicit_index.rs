@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_model::GroundArguments;
 
 use crate::types::call_query_facts::ExplicitCallSite;
 
@@ -292,6 +293,24 @@ impl ExplicitCallTypes {
         function: &FunctionSignature,
         arguments: &[Type],
     ) -> bool {
+        self.recursive_argument_types_accepted(caller, function, arguments.iter())
+    }
+
+    fn recursive_ground_arguments_accepted(
+        &self,
+        caller: Option<&crate::semantic_model::FunctionKey>,
+        function: &FunctionSignature,
+        arguments: &GroundArguments,
+    ) -> bool {
+        self.recursive_argument_types_accepted(caller, function, arguments.iter())
+    }
+
+    fn recursive_argument_types_accepted<'a>(
+        &self,
+        caller: Option<&crate::semantic_model::FunctionKey>,
+        function: &FunctionSignature,
+        arguments: impl Iterator<Item = &'a Type>,
+    ) -> bool {
         let Some(caller) = caller.and_then(|caller| self.recursive_callers.get(caller)) else {
             return true;
         };
@@ -302,7 +321,7 @@ impl ExplicitCallTypes {
             declaration.name.clone(),
         ));
         !callee.is_some_and(|callee| callee.group == caller.group)
-            || changing_recursive_argument(arguments, &caller.parameters).is_none()
+            || changing_recursive_argument_iter(arguments, &caller.parameters).is_none()
     }
 
     pub(crate) fn restrict_recursive_progress(
@@ -356,10 +375,13 @@ impl ExplicitCallTypes {
         if arguments.len() != function.type_parameters.len() {
             return None;
         }
-        let mut instance =
-            explicit_instance_with_row(function, arguments, self.joint_binder(function));
+        let mut instance = explicit_instance_from_arguments(
+            function,
+            arguments.iter(),
+            self.joint_binder(function),
+        );
         instance.recursive_instance_accepted =
-            self.recursive_arguments_accepted(caller, function, arguments);
+            self.recursive_ground_arguments_accepted(caller, function, arguments);
         Some(instance)
     }
 
@@ -434,7 +456,7 @@ impl ExplicitCallTypes {
         caller: &Function,
         environment: &TypeEnvironment,
         signatures: &HashMap<(Option<&str>, Option<&str>, &str), &FunctionSignature>,
-        arguments: &[Type],
+        arguments: &GroundArguments,
     ) {
         if let Some(declaration) = explicit_function(expr, caller, environment)
             && let Some(function) = signatures.get(&(
@@ -444,7 +466,13 @@ impl ExplicitCallTypes {
             ))
             && accepts_complete_explicit_instance(function, arguments.len(), environment)
         {
-            let mut instance = explicit_instance(function, arguments, environment);
+            let mut instance = explicit_instance_from_arguments(
+                function,
+                arguments.iter(),
+                environment
+                    .explicit_generic_effect_binder(function)
+                    .map(|binder| binder.name.as_str()),
+            );
             let caller_key = caller.name.as_ref().map(|name| {
                 (
                     caller.package_name.clone(),
@@ -453,7 +481,7 @@ impl ExplicitCallTypes {
                 )
             });
             instance.recursive_instance_accepted =
-                self.recursive_arguments_accepted(caller_key.as_ref(), function, arguments);
+                self.recursive_ground_arguments_accepted(caller_key.as_ref(), function, arguments);
             self.calls.insert(
                 ExplicitCallSite::new(
                     expr,
@@ -474,7 +502,8 @@ impl ExplicitCallTypes {
         type_parameters: &TypeParameterIdentityContext<'_>,
         annotation_owner_prevalidated: bool,
     ) {
-        let arguments = explicit_arguments(expr, caller, environment);
+        let arguments = explicit_arguments(expr, caller, environment)
+            .and_then(|types| GroundArguments::try_from(types).ok());
         if let Some(recovered) = explicit_arguments_recoverable(
             expr,
             caller,

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use veln_ast::Expr;
 use veln_source::{SourcePath, SourceSpan};
 
-use crate::semantic_model::{Type, TypeArgs};
+use crate::semantic_model::{GroundArguments, Type, TypeArgs};
 
 // Shared query snapshots belong to the type facts, not to the resolution
 // routines that build them. Consumers retain these facts without depending on
@@ -18,7 +18,7 @@ use crate::semantic_model::{Type, TypeArgs};
 pub(crate) struct ExplicitCallTypes {
     pub(crate) cyclic_effect_arguments: std::sync::Arc<CyclicEffectArguments>,
     pub(crate) calls: HashMap<ExplicitCallSite, ExplicitCallType>,
-    pub(crate) arguments: HashMap<ExplicitCallSite, Vec<Type>>,
+    pub(crate) arguments: HashMap<ExplicitCallSite, GroundArguments>,
     // Recovery keeps individually canonicalized written arguments (including
     // Unknown), separate from fully resolved substitutions and instance admission.
     pub(crate) recoverable_arguments: HashMap<ExplicitCallSite, Vec<Type>>,
