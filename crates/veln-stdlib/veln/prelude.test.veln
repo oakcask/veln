@@ -1568,3 +1568,27 @@ test map_infers_payloads_without_an_expected_result() -> Result<(), String>
 	let empty = vec_map([], double_value)
 	expect_prelude(mapped == [2, 4] and floats == [1.5] and empty == [], "map lost inferred input or callback payload")
 end
+
+fn option_float(value: Int) -> Float
+	1.5
+end
+
+fn option_positive_float(value: Int) -> Option<Float>
+	if value > 0
+		Some(1.5)
+	else
+		None
+	end
+end
+
+test option_transformations_infer_present_and_absent_payloads() -> Result<(), String>
+	let present = option_map(Some(1), option_float)
+	let absent = option_map(None, option_float)
+	let chained = option_and_then(Some(1), option_positive_float)
+	let stopped = option_and_then(Some(0), option_positive_float)
+	let empty_chain = option_and_then(None, option_positive_float)
+	match {present: present, absent: absent, chained: chained, stopped: stopped, empty: empty_chain}
+		{present: Some(1.5), absent: None, chained: Some(1.5), stopped: None, empty: None} => Ok(())
+		_ => Err("Option callbacks must retain mapped payloads and preserve absence")
+	end
+end

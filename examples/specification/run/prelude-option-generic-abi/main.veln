@@ -1,0 +1,17 @@
+# JVM contract: source-owned Option callbacks retain Float pattern payload metadata.
+fn floating(value: Int) -> Float
+	1.5
+end
+
+fn next(value: Float) -> Option<Float>
+	Some(value + 1)
+end
+
+pub fn main() -> () effects [stdio]
+	let mapped = option_map(Some(1), floating)
+	let chained = option_and_then(mapped, next)
+	match chained
+		Some(2.5) => stdio::println("Float Option ABI retained")
+		_ => stdio::println("incorrect Option payload")
+	end
+end
