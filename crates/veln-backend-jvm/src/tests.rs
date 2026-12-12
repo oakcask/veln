@@ -46,6 +46,7 @@ mod runtime_integration;
 mod schema_metadata;
 mod schema_refinement_policy;
 mod tasks_and_contracts;
+mod try_operand_core_types;
 
 use harness_constants::*;
 

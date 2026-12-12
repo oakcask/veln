@@ -65,6 +65,16 @@ impl<'a> CoreLowerer<'a> {
         };
         let inner_expected = adt::core_result_type(value_type.clone(), error_type);
         let inner = self.lower_expr(inner, Some(&inner_expected));
+        // The enclosing result supplies the error channel, not the success
+        // type of an unrelated non-tail operand. Prefer the lowered operand's
+        // fact unless this expression has a concrete contextual value type.
+        let value_type = if expected.is_none_or(CoreType::contains_unknown) {
+            adt::core_result_parts(&inner.ty)
+                .map(|(value, _)| value.clone())
+                .unwrap_or(value_type)
+        } else {
+            value_type
+        };
         self.core_expr(expr, value_type, CoreExprKind::Try(Box::new(inner)))
     }
 

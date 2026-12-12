@@ -53,6 +53,7 @@ mod source_adt_variance_inference;
 mod standard_library_effects;
 mod standard_reuse;
 mod structural_record_joins;
+mod try_operand_core_types;
 mod typechecking_and_match_exhaustiveness;
 mod variant_refinement_aggregate_inference;
 mod variant_refinement_aggregate_scaling;
