@@ -19,7 +19,7 @@ fn recv_uses_receiver_payload_before_incomplete_result_context() {
             None,
         )
         .unwrap();
-        assert_eq!(params, [receiver.clone()]);
+        assert_eq!(params.as_slice(), std::slice::from_ref(&receiver));
         assert_eq!(result, Type::option(payload.clone()));
         let (params, result) = crate::effects::core_concurrency_signature(
             &segments,
