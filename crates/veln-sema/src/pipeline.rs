@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 use veln_ast::{FunctionKind, PublicAliasKind, SurfaceModule, Visibility};
-use veln_core::CheckedProgram;
+use veln_core::{CheckedProgram, CompleteProgram};
 use veln_diagnostics::{Diagnostic, Severity};
 use veln_ir::{TypedProgram, lower_checked_core};
 
@@ -675,8 +675,14 @@ fn lower_analyzed_surface_module_with_environment(
     let ir = if diagnostics.iter().any(blocks_core_lowering) {
         None
     } else {
-        lower_checked_core(&lowered_core.program)
+        let completion = CompleteProgram::try_from(&lowered_core.program);
+        #[cfg(test)]
+        if let Err(error @ veln_core::CoreCompletionError::UnknownType { .. }) = &completion {
+            panic!("accepted checked core retained a recovery type: {error:?}");
+        }
+        completion
             .ok()
+            .and_then(|complete| lower_checked_core(&complete).ok())
             .map(|mut ir| {
                 ir.schema_decoders = schema::ir::schema_decode_specs(module);
                 ir

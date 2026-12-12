@@ -7,7 +7,8 @@ fn module_initializers_do_not_fold_closed_expressions() {
     let anchor = expr_line(&surface.body[0]);
     let program = program_with_closed_module_initializers(surface, anchor);
 
-    let ir = lower_checked_core(&program).expect("module initializers should lower");
+    let ir = lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture"))
+        .expect("module initializers should lower");
     assert_unfolded_negative(&ir.module_values[0].initializer);
     let IrExprKind::Record(fields) = &ir.module_values[1].initializer.kind else {
         panic!("nested module initializer should remain a record");

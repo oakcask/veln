@@ -21,8 +21,10 @@ fn joint_public_nested_dependency_adt_instances_lower_to_core_and_ir() {
         .core
         .expect("accepted nested ADT calls need checked core");
     assert_eq!(core.readiness, veln_core::CoreReadiness::Complete);
-    let ir = veln_ir::lower_checked_core(&core)
-        .expect("accepted dependency-owned nested ADT instances must lower to typed IR");
+    let ir = veln_ir::lower_checked_core(
+        &veln_core::CompleteProgram::try_from(&core).expect("complete core"),
+    )
+    .expect("accepted dependency-owned nested ADT instances must lower to typed IR");
     assert!(
         lowered.ir.is_some(),
         "pipeline must retain executable typed IR"
@@ -79,8 +81,10 @@ fn joint_public_nested_dependency_adt_let_instances_keep_owner_types_and_callbac
             let callback = nested_callback_type(&nested);
             let owner = nested_let_owner(&core, alias);
             assert_nested_let_core(&core, &nested, &callback, &owner);
-            let ir =
-                veln_ir::lower_checked_core(&core).expect("accepted let initializer must lower");
+            let ir = veln_ir::lower_checked_core(
+                &veln_core::CompleteProgram::try_from(&core).expect("complete core"),
+            )
+            .expect("accepted let initializer must lower");
             assert_nested_let_ir(&ir, &nested, &callback, &owner);
             assert_nested_let_shared_body(&ir, &owner);
         }
