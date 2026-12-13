@@ -50,6 +50,9 @@ expression(bound(Key,T),local(Ref),local(T)) :- atom(Key), atom(Ref), type_term(
 expression(direct(F,Params,T),call(Ref,Args),direct(Params,T,Args)) :-
     integer(F), integer(Ref), maplist(parameter,Params), type_term(T), maplist(argument,Args).
 
+expression(direct(F,Params,T,Row),call(Ref,Args),direct(Params,T,Args,Row)) :-
+    row_shape(Row), expression(direct(F,Params,T),call(Ref,Args),direct(Params,T,Args)).
+
 parameter(rest(T)) :- type_term(T).
 parameter(T) :- type_term(T).
 

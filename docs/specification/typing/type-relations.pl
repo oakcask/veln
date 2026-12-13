@@ -133,6 +133,9 @@ rule(check_synth, check(Env,Expr,Expected,Row),
 % A ground argument can have accepted provenance yet fail assignment.
 rule(synth_direct, synth(direct(F,Ps,T),call(F,Args),T,row([],[])),
      [fixed_arguments(Ps,Args)]).
+% Only the invocation is modeled here. Argument evaluation has its own nodes.
+rule(synth_direct_effects, synth(direct(F,Ps,T,Row),call(F,Args),T,Row),
+     [fixed_arguments(Ps,Args)]).
 rule(fixed_empty, fixed_arguments([],[]), []).
 rule(fixed_next, fixed_arguments([P|Ps],[arg(A,accepted)|Args]),
      [assignable(A,P),fixed_arguments(Ps,Args)]).
