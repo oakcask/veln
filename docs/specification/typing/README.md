@@ -414,7 +414,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 12 reader](typing-facts-v12.pl) reads `typing_facts(12).` followed
+The [version 13 reader](typing-facts-v13.pl) reads `typing_facts(13).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -502,6 +502,11 @@ symbol, origin, arity and admission flags and per-argument evidence. An
 origin of `some(DeclarationId)` identifies a function in the current source.
 `prelude` identifies a selected source-less generic scheme; `none` supplies
 neither identity, including calls through local parameters.
+`prelude_scheme(Symbol,Binders,EffectBinder,Callable)` supplies the declaration
+input once per selected source-less generic prelude symbol in a source. It
+preserves declaration order, fixed and variadic parameters, result and
+callable row before substitution. An origin of `some(DeclarationId)` for a
+shadowing local declaration does not produce a prelude scheme fact.
 `instance` adds ordinary arguments, row bindings and
 result to the callee ID. In a value position, `reference(Id,DeclarationId)`
 identifies a selected source function by terminal declaration, not by path
