@@ -427,17 +427,30 @@
             ["wire.veln"],
         ));
 
-        for name in ["Top", "Mid", "Packet", "Sibling"] {
-            assert_standard_alias_chain_identity(&snapshot, main, name);
+        let identities = ["Top", "Mid", "Packet", "Sibling"].map(|name| {
+            let selections = standard_alias_leaf_selections(&snapshot, main, name);
+            assert_standard_alias_chain_identity(name, &selections);
+            (name, selections)
+        });
+
+        for (name, selections) in &identities {
+            let selected_locations = locations(&selections[0].references);
+            for (other, other_selections) in &identities {
+                if name == other {
+                    continue;
+                }
+                let other_locations = locations(&other_selections[0].references);
+                assert!(
+                    selected_locations
+                        .iter()
+                        .all(|location| !other_locations.contains(location)),
+                    "{name} and {other} must not exchange exact occurrence ranges"
+                );
+            }
         }
     }
 
-    fn assert_standard_alias_chain_identity(
-        snapshot: &EffectiveProjectSnapshot,
-        source_text: &str,
-        name: &str,
-    ) {
-        let selections = standard_alias_leaf_selections(snapshot, source_text, name);
+    fn assert_standard_alias_chain_identity(name: &str, selections: &[NavigationResult]) {
         assert_eq!(selections.len(), 5, "{name} must have every leaf role");
         let selected = &selections[0];
         assert_eq!(
@@ -459,7 +472,6 @@
             expected,
             "{name} must keep each exact leaf role"
         );
-        assert_standard_alias_locations_are_isolated(snapshot, source_text, name, selected);
     }
 
     fn standard_alias_leaf_selections(
@@ -489,29 +501,4 @@
                     })
             })
             .collect()
-    }
-
-    fn assert_standard_alias_locations_are_isolated(
-        snapshot: &EffectiveProjectSnapshot,
-        source_text: &str,
-        name: &str,
-        selected: &NavigationResult,
-    ) {
-        let selected_locations = locations(&selected.references);
-        for other in ["Top", "Mid", "Packet", "Sibling"]
-            .into_iter()
-            .filter(|other| *other != name)
-        {
-            let other_selected = standard_alias_leaf_selections(snapshot, source_text, other)
-                .into_iter()
-                .next()
-                .expect("all chain identities must be selectable");
-            let other_locations = locations(&other_selected.references);
-            assert!(
-                selected_locations
-                    .iter()
-                    .all(|location| !other_locations.contains(location)),
-                "{name} and {other} must not exchange exact occurrence ranges"
-            );
-        }
     }
