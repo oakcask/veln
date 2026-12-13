@@ -14,6 +14,7 @@ index(Index,Path,Fact) :-
         ( Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child) ; true )
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
+    ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)
     ; Fact = reference(Id,Key) -> store(Index,Path,reference(Id),Key)
     ; Fact = value_instance(Id,Ts,T) -> store(Index,Path,value_instance(Id),selection(Ts,T))
     ; Fact = instance(Id,Ts,Rows,T) -> store(Index,Path,instance(Id),instance(Ts,Rows,T))

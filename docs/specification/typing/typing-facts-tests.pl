@@ -235,6 +235,17 @@ test(function_values_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized name: 1")),
     assertion(sub_string(Summary,_,_,_,"contextual name: 1")).
 
+test(helper_from_source) :-
+    module_facts("fn convert(x: Int) -> String\n  int_to_string(x)\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> String\n  1\nend\n",Facts),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"contextual call: 1")).
+
+test(corrupt_helper, [forall(member(case(Context,T,Row),[
+        case(string,string,[]),case(int,int,[]),case(int,string,[fs])])),
+        throws(error(invalid_certificate(test,2,helper(int_to_string,_,_,_,_,_)),_))]) :-
+    certificate([signature(1,f,[],string,[],false),node(1,2,call,[3,4],string,T,Row),
+        node(1,3,name([int_to_string]),[],none,none,[]),helper(3,int_to_string),
+        node(1,4,int,[],Context,int,[])],_).
+
 test(corrupt_reference, [forall(member(case(Key,Effects,Type),[
         case(4,[],int),case(3,[net],int),case(3,[],string)])),
         throws(error(invalid_certificate(test,2,reference(_,_,_)),_))]) :-

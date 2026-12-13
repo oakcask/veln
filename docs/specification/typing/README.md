@@ -461,6 +461,17 @@ this comparison. Wider selections, absent signatures, unsupported templates,
 open effects and recovery bodies with provisional effects remain unverified.
 See the [selection fixtures](typing-fixtures/expressions/accepted/references.pl).
 
+### Contextual prelude helpers
+
+For `helper(CalleeId,Name)` selections, `synth_fixed_helper` projects the
+[fixed signatures](../prelude-helpers.md#helper-signatures) listed by the
+`fixed_helper` rules. With exact argument types, the [helper checker](fixed-helpers.pl)
+compares every child context in order, the entire return type and the empty
+invocation row. Effects of evaluating arguments do not belong to this row.
+Byte types keep their resolved identity. A missing result is not a pass;
+other arities, nonexact contributions and unknown selections are unsupported.
+This checks the chosen signature, not shadowing or prelude implementation.
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`
