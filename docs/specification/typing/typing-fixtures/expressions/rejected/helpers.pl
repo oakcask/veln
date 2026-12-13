@@ -1,3 +1,11 @@
 synth(prelude,helper(int_to_string,[string]),string,row([],[])).
 synth(prelude,helper(byte_count_to_int,[adt(owner(resolved,'ByteOffset'),'ByteOffset',[])]),int,row([],[])).
 synth(prelude,helper(byte_count_to_int,[adt(owner(resolved,other),'ByteCount',[])]),int,row([],[])).
+synth(prelude,helper(byte_chunk_len,[adt(owner(resolved,'ByteView'),'ByteView',[])]),
+      adt(owner(resolved,'ByteCount'),'ByteCount',[]),row([],[])).
+synth(prelude,helper(byte_chunk_len,[adt(owner(resolved,'ByteChunk'),'ByteChunk',[])]),
+      int,row([],[])).
+synth(prelude,helper(byte_view_len,[adt(owner(resolved,'ByteChunk'),'ByteChunk',[])]),
+      adt(owner(resolved,'ByteCount'),'ByteCount',[]),row([],[])).
+synth(prelude,helper(byte_view_len,[adt(owner(resolved,'ByteView'),'ByteView',[])]),
+      int,row([],[])).

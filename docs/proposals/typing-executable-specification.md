@@ -60,9 +60,3 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Fixed length aliases
-
-Exercise both published byte length aliases directly in the fixed helper
-model. Distinguish the receiver types and the count result. Do not infer
-alias-preserving compiler observations from fixture coverage.
