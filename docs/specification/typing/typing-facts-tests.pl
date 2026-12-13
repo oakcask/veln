@@ -555,6 +555,27 @@ test(ordered_instances_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")).
 
+prelude_instances(Facts) :-
+    module_facts("fn render(x: Int) -> String\n  \"v\"\nend\nfn run(xs: Vec<Int>) -> Vec<String>\n  vec_map(xs, render)\nend\nfn both() -> List<Int>\n  list_cons<Int>(1, list_nil())\nend\nfn bad() -> Int\n  false\nend\nfn good() -> Int\n  1\nend\n",Facts).
+
+test(prelude_instances) :-
+    prelude_instances(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"3 admitted, 0 refused")).
+
+test(swapped_prelude_binders,[throws(error(invalid_certificate(test,_,instance_result(adt(builtin,'Vec',[int]),_)),_))]) :-
+    prelude_instances(Facts), selectchk(instance(C,[int,string],[],T),Facts,Rest),
+    certificate([instance(C,[string,int],[],T)|Rest],_).
+
+test(wrong_callback_context,[throws(error(invalid_certificate(test,_,arguments(vec_map,_,_,_)),_))]) :-
+    prelude_instances(Facts), selectchk(node(F,I,name([render]),[],none,T,[]),Facts,Rest),
+    certificate([node(F,I,name([render]),[],fn([bool],none,string,effects([])),T,[])|Rest],_).
+
+test(no_context_for_empty_list) :-
+    module_facts("fn f() -> List<Int>\n list_nil()\nend\nfn bad() -> Int\n false\nend\nfn good() -> Int\n 1\nend\n",Facts), memberchk(decision(N,list_nil,prelude,_,_,_),Facts),
+    selectchk(node(F,N,call,C,T,T,[]),Facts,node(F,N,call,C,none,T,[]),Rest),
+    certificate(Rest,Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
 record_instances(Facts) :-
     module_facts("fn flip<A, B>(pair: {a: B, b: A}) -> {a: A, b: B}\n  {a: pair.b, b: pair.a}\nend\nfn run() -> {a: Bool, b: Int}\n  flip<Bool, Int>({a: 2, b: true})\n  flip({b: false, a: 3})\nend\nfn bad() -> Int\n  false\nend\nfn good() -> Int\n  1\nend\n",Facts).
 

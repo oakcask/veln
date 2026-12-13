@@ -28,13 +28,12 @@ store(Index,Path,Key,Value) :-
     ; trie_insert(Index,Key,Value) ).
 
 check_call(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
-    ( trie_lookup(Index,decision(Id),decision(Name,some(Key),Arity,Admitted,Evidence)),
-      trie_lookup(Index,signature(Key),signature(Name,Params,Return,Declared)),
-      parameters(Params,Templates),
+    ( trie_lookup(Index,decision(Id),decision(Name,Origin,Arity,Admitted,Evidence)),
+      signature(Index,Origin,Name,Key,Source,Declared),
       sort(Declared,Labels), maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
       modeled_feature(invocation_row(Row)),
       Children = [Callee|Ids],
-      call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Templates,Return,Mode,Ps,Result) ->
+      call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,Result) ->
         ( matches_arity(Ps,Ids) -> Count = true ; Count = false ),
         ( Count == Arity -> true ; invalid(Path,Id,arity(Count,Arity)) ),
         ( arguments(Index,F,Ids,Ps,Evidence,Mode,Args) -> true
@@ -42,7 +41,7 @@ check_call(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),Stat
         ( Actual == none -> Status = missing
         ; \+ complete(Actual,Result) -> invalid(Path,Id,result(Result,Actual))
         ; maplist(argument,Args,As), modeled_feature(direct(Ps,Result,As)),
-          supported(Mode,Templates,Return,Ps,Result,As,Context) ->
+          supported(Mode,Ps,Result,As,Context) ->
           Goal = synth(direct(Key,Ps,Result,Row),call(Key,As),Result,Row),
           outcome(Rules,Goal,Decision),
           ( Decision == accepted, Admitted == true -> Status = admitted, Expected = Labels
@@ -56,20 +55,23 @@ check_call(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),Stat
 
 effect_ref(Name,ref(builtin,Name)).
 
-call_types(_,Index,_,_,F,selected(Key,Name),Callee,Templates,Return,fixed,Ps,T) :-
+signature(Index,some(Key),Name,Key,source(Templates,Return),Declared) :-
+    trie_lookup(Index,signature(Key),signature(Name,Params,Return,Declared)),
+    parameters(Params,Templates).
+signature(_,prelude,Name,prelude(Name),prelude,[]).
+
+call_types(_,Index,_,_,F,selected(Key,Name),Callee,source(Templates,Return),fixed,Ps,T) :-
     \+ trie_lookup(Index,binders(Key),_),
     \+ trie_lookup(Index,instance(Callee),_),
     trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
     ground_signature(Return,T), maplist(ground_parameter,Templates,Ps).
-call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Templates,Return,Mode,Ps,T) :-
+call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
     trie_lookup(Index,instance(Callee),instance(Xs,[],Reported)),
-    trie_lookup(Index,binders(Key),binders(Names,none)),
-    maplist(complete,Xs,Args), maplist(complete,[Return|Templates],Types),
-    setof(rigid(K,N),sub_term(rigid(K,N),Types),Rigids),
-    same_length(Names,Rigids), maplist(identity_for(Rigids),Names,Bs),
+    maplist(complete,Xs,Args),
+    scheme(Rules,Index,Key,Source,Names,Bs,Types),
     ( same_length(Bs,Args) -> true ; invalid(Path,Id,type_arguments(Names,Args)) ),
     modeled_feature(ordered(Bs,Args,Types)),
-    ( trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)) -> Mode = inferred(Bs)
+    ( trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)) -> Mode = inferred(Bs,Types)
     ; trie_lookup(Index,node(Callee),value(F,apply(Texts),_,_)),
       trie_lookup(Index,applied(Callee),Child),
       trie_lookup(Index,node(Child),value(F,name([Name]),_,_)),
@@ -79,6 +81,17 @@ call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Templates,Return,Mode
     once(derive(Rules,instantiate_all(Bs,Args,Types,[T|Ps]),_)),
     ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
 
+scheme(_,Index,Key,source(Templates,Return),Names,Bs,Types) :-
+    trie_lookup(Index,binders(Key),binders(Names,none)),
+    maplist(complete,[Return|Templates],Types), setof(rigid(K,N),sub_term(rigid(K,N),Types),Rigids),
+    same_length(Names,Rigids), maplist(identity_for(Rigids),Names,Bs).
+scheme(Rules,_,prelude(Name),prelude,Names,Bs,[Return|Templates]) :-
+    modeled_feature(generic_helpers),
+    once(derive(Rules,generic_helper(Name,Bs,Templates,Return),_)),
+    % Freeze the fresh scheme variables by position before substitution.
+    length(Bs,N), numlist(1,N,Positions), maplist(scheme_binder(Name),Positions,Names,Bs).
+
+scheme_binder(Name,I,Key,rigid(ref(builtin,Name),Key)) :- atom_concat(t,I,Key).
 identity_for(Rigids,N,rigid(K,N)) :- memberchk(rigid(K,N),Rigids).
 check_argument(Path,Id,Expected,Arg) :-
     ( Arg == Expected -> true ; invalid(Path,Id,type_argument(Expected,Arg)) ).
@@ -89,17 +102,17 @@ explicit('Bool',bool).
 explicit('Float',float).
 explicit('()',unit).
 
-supported(fixed,_,_,_,_,_,_).
-supported(explicit,_,_,_,_,_,_).
-supported(inferred(Bs),Templates,Return,Ps,T,Args,Context) :-
+supported(fixed,_,_,_,_).
+supported(explicit,_,_,_,_).
+supported(inferred(Bs,[Return|Templates]),Ps,T,Args,Context) :-
     maplist(sourced(Templates,Return,Ps,T,Args,Context),Bs).
 
 sourced(Templates,Return,Ps,T,Args,Context,B) :-
-    ( complete(Context,T), complete(Return,R), sub_term(B,R) -> true
+    ( complete(Context,T), sub_term(B,Return) -> true
     ; witness(B,Templates,Ps,Args) ).
 
 witness(B,[P|Templates],[T|Ps],[arg(A,S)|Args]) :-
-    ( S == accepted, A == T, complete(P,Template), sub_term(B,Template) -> true
+    ( S == accepted, A == T, sub_term(B,P) -> true
     ; witness(B,Templates,Ps,Args) ).
 
 % A misplaced or duplicate variadic marker is outside this comparison.
@@ -127,7 +140,7 @@ arguments(_,_,[],_,[],_,[]).
 arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],Mode,[arg(A,S)|Args]) :-
     ( P = rest(T) -> Types = [P] ; T = P, Types = Ps ),
     trie_lookup(Index,node(Id),value(F,_,E,A)),
-    ( E == none -> Mode = inferred(_) ; complete(E,T) ),
+    ( E == none -> Mode = inferred(_,_) ; complete(E,T) ),
     arguments(Index,F,Ids,Types,Evidence,Mode,Args).
 arguments(Index,F,[Id|Ids],[],[],Mode,[arg(A,extra)|Args]) :-
     trie_lookup(Index,node(Id),value(F,_,none,A)),

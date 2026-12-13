@@ -1672,7 +1672,7 @@ Expected types flow into holes and subexpressions from:
 - declared return types for tail expressions
 - local `let` annotations
 - function call parameters
-- [prelude helper parameters (`synth_fixed_helper`, `synth_query`)](typing/README.md#contextual-prelude-helpers) and return context
+- [prelude helper parameters (`synth_fixed_helper`, `synth_query`, `scheme_list_nil`, `scheme_result_map`)](typing/README.md#contextual-prelude-helpers) and return context
 - record fields
 - vec elements
 - dictionary keys and values

@@ -49,6 +49,10 @@ outcome(Rules, Goal, Outcome) :-
       atom(H), maplist(type_term,Ps), type_term(T), row_shape(Row) ->
         ( modeled_feature(fixed_helpers), once(derive(Rules,fixed_helper(H,_,_),_)) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
+    ; ground(Goal), Goal = generic_helper(H,Xs,Ps,T), atom(H),
+      is_list(Xs), maplist(type_term,Xs), is_list(Ps), maplist(type_term,[T|Ps]) ->
+        ( modeled_feature(generic_helpers), once(derive(Rules,generic_helper(H,_,_,_),_)) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
     ; ground(Goal), Goal = synth(prelude,query(H,Ps),T,Row),
       atom(H), is_list(Ps), maplist(type_term,Ps), type_term(T), row_shape(Row) ->
         ( modeled_feature(collection_queries), once(derive(Rules,query(H,_,_,_),_)) -> decide(Rules,Goal,Outcome)
@@ -151,10 +155,13 @@ expression([],literal(K),literal(K)).
 expression(variadic(Key,T),local(Ref),variadic(T)) :- atom(Key), atom(Ref), type_term(T).
 expression(bound(Key,T),local(Ref),local(T)) :- atom(Key), atom(Ref), type_term(T).
 expression(direct(F,Params,T),call(Ref,Args),direct(Params,T,Args)) :-
-    integer(F), integer(Ref), maplist(parameter,Params), type_term(T), maplist(argument,Args).
+    direct_key(F), direct_key(Ref), maplist(parameter,Params), type_term(T), maplist(argument,Args).
 
 expression(direct(F,Params,T,Row),call(Ref,Args),direct(Params,T,Args,Row)) :-
     row_shape(Row), expression(direct(F,Params,T),call(Ref,Args),direct(Params,T,Args)).
+
+direct_key(Id) :- integer(Id).
+direct_key(prelude(H)) :- atom(H).
 
 parameter(rest(T)) :- type_term(T).
 parameter(T) :- type_term(T).

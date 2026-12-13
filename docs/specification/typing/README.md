@@ -588,6 +588,16 @@ the key position rather than the value position. A scalar query result
 cannot establish an unobserved item type; this check does not reconstruct
 pending bindings or certify nonexact key conversions.
 
+For an ordinary `prelude` decision, `generic_helper(Name,Arguments,Params,Result)`
+models the 31 generic collection, option and result [signatures](../prelude-helpers.md#helper-signatures).
+`Arguments` follows declaration order. For example, `scheme_result_map` takes
+`A, B, E` even though `Result<A, E>` mentions `E` before `B`. Substitution
+also reaches the callback type. The [instance checker](#committed-generic-instances)
+compares both results, argument contexts and admission with an empty invocation
+row. Each inferred binder needs an exact witness: for `scheme_list_nil` only
+an expected list can supply one. A committed instance alone is insufficient.
+See the [helper fixtures](typing-fixtures/expressions/accepted/generic-helpers.pl).
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`
