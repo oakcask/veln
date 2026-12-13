@@ -249,6 +249,34 @@ test(direct_call_outcomes) :-
     assertion(sub_string(Summary,_,_,_,"1 admitted, 2 refused")),
     assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
 
+test(single_instance_from_source) :-
+    module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn run() -> Int\n  id(1)\n  id<Int>(2)\n  false\nend\nfn ok() -> Int\n  1\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")).
+
+test(corrupt_instance, [forall(member(case(X,Reported,Context,Actual,Error),[
+    case(bool,bool,int,int,type_argument(int,bool)),
+    case(int,bool,int,int,instance_result(int,bool)),
+    case(int,int,bool,int,arguments(id,_,_,_)),
+    case(int,int,int,bool,result(int,bool))])),
+    throws(error(invalid_certificate(test,2,Error),_))]) :-
+    T = rigid(b,t),
+    certificate([signature(1,caller,[],int,[],false),
+        node(1,2,call,[3,4],none,Actual,[]),
+        decision(2,id,some(5),true,true,[evidence(4,accepted)]),
+        node(1,3,apply(['Int']),[6],none,none,[]), instance(3,[X],[],Reported),
+        node(1,6,name([id]),[],none,none,[]),node(1,4,int,[],Context,int,[]),
+        signature(5,id,[param(x,x,false,T)],T,[],false)],_).
+
+test(no_instance_witness) :-
+    certificate([signature(1,caller,[],int,[],true),
+        node(1,2,call,[3],none,int,[]),decision(2,f,some(5),true,true,[]),
+        node(1,3,name([f]),[],none,none,[]),instance(3,[int],[],int),
+        root(1,expr,6),node(1,6,bool,[],int,bool,[]),
+        signature(5,f,[],rigid(b,t),[],false),
+        signature(7,ok,[],int,[],false),root(7,expr,8),node(7,8,int,[],int,int,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
 test(composite_calls_from_source) :-
     module_facts("fn echo(xs: Vec<Int>) -> Vec<Int>\n  xs\nend\nfn caller() -> Int\n  echo([1])\n  false\nend\nfn ok() -> Int\n  1\nend\n",Facts),
     certificate(Facts,Summary),

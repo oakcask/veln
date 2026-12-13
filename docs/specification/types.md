@@ -268,6 +268,8 @@ Test declarations are not callable function values.
 
 ## Explicit generic direct calls
 
+See the [single-binder certificate boundary](typing/README.md#committed-generic-instances) for `instance_binder` and `instance_adt`.
+
 A fixed-arity function with ordinary binders and complete parameter and result
 annotations accepts a direct `name<Type, ...>(arguments)` call to a selected
 source-loaded declaration. This includes public functions in another module
@@ -1136,6 +1138,8 @@ The [execution rules](execution.md#public-scheme-alias-execution) define linkage
 through one shared body.
 
 ## Inferred generic direct calls
+
+See the [single-binder certificate boundary](typing/README.md#committed-generic-instances) for `instance_binder` and `instance_adt`.
 
 The same source-loaded declarations and direct-name resolution boundary as
 [explicit calls](#explicit-generic-direct-calls) accept omitted ordinary type

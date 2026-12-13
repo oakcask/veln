@@ -46,7 +46,7 @@ to unequal composite arguments and callback signatures. Cover nominal effects an
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
-Other remaining families include prelude helpers and generic instantiation,
+Other remaining families include prelude helpers and instantiation beyond committed first-order single-binder calls,
 composite record expectations, refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
 function values, constructors and propagation, branches and pattern bindings.

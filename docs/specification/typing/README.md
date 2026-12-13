@@ -424,16 +424,32 @@ confirmed rejection. Nominal bases, incomplete base types and ADT fields
 inside match arms remain outside this check: a path refinement can change
 the selected type without changing the record.
 
+## Committed generic instances
+
+For a fixed-arity call with one committed type argument and no effect
+arguments, `instance_binder` and `instance_adt` substitute through the
+parameter and result types. The declaration must expose exactly one rigid
+identity in a template of primitives, that binder and nominal applications.
+Check the instance result and the call result separately. For a primitive
+explicit application, the type argument must also equal the written one.
+For an inferred application, allow absent argument contexts, but require
+an exact accepted argument or matching expected result at a position whose
+template contains the binder before counting the admission check. A reported
+instance alone is not evidence for the choice. These checks do not decide
+whether a wider solution should have been preferred. Multiple binders,
+missing instances and nonprimitive explicit arguments remain outside this
+judgement.
+
 ## Direct calls
 
 The [direct-call checker](direct-calls.pl) uses the declaration ID in a
 retained decision to find the signature in the same source, including a
 signature that follows the call. It never resolves a target by spelling.
 It checks bare calls with a matching symbol, complete first-order parameters
-and result,
-a closed row of [built-in labels](../effects.md#effect-labels) and no
-recorded generic or row instance. The last
-parameter may be variadic. A misplaced or repeated variadic marker is
+and result, a closed row of [built-in labels](../effects.md#effect-labels)
+and no recorded instance. The last parameter may be variadic. For the
+[generic subset](#committed-generic-instances), use the instantiated
+signature instead. A misplaced or repeated variadic marker is
 [outside the comparison](typing-fixtures/expressions/unmodeled/variadic-calls.pl).
 A missing decision or declaration does not justify success or rejection.
 For example, a local callable can shadow a same-named declaration.
@@ -444,7 +460,7 @@ final `rest(T)`, the fixed prefix is still required but the tail may be
 empty. Each supplied fixed argument gets its parameter type. Every trailing
 argument gets `T`, not the `List<T>` bound in the body. Evidence IDs must
 match the corresponding child IDs in order. Only an excess argument of a
-fixed-arity call lacks a parameter expectation and evidence slot.
+fixed-arity call lacks both a parameter expectation and evidence slot.
 A retained result must match the signature, even for a rejected call.
 
 A composite argument identical to the parameter uses `assign_refl`,
