@@ -29,6 +29,16 @@ fn contributed_candidate_refs(
     }
     selected.sort_unstable_by_key(|candidate| candidate_order_key(candidate));
     let first = selected[0];
+    // Assignability ignores irrelevant arguments. A contributed meet must
+    // still agree exactly at those paths, including inside shared fields.
+    if matches!(direction, BoundDirection::Meet)
+        && contributions.iter().any(|other| {
+            !std::ptr::eq(first, *other)
+                && !structurally_compatible_function_shapes(adts, first, other)
+        })
+    {
+        return None;
+    }
     Some(merge_contributed_presentations(first, contributions))
 }
 
