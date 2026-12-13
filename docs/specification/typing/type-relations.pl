@@ -424,6 +424,11 @@ rule(bind_payload, binding_type(B,[payload(V,Position)|Ps],T),
      [constructor_payloads(B,V,Ts),pattern_position(Ts,Position,U),binding_type(U,Ps,T)]).
 rule(bind_singleton, binding_type(singleton(B,V),[payload(V,I)|Ps],T),
      [binding_type(B,[payload(V,I)|Ps],T)]).
+rule(bind_source, source_payloads(adt(owner(resolved,I),I,Xs),V,descriptor(I,V,S,Bs,Ts),Us),
+     [instantiate_all([S|Bs],[adt(owner(resolved,I),I,Xs)|Xs],Ts,Us)]).
+rule(bind_source_singleton, source_payloads(singleton(B,V),V,D,Us), [source_payloads(B,V,D,Us)]).
+rule(bind_source_set, source_payloads(finite_set(B,Vs),V,D,Us),
+     [variant_member(V,Vs),source_payloads(B,V,D,Us)]).
 rule(bind_only, pattern_position([T],only,T), []).
 rule(bind_head, pattern_position([H,_],head,H), []).
 rule(bind_tail, pattern_position([_,T],tail,T), []).

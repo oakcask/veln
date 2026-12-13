@@ -2,6 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('source-payloads.pl').
 
 % A local callable can shadow a same-named function. Use the selected
 % declaration identity, never a lookup by spelling.
@@ -12,7 +13,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
     ; Fact = source_adt(Id,Params,Variants) ->
         findall(V,member(variant(V,_),Variants),Names), sort(Names,Tags),
-        length(Params,Arity), store(Index,Path,source_adt(Id),universe(Arity,Tags))
+        length(Params,Arity), store(Index,Path,source_adt(Id),universe(Arity,Tags)),
+        index_variants(Index,Id,Params,Variants)
     ; Fact = omitted(Id,_,true) -> store(Index,Path,inferred_result(Id),true)
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),

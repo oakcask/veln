@@ -47,7 +47,7 @@ an identified declaration distinct from checked direct calls.
 
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
 refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
-function value selections requiring source variance, source constructors and payloads requiring source variance, propagation requiring source variance, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts and source constructor pattern bindings.
+function value selections requiring source variance, source constructors and payloads requiring source variance, propagation requiring source variance, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts, and imported source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 
@@ -60,14 +60,3 @@ composite slots beyond direct callable result chains, constructor and collection
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Source pattern payloads
-
-For a successful body, derive a binding under a local source constructor
-from the resolved scrutinee identity and the selected variant's ordered
-payloads. Use the declaration's binder positions even for nested generic
-arguments and use the instantiated base for recursive self. Compose this
-step with record, builtin and nested local constructor patterns. Never use
-the observed read type as a premise. Check bare and type-qualified cases,
-reordered parameters and declarations, a corrupted read, missing declaration
-and arity mismatch. Leave imported and unresolved declarations unsupported.

@@ -643,6 +643,31 @@ test(nested_bindings_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized local: 6")),
     assertion(sub_string(Summary,_,_,_,"compatible local: 1")).
 
+source_patterns(Order,Facts) :-
+    Chain = "type Chain<A, B>\n  More(x: B, y: Option<{n: A}>, tail: Chain<A, B>)\n  Empty\nend\n",
+    Other = "type Other\n  OtherCase\nend\n",
+    Bodies = "fn inspect(x: Chain<Int, String>) -> Int\n  match x\n    Chain::More(_, Some({n: v}), _) => begin\n      v\n      1\n    end\n    _ => 0\n  end\nend\nfn item(x: Chain<Int, String>) -> String\n  let More(_, _, More(v, _, _)) = x\n  v\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Int\n  false\nend\n",
+    ( Order == first -> Parts = [Chain,Other,Bodies] ; Parts = [Other,Chain,Bodies] ),
+    atomics_to_string(Parts,Source), module_facts(Source,Facts).
+
+test(local_payload_paths, [forall(member(Order,[first,last]))]) :-
+    source_patterns(Order,Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"0 without a declaration")),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 3")),
+    assertion(sub_string(Summary,_,_,_,"compatible local: 1")).
+
+test(corrupt_source_pattern_read, [forall(member(Old-New,[int-string,string-int])),
+     throws(error(invalid_certificate(test,_,synthesis(local(_,v),New)),_))]) :-
+    source_patterns(first,Facts),
+    selectchk(node(F,I,local(K,v),[],E,Old,[]),Facts,node(F,I,local(K,v),[],E,New,[]),Changed),
+    certificate(Changed,_).
+
+test(unresolved_source_pattern) :-
+    source_patterns(first,Facts), selectchk(source_adt('Chain',_,_),Facts,Missing),
+    certificate(Missing,A), assertion(sub_string(A,_,_,_,"2 without a declaration")),
+    selectchk(decompose(I,false,variant(N,[_|Args])),Facts,decompose(I,false,variant(N,Args)),Short),
+    certificate(Short,B), assertion(sub_string(B,_,_,_,"1 without a declaration")).
+
 test(corrupt_pattern_read, [forall(member(Pattern-Type,[
         variant(['Err'],[binding(k,x)])-int,
         variant(['Result','Ok'],[binding(k,x)])-string])),

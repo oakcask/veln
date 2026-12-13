@@ -63,6 +63,11 @@ outcome(Rules, Goal, Outcome) :-
         ( modeled_feature(constructor(B)), derive(Rules,constructor_payloads(B,V,Ts),_),
           modeled_feature(payloads(As,Ts)) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
+    ; ground(Goal), Goal = source_payloads(Input,V,D,Us), type_term(Input), atom(V),
+      is_list(Us), maplist(type_term,Us) ->
+        ( ( Input = singleton(B,_) ; Input = finite_set(B,_) ; Input = B ),
+          modeled_feature(source_payloads(B,D)) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
     ; ground(Goal), Goal = binding_type(Input,Steps,Output), type_term(Input), type_term(Output) ->
         ( modeled_feature(binding_path(Input,Steps)) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )

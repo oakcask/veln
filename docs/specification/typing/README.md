@@ -315,7 +315,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The repository-only [module observer](../../../crates/veln-sema/src/typing_oracle/observations.rs)
+The repository-only module observer in `veln-sema`
 collects local source ADTs in the same resolved environment as function
 bodies. It keeps nominal identity and declaration order for parameters,
 variants and their payloads. A field can refer to a parameter position,
@@ -625,9 +625,18 @@ constructor positions: the sole payload for `Some`, `Ok` or `Err`; the element
 and the complete list for the head and tail of `Cons`. A mismatched position
 or missing label [does not derive a binding](typing-fixtures/expressions/rejected/bindings.pl).
 
+For a bare or type-qualified local constructor, `bind_source` substitutes
+arguments in declaration order throughout the selected payload templates.
+The extra self binder denotes the instantiated base, not the matching
+singleton. For example, matching `More(B, Option<{n: A}>, Chain<A, B>)`
+in `Chain<Int, String>` binds the first payload as `String` and `n` under
+`Some` as `Int`. `bind_source_singleton` and `bind_source_set` require
+the selected tag to belong to the refinement. Only an exact payload count
+allows the checker to descend into the supplied subpatterns.
+
 The certificate compares later reads by declaration key, even if an inner
-binding shadows an outer one. It counts reads, not patterns. Source constructors,
-unsupported patterns, unresolved roots and arm-local ADT refinements cannot
+binding shadows an outer one. It counts reads, not patterns. Imported constructors,
+unsupported templates, unresolved roots and arm-local ADT refinements cannot
 establish a checked read here. A failed derivation is not by itself evidence
 of a compiler rejection. The model assumes name resolution and does not
 verify exhaustiveness or scope.
