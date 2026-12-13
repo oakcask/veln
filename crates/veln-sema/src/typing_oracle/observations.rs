@@ -174,6 +174,27 @@ impl Body {
     }
 }
 
+/// The written callable type, before any selection against a caller.
+pub struct PreludeScheme {
+    pub binders: Vec<String>,
+    pub effect_binder: Option<&'static str>,
+    pub callable: ObservedType,
+}
+
+/// Only use this for a decision whose origin is `Declaration::Prelude`.
+pub fn observe_prelude_scheme(symbol: &str) -> Option<PreludeScheme> {
+    let declaration = crate::prelude::source_less_scheme(&[symbol.to_owned()], None)?;
+    Some(PreludeScheme {
+        binders: declaration
+            .type_parameters
+            .iter()
+            .map(|binder| binder.name.clone())
+            .collect(),
+        effect_binder: crate::prelude::scheme_effect_binder(declaration),
+        callable: ObservedType::ground(&declaration.ty())?,
+    })
+}
+
 /// Declaration inputs only: the oracle derives variance and joins separately.
 #[derive(Debug)]
 pub struct SourceAdt {
