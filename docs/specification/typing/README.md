@@ -687,3 +687,40 @@ not erase an accepted inner call's effects or transfer them to the outer node.
 An [unsupported signature row](typing-fixtures/expressions/unmodeled/invocation-effects.pl)
 with a nominal label, unknown label or open tail excludes that call from
 comparison; it does not exclude its children.
+
+## Private scalar evidence
+
+The [program comparison](private-flow.pl) runs with the local certificates.
+It checks a different denominator: the parameters and results identified by
+`omitted`. A slot is supported when the model derives exactly one scalar type
+for it. The final signature must contain that type, not `none` or a different
+type. No witness means unsupported; distinct scalar witnesses mean conflicting.
+Neither counts as a successful comparison.
+
+`evidence(Path,Type,Status)` describes a scalar at a selected path, with the
+outermost record field first. A literal or a written scalar signature supplies
+an accepted witness. An omitted signature never supplies its own witness.
+`flow_member` prefixes a label and `flow_select` removes only a matching one.
+Unannotated aliases, destructuring and match bindings preserve the selected
+path and status. For example, the `good` field in a record containing a
+refused `bad` field can still provide `String`. A refused scalar invocation
+supplies rejected evidence, never a constraint. See the [positive](typing-fixtures/expressions/accepted/evidence.pl)
+and [negative](typing-fixtures/expressions/rejected/evidence.pl) fixtures.
+
+Block tails, explicit alternatives of an `if` with `else`, and match results
+contribute independently. For admitted, fixed, nongeneric direct calls,
+arguments flow to omitted parameters and the callee result flows back to the
+call. The last expression root can contribute an omitted return. Only accepted
+whole-value evidence passes `flow_constraint` at either signature boundary.
+The least fixed point is computed per source by tabling these flows. A cycle
+without a seed establishes no type. The [source tests](typing-facts-tests.pl)
+permute declarations and callers and corrupt the reported slots.
+
+This checks positive scalar constraints, not completeness of inference or the
+absence of every invalid constraint. It takes local call admission as input,
+not as proof of generic instantiation. Generic calls without a committed
+instance do not seed accepted evidence, even if a recovery type is present.
+The comparison does not classify unresolved type names from spelling alone.
+Record paths are bounded to eight labels; composite signatures, heterogeneous
+joins, contextual back-propagation, and distinguishing deferred roots from
+ordinary tails are outside this comparison.

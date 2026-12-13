@@ -3,6 +3,7 @@
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
+:- use_module('private-flow.pl').
 :- use_module('function-values.pl').
 :- use_module('record-certificates.pl').
 :- use_module('collection-certificates.pl').
@@ -32,7 +33,9 @@ leaf(local(T),bound(key,T),local(key)) :- modeled_feature(literal(T)).
 check_source(Rules,Model,source(Path,Facts),Counts,Final) :-
     setup_call_cleanup(trie_new(Index),
         ( index_calls(Index,Path,Facts),
-          foldl(step(Path,Rules,Index,Model),Facts,state(none,none,Counts),state(_,Pending,Final)),
+          private_slots(Rules,Index,Path,Facts,Slots),
+          foldl(count(private),Slots,Counts,WithSlots),
+          foldl(step(Path,Rules,Index,Model),Facts,state(none,none,WithSlots),state(_,Pending,Final)),
           ( Pending == none -> true
           ; Pending = root(_,_,Id), mismatch(Path,Id,missing_root_node) ) ),
         trie_destroy(Index)).
@@ -167,6 +170,8 @@ report(totals(Cases,Sources,Nodes),Counts) :-
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),
     format('Direct calls: ~d admitted, ~d refused.~n~n',[Y,N]),
     format('Unmodeled: ~d unsupported, ~d without a synthesized type, ~d without a declaration, ~d without a binding type.~n~n',[U,M,D,B]),
+    total(Pairs,private,Slots),
+    format('Private signature slots: ~d total (separate from expression counts).~n~n',[Slots]),
     forall(member((Status-Kind)-Count,Pairs),format('- ~w ~w: ~d~n',[Status,Kind,Count])),
     ( Checked+M+U+D+B =:= Nodes, A > 0, R > 0 -> true
     ; throw(error(incomplete_certificates,

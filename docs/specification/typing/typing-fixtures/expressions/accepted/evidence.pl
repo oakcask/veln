@@ -1,0 +1,12 @@
+transport(alias,evidence([],int,rejected),evidence([],int,rejected)).
+transport(member(bad),evidence([],int,rejected),evidence([bad],int,rejected)).
+transport(select(good),evidence([good,x],string,accepted),evidence([x],string,accepted)).
+transport(destructure,evidence([],string,accepted),evidence([],string,accepted)).
+transport(match_binding,evidence([],int,recovery),evidence([],int,recovery)).
+transport(block,evidence([],int,rejected),evidence([],int,rejected)).
+transport(conditional,evidence([],string,accepted),evidence([],string,accepted)).
+transport(arm,evidence([],string,accepted),evidence([],string,accepted)).
+transport(wrapper,evidence([],string,accepted),evidence([],string,accepted)).
+transport(parameter,evidence([],string,accepted),evidence([],string,accepted)).
+transport(result,evidence([],string,accepted),evidence([],string,accepted)).
+constraint(evidence([],string,accepted),string).
