@@ -1,0 +1,6 @@
+fn pair<A, B>(left: A, right: B) -> {left: A, right: B}
+ {left: left, right: right}
+end
+fn caller() -> {left: Int, right: Bool}
+ pair(1, true)
+end

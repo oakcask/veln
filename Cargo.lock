@@ -556,6 +556,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "veln-repo-fuzz"
+version = "0.1.0"
+dependencies = [
+ "veln-ast",
+ "veln-sema",
+ "veln-source",
+ "veln-syntax",
+]
+
+[[package]]
 name = "veln-repo-mcp-standard-library-docs"
 version = "0.1.0"
 dependencies = [

@@ -69,8 +69,6 @@ mod variant_refinement_visibility;
 
 pub(in crate::analysis) use body::FunctionChecker;
 #[cfg(test)]
-pub(crate) use body::check_function_body;
-#[cfg(test)]
 pub(crate) use body::{
     ConstructorPatternScanWork, RefinedMatchCoverageWork, RefinedMatchDiagnosticWork,
     StablePlaceWork, TransparentAliasWork, reset_constructor_pattern_scan_work,
@@ -82,6 +80,8 @@ pub(crate) use body::{
     take_stable_place_work, take_transparent_alias_work,
 };
 pub(crate) use body::{VariantDiagnosticInterner, check_function_body_with_facts};
+#[cfg(test)]
+pub(crate) use body::{check_function_body, with_call_type_observations};
 pub(crate) use boundary::{
     annotation_has_schema_primitive, check_declared_effect_labels,
     check_duplicate_constructor_names, check_duplicate_effect_names,

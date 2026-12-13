@@ -97,3 +97,5 @@ mod prelude_collection_schemes;
 mod prelude_query_boundaries;
 
 mod accepted_type_facts;
+
+mod verification_metamorphic;

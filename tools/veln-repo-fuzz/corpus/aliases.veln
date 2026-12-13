@@ -1,0 +1,9 @@
+fn identity<T>(value: T) -> T
+ value
+end
+pub fn renamed = identity
+pub fn chained = renamed
+fn caller() -> String
+ let local = chained
+ local<String>("stable")
+end

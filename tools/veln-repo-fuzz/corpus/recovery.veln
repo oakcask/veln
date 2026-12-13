@@ -1,0 +1,9 @@
+fn identity<T>(value: T) -> T
+ value
+end
+fn caller() -> ()
+ let before = identity(1)
+ let bad = identity<Int>("wrong")
+ let after = identity(true)
+ ()
+end

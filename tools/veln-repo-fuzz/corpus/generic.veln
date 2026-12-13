@@ -1,0 +1,6 @@
+fn identity<T>(value: T) -> T
+ value
+end
+fn caller() -> Int
+ identity(42)
+end

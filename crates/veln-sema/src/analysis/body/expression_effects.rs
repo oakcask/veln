@@ -134,7 +134,12 @@ impl<'a> FunctionChecker<'a> {
             return inferred;
         }
         match &expr.kind {
-            ExprKind::Call { callee, args } => self.infer_call(expr, callee, args, expected),
+            ExprKind::Call { callee, args } => {
+                let ty = self.infer_call(expr, callee, args, expected);
+                #[cfg(test)]
+                super::call_observations::record(expr, &ty);
+                ty
+            }
             ExprKind::Perform {
                 effect,
                 effect_span,
