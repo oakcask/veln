@@ -884,6 +884,21 @@ confirmed rejection. Nominal bases, incomplete base types and ADT fields
 inside match arms remain outside this check: a path refinement can change
 the selected type without changing the record.
 
+## Recovered parameter context
+
+When the outer call retains a decision and a two-binder declaration has one
+bare parameter, read just the corresponding written primitive substitution.
+A nested explicit joint identity producing a different primitive cannot
+meet that expectation. `recover_parameter` requires the retained context,
+recovery evidence at the consumer and empty invocation rows at both calls.
+Neither application may commit. The inner argument still has its own context
+and admission. In the [unresolved consumer example](../../../examples/specification/check/generic-joint-public-unresolved-consumer-json/),
+`String` reaches the inner `Int` call and `fs` survives on the evaluated
+argument. [Leaking either invocation effect](typing-fixtures/expressions/rejected/ordered.pl)
+fails this check. This is an additional obligation, not a full certificate
+for either expression or a proof that another written name is unresolved.
+An early exit with no outer decision does not supply this premise.
+
 ## Committed generic instances
 
 For a fixed-arity ordinary generic call, pair the committed arguments with

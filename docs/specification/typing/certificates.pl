@@ -33,6 +33,7 @@ leaf(local(T),bound(key,T),local(key)) :- modeled_feature(literal(T)).
 check_source(Rules,Model,source(Path,Facts),Counts,Final) :-
     setup_call_cleanup(trie_new(Index),
         ( index_calls(Index,Path,Facts),
+          check_recovery(Rules,Index,Path,Facts),
           private_slots(Rules,Index,Path,Facts,Slots),
           foldl(count(private),Slots,Counts,WithSlots),
           foldl(step(Path,Rules,Index,Model),Facts,state(none,none,WithSlots),state(_,Pending,Final)),

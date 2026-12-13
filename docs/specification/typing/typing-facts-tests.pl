@@ -1190,6 +1190,36 @@ test(local_invocation_mismatch, [forall(member(case(Key,Origin,Result,Effects,Er
         node(1,2,call,[3],int,Result,Effects),decision(2,f,Origin,true,true,[]),
         node(1,3,name([f]),[],none,none,[]),local_target(3,Key)],_).
 
+recovery_source(Facts) :-
+    read_file_to_string('examples/specification/check/generic-joint-public-unresolved-consumer-json/main.veln',Text,[]),
+    module_facts(Text,Facts).
+
+recovery_comparison(Facts) :-
+    rules(Rules), index_rules(Rules,Index),
+    setup_call_cleanup(trie_new(I),
+        ( direct_calls:index_calls(I,test,Facts),
+          direct_calls:check_recovery(Index,I,test,Facts) ),
+        trie_destroy(I)).
+
+test(recovery_context) :-
+    recovery_source(Facts), recovery_comparison(Facts),
+    assertion(memberchk(node(_,_,call,[_],int,int,[fs]),Facts)).
+
+test(recovery_mismatch, [forall(member(Kind,[context,inner,outer,evidence,instance])),
+        throws(error(invalid_certificate(test,_,recovered_argument(_,string,int,_)),_))]) :-
+    recovery_source(Facts), memberchk(decision(N,outer,D,true,false,[evidence(A,recovery)]),Facts),
+    memberchk(node(F,A,call,[C,B],string,none,[]),Facts),
+    ( Kind == context -> selectchk(node(F,A,call,[C,B],string,none,[]),Facts,
+            node(F,A,call,[C,B],none,none,[]),Changed)
+    ; Kind == inner -> selectchk(node(F,A,call,[C,B],string,none,[]),Facts,
+            node(F,A,call,[C,B],string,none,[stdio]),Changed)
+    ; Kind == outer -> selectchk(node(F,N,call,Cs,E,T,[]),Facts,
+            node(F,N,call,Cs,E,T,[net]),Changed)
+    ; Kind == evidence -> selectchk(decision(N,outer,D,true,false,_),Facts,
+            decision(N,outer,D,true,false,[evidence(A,accepted)]),Changed)
+    ; Changed = [instance(C,[int],[],int)|Facts] ),
+    recovery_comparison(Changed).
+
 test(single_instance_from_source) :-
     module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn run() -> Int\n  id(1)\n  id<Int>(2)\n  false\nend\nfn ok() -> Int\n  1\nend\n",Facts),
     certificate(Facts,Summary),

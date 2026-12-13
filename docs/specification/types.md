@@ -1904,7 +1904,9 @@ fields or surrounding resolved type constructors. For example, if
 constrains the inner result even though `U` is unresolved. The inner call fails
 that result constraint, and neither invocation contributes effects. These
 recovery constraints do not accept the outer instance, solve its row, or commit
-argument-local completion. The unresolved-consumer
+argument-local completion. The [recovery rule `recover_parameter`](typing/README.md#recovered-parameter-context)
+checks a retained primitive parameter and the two empty invocation rows.
+The unresolved-consumer
 [`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
 examples also retain an independently evaluated argument's `fs` effect.
