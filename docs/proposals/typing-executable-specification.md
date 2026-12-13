@@ -49,7 +49,7 @@ an identified declaration distinct from checked direct calls.
 Other remaining families include prelude helpers and instantiation beyond committed first-order single-binder calls,
 composite record expectations, refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
-function values, constructors, deferred and nonexact propagation, match results and pattern bindings.
+function values, constructors, deferred and nonexact propagation, heterogeneous match joins and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
