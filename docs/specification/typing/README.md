@@ -353,6 +353,22 @@ exercise corrupt observations and missing witnesses. These checks do not
 establish that every expected type was supplied or that every rejection
 was justified.
 
+### Vector elements
+
+`synth_vector` requires a nonempty list of identical element types.
+`check_vector` permits an empty list when the expected element is known.
+The [certificate](collection-certificates.pl) compares that expectation
+with every child. Without context, earlier contributions can supply later
+expectations, so the check uses child results rather than requiring every
+child expectation to be absent.
+
+For example, `[0, false]` cannot synthesize `Vec<Int>`. Scalar conflicts
+count as `incompatible_collection` only in failed bodies. Identical composite
+contributions are checked for records, rigid types and nominal applications
+built from this domain. Function types, variant completion, unequal
+composite joins, unresolved children and recovery provenance are outside
+this check. See [examples](typing-fixtures/expressions/rejected/vector.pl).
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`

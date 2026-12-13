@@ -2007,6 +2007,7 @@ the alias group, even when an argument block contains a successful nested use.
 Accepted calls retain their concrete
 [invocation effects](effects.md#effect-labels) through private wrappers.
 
+[Rules `synth_vector` and `check_vector`](typing/README.md#vector-elements) check homogeneous vector contributions.
 Non-empty `Vec<T>` and `Dict<K, V>` literals infer their element, key, and
 value positions from every successfully typed contribution. Same-constructor
 compiler-owned immutable types recursively join every argument. For source
