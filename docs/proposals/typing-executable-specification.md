@@ -50,3 +50,15 @@ function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+### Composite local synthesis
+
+Use the [component and parameter types](../specification/types.md#usage-and-annotations)
+as opaque resolved monotypes for `synth_local`. The declaration, not the use's
+expectation, determines the read type. For a variadic parameter derive
+`List<T>` from its element as distinguished by [#2326](https://github.com/oakcask/veln/pull/2326);
+checking trailing arguments there does not check the body binding. Compare
+structural components and resolved identities, not source spellings. Keep
+unresolved unions and unknown function rows outside this check. Separate
+synthesis from compatibility where assignment is not yet modeled. Verify
+with fixtures, compiler exports, corrupt identities and corpus counts.
