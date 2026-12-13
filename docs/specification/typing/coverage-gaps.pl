@@ -34,7 +34,12 @@ unsupported(I,node(_,Id,local(Key,_),_,_,_,_),body(_,_,_,Bindings),rules,Detail)
     ( get_assoc(Key,Bindings,binding(_,pending)) -> Detail = pending_initializer
     ; trie_lookup(I,arm(Id),_) -> Detail = arm_local_read
     ; Detail = composite_binding ).
-unsupported(_,node(_,_,binary('PipeGreater'),_,_,_,_),_,rules,pipeline_admission) :- !.
+unsupported(I,node(_,_,binary('PipeGreater'),[_,Right],_,_,_),Body,Class,Detail) :- !,
+    ( trie_lookup(I,pipeline_call(Right),site(C,_,_)) ->
+        ( trie_lookup(I,pipeline_decision(Right),decision(_,Origin,_,_,_)) ->
+            decision_gap(I,C,Origin,Body,Class,Detail)
+        ; Class = facts, Detail = pipeline_decision )
+    ; Class = rules, Detail = pipeline_target ).
 unsupported(I,node(_,_,Kind,Children,_,_,_),_,Class,Detail) :-
     functor(Kind,Form,_),
     ( memberchk(Form,[handle,perform,decode,encode,validate]) ->

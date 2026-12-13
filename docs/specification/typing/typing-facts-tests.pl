@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v14.pl').
+:- use_module('typing-facts-v15.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -29,7 +29,7 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(13).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(14).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -52,7 +52,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(deferred(-1)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v14,_),_))]) :-
+        throws(error(domain_error(typing_facts_v15,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -628,7 +628,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(14).'),
+    with_output_to(string(Text), (writeln('typing_facts(15).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -700,6 +700,28 @@ test(operator_result_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
+
+pipeline_inputs(Facts) :-
+    module_facts("fn choose(x: Int, y: Bool) -> Int\n  x\nend\nfn good() -> Int\n  1 |> choose(false)\nend\nfn bad() -> Int\n  false |> choose(true)\nend\nfn wrong_root() -> Bool\n  1\nend\n",Facts).
+
+test(pipeline_call_from_source) :-
+    pipeline_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"target call: 2")).
+
+test(corrupt_pipeline, [forall(member(Corruption,[result,evidence,admission])),
+    throws(error(invalid_certificate(test,_,_),_))]) :-
+    pipeline_inputs(Facts),
+    once((member(Node,Facts), Node = node(F,N,binary('PipeGreater'),[L,R],E,int,[]),
+          member(Decision,Facts),
+          Decision = pipeline_decision(R,H,Origin,true,true,[evidence(L,accepted),evidence(A,accepted)]))),
+    ( Corruption == result -> Old = Node, New = node(F,N,binary('PipeGreater'),[L,R],E,bool,[])
+    ; Old = Decision,
+      ( Corruption == admission -> New = pipeline_decision(R,H,Origin,true,false,[evidence(L,accepted),evidence(A,accepted)])
+      ; New = pipeline_decision(R,H,Origin,true,true,[evidence(A,accepted),evidence(L,accepted)]) ) ),
+    append(Prefix,[Old|Suffix],Facts), !,
+    append(Prefix,[New|Suffix],Mutated), certificate(Mutated,_).
 
 test(corrupt_operator_result, [forall(member(Kind-Operands-Expected-Result,[
     binary('Add')-[int,float]-none-float,

@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/6, check_recovery/4]).
+:- module(direct_calls, [index_calls/3, check_call/6, check_pipeline/7, check_recovery/4]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -23,13 +23,19 @@ index(Index,Path,Fact) :-
     ; Fact = omitted(Id,_,true) -> store(Index,Path,inferred_result(Id),true)
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
-        ( Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
+        ( Fact = node(_,_,binary('PipeGreater'),[_,Right],_,_,_) ->
+            store(Index,Path,pipeline_rhs(Right),true)
+        ; Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
         ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
             trie_update(Index,consumer(C),Id),
+            ( trie_lookup(Index,pipeline_rhs(Id),true) ->
+                store(Index,Path,pipeline_call(Id),site(C,Args,Labels)) ; true ),
             ( Args = [Arg] -> store(Index,Path,unary(Id),invocation(C,Arg,Labels)) ; true )
         ; true )
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
+    ; Fact = pipeline_decision(Id,Name,Declaration,Arity,Admitted,Args) ->
+        store(Index,Path,pipeline_decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)
     ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
@@ -69,8 +75,30 @@ check_recovery(Rules,I,Path,Facts) :-
             derive(Rules,recovered_argument(T,U,Expected,Status,Row,Effects),_) -> true
           ; invalid(Path,N,recovered_argument(A,T,U,Expected)) ) )).
 
-check_call(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
-    ( trie_lookup(Index,decision(Id),decision(Symbol,Origin,Arity,Admitted,Evidence)),
+check_call(Rules,Index,Path,Body,Fact,Status) :-
+    Fact = node(_,Id,call,_,_,_,_),
+    ( trie_lookup(Index,decision(Id),Decision) ->
+        check_invocation(Rules,Index,Path,Body,Decision,Fact,Status)
+    ; Status = unsupported ).
+
+% The RHS has the invocation's own effects and decision. Its standalone
+% syntax does not have a separately synthesized type.
+check_pipeline(Rules,I,Path,Body,node(F,N,binary('PipeGreater'),Children,Context,Actual,PipeEffects),Role,Status) :-
+    ( Children = [Left,Right], trie_lookup(I,pipeline_call(Right),site(C,Written,Effects)),
+      trie_lookup(I,node(Right),value(F,call,RightContext,RightActual)),
+      trie_lookup(I,node(C),value(F,name([_|_]),_,_)),
+      trie_lookup(I,pipeline_decision(Right),Decision),
+      once(derive(Rules,pipeline_arguments(Left,Written,Arguments),_)) ->
+        check_invocation(Rules,I,Path,Body,Decision,node(F,N,call,[C|Arguments],Context,Actual,Effects),Status),
+        ( memberchk(Status,[admitted,refused]) ->
+            ( RightContext == none, RightActual == none, PipeEffects == [] -> true
+            ; invalid(Path,N,pipeline_observation(RightContext,RightActual,PipeEffects)) )
+        ; true ),
+        Role = rhs(Right,C,Decision)
+    ; Status = unsupported, Role = none ).
+
+check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
+    ( DecisionFact = decision(Symbol,Origin,Arity,Admitted,Evidence),
       decision_name(Index,Origin,Symbol,Name),
       Children = [Callee|Ids],
       callable(Index,Path,Body,F,Callee,Name,Origin,Key,Raw,Open),

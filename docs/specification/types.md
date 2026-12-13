@@ -4336,8 +4336,9 @@ Implemented operator typing (see the
   types.
 - `|>` requires a named or qualified call expression on the right. The left
   expression is checked as the first argument of that call, and the pipeline
-  result is the call result. A non-call target, or a call whose callee is not a
-  name path, reports `type.pipeline_target`.
+  result is the call result
+  ([`pipeline_insert_first`](typing/README.md#pipeline-invocations)). A non-call
+  target, or a call whose callee is not a name path, reports `type.pipeline_target`.
 
 A selected numeric operand type can complete a bare monomorphic local whose
 annotation was omitted. For example, `observed + 1`, `-observed`, or
