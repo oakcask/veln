@@ -61,3 +61,11 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Deferred propagation restriction
+
+Check the ban on postfix `?` within a deferred expression or body before
+considering the payload or return type. Propagate the marker down child IDs,
+not to following siblings. Require a failed enclosing function even when the
+payload is missing. Reject a fabricated successful body on a compatible
+`Result` and test both a direct and a nested use.
