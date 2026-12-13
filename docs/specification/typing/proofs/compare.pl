@@ -9,8 +9,9 @@ main([Family]) :-
     source_file(main(_),Here), file_directory_name(Here,Dir),
     directory_file_path(Dir,'../type-relations.pl',File),
     read_rules(File,Rules), index_rules(Rules,Index),
-    expected(Family,Index,Expected), typing_comparison:read_compiler(Lean),
+    expected(Family,Index,Expected), read_compiler(Lean),
     check_results(Expected,Lean,[]), length(Expected,N),
     format('Lean and Prolog agree on ~d results (~w).~n',[N,Family]).
 
 expected(rows,Rules,Expected) :- row_results(Rules,Expected).
+expected(types,Rules,Expected) :- type_results(Rules,_,Expected).

@@ -1,4 +1,4 @@
-:- module(typing_comparison, [compare_compiler/2, check_results/3, check_preorder/2]).
+:- module(typing_comparison, [compare_compiler/2, check_results/3, check_preorder/2, type_results/3, read_compiler/1]).
 :- use_module('../executable-spec-source.pl').
 :- use_module('typing-model.pl').
 :- use_module('row-comparison.pl').
@@ -38,15 +38,19 @@ model_result(Rules,A,B,Key,Result) :-
     ; Distinct = [Only], ground(Only) -> Result = some(Only)
     ; throw(error(ambiguous_bound(Key,Distinct),_)) ).
 
-compare_compiler(Rules, Directory) :-
-    directory_file_path(Directory, 'known-divergences.pl', Path),
-    read_spec_terms(Path, [], Lines), maplist(line_value, Lines, Ledger),
-    read_compiler(Compiler),
+type_results(Rules,Types,Results) :-
     setof(T, sample(T), Types),
     findall(Key-Result,
         (member(A,Types), member(B,Types), model_result(Rules,A,B,Key,Result)), Pairs),
     findall(variance(N)-V, (type_terms:modeled_feature(source(N)), derive(Rules,variance(N,V),_)), Classes),
-    row_results(Rules,Rows), append([Classes,Pairs,Rows],Model),
+    append(Classes,Pairs,Results).
+
+compare_compiler(Rules, Directory) :-
+    directory_file_path(Directory, 'known-divergences.pl', Path),
+    read_spec_terms(Path, [], Lines), maplist(line_value, Lines, Ledger),
+    read_compiler(Compiler),
+    type_results(Rules,Types,TypeResults),
+    row_results(Rules,Rows), append(TypeResults,Rows,Model),
     length(Model, Count), require(Count =:= 17245, unexpected_sample_size(Count)),
     with_results(Model, Compiler, Ledger, check_laws(Types)),
     length(Ledger, Known),
