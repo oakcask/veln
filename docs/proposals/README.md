@@ -15,6 +15,7 @@ also states it.
 - Current behavior: [Language Specification](../specification/README.md).
 
 ## Ready
+- [Publish the typing rule view](typing-rule-catalog.md): embed the executable rules in the types topic.
 
 - [Executable typing specification](typing-executable-specification.md): compare
   bounded assignability decisions against the compiler and check relation laws.
