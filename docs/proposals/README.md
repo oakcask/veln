@@ -16,7 +16,7 @@ also states it.
 
 ## Ready
 
-- [Executable typing specification](typing-executable-specification.md): check builtin payload evidence and extend expression and private comparisons.
+- [Executable typing specification](typing-executable-specification.md): extend expression and private evidence comparisons.
 
 - [Named ADT Variant Fields](named-variant-fields.md): distinguish named and
   positional variants, add named construction and patterns, preserve evaluation

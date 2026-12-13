@@ -79,16 +79,26 @@ connect(G,I,Fact) :-
         ; trie_update(G,tail(F),other),
           ( Kind = let(binding(K,_),none) -> edge(G,N,alias,binding(K))
           ; Kind = let(binding(K,_),some(_)),
-            trie_lookup(I,node(N),value(F,_,adt(builtin,'Result',[_,_]),_)) ->
+            trie_lookup(I,node(N),value(F,_,adt(builtin,Owner,_),_)),
+            memberchk(Owner,['Option','List','Result']) ->
               edge(G,N,alias,binding(K))
           ; true ) )
     ; Fact = decompose(N,false,P) -> bind(G,N,destructure,P)
-    ; Fact = node(_,N,call,[_,Payload],_,singleton(adt(builtin,'Result',_),Variant),_),
-      constructor_node(I,Fact,adt(builtin,'Result',_),Variant,[Payload]),
-      memberchk(Variant-Kind,['Ok'-ok,'Err'-err]) -> edge(G,Payload,Kind,N)
+    ; Fact = node(_,N,call,_,_,singleton(adt(builtin,Owner,_),Variant),_),
+      constructor_node(I,Fact,adt(builtin,Owner,_),Variant,Args),
+      payloads(Owner,Variant,Keys), same_length(Keys,Args) ->
+        maplist(pack(G,N),Keys,Args)
     ; Fact = node(_,N,try,[Operand],_,_,_) -> edge(G,Operand,try,N)
     ; Fact = node(_,N,Form,Cs,_,Actual,_) -> node(G,I,N,Form,Cs,Actual)
     ; true ).
+
+payloads('Option','Some',[some]).
+payloads('List','Cons',[head,tail]).
+payloads('Result','Ok',[ok]).
+payloads('Result','Err',[err]).
+
+pack(G,N,K,A) :-
+    ( memberchk(K,[ok,err]) -> Kind = K ; Kind = pack(K) ), edge(G,A,Kind,N).
 
 declared(G,V,T) :-
     ( modeled_feature(literal(T)), \+ trie_lookup(G,omitted(V),_) ->
@@ -129,7 +139,12 @@ arm(G,I,Base,N,Arm) :-
 bind(G,From,Kind,P) :-
     ( P = binding(K,_) -> edge(G,From,Kind,binding(K))
     ; P = fields(Fields) -> maplist(subpattern(G,From,Kind),Fields)
+    ; P = variant(Names,Args), ( Names = [V] ; Names = [Owner,V] ),
+      payloads(Owner,V,Keys), same_length(Args,Keys) ->
+        maplist(unpack(G,From,Kind),Keys,Args)
     ; true ).
+unpack(G,From,Kind,K,P) :-
+    Selected = payload(From,K), edge(G,From,unpack(K),Selected), bind(G,Selected,Kind,P).
 subpattern(G,From,Kind,K-P) :-
     Selected = selected(From,K), edge(G,From,select(K),Selected), bind(G,Selected,Kind,P).
 
