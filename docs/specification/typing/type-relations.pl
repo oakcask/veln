@@ -160,3 +160,10 @@ rule(check_record, check([],fields(Fs),record(Required),row([],[])),
 rule(required_empty, required_fields([],_), []).
 rule(required_next, required_fields([K-T|Rest],Fs),
      [select_field(Fs,K,A),assignable(A,T),required_fields(Rest,Fs)]).
+
+rule(synth_vector, synth([],vec([T|Ts]),adt(builtin,'Vec',[T]),row([],[])),
+     [same_elements(Ts,T)]).
+rule(check_vector, check([],vec(Ts),adt(builtin,'Vec',[T]),row([],[])),
+     [same_elements(Ts,T)]).
+rule(elements_empty, same_elements([],_), []).
+rule(elements_next, same_elements([T|Ts],T), [same_elements(Ts,T)]).

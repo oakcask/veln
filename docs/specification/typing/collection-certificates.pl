@@ -1,0 +1,43 @@
+:- module(collection_certificates, [check_vector/6]).
+:- use_module('typing-model.pl').
+:- use_module('type-terms.pl').
+:- use_module('observed-types.pl').
+
+check_vector(Rules,Index,Path,node(F,Id,vec,Ids,E,A,Effects),Failed,Status) :-
+    ( vector_context(E,Expected) ->
+        ( Effects == [], maplist(element(Index,F,Expected),Ids,Ts) ->
+            ( memberchk(none,Ts) -> Status = unsupported
+            ; checked(Rules,vec(Ts),E,A,Failed,Result) -> Status = Result
+            ; invalid(Path,Id,result(E,A,Ts)) )
+        ; invalid(Path,Id,children(Ids,E,Effects)) )
+    ; Status = unsupported ).
+
+vector_context(none,none).
+vector_context(adt(builtin,'Vec',[T]),T) :- observed_type(T,Type), type_term(Type).
+
+element(Index,F,E,Id,Type) :-
+    trie_lookup(Index,node(Id),value(F,_,Expected,A)),
+    ( E == none -> true ; E == Expected ),
+    ( observed_type(A,T), type_term(T) -> Type = T ; Type = none ).
+
+checked(Rules,Expr,E,A,Failed,Result) :-
+    ( E == none ->
+        ( A == none -> Result = missing
+        ; observed_type(A,T), type_term(T),
+          outcome(Rules,synth([],Expr,T,row([],[])),Decision),
+          synthesis(Decision,Rules,Expr,Failed,Result) )
+    ; observed_type(E,T), outcome(Rules,check([],Expr,T,row([],[])),Decision),
+      ( Decision == unmodeled -> Result = unsupported
+      ; Decision == rejected -> Failed == true, Result = incompatible_collection
+      ; A == none -> Result = missing
+      ; observed_type(A,T), Result = contextual ) ).
+
+% A fabricated result is not evidence that the children conflict.
+synthesis(accepted,_,_,_,synthesized).
+synthesis(unmodeled,_,_,_,unsupported).
+synthesis(rejected,Rules,Expr,true,incompatible_collection) :-
+    \+ derive(Rules,synth([],Expr,_,row([],[])),_).
+
+invalid(Path,Id,Detail) :-
+    throw(error(invalid_certificate(Path,Id,Detail),
+        'Compare collection elements and expectations with Inference rules before relying on the result')).

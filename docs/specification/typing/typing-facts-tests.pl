@@ -119,6 +119,20 @@ test(corrupt_selection, [forall(member(case(Name,Children,T,Effects),[
     certificate([signature(1,f,[],int,[],false),node(1,2,field(Name),Children,int,T,Effects),
                  node(1,3,name([r]),[],none,record([x-int]),[])],_).
 
+test(vector_from_source) :-
+    module_facts("fn ok() -> Vec<Int>\n [1, 2]\nend\nfn bad() -> Vec<Int>\n [true]\nend\nfn inferred() -> Int\n let xs = [0, 2]\n 1\nend\nfn empty() -> Vec<Int>\n []\nend\nfn mixed() -> Bool\n let xs = [0, false]\n 0\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual vec: 2")),
+    assertion(sub_string(Summary,_,_,_,"synthesized vec: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_collection vec: 2")).
+
+test(corrupt_vector, [forall(member(case(E,A,Element,Child),[
+    case(int,int,none,int), case(int,bool,int,int), case(int,int,int,bool)])),
+    throws(error(invalid_certificate(test,2,_),_))]) :-
+    certificate([signature(1,f,[],unit,[],false),
+        node(1,2,vec,[3],adt(builtin,'Vec',[E]),adt(builtin,'Vec',[A]),[]),
+        node(1,3,name([n]),[],Element,Child,[])],_).
+
 test(initializers_from_source) :-
     module_facts("fn width() -> {x: Int}\n  {y: true, x: 0}\nend\nfn failed() -> {x: Int}\n  {x: true}\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),
     certificate(Facts,Summary),

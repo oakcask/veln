@@ -45,6 +45,8 @@ modeled_feature(covariant(builtin, 'Option')).
 modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
 modeled_feature(literal(Form)) :- primitive(Form).
+modeled_feature(elements(Ts)) :- maplist(primitive,Ts).
+modeled_feature(elements([T|Ts])) :- stable_element(T), maplist(=(T),Ts).
 modeled_feature(fields([F|Fs])) :- type_term(record([F|Fs])).
 modeled_feature(field(Fs)) :- type_term(record(Fs)).
 modeled_feature(local(T)) :- type_term(T).
@@ -82,3 +84,10 @@ modeled_type(fn(Params,Rest,Result,row([],[]))) :-
 
 state_arg(Arg) :- State = adt(owner(demo,states),'State',[]),
     member(Arg,[State,singleton(State,'Ready'),singleton(State,'Closed')]).
+
+% No variant universe is available to decide singleton completion.
+stable_element(T) :- primitive(T).
+stable_element(adt(_,_,Args)) :- maplist(stable_element,Args).
+stable_element(rigid(_,_)).
+stable_element(record(Fs)) :- maplist(stable_field,Fs).
+stable_field(_-T) :- stable_element(T).
