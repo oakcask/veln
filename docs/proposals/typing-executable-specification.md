@@ -60,9 +60,3 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Variance premise fixtures
-
-Check classification and argument comparison independently of whole-type
-reflexivity. Limit both fixture forms to the existing comparison vocabulary
-and reject widening as an implementation of invariant comparison.
