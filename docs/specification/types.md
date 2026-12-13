@@ -182,6 +182,8 @@ public function must name every non-empty inferred effect, while a private
 function may infer its effect set. A pure public declaration omits the clause.
 Explicit empty `effects []` declaration clauses are rejected.
 
+The [rule `factory_reference`](typing/README.md#private-callable-results)
+checks finite chains of directly returned monomorphic declarations.
 An omitted private result must resolve to a finite ordinary type. A function
 can return another function as a value, and a finite chain of such results
 retains each callable's parameter, result, and effect types. In contrast, a

@@ -1,17 +1,20 @@
 :- module(private_flow,[private_slots/5]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
+:- use_module('observed-types.pl').
+:- use_module('function-values.pl',[callable_parameters/3]).
 :- use_module('constructor-certificates.pl',[constructor_node/5]).
 
 % Each vertex has a finite set of scalar witnesses at bounded field paths.
 % Recursive callers share the table, but separate sources never share IDs.
-:- table flow/3, selected_producer/5.
+:- table flow/3, selected_producer/5, factory/4.
 
 private_slots(Rules,Index,Path,Facts,Statuses) :-
     ( memberchk(omitted(_,_,_),Facts) ->
         setup_call_cleanup(trie_new(G),
             once(compare_slots(G,Rules,Index,Path,Facts,Statuses)),
             ( abolish_table_subgoals(flow(G,_,_)),
+              abolish_table_subgoals(factory(G,_,_,_)),
               abolish_table_subgoals(selected_producer(G,_,_,_,_)), trie_destroy(G) ))
     ; Statuses = [] ).
 
@@ -23,7 +26,7 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     maplist(connect(G,Index),Facts),
     maplist(connect_tail(G),Slots),
     check_producers(G,Rules,Index,Path,Facts),
-    maplist(compare_slot(G,Path),Slots,Statuses).
+    maplist(compare_slot(G,Index,Rules,Path),Slots,Statuses).
 
 % Keep large unrelated rule families out of the table keys and answers.
 flow_rules(tracked(Rules,Seen),tracked(Subset,Seen)) :- flow_rules(Rules,Subset).
@@ -46,7 +49,27 @@ mark_slot(G,slot(V,_)) :- trie_insert(G,omitted(V),true).
 connect_tail(G,slot(V,_)) :-
     ( V = result(F), trie_lookup(G,tail(F),expr(N)) -> edge(G,N,result,V) ; true ).
 
-compare_slot(G,Path,slot(V,Observed),Status) :-
+% Only follow one resolved reference at the actual tail. Each omitted
+% result has at most one successor, so a reference cycle has no seed.
+% The table key contains per-source handles, not the rule index.
+factory(G,I,F,Fn) :-
+    trie_lookup(G,tail(F),expr(N)), trie_lookup(I,reference(N),D),
+    \+ trie_lookup(I,binders(D),_), \+ trie_lookup(I,value_instance(N),_),
+    trie_lookup(I,signature(D),signature(_,Params,R,Labels)),
+    \+ (member(param(K,_,_,_),Params),trie_lookup(G,omitted(binding(K)),_)),
+    callable_parameters(Params,Ps,V),
+    observed_type(fn(Ps,V,unit,effects(Labels)),fn(Inputs,Rest,unit,Row)),
+    ( trie_lookup(G,omitted(result(D)),_) -> factory(G,I,D,Result)
+    ; observed_type(R,Result) ),
+    Fn = fn(Inputs,Rest,Result,Row), modeled_feature(declared(Fn)),
+    \+ sub_term(rigid(_,_),Fn).
+
+compare_slot(G,I,Rules,Path,slot(V,Observed),Status) :-
+    V = result(F), factory(G,I,F,Fn), !,
+    trie_lookup(G,tail(F),expr(N)), trie_lookup(I,reference(N),D),
+    ( derive(Rules,factory_result(D,Fn,Expected),_), observed_type(Observed,Expected) -> Status = supported
+    ; invalid(Path,V,private_callable(Fn,Observed)) ).
+compare_slot(G,_,_,Path,slot(V,Observed),Status) :-
     findall(T,flow(G,V,evidence([],T,accepted)),Types),
     ( Types = [Expected] ->
         ( Observed == Expected -> Status = supported

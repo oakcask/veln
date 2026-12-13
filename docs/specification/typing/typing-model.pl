@@ -36,6 +36,8 @@ prove(Rules, Goal, proof(Id, Children)) :-
 outcome(Rules, Goal, Outcome) :-
     ( ground(Goal), Goal = producer(uncommitted,T,E), modeled_feature(literal(T)),
       E = evidence(_,_,_), modeled_feature(E) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = factory_result(D,Fn,T), integer(D), type_term(Fn), type_term(T) ->
+        ( modeled_feature(declared(Fn)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
     ; ground(Goal), Goal = propagation_scope(Scope,Decision), modeled_feature(propagation_scope),
       memberchk(Scope,[ordinary,deferred]), memberchk(Decision,[permitted,forbidden]) ->
         decide(Rules,Goal,Outcome)

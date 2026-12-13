@@ -293,6 +293,8 @@ rule(list_nil, constructor_payloads(adt(builtin,'List',[_]),'Nil',[]), []).
 rule(list_cons, constructor_payloads(adt(builtin,'List',[T]),'Cons',[T,adt(builtin,'List',[T])]), []).
 
 % Taking a function value is pure; invocation effects stay on its type.
+rule(factory_reference, factory_result(D,Fn,T),
+     [synth(declared(D,Fn),reference(D),T,row([],[]))]).
 rule(synth_reference, synth(declared(D,Fn),reference(D),Fn,row([],[])), []).
 rule(select_reference,
      check(scheme(D,B,Ps,R,Row),reference(D,X),fn(Ts,none,T,Row),row([],[])),

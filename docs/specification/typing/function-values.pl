@@ -1,11 +1,11 @@
-:- module(function_values, [check_reference/6]).
+:- module(function_values, [check_reference/6, callable_parameters/3]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 
 check_reference(Rules,Index,Path,Key,node(_,Id,_,Children,Expected,Actual,Effects),Status) :-
     ( trie_lookup(Index,signature(Key),signature(_,Params,R,Labels)),
-      parameters(Params,Ps,Rest), observed_type(fn(Ps,Rest,R,effects(Labels)),Fn),
+      callable_parameters(Params,Ps,Rest), observed_type(fn(Ps,Rest,R,effects(Labels)),Fn),
       modeled_feature(declared(Fn)),
       selection(Index,Id,Key,Fn,Expected,Goal,Selected,Result) ->
         ( Actual == none -> Status = missing
@@ -15,9 +15,9 @@ check_reference(Rules,Index,Path,Key,node(_,Id,_,Children,Expected,Actual,Effect
               'Compare the declaration, selection and callable against Generic declarations as monomorphic function values in types.md')) )
     ; Status = unsupported ).
 
-parameters([],[],none).
-parameters([param(_,_,true,T)],[],some(T)).
-parameters([param(_,_,false,T)|Params],[T|Ps],Rest) :- parameters(Params,Ps,Rest).
+callable_parameters([],[],none).
+callable_parameters([param(_,_,true,T)],[],some(T)).
+callable_parameters([param(_,_,false,T)|Params],[T|Ps],Rest) :- callable_parameters(Params,Ps,Rest).
 
 selection(Index,Id,D,Fn,_,synth(declared(D,Fn),reference(D),Fn,row([],[])),Fn,synthesized) :-
     \+ trie_lookup(Index,binders(D),_), \+ trie_lookup(Index,value_instance(Id),_),
