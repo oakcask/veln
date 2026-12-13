@@ -104,7 +104,18 @@ comparable_type(A,T) :-
     ( A == T -> true
     ; primitive(A), primitive(T) -> true
     ; A = record(Fs), T = record(Rs) -> modeled_feature(record_assignment(Fs,Rs))
+    ; A = fn(P,V,R,X), T = fn(Q,W,S,Y) ->
+        modeled_feature(invocation_row(X)), modeled_feature(invocation_row(Y)),
+        comparable_callback(P,V,R,Q,W,S)
     ; variant_pair(A,T) ).
+
+% Arity and rest-shape disagreements are modeled refusals, not missing
+% metadata. For matching shapes, inspect the same direction as inputs/2.
+comparable_callback(P,V,R,Q,W,S) :-
+    ( same_length(P,Q), functor(V,K,N), functor(W,K,N) ->
+        maplist(comparable_type,Q,P), comparable_type(R,S),
+        ( W = some(T) -> V = some(A), comparable_type(T,A) ; true )
+    ; true ).
 
 % Identical arguments need no variance information. A normalized proper
 % refinement of a two-variant builtin is always a singleton.

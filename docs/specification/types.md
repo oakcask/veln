@@ -3969,6 +3969,8 @@ record fields are covariant. Two nested function-input positions reverse the
 comparison twice, so the original direction is restored. A function nested in
 an input reverses its own effect comparison with the rest of that nested
 function type; nested effects are not merged into the enclosing function.
+The [callback rules (`assign_function`, `inputs_reverse`, `rest_reverse`, `effects_next`)](typing/README.md#direct-calls)
+check this direction for closed builtin effect rows.
 
 An incompatible complete refinement comparison reports
 `type.variant_mismatch` at the assigned expression, call argument, branch, arm,

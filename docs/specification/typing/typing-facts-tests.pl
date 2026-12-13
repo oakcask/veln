@@ -747,6 +747,19 @@ test(corrupt_nominal_call, [forall(member(case(Context,Owner,Admitted,Error),[
         node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],adt(resolved(Context),state,[]),T,[]),
         signature(5,f,[param(x,x,false,T)],T,[],false)],_).
 
+test(closed_callback_arguments) :-
+    module_facts("fn take(f: fn() -> Int effects [stdio]) -> Int\n  1\nend\nfn pure() -> Int\n  1\nend\nfn other() -> Int effects [fs]\n  1\nend\nfn run() -> Int\n  take(pure)\n  take(other)\n  false\nend\n",Facts),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"1 admitted, 1 refused")).
+
+test(corrupt_callback_admission,[forall(member(case(Labels,Flag,Expected),[
+     case([],false,accepted),case([fs],true,rejected)])),
+     throws(error(invalid_certificate(test,2,admission(_,Expected,Flag)),_))]) :-
+    P = fn([],none,int,effects([stdio])), A = fn([],none,int,effects(Labels)),
+    certificate([signature(1,caller,[],unit,[],false),node(1,2,call,[3,4],none,int,[]),
+        decision(2,f,some(5),true,Flag,[evidence(4,accepted)]),
+        node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],P,A,[]),
+        signature(5,f,[param(x,x,false,P)],int,[],false)],_).
+
 test(invocation_effects_from_source) :-
     module_facts("fn inner() -> Int effects [stdio, fs]\n  1\nend\nfn outer(s: String) -> Int effects [net]\n  2\nend\nfn run() -> Int effects [stdio, fs]\n  inner()\n  outer(inner())\n  false\nend\n", Facts),
     findall(Effects,member(node(_,_,call,_,_,_,Effects),Facts),Rows),

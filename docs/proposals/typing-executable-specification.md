@@ -42,7 +42,7 @@ pending dictionary and function initializers. Check composite expectations
 as the corresponding assignment families become available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to unequal source ADT arguments and nonexact callback signatures. Cover nominal effects and
+to unequal source ADT arguments and function-valued results. Cover nominal effects and
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
@@ -62,12 +62,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Closed callback arguments
-
-Extend [direct calls](../specification/typing/README.md#direct-calls) to
-monomorphic callback parameters with closed builtin rows. Compare fixed and
-variadic inputs contravariantly, outputs covariantly, and actual effects by
-inclusion at each function node. Keep callback effects separate from invocation
-effects. Exercise both directions, mismatched arity, nested inputs and corrupted
-admission. Leave open rows and unresolved label identities unmodeled.

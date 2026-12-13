@@ -670,8 +670,8 @@ written types remain outside this judgement.
 The [direct-call checker](direct-calls.pl) uses the declaration ID in a
 retained decision to find the signature in the same source, including a
 signature that follows the call. It never resolves a target by spelling.
-It checks bare calls with a matching symbol, complete first-order parameters
-and result, a closed row of [built-in labels](../effects.md#effect-labels)
+It checks bare calls with a matching symbol, complete monomorphic parameters
+and a first-order result, a closed row of [built-in labels](../effects.md#effect-labels)
 and no recorded instance. The last parameter may be variadic. For the
 [generic subset](#committed-generic-instances), use the instantiated
 signature instead. A misplaced or repeated variadic marker is
@@ -709,8 +709,18 @@ complete argument comparison. For example, an `Ok` value cannot hide an
 incompatible error type. Unequal arguments of a source ADT, even one named
 `Vec`, still need variance metadata and are
 [unmodeled](typing-fixtures/expressions/unmodeled/calls.pl). Rigid signatures
-and nested function types may need instantiation or callback effect completion
+and function-valued results may still need instantiation or effect completion
 and are not compared as fixed signatures.
+
+For [closed callback parameters](typing-fixtures/expressions/accepted/callbacks.pl),
+`assign_function` checks each fixed input and the variadic element in reverse
+assignment direction, and the result in forward direction. Fixed counts and
+variadic presence must match. `effects_empty` and `effects_next` require every
+actual label to occur in the expected row. This comparison is local to each
+function node: an input callback reverses the direction again, and passing a
+callback does not invoke it. A pure callback can fill a parameter permitting
+`stdio`; a callback requiring `fs` alone cannot. The comparison does not
+resolve [open rows or nominal labels](typing-fixtures/expressions/unmodeled/callbacks.pl).
 
 For [comparable arguments](typing-fixtures/expressions/accepted/calls.pl),
 `synth_direct` and `synth_direct_effects` derive the signature result when

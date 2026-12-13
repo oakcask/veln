@@ -104,10 +104,15 @@ rule(admit_positive, admitted(adt(owner(demo,states),N,[_]),adt(owner(demo,state
 rule(admit_negative, admitted(adt(owner(demo,states),N,[_]),adt(owner(demo,states),N,[_])),
      [variance(N,contravariant)]).
 
-% A fixed input and a variadic element occupy different positions, even
-% when both have the same type. Empty rows isolate shape from effects.
-rule(assign_function, assignable(fn(P,V,R,row([],[])),fn(Q,W,S,row([],[]))),
-     [inputs(P,Q),rest_input(V,W),assignable(R,S)]).
+% Each function compares its own closed row. Effects in a callback input
+% reverse direction with the rest of that input, not the outer function.
+rule(assign_function, assignable(fn(P,V,R,row(A,[])),fn(Q,W,S,row(B,[]))),
+     [inputs(P,Q),rest_input(V,W),assignable(R,S),effect_subset(A,B)]).
+rule(effects_empty, effect_subset([],_), []).
+rule(effects_next, effect_subset([L|Ls],Allowed),
+     [effect_member(L,Allowed),effect_subset(Ls,Allowed)]).
+rule(effect_here, effect_member(L,[L|_]), []).
+rule(effect_later, effect_member(L,[_|Ls]), [effect_member(L,Ls)]).
 rule(inputs_empty, inputs([],[]), []).
 rule(inputs_reverse, inputs([A|As],[B|Bs]), [assignable(B,A),inputs(As,Bs)]).
 rule(rest_absent, rest_input(none,none), []).

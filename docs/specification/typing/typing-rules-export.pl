@@ -29,7 +29,7 @@ judgement(Goal) :-
     nonvar(Goal), functor(Goal, Name, Arity),
     memberchk(Name/Arity, [assignable/2, variant_member/2, variant_subset/2, mask/2, mask_union/3, join/3, meet/3,
         exact/2, variance/2, classify/2, payloads/2, occurrences/2, occurs_in/2,
-        compare_arg/3, join_arg/4, admitted/2, inputs/2, rest_input/2, input_bounds/3, rest_bound/3,
+        compare_arg/3, join_arg/4, admitted/2, inputs/2, rest_input/2, effect_subset/2, effect_member/2, input_bounds/3, rest_bound/3,
         labels/3, tails/3, row_bits/2, includes_row/2, compose/3, substitute_row/3,
         residual/3, solve_row/6, result_only/3, synth/4, check/4, fixed_arguments/2, select_field/3, required_fields/2,
         same_elements/2, instantiate/4, instantiate_all/4, instantiate_fields/4, result_parts/3, fixed_helper/3, generic_helper/4, query/4, binding_type/3, pattern_position/3, constructor_payloads/3,

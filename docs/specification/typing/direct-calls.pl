@@ -124,8 +124,8 @@ complete(Wire,T) :- observed_type(Wire,T), type_term(T).
 % A refused generic can lack a committed instance. Its declaration is not
 % the argument context, even when there is no instance fact.
 ground_signature(Wire,T) :- complete(Wire,T), \+ sub_term(rigid(_,_),T), \+ sub_term(fn(_,_,_,_),T).
-ground_parameter(rest(A),rest(T)) :- ground_signature(A,T).
-ground_parameter(A,T) :- ground_signature(A,T).
+ground_parameter(rest(A),rest(T)) :- ground_parameter(A,T).
+ground_parameter(A,T) :- complete(A,T), \+ sub_term(rigid(_,_),T).
 argument(arg(A,S),arg(T,S)) :- complete(A,T).
 
 matches_arity([],[]).
