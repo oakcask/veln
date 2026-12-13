@@ -138,6 +138,9 @@ rule(synth_unit,   synth(_,literal(unit),unit,row([],[])), []).
 % candidate with the same spelling. Looking up a value has no direct effects.
 rule(synth_local, synth(bound(Key,T),local(Key),T,row([],[])), []).
 rule(synth_variadic, synth(variadic(Key,T),local(Key),adt(builtin,'List',[T]),row([],[])), []).
+% Prefer the contextual proof to synthesizing a record and widening it.
+rule(check_record, check([],fields(Fs),record(Required),row([],[])),
+     [required_fields(Required,Fs)]).
 rule(check_synth, check(Env,Expr,Expected,Row),
      [synth(Env,Expr,Actual,Row),assignable(Actual,Expected)]).
 
@@ -166,7 +169,7 @@ rule(field_later, select_field([_|Fs],K,T), [select_field(Fs,K,T)]).
 % Inputs are sorted, unique name-type pairs. Contextual checking projects
 % the requirements onto the supplied fields, not the other way round.
 rule(synth_record, synth([],fields(Fs),record(Fs),row([],[])), []).
-rule(check_record, check([],fields(Fs),record(Required),row([],[])),
+rule(assign_record, assignable(record(Fs),record(Required)),
      [required_fields(Required,Fs)]).
 rule(required_empty, required_fields([],_), []).
 rule(required_next, required_fields([K-T|Rest],Fs),

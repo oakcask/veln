@@ -42,12 +42,12 @@ pending dictionary and function initializers. Check composite expectations
 as the corresponding assignment families become available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to record width, unequal ADT arguments and nonexact callback signatures. Cover nominal effects and
+to unequal ADT arguments and nonexact callback signatures. Cover nominal effects and
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
-composite record expectations, refined field paths, heterogeneous vector joins,
+refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
 nonexact function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema

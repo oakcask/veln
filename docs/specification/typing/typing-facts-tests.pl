@@ -687,6 +687,19 @@ test(composite_calls_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"1 admitted, 0 refused")).
 
+test(nested_record_calls) :-
+    module_facts("fn take(r: {item: {x: Int}}) -> Int\n  1\nend\nfn run() -> Int\n  let wide = {item: {x: 1, y: false}, z: true}\n  let missing = {item: {y: 1}}\n  let wrong = {item: {x: false}}\n  take(wide)\n  take(missing)\n  take(wrong)\n  false\nend\n",Facts),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"1 admitted, 2 refused")).
+
+test(corrupt_record_admission,[forall(member(case(Fields,Flag,Expected),[
+     case([x-int,y-bool],false,accepted),case([y-int],true,rejected),case([x-bool],true,rejected)])),
+     throws(error(invalid_certificate(test,2,admission(_,Expected,Flag)),_))]) :-
+    P = record([item-record([x-int])]), A = record([item-record(Fields)]),
+    certificate([signature(1,caller,[],unit,[],false),node(1,2,call,[3,4],none,int,[]),
+        decision(2,f,some(5),true,Flag,[evidence(4,accepted)]),
+        node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],P,A,[]),
+        signature(5,f,[param(x,x,false,P)],int,[],false)],_).
+
 test(variant_calls_from_source) :-
     module_facts("fn use_any(x: Option<Int>) -> Int\n  1\nend\nfn use_some(x: Option<Int>::Some) -> Int\n  2\nend\nfn run() -> Int\n  use_any(Some(1))\n  use_some(None)\n  false\nend\n",Facts),
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"1 admitted, 1 refused")).
