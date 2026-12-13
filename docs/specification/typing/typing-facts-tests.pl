@@ -553,6 +553,26 @@ test(constructors_from_source) :-
     assertion(sub_string(Summary,_,_,_,"contextual call: 2")),
     assertion(sub_string(Summary,_,_,_,"contextual name: 2")).
 
+constructor_payloads(Facts) :-
+    module_facts("fn nested() -> Option<Option<Int>>\n  Some(Some(1))\nend\nfn fail() -> Option<Int>\n  Some(false)\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(contextual_payloads) :-
+    constructor_payloads(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 2")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_payload call: 1")).
+
+test(accepted_wrong_payload,[throws(error(invalid_certificate(test,_,payloads('Some',[int],[bool])),_))]) :-
+    constructor_payloads(Facts),
+    selectchk(signature(F,fail,[],T,R,true),Facts,signature(F,fail,[],T,R,false),Changed),
+    certificate(Changed,_).
+
+test(corrupt_outer_tag,[throws(error(invalid_certificate(test,_,constructor(_,_,_)),_))]) :-
+    constructor_payloads(Facts),
+    B = adt(builtin,'Option',[adt(builtin,'Option',[int])]),
+    selectchk(node(F,N,call,C,B,singleton(B,'Some'),[]),Facts,
+              node(F,N,call,C,B,singleton(B,'None'),[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_constructor, [forall(member(case(Hint,Error,Variant),[
     case(bool,string,'Ok'), case(int,int,'Ok'), case(int,string,'Err')])),
     throws(error(invalid_certificate(test,2,constructor(_,_,_)),_))]) :-

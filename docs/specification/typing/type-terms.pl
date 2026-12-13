@@ -67,6 +67,7 @@ modeled_feature(ordered(Bs,Xs,Ts)) :-
     Bs = [_|_], same_length(Bs,Xs), maplist(type_term,Xs),
     maplist(rigid_name,Bs,Ns), sort(Ns,Unique), same_length(Ns,Unique),
     maplist(modeled_template(Bs),Ts).
+modeled_feature(payloads(As,Ts)) :- maplist(comparable_type,As,Ts).
 modeled_feature(constructor(adt(builtin,Name,[_]))) :- memberchk(Name,['List','Option']).
 modeled_feature(constructor(adt(builtin,'Result',[_,_]))).
 modeled_feature(projection(R)) :- type_term(R).

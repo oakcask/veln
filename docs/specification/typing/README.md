@@ -581,14 +581,25 @@ For a complete builtin `Option`, `Result` or `List` expectation,
 `synth_constructor` derives the payload positions and retained singleton.
 The [constructor checker](constructor-certificates.pl) requires a matching
 unqualified or type-qualified name, builtin result ownership and no ordinary
-call decision. It checks the result (including unused parameters), empty
-invocation effects and any recorded payload hints when contributions match
-exactly. A list tail may retain `Nil` or `Cons` at that same list type.
-A payload without a hint can supply its type by synthesis.
+call decision. `check_constructor_payloads` checks assignment from each
+observed child to its instantiated position. A nested `Some` can supply an
+`Option` payload, and a [wider record](typing-fixtures/expressions/accepted/constructor-payloads.pl)
+can supply a narrower one. The [reverse assignments](typing-fixtures/expressions/rejected/constructor-payloads.pl)
+require a failed body, even if recovery retains the outer tag.
 
-This is not a check of name resolution. Nonexact contributions, incomplete
-context, other owners and wrong arity remain unsupported. In particular,
-checked Core can reject arity after a body has retained a constructor type.
+For compatible payloads the checker verifies the singleton result (including
+unused arguments), empty invocation effects and any recorded payload hints.
+A child without a hint can supply its type by synthesis. When a `Cons` head
+of type `H` supplies `List<H>` as the tail context, `cons_head_context` also
+permits the narrower `Cons` result at `List<H>` if the head fits the expected
+element type and the tail fits `List<H>`. A wider tail alone cannot justify
+that result.
+
+This is not a check of name resolution. Missing child types, [unknown source
+variance](typing-fixtures/expressions/unmodeled/constructor-payloads.pl),
+incomplete context, other owners and wrong arity remain unsupported. In
+particular, checked Core can reject arity after a body has retained a
+constructor type.
 
 ### Function value selection
 

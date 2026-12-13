@@ -259,6 +259,13 @@ rule(check_match, check([],arms([A|As]),T,row([],[])), [accepts_each([A|As],T)])
 % constructor singleton rather than the base even in a widening context.
 rule(synth_constructor, synth(base(B),construct(V,Ts),singleton(B,V),row([],[])),
      [constructor_payloads(B,V,Ts)]).
+% The expected base fixes the payload positions, not the child observations.
+rule(check_constructor_payloads, check(base(B),construct(V,As),B,row([],[])),
+     [constructor_payloads(B,V,Ts),inputs(Ts,As)]).
+rule(cons_head_context,
+     synth(list_tail(adt(builtin,'List',[E])),construct('Cons',[H,T]),
+           singleton(adt(builtin,'List',[H]),'Cons'),row([],[])),
+     [assignable(H,E),assignable(T,adt(builtin,'List',[H]))]).
 rule(option_some, constructor_payloads(adt(builtin,'Option',[T]),'Some',[T]), []).
 rule(option_none, constructor_payloads(adt(builtin,'Option',[_]),'None',[]), []).
 rule(result_success, constructor_payloads(adt(builtin,'Result',[T,_]),'Ok',[T]), []).

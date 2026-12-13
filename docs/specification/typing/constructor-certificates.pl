@@ -1,4 +1,4 @@
-:- module(constructor_certificates, [constructor_node/5,check_constructor/6]).
+:- module(constructor_certificates, [constructor_node/5,check_constructor/7]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -14,18 +14,25 @@ constructor_node(Index,node(F,Id,K,Children,E,A,_),Base,V,Args) :-
     ( Path = [V] ; Path = [N,V] ), memberchk(V,['Some','None','Nil','Cons','Ok','Err']),
     observed_type(E,Base), type_term(Base).
 
-check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),Status) :-
+check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),Failed,Status) :-
     ( derive(Rules,synth(base(Base),construct(V,Ts),T,row([],[])),_),
       same_length(Ts,Args), maplist(argument(Index,F),Args,Hints,Actuals) ->
-        ( \+ maplist(exact_payload,Ts,Actuals) -> Status = unsupported
-        ; Effects == [], observed_type(A,T), maplist(context,Ts,Hints) -> Status = contextual
-        ; invalid(Path,Id,constructor(T,Hints,A)) )
+        ( memberchk(none,Actuals) -> Status = unsupported
+        ; outcome(Rules,check(base(Base),construct(V,Actuals),Base,row([],[])),Decision),
+          ( Decision == unmodeled -> Status = unsupported
+          ; Decision == rejected ->
+              ( Failed == true -> Status = incompatible_payload
+              ; invalid(Path,Id,payloads(V,Ts,Actuals)) )
+          ; Effects == [], retained(Rules,T,Ts,Actuals,Hints,A) -> Status = contextual
+          ; invalid(Path,Id,constructor(T,Hints,A)) ) )
     ; Status = unsupported ).
 
-% A List tail can retain its exact Nil or Cons variant.
-exact_payload(T,T).
-exact_payload(adt(builtin,'List',Ts),singleton(adt(builtin,'List',Ts),V)) :-
-    memberchk(V,['Nil','Cons']).
+retained(_,T,Ts,_,Hints,A) :- observed_type(A,T), maplist(context,Ts,Hints).
+% A head can determine a more specific context for the remaining list.
+retained(Rules,singleton(Base,'Cons'),[Expected,_],[Head,Tail],[H,K],A) :-
+    context(Expected,H), observed_type(K,adt(builtin,'List',[Head])),
+    observed_type(A,Result),
+    derive(Rules,synth(list_tail(Base),construct('Cons',[Head,Tail]),Result,row([],[])),_).
 
 context(_,none).
 context(T,Hint) :- observed_type(Hint,T).

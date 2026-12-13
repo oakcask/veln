@@ -48,7 +48,7 @@ an identified declaration distinct from checked direct calls.
 
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
 refined field paths, inferred heterogeneous vector and dictionary joins,
-function value selections requiring source variance, source and nonexact constructors, propagation requiring source variance, inferred heterogeneous branch joins and unequal nominal argument contexts and source constructor pattern bindings.
+function value selections requiring source variance, source constructors and payloads requiring source variance, propagation requiring source variance, inferred heterogeneous branch joins and unequal nominal argument contexts and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 
@@ -61,12 +61,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Contextual builtin constructor payloads
-
-Check assignment from each complete child type to its instantiated payload
-position. Keep the singleton tag supplied by the constructor, including when
-a nested singleton widens or an argument supplies extra record fields. An
-incompatible payload requires failure of the enclosing body. Distinguish
-missing types and unknown source variance from failed assignments. Exercise
-both directions and corrupt the observed tag and enclosing success bit.
