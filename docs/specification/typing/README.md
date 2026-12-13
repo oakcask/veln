@@ -191,3 +191,31 @@ outside the relation.
 - The comparison does not resolve names, type expressions or
   compare diagnostics. Passing fixtures and comparisons show finite agreement,
   not equivalence to the implementation or a proof for all inputs.
+
+## Observing a checked function body
+
+The `typing-oracle` feature exposes `observations::observe` to repository
+checks, not to the Veln CLI. Pass a lowered surface module; results follow
+function declaration order. Each body uses its own checker and the module's
+final signature environment. `failed` reports body errors, not the validity
+of the entire project. The normal checker and lowering never consume these
+observations.
+
+Look up expected and synthesized types by expression ID. Only ground types
+cross this boundary. A completed expression supersedes its initial type.
+An absent type means no ground observation, not successful checking. A
+missing expression (for example a callee resolved directly as a declaration)
+is not a missing AST node. Direct effects are the retained uses at each node,
+not a reconstructed transitive effect row. Parameter, result and declared or
+inferred effect information comes from the resolved function signature.
+
+For ordinary calls reaching argument admission, `decisions` is keyed by call
+ID. `accepted` argument evidence means that the argument supplied a ground
+value without failed provenance. It can still have the wrong parameter type.
+`rejected` means the ground value had invalid provenance and `recovery` means
+the checker lacked a ground value. Local admission also checks arity and
+compatibility. A missing decision (including an earlier resolution failure)
+must not be read as success or rejection. The separate `instances` map, keyed
+by callee ID, contains **only committed** generic and row calls. A rejected
+parent can discard a locally admitted child's instance. Only this map supplies
+ordinary arguments and effect substitutions, never a trial solution.

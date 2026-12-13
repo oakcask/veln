@@ -33,6 +33,32 @@ pub(crate) fn check_function_body(
     check_function_body_with_facts(function, environment, variant_diagnostics).diagnostics
 }
 
+#[cfg(feature = "typing-oracle")]
+pub(crate) fn observe_body(
+    function: &Function,
+    environment: &TypeEnvironment,
+    variant_diagnostics: &mut VariantDiagnosticInterner,
+) -> crate::typing_oracle::observations::Body {
+    let mut checker =
+        FunctionChecker::for_source_declaration(function, environment, variant_diagnostics);
+    checker.observations = Some(Box::default());
+    checker.check_body();
+    checker.check_unavailable_constructor_patterns();
+    let mut body = checker.observations.take().unwrap();
+    body.finish(&checker.checked_call_types);
+    for effect in &checker.inferred_effects {
+        body.effects
+            .entry(effect.node_id)
+            .or_default()
+            .push(effect.effect.clone());
+    }
+    body.failed = checker
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == Severity::Error);
+    *body
+}
+
 pub(crate) struct FunctionBodyAnalysis {
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) checked_call_types: crate::semantic_model::FunctionCallTypes,
@@ -164,6 +190,8 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     pub(super) inferred_return_type: Option<Type>,
     inferred_return_unknown_is_diagnosed: bool,
     pub(super) diagnostics: Vec<Diagnostic>,
+    #[cfg(feature = "typing-oracle")]
+    observations: Option<Box<crate::typing_oracle::observations::Body>>,
     pub(super) checked_call_types: crate::semantic_model::FunctionCallTypes,
     suppressed_diagnostic_indices: BTreeSet<usize>,
     defer_blocks: Vec<SourceSpan>,
@@ -580,6 +608,8 @@ impl<'a> FunctionChecker<'a> {
             inferred_return_type: None,
             inferred_return_unknown_is_diagnosed: false,
             diagnostics: Vec::new(),
+            #[cfg(feature = "typing-oracle")]
+            observations: None,
             checked_call_types: Default::default(),
             suppressed_diagnostic_indices: BTreeSet::new(),
             defer_blocks: Vec::new(),
