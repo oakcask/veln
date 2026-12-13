@@ -17,6 +17,17 @@ expected(rows,Rules,Expected) :- row_results(Rules,Expected).
 expected(types,Rules,Expected) :- type_results(Rules,_,Expected).
 expected(admission,Rules,Expected) :-
     findall(Key-Result,(sample_input(E),flow_result(Rules,E,Key,Result)),Expected).
+expected(safety,Rules,Expected) :-
+    findall(synthesis(Expr)-Result,
+        ( closed_expression(Expr),
+          findall(T,derive(Rules,synth([],Expr,T,row([],[])),_),Outputs),
+          ( Outputs == [] -> Result = none
+          ; Outputs = [T] -> Result = some(T)
+          ; throw(error(ambiguous_synthesis(Expr,Outputs),_)) ) ),Expected).
+
+closed_expression(literal(T)) :- type_terms:primitive(T).
+closed_expression(conditional([C],[X],Y)) :-
+    maplist(type_terms:primitive,[C,X,Y]).
 
 sample_input(evidence(Path,T,S)) :-
     member(Path,[[],[x],[y],[payload(ok),x],[x,payload(ok)],[x,x,x,x,x,x,x,x],
