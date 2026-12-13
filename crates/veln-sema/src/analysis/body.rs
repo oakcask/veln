@@ -669,3 +669,8 @@ mod result_facts;
 #[cfg(test)]
 #[path = "../tests/generic_public_scheme_aliases/joint/private_effect_locals.rs"]
 mod private_effect_locals;
+
+#[cfg(test)]
+mod call_observations;
+#[cfg(test)]
+pub(crate) use call_observations::with_call_type_observations;

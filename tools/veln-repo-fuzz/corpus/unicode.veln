@@ -1,0 +1,3 @@
+fn message() -> String
+ "日本語 NodeId(1) SourceSpan { literal }"
+end

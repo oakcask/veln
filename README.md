@@ -102,3 +102,6 @@ Use `veln <command> --help` for arguments and options.
 For repository changes, start with [AGENTS.md](AGENTS.md). Use
 `bash scripts/agent-test` to run the Rust workspace tests with time and memory
 limits, or pass Cargo test arguments to select a smaller suite.
+
+For bounded parser and semantic fuzz smoke campaigns, see
+[Compiler fuzz smoke](tools/veln-repo-fuzz/README.md).

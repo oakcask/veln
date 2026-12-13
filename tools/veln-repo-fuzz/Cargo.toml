@@ -1,0 +1,13 @@
+[package]
+name = "veln-repo-fuzz"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+veln-ast.workspace = true
+veln-sema.workspace = true
+veln-source.workspace = true
+veln-syntax.workspace = true
+
+[lints]
+workspace = true
