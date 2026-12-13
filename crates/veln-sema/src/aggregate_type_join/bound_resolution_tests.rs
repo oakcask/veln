@@ -245,3 +245,31 @@ fn bounded_scheduler_produces_exactly_one_root_for_success_failure_and_holes() {
         }
     }
 }
+
+#[test]
+fn contributed_meet_requires_exact_irrelevant_arguments() {
+    let parsed = veln_syntax::parse(&veln_source::SourceFile::new(
+        "main.veln",
+        "type Ignored<T>\n  Empty\nend\n",
+    ));
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let module = veln_ast::lower_surface_ast(&parsed.tree);
+    let base = AdtRegistry::from_validated_source_less_descriptors(vec![]).unwrap();
+    let adts = AdtRegistry::from_module_with_base(&module, &base);
+    let ignored = |variant| {
+        Type::named(
+            "Ignored",
+            vec![Type::variant_refinement("State", vec![], vec![variant])],
+        )
+    };
+    let ready = ignored("Ready".into());
+    let closed = ignored("Closed".into());
+    assert!(is_assignable_nested_with_registry(&ready, &closed, &adts));
+    assert_eq!(
+        bounded_meet_refs(&adts, &[&ready, &ready]),
+        Some(ready.clone())
+    );
+    for pair in [[&ready, &closed], [&closed, &ready]] {
+        assert_eq!(bounded_meet_refs(&adts, &pair), None, "{pair:?}");
+    }
+}
