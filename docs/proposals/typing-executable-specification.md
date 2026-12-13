@@ -53,3 +53,13 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+### Pattern binding reads
+
+Derive binding types from known match scrutinees or let initializer types
+(annotation context when written). Decompose fields by label and builtin
+constructors by descriptor and position. Use declaration keys, not a search
+by name, including nested block lets. Check reads of these bindings in
+completed bodies. Test shadowed keys, incorrect payload types and unsupported
+owners. Leave exhaustiveness, source descriptors, recovery, pending monotypes
+and arm-local variant refinements separate.
