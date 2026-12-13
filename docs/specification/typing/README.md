@@ -362,6 +362,10 @@ that scheme yields `Prelude`, not a local ID or a match by spelling. Argument
 evidence and committed instances are independent of this check. A call
 through a local function value
 has no declaration ID, even when its spelling matches a declared function.
+For a monomorphic local callable, `local_targets` maps the callee expression
+ID to its binding key. This is the same key as for a read, not an entry in
+`local_references`. The mapping records selection before argument checking,
+including a callable retained for recovery. It does not certify invocation.
 Do not substitute the callee expression's ID or look up a declaration by
 name in that case. To check direct and shadowed calls, run
 `bash scripts/agent-test -p veln-sema --features typing-oracle --lib typing_oracle::observations::tests`.

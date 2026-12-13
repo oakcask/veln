@@ -60,10 +60,3 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Local callable target identity
-
-Expose the selected binding key on a monomorphic local callee, separately
-from both local value reads and direct declaration identities. Include
-recovery calls, use the same key as a read and test shadowing. Do not infer
-identity from spelling, a declaration with the same name, or admission.

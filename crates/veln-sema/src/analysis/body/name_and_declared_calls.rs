@@ -114,6 +114,13 @@ impl<'a> FunctionChecker<'a> {
         else {
             return None;
         };
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = &mut self.observations
+            && let Some((declaration, _)) = self.local_names.get(name)
+        {
+            body.local_targets
+                .insert(callee.node_id, declaration.clone());
+        }
         let origin = CallOrigin {
             node_id: callee.node_id,
             span: callee.span.clone(),
