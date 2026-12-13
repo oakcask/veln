@@ -60,13 +60,3 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Closed callback lower bounds at generic calls
-
-For fixed local declarations with one effect binder and a committed instance,
-derive its least closed builtin solution from the rows of supplied callbacks.
-Subtract fixed labels before taking the union. Check declaration and explicit
-binder positions, callback and invocation rows separately, using ordinary
-instantiation for the other parameters. Do not assume a callback context is
-always written. Include pure, shared and distinct callback labels, flipped
-row observations and unrelated nested or open rows outside the domain.

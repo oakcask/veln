@@ -874,8 +874,26 @@ applications, allow absent argument contexts but require an exact accepted
 argument or matching expected result involving **each** binder before counting
 admission. A matching argument for `A` alone does not justify `B`. The check
 does not decide whether a wider solution should have been preferred. Unused
-or ambiguous binders, effect arguments, missing instances and nonprimitive
+or ambiguous binders, open effect arguments, missing instances and nonprimitive
 written types remain outside this judgement.
+
+### Closed callback rows
+
+With a single declaration-bound effect variable, use `callback_last` and
+`callback_more` to check the least committed solution. For each supplied
+callback with that variable in its outer row, subtract **its own** fixed
+labels. Union the remaining lower bounds, then substitute into callback
+and invocation rows separately before ordinary argument checks. For example,
+`stdio` supplied against `[stdio, ...E]` contributes nothing to `E`; the
+invocation can still require `stdio`. The [positive](typing-fixtures/expressions/accepted/callback-rows.pl)
+and [negative](typing-fixtures/expressions/rejected/callback-rows.pl) masks
+use `builtin_labels` order in [type terms](type-terms.pl).
+
+An explicit ordinary application records the solution under the synthetic
+`$explicit_call_row` key. A row-only application uses the declaration binder.
+A callback need not have a separately recorded expectation. This comparison
+requires at least one such callback and closed builtin rows. Nested bounds,
+open callback inputs and unresolved labels are outside it.
 
 ## Direct calls
 

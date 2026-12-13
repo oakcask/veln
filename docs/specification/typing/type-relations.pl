@@ -146,6 +146,10 @@ rule(substitute_bound, substitute_row(row(L,T),B,C), [tails(T,no,yes),compose(ro
 rule(residual_empty, residual([],[],[]), []).
 rule(residual_covered, residual([_|As],[yes|Bs],[no|Cs]), [residual(As,Bs,Cs)]).
 rule(residual_needed, residual([A|As],[no|Bs],[A|Cs]), [residual(As,Bs,Cs)]).
+% Each supplied callback subtracts its own fixed prefix, not the callee row.
+rule(callback_last, callback_solution([bound(A,P)],S), [residual(A,P,S)]).
+rule(callback_more, callback_solution([bound(A,P),B|Bs],S),
+     [residual(A,P,L),callback_solution([B|Bs],R),mask_union(L,R,S)]).
 rule(call_row, solve_row(P,A,B,U,S,I),
      [compose(A,B,C),row_bits(C,X),row_bits(P,Y),residual(X,Y,Z),row_bits(S,Z),includes_row(S,U),compose(P,S,I)]).
 rule(result_row, result_only(L,row([],[]),row(L,[])), [labels(L,_,_)]).
