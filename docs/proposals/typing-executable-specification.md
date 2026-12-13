@@ -60,3 +60,14 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Selected joint wrapper evidence
+
+Compare discarded calls to a unary sink whose omitted parameter has no
+body use. Each argument must be a literal or a uniquely used private nullary
+wrapper returning a selected literal, an unselected joint scheme or a joint
+application without a committed instance. Resolve schemes by declaration
+identity and follow local selections, including all alternatives. Without
+an independent caller the blocked wrappers and sink input must remain
+unresolved. Check compatible callers in both orders and corrupt signatures;
+leave unknown and conflicting sources outside this comparison.
