@@ -19,7 +19,8 @@ run(['--coverage'], Directory, Path) :- !,
     read_rules(Path,Rules), measure(Rules,exercise(Directory),Used,Missing), report_coverage(Used,Missing).
 run(['--certificates'], _, Path) :- !,
     read_rules(Path, Rules), check_certificates(Rules, user_input).
-run(['--compare'], Directory, Path) :- !, read_rules(Path, Rules), compare_compiler(Rules, Directory).
+run(['--compare'], Directory, Path) :- !,
+    read_rules(Path, Rules), index_rules(Rules,Index), compare_compiler(Index, Directory).
 run(['--rules'], _, Path) :- !, export_rules(Path, current_output).
 run(['--check'], Directory, Path) :- !,
     read_rules(Path, Rules),
