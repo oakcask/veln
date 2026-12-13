@@ -171,8 +171,73 @@ impl Body {
     }
 }
 
+/// Declaration inputs only: the oracle derives variance and joins separately.
+#[derive(Debug)]
+pub struct SourceAdt {
+    pub identity: String,
+    pub parameters: Vec<String>,
+    pub variants: Vec<(String, Vec<Payload>)>,
+}
+
+#[derive(Debug)]
+pub enum Payload {
+    Parameter(usize),
+    Recursive,
+    Concrete(ObservedType),
+}
+
+fn source_adt(environment: &TypeEnvironment, decl: &veln_ast::TypeDecl) -> Option<SourceAdt> {
+    use crate::adt::descriptors::{AdtPayloadType, AdtVariantKind};
+    let registry = &environment.adts;
+    let adt = registry.unique_descriptor_for_type_path(
+        decl.name.as_deref()?,
+        decl.params.len(),
+        decl.module_name.as_deref(),
+        &[],
+    )?;
+    if registry.declaration_span(adt) != Some(&decl.span)
+        || registry.descriptor_is_quarantined(adt)
+        || adt.variants.is_empty()
+        || adt.variants.len() != decl.variants.len()
+    {
+        return None;
+    }
+    let mut variants = Vec::with_capacity(adt.variants.len());
+    for (variant, syntax) in adt.variants.iter().zip(&decl.variants) {
+        if variant.kind != AdtVariantKind::Source
+            || variant.name != *syntax.name.as_ref()?
+            || variant.payload_fields.len() != syntax.fields.len()
+            || !matches!(
+                registry.variant_for_descriptor(adt, &variant.name),
+                crate::adt::registry::VariantLookup::Found(_)
+            )
+        {
+            return None;
+        }
+        let mut payloads = Vec::with_capacity(variant.payload_fields.len());
+        for field in &variant.payload_fields {
+            payloads.push(match &field.ty {
+                AdtPayloadType::TypeParameter(i) => Payload::Parameter(*i),
+                AdtPayloadType::SelfType => Payload::Recursive,
+                AdtPayloadType::Concrete(ty) => Payload::Concrete(ObservedType::ground(ty)?),
+            });
+        }
+        variants.push((variant.name.clone(), payloads));
+    }
+    Some(SourceAdt {
+        identity: adt.identity(),
+        parameters: adt.type_parameters.clone(),
+        variants,
+    })
+}
+
 /// Keep bodies in declaration order, including anonymous and duplicate declarations.
 pub fn observe(module: &SurfaceModule) -> Vec<Body> {
+    observe_module(module).1
+}
+
+/// Collect declarations and bodies from one resolved environment.
+pub fn observe_module(module: &SurfaceModule) -> (Vec<SourceAdt>, Vec<Body>) {
     crate::name_recovery::with_import_classification(module, || {
         let environment = TypeEnvironment::from_module(module);
         let declarations = Arc::new(
@@ -183,7 +248,12 @@ pub fn observe(module: &SurfaceModule) -> Vec<Body> {
                 .collect::<HashMap<_, _>>(),
         );
         let mut interner = crate::analysis::VariantDiagnosticInterner::default();
-        module
+        let types = module
+            .types
+            .iter()
+            .filter_map(|d| source_adt(&environment, d))
+            .collect();
+        let bodies = module
             .functions
             .iter()
             .map(|function| {
@@ -221,7 +291,8 @@ pub fn observe(module: &SurfaceModule) -> Vec<Body> {
                 }
                 body
             })
-            .collect()
+            .collect();
+        (types, bodies)
     })
 }
 
@@ -229,6 +300,40 @@ pub fn observe(module: &SurfaceModule) -> Vec<Body> {
 mod tests {
     use super::*;
     use veln_ast::{BodyLineKind, ExprKind};
+
+    #[test]
+    fn source_declarations_keep_the_full_local_payload_order() {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            "type Chain<T>\n  More(n: Int, value: T, tail: Chain<T>)\n  Empty\nend\ntype Flag\n  On\n  Off\nend\n",
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let (types, bodies) = observe_module(&module);
+        assert!(bodies.is_empty());
+        let [chain, flag] = &types[..] else {
+            panic!("{types:?}")
+        };
+        assert_eq!(chain.identity, "Chain");
+        assert_eq!(chain.parameters, ["T"]);
+        assert_eq!(flag.identity, "Flag");
+        assert_eq!(flag.variants.len(), 2);
+        let [(more, fields), (empty, none)] = &chain.variants[..] else {
+            panic!("{chain:?}")
+        };
+        assert_eq!((more.as_str(), empty.as_str()), ("More", "Empty"));
+        assert!(none.is_empty());
+        let [
+            Payload::Concrete(n),
+            Payload::Parameter(0),
+            Payload::Recursive,
+        ] = &fields[..]
+        else {
+            panic!("{fields:?}")
+        };
+        assert_eq!(n.display_name(), "Int");
+    }
 
     #[test]
     fn local_reads_keep_the_declaration_visible_at_registration() {
