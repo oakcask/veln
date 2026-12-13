@@ -54,18 +54,9 @@ operations, operators, recovery and unresolved external definitions.
 ## Remaining private evidence
 
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
-to check argument provenance independently of local admission. Account for
+to check independent argument provenance beyond closed identity calls. Account for
 explicit argument resolution beyond the [uncommitted scalar check](../specification/typing/README.md#uncommitted-scalar-producers), selected generic values, caller expectations beyond closed tail chains and fixed scalar callback inputs,
 composite slots beyond direct callable result chains and independently witnessed collection tails, constructor and contextual collection members, deferred scopes and propagation
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Independent private identity admission
-
-For a private identity whose references are all discarded calls, check the
-observed evidence and invocation decision against selected scalar literals
-independently of the observed admission. Require compatible witnesses for
-all clean inputs, distinguish known uncommitted inputs, and leave incomplete
-or conflicting uses unsupported. Test reordering and a flipped decision that
-would otherwise remove its own evidence from the private graph.

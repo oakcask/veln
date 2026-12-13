@@ -406,6 +406,22 @@ test(rejected_only) :-
     rejected_only_source("  relay(r.good)\n",Independent),
     private_comparison(Independent,Clean), assertion(Clean == [supported,supported]).
 
+test(clean_selection_without_failed_producer,
+     [forall(permutation(["  relay(42)\n","  relay(if true\n    1\n  else\n    2\n  end)\n"],[First,Second])),
+      throws(error(invalid_certificate(test,_,independent_argument(_,_,_)),_))]) :-
+    atomics_to_string(["fn relay(x)\n  x\nend\nfn run() -> ()\n",First,Second,"  ()\nend\n"],Source),
+    module_facts(Source,Facts), memberchk(node(_,A,if,_,_,_,_),Facts),
+    selectchk(decision(N,relay,D,true,true,[evidence(A,accepted)]),Facts,Rest),
+    private_comparison([decision(N,relay,D,true,false,[evidence(A,rejected)])|Rest],_).
+
+test(corrupt_independent_argument,
+     [forall((member(Extra,["  relay(r.good)\n","  relay(\"ok\")\n"]),
+              member(Decision-Status,[false-rejected,false-accepted,true-recovery]))),
+      throws(error(invalid_certificate(test,_,independent_argument(_,_,_)),_))]) :-
+    rejected_only_source(Extra,Facts),
+    selectchk(decision(N,relay,D,true,true,[evidence(A,accepted)]),Facts,Rest),
+    private_comparison([decision(N,relay,D,true,Decision,[evidence(A,Status)])|Rest],_).
+
 test(corrupt_uncommitted_evidence,
      [throws(error(invalid_certificate(test,_,uncommitted_argument(_,_,_)),_))]) :-
     rejected_only_source("",Facts),

@@ -246,19 +246,19 @@ check_producers(G,Rules,I,Path,Facts) :-
             \+ trie_lookup(I,instance(C),_)),
         ( once(derive(Rules,producer(uncommitted,T,E),_)),
           trie_insert(G,uncommitted(N),E), trie_update(G,has_producer,true) )),
+    maplist(index_use(G),Facts),
     ( trie_lookup(G,has_producer,true) ->
         forall((member(node(_,N,call,[C,A],_,_,_),Facts),
                 trie_lookup(I,decision(N),decision(Name,some(F),true,Ok,Args)),
                 trie_lookup(I,node(C),value(_,name([Name]),_,_)),
                 trie_lookup(I,signature(F),signature(Name,[param(K,_,false,_)],_,_)),
                 trie_lookup(G,omitted(binding(K)),_),
-                selected_producer(G,A,[],32,E)),
+                selected_producer(G,A,[],32,E), E = evidence([],_,rejected)),
             ( Args == [evidence(A,rejected)], Ok == false -> trie_insert(G,refused_call(C),E)
             ; invalid(Path,N,uncommitted_argument(A,Args,Ok)) )),
-        maplist(index_use(G),Facts),
-        maplist(caller_context(G,I),Facts),
-        forall(identity(G,I,Facts,F,K,Name),check_identity(G,Rules,I,F,K,Name))
-    ; true ).
+        maplist(caller_context(G,I),Facts)
+    ; true ),
+    forall(identity(G,I,Facts,F,K,Name),check_identity(G,Rules,I,Path,F,K,Name)).
 
 % Only pull a written return through a closed chain ending in a refused
 % producer. An arbitrary callee could have independent, incompatible body
@@ -277,22 +277,23 @@ caller_edges(G,From,[V|Rest]) :-
 % Table shared subpaths so a chain of diamonds does not duplicate all paths.
 selected_producer(G,N,Fields,Fuel,E) :-
     ( Fields == [], trie_lookup(G,uncommitted(N),E) -> true
+    ; Fields == [], integer(N), independent_literal(G,N,E) -> true
     ; Fuel > 0, Left is Fuel-1,
       trie_lookup(G,count(N),Count), trie_lookup(G,input(N,1),from(_,First)),
       ( memberchk(First,[conditional,arm]) ->
           numlist(1,Count,Positions),
-          maplist(refused_arm(G,N,Fields,Left,First),Positions,Inputs),
+          maplist(selected_arm(G,N,Fields,Left,First),Positions,Inputs),
           trie_lookup(G,rules,Rules), derive(Rules,alternatives(Inputs,E),_)
       ; between(1,Count,J), trie_lookup(G,input(N,J),from(U,Kind)),
         % Run transport backwards to identify the selected input. Parameter
-        % and result edges do not carry rejection across signature boundaries.
+        % and result edges would let an invocation justify its own input.
         \+ memberchk(Kind,[parameter,result,wrapper,caller]),
         trie_lookup(G,rules,Rules),
-        derive(Rules,transport(Kind,evidence(Next,T,rejected),evidence(Fields,T,rejected)),_),
+        derive(Rules,transport(Kind,evidence(Next,T,Status),evidence(Fields,T,Status)),_),
         length(Next,Depth), Depth =< 8,
-        selected_producer(G,U,Next,Left,evidence([],T,rejected)), E = evidence([],T,rejected) ) ).
+        E = evidence([],T,Status), selected_producer(G,U,Next,Left,E) ) ).
 
-refused_arm(G,N,Fields,Left,Kind,J,E) :-
+selected_arm(G,N,Fields,Left,Kind,J,E) :-
     trie_lookup(G,input(N,J),from(U,Kind)), selected_producer(G,U,Fields,Left,E).
 
 identity(G,I,Facts,F,K,Name) :-
@@ -315,12 +316,17 @@ index_use(G,Fact) :-
         ( Kind == expr -> trie_insert(G,root(N),F) ; true )
     ; true ).
 
-check_identity(G,Rules,I,F,K,Name) :-
+check_identity(G,Rules,I,Path,F,K,Name) :-
     ( trie_lookup(G,uses(Name),Count),
       findall(C,(between(1,Count,J),trie_lookup(G,ref(Name,J),C)),Refs),
       maplist(discarded(G,I,F),Refs,Args) ->
         ( maplist(refused(G),Refs,Inputs), once(derive(Rules,refused_inputs(Inputs),_)) ->
             maplist(exclude(G),[binding(K),result(F)])
+        ; maplist(selected_input(G),Args,Inputs),
+          exclude(rejected_input,Inputs,[Clean|Rest]),
+          once(derive(Rules,constraint(Clean,_),_)),
+          once(derive(Rules,same_witnesses(Rest,Clean),_)) ->
+            maplist(check_input(G,I,Path),Refs,Inputs)
         ; partition(literal_argument(G),Args,Others,[A]), wrapper_chain(G,I,A,32,Slots,E),
           maplist(independent_literal(G),Others,Callers),
           once(derive(Rules,wrapper_result(E,Callers,T),_)) ->
@@ -328,6 +334,18 @@ check_identity(G,Rules,I,F,K,Name) :-
             ; maplist(expectation(G,T),Slots) )
         ; true )
     ; true ).
+
+% Derive clean selections without following the consumer's admission edge.
+% Only compare if every discarded use is known and the clean types agree.
+selected_input(G,A,E) :- selected_producer(G,A,[],32,E).
+rejected_input(evidence([],_,rejected)).
+
+check_input(_,_,_,_,evidence([],_,rejected)).
+check_input(G,I,Path,C,evidence([],_,accepted)) :-
+    trie_lookup(G,invocation(C),call(_,N,[A],_)),
+    trie_lookup(I,decision(N),decision(_,_,true,Ok,Args)),
+    ( Ok == true, Args == [evidence(A,accepted)] -> true
+    ; invalid(Path,N,independent_argument(A,Args,Ok)) ).
 
 refused(G,C,E) :- trie_lookup(G,refused_call(C),E).
 exclude(G,V) :- trie_insert(G,refused(V),true).

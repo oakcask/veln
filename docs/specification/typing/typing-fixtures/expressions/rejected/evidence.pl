@@ -43,3 +43,6 @@ transport(caller,evidence([],string,recovery),evidence([],string,recovery)).
 transport(caller,evidence([],string,rejected),evidence([],string,rejected)).
 transport(callback(direct),evidence([],int,recovery),evidence([],int,accepted)).
 transport(callback(local),evidence([],int,recovery),evidence([],int,accepted)).
+alternatives([evidence([],int,accepted),evidence([],int,rejected)],evidence([],int,accepted)).
+alternatives([evidence([],int,accepted),evidence([],int,recovery)],evidence([],int,accepted)).
+alternatives([evidence([],int,accepted),evidence([],string,accepted)],evidence([],int,accepted)).
