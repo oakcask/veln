@@ -51,7 +51,12 @@ modeled_feature(wrapper_result(T)) :- ( T == none -> true ; primitive(T) ).
 modeled_feature(evidence(P,T,S)) :-
     is_list(P), length(P,N), N =< 8, maplist(evidence_step,P), primitive(T),
     memberchk(S,[accepted,rejected,recovery]).
-modeled_feature(conditional(Cs,Ts)) :- maplist(primitive,Cs), modeled_feature(elements(Ts)).
+modeled_feature(guards(Cs)) :- maplist(primitive,Cs).
+modeled_feature(conditional(Cs,Ts)) :- modeled_feature(guards(Cs)), modeled_feature(elements(Ts)).
+modeled_feature(contextual_elements(Ts,T)) :-
+    ( variant_base(T,adt(_,_,Args)), maplist(stable_element,Args) ->
+        maplist(same_arguments(Args),Ts)
+    ; modeled_feature(elements([T|Ts])) ).
 modeled_feature(elements(Ts)) :- maplist(primitive,Ts).
 modeled_feature(elements([T|Ts])) :- stable_element(T), maplist(=(T),Ts).
 modeled_feature(record_assignment(Fs,Rs)) :- maplist(comparable_field(Fs),Rs).
@@ -125,6 +130,7 @@ variant_pair(A,T) :-
     ; O == builtin, P == builtin, N == M,
       length(As,Arity), modeled_feature(immutable(N,Arity)),
       maplist(comparable_type,As,Bs) ).
+same_arguments(Args,T) :- variant_base(T,adt(_,_,Args)).
 variant_base(adt(O,N,Args),adt(O,N,Args)).
 variant_base(singleton(Base,_),Base).
 variant_base(finite_set(Base,_),Base).

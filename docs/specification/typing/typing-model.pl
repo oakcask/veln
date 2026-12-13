@@ -116,9 +116,10 @@ expression_domain(synth(_,_,_,_),dict(Ks,Vs),_) :-
 expression_domain(check(_,_,_,_),dict(Ks,Vs),adt(builtin,'Dict',[K,V])) :-
     modeled_feature(elements([K|Ks])), modeled_feature(elements([V|Vs])).
 expression_domain(synth(_,_,_,_),arms(Ts),_) :- modeled_feature(elements(Ts)).
-expression_domain(check(_,_,_,_),arms(Ts),T) :- modeled_feature(elements([T|Ts])).
+expression_domain(check(_,_,_,_),arms(Ts),T) :- modeled_feature(contextual_elements(Ts,T)).
 expression_domain(synth(_,_,_,_),conditional(Cs,Ts,B),_) :- modeled_feature(conditional(Cs,[B|Ts])).
-expression_domain(check(_,_,_,_),conditional(Cs,Ts,B),T) :- modeled_feature(conditional(Cs,[T,B|Ts])).
+expression_domain(check(_,_,_,_),conditional(Cs,Ts,B),T) :-
+    modeled_feature(guards(Cs)), modeled_feature(contextual_elements([B|Ts],T)).
 expression_domain(synth(_,_,_,_),vec(Ts),_) :- modeled_feature(elements(Ts)).
 expression_domain(check(_,_,_,_),vec(Ts),adt(builtin,'Vec',[T])) :- modeled_feature(elements([T|Ts])).
 expression_domain(synth(_,_,_,_),fields(Fs),_) :- modeled_feature(fields(Fs)).

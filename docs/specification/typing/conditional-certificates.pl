@@ -47,11 +47,17 @@ result(Rules,Expr,E,A,Failed,Status) :-
             ; Failed == true, Status = incompatible_conditional )
         ; Status = unsupported )
     ; observed(E,T), T \== none ->
-        outcome(Rules,check([],Expr,T,row([],[])),Decision),
+        contextual_goal(Expr,Goal),
+        outcome(Rules,check([],Goal,T,row([],[])),Decision),
         ( Decision == accepted -> require_result(T,A,contextual,Status)
         ; Decision == rejected -> Failed == true, Status = incompatible_conditional
         ; Status = unsupported )
     ; Status = unsupported ).
+
+% All arm contexts were checked individually. Assignment to a known target
+% is independent of multiplicity and order; inference still sees every arm.
+contextual_goal(arms(Ts),arms(Unique)) :- sort(Ts,Unique).
+contextual_goal(conditional(Cs,Ts,B),conditional(Cs,Ts,B)).
 
 contributions(conditional(Cs,Ts,B),Inputs,conditional(Cs,[B|Ts])) :- append(Cs,[B|Ts],Inputs).
 contributions(arms(Ts),Ts,elements(Ts)).
