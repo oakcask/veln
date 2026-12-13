@@ -46,6 +46,8 @@ row_operands(solve_row(P,A,B,U,S,I), [P,A,B,U,S,I]).
 row_operands(result_only(L,S,I), [row(L,[]),S,I]).
 
 % Copying a resolved monotype needs no structural assignment judgement.
+expression_domain(synth(_,_,_,_),projection(R),_) :- modeled_feature(projection(R)).
+expression_domain(synth(_,_,_,_),propagate(E,F),_) :- modeled_feature(propagate(E,F)).
 expression_domain(synth(_,_,_,_),dict(Ks,Vs),_) :-
     modeled_feature(elements(Ks)), modeled_feature(elements(Vs)).
 expression_domain(check(_,_,_,_),dict(Ks,Vs),adt(builtin,'Dict',[K,V])) :-
@@ -73,6 +75,10 @@ scalar_field(_-T) :- modeled_feature(literal(T)).
 expression_goal(synth(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 expression_goal(check(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 
+expression([],try(R),projection(R)) :- type_term(R).
+expression(propagate(F),try(R),propagate(E,F)) :-
+    type_term(F), type_term(R), propagation_error(R,E).
+
 expression([],dict(Ks,Vs),dict(Ks,Vs)) :-
     same_length(Ks,Vs), maplist(type_term,Ks), maplist(type_term,Vs).
 expression([],conditional(Cs,Ts,B),conditional(Cs,Ts,B)) :-
@@ -93,3 +99,7 @@ parameter(rest(T)) :- type_term(T).
 parameter(T) :- type_term(T).
 
 argument(arg(T,Status)) :- type_term(T), memberchk(Status,[accepted,rejected,recovery,extra]).
+
+propagation_error(adt(builtin,'Result',[_,E]),E).
+propagation_error(singleton(B,_),E) :- propagation_error(B,E).
+propagation_error(finite_set(B,_),E) :- propagation_error(B,E).

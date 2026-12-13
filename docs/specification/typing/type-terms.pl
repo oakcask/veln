@@ -51,6 +51,8 @@ modeled_feature(elements([T|Ts])) :- stable_element(T), maplist(=(T),Ts).
 modeled_feature(fields([F|Fs])) :- type_term(record([F|Fs])).
 modeled_feature(field(Fs)) :- type_term(record(Fs)).
 modeled_feature(template(B,T)) :- B = rigid(_,_), modeled_template(B,T).
+modeled_feature(projection(R)) :- type_term(R).
+modeled_feature(propagate(E,F)) :- ( E == F -> type_term(E) ; primitive(E), primitive(F) ).
 modeled_feature(local(T)) :- type_term(T).
 modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(direct(Params,Result,Args)) :-

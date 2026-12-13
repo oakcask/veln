@@ -393,6 +393,21 @@ branch results can provide context to later branches. Missing parent and
 child observations, unequal composite joins and the statements producing
 each branch value are not established by this judgement.
 
+### Postfix projection
+
+For [result propagation](../types.md#result-propagation), `synth_try`
+projects the exact success type even from an `Err` singleton. `try_error`
+also checks error assignment. The [certificate](propagation-certificates.pl)
+requires a complete enclosing `Result` and an equal error type or two
+primitive errors. Incompatible errors require a failed body. A success
+expectation supplies the first argument of the operand expectation, with
+the enclosing error as its second. No effect belongs to projection itself.
+
+A failed body may retain an expected type different from the payload for
+recovery. Such projections do not count. Neither a successful projection
+nor an error mismatch determines whether leaving a deferred block was
+allowed: the facts do not identify that scope.
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`

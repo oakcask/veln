@@ -163,6 +163,20 @@ test(corrupt_conditional, [forall(member(case(C,B,T),[
         node(1,5,name([g]),[],C,bool,[]),node(1,6,branch,[],B,int,[]),
         node(1,7,branch,[],int,int,[])],_).
 
+test(propagation_from_source) :-
+    module_facts("fn run(r: Result<Int, String>) -> Result<Int, String>\n  let n: Int = r?\n  Ok(n)\nend\nfn wrong(r: Result<Int, Bool>) -> Result<Int, String>\n  let n: Int = r?\n  Ok(n)\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized try: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_propagation try: 1")).
+
+test(corrupt_try, [forall(member(case(Hint,Actual,Error,Problem),[
+    case(bool,int,string,operand_context(_,_,_)),case(int,string,string,payload(int,string)),
+    case(int,int,bool,propagation_error(bool,string))])),
+    throws(error(invalid_certificate(test,2,Problem),_))]) :-
+    certificate([signature(1,f,[],adt(builtin,'Result',[unit,string]),[],false),
+        node(1,2,try,[3],int,Actual,[]),
+        node(1,3,name([x]),[],adt(builtin,'Result',[Hint,string]),adt(builtin,'Result',[int,Error]),[])],_).
+
 test(initializers_from_source) :-
     module_facts("fn width() -> {x: Int}\n  {y: true, x: 0}\nend\nfn failed() -> {x: Int}\n  {x: true}\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),
     certificate(Facts,Summary),
