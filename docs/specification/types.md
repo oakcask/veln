@@ -269,7 +269,7 @@ Test declarations are not callable function values.
 
 ## Explicit generic direct calls
 
-See the [ordered substitution rules `instance_first`, `instance_later` and `instance_callback`](typing/README.md#committed-generic-instances) for the checked subset.
+See the [ordered substitution rules `instance_first`, `instance_later`, `instance_record` and `instance_callback`](typing/README.md#committed-generic-instances) for the checked subset.
 
 A fixed-arity function with ordinary binders and complete parameter and result
 annotations accepts a direct `name<Type, ...>(arguments)` call to a selected
@@ -1142,7 +1142,7 @@ through one shared body.
 
 ## Inferred generic direct calls
 
-See the [ordered substitution rules `instance_first`, `instance_later` and `instance_callback`](typing/README.md#committed-generic-instances) for the checked subset.
+See the [ordered substitution rules `instance_first`, `instance_later`, `instance_record` and `instance_callback`](typing/README.md#committed-generic-instances) for the checked subset.
 
 The same source-loaded declarations and direct-name resolution boundary as
 [explicit calls](#explicit-generic-direct-calls) accept omitted ordinary type

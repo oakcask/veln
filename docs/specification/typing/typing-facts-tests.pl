@@ -545,6 +545,19 @@ test(ordered_instances_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")).
 
+record_instances(Facts) :-
+    module_facts("fn flip<A, B>(pair: {a: B, b: A}) -> {a: A, b: B}\n  {a: pair.b, b: pair.a}\nend\nfn run() -> {a: Bool, b: Int}\n  flip<Bool, Int>({a: 2, b: true})\n  flip({b: false, a: 3})\nend\nfn bad() -> Int\n  false\nend\nfn good() -> Int\n  1\nend\n",Facts).
+
+test(record_instances) :-
+    record_instances(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")).
+
+test(corrupt_record_instance,[forall(member(Fields,[[a-int,b-bool],[a-bool,c-int]])),
+        throws(error(invalid_certificate(test,_,instance_result(record([a-bool,b-int]),_)),_))]) :-
+    record_instances(Facts),
+    selectchk(instance(C,[bool,int],[],_),Facts,Rest),
+    certificate([instance(C,[bool,int],[],record(Fields))|Rest],_).
+
 test(swapped_instance, [throws(error(invalid_certificate(test,2,type_argument(bool,int)),_))]) :-
     certificate([signature(1,caller,[],int,[],false),
         node(1,2,call,[3,4,7],none,int,[]),

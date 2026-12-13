@@ -125,6 +125,9 @@ modeled_template(_,T) :- primitive(T).
 modeled_template(Bs,fn(Ps,none,R,Row)) :-
     is_list(Bs), modeled_feature(invocation_row(Row)), maplist(modeled_template(Bs),[R|Ps]).
 modeled_template(B,adt(_,_,As)) :- maplist(modeled_template(B),As).
+modeled_template(B,record(Fields)) :- maplist(template_field(B),Fields).
+
+template_field(B,_-T) :- modeled_template(B,T).
 
 binding_step(field(K)) :- atom(K).
 binding_step(payload(V,I)) :- memberchk(V,['Some','Ok','Err','Cons']), memberchk(I,[only,head,tail]).

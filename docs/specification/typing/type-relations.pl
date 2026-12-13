@@ -193,6 +193,10 @@ rule(instance_float, instantiate(_,_,float,float), []).
 rule(instance_adt, instantiate(B,X,adt(O,N,As),adt(O,N,Ts)), [instantiate_all(B,X,As,Ts)]).
 rule(instance_callback, instantiate(Bs,Xs,fn(Ps,none,R,Row),fn(Ts,none,T,Row)),
      [instantiate_all(Bs,Xs,Ps,Ts),instantiate(Bs,Xs,R,T)]).
+rule(instance_record, instantiate(B,X,record(Fs),record(Ts)), [instantiate_fields(B,X,Fs,Ts)]).
+rule(instance_fields_empty, instantiate_fields(_,_,[],[]), []).
+rule(instance_field, instantiate_fields(B,X,[K-A|As],[K-T|Ts]),
+     [instantiate(B,X,A,T),instantiate_fields(B,X,As,Ts)]).
 rule(instance_empty, instantiate_all(_,_,[],[]), []).
 rule(instance_next, instantiate_all(B,X,[A|As],[T|Ts]),
      [instantiate(B,X,A,T),instantiate_all(B,X,As,Ts)]).
