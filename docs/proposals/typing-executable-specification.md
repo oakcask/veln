@@ -48,7 +48,7 @@ an identified declaration distinct from checked direct calls.
 
 Other remaining families include prelude helpers and generic instantiation,
 composite record expectations, refined field paths, heterogeneous vector joins,
-dictionary contributions,
+heterogeneous dictionary joins,
 function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.

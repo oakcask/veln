@@ -133,6 +133,22 @@ test(corrupt_vector, [forall(member(case(E,A,Element,Child),[
         node(1,2,vec,[3],adt(builtin,'Vec',[E]),adt(builtin,'Vec',[A]),[]),
         node(1,3,name([n]),[],Element,Child,[])],_).
 
+test(dictionary_from_source) :-
+    module_facts("fn ok() -> Dict<String, Int>\n {\"key\": 1}\nend\nfn bad() -> Dict<String, Int>\n {\"key\": false}\nend\nfn inferred() -> Int\n let xs = {\"key\": 1}\n 1\nend\nfn empty() -> Dict<String, Int>\n {}\nend\nfn mixed() -> Bool\n let xs = {\"k\": 0, \"v\": false}\n 0\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual dict: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual record: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized dict: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_collection dict: 2")).
+
+test(corrupt_dictionary, [forall(member(case(Ids,K,V),[
+    case([3],string,int),case([4,3],string,int),case([3,4],int,string)])),
+    throws(error(invalid_certificate(test,2,_),_))]) :-
+    T = adt(builtin,'Dict',[string,int]),
+    certificate([signature(1,f,[],unit,[],false),
+        node(1,2,dict,Ids,T,adt(builtin,'Dict',[K,V]),[]),
+        node(1,3,string,[],string,string,[]),node(1,4,int,[],int,int,[])],_).
+
 test(initializers_from_source) :-
     module_facts("fn width() -> {x: Int}\n  {y: true, x: 0}\nend\nfn failed() -> {x: Int}\n  {x: true}\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),
     certificate(Facts,Summary),

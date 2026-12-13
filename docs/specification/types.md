@@ -4218,6 +4218,7 @@ One record literal cannot declare the same field name twice. Duplicate record
 literal fields are name errors before record assignability chooses an expected
 field type.
 
+[Rules `synth_dictionary` and `check_dictionary`](typing/README.md#dictionary-contributions) check homogeneous keys and values separately.
 Dictionary literals infer `Dict<K, V>` from their expected type when available.
 An empty `{}` expression becomes an empty dictionary only when the expected type
 is `Dict<K, V>`. Without an expected dictionary type, the first entry supplies

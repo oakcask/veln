@@ -167,3 +167,8 @@ rule(check_vector, check([],vec(Ts),adt(builtin,'Vec',[T]),row([],[])),
      [same_elements(Ts,T)]).
 rule(elements_empty, same_elements([],_), []).
 rule(elements_next, same_elements([T|Ts],T), [same_elements(Ts,T)]).
+
+rule(synth_dictionary, synth([],dict([K|Ks],[V|Vs]),adt(builtin,'Dict',[K,V]),row([],[])),
+     [same_elements(Ks,K),same_elements(Vs,V)]).
+rule(check_dictionary, check([],dict(Ks,Vs),adt(builtin,'Dict',[K,V]),row([],[])),
+     [same_elements(Ks,K),same_elements(Vs,V)]).
