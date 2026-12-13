@@ -9,6 +9,24 @@ rule(assign_option,
      assignable(adt(builtin, 'Option', [A]), adt(builtin, 'Option', [B])),
      [assignable(A, B)]).
 
+rule(assign_list, assignable(adt(builtin,'List',[A]),adt(builtin,'List',[B])),
+     [assignable(A,B)]).
+rule(assign_vec, assignable(adt(builtin,'Vec',[A]),adt(builtin,'Vec',[B])),
+     [assignable(A,B)]).
+rule(assign_result, assignable(adt(builtin,'Result',[A,E]),adt(builtin,'Result',[B,F])),
+     [assignable(A,B),assignable(E,F)]).
+rule(assign_dict, assignable(adt(builtin,'Dict',[K,V]),adt(builtin,'Dict',[L,W])),
+     [assignable(K,L),assignable(V,W)]).
+
+% A refined builtin still needs the same tag when its arguments widen.
+% Compare the complete bases rather than just the selected payload.
+rule(assign_builtin_tag,
+     assignable(singleton(adt(builtin,N,As),V),singleton(adt(builtin,N,Bs),V)),
+     [assignable(adt(builtin,N,As),adt(builtin,N,Bs))]).
+rule(assign_builtin_base,
+     assignable(singleton(adt(builtin,N,As),_),adt(builtin,N,Bs)),
+     [assignable(adt(builtin,N,As),adt(builtin,N,Bs))]).
+
 % A mask denotes membership in declaration order. A complete mask denotes
 % the base, not a separate refinement. Mask width distinguishes our two ADTs.
 rule(state_ready, mask(singleton(adt(owner(demo,states),'State',[]),'Ready'),[yes,no]), []).

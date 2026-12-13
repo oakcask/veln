@@ -698,11 +698,19 @@ alias. A different owner cannot satisfy the parameter by spelling alone.
 `assign_variant_member` and `assign_variant_subset` require membership of
 every supplied variant. Neither a base nor a larger set can narrow. These
 rules assume resolved, normalized variant sets, not a list of raw source
-alternatives. Unequal type arguments may need variance metadata and are
-[unmodeled](typing-fixtures/expressions/unmodeled/calls.pl).
-Rigid signatures and nested function
-types may need instantiation or callback effect completion and are not
-compared as fixed signatures.
+alternatives.
+
+For unequal arguments of the same immutable builtin, `assign_option`,
+`assign_list` and `assign_vec` compare the element types recursively.
+`assign_result` and `assign_dict` require **both** positions to widen in
+the same direction. A singleton may widen to its base (`assign_builtin_base`)
+or keep its tag (`assign_builtin_tag`), but it still has to satisfy the
+complete argument comparison. For example, an `Ok` value cannot hide an
+incompatible error type. Unequal arguments of a source ADT, even one named
+`Vec`, still need variance metadata and are
+[unmodeled](typing-fixtures/expressions/unmodeled/calls.pl). Rigid signatures
+and nested function types may need instantiation or callback effect completion
+and are not compared as fixed signatures.
 
 For [comparable arguments](typing-fixtures/expressions/accepted/calls.pl),
 `synth_direct` and `synth_direct_effects` derive the signature result when

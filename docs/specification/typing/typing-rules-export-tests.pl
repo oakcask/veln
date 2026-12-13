@@ -11,6 +11,15 @@ exercise_proofs(Rules) :-
 
 no_proofs(_).
 
+test(index_preserves_proof_order) :-
+    Rules = [rule(first,assignable(T,T),[]),rule(other,exact(int,int),[]),
+             rule(second,assignable(int,int),[])],
+    forall(member(Source,[[],Rules]),
+        ( index_rules(Source,Index),
+          findall(P,derive(Source,assignable(int,int),P),Raw),
+          findall(P,derive(Index,assignable(int,int),P),Indexed),
+          assertion(Raw == Indexed) )).
+
 test(completed_proofs_only) :-
     Rules = [rule(failed,assignable(A,B),[exact(int,int),exact(A,B),exact(string,int)]),
              rule(outer,assignable(T,T),[exact(string,string)]),

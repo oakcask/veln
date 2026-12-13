@@ -15,12 +15,17 @@ rule_key(rule(_,Head,_),Name/Arity) :- functor(Head,Name,Arity).
 % Fresh variables per application, including recursive uses of the same
 % clause. Never call a term from the rule file or a fixture as Prolog code.
 derive(Rules, Goal, Proof) :-
-    ( Rules = tracked(Source,Seen) -> prove(Source,Goal,Proof), record_proof(Seen,Proof)
+    % Inspect the wrapper without unifying the entire index on each proof.
+    % The index contains rule variables, so occurs checking would traverse it.
+    ( functor(Rules,tracked,2) ->
+        arg(1,Rules,Source), arg(2,Rules,Seen),
+        prove(Source,Goal,Proof), record_proof(Seen,Proof)
     ; prove(Rules,Goal,Proof) ).
 
 prove(Rules, Goal, proof(Id, Children)) :-
     functor(Goal, Name, Arity),
-    ( Rules = indexed(Assoc) -> get_assoc(Name/Arity,Assoc,Candidates)
+    ( functor(Rules,indexed,1) ->
+        arg(1,Rules,Assoc), get_assoc(Name/Arity,Assoc,Candidates)
     ; Candidates = Rules ),
     member(rule(Id, Head, Premises), Candidates),
     functor(Head, Name, Arity),

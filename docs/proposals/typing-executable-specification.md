@@ -42,7 +42,7 @@ pending dictionary and function initializers. Check composite expectations
 as the corresponding assignment families become available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to unequal ADT arguments and nonexact callback signatures. Cover nominal effects and
+to unequal source ADT arguments and nonexact callback signatures. Cover nominal effects and
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 

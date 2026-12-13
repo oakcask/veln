@@ -700,6 +700,25 @@ test(corrupt_record_admission,[forall(member(case(Fields,Flag,Expected),[
         node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],P,A,[]),
         signature(5,f,[param(x,x,false,P)],int,[],false)],_).
 
+% The Ok payload alone does not justify changing the error argument.
+% A dictionary has two independent covariant positions and no tag.
+builtin_comparison(W,N,Actual,Expected,Flag,Decision) :-
+    member(case(Actual,Expected,Flag,Decision),[
+        case(singleton(adt(builtin,'Result',[W,W]),'Ok'),singleton(adt(builtin,'Result',[N,N]),'Ok'),false,accepted),
+        case(singleton(adt(builtin,'Result',[W,N]),'Ok'),singleton(adt(builtin,'Result',[N,W]),'Ok'),true,rejected),
+        case(singleton(adt(builtin,'Result',[N,W]),'Ok'),adt(builtin,'Result',[W,N]),true,rejected),
+        case(singleton(adt(builtin,'Result',[W,W]),'Err'),singleton(adt(builtin,'Result',[N,N]),'Ok'),true,rejected),
+        case(adt(builtin,'Dict',[W,W]),adt(builtin,'Dict',[N,N]),false,accepted),
+        case(adt(builtin,'Dict',[W,N]),adt(builtin,'Dict',[N,W]),true,rejected),
+        case(adt(builtin,'Dict',[N,W]),adt(builtin,'Dict',[W,N]),true,rejected)]).
+
+test(corrupt_builtin_covariance,[forall(builtin_comparison(record([x-int,y-bool]),record([x-int]),A,P,Flag,Decision)),
+     throws(error(invalid_certificate(test,2,admission(_,Decision,Flag)),_))]) :-
+    certificate([signature(1,caller,[],unit,[],false),node(1,2,call,[3,4],none,int,[]),
+        decision(2,f,some(5),true,Flag,[evidence(4,accepted)]),
+        node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],P,A,[]),
+        signature(5,f,[param(x,x,false,P)],int,[],false)],_).
+
 test(variant_calls_from_source) :-
     module_facts("fn use_any(x: Option<Int>) -> Int\n  1\nend\nfn use_some(x: Option<Int>::Some) -> Int\n  2\nend\nfn run() -> Int\n  use_any(Some(1))\n  use_some(None)\n  false\nend\n",Facts),
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"1 admitted, 1 refused")).
