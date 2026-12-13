@@ -60,3 +60,27 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Mechanize the stable comparison core
+
+Use pinned Lean 4 without Mathlib under the executable typing specification.
+Check proofs in a separate workflow, caching only the verified upstream
+archive. Keep the finite compiler comparison as an independent check of
+executable definitions; do not use the compiler or generated test results
+as axioms. Document the update procedure alongside the typing skill.
+
+- Prove row inclusion is a preorder and instantiation preserves it. Compare
+  every row input and output of the finite Prolog comparison, including
+  residual solutions and rejection. The two nominal labels and the two
+  binder positions must remain distinct.
+- Prove assignment and partial bound laws and variance soundness for the
+  comparison core. Check exactly the same pairs and classes as the finite
+  comparison. A contributed meet need not exist, even for overlapping sets.
+- Prove monotonicity and order independence of closure under scalar evidence
+  propagation and exclusion of rejected-only constraints. Compare executable
+  transport with the corresponding pure rules, including path selection.
+
+These families are independent of unresolved private composite inference.
+A proof of progress or preservation additionally requires a common dynamic
+semantics for these resolved terms; the facts omit evaluation state, so
+neither the comparison nor the closure argument establishes runtime safety.
