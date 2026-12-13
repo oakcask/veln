@@ -819,6 +819,11 @@ invocation row. Effects of evaluating arguments do not belong to this row.
 Byte types keep their resolved identity. A missing result is not a pass;
 other arities, nonexact contributions and unknown selections are unsupported.
 This checks the chosen signature, not shadowing or prelude implementation.
+For example, the [length alias fixtures](typing-fixtures/expressions/accepted/helpers.pl)
+require `ByteChunk` for `byte_chunk_len` and `ByteView` for `byte_view_len`.
+Both return `ByteCount`, [not `Int`](typing-fixtures/expressions/rejected/helpers.pl).
+Exercising an alias as a fixture does not imply that an observed call
+retains the alias rather than the resolved target.
 
 `synth_query` checks `vec_len`, `vec_is_empty`, `list_is_empty` and
 `dict_contains` from ground child types. The first three supply no item
