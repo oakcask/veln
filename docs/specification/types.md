@@ -2436,6 +2436,9 @@ fn inspect(value: Boxed<Int>) -> Int
 end
 ```
 
+The [constructor-arm rules `arm_base_constructor`, `arm_singleton_constructor`
+and `arm_set_constructor`](typing/README.md#local-expression-certificates)
+relate the declared domain to the pattern's selected tag for a direct read.
 The call in the `Filled` arm is accepted because `value` has type
 `Boxed<Int>::Filled` in that arm. After the `match`, `value` again has type
 `Boxed<Int>`. The checked

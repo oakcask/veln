@@ -53,6 +53,8 @@ outcome(Rules, Goal, Outcome) :-
         ( modeled_feature(source_masks(B,Tags,Ms)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
     ; ground(Goal), Goal = factory_result(D,Fn,T), integer(D), type_term(Fn), type_term(T) ->
         ( modeled_feature(declared(Fn)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
+    ; ground(Goal), Goal = arm_constructor(T,Tag,B), atom(Tag), type_term(T),
+      B = adt(_,_,_), type_term(B) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = propagation_scope(Scope,Decision), modeled_feature(propagation_scope),
       memberchk(Scope,[ordinary,deferred]), memberchk(Decision,[permitted,forbidden]) ->
         decide(Rules,Goal,Outcome)

@@ -783,6 +783,21 @@ test(corrupt_distinct_arm_read, [throws(error(invalid_certificate(test,_,synthes
     append(Prefix,[node(F,N,local(Key,other),[],Expected,int,[])|Suffix],Changed),
     certificate(Changed,_).
 
+arm_constructor_inputs(Facts) :-
+    module_facts("type State\n  Ready\n  Closed\nend\nfn use_ready(subject: State::Ready) -> State\n  subject\nend\nfn pick(subject: State) -> State\n  match subject\n    Ready => use_ready(subject)\n    Closed => subject\n  end\nend\nfn impossible(subject: State::Ready) -> State\n  match subject\n    Closed => subject\n    Ready => subject\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(constructor_root_read) :-
+    arm_constructor_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 4")),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 2")).
+
+test(corrupt_constructor_root_read,[throws(error(invalid_certificate(test,_,synthesis(local(_,subject),_)),_))]) :-
+    arm_constructor_inputs(Facts), memberchk(signature(F,pick,_,_,_,false),Facts),
+    B = adt(resolved('State'),'State',[]),
+    selectchk(node(F,N,local(Key,subject),[],E,singleton(B,'Closed'),[]),Facts,
+              node(F,N,local(Key,subject),[],E,singleton(B,'Ready'),[]),Corrupt),
+    certificate(Corrupt,_).
+
 test(nested_arm_root_comparison) :-
     rules(Rules), index_rules(Rules,Index),
     assertion(derive(Index,arm_unchanged([distinct,distinct]),_)),
