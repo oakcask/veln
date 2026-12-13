@@ -64,3 +64,8 @@ inferred binder or check each primitive written argument. Check reversed
 first-use order, nested and repeated uses, a swapped argument list, and a
 missing witness. Leave unused binders, ambiguous identities and incomplete
 signatures unmodeled. Report the corpus and ledger deltas.
+
+Include fixed callback templates with closed builtin rows. Substitute inside
+parameters and results without changing the invocation row. Require exact
+callback agreement; check a changed row as a negative fixture. Without this
+case, a binder occurring inside a callback cannot be witnessed at that slot.
