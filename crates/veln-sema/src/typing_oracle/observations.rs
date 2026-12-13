@@ -28,11 +28,17 @@ pub enum Evidence {
     Recovery,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Declaration {
+    Local(NodeId),
+    Prelude,
+}
+
 #[derive(Debug)]
 pub struct Decision {
     pub target: String,
-    /// Origin declaration in this module, never the expression ID of a local callee.
-    pub declaration: Option<NodeId>,
+    /// Selected declaration, never the expression ID of a local callee.
+    pub declaration: Option<Declaration>,
     pub arity_matches: bool,
     pub admitted: bool,
     pub arguments: Vec<(NodeId, Evidence)>,
@@ -76,6 +82,17 @@ impl Body {
         );
     }
 
+    fn declaration(&self, origin: &CallOrigin) -> Option<Declaration> {
+        let span = origin.declaration_span.as_ref()?;
+        // Numeric IDs alone cannot distinguish two syntax trees.
+        if self.declarations.get(&origin.node_id) == Some(span) {
+            return Some(Declaration::Local(origin.node_id));
+        }
+        let scheme =
+            crate::prelude::source_less_scheme(std::slice::from_ref(&origin.symbol), None)?;
+        (scheme.node_id == origin.node_id && &scheme.span == span).then_some(Declaration::Prelude)
+    }
+
     pub(crate) fn decision<'a>(
         &mut self,
         origin: &CallOrigin,
@@ -100,13 +117,7 @@ impl Body {
             id,
             Decision {
                 target: origin.symbol.clone(),
-                // A prelude function has a declaration span too, but its
-                // numeric ID belongs to a different syntax tree.
-                declaration: origin
-                    .declaration_span
-                    .as_ref()
-                    .filter(|span| self.declarations.get(&origin.node_id) == Some(*span))
-                    .map(|_| origin.node_id),
+                declaration: self.declaration(origin),
                 arity_matches,
                 admitted: admission.is_some(),
                 arguments,
@@ -287,7 +298,11 @@ mod tests {
         assert_eq!(body.instances.len(), 2);
         for decision in body.decisions.values() {
             assert!(decision.admitted, "{decision:?}");
-            assert_eq!(decision.declaration, None, "{decision:?}");
+            assert_eq!(
+                decision.declaration,
+                Some(Declaration::Prelude),
+                "{decision:?}"
+            );
         }
     }
 
@@ -341,7 +356,7 @@ mod tests {
             assert_eq!(decision.admitted, admitted, "{class}: {decision:?}");
             assert_eq!(
                 decision.declaration,
-                Some(module.functions[1].node_id),
+                Some(Declaration::Local(module.functions[1].node_id)),
                 "{class}"
             );
             let arg = &args[0];
@@ -359,7 +374,7 @@ mod tests {
             if let ExprKind::Call { callee, .. } = &arg.kind {
                 assert_eq!(
                     body.decisions[&arg.node_id].declaration,
-                    Some(module.functions[0].node_id),
+                    Some(Declaration::Local(module.functions[0].node_id)),
                     "{class}"
                 );
                 assert_eq!(
