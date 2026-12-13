@@ -12,6 +12,7 @@ pub enum Sample {
     Ready,
     Closed,
     Signal(&'static [&'static str]),
+    Function(Vec<Sample>, Option<Box<Sample>>, Box<Sample>),
     Option(Box<Sample>),
     Source(&'static str, Box<Sample>),
 }
@@ -46,6 +47,15 @@ impl Sample {
             ),
             Self::Source(name, arg) => {
                 Type::resolved_named(*name, format!("demo::states::{name}"), vec![arg.resolve()])
+            }
+            Self::Function(inputs, rest, result) => {
+                let params = inputs.iter().map(Self::resolve).collect::<Vec<_>>();
+                match rest {
+                    Some(t) => {
+                        Type::variadic_function(params, t.resolve(), result.resolve(), vec![])
+                    }
+                    None => Type::function(params, result.resolve(), vec![]),
+                }
             }
             Self::Option(inner) => Type::option(inner.resolve()),
         }

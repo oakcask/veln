@@ -3411,6 +3411,9 @@ presentation, and contribution order does not change that presentation. A
 rejected or diagnostically failed contribution does not change the retained
 contributions or presentation state.
 
+The [executable pure function comparison](typing/README.md#pure-functions)
+checks input meets and result joins with empty effect rows.
+
 Structural functions join only when their fixed parameter counts and variadic
 presence match. Every fixed and variadic input uses the bounded meet. The
 result uses the bounded join. When every effect list is concrete, the lists form

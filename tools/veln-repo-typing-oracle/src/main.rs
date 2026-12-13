@@ -21,6 +21,13 @@ fn term(sample: &Sample) -> String {
             }
         }
         Sample::Source(name, arg) => format!("adt(owner(demo,states),'{name}',[{}])", term(arg)),
+        Sample::Function(inputs, rest, result) => {
+            let params = inputs.iter().map(term).collect::<Vec<_>>().join(",");
+            let rest = rest
+                .as_ref()
+                .map_or_else(|| "none".to_owned(), |t| format!("some({})", term(t)));
+            format!("fn([{params}],{rest},{},row([],[]))", term(result))
+        }
         Sample::Option(inner) => format!("adt(builtin,'Option',[{}])", term(inner)),
     }
 }
@@ -46,6 +53,13 @@ fn assignments(out: &mut impl Write) -> io::Result<()> {
     let sources = ["Producer", "Consumer", "Fixed", "Ignored", "Twice"];
     for name in sources {
         types.extend([State, Ready, Closed].map(|arg| Source(name, Box::new(arg))));
+    }
+    for result in [State, Ready, Closed].map(Box::new) {
+        types.push(Function(vec![], None, result.clone()));
+        for input in [State, Ready, Closed] {
+            types.push(Function(vec![input.clone()], None, result.clone()));
+            types.push(Function(vec![], Some(Box::new(input)), result.clone()));
+        }
     }
     let universe = Universe::new(&types);
     for name in sources {

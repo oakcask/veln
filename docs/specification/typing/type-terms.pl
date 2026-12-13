@@ -42,6 +42,7 @@ modeled_feature(primitive(unit)).
 modeled_feature(finite(adt(owner(demo, states), 'State', []), ['Closed', 'Ready'])).
 modeled_feature(finite(adt(owner(demo, states), 'Signal', []), ['Amber','Green','Red'])).
 modeled_feature(covariant(builtin, 'Option')).
+modeled_feature(pure_state_function).
 modeled_feature(source(Name)) :- member(Name,['Producer','Consumer','Fixed','Ignored','Twice']).
 
 modeled_type(T) :- modeled_feature(primitive(T)).
@@ -54,5 +55,10 @@ modeled_type(finite_set(Base, Selected)) :-
     modeled_feature(finite(Base, Variants)), ord_subset(Selected, Variants), Selected \== Variants.
 
 modeled_type(adt(owner(demo,states),Name,[Arg])) :-
-    modeled_feature(source(Name)), State = adt(owner(demo,states),'State',[]),
+    modeled_feature(source(Name)), state_arg(Arg).
+modeled_type(fn(Params,Rest,Result,row([],[]))) :-
+    modeled_feature(pure_state_function), maplist(state_arg,Params),
+    (Rest = none ; Rest = some(E), state_arg(E)), state_arg(Result).
+
+state_arg(Arg) :- State = adt(owner(demo,states),'State',[]),
     member(Arg,[State,singleton(State,'Ready'),singleton(State,'Closed')]).
