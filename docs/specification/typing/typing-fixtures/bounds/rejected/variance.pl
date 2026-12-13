@@ -1,0 +1,15 @@
+join(adt(owner(demo,states),'Producer',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),
+     adt(owner(demo,states),'Producer',[adt(owner(demo,states),'State',[])]),
+     adt(owner(demo,states),'Producer',[singleton(adt(owner(demo,states),'State',[]),'Ready')])).
+meet(adt(owner(demo,states),'Producer',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),
+     adt(owner(demo,states),'Producer',[adt(owner(demo,states),'State',[])]),
+     adt(owner(demo,states),'Producer',[adt(owner(demo,states),'State',[])])).
+join(adt(owner(demo,states),'Consumer',[adt(owner(demo,states),'State',[])]),
+     adt(owner(demo,states),'Consumer',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),
+     adt(owner(demo,states),'Consumer',[adt(owner(demo,states),'State',[])])).
+meet(adt(owner(demo,states),'Consumer',[adt(owner(demo,states),'State',[])]),
+     adt(owner(demo,states),'Consumer',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),
+     adt(owner(demo,states),'Consumer',[singleton(adt(owner(demo,states),'State',[]),'Ready')])).
+meet(adt(owner(demo,states),'Fixed',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),
+     adt(owner(demo,states),'Fixed',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),
+     adt(owner(demo,states),'Fixed',[adt(owner(demo,states),'State',[])])).
