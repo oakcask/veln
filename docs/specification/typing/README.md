@@ -755,6 +755,13 @@ or diagnostic equality. Up to depth two the generator also combines a saved
 `Ok` and `?` with each of those carriers or another saved success. These
 programs return `Result<(), String>` so that propagation itself is valid.
 
+At each positive depth the generator also builds a [closed chain](#closed-private-wrappers)
+of that many private functions. Without a second caller all wrapper results
+and both identity slots must be excluded. Adding a string caller must make
+every slot supported. Reversing declarations or calls must preserve the
+corresponding argument and producer decisions. Reduction shortens the chain
+and reconnects the remaining functions before checking the same failure.
+
 The scheduled check uses depth four and seeds 73, 127 and 509. On a mismatch,
 the generator reports the seed and a shortest subsequence of wrappers retaining
 the failure category. The bound limits both generation and reduction; this is

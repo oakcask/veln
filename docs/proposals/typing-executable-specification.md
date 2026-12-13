@@ -62,13 +62,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Generate closed wrappers
-
-Exercise [closed private wrappers](../specification/typing/README.md#closed-private-wrappers)
-even when no tracked module contains a complete chain. At each positive
-generation depth construct that many single-use wrappers, with no independent
-caller and with an agreeing scalar literal. Compare every omitted slot and
-preserve the selected caller decisions under reversal of declarations and
-calls. Require the existing grammar, formatting, rejection and reduction
-checks. Use homogeneous chains so deleting any link leaves a closed chain.
