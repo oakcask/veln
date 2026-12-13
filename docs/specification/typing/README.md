@@ -433,7 +433,13 @@ initializer supplies valid inference evidence. For a [variadic parameter](typing
 `synth_variadic` wraps the signature's element type in compiler-owned `List`.
 For example, reading `xs: ...Int` gives `List<Int>`, not `Int`.
 
-Composite reads check synthesis, not assignment to a surrounding context.
+For composite reads, `check_synth` also checks assignment at typed roots.
+For example, a read of `{a: Int, b: String}` can supply `{a: Int}` but the
+[reverse direction](typing-fixtures/expressions/rejected/locals.pl) fails.
+This compares the body list for a variadic read, not its element. A read
+with an [unsupported comparison](typing-fixtures/expressions/unmodeled/locals.pl),
+such as unequal arguments requiring unknown source variance, counts only
+as synthesis.
 The [observation adapter](observed-types.pl) preserves nominal identities
 and rigid binder tokens, compares fields by name and compares variant and
 built-in effect sets independently of order. An unresolved union or a
@@ -448,8 +454,8 @@ an outermost scrutinee and reads after the match.
 Each modeled literal or local read must have no children or direct effects. If a synthesized
 type is present it must match the rule, even in a failed function body.
 A root must immediately precede its node. Check compatibility for an
-annotated single-name `let` with an observed scalar expectation, or an
-expression root whose observed expectation matches the scalar return type.
+annotated single-name `let` with a modeled expectation, or a non-deferred
+expression root whose observed expectation matches the return type.
 Other roots can be discarded expressions or occur in deferred bodies.
 An incompatible root requires a failed body. A compatible root does not
 require a successful body: an unrelated expression may have failed. The

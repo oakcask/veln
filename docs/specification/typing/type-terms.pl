@@ -80,6 +80,7 @@ modeled_feature(scheme(B,Ts,Row)) :-
     modeled_feature(invocation_row(Row)), maplist(modeled_template(B),Ts).
 modeled_feature(binding_path(T,Ps)) :- type_term(T), is_list(Ps), maplist(binding_step,Ps).
 modeled_feature(local(T)) :- type_term(T).
+modeled_feature(local_context(A,T)) :- comparable_type(A,T).
 modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(fixed_helpers).
 modeled_feature(generic_helpers).

@@ -144,7 +144,8 @@ expression_domain(check(_,_,_,_),ordered_scheme(Bs,Xs,Ts,Row),_) :-
 expression_domain(check(_,_,_,_),scheme(B,Ts,Row),_) :- modeled_feature(scheme(B,Ts,Row)).
 expression_domain(synth(_,_,_,_),local(T),_) :- modeled_feature(local(T)).
 expression_domain(synth(_,_,_,_),variadic(T),_) :- modeled_feature(variadic(T)).
-expression_domain(_,local(T),U) :- modeled_feature(literal(T)), modeled_feature(literal(U)).
+expression_domain(check(_,_,_,_),local(T),U) :- modeled_feature(local_context(T,U)).
+expression_domain(check(_,_,_,_),variadic(T),U) :- modeled_feature(local_context(adt(builtin,'List',[T]),U)).
 expression_domain(_,literal(K),U) :- modeled_feature(literal(K)), modeled_feature(literal(U)).
 expression_domain(synth(_,_,_,_),Feature,_) :-
     functor(Feature,direct,_), modeled_feature(Feature).

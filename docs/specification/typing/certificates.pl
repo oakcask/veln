@@ -113,14 +113,19 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
         ; ( Children \== [] ; Effects \== [] ) -> mismatch(Path,Id,invalid_leaf(K,Children,Effects))
         ; Actual == none -> Status = missing
         ; Form = local(Wire), \+ modeled_feature(literal(Wire)) ->
-            composite_read(Rules,Index,Path,Id,K,Wire,Actual,Status)
+            composite_read(Rules,Index,Path,Id,K,Wire,Actual,Read),
+            ( Read = synthesized(Env), K = local(Key,_), Root = root(F,Kind,Id),
+              Sig = body(F,Return,Failed,_), obligation(Index,Id,Kind,Return,Expected),
+              observed_type(Expected,Target), type_term(Target) ->
+                outcome(Rules,check(Env,local(Key),Target,row([],[])),Result),
+                root_status(Result,Failed,Path,Id,K,Target,Status)
+            ; Read == unsupported -> Status = unsupported
+            ; Status = synthesized )
         ; \+ memberchk(Form-Actual,Synthesis) -> mismatch(Path,Id,synthesis(K,Actual))
         ; Root = root(F,RootKind,Id), Sig = body(F,Return,Failed,_),
-          obligation(RootKind,Return,Expected,Target) ->
-            memberchk(Form-Target-Result,Checks),
-            ( Result == accepted -> Status = compatible
-            ; Result == rejected, Failed == true -> Status = incompatible
-            ; mismatch(Path,Id,root(K,Target,Result,failed(Failed))) )
+          modeled_feature(literal(Expected)), obligation(Index,Id,RootKind,Return,Expected) ->
+            memberchk(Form-Expected-Result,Checks),
+            root_status(Result,Failed,Path,Id,K,Expected,Status)
         ; Status = synthesized )
     ; Status = unsupported ).
 
@@ -142,14 +147,20 @@ composite_read(Rules,Index,Path,Id,K,Wire,Actual,Status) :-
     ( trie_lookup(Index,arm(Id),_), refinable(Shape) -> Status = unsupported
     ; ( Input = derived(T) ; observed_type(Input,T) ), type_term(T) ->
         ( observed_type(Actual,Type), type_term(Type),
-          outcome(Rules,synth(Env,local(Key),Type,row([],[])),accepted) -> Status = synthesized
+          outcome(Rules,synth(Env,local(Key),Type,row([],[])),accepted) -> Status = synthesized(Env)
         ; mismatch(Path,Id,synthesis(K,Actual)) )
     ; Status = unsupported ).
 
 % A root can also be a discarded expression or part of a deferred body.
 % Only use a result expectation that agrees with the enclosing signature.
-obligation(expr,T,T,T) :- modeled_feature(literal(T)).
-obligation(let(binding(_,_),some(_)),_,T,T) :- modeled_feature(literal(T)).
+obligation(Index,Id,expr,T,T) :- \+ trie_lookup(Index,deferred(Id),true).
+obligation(_,_,let(binding(_,_),some(_)),_,_).
+
+root_status(Result,Failed,Path,Id,K,Target,Status) :-
+    ( Result == unmodeled -> Status = synthesized
+    ; Result == accepted -> Status = compatible
+    ; Result == rejected, Failed == true -> Status = incompatible
+    ; mismatch(Path,Id,root(K,Target,Result,failed(Failed))) ).
 
 mismatch(Path,Id,Failure) :-
     throw(error(invalid_certificate(Path,Id,Failure),
