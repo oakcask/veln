@@ -241,6 +241,8 @@ rule(instance_next, instantiate_all(B,X,[A|As],[T|Ts]),
      [instantiate(B,X,A,T),instantiate_all(B,X,As,Ts)]).
 
 % Projection survives even when the error cannot be propagated.
+rule(try_deferred, propagation_scope(deferred,forbidden), []).
+rule(try_ordinary, propagation_scope(ordinary,permitted), []).
 rule(synth_try, synth([],try(R),T,row([],[])), [result_parts(R,T,_)]).
 rule(try_error, synth(propagate(F),try(R),T,row([],[])),
      [result_parts(R,T,E),assignable(E,F)]).

@@ -460,6 +460,23 @@ test(propagation_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized try: 1")),
     assertion(sub_string(Summary,_,_,_,"incompatible_propagation try: 1")).
 
+deferred_program(Cleanup,Facts) :-
+    atomics_to_string(["fn f(x: Result<(), String>) -> Result<(), String>\n  defer ",Cleanup,
+        "\n  x?\n  Ok(())\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n"],Source),
+    module_facts(Source,Facts).
+
+test(deferred_propagation,[forall(member(Cleanup,["x?","begin\n    x?\n  end"]))]) :-
+    deferred_program(Cleanup,Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"forbidden_propagation try: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized try: 1")).
+
+test(accepted_cleanup_propagation,[forall(member(Actual,[unit,none])),
+     throws(error(invalid_certificate(test,_,deferred_propagation),_))]) :-
+    deferred_program("begin\n    x?\n  end",Facts),
+    selectchk(signature(F,f,Ps,T,Row,true),Facts,signature(F,f,Ps,T,Row,false),Ok),
+    selectchk(node(F,N,try,C,E,unit,[]),Ok,node(F,N,try,C,E,Actual,[]),Changed),
+    certificate(Changed,_).
+
 structural_errors(Facts) :-
     module_facts("fn wide(x: Result<Int, {a: Int, b: Bool}>) -> Result<Int, {a: Int}>\n  Ok(x?)\nend\nfn narrow(x: Result<Int, {a: Int}>) -> Result<Int, {a: Int, b: Bool}>\n  Ok(x?)\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 
