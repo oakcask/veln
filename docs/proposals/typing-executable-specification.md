@@ -68,9 +68,8 @@ to arm-local refinements and completed monotypes for
 pending dictionary and function initializers. Extend root checks to unequal source arguments when variance is available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to inferred callback results after recovery. Use project declaration inputs
-for qualified imports and measure imported calls separately from standalone
-sources. Cover nominal effects and open rows when facts identify their owners
+to inferred callback results after recovery. Measure imported calls separately from standalone sources using project
+declaration inputs. Cover nominal effects and open rows when facts identify their owners
 and binders. Keep calls without an identified declaration distinct from
 checked direct calls.
 

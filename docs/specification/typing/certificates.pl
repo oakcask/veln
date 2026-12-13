@@ -95,10 +95,10 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
 % A certified application identifies its callee independently of the
 % callee's value observations. Do not resolve an arbitrary name by spelling.
 mark_target(I,F,Id,C,Status) :-
-    ( memberchk(Status,[admitted,refused]), trie_lookup(I,decision(Id),decision(H,_,_,_,_)) ->
+    ( memberchk(Status,[admitted,refused]), trie_lookup(I,decision(Id),decision(H,Origin,_,_,_)) ->
         ( trie_lookup(I,local_target(C),K) ->
             trie_insert(I,target(C),role(F,local(K,H)))
-        ; mark_direct(I,F,C,H) )
+        ; mark_direct(I,F,C,H,Origin) )
     ; Status == contextual, trie_lookup(I,helper(C),H) ->
         trie_insert(I,target(C),role(F,helper(H)))
     ; Status == contextual, trie_lookup(I,node(Id),value(_,call,adt(_,Base,_),_)),
@@ -106,11 +106,15 @@ mark_target(I,F,Id,C,Status) :-
         trie_insert(I,target(C),role(F,variant(Base,V)))
     ; true ).
 
-mark_direct(I,F,C,H) :-
+mark_direct(I,F,C,H,Origin) :-
     ( trie_lookup(I,applied(C),Child) ->
         trie_insert(I,target(C),role(F,application)), N = Child
     ; N = C ),
-    trie_insert(I,target(N),role(F,direct(H))).
+    ( Origin = some(Key), trie_lookup(I,external_declaration(Key),true),
+      trie_lookup(I,node(N),value(F,name([_,_|_]),_,_)),
+      trie_lookup(I,signature(Key),signature(Declared,_,_,_)) -> Role = imported(Declared)
+    ; Role = direct(H) ),
+    trie_insert(I,target(N),role(F,Role)).
 
 check_target(Rules,I,Path,role(F,Role),node(Owner,N,K,Cs,E,A,Effects)) :-
     ( Owner == F, \+ trie_lookup(I,reference(N),_), \+ trie_lookup(I,value_instance(N),_),

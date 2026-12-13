@@ -635,9 +635,17 @@ certificate(Facts, Summary) :-
 
 test(imported_calls_and_function_values) :-
     project_facts(Facts), certificate(Facts,Summary),
-    assertion(sub_string(Summary,_,_,_,"admitted call: 2")),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 3")),
     assertion(sub_string(Summary,_,_,_,"refused call: 1")),
+    assertion(sub_string(Summary,_,_,_,"target apply: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized name: 2")).
+
+test(corrupt_import_target,
+     [throws(error(invalid_certificate(test,_,target(imported(fixed),_,_,int,_)),_))]) :-
+    project_facts(Facts),
+    selectchk(node(F,N,name([library,fixed]),[],none,none,[]),Facts,
+              node(F,N,name([library,fixed]),[],none,int,[]),Changed),
+    certificate(Changed,_).
 
 test(corrupt_import_declaration,
      [throws(error(invalid_certificate(test,_,reference(_,_,_)),_))]) :-
