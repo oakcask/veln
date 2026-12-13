@@ -46,17 +46,9 @@ to non-scalar signatures, including variadic ones. Cover nominal effects and
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
-Other remaining families include prelude helpers and generic instantiation, record fields, collection elements,
+Other remaining families include prelude helpers and generic instantiation,
+record initializers, refined field paths, collection elements,
 function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-### Record selection
-
-Check [field access](../specification/types.md#inference-rules) against the
-base child's observed anonymous record. Require one base, a field selected by
-name rather than position, and no independent effects. Separate a missing
-field on a failed body from a missing result for a present field. A recovered
-child or opaque nominal representation cannot establish structural fields.
-Test selection, wrong labels and types, and refusal with corpus counts.

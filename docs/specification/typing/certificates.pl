@@ -2,6 +2,7 @@
 :- use_module('typing-facts-v3.pl').
 :- use_module('typing-model.pl').
 :- use_module('direct-calls.pl').
+:- use_module('record-certificates.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 :- use_module(library(assoc)).
@@ -43,6 +44,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         R = none,
         mark_arms(Index,Fact),
         ( Kind == call -> check_call(Rules,Index,Path,Fact,Status)
+        ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
         ; classify(Rules,Model,Index,Path,Id,Fact,Sig,Pending,Status) ),
         extend(Path,Pending,Fact,Sig,S),
         functor(Kind,Form,_), count(Status,Form,C,Updated)
@@ -110,11 +112,6 @@ composite_read(Rules,Index,Path,Id,K,Wire,Actual,Status) :-
         ; mismatch(Path,Id,synthesis(K,Actual)) )
     ; Status = unsupported ).
 
-refinable(rest(_)).
-refinable(adt(_,_,_)).
-refinable(singleton(_,_)).
-refinable(finite_set(_,_)).
-
 % A root can also be a discarded expression or part of a deferred body.
 % Only use a result expectation that agrees with the enclosing signature.
 obligation(expr,T,T,T) :- modeled_feature(literal(T)).
@@ -133,8 +130,8 @@ total(Pairs,Status,N) :- findall(V,member((Status-_)-V,Pairs),Vs), sum_list(Vs,N
 report(totals(Cases,Sources,Nodes),Counts) :-
     assoc_to_list(Counts,Pairs),
     maplist(total(Pairs),[synthesized,compatible,incompatible,missing,unsupported,
-                          no_declaration,no_binding_type,admitted,refused], [S,A,R,M,U,D,B,Y,N]),
-    Checked is S+A+R+Y+N, Percent is 100*Checked/Nodes,
+                          no_declaration,no_binding_type,admitted,refused,absent_field], [S,A,R,M,U,D,B,Y,N,H]),
+    Checked is S+A+R+Y+N+H, Percent is 100*Checked/Nodes,
     format('### Local typing certificates~n~n~d cases, ~d sources; ~d/~d expressions checked (~2f%).~n~n',
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),

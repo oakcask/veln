@@ -45,6 +45,7 @@ modeled_feature(covariant(builtin, 'Option')).
 modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
 modeled_feature(literal(Form)) :- primitive(Form).
+modeled_feature(field(Fs)) :- type_term(record(Fs)).
 modeled_feature(local(T)) :- type_term(T).
 modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(direct(Params,Result,Args)) :-

@@ -1,4 +1,4 @@
-:- module(observed_types, [observed_type/2, observed_row/2]).
+:- module(observed_types, [observed_type/2, observed_row/2, refinable/1]).
 :- use_module('type-terms.pl').
 
 % Translate versioned observations, without resolving any names. The opaque
@@ -25,3 +25,8 @@ observed_row(Names,row(Labels,[])) :-
     sort(Names,Sorted), maplist(effect_ref,Sorted,Labels),
     modeled_feature(invocation_row(row(Labels,[]))).
 effect_ref(Name,ref(builtin,Name)).
+
+refinable(rest(_)).
+refinable(adt(_,_,_)).
+refinable(singleton(_,_)).
+refinable(finite_set(_,_)).

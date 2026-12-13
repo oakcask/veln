@@ -353,7 +353,22 @@ exercise corrupt observations and missing witnesses. These checks do not
 establish that every expected type was supplied or that every rejection
 was justified.
 
-### Scalar direct calls
+### Record field selection
+
+For an anonymous record base, `synth_field` uses `field_here` and
+`field_later` to select a unique label. The result must preserve the field
+monotype and have no direct effects. For example, selecting `b` from
+`{a: String, b: Int}` synthesizes `Int` independently of the surrounding
+expectation. See the [field fixtures](typing-fixtures/expressions/accepted/fields.pl).
+
+The [certificate](record-certificates.pl) requires one base node in the same
+function. A missing label with no result counts as `absent_field` only in a
+failed body. A present label with no result counts as missing, not as a
+confirmed rejection. Nominal bases, incomplete base types and ADT fields
+inside match arms remain outside this check: a path refinement can change
+the selected type without changing the record.
+
+## Scalar direct calls
 
 The [direct-call checker](direct-calls.pl) uses the declaration ID in a
 retained decision to find the signature in the same source, including a
