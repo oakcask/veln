@@ -1,4 +1,4 @@
-:- module(typing_model, [outcome/3, derive/3, index_rules/2]).
+:- module(typing_model, [outcome/3, derive/3, derive_scoped/4, index_rules/2]).
 :- use_module('type-terms.pl').
 :- use_module('typing-coverage.pl').
 
@@ -14,15 +14,20 @@ rule_key(rule(_,Head,_),Name/Arity) :- functor(Head,Name,Arity).
 
 % Fresh variables per application, including recursive uses of the same
 % clause. Never call a term from the rule file or a fixture as Prolog code.
-derive(Rules, Goal, Proof) :-
+derive(Rules, Goal, Proof) :- derive_scoped(Rules, none, Goal, Proof).
+
+% Source-local declaration premises come from the model's independent
+% variance pass, never from compiler classifications. They are not rule IDs.
+derive_scoped(Rules, Scope, Goal, Proof) :-
     % Inspect the wrapper without unifying the entire index on each proof.
-    % The index contains rule variables, so occurs checking would traverse it.
     ( functor(Rules,tracked,2) ->
         arg(1,Rules,Source), arg(2,Rules,Seen),
-        prove(Source,Goal,Proof), record_proof(Seen,Proof)
-    ; prove(Rules,Goal,Proof) ).
+        prove(Source,Scope,Goal,Proof), record_proof(Seen,Proof)
+    ; prove(Rules,Scope,Goal,Proof) ).
 
-prove(Rules, Goal, proof(Id, Children)) :-
+prove(_, Scope, source_classes(Id,Vs), input) :- !,
+    Scope \== none, trie_lookup(Scope,source_classes(Id),Vs).
+prove(Rules, Scope, Goal, proof(Id, Children)) :-
     functor(Goal, Name, Arity),
     ( functor(Rules,indexed,1) ->
         arg(1,Rules,Assoc), get_assoc(Name/Arity,Assoc,Candidates)
@@ -31,7 +36,7 @@ prove(Rules, Goal, proof(Id, Children)) :-
     functor(Head, Name, Arity),
     copy_term(Head-Premises, FreshHead-FreshPremises),
     unify_with_occurs_check(Goal, FreshHead),
-    maplist(prove(Rules), FreshPremises, Children).
+    maplist(prove(Rules,Scope), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
     ( ground(Goal), Goal = operator(Op,Ts,Hint,T), type_term(T) ->

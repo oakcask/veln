@@ -90,6 +90,25 @@ rule(arg_negative, compare_arg(contravariant,A,B), [assignable(B,A)]).
 rule(arg_invariant, compare_arg(invariant,A,B), [exact(A,B)]).
 rule(arg_irrelevant, compare_arg(irrelevant,_,_), []).
 
+% Source-local declarations supply their independently derived classifications.
+% Tag inclusion is separate from comparing the whole instantiated base.
+rule(assign_resolved_source,
+     assignable(adt(owner(resolved,I),I,As),adt(owner(resolved,I),I,Bs)),
+     [source_classes(I,Vs),source_arguments(Vs,As,Bs)]).
+rule(source_arguments_empty, source_arguments([],[],[]), []).
+rule(source_arguments_next, source_arguments([V|Vs],[A|As],[B|Bs]),
+     [compare_arg(V,A,B),source_arguments(Vs,As,Bs)]).
+rule(source_tag_base, assignable(singleton(adt(owner(resolved,I),I,As),_),adt(owner(resolved,I),I,Bs)),
+     [assignable(adt(owner(resolved,I),I,As),adt(owner(resolved,I),I,Bs))]).
+rule(source_set_base, assignable(finite_set(adt(owner(resolved,I),I,As),_),adt(owner(resolved,I),I,Bs)),
+     [assignable(adt(owner(resolved,I),I,As),adt(owner(resolved,I),I,Bs))]).
+rule(source_tag_tag, assignable(singleton(adt(owner(resolved,I),I,As),V),singleton(adt(owner(resolved,I),I,Bs),V)),
+     [assignable(adt(owner(resolved,I),I,As),adt(owner(resolved,I),I,Bs))]).
+rule(source_tag_set, assignable(singleton(adt(owner(resolved,I),I,As),V),finite_set(adt(owner(resolved,I),I,Bs),Vs)),
+     [variant_member(V,Vs),assignable(adt(owner(resolved,I),I,As),adt(owner(resolved,I),I,Bs))]).
+rule(source_set_set, assignable(finite_set(adt(owner(resolved,I),I,As),Vs),finite_set(adt(owner(resolved,I),I,Bs),Ws)),
+     [variant_subset(Vs,Ws),assignable(adt(owner(resolved,I),I,As),adt(owner(resolved,I),I,Bs))]).
+
 % Invariant and irrelevant arguments have only the reflexive join. Both
 % require exact admission before selecting a contributed meet as well.
 rule(join_source, join(adt(owner(demo,states),N,[A]),adt(owner(demo,states),N,[B]),

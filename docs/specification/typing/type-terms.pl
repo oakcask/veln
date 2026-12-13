@@ -1,4 +1,4 @@
-:- module(type_terms, [type_term/1, core_term/1, modeled_feature/1, modeled_type/1, builtin_labels/1]).
+:- module(type_terms, [type_term/1, core_term/1, modeled_feature/1, modeled_type/1, builtin_labels/1, scoped_comparable/3]).
 :- use_module(library(ordsets)).
 
 % Shape checks for resolved, ground inputs. A well-formed representation
@@ -109,7 +109,9 @@ modeled_feature(fixed_helpers).
 modeled_feature(generic_helpers).
 modeled_feature(collection_queries).
 modeled_feature(direct(Params,Result,Args)) :-
-    call_parameters(Params), type_term(Result), comparable_arguments(Params,Args).
+    modeled_feature(scoped_direct(none,Params,Result,Args)).
+modeled_feature(scoped_direct(S,Params,Result,Args)) :-
+    call_parameters(Params), type_term(Result), comparable_arguments(S,Params,Args).
 modeled_feature(invocation_row(row(Labels,[]))) :- maplist(builtin_effect,Labels).
 modeled_feature(direct(Params,Result,Args,Row)) :-
     modeled_feature(invocation_row(Row)), modeled_feature(direct(Params,Result,Args)).
@@ -124,42 +126,54 @@ call_parameters([]).
 call_parameters([rest(T)]) :- type_term(T).
 call_parameters([T|Ts]) :- type_term(T), call_parameters(Ts).
 
-comparable_arguments(_,[]).
-comparable_arguments([],[_|Args]) :- comparable_arguments([],Args).
-comparable_arguments([P|Ps],[arg(A,_)|Args]) :-
+comparable_arguments(_,_,[]).
+comparable_arguments(S,[],[_|Args]) :- comparable_arguments(S,[],Args).
+comparable_arguments(S,[P|Ps],[arg(A,_)|Args]) :-
     ( P = rest(T) -> Tail = [P] ; P = T, Tail = Ps ),
-    comparable_type(A,T),
-    comparable_arguments(Tail,Args).
+    scoped_comparable(S,A,T),
+    comparable_arguments(S,Tail,Args).
 
 % This gate decides scope only. A missing field is a modeled failure;
 % its absence must be detected by required_fields, not hidden here.
 comparable_field(Fs,K-T) :-
     ( memberchk(K-A,Fs) -> comparable_type(A,T) ; true ).
-comparable_type(A,T) :-
+comparable_type(A,T) :- scoped_comparable(none,A,T).
+
+scoped_comparable(S,A,T) :-
     ( A == T -> true
     ; primitive(A), primitive(T) -> true
-    ; A = record(Fs), T = record(Rs) -> modeled_feature(record_assignment(Fs,Rs))
-    ; A = fn(P,V,R,X), T = fn(Q,W,S,Y) ->
+    ; A = record(Fs), T = record(Rs) -> maplist(scoped_field(S,Fs),Rs)
+    ; A = fn(P,V,R,X), T = fn(Q,W,U,Y) ->
         modeled_feature(invocation_row(X)), modeled_feature(invocation_row(Y)),
-        comparable_callback(P,V,R,Q,W,S)
-    ; variant_pair(A,T) ).
+        comparable_callback(S,P,V,R,Q,W,U)
+    ; variant_pair(S,A,T) ).
+
+scoped_field(S,Fs,K-T) :-
+    ( memberchk(K-A,Fs) -> scoped_comparable(S,A,T) ; true ).
 
 % Arity and rest-shape disagreements are modeled refusals, not missing
 % metadata. For matching shapes, inspect the same direction as inputs/2.
-comparable_callback(P,V,R,Q,W,S) :-
+comparable_callback(S,P,V,R,Q,W,U) :-
     ( same_length(P,Q), functor(V,K,N), functor(W,K,N) ->
-        maplist(comparable_type,Q,P), comparable_type(R,S),
-        ( W = some(T) -> V = some(A), comparable_type(T,A) ; true )
+        maplist(scoped_comparable(S),Q,P), scoped_comparable(S,R,U),
+        ( W = some(T) -> V = some(A), scoped_comparable(S,T,A) ; true )
     ; true ).
 
 % Identical arguments need no variance information. A normalized proper
 % refinement of a two-variant builtin is always a singleton.
-variant_pair(A,T) :-
+variant_pair(S,A,T) :-
     variant_base(A,adt(O,N,As)), variant_base(T,adt(P,M,Bs)),
     ( As == Bs -> true
-    ; O == builtin, P == builtin, N == M,
+    ; O == builtin, P == builtin, N == M ->
       length(As,Arity), modeled_feature(immutable(N,Arity)),
-      maplist(comparable_type,As,Bs) ).
+      maplist(scoped_comparable(S),As,Bs)
+    ; S \== none, O = owner(resolved,N), O == P, N == M,
+      trie_lookup(S,source_classes(N),Vs), maplist(comparable_arg(S),Vs,As,Bs) ).
+
+comparable_arg(S,covariant,A,B) :- scoped_comparable(S,A,B).
+comparable_arg(S,contravariant,A,B) :- scoped_comparable(S,B,A).
+comparable_arg(_,invariant,_,_).
+comparable_arg(_,irrelevant,_,_).
 same_arguments(Args,T) :- variant_base(T,adt(_,_,Args)).
 variant_base(adt(O,N,Args),adt(O,N,Args)).
 variant_base(singleton(Base,_),Base).

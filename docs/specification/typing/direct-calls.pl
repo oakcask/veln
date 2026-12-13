@@ -3,10 +3,12 @@
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 :- use_module('source-payloads.pl').
+:- use_module('source-variance.pl').
 
 % A local callable can shadow a same-named function. Use the selected
 % declaration identity, never a lookup by spelling.
-index_calls(Index,Path,Facts) :- maplist(index(Index,Path),Facts).
+index_calls(Index,Path,Facts) :-
+    maplist(index(Index,Path),Facts), index_source_classes(Index,Facts).
 
 index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,_) ->
@@ -78,10 +80,10 @@ check_call(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects)
         ; invalid(Path,Id,arguments(Name,Ids,Ps,Evidence)) ),
         ( Actual == none -> Status = missing
         ; \+ complete(Actual,Result) -> invalid(Path,Id,result(Result,Actual))
-        ; maplist(argument,Args,As), modeled_feature(direct(Ps,Result,As)),
+        ; maplist(argument,Args,As), modeled_feature(scoped_direct(Index,Ps,Result,As)),
           supported(Mode,Ps,Result,As,Context) ->
           Goal = synth(direct(Key,Ps,Result,Row),call(Key,As),Result,Row),
-          outcome(Rules,Goal,Decision),
+          ( once(derive_scoped(Rules,Index,Goal,_)) -> Decision = accepted ; Decision = rejected ),
           ( Decision == accepted, Admitted == true -> Status = admitted, Expected = Labels
           ; Decision == rejected, Admitted == false -> Status = refused, Expected = []
           ; invalid(Path,Id,admission(Goal,Decision,Admitted)) ),
