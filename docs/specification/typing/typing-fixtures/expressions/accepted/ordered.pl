@@ -10,3 +10,4 @@ instantiate([rigid(ref(builtin,id),t)],
     [adt(builtin,'Dict',[int,adt(builtin,'Result',[string,adt(builtin,'List',[bool])])])],
     rigid(ref(builtin,id),t),
     adt(builtin,'Dict',[int,adt(builtin,'Result',[string,adt(builtin,'List',[bool])])])).
+recovered_argument(string,int,string,recovery,[],[]).

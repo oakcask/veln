@@ -453,6 +453,9 @@ rule(bind_tail, pattern_position([_,T],tail,T), []).
 
 % The slot is a path inside the selected value, outermost field first.
 % Carry provenance unchanged until a private signature would acquire a type.
+% On a conflicting primitive result the inner argument can still be
+% admitted. Neither the identity nor its consumer invokes a row.
+rule(recover_parameter, recovered_argument(T,_,T,recovery,[],[]), []).
 rule(publish_matching, publish_callback(exact,T,none,accepted,T), []).
 rule(publish_annotated, publish_callback(exact,T,some(T),accepted,T), []).
 rule(publish_incomplete, publish_callback(incompatible,_,none,rejected,none), []).

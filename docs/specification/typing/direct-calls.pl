@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/6]).
+:- module(direct_calls, [index_calls/3, check_call/6, check_recovery/4]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -18,7 +18,9 @@ index(Index,Path,Fact) :-
     ; Fact = omitted(Id,_,true) -> store(Index,Path,inferred_result(Id),true)
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
-        ( Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child) ; true )
+        ( Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child)
+        ; Fact = node(_,_,call,[C,Arg],_,_,Labels) -> store(Index,Path,unary(Id),invocation(C,Arg,Labels))
+        ; true )
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)
@@ -34,6 +36,31 @@ index(Index,Path,Fact) :-
 store(Index,Path,Key,Value) :-
     ( trie_lookup(Index,Key,_) -> invalid(Path,Key,duplicate_fact)
     ; trie_insert(Index,Key,Value) ).
+
+% A retained decision distinguishes parameter checking from a malformed
+% type list that exited before the consumer supplied any context. One
+% independently readable argument suffices; the other need not resolve.
+check_recovery(Rules,I,Path,Facts) :-
+    forall((member(node(F,N,call,[C,A],_,_,Effects),Facts),
+            trie_lookup(I,decision(N),decision(_,some(D),Arity,Ok,Es)),
+            trie_lookup(I,node(C),value(F,apply(Written),_,_)),
+            trie_lookup(I,binders(D),binders([X,Y],none)), Written = [_,_],
+            trie_lookup(I,signature(D),signature(_,[param(_,_,false,rigid(_,B))],_,_)),
+            nth0(J,[X,Y],B), nth0(J,Written,Text), explicit(Text,T), modeled_feature(literal(T)),
+            trie_lookup(I,unary(A),invocation(Inner,Arg,Row)),
+            trie_lookup(I,decision(A),decision(_,some(H),InnerArity,InnerOk,InnerEs)),
+            trie_lookup(I,node(Inner),value(F,apply([S]),_,_)),
+            trie_lookup(I,binders(H),binders([K],some(_))),
+            trie_lookup(I,signature(H),signature(_,[param(_,_,false,V)],V,_)), V = rigid(_,K),
+            explicit(S,U), modeled_feature(literal(U)), T \== U,
+            trie_lookup(I,node(Arg),value(F,_,_,U))),
+        ( trie_lookup(I,node(A),value(F,call,Expected,Actual)),
+          trie_lookup(I,node(Arg),value(F,_,Hint,_)),
+          ( Arity == true, InnerArity == true, InnerOk == true, InnerEs == [evidence(Arg,accepted)],
+            Hint == U, Actual == none, Ok == false, Es = [evidence(A,Status)],
+            \+ trie_lookup(I,instance(C),_), \+ trie_lookup(I,instance(Inner),_),
+            derive(Rules,recovered_argument(T,U,Expected,Status,Row,Effects),_) -> true
+          ; invalid(Path,N,recovered_argument(A,T,U,Expected)) ) )).
 
 check_call(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
     ( trie_lookup(Index,decision(Id),decision(Name,Origin,Arity,Admitted,Evidence)),
