@@ -352,7 +352,7 @@ An unannotated empty record can still become a dictionary. An unannotated
 function initializer need not have its final effects. Neither supplies a
 fixed type for this check. Within a `match` arm, ADT and variadic bindings
 can have an arm-local refinement, including through aliases. The checker
-skips those reads until the pattern premises are available. It still checks
+skips those reads rather than assuming no refinement. It still checks
 an outermost scrutinee and reads after the match.
 
 Each modeled literal or local read must have no children or direct effects. If a synthesized
@@ -368,7 +368,7 @@ body flag alone cannot establish the location or cause of a rejection.
 The CI summary divides checked nodes by **all** emitted expression nodes.
 It separates synthesis alone from compatible and incompatible roots and
 requires both root outcomes in the corpus. It reports unsupported forms,
-missing declarations (including nested pattern bindings), missing binding
+missing declarations (including unsupported pattern bindings), missing binding
 types and absent synthesis separately. None counts as a successful check. The [certificate tests](typing-facts-tests.pl)
 exercise corrupt observations and missing witnesses. These checks do not
 establish that every expected type was supplied or that every rejection
@@ -428,6 +428,24 @@ A failed body may retain an expected type different from the payload for
 recovery. Such projections do not count. Neither a successful projection
 nor an error mismatch determines whether leaving a deferred block was
 allowed: the facts do not identify that scope.
+
+### Pattern bindings
+
+In completed function bodies, `binding_type(T,Path,U)` derives the type `U`
+of a [binding](typing-fixtures/expressions/accepted/bindings.pl) from its
+scrutinee or initializer type `T`. An annotated let uses the observed
+expectation instead. `bind_whole` preserves the entire type. `bind_field`
+selects a field by label. `bind_payload` and `bind_singleton` use the builtin
+constructor positions: the sole payload for `Some`, `Ok` or `Err`; the element
+and the complete list for the head and tail of `Cons`. A mismatched position
+or missing label [does not derive a binding](typing-fixtures/expressions/rejected/bindings.pl).
+
+The certificate compares later reads by declaration key, even if an inner
+binding shadows an outer one. It counts reads, not patterns. Source constructors,
+unsupported patterns, unresolved roots and arm-local ADT refinements cannot
+establish a checked read here. A failed derivation is not by itself evidence
+of a compiler rejection. The model assumes name resolution and does not
+verify exhaustiveness or scope.
 
 ### Match results
 

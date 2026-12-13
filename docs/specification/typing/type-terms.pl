@@ -58,6 +58,7 @@ modeled_feature(propagate(E,F)) :- ( E == F -> type_term(E) ; primitive(E), prim
 modeled_feature(declared(T)) :- T = fn(_,none,_,Row), type_term(T), modeled_feature(invocation_row(Row)).
 modeled_feature(scheme(B,Ts,Row)) :-
     modeled_feature(invocation_row(Row)), maplist(modeled_template(B),Ts).
+modeled_feature(binding_path(T,Ps)) :- type_term(T), is_list(Ps), maplist(binding_step,Ps).
 modeled_feature(local(T)) :- type_term(T).
 modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(fixed_helpers).
@@ -111,3 +112,6 @@ stable_field(_-T) :- stable_element(T).
 modeled_template(B,B).
 modeled_template(_,T) :- primitive(T).
 modeled_template(B,adt(_,_,As)) :- maplist(modeled_template(B),As).
+
+binding_step(field(K)) :- atom(K).
+binding_step(payload(V,I)) :- memberchk(V,['Some','Ok','Err','Cons']), memberchk(I,[only,head,tail]).

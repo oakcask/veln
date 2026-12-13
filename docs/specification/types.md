@@ -2291,6 +2291,8 @@ report `type.inference_ambiguous` when a concrete scrutinee type is required.
 The JSON details identify the match scrutinee slot, candidate domains, and
 constructor-pattern domain constraint.
 
+The [binding rules](typing/README.md#pattern-bindings) check `bind_whole`,
+`bind_field` and `bind_payload` for reads with known pattern origins.
 A binding pattern has the scrutinee type. `Some(value)`,
 `Option::Some(value)`, `Ok(value)`, `Result::Ok(value)`, `Err(error)`,
 `Result::Err(error)`, `Cons(head, tail)`, and `List::Cons(head, tail)`, and

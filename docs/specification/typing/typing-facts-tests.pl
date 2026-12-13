@@ -215,6 +215,22 @@ test(corrupt_try, [forall(member(case(Hint,Actual,Error,Problem),[
         node(1,2,try,[3],int,Actual,[]),
         node(1,3,name([x]),[],adt(builtin,'Result',[Hint,string]),adt(builtin,'Result',[int,Error]),[])],_).
 
+test(nested_bindings_from_source) :-
+    module_facts("fn inspect(x: Option<{a: Int}>) -> Int\n  match x\n    Some({a: y}) => y\n    None => 0\n  end\nend\nfn select(x: {a: Int}) -> Int\n  let {a: v} = x\n  v\nend\nfn scoped(x: Option<Int>) -> Int\n  match x\n    Some(n) => begin\n      let m = n\n      m\n    end\n    None => 1\n  end\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"0 without a declaration")),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 6")),
+    assertion(sub_string(Summary,_,_,_,"compatible local: 1")).
+
+test(corrupt_pattern_read, [forall(member(Pattern-Type,[
+        variant(['Err'],[binding(k,x)])-int,
+        variant(['Result','Ok'],[binding(k,x)])-string])),
+        throws(error(invalid_certificate(test,4,synthesis(local(k,x),Type)),_))]) :-
+    B = adt(builtin,'Result',[int,string]),
+    certificate([signature(1,f,[param(p,x,false,B)],Type,[],false),
+        node(1,2,match,[3,4],Type,Type,[]),arm(2,4,Pattern),
+        node(1,3,local(p,x),[],none,B,[]),node(1,4,local(k,x),[],Type,Type,[])],_).
+
 test(match_from_source) :-
     module_facts("fn result(flag: Bool) -> Int\n  match flag\n    true => 1\n    false => 2\n  end\nend\nfn wrong(flag: Bool) -> Int\n  match flag\n    true => 1\n    false => false\n  end\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
     certificate(Facts,Summary),
