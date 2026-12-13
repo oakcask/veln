@@ -21,29 +21,24 @@ and addition, and keep the relations pure and occurs-checked. Extend
 `modeled_feature/1` and both positive and negative fixtures when expanding
 the domain. Report unmodeled pairs separately; never count them as agreement.
 
-## Local expression certificates
+## Extend local expression certificates
 
-Check [inference](../specification/types.md#inference-rules) against
+Extend the [literal checker](../specification/typing/README.md#local-expression-certificates)
+to check [inference](../specification/types.md#inference-rules) against
 [versioned module facts](../specification/typing/README.md#versioned-typing-facts).
-Start with scalar literals in the function-body observations. Check synthesized
-type and absence of direct effects even on failed bodies. Compare actual value
-compatibility with a known scalar return or let annotation at a direct root;
-do not attribute an unrelated body failure to a locally successful judgement.
-Fail on a wrong synthesis or an incompatible root in a successful body. Require
-both a positive and negative witness, and reject corrupt certificates in tests.
+For each new family derive the result from resolved inputs and child facts.
+Check compatible and incompatible contexts, including corrupt observations.
+Require independent evidence of the rejected judgement before reporting a
+false rejection: a failed body can contain unrelated errors. Compare ground
+types and admission rather than diagnostic codes.
 
-Use a fact-independent relation for synthesis and checking. Include all tracked
-cases, sources and expression forms in CI and report counts and a percentage
-with the entire emitted expression population as denominator. Target 5% for
-literals, 60% across all planned expression families; neither is a proof of
-correctness. Show unsupported forms and missing observations separately from
-successful checks. Compare ground types and admission, not diagnostic codes:
-recovery and unrelated diagnostics do not identify the same local judgement.
+Target 60% of all emitted expression nodes across the planned families.
+Keep the full denominator, with missing and unsupported cases distinct from
+success. Report coverage and ledger changes with each expansion.
 
-Subsequent families: local references and annotated bindings, calls including
+Remaining families: local references and annotated bindings, calls including
 prelude helpers and generic instantiation, record fields, collection elements,
 function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
-operations, operators, recovery and unresolved external definitions. Report
-coverage and ledger changes with each expansion. Use separate proposals for
-transitive evidence and program-level inference.
+operations, operators, recovery and unresolved external definitions.
+Use separate proposals for transitive evidence and program-level inference.

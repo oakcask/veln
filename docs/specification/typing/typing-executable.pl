@@ -1,5 +1,6 @@
 :- use_module('typing-comparison.pl').
 :- use_module('typing-model.pl').
+:- use_module('certificates.pl').
 :- use_module('typing-rules-export.pl').
 :- use_module('../executable-spec-source.pl').
 :- use_module(library(time)).
@@ -12,6 +13,8 @@ main(Args) :-
     directory_file_path(Directory, 'type-relations.pl', Path),
     call_with_time_limit(10, run(Args, Directory, Path)).
 
+run(['--certificates'], _, Path) :- !,
+    read_rules(Path, Rules), check_certificates(Rules, user_input).
 run(['--compare'], Directory, Path) :- !, read_rules(Path, Rules), compare_compiler(Rules, Directory).
 run(['--rules'], _, Path) :- !, export_rules(Path, current_output).
 run(['--check'], Directory, Path) :- !,
@@ -21,9 +24,11 @@ run(['--check'], Directory, Path) :- !,
     directory_file_path(Directory, 'typing-fixtures/bounds', Bounds),
     maplist(check_group(Bounds, Rules), [accepted, rejected]),
     directory_file_path(Directory, 'typing-fixtures/rows', Rows),
-    maplist(check_group(Rows, Rules), [accepted, rejected, unmodeled]).
+    maplist(check_group(Rows, Rules), [accepted, rejected, unmodeled]),
+    directory_file_path(Directory, 'typing-fixtures/expressions', Expressions),
+    maplist(check_group(Expressions, Rules), [accepted, rejected, unmodeled]).
 run(_, _, _) :-
-    writeln(user_error, 'usage: swipl -q -s docs/specification/typing/typing-executable.pl -- --check|--rules|--compare'),
+    writeln(user_error, 'usage: swipl -q -s docs/specification/typing/typing-executable.pl -- --check|--rules|--compare|--certificates'),
     halt(2).
 
 check_group(Root, Rules, Expected) :-

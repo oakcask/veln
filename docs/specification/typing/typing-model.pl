@@ -12,7 +12,10 @@ derive(Rules, Goal, proof(Id, Children)) :-
     maplist(derive(Rules), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), row_operands(Goal,Rows), maplist(row_shape,Rows) ->
+    ( ground(Goal), expression_goal(Goal,Expr,T,Row), type_term(T), row_shape(Row) ->
+        ( modeled_feature(Expr), modeled_feature(literal(T)) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
+    ; ground(Goal), row_operands(Goal,Rows), maplist(row_shape,Rows) ->
         ( modeled_feature(effect_rows), maplist(known_row(Rules),Rows) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
     ; ground(Goal), operands(Goal, Types), maplist(type_term, Types) ->
@@ -38,3 +41,6 @@ row_operands(compose(A,B,C), [A,B,C]).
 row_operands(substitute_row(A,B,C), [A,B,C]).
 row_operands(solve_row(P,A,B,U,S,I), [P,A,B,U,S,I]).
 row_operands(result_only(L,S,I), [row(L,[]),S,I]).
+
+expression_goal(synth([],literal(K),T,R),literal(K),T,R).
+expression_goal(check([],literal(K),T,R),literal(K),T,R).

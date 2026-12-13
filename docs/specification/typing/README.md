@@ -7,8 +7,8 @@ update-when: The executable typing rules, resolved term shapes, rule IDs, fixtur
 
 # Executable typing model
 
-The model checks a small part of [assignment compatibility](../types.md#compatibility-and-limits)
-independently of the compiler. The prose defines Veln behavior. The rules and
+The model checks selected [type relations](../types.md#compatibility-and-limits),
+effect rows and expression judgements independently of the compiler. The prose defines Veln behavior. The rules and
 fixtures test that reading of the prose; the Markdown view is a projection of
 the rules, not independent evidence.
 
@@ -188,7 +188,7 @@ outside the relation.
   exhausted proof search depth or timeout fails the check, not the judgement.
   Each command has a ten-second limit and proof search uses a Prolog depth
   limit of 512.
-- The comparison does not resolve names, type expressions or
+- The comparison does not resolve names, infer whole function bodies or
   compare diagnostics. Passing fixtures and comparisons show finite agreement,
   not equivalence to the implementation or a proof for all inputs.
 
@@ -262,3 +262,38 @@ Markers include cases with no source. This checks individual modules, not the
 harness's project assembly, generated inputs, import resolution or process
 exit status. File paths are repository relative. Input order and IDs are
 stable for identical inputs, not across source edits.
+
+## Local expression certificates
+
+Run the [certificate checker](certificates.pl) on the same versioned stream:
+
+```sh
+target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -- --certificates
+```
+
+For the [literal forms](typing-fixtures/expressions/accepted/literals.pl),
+`synth([],literal(Kind),Type,Row)` derives the type without compiler facts.
+`synth_int`, `synth_float`, `synth_bool`, `synth_string` and `synth_unit`
+each give the corresponding scalar type and an empty row. `check_synth`
+requires the synthesized type to be assignable to the expectation. For
+example, checking an integer against `float` [fails](typing-fixtures/expressions/rejected/literals.pl);
+the expectation does not convert the value.
+
+Each literal node must have no children or direct effects. If a synthesized
+type is present it must match the rule, even in a failed function body.
+A root must immediately precede its node. Check compatibility for an
+annotated single-name `let` with an observed scalar expectation, or an
+expression root whose observed expectation matches the scalar return type.
+Other roots can be discarded expressions or occur in deferred bodies.
+An incompatible root requires a failed body. A compatible root does not
+require a successful body: an unrelated expression may have failed. The
+body flag alone cannot establish the location or cause of a rejection.
+
+The CI summary divides checked literals by **all** emitted expression nodes.
+It separates synthesis alone from compatible and incompatible roots and
+requires both root outcomes in the corpus. Nonliteral forms and literals
+without a synthesized type are reported separately as unmodeled. Neither
+counts as a successful check. The [certificate tests](typing-facts-tests.pl)
+exercise corrupt observations and missing witnesses. These checks do not
+establish that every expected type was supplied or that every rejection
+was justified.

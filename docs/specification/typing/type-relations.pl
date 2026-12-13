@@ -115,3 +115,13 @@ rule(residual_needed, residual([A|As],[no|Bs],[A|Cs]), [residual(As,Bs,Cs)]).
 rule(call_row, solve_row(P,A,B,U,S,I),
      [compose(A,B,C),row_bits(C,X),row_bits(P,Y),residual(X,Y,Z),row_bits(S,Z),includes_row(S,U),compose(P,S,I)]).
 rule(result_row, result_only(L,row([],[]),row(L,[])), [labels(L,_,_)]).
+
+% Inference rules: a literal synthesizes without an expected type. An
+% expectation adds a compatibility obligation; it never changes the value.
+rule(synth_int,    synth(_,literal(int),int,row([],[])), []).
+rule(synth_float,  synth(_,literal(float),float,row([],[])), []).
+rule(synth_bool,   synth(_,literal(bool),bool,row([],[])), []).
+rule(synth_string, synth(_,literal(string),string,row([],[])), []).
+rule(synth_unit,   synth(_,literal(unit),unit,row([],[])), []).
+rule(check_synth, check(Env,Expr,Expected,Row),
+     [synth(Env,Expr,Actual,Row),assignable(Actual,Expected)]).

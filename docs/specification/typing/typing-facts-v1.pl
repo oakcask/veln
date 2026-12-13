@@ -1,5 +1,6 @@
 % Wire vocabulary for typing_facts(1). Add a new version for a changed shape.
-:- module(typing_facts_v1, [read_header/1, read_fact/2]).
+:- module(typing_facts_v1, [read_header/1, read_fact/2, fold_corpus/5]).
+:- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
@@ -68,3 +69,24 @@ field(Name-T) :- atom(Name), type(T).
 alternative(alternative(Name, Args, Variant)) :- atom(Name), maplist(type, Args), atom(Variant).
 rest(none).
 rest(some(T)) :- type(T).
+
+% Boundaries and totals are checked even if the consumer ignores a fact.
+fold_corpus(Stream, Step, Initial, Final, Totals) :-
+    read_header(Stream),
+    ( consume(Stream, Step, outside, totals(0,0,0), Totals, Initial, Final) -> true
+    ; throw(error(invalid_corpus, 'Check source boundaries and counts in --corpus output')) ).
+
+consume(Stream, Step, Scope, totals(C,S,N), Totals, State, Final) :-
+    read_fact(Stream, Fact),
+    ( Fact = end_corpus(C,S) ->
+        Scope == outside, C > 0, S > 0, N > 0,
+        read_term(Stream,Tail,[]), Tail == end_of_file, at_end_of_stream(Stream),
+        Totals = totals(C,S,N), Final = State
+    ; ( Fact = case(_) -> Scope == outside, Next = outside, C1 is C+1, S1 = S, N1 = N
+      ; Fact = source(_,_) -> Scope == outside, Next = inside, C1 = C, S1 is S+1, N1 = N
+      ; Fact = invalid_utf8(_) -> Scope == outside, Next = outside, C1 = C, S1 is S+1, N1 = N
+      ; Scope == inside, C1 = C, S1 = S,
+        ( Fact == end_source -> Next = outside ; Next = inside ),
+        ( Fact = node(_,_,_,_,_,_,_) -> N1 is N+1 ; N1 = N ) ),
+      once(call(Step,Fact,State,Updated)),
+      consume(Stream,Step,Next,totals(C1,S1,N1),Totals,Updated,Final) ).
