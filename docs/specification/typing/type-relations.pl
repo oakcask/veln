@@ -190,3 +190,12 @@ rule(instance_adt, instantiate(B,X,adt(O,N,As),adt(O,N,Ts)), [instantiate_all(B,
 rule(instance_empty, instantiate_all(_,_,[],[]), []).
 rule(instance_next, instantiate_all(B,X,[A|As],[T|Ts]),
      [instantiate(B,X,A,T),instantiate_all(B,X,As,Ts)]).
+
+% Projection survives even when the error cannot be propagated.
+rule(synth_try, synth([],try(R),T,row([],[])), [result_parts(R,T,_)]).
+rule(try_error, synth(propagate(F),try(R),T,row([],[])),
+     [result_parts(R,T,E),assignable(E,F)]).
+rule(result_base, result_parts(adt(builtin,'Result',[T,E]),T,E), []).
+rule(result_ok, result_parts(singleton(adt(builtin,'Result',[T,E]),'Ok'),T,E), []).
+rule(result_err, result_parts(singleton(adt(builtin,'Result',[T,E]),'Err'),T,E), []).
+rule(result_both, result_parts(finite_set(adt(builtin,'Result',[T,E]),['Err','Ok']),T,E), []).

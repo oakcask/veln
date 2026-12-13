@@ -186,8 +186,9 @@ outside the relation.
   declared features, even if both operands are identical.
 - An invalid input shape, empty fixture group or file, invalid rule source,
   exhausted proof search depth or timeout fails the check, not the judgement.
-  Each command has a ten-second limit and proof search uses a Prolog depth
-  limit of 512.
+  Corpus verification (`--certificates`) has a 25-second limit inside the
+  workflow's 30-second bound. Other commands have a ten-second limit.
+  The depth limit for `outcome/3` is 512.
 - The comparison does not resolve names, infer whole function bodies or
   compare diagnostics. Passing fixtures and comparisons show finite agreement,
   not equivalence to the implementation or a proof for all inputs.
@@ -392,6 +393,21 @@ Without `else`, it checks unit branch contexts instead. In inference mode,
 branch results can provide context to later branches. Missing parent and
 child observations, unequal composite joins and the statements producing
 each branch value are not established by this judgement.
+
+### Postfix projection
+
+For [result propagation](../types.md#result-propagation), `synth_try`
+projects the exact success type even from an `Err` singleton. `try_error`
+also checks error assignment. The [certificate](propagation-certificates.pl)
+requires a complete enclosing `Result` and an equal error type or two
+primitive errors. Incompatible errors require a failed body. A success
+expectation supplies the first argument of the operand expectation, with
+the enclosing error as its second. No effect belongs to projection itself.
+
+A failed body may retain an expected type different from the payload for
+recovery. Such projections do not count. Neither a successful projection
+nor an error mismatch determines whether leaving a deferred block was
+allowed: the facts do not identify that scope.
 
 ### Record initializers
 

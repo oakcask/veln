@@ -2873,6 +2873,7 @@ cases cover direct and nested alias exposure.
 
 ### Result propagation
 
+The [postfix projection check](typing/README.md#postfix-projection) covers `synth_try` and `try_error`.
 Postfix `?` unwraps the success type `T` from an operand whose type is
 `Result<T, E>`. It uses the existing propagation context rules, including the
 prohibition inside a deferred block described above. When the enclosing
