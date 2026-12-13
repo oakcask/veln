@@ -992,6 +992,27 @@ test(corrupt_target, [forall(member(case(K,Hint,A,Row),[
     certificate([signature(1,f,[],string,[],false),node(1,2,call,[3,4],string,string,[]),
         node(1,3,K,[],Hint,A,Row),helper(3,int_to_string),node(1,4,int,[],int,int,[])],_).
 
+callback_instance(Prefix,Label,Facts) :-
+    atomics_to_string(["fn apply<T, U, effect E>(f: fn(T) -> U effects [",Prefix,"...E], x: T) -> U effects [",Prefix,"...E]\n f(x)\nend\nfn text(x: Int) -> String",Label,"\n int_to_string(x)\nend\nfn answer() -> String effects [stdio]\n apply<Int, String>(text, 42)\nend\nfn bad() -> String\n 1\nend\nfn good() -> Int\n 1\nend\n"],Source),
+    module_facts(Source,Facts).
+
+test(closed_callback_solution, [forall(member(case(Fixed,Label,Solution),[
+        case("","",[]),case(""," effects [stdio]",[stdio]),case("stdio, "," effects [stdio]",[])]))]) :-
+    callback_instance(Fixed,Label,Facts),
+    assertion(memberchk(instance(_,[int,string],[bind('$explicit_call_row',Solution)],string),Facts)),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"1 admitted, 0 refused")).
+
+test(corrupt_effect_solution, [forall(member(Wrong,[[],[net],[stdio,net]])),
+        throws(error(invalid_certificate(test,_,row_argument(_, [stdio],_,Wrong)),_))]) :-
+    callback_instance(""," effects [stdio]",Facts),
+    selectchk(instance(C,Ts,[bind(B,[stdio])],R),Facts,instance(C,Ts,[bind(B,Wrong)],R),Changed),
+    certificate(Changed,_).
+
+test(corrupt_invocation_row, [throws(error(invalid_certificate(test,_,direct_effects([stdio],[])),_))]) :-
+    callback_instance("stdio, "," effects [stdio]",Facts),
+    selectchk(node(F,N,call,C,string,string,[stdio]),Facts,node(F,N,call,C,string,string,[]),Changed),
+    certificate(Changed,_).
+
 test(single_instance_from_source) :-
     module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn run() -> Int\n  id(1)\n  id<Int>(2)\n  false\nend\nfn ok() -> Int\n  1\nend\n",Facts),
     certificate(Facts,Summary),

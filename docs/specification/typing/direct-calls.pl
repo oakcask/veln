@@ -36,10 +36,11 @@ store(Index,Path,Key,Value) :-
 
 check_call(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
     ( trie_lookup(Index,decision(Id),decision(Name,Origin,Arity,Admitted,Evidence)),
-      signature(Index,Origin,Name,Key,Source,Declared),
+      signature(Index,Origin,Name,Key,Raw,Open),
+      Children = [Callee|Ids],
+      close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
       sort(Declared,Labels), maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
       modeled_feature(invocation_row(Row)),
-      Children = [Callee|Ids],
       call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,Result) ->
         ( matches_arity(Ps,Ids) -> Count = true ; Count = false ),
         ( Count == Arity -> true ; invalid(Path,Id,arity(Count,Arity)) ),
@@ -60,6 +61,44 @@ check_call(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),Stat
         ; Status = unsupported )
     ; Status = unsupported ).
 
+% Only a declaration-owned row in positive callback position is solved here.
+% Nested/negative bounds and open argument rows are not closed observations.
+close_signature(Rules,I,Path,Id,F,Key,C,Ids,source(Ps,R),Declared,source(Closed,R),Labels) :-
+    trie_lookup(I,binders(Key),binders(_,some(Binder))), !,
+    trie_lookup(I,instance(C),instance(_,[bind(B,Observed)],_)),
+    atom_concat('...',Binder,Tail),
+    maplist(lower_bound(I,F,Tail),Ps,Ids,Bounds),
+    exclude(==(none),Bounds,Inputs),
+    Inputs = [_|_], modeled_feature(callback_bounds(Inputs)),
+    once(derive(Rules,callback_solution(Inputs,Bits),_)),
+    builtin_labels(Universe),
+    findall(L,(nth1(N,Bits,yes),nth1(N,Universe,L)),Solved),
+    ( trie_lookup(I,applied(C),_) -> Expected = '$explicit_call_row' ; Expected = Binder ),
+    sort(Observed,Actual), sort(Solved,Least),
+    ( B == Expected, Actual == Least -> true ; invalid(Path,Id,row_argument(Expected,Least,B,Observed)) ),
+    maplist(close_callback(Tail,Least),Ps,Closed),
+    close_labels(Tail,Least,Declared,Labels).
+close_signature(_,_,_,_,_,_,_,_,Source,Declared,Source,Declared).
+
+lower_bound(I,F,Tail,fn(_,_,_,effects(Row)),N,bound(A,P)) :-
+    selectchk(Tail,Row,Fixed), !,
+    trie_lookup(I,node(N),value(F,_,_,fn(_,_,_,effects(Labels)))),
+    observed_row(Fixed,_), observed_row(Labels,_),
+    builtin_labels(Universe),
+    maplist(bits(Labels,Fixed),Universe,A,P).
+lower_bound(_,_,_,_,_,none).
+
+bits(Labels,Fixed,L,A,P) :-
+    ( memberchk(L,Labels) -> A = yes ; A = no ),
+    ( memberchk(L,Fixed) -> P = yes ; P = no ).
+
+close_callback(Tail,S,fn(P,V,T,effects(Row)),fn(P,V,T,effects(Closed))) :- !,
+    close_labels(Tail,S,Row,Closed).
+close_callback(_,_,T,T).
+
+close_labels(Tail,S,Row,Closed) :-
+    ( selectchk(Tail,Row,Fixed) -> append(Fixed,S,All), sort(All,Closed) ; Closed = Row ).
+
 effect_ref(Name,ref(builtin,Name)).
 
 signature(Index,some(Key),Name,Key,source(Templates,Return),Declared) :-
@@ -67,6 +106,12 @@ signature(Index,some(Key),Name,Key,source(Templates,Return),Declared) :-
     parameters(Params,Templates).
 signature(_,prelude,Name,prelude(Name),prelude,[]).
 
+call_types(_,Index,Path,Id,F,selected(Key,Name),Callee,source(Templates,Return),row_only,Ps,T) :-
+    trie_lookup(Index,binders(Key),binders([],some(_))),
+    trie_lookup(Index,instance(Callee),instance([],_,Reported)),
+    trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
+    ground_type(Return,T), maplist(ground_parameter,Templates,Ps),
+    ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
 call_types(_,Index,_,_,F,selected(Key,Name),Callee,source(Templates,Return),fixed,Ps,T) :-
     \+ trie_lookup(Index,binders(Key),_),
     \+ trie_lookup(Index,instance(Callee),_),
@@ -76,7 +121,8 @@ call_types(_,Index,_,_,F,selected(Key,Name),Callee,source(Templates,Return),fixe
     ( trie_lookup(Index,inferred_result(Key),true) -> \+ sub_term(fn(_,_,_,_),T) ; true ),
     maplist(ground_parameter,Templates,Ps).
 call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
-    trie_lookup(Index,instance(Callee),instance(Xs,[],Reported)),
+    trie_lookup(Index,instance(Callee),instance(Xs,Rows,Reported)),
+    ( trie_lookup(Index,binders(Key),binders(_,some(_))) -> true ; Rows == [] ),
     maplist(complete,Xs,Args),
     scheme(Rules,Index,Key,Source,Names,Bs,Types),
     ( same_length(Bs,Args) -> true ; invalid(Path,Id,type_arguments(Names,Args)) ),
@@ -85,14 +131,15 @@ call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
     ; trie_lookup(Index,node(Callee),value(F,apply(Texts),_,_)),
       trie_lookup(Index,applied(Callee),Child),
       trie_lookup(Index,node(Child),value(F,name([Name]),_,_)),
-      maplist(explicit,Texts,Expected), Mode = explicit,
+      maplist(explicit,Texts,Expected),
+      ( Rows == [] -> Mode = explicit ; Mode = explicit_row ),
       ( same_length(Expected,Args) -> maplist(check_argument(Path,Id),Expected,Args)
       ; invalid(Path,Id,type_arguments(Expected,Args)) ) ),
     once(derive(Rules,instantiate_all(Bs,Args,Types,[T|Ps]),_)),
     ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
 
 scheme(_,Index,Key,source(Templates,Return),Names,Bs,Types) :-
-    trie_lookup(Index,binders(Key),binders(Names,none)),
+    trie_lookup(Index,binders(Key),binders(Names,_)),
     maplist(complete,[Return|Templates],Types), declaration_binders(Names,Types,Bs).
 scheme(Rules,_,prelude(Name),prelude,Names,Bs,[Return|Templates]) :-
     modeled_feature(generic_helpers),
@@ -110,7 +157,9 @@ explicit('Bool',bool).
 explicit('Float',float).
 explicit('()',unit).
 
+supported(row_only,_,_,_,_).
 supported(fixed,_,_,_,_).
+supported(explicit_row,_,_,_,_).
 supported(explicit,_,_,_,_).
 supported(inferred(Bs,[Return|Templates]),Ps,T,Args,Context) :-
     maplist(sourced(Templates,Return,Ps,T,Args,Context),Bs).
@@ -148,7 +197,7 @@ arguments(_,_,[],_,[],_,[]).
 arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],Mode,[arg(A,S)|Args]) :-
     ( P = rest(T) -> Types = [P] ; T = P, Types = Ps ),
     trie_lookup(Index,node(Id),value(F,_,E,A)),
-    ( E == none -> Mode = inferred(_,_) ; complete(E,T) ),
+    ( E == none -> ( Mode = inferred(_,_) ; Mode == row_only ; Mode == explicit_row, T = fn(_,_,_,_) ) ; complete(E,T) ),
     arguments(Index,F,Ids,Types,Evidence,Mode,Args).
 arguments(Index,F,[Id|Ids],[],[],Mode,[arg(A,extra)|Args]) :-
     trie_lookup(Index,node(Id),value(F,_,none,A)),

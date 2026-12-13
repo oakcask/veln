@@ -1,4 +1,4 @@
-:- module(type_terms, [type_term/1, core_term/1, modeled_feature/1, modeled_type/1]).
+:- module(type_terms, [type_term/1, core_term/1, modeled_feature/1, modeled_type/1, builtin_labels/1]).
 :- use_module(library(ordsets)).
 
 % Shape checks for resolved, ground inputs. A well-formed representation
@@ -75,6 +75,7 @@ modeled_feature(record_assignment(Fs,Rs)) :- maplist(comparable_field(Fs),Rs).
 modeled_feature(fields([F|Fs])) :- type_term(record([F|Fs])).
 modeled_feature(field(Fs)) :- type_term(record(Fs)).
 modeled_feature(template(B,T)) :- B = rigid(_,_), modeled_template(B,T).
+modeled_feature(callback_bounds([B|Bs])) :- maplist(callback_bits,[B|Bs]).
 modeled_feature(ordered(Bs,Xs,Ts)) :-
     Bs = [_|_], same_length(Bs,Xs), maplist(type_term,Xs),
     maplist(rigid_name,Bs,Ns), sort(Ns,Unique), same_length(Ns,Unique),
@@ -107,8 +108,10 @@ modeled_feature(direct(Params,Result,Args,Row)) :-
     modeled_feature(invocation_row(Row)), modeled_feature(direct(Params,Result,Args)).
 modeled_feature(source(Name)) :- member(Name,['Producer','Consumer','Fixed','Ignored','Twice']).
 
-builtin_effect(ref(builtin,Name)) :-
-    memberchk(Name,[stdio,fs,net,db,time,random,process,concurrency]).
+builtin_labels([stdio,fs,net,db,time,random,process,concurrency]).
+builtin_effect(ref(builtin,Name)) :- builtin_labels(Labels), memberchk(Name,Labels).
+callback_bits(bound(A,P)) :- builtin_labels(Labels), same_length(Labels,A), same_length(A,P),
+    append(A,P,Bits), forall(member(Bit,Bits),memberchk(Bit,[yes,no])).
 
 call_parameters([]).
 call_parameters([rest(T)]) :- type_term(T).
