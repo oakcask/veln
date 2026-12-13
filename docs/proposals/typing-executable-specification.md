@@ -62,3 +62,13 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Immutable builtin arguments
+
+At direct calls and record fields, compare corresponding arguments of
+`Option`, `Result`, `List`, `Vec` and `Dict` covariantly according to
+[assignment](../specification/types.md#compatibility-and-limits). For a
+refined builtin, require both variant inclusion and argument assignment.
+Distinguish both positions of binary constructors and reversed width; do not
+infer source variance from the displayed type name. Check the projected
+rules, positive and negative fixtures, and corrupt admission facts.
