@@ -4,67 +4,15 @@ on:
   push:
     branches:
       - main
-    paths:
-      - .github/workflows/test--rust.yaml
-      - .config/nextest.toml
-      - .github/actions/cached-cargo-tool/action.yaml
-      - .github/actions/cargo-dependencies/action.yaml
-      - workflow-scripts/install-ubuntu-packages.mjs
-      - .github/actions/cargo-workflow-scripts/action.yaml
-      - .github/actions/nextest/action.yaml
-      - .github/actions/setup-jdk/action.yaml
-      - Cargo.lock
-      - Cargo.toml
-      - docs/specification/executable-spec-source.pl
-      - docs/specification/source-surface-executable.pl
-      - docs/specification/source-surface-grammar-export.pl
-      - rust-toolchain.toml
-      - scripts/agent-run
-      - scripts/ci-run
-      - workflow-scripts/run-nextest.sh
-      - crates/**/Cargo.toml
-      - crates/**/*.rs
-      - crates/veln-backend-jvm/src/runtime/*.java.inc
-      - crates/veln-backend-jvm/test-support/**
-      - crates/veln-stdlib/veln/**
-      - examples/specification/**
-      - examples/test-support/**
-      - tests/toolchain-cases/**
-      - tools/**/Cargo.toml
-      - tools/**/*.rs
   pull_request:
-    paths:
-      - .github/workflows/test--rust.yaml
-      - .config/nextest.toml
-      - .github/actions/cached-cargo-tool/action.yaml
-      - .github/actions/cargo-dependencies/action.yaml
-      - workflow-scripts/install-ubuntu-packages.mjs
-      - .github/actions/cargo-workflow-scripts/action.yaml
-      - .github/actions/nextest/action.yaml
-      - .github/actions/setup-jdk/action.yaml
-      - Cargo.lock
-      - Cargo.toml
-      - docs/specification/executable-spec-source.pl
-      - docs/specification/source-surface-executable.pl
-      - docs/specification/source-surface-grammar-export.pl
-      - rust-toolchain.toml
-      - scripts/agent-run
-      - scripts/ci-run
-      - workflow-scripts/run-nextest.sh
-      - crates/**/Cargo.toml
-      - crates/**/*.rs
-      - crates/veln-backend-jvm/src/runtime/*.java.inc
-      - crates/veln-backend-jvm/test-support/**
-      - crates/veln-stdlib/veln/**
-      - examples/specification/**
-      - examples/test-support/**
-      - tests/toolchain-cases/**
-      - tools/**/Cargo.toml
-      - tools/**/*.rs
 
 permissions:
   actions: read
   contents: read
+
+concurrency:
+  group: rust-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -72,12 +20,12 @@ env:
   NEXTEST_VERSION: "0.9.146"
   # renovate: datasource=github-releases depName=taiki-e/cargo-llvm-cov
   LLVM_COV_VERSION: "0.9.1"
-  # Keep each suite's slowest shard near twice the clean-build cost.
+  # Partition only targets whose prior test runtime exceeds this budget.
   NEXTEST_TARGET_SECONDS: "90"
-  # Start each suite with four shards until a successful main run has split timings.
+  # Cold-start partition count for generated toolchain tests; packages start at one.
   NEXTEST_FALLBACK_SHARDS: "4"
-  # Shared across workspace tests and generated toolchain fixtures.
-  NEXTEST_MAX_SHARDS: "16"
+  # Total matrix jobs, including package groups and generated toolchain partitions.
+  NEXTEST_MAX_SHARDS: "10"
 
 jobs:
   plan-test-shards:
@@ -85,8 +33,11 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      has_tests: ${{ steps.plan.outputs.has_tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - name: Prepare Rust workflow scripts
         id: workflow-scripts
         uses: ./.github/actions/cargo-workflow-scripts
@@ -94,7 +45,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ steps.workflow-scripts.outputs.binary }} plan-nextest-shards
+        run: bash scripts/agent-run ${{ steps.workflow-scripts.outputs.binary }} plan-nextest-shards
 
   seed-cache:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -113,10 +64,13 @@ jobs:
   test:
     name: ${{ matrix.suite }} shard ${{ matrix.shard }}
     needs: plan-test-shards
+    if: needs.plan-test-shards.outputs.has_tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      # Leave account-wide runner slots for doctests and other workflows.
+      max-parallel: 8
       matrix: ${{ fromJSON(needs.plan-test-shards.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -130,28 +84,12 @@ jobs:
           shard-count: ${{ matrix.shard_count }}
           suite: ${{ matrix.suite }}
           filterset: ${{ matrix.filterset }}
-
-  repository-test:
-    name: repository tools
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Run repository tool tests
-        uses: ./.github/actions/nextest
-        with:
-          nextest-version: ${{ env.NEXTEST_VERSION }}
-          llvm-cov-version: ${{ env.LLVM_COV_VERSION }}
-          report-coverage: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          shard: "1"
-          shard-count: "1"
-          suite: repository
-          filterset: all()
+          packages: ${{ matrix.packages }}
 
   coverage:
     name: merge Rust test coverage
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, repository-test]
+    needs: test
     # Ubuntu 26 does not currently publish the LCOV package used to merge shard reports.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -191,7 +129,25 @@ jobs:
           COVERAGE_ARTIFACT_URL: ${{ steps.upload-coverage.outputs.artifact-url }}
         run: echo "Download [rust-coverage](${COVERAGE_ARTIFACT_URL}), extract it, and open html/index.html to inspect covered and missed lines." >> "${GITHUB_STEP_SUMMARY}"
 
+  rust-tests:
+    name: Rust tests
+    if: always()
+    needs: [plan-test-shards, test, doc-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Require successful planning and every selected Rust test
+        env:
+          PLAN_RESULT: ${{ needs.plan-test-shards.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          DOC_RESULT: ${{ needs.doc-test.result }}
+          HAS_TESTS: ${{ needs.plan-test-shards.outputs.has_tests }}
+        run: node workflow-scripts/check-rust-test-results.mjs
+
   doc-test:
+    needs: plan-test-shards
+    if: needs.plan-test-shards.outputs.has_tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -201,4 +157,6 @@ jobs:
       - name: Prepare Cargo dependencies
         uses: ./.github/actions/cargo-dependencies
       - name: Run Rust doctests
-        run: bash scripts/ci-run cargo test --locked --workspace --doc -- --test-threads=1
+        env:
+          RUST_TEST_MATRIX: ${{ needs.plan-test-shards.outputs.matrix }}
+        run: bash scripts/agent-run node workflow-scripts/run-rust-doctests.mjs
