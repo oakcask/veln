@@ -209,355 +209,191 @@ fn generated_schema_helpers_accept_byte_interleaved_middle_reserved_bits() {
 }
 
 #[test]
-fn generated_schema_helpers_accept_prefix_reserved_visible_group_bits() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema PrefixReservedGroupHeader\n",
-            "  format binary\n",
-            "\n",
-            "  prefix: ReservedBits(2, 2)\n",
-            "  high: UInt3\n",
-            "  low: UInt3\n",
-            "end\n",
-            "\n",
-            "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
-            "  byte_decode_prefix_reserved_group_header(view)\n",
-            "end\n",
-            "\n",
-            "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
-            "  byte_encode_prefix_reserved_group_header(packet)\n",
-            "end\n",
+fn prefix_reserved_groups_preserve_decoder_field_metadata() {
+    // Prefix and visible widths straddle the one- through five-byte layouts.
+    let cases = [
+        (
+            "generated_schema_helpers_accept_prefix_reserved_visible_group_bits",
+            concat!(
+                "schema PrefixReservedGroupHeader\n",
+                "  format binary\n",
+                "\n",
+                "  prefix: ReservedBits(2, 2)\n",
+                "  high: UInt3\n",
+                "  low: UInt3\n",
+                "end\n",
+                "\n",
+                "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
+                "  byte_decode_prefix_reserved_group_header(view)\n",
+                "end\n",
+                "\n",
+                "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
+                "  byte_encode_prefix_reserved_group_header(packet)\n",
+                "end\n",
+            ),
+            [
+                ("prefix", 0, 0, Some((2, 2))),
+                ("high", 1, 7, None),
+                ("low", 1, 7, None),
+            ],
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(
-        lowered.diagnostics.is_empty(),
-        "prefix reserved visible group bits should be accepted: {:#?}",
-        lowered.diagnostics
-    );
-    let ir = lowered.ir.expect("typed IR should be built");
-    assert_eq!(ir.schema_decoders.len(), 1);
-    let schema = &ir.schema_decoders[0];
-    assert_eq!(
-        schema
-            .fields
-            .iter()
-            .map(|field| {
-                (
-                    field.name.as_str(),
-                    field.width,
-                    field.max_value,
-                    field
-                        .reserved_bits
-                        .as_ref()
-                        .map(|reserved| (reserved.bit_width, reserved.expected_value)),
-                )
-            })
-            .collect::<Vec<_>>(),
-        vec![
-            ("prefix", 0, 0, Some((2, 2))),
-            ("high", 1, 7, None),
-            ("low", 1, 7, None),
-        ]
-    );
-}
-
-#[test]
-fn generated_schema_helpers_accept_two_byte_prefix_reserved_byte_group_bits() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema BytePrefixReservedGroupHeader\n",
-            "  format binary\n",
-            "\n",
-            "  marker: ReservedBits(8, 171)\n",
-            "  high: UInt3\n",
-            "  low: UInt5\n",
-            "end\n",
-            "\n",
-            "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
-            "  byte_decode_byte_prefix_reserved_group_header(view)\n",
-            "end\n",
-            "\n",
-            "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
-            "  byte_encode_byte_prefix_reserved_group_header(packet)\n",
-            "end\n",
+        (
+            "generated_schema_helpers_accept_two_byte_prefix_reserved_byte_group_bits",
+            concat!(
+                "schema BytePrefixReservedGroupHeader\n",
+                "  format binary\n",
+                "\n",
+                "  marker: ReservedBits(8, 171)\n",
+                "  high: UInt3\n",
+                "  low: UInt5\n",
+                "end\n",
+                "\n",
+                "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
+                "  byte_decode_byte_prefix_reserved_group_header(view)\n",
+                "end\n",
+                "\n",
+                "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
+                "  byte_encode_byte_prefix_reserved_group_header(packet)\n",
+                "end\n",
+            ),
+            [
+                ("marker", 0, 0, Some((8, 171))),
+                ("high", 1, 7, None),
+                ("low", 1, 31, None),
+            ],
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(
-        lowered.diagnostics.is_empty(),
-        "two-byte prefix reserved byte group bits should be accepted: {:#?}",
-        lowered.diagnostics
-    );
-    let ir = lowered.ir.expect("typed IR should be built");
-    assert_eq!(ir.schema_decoders.len(), 1);
-    let schema = &ir.schema_decoders[0];
-    assert_eq!(
-        schema
-            .fields
-            .iter()
-            .map(|field| {
-                (
-                    field.name.as_str(),
-                    field.width,
-                    field.max_value,
-                    field
-                        .reserved_bits
-                        .as_ref()
-                        .map(|reserved| (reserved.bit_width, reserved.expected_value)),
-                )
-            })
-            .collect::<Vec<_>>(),
-        vec![
-            ("marker", 0, 0, Some((8, 171))),
-            ("high", 1, 7, None),
-            ("low", 1, 31, None),
-        ]
-    );
-}
-
-#[test]
-fn generated_schema_helpers_accept_min_width_two_byte_prefix_reserved_group_bits() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema MinWidthPrefixReservedGroupHeader\n",
-            "  format binary\n",
-            "\n",
-            "  prefix: ReservedBits(1, 1)\n",
-            "  high: UInt7\n",
-            "  low: UInt8\n",
-            "end\n",
-            "\n",
-            "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
-            "  byte_decode_min_width_prefix_reserved_group_header(view)\n",
-            "end\n",
-            "\n",
-            "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
-            "  byte_encode_min_width_prefix_reserved_group_header(packet)\n",
-            "end\n",
+        (
+            "generated_schema_helpers_accept_min_width_two_byte_prefix_reserved_group_bits",
+            concat!(
+                "schema MinWidthPrefixReservedGroupHeader\n",
+                "  format binary\n",
+                "\n",
+                "  prefix: ReservedBits(1, 1)\n",
+                "  high: UInt7\n",
+                "  low: UInt8\n",
+                "end\n",
+                "\n",
+                "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
+                "  byte_decode_min_width_prefix_reserved_group_header(view)\n",
+                "end\n",
+                "\n",
+                "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
+                "  byte_encode_min_width_prefix_reserved_group_header(packet)\n",
+                "end\n",
+            ),
+            [
+                ("prefix", 0, 0, Some((1, 1))),
+                ("high", 1, 127, None),
+                ("low", 1, 255, None),
+            ],
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(
-        lowered.diagnostics.is_empty(),
-        "minimum-width two-byte prefix reserved group bits should be accepted: {:#?}",
-        lowered.diagnostics
-    );
-    let ir = lowered.ir.expect("typed IR should be built");
-    assert_eq!(ir.schema_decoders.len(), 1);
-    let schema = &ir.schema_decoders[0];
-    assert_eq!(
-        schema
-            .fields
-            .iter()
-            .map(|field| {
-                (
-                    field.name.as_str(),
-                    field.width,
-                    field.max_value,
-                    field
-                        .reserved_bits
-                        .as_ref()
-                        .map(|reserved| (reserved.bit_width, reserved.expected_value)),
-                )
-            })
-            .collect::<Vec<_>>(),
-        vec![
-            ("prefix", 0, 0, Some((1, 1))),
-            ("high", 1, 127, None),
-            ("low", 1, 255, None),
-        ]
-    );
-}
-
-#[test]
-fn generated_schema_helpers_accept_three_byte_prefix_reserved_group_bits() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema ThreeBytePrefixReservedGroupHeader\n",
-            "  format binary\n",
-            "\n",
-            "  prefix: ReservedBits(17, 87381)\n",
-            "  high: UInt4\n",
-            "  low: UInt3\n",
-            "end\n",
-            "\n",
-            "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
-            "  byte_decode_three_byte_prefix_reserved_group_header(view)\n",
-            "end\n",
-            "\n",
-            "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
-            "  byte_encode_three_byte_prefix_reserved_group_header(packet)\n",
-            "end\n",
+        (
+            "generated_schema_helpers_accept_three_byte_prefix_reserved_group_bits",
+            concat!(
+                "schema ThreeBytePrefixReservedGroupHeader\n",
+                "  format binary\n",
+                "\n",
+                "  prefix: ReservedBits(17, 87381)\n",
+                "  high: UInt4\n",
+                "  low: UInt3\n",
+                "end\n",
+                "\n",
+                "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
+                "  byte_decode_three_byte_prefix_reserved_group_header(view)\n",
+                "end\n",
+                "\n",
+                "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
+                "  byte_encode_three_byte_prefix_reserved_group_header(packet)\n",
+                "end\n",
+            ),
+            [
+                ("prefix", 0, 0, Some((17, 87381))),
+                ("high", 1, 15, None),
+                ("low", 1, 7, None),
+            ],
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(
-        lowered.diagnostics.is_empty(),
-        "three-byte prefix reserved group bits should be accepted: {:#?}",
-        lowered.diagnostics
-    );
-    let ir = lowered.ir.expect("typed IR should be built");
-    assert_eq!(ir.schema_decoders.len(), 1);
-    let schema = &ir.schema_decoders[0];
-    assert_eq!(
-        schema
-            .fields
-            .iter()
-            .map(|field| {
-                (
-                    field.name.as_str(),
-                    field.width,
-                    field.max_value,
-                    field
-                        .reserved_bits
-                        .as_ref()
-                        .map(|reserved| (reserved.bit_width, reserved.expected_value)),
-                )
-            })
-            .collect::<Vec<_>>(),
-        vec![
-            ("prefix", 0, 0, Some((17, 87381))),
-            ("high", 1, 15, None),
-            ("low", 1, 7, None),
-        ]
-    );
-}
-
-#[test]
-fn generated_schema_helpers_accept_four_byte_prefix_reserved_group_bits() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema FourBytePrefixReservedGroupHeader\n",
-            "  format binary\n",
-            "\n",
-            "  prefix: ReservedBits(25, 22369621)\n",
-            "  high: UInt4\n",
-            "  low: UInt3\n",
-            "end\n",
-            "\n",
-            "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
-            "  byte_decode_four_byte_prefix_reserved_group_header(view)\n",
-            "end\n",
-            "\n",
-            "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
-            "  byte_encode_four_byte_prefix_reserved_group_header(packet)\n",
-            "end\n",
+        (
+            "generated_schema_helpers_accept_four_byte_prefix_reserved_group_bits",
+            concat!(
+                "schema FourBytePrefixReservedGroupHeader\n",
+                "  format binary\n",
+                "\n",
+                "  prefix: ReservedBits(25, 22369621)\n",
+                "  high: UInt4\n",
+                "  low: UInt3\n",
+                "end\n",
+                "\n",
+                "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
+                "  byte_decode_four_byte_prefix_reserved_group_header(view)\n",
+                "end\n",
+                "\n",
+                "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
+                "  byte_encode_four_byte_prefix_reserved_group_header(packet)\n",
+                "end\n",
+            ),
+            [
+                ("prefix", 0, 0, Some((25, 22369621))),
+                ("high", 1, 15, None),
+                ("low", 1, 7, None),
+            ],
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(
-        lowered.diagnostics.is_empty(),
-        "four-byte prefix reserved group bits should be accepted: {:#?}",
-        lowered.diagnostics
-    );
-    let ir = lowered.ir.expect("typed IR should be built");
-    assert_eq!(ir.schema_decoders.len(), 1);
-    let schema = &ir.schema_decoders[0];
-    assert_eq!(
-        schema
-            .fields
-            .iter()
-            .map(|field| {
-                (
-                    field.name.as_str(),
-                    field.width,
-                    field.max_value,
-                    field
-                        .reserved_bits
-                        .as_ref()
-                        .map(|reserved| (reserved.bit_width, reserved.expected_value)),
-                )
-            })
-            .collect::<Vec<_>>(),
-        vec![
-            ("prefix", 0, 0, Some((25, 22369621))),
-            ("high", 1, 15, None),
-            ("low", 1, 7, None),
-        ]
-    );
-}
-
-#[test]
-fn generated_schema_helpers_accept_five_byte_prefix_reserved_group_bits() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema FiveBytePrefixReservedGroupHeader\n",
-            "  format binary\n",
-            "\n",
-            "  prefix: ReservedBits(33, 5726623061)\n",
-            "  high: UInt3\n",
-            "  low: UInt4\n",
-            "end\n",
-            "\n",
-            "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
-            "  byte_decode_five_byte_prefix_reserved_group_header(view)\n",
-            "end\n",
-            "\n",
-            "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
-            "  byte_encode_five_byte_prefix_reserved_group_header(packet)\n",
-            "end\n",
+        (
+            "generated_schema_helpers_accept_five_byte_prefix_reserved_group_bits",
+            concat!(
+                "schema FiveBytePrefixReservedGroupHeader\n",
+                "  format binary\n",
+                "\n",
+                "  prefix: ReservedBits(33, 5726623061)\n",
+                "  high: UInt3\n",
+                "  low: UInt4\n",
+                "end\n",
+                "\n",
+                "pub fn read_header(view: ByteView) -> Result<{high: Int, low: Int}, String>\n",
+                "  byte_decode_five_byte_prefix_reserved_group_header(view)\n",
+                "end\n",
+                "\n",
+                "pub fn write_header(packet: {high: Int, low: Int}) -> Result<ByteChunk, EncodeError>\n",
+                "  byte_encode_five_byte_prefix_reserved_group_header(packet)\n",
+                "end\n",
+            ),
+            [
+                ("prefix", 0, 0, Some((33, 5726623061))),
+                ("high", 1, 7, None),
+                ("low", 1, 15, None),
+            ],
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
+    ];
+    assert_source_cases(&cases, |input, expected| {
+        let parsed = parse(&SourceFile::new("main.veln", input));
+        let module = lower_surface_ast(&parsed.tree);
 
-    let lowered = lower_checked_surface_module(&module);
+        let lowered = lower_checked_surface_module(&module);
 
-    assert!(
-        lowered.diagnostics.is_empty(),
-        "five-byte prefix reserved group bits should be accepted: {:#?}",
-        lowered.diagnostics
-    );
-    let ir = lowered.ir.expect("typed IR should be built");
-    assert_eq!(ir.schema_decoders.len(), 1);
-    let schema = &ir.schema_decoders[0];
-    assert_eq!(
-        schema
-            .fields
-            .iter()
-            .map(|field| {
-                (
-                    field.name.as_str(),
-                    field.width,
-                    field.max_value,
-                    field
-                        .reserved_bits
-                        .as_ref()
-                        .map(|reserved| (reserved.bit_width, reserved.expected_value)),
-                )
-            })
-            .collect::<Vec<_>>(),
-        vec![
-            ("prefix", 0, 0, Some((33, 5726623061))),
-            ("high", 1, 7, None),
-            ("low", 1, 15, None),
-        ]
-    );
+        assert!(
+            lowered.diagnostics.is_empty(),
+            "expected no diagnostics: {:#?}",
+            lowered.diagnostics
+        );
+        let ir = lowered.ir.expect("typed IR should be built");
+        assert_eq!(ir.schema_decoders.len(), 1);
+        let schema = &ir.schema_decoders[0];
+        assert_eq!(
+            schema
+                .fields
+                .iter()
+                .map(|field| {
+                    (
+                        field.name.as_str(),
+                        field.width,
+                        field.max_value,
+                        field
+                            .reserved_bits
+                            .as_ref()
+                            .map(|reserved| (reserved.bit_width, reserved.expected_value)),
+                    )
+                })
+                .collect::<Vec<_>>(),
+            expected
+        );
+    });
 }

@@ -187,3 +187,62 @@ pub(super) fn partial_case_split_chain_predicate(subject: &str, fields: &[&str])
     ));
     disjuncts.join(" or ")
 }
+
+/// Run every named source, even if lowering or an assertion panics.
+pub(super) fn assert_source_cases<T: Copy + std::fmt::Debug + std::panic::RefUnwindSafe>(
+    cases: &[(&str, &str, T)],
+    check: impl Fn(&str, T) + std::panic::RefUnwindSafe,
+) {
+    let mut failures = Vec::new();
+    for &(name, input, expected) in cases {
+        let result = std::panic::catch_unwind(|| check(input, expected));
+        if let Err(error) = result {
+            let reason = error
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| error.downcast_ref::<&str>().copied())
+                .unwrap_or("unexpected panic");
+            failures.push(format!("{name}: expected {expected:?}\n{input}{reason}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Each named predicate shape must lower cleanly and prove every clause,
+/// including the first requirement and the final postcondition.
+pub(super) fn assert_static_contract_proofs(cases: &[(&str, &str, usize)]) {
+    assert_source_cases(cases, |input, count| {
+        let parsed = parse(&SourceFile::new("main.veln", input));
+        assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
+        let lowered = lower_checked_surface_module(&lower_surface_ast(&parsed.tree));
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+        let core = lowered.core.expect("valid module should lower to core");
+        let contracts = &core.functions[0].contracts;
+        assert_eq!(contracts.len(), count, "{contracts:#?}");
+        assert!(
+            contracts.iter().all(|contract| {
+                contract.obligation_status == ContractObligationStatus::StaticallyProven
+            }),
+            "expected {count} statically proven contracts, got {contracts:#?}"
+        );
+    });
+}
+
+#[test]
+fn static_proof_failures_identify_every_failing_row() {
+    let input = "fn identity(n: Int) -> Int\nrequire n > 0\n  n\nend\n";
+    let error = std::panic::catch_unwind(|| {
+        assert_static_contract_proofs(&[("wrong_count", input, 2), ("not_proven", input, 1)]);
+    })
+    .unwrap_err();
+    let report = error.downcast_ref::<String>().unwrap();
+    for detail in [
+        "wrong_count",
+        "not_proven",
+        input,
+        "expected 2",
+        "RuntimeRequired",
+    ] {
+        assert!(report.contains(detail), "missing {detail:?} in {report}");
+    }
+}
