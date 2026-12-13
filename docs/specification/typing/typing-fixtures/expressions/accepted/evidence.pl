@@ -14,3 +14,8 @@ producer(uncommitted,int,evidence([],int,rejected)).
 refused_inputs([evidence([],int,rejected),evidence([],string,rejected)]).
 alternatives([evidence([],int,rejected),evidence([],int,rejected)],evidence([],int,rejected)).
 alternatives([evidence([],int,rejected)],evidence([],int,rejected)).
+transport(ok,evidence([],int,rejected),evidence([payload(ok)],int,rejected)).
+transport(err,evidence([],string,accepted),evidence([payload(err)],string,accepted)).
+transport(try,evidence([payload(ok)],int,rejected),evidence([],int,rejected)).
+transport(try,evidence([payload(ok),good],string,accepted),evidence([good],string,accepted)).
+transport(try,evidence([payload(ok)],bool,recovery),evidence([],bool,recovery)).

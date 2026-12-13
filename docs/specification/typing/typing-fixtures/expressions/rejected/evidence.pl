@@ -22,3 +22,9 @@ alternatives([evidence([],int,accepted),evidence([],int,rejected)],evidence([],i
 alternatives([evidence([],int,rejected),evidence([],int,recovery)],evidence([],int,rejected)).
 alternatives([evidence([],int,rejected),evidence([],int,rejected)],evidence([],int,accepted)).
 alternatives([evidence([],int,rejected),evidence([],string,rejected)],evidence([],int,rejected)).
+transport(ok,evidence([],int,rejected),evidence([payload(ok)],int,accepted)).
+transport(err,evidence([],string,accepted),evidence([payload(ok)],string,accepted)).
+transport(try,evidence([payload(ok)],int,rejected),evidence([],int,accepted)).
+transport(try,evidence([payload(err)],int,accepted),evidence([],int,accepted)).
+transport(try,evidence([ok],int,accepted),evidence([],int,accepted)).
+constraint(evidence([payload(ok)],string,accepted),string).

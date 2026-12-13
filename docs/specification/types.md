@@ -2889,6 +2889,15 @@ function or test returns `Result<_, F>`, `E` must satisfy the existing
 propagation error-compatibility rule for `F`. An incompatible error type
 reports the ordinary `type.mismatch` diagnostic at the operand.
 
+The [success selection rules `flow_ok`, `flow_err` and `flow_try`](typing/README.md#result-evidence)
+preserve the same selected evidence as binding the success payload in a
+constructor pattern. For example, after `let r: Result<Int, String> =
+Ok(renamed<Int, Missing>(42))`, the written type determines the shape of `r`
+and `r?` has type `Int`. It does not make the refused payload a constraint on
+an omitted private parameter in `relay(r?)`. An independent `relay("valid")`
+can still determine `String` in either order. A clean `Ok(42)` can supply
+`Int`; an error payload never supplies success evidence.
+
 The operator accepts the base `Result<T, E>`, either singleton refinement
 `Result<T, E>::Ok` or `Result<T, E>::Err`, and the complete refinement union.
 Every form uses the same context and error-compatibility checks. The expression

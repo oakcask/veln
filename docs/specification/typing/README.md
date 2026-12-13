@@ -783,3 +783,13 @@ unseeded recursive cycle, which the model leaves unsupported. See the
 [evidence fixtures](typing-fixtures/expressions/rejected/evidence.pl) and
 [generated comparisons](#generated-comparisons), which also remove the clean
 caller and check both omissions for each generated carrier sequence.
+
+## Result evidence
+
+`flow_ok` and `flow_err` prefix the selected path with `payload(ok)` and
+`payload(err)` respectively, distinct from the atom for a record field.
+`flow_try` consumes only the outer success step. It preserves nested paths,
+types and status: a rejected success payload remains ineligible for
+`flow_constraint`, even with an independently known enclosing `Result` type.
+An error payload supplies no success evidence. These are transport rules,
+not a replacement for the [error compatibility check](#postfix-projection).
