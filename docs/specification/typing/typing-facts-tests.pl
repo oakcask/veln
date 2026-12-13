@@ -1,18 +1,19 @@
-:- use_module('typing-facts-v2.pl').
+:- use_module('typing-facts-v3.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(1).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(2).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
         "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
-        "fact(decision(2,f,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v2,_),_))]) :-
+        "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
+        "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
+        throws(error(domain_error(typing_facts_v3,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -29,12 +30,12 @@ test(module_round_trip) :-
             signature(F,id,[param(P,x,false,T)],T,[],false), root(F,expr,X),
             node(F,X,local(P,x),[],T,T,[]),
             signature(G,use_id,[],int,[],false), root(G,let(binding(L,n),some('Int')),C),
-            node(G,C,call,[A,I],int,int,[]), decision(C,id,true,true,[evidence(I,accepted)]),
+            node(G,C,call,[A,I],int,int,[]), decision(C,id,some(F),true,true,[evidence(I,accepted)]),
             node(G,A,apply(['Int']),[D],none,none,[]), instance(A,[int],[],int),
             node(G,D,name([id]),[],none,none,[]), node(G,I,int,[],int,int,[]),
             root(G,expr,N), node(G,N,local(L,n),[],int,int,[]),
             signature(H,invalid,[],string,[],true), root(H,expr,R),
-            node(H,R,call,[B,J],string,int,[]), decision(R,id,true,false,[evidence(J,accepted)]),
+            node(H,R,call,[B,J],string,int,[]), decision(R,id,some(F),true,false,[evidence(J,accepted)]),
             node(H,B,apply(['Int']),[E],none,none,[]), node(H,E,name([id]),[],none,none,[]),
             node(H,J,string,[],int,string,[]), end_source]),
           T = rigid(_,'T'), read_term(Out,end_of_file,[]) ),
@@ -59,7 +60,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(2).'),
+    with_output_to(string(Text), (writeln('typing_facts(3).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -109,5 +110,39 @@ test(no_positive_witness, [throws(error(incomplete_certificates,_))]) :-
 
 test(no_negative_witness, [throws(error(incomplete_certificates,_))]) :-
     certificate([signature(1,f,[],int,[],false),root(1,expr,2),node(1,2,int,[],int,int,[])],_).
+
+test(direct_call_outcomes) :-
+    certificate([signature(1,caller,[],int,[],true),
+        root(1,expr,2),node(1,2,call,[3,4],none,string,[]),
+        decision(2,f,some(20),true,true,[evidence(4,accepted)]),
+        node(1,3,name([f]),[],none,none,[]), node(1,4,int,[],int,int,[]),
+        root(1,expr,5),node(1,5,call,[6],none,string,[]),
+        decision(5,f,some(20),false,false,[]),node(1,6,name([f]),[],none,none,[]),
+        root(1,expr,7),node(1,7,call,[8,9,10],none,string,[]),
+        decision(7,f,some(20),false,false,[evidence(9,accepted)]),
+        node(1,8,name([f]),[],none,none,[]),node(1,9,int,[],int,int,[]),
+        node(1,10,bool,[],none,bool,[]),
+        root(1,expr,11),node(1,11,call,[12],none,bool,[]),
+        decision(11,f,none,true,true,[]),node(1,12,name([f]),[],none,none,[]),
+        root(1,expr,13),node(1,13,bool,[],int,bool,[]),
+        signature(20,f,[param(p,x,false,int)],string,[],false),
+        root(20,expr,21),node(20,21,string,[],string,string,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"1 admitted, 2 refused")),
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
+test(corrupt_call, [forall(member(case(Arity,Admitted,Arg,Status,Expected,Result,Effects,Error),[
+    case(true,false,int,accepted,int,string,[],admission(_,accepted,false)),
+    case(true,true,bool,accepted,int,string,[],admission(_,rejected,true)),
+    case(true,true,int,rejected,int,string,[],admission(_,rejected,true)),
+    case(false,false,int,accepted,int,string,[],arity(true,false)),
+    case(true,true,int,accepted,none,string,[],arguments(f,_,_,_)),
+    case(true,true,int,accepted,int,bool,[],result(string,bool)),
+    case(true,true,int,accepted,int,string,[log],direct_effects([log]))])),
+    throws(error(invalid_certificate(test,2,Error),_))]) :-
+    certificate([signature(1,caller,[],string,[],true),
+        root(1,expr,2),node(1,2,call,[3,4],string,Result,Effects),
+        decision(2,f,some(5),Arity,Admitted,[evidence(4,Status)]),
+        node(1,3,name([f]),[],none,none,[]),node(1,4,Arg,[],Expected,Arg,[]),
+        signature(5,f,[param(x,x,false,int)],string,[],false)],_).
 
 :- end_tests(certificates).

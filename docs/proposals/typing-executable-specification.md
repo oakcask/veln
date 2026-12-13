@@ -40,28 +40,11 @@ Extend local reads beyond scalar bindings as each corresponding type family
 is modeled. Cover variadic parameter bindings and nested declarations not
 represented by a single-name initializer root.
 
-### Pure direct calls
+Extend the [pure direct call comparison](../specification/typing/README.md#pure-direct-calls)
+to non-scalar, effectful and variadic signatures. Keep calls without an
+identified declaration distinct from checked direct calls.
 
-Carry the [observed declaration ID](../specification/typing/README.md#observing-a-checked-function-body)
-in the next version of the module facts. Leave calls without a declaration
-ID outside the direct-call comparison rather than matching names.
-
-For an ordinary call with a retained decision and a unique matching
-same-module signature, check fixed scalar parameters and a scalar result.
-Use the resolved target and ordered child IDs, not the caller's expectation,
-to determine the result and the contexts of supplied arguments. Include
-forward declarations. Compare arity and local admission independently;
-accepted evidence alone does not establish argument compatibility.
-Exercise excess and missing arguments, incompatible types, rejected evidence,
-false rejection and incorrect result observations. Do not require an instance
-or a decision when none was retained. Report unsupported calls separately
-from checked calls. Keep generic selection, effects, imports and propagation
-of evidence outside this family.
-
-### Remaining families
-
-Other calls including
-prelude helpers and generic instantiation, record fields, collection elements,
+Other remaining families include prelude helpers and generic instantiation, record fields, collection elements,
 function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
