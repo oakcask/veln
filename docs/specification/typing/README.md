@@ -56,6 +56,21 @@ For example, `Option<State::Ready>` is assignable to `Option<State>` by
 `assign_option` with premise `assign_state_widen`. Reversing the assignment
 fails. No rule admits the base where a singleton is required.
 
+### Source variance
+
+The five unary source declarations in `demo::states` take `State` or either
+singleton in the comparison. `source_variance` folds positive and negative
+occurrences across all payloads. `Producer` stores the argument, `Consumer`
+uses it in a function input and `Twice` nests that input twice. `Fixed` uses
+both polarities across two variants and `Ignored` has no occurrence.
+`assign_source` uses forward, reverse, exact or unrestricted comparison for
+covariant, contravariant, invariant or irrelevant parameters respectively.
+`exact_resolved` requires identical resolved terms even if assignment succeeds
+in both directions. `join_source` joins positive arguments and meets negative
+ones. Invariant and irrelevant arguments must match exactly for either bound.
+The [fixtures](typing-fixtures/assignable/rejected/variance.pl) distinguish
+failed admission from ordinary assignment.
+
 ### Bounded comparison
 
 For `join(A,B,C)` and `meet(A,B,C)` fixtures under `typing-fixtures/bounds/`,
@@ -65,10 +80,11 @@ keeps identical inputs. `meet_left` and `meet_right` select a contributed type
 assignable to both inputs. Two incomparable sets have no contributed meet,
 even when they overlap. See the [negative fixtures](typing-fixtures/bounds/rejected/finite.pl).
 
-The [comparison](typing-comparison.pl) checks assignment, join and meet for
-every ordered pair of 25 types: the three primitives, `State` and its two
-singletons under zero to two `Option` layers, plus the seven nonempty `Signal`
-subsets. A bound result is `some(Type)` or `none`. The model checks idempotence,
+The [comparison](typing-comparison.pl) checks exact identity, assignment, join and meet
+for every ordered pair of 40 types: the three primitives, `State` and its two
+singletons under zero to two `Option` layers, the seven nonempty `Signal` subsets and
+the 15 source instances above. It also compares the five classifications
+and checks assignment direction against the underlying argument relations. A bound result is `some(Type)` or `none`. The model checks idempotence,
 commutativity and the direction of each bound. It checks associativity when
 both intermediate bounds exist; absence is not a bottom type. For each pair the compiler supplies its decision, not a
 model premise. The model independently enumerates the expected inputs and
@@ -111,7 +127,7 @@ checking does not resolve declarations or verify their arity or membership.
 Each [rule](type-relations.pl) is `rule(Id, Conclusion, Premises).` with a
 unique stable ID matching `[a-z][a-z0-9_]*`. A rename removes an ID and adds
 a new one. The conclusion and each element of the premise list must be
-assignment, bound or mask judgements from the exporter’s closed vocabulary. Variables are shared within one rule application and
+judgements from the exporter’s closed vocabulary. Variables are shared within one rule application and
 fresh at the next. The [model](typing-model.pl) unifies with an occurs check
 and records `proof(Id, Children)` in premise order. An empty list needs no
 further proof.

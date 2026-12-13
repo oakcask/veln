@@ -3791,6 +3791,9 @@ functions, and other positive contributions under the bounded rules above.
 
 ### Source ADT parameter classifications
 
+The [executable variance rules](typing/README.md#source-variance) compare
+these classifications on fixed unary declarations.
+
 Source declarations keep the syntax `type Name<T...>` and have no variance
 modifier. The checker derives one classification for each declared parameter
 from every payload field of every variant, including private variants. It

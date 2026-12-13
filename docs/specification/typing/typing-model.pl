@@ -21,6 +21,7 @@ decide(Rules, Goal, Outcome) :-
         ; Outcome = accepted )
     ; Outcome = rejected ).
 
+operands(exact(A,B), [A,B]).
 operands(assignable(A,B), [A,B]).
 operands(join(A,B,C), [A,B,C]).
 operands(meet(A,B,C), [A,B,C]).

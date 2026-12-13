@@ -20,6 +20,7 @@ fn term(sample: &Sample) -> String {
                 vs => format!("finite_set({base},['{}'])", vs.join("','")),
             }
         }
+        Sample::Source(name, arg) => format!("adt(owner(demo,states),'{name}',[{}])", term(arg)),
         Sample::Option(inner) => format!("adt(builtin,'Option',[{}])", term(inner)),
     }
 }
@@ -42,10 +43,27 @@ fn assignments(out: &mut impl Write) -> io::Result<()> {
         Signal(&["Amber", "Red"]),
         Signal(&["Green", "Red"]),
     ]);
+    let sources = ["Producer", "Consumer", "Fixed", "Ignored", "Twice"];
+    for name in sources {
+        types.extend([State, Ready, Closed].map(|arg| Source(name, Box::new(arg))));
+    }
     let universe = Universe::new(&types);
+    for name in sources {
+        writeln!(
+            out,
+            "compiler(variance('{name}'),{}).",
+            universe.variance(name)
+        )?;
+    }
     let terms: Vec<_> = types.iter().map(term).collect();
     for (i, a) in terms.iter().enumerate() {
         for (j, b) in terms.iter().enumerate() {
+            let identity = if universe.exact(i, j) {
+                "accepted"
+            } else {
+                "rejected"
+            };
+            writeln!(out, "compiler(exact({a},{b}),{identity}).")?;
             let decision = if universe.assignable(i, j) {
                 "accepted"
             } else {
