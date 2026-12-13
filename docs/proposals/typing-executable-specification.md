@@ -60,3 +60,10 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Closed immutable type arguments
+
+Compare written arguments composed of builtin immutable constructors and
+primitives against the committed instance, separately from result and
+admission checks. Require the correct arity and retain argument order
+recursively. Do not resolve source names by guessing from their spelling.
