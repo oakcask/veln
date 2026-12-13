@@ -33,6 +33,7 @@ level(Rules,Seed,N,Literals) :-
           run_case(Rules,Seed,scalar(T,E),Steps) )),
     forall(maplist(choice([alias,select,destructure]),Steps),
         run_case(Rules,Seed,private,Steps)),
+    ( N > 0 -> length(Chain,N), maplist(=(wrapper),Chain), run_case(Rules,Seed,wrappers,Chain) ; true ),
     ( between(1,2,N) ->
         forall(maplist(choice([block,conditional,arm]),Steps),
             run_case(Rules,Seed,private,Steps)),
@@ -80,12 +81,47 @@ failure(Rules,private,Steps,Kind,Source) :-
         \+ (observe(Changed,true,Other),relay(Other,Calls,Decisions)),
         format(string(Source),'~s~nPermuted:~n~s',[Original,Changed])
     ; Kind = evidence, Source = Original ).
+failure(Rules,wrappers,Steps,Kind,Source) :-
+    Steps = [_|_], length(Steps,N),
+    member(Calls-Status,[alone-excluded,normal-supported]),
+    wrapper_source(N,normal,Calls,Original),
+    ( wrapper_observation(Rules,Original,N,Calls,Status,Expected) ->
+        Kind = wrapper_order(Calls),
+        ( Decl = reversed, Order = Calls
+        ; Calls == normal, member(Decl,[normal,reversed]), Order = reversed ),
+        wrapper_source(N,Decl,Order,Changed),
+        \+ wrapper_observation(Rules,Changed,N,Order,Status,Expected),
+        format(string(Source),'~s~nPermuted:~n~s',[Original,Changed])
+    ; Kind = wrapper_slots(Calls), Source = Original ).
+
+wrapper_source(N,Decl,Calls,Source) :-
+    numlist(1,N,Ids), maplist(wrapper_definition,Ids,Wrappers),
+    private_declarations(Producer,Relay),
+    append([Producer,Relay],Wrappers,Definitions),
+    ( Decl == reversed -> reverse(Definitions,Ordered) ; Ordered = Definitions ),
+    format(string(Bad),'\trelay(wrap~d())~n',[N]), order(Calls,Bad,"\trelay(\"ok\")\n",Uses),
+    atomics_to_string(Ordered,Defs),
+    format(string(Source),'~sfn run() -> ()~n~s\t()~nend~n',[Defs,Uses]).
+
+wrapper_definition(I,Def) :-
+    ( I =:= 1 -> Body = "renamed<Int, Missing>(42)"
+    ; Prev is I-1, format(string(Body),'wrap~d()',[Prev]) ),
+    format(string(Def),'fn wrap~d()~n\t~s~nend~n~n',[I,Body]).
+
+wrapper_observation(Rules,Source,N,Order,Status,Decisions) :-
+    observe(Source,true,Facts), Count is N+2, length(Slots,Count),
+    catch(private_statuses(Rules,Facts,Slots),error(invalid_certificate(_,_,_),_),fail),
+    maplist(=(Status),Slots),
+    relay_calls(Facts,Order,Decisions).
 
 excluded(Rules,Only) :-
     observe(Only,true,Facts),
     memberchk(signature(_,relay,[param(_,value,false,none)],none,[],_),Facts),
+    private_statuses(Rules,Facts,[excluded,excluded]).
+
+private_statuses(Rules,Facts,Slots) :-
     setup_call_cleanup(trie_new(I),
-        ( index_calls(I,generated,Facts), private_slots(Rules,I,generated,Facts,[excluded,excluded]) ),
+        ( index_calls(I,generated,Facts), private_slots(Rules,I,generated,Facts,Slots) ),
         trie_destroy(I)).
 
 typed(Rules,Steps,Leaf,T) :-
@@ -131,9 +167,12 @@ carrier(select,X,Y,Line,[member(bad),select(bad),alias]) :-
 carrier(destructure,X,Y,Line,[member(bad),select(bad),destructure]) :-
     format(string(Line),'\tlet { bad: ~s } = { bad: ~s, good: "ok" }~n',[Y,X]).
 
-private_source(Steps,Lines,Arg,Decl,Calls,Source) :-
+private_declarations(Producer,Relay) :-
     Producer = "fn renamed<T, U>(x: T) -> T\n\tx\nend\n\n",
-    Relay = "fn relay(value)\n\tvalue\nend\n\n",
+    Relay = "fn relay(value)\n\tvalue\nend\n\n".
+
+private_source(Steps,Lines,Arg,Decl,Calls,Source) :-
+    private_declarations(Producer,Relay),
     order(Decl,Producer,Relay,Defs),
     format(string(Bad),'\trelay(~s)~n',[Arg]), order(Calls,Bad,"\trelay(\"ok\")\n",Uses),
     ( memberchk(success,Steps) -> Return = "Result<(), String>", Tail = "Ok(())"
@@ -145,15 +184,20 @@ order(reversed,A,B,C) :- string_concat(B,A,C).
 
 % Match the two calls by their known permutation, not by sorting decisions:
 % swapping the status of the producer and the clean input must fail.
-relay(Facts,Order,decisions(Bad,Clean,Producer)) :-
-    memberchk(signature(F,relay,[param(_,value,false,string)],string,[],false),Facts),
+relay(Facts,Order,Decisions) :-
+    memberchk(signature(_,relay,[param(_,value,false,string)],string,[],false),Facts),
+    relay_calls(Facts,Order,Decisions),
+    Decisions = decisions(call(true,false,rejected,_,_,_,_),call(true,true,accepted,_,string,string,[]),_).
+
+relay_calls(Facts,Order,decisions(Bad,Clean,Producer)) :-
+    memberchk(signature(F,relay,_,_,_,_),Facts),
     memberchk(signature(P,renamed,_,_,_,_),Facts),
     findall(call(Arity,Ok,Status,Expected,Actual,Result,Effects),
         ( member(decision(N,relay,some(F),Arity,Ok,[evidence(A,Status)]),Facts),
           memberchk(node(_,N,call,[_,A],_,Result,Effects),Facts),
           memberchk(node(_,A,_,_,Expected,Actual,_),Facts) ),Calls),
-    ( Order == normal -> Calls = [Bad,Clean] ; Calls = [Clean,Bad] ),
-    Bad = call(true,false,rejected,_,_,_,_), Clean = call(true,true,accepted,_,string,string,[]),
+    ( Order == alone -> Calls = [Bad], Clean = none
+    ; Order == normal -> Calls = [Bad,Clean] ; Calls = [Clean,Bad] ),
     memberchk(decision(_,renamed,some(P),ArityP,OkP,[evidence(_,StatusP)]),Facts),
     Producer = call(ArityP,OkP,StatusP).
 
