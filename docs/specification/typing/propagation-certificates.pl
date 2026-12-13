@@ -26,8 +26,8 @@ check_try(Rules,Index,Path,node(F,Id,try,Children,E,A,Effects),Return,Failed,Sta
             ; invalid(Path,Id,operand_context(E,Target,Hint)) ),
             ( Failed == true, A == E, \+ observed_type(A,T) -> Status = unsupported
             ; \+ observed_type(A,T) -> invalid(Path,Id,payload(T,A))
-            ; \+ modeled_feature(propagate(Err,Target)) -> Status = unsupported
-            ; derive(Rules,synth(propagate(Target),try(R),T,row([],[])),_) -> Status = synthesized
+            ; \+ scoped_comparable(Index,Err,Target) -> Status = unsupported
+            ; derive_scoped(Rules,Index,synth(propagate(Target),try(R),T,row([],[])),_) -> Status = synthesized
             ; Failed == true -> Status = incompatible_propagation
             ; invalid(Path,Id,propagation_error(Err,Target)) )
         ; Status = unsupported )
