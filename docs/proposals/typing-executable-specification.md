@@ -60,3 +60,15 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Private callable result chains
+
+Compare omitted results whose tail is a resolved monomorphic function value.
+A written ordinary signature supplies the finite end of a chain. Derive
+outer callable shapes from declaration parameters and effects and the
+independent inner result, never from a published omitted slot or a reference's
+observed type. Use positive tabling with no generated depth bound: a cycle
+without a finite end supplies no witness. Distinguish latent effects at
+each level, fixed and variadic parameters, declaration orders, a changed
+inner or outer result, and a reference cycle. Do not solve generic selections
+or infer the effects of a declaration body here.
