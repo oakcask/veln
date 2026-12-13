@@ -361,3 +361,8 @@ rule(same_next, same_witnesses([E|Rest],E), [same_witnesses(Rest,E)]).
 rule(flow_ok, transport(ok,evidence(P,T,S),evidence([payload(ok)|P],T,S)), []).
 rule(flow_err, transport(err,evidence(P,T,S),evidence([payload(err)|P],T,S)), []).
 rule(flow_try, transport(try,evidence([payload(ok)|P],T,S),evidence(P,T,S)), []).
+
+% Only independent callers can determine a rejected wrapper's result.
+rule(wrapper_unresolved, wrapper_result(evidence([],_,rejected),[],none), []).
+rule(wrapper_context, wrapper_result(evidence([],_,rejected),[E|Rest],T),
+     [constraint(E,T),same_witnesses(Rest,E)]).

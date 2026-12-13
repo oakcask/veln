@@ -152,7 +152,8 @@ check_producers(G,Rules,I,Path,Facts) :-
                 selected_producer(G,A,[],32,E)),
             ( Args == [evidence(A,rejected)], Ok == false -> trie_insert(G,refused_call(C),E)
             ; invalid(Path,N,uncommitted_argument(A,Args,Ok)) )),
-        forall(identity(Facts,F,K,Name),exclude_identity(G,Rules,Facts,F,K,Name))
+        maplist(index_use(G),Facts),
+        forall(identity(G,I,Facts,F,K,Name),check_identity(G,Rules,I,F,K,Name))
     ; true ).
 
 % Require a proof for every arm, with no fallback to a single rejected input.
@@ -177,22 +178,62 @@ selected_producer(G,N,Fields,Fuel,E) :-
 refused_arm(G,N,Fields,Left,Kind,J,E) :-
     trie_lookup(G,input(N,J),from(U,Kind)), selected_producer(G,U,Fields,Left,E).
 
-identity(Facts,F,K,Name) :-
+identity(G,I,Facts,F,K,Name) :-
     member(omitted(F,[K],true),Facts),
-    memberchk(signature(F,Name,[param(K,_,false,_)],_,_,_),Facts),
-    findall(Kind-N,member(root(F,Kind,N),Facts),[expr-Only]),
-    memberchk(node(F,Only,local(K,_),[],_,_,_),Facts).
+    trie_lookup(I,signature(F),signature(Name,[param(K,_,false,_)],_,_)),
+    trie_lookup(G,only(F),expr-Only),
+    trie_lookup(I,node(Only),value(F,local(K,_),_,_)).
 
 % Require a closed set of uses. A reference in any other position, including
 % a contextual tail, leaves the negative comparison unsupported.
-exclude_identity(G,Rules,Facts,F,K,Name) :-
-    findall(C,member(node(_,C,name([Name]),_,_,_,_),Facts),Refs),
-    ( maplist(discarded(G,Facts,F),Refs,Inputs), once(derive(Rules,refused_inputs(Inputs),_)) ->
-        trie_insert(G,refused(binding(K)),true), trie_insert(G,refused(result(F)),true)
+index_use(G,Fact) :-
+    ( Fact = node(_,C,name([Name]),_,_,_,_) ->
+        ( trie_lookup(G,uses(Name),Old) -> J is Old+1 ; J = 1 ),
+        trie_update(G,uses(Name),J), trie_insert(G,ref(Name,J),C)
+    ; Fact = node(Owner,N,call,[C|As],Context,_,_) ->
+        trie_insert(G,invocation(C),call(Owner,N,As,Context)), trie_insert(G,callee(N),C)
+    ; Fact = root(F,Kind,N) ->
+        ( trie_lookup(G,only(F),_) -> trie_update(G,only(F),multiple)
+        ; trie_insert(G,only(F),Kind-N) ),
+        ( Kind == expr -> trie_insert(G,root(N),F) ; true )
     ; true ).
 
-discarded(G,Facts,F,C,E) :-
-    trie_lookup(G,refused_call(C),E),
-    memberchk(node(Owner,N,call,[C,_],none,_,_),Facts),
-    memberchk(decision(N,_,some(F),_,_,_),Facts),
-    memberchk(root(Owner,expr,N),Facts), trie_lookup(G,tail(Owner),expr(Tail)), Tail \== N.
+check_identity(G,Rules,I,F,K,Name) :-
+    ( trie_lookup(G,uses(Name),Count),
+      findall(C,(between(1,Count,J),trie_lookup(G,ref(Name,J),C)),Refs),
+      maplist(discarded(G,I,F),Refs,Args) ->
+        ( maplist(refused(G),Refs,Inputs), once(derive(Rules,refused_inputs(Inputs),_)) ->
+            maplist(exclude(G),[binding(K),result(F)])
+        ; partition(literal_argument(G),Args,Others,[A]), wrapper_chain(G,I,A,32,Slots,E),
+          maplist(independent_literal(G),Others,Callers),
+          once(derive(Rules,wrapper_result(E,Callers,T),_)) ->
+            ( T == none -> maplist(exclude(G),[binding(K),result(F)|Slots])
+            ; maplist(expectation(G,T),Slots) )
+        ; true )
+    ; true ).
+
+refused(G,C,E) :- trie_lookup(G,refused_call(C),E).
+exclude(G,V) :- trie_insert(G,refused(V),true).
+expectation(G,T,V) :- trie_insert(G,seed(V),evidence([],T,accepted)).
+
+literal_argument(G,A) :- independent_literal(G,A,_).
+independent_literal(G,A,E) :-
+    trie_lookup(G,seed(A),E), E = evidence([],_,accepted).
+
+discarded(G,I,F,C,A) :-
+    trie_lookup(G,invocation(C),call(Owner,N,[A],none)),
+    trie_lookup(I,decision(N),decision(_,some(F),true,_,_)),
+    trie_lookup(G,root(N),Owner), trie_lookup(G,tail(Owner),expr(Tail)), Tail \== N.
+
+% Follow declaration identities, not observed types. Requiring one reference
+% rules out a second, possibly contextual use of any intermediate result.
+wrapper_chain(G,I,N,Fuel,[result(F)|Slots],E) :-
+    Fuel > 0, trie_lookup(G,callee(N),C),
+    trie_lookup(G,invocation(C),call(_,N,[],_)),
+    trie_lookup(I,decision(N),decision(Name,some(F),true,true,[])),
+    trie_lookup(G,uses(Name),1), trie_lookup(G,ref(Name,1),C),
+    trie_lookup(G,omitted(result(F)),true),
+    trie_lookup(I,signature(F),signature(Name,[],_,_)), \+ trie_lookup(I,binders(F),_),
+    trie_lookup(G,only(F),expr-Body),
+    ( trie_lookup(G,uncommitted(Body),E) -> Slots = []
+    ; Left is Fuel-1, wrapper_chain(G,I,Body,Left,Slots,E) ).

@@ -16,7 +16,7 @@ also states it.
 
 ## Ready
 
-- [Executable typing specification](typing-executable-specification.md): extend expression certificates and check closed wrappers and remaining private evidence paths.
+- [Executable typing specification](typing-executable-specification.md): extend expression certificates and check remaining private evidence paths.
 
 - [Named ADT Variant Fields](named-variant-fields.md): distinguish named and
   positional variants, add named construction and patterns, preserve evaluation

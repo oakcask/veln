@@ -170,6 +170,34 @@ branch_evidence(Alternative,Facts) :-
     atomics_to_string(["fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let v = renamed<Int, Missing>(42)\n  let a = if true\n    v\n  else\n    v\n  end\n  let b = match 1\n    1 => a\n    _ => ",Alternative,"\n  end\n  relay(begin\n    b\n  end)\n  ()\nend\n"],Source),
     module_facts(Source,Facts).
 
+wrapper_program(Calls,Order,Facts) :-
+    Base = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\n",
+    Inner = "fn wrap()\n  renamed<Int, Missing>(42)\nend\n",
+    Outer = "fn pass()\n  wrap()\nend\n",
+    atomics_to_string(["fn run() -> ()\n",Calls,"  ()\nend\n"],Run),
+    ( Order == forward -> Blocks = [Base,Inner,Outer,Run] ; Blocks = [Run,Outer,Inner,Base] ),
+    atomics_to_string(Blocks,Source), module_facts(Source,Facts).
+
+test(closed_wrappers) :-
+    Call = "  relay(pass())\n",
+    forall(member(Order,[forward,reverse]),
+        ( wrapper_program(Call,Order,Only), private_comparison(Only,Empty),
+          assertion(Empty == [excluded,excluded,excluded,excluded]),
+          forall(permutation([Call,"  relay(\"ok\")\n"],Parts),
+              ( atomics_to_string(Parts,Calls), wrapper_program(Calls,Order,Facts),
+                private_comparison(Facts,Full),
+                assertion(Full == [supported,supported,supported,supported]) )) )),
+    wrapper_program("  relay(pass())\n  wrap()\n",forward,Shared),
+    private_comparison(Shared,Unknown),
+    assertion(Unknown == [unsupported,unsupported,unsupported,unsupported]).
+
+test(corrupt_wrapper,[forall((member(Name,[pass,wrap]),
+        member(Extra-Detail,[""-rejected_only(int),"  relay(\"ok\")\n"-private_type(string,int)]))),
+        throws(error(invalid_certificate(test,_,Detail),_))]) :-
+    string_concat("  relay(pass())\n",Extra,Calls), wrapper_program(Calls,forward,Facts),
+    selectchk(signature(F,Name,[],_,[],Failed),Facts,Rest),
+    private_comparison([signature(F,Name,[],int,[],Failed)|Rest],_).
+
 saved_result(Initializer,Calls,Facts) :-
     atomics_to_string(["fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> Result<(), String>\n  let r: Result<Int, String> = ",Initializer,"\n  let x = r?\n",Calls,"  Ok(())\nend\n"],Source),
     module_facts(Source,Facts).
