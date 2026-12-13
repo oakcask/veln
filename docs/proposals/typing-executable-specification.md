@@ -53,3 +53,13 @@ function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+### Postfix result projection
+
+Check the identical success payload for base, singleton and full-union
+`Result` operands. Compare error types when a complete enclosing Result
+supplies the error context. Distinguish disjoint primitive errors in failed
+bodies. Keep unequal composites unmodeled. Check contextual operand hints
+against both success and error context. Do not infer legality of exiting a
+scope: deferred and ordinary roots have the same representation. Mutate
+projection, owner and hint facts and exercise real compiler observations.
