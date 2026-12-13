@@ -485,7 +485,7 @@ impl FunctionChecker<'_> {
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
             body.decision(
-                &call.origin.symbol,
+                &call.origin,
                 call.args.len() == params.len(),
                 None,
                 call.args.iter().zip(&actuals).filter_map(|(arg, value)| {

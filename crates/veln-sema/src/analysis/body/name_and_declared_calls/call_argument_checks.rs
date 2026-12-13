@@ -141,7 +141,7 @@ impl FunctionChecker<'_> {
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = self.observations.as_mut() {
             body.decision(
-                &origin.symbol,
+                origin,
                 valid_arity,
                 admission.as_ref(),
                 inferred
