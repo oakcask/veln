@@ -1,5 +1,6 @@
 :- module(source_surface_grammar_export, [export_grammar/2, grammar_rules/2]).
 :- use_module(library(lists)).
+:- use_module('executable-spec-source.pl').
 
 % Read source terms before DCG expansion. Never execute the inspected file.
 export_grammar(Path, Output) :-
@@ -9,7 +10,9 @@ export_grammar(Path, Output) :-
     maplist(write_rule(Rules, Output), Ordered).
 
 grammar_rules(Path, Rules) :-
-    setup_call_cleanup(open(Path, read, Stream), read_rules(Stream, SourceRules), close(Stream)),
+    read_spec_terms(Path, [use_module(library(filesex)), use_module(library(readutil)),
+        use_module('source-surface-grammar-export.pl'), initialization(_, main)], Terms),
+    maplist(source_rule, Terms, SourceRules),
     maplist(merge_explicit_dcg_clause(SourceRules), SourceRules, Rules).
 
 % Explicit difference-list clauses can extend a DCG predicate. Keep their
@@ -22,33 +25,9 @@ merge_explicit_dcg_clause(Rules, rule(predicate(Name/Arity), Head, Body, Line),
     append(DcgArgs, [_, _], Args), DcgHead =.. [Name | DcgArgs].
 merge_explicit_dcg_clause(_, Rule, Rule).
 
-read_rules(Stream, Rules) :-
-    stream_property(Stream, position(Position)),
-    stream_position_data(line_count, Position, Line),
-    read_term(Stream, Term, [syntax_errors(error)]),
-    validate_source_term(Term, Line),
-    ( Term == end_of_file -> Rules = []
-    ; source_rule(Term, Line, Rule) -> Rules = [Rule | Rest], read_rules(Stream, Rest)
-    ; read_rules(Stream, Rules)
-    ).
-
-validate_source_term((:- Directive), Line) :- !,
-    ( supported_directive(Directive) -> true
-    ; throw(error(unsupported_grammar_directive(Line, Directive), _)) ).
-validate_source_term((Head :- _), Line) :- !, validate_source_head(Head, Line).
-validate_source_term((Head --> _), Line) :- !, validate_source_head(Head, Line).
-validate_source_term(Head, Line) :- callable(Head), validate_source_head(Head, Line).
-
-supported_directive(use_module(library(filesex))).
-supported_directive(use_module(library(readutil))).
-supported_directive(use_module('source-surface-grammar-export.pl')).
-supported_directive(initialization(_, main)).
-
-validate_source_head(Head, Line) :-
-    functor(Head, Name, _),
-    ( memberchk(Name, [term_expansion, goal_expansion])
-      -> throw(error(unsupported_grammar_expansion(Line, Name), _))
-    ; true ).
+source_rule(line(Line, Term), Rule) :-
+    ( callable(Term) -> source_rule(Term, Line, Rule)
+    ; throw(error(invalid_grammar_term(Line, Term), _)) ).
 
 source_rule((Head --> Body), Line, rule(dcg(Name/Arity), Head, Body, Line)) :-
     !, functor(Head, Name, Arity).

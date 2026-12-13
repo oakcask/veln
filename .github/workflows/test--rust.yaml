@@ -15,6 +15,7 @@ on:
       - .github/actions/setup-jdk/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/executable-spec-source.pl
       - docs/specification/source-surface-executable.pl
       - docs/specification/source-surface-grammar-export.pl
       - rust-toolchain.toml
@@ -43,6 +44,7 @@ on:
       - .github/actions/setup-jdk/action.yaml
       - Cargo.lock
       - Cargo.toml
+      - docs/specification/executable-spec-source.pl
       - docs/specification/source-surface-executable.pl
       - docs/specification/source-surface-grammar-export.pl
       - rust-toolchain.toml

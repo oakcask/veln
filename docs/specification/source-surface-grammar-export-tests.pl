@@ -79,11 +79,11 @@ test(source_is_not_executed) :-
     fixture(":- initialization(throw(must_not_execute), main).\nsource_file --> [].\n", Source),
     export_text(Source, _).
 
-test(expansion_hooks_are_rejected, [throws(error(unsupported_grammar_expansion(_, _), _))]) :-
+test(expansion_hooks_are_rejected, [throws(error(unsupported_spec_expansion(_, _), _))]) :-
     fixture("term_expansion(X,X) :- true.\nsource_file --> [].\n", Source),
     export_text(Source, _).
 
-test(unhandled_directives_are_rejected, [throws(error(unsupported_grammar_directive(_, _), _))]) :-
+test(unhandled_directives_are_rejected, [throws(error(unsupported_spec_directive(_, _), _))]) :-
     fixture(":- op(100, fx, custom).\nsource_file --> [].\n", Source),
     export_text(Source, _).
 
@@ -92,7 +92,7 @@ test(renamed_variables_and_layout_do_not_change_output) :-
     fixture("% layout only\nsource_file --> [ Renamed ], { Renamed = yes }.\n", After),
     export_text(Before, A), export_text(After, B), A == B.
 
-test(expansion_facts_are_rejected, [throws(error(unsupported_grammar_expansion(_, _), _))]) :-
+test(expansion_facts_are_rejected, [throws(error(unsupported_spec_expansion(_, _), _))]) :-
     fixture("term_expansion(a,b).\nsource_file --> [].\n", Source), export_text(Source, _).
 
 :- end_tests(grammar_export).

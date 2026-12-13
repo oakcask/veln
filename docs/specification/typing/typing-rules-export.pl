@@ -1,0 +1,44 @@
+:- module(typing_rules_export, [read_rules/2, export_rules/2]).
+:- use_module('../executable-spec-source.pl').
+
+% Projection and checking consume the same closed rule language. There is
+% no executable orchestration in the source, so every rule is projected.
+read_rules(Path, Rules) :-
+    read_spec_terms(Path, [], Terms),
+    ( Terms == [] -> throw(error(empty_typing_rules(Path), _)) ; true ),
+    maplist(checked_rule, Terms, Rules, Ids),
+    msort(Ids, Sorted),
+    ( append(_, [Duplicate, Duplicate | _], Sorted) ->
+        throw(error(duplicate_rule_id(Duplicate), _))
+    ; true ).
+
+checked_rule(line(Line, Term), Term, Id) :-
+    ( nonvar(Term), Term = rule(Id, Conclusion, Premises),
+      atom(Id), atom_codes(Id, [First | Rest]), between(0'a, 0'z, First),
+      maplist(id_code, Rest), judgement(Conclusion),
+      is_list(Premises), maplist(judgement, Premises) -> true
+    ; throw(error(invalid_typing_rule(Line, Term), _)) ).
+
+id_code(Code) :- between(0'a, 0'z, Code).
+id_code(Code) :- between(0'0, 0'9, Code).
+id_code(0'_).
+
+% No dynamic calls, control operators, arithmetic or side effects. This
+% vocabulary is exhaustive even for rules not exercised by fixtures.
+judgement(Goal) :- nonvar(Goal), Goal = assignable(_, _).
+
+export_rules(Path, Output) :-
+    read_rules(Path, Rules),
+    format(Output, '# Typing rules~n', []),
+    maplist(write_rule(Output), Rules).
+
+write_rule(Output, rule(Id, Conclusion, Premises)) :-
+    numbervars(Conclusion-Premises, 0, _),
+    maplist(rule_line, [Conclusion | Premises], [Below | Above]),
+    maplist(string_length, [Below | Above], Widths), max_list(Widths, Width),
+    format(Output, '~n## ~w~n~n```text~n', [Id]),
+    forall(member(Line, Above), format(Output, '~s~n', [Line])),
+    format(Output, '~*c~n~s~n```~n', [Width, 0'-, Below]).
+
+rule_line(Term, Text) :-
+    with_output_to(string(Text), write_term(Term, [quoted(true), numbervars(true)])).

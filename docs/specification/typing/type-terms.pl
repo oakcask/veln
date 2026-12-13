@@ -1,0 +1,50 @@
+:- module(type_terms, [type_term/1, core_term/1, modeled_feature/1, modeled_type/1]).
+:- use_module(library(ordsets)).
+
+% Shape checks for resolved, ground inputs. A well-formed representation
+% alone does not put a type in the domain of the assignment rules.
+owner(builtin).
+owner(owner(Package, Module)) :- atom(Package), atom(Module).
+
+core_term(ref(Owner, Definition)) :- owner(Owner), atom(Definition).
+
+primitive(int).
+primitive(string).
+primitive(unit).
+primitive(bool).
+primitive(float).
+
+type_term(T) :- primitive(T).
+type_term(adt(Owner, Name, Args)) :-
+    owner(Owner), atom(Name), is_list(Args), maplist(type_term, Args).
+type_term(rigid(Binder, Name)) :- core_term(Binder), atom(Name).
+type_term(singleton(Base, Variant)) :- Base = adt(_, _, _), type_term(Base), atom(Variant).
+type_term(finite_set(Base, Variants)) :-
+    Base = adt(_, _, _), type_term(Base), Variants = [_, _ | _],
+    is_ordset(Variants), maplist(atom, Variants).
+type_term(record(Fields)) :-
+    is_list(Fields), maplist(field, Fields, Names), is_ordset(Names).
+type_term(fn(Params, Variadic, Return, row(Labels, Variables))) :-
+    is_list(Params), maplist(type_term, Params), variadic(Variadic), type_term(Return),
+    is_ordset(Labels), maplist(core_term, Labels),
+    is_ordset(Variables), maplist(row_variable, Variables).
+
+field(Name-Type, Name) :- atom(Name), type_term(Type).
+variadic(none).
+variadic(some(Type)) :- type_term(Type).
+row_variable(effect_var(Binder, Name)) :- core_term(Binder), atom(Name).
+
+% Closed universe for the sample relation. Check both operands before
+% reflexivity, including all nested arguments of compiler-owned Option.
+modeled_feature(primitive(int)).
+modeled_feature(primitive(string)).
+modeled_feature(primitive(unit)).
+modeled_feature(finite(adt(owner(demo, states), 'State', []), ['Closed', 'Ready'])).
+modeled_feature(covariant(builtin, 'Option')).
+
+modeled_type(T) :- modeled_feature(primitive(T)).
+modeled_type(T) :- modeled_feature(finite(T, _)).
+modeled_type(singleton(Base, Variant)) :-
+    modeled_feature(finite(Base, Variants)), member(Variant, Variants).
+modeled_type(adt(Owner, Name, [Arg])) :-
+    modeled_feature(covariant(Owner, Name)), modeled_type(Arg).
