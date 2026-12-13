@@ -51,6 +51,10 @@ modeled_feature(elements([T|Ts])) :- stable_element(T), maplist(=(T),Ts).
 modeled_feature(fields([F|Fs])) :- type_term(record([F|Fs])).
 modeled_feature(field(Fs)) :- type_term(record(Fs)).
 modeled_feature(template(B,T)) :- B = rigid(_,_), modeled_template(B,T).
+modeled_feature(ordered(Bs,Xs,Ts)) :-
+    Bs = [_|_], same_length(Bs,Xs), maplist(type_term,Xs),
+    maplist(rigid_name,Bs,Ns), sort(Ns,Unique), same_length(Ns,Unique),
+    maplist(modeled_template(Bs),Ts).
 modeled_feature(constructor(adt(builtin,Name,[_]))) :- memberchk(Name,['List','Option']).
 modeled_feature(constructor(adt(builtin,'Result',[_,_]))).
 modeled_feature(projection(R)) :- type_term(R).
@@ -109,8 +113,13 @@ stable_element(rigid(_,_)).
 stable_element(record(Fs)) :- maplist(stable_field,Fs).
 stable_field(_-T) :- stable_element(T).
 
-modeled_template(B,B).
+rigid_name(rigid(Key,N),N) :- core_term(Key), atom(N).
+
+modeled_template(B,B) :- B = rigid(_,_).
+modeled_template(Bs,rigid(Key,N)) :- is_list(Bs), memberchk(rigid(Key,N),Bs).
 modeled_template(_,T) :- primitive(T).
+modeled_template(Bs,fn(Ps,none,R,Row)) :-
+    is_list(Bs), modeled_feature(invocation_row(Row)), maplist(modeled_template(Bs),[R|Ps]).
 modeled_template(B,adt(_,_,As)) :- maplist(modeled_template(B),As).
 
 binding_step(field(K)) :- atom(K).

@@ -42,30 +42,14 @@ pending dictionary and function initializers. Check composite expectations
 as the corresponding assignment families become available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to unequal composite arguments and callback signatures. Cover nominal effects and
+to unequal composite arguments and nonexact callback signatures. Cover nominal effects and
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
-Other remaining families include ordinary generic prelude helpers and instantiation beyond committed first-order single-binder calls,
+Other remaining families include ordinary generic prelude helpers and generic applications with record templates, nonprimitive written arguments or no committed instance,
 composite record expectations, refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
 nonexact, variadic and multi-binder function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-## Simultaneous ordinary substitutions
-
-For ordinary-only direct calls, match every declared name in order to one
-rigid identity in the selected signature. Substitute all committed arguments
-simultaneously, including inside nominal types. Sequential replacement could
-rewrite a caller's own rigid type. Require an exact witness for **each**
-inferred binder or check each primitive written argument. Check reversed
-first-use order, nested and repeated uses, a swapped argument list, and a
-missing witness. Leave unused binders, ambiguous identities and incomplete
-signatures unmodeled. Report the corpus and ledger deltas.
-
-Include fixed callback templates with closed builtin rows. Substitute inside
-parameters and results without changing the invocation row. Require exact
-callback agreement; check a changed row as a negative fixture. Without this
-case, a binder occurring inside a callback cannot be witnessed at that slot.

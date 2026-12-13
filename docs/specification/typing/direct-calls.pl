@@ -10,6 +10,7 @@ index_calls(Index,Path,Facts) :- maplist(index(Index,Path),Facts).
 index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,_) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
+    ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
         ( Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child) ; true )
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
@@ -33,7 +34,7 @@ check_call(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),Stat
       sort(Declared,Labels), maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
       modeled_feature(invocation_row(Row)),
       Children = [Callee|Ids],
-      call_types(Rules,Index,Path,Id,F,Name,Callee,Templates,Return,Mode,Ps,Result) ->
+      call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Templates,Return,Mode,Ps,Result) ->
         ( matches_arity(Ps,Ids) -> Count = true ; Count = false ),
         ( Count == Arity -> true ; invalid(Path,Id,arity(Count,Arity)) ),
         ( arguments(Index,F,Ids,Ps,Evidence,Mode,Args) -> true
@@ -55,25 +56,33 @@ check_call(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),Stat
 
 effect_ref(Name,ref(builtin,Name)).
 
-call_types(_,Index,_,_,F,Name,Callee,Templates,Return,fixed,Ps,T) :-
+call_types(_,Index,_,_,F,selected(Key,Name),Callee,Templates,Return,fixed,Ps,T) :-
+    \+ trie_lookup(Index,binders(Key),_),
     \+ trie_lookup(Index,instance(Callee),_),
     trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
     ground_signature(Return,T), maplist(ground_parameter,Templates,Ps).
-call_types(Rules,Index,Path,Id,F,Name,Callee,Templates,Return,Mode,Ps,T) :-
-    trie_lookup(Index,instance(Callee),instance([X],[],Reported)),
-    complete(X,Arg), maplist(complete,[Return|Templates],Types),
-    setof(rigid(K,N),sub_term(rigid(K,N),Types),[B]),
-    maplist(template(B),Types),
-    ( trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)) -> Mode = inferred(B)
-    ; trie_lookup(Index,node(Callee),value(F,apply([Text]),_,_)),
+call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Templates,Return,Mode,Ps,T) :-
+    trie_lookup(Index,instance(Callee),instance(Xs,[],Reported)),
+    trie_lookup(Index,binders(Key),binders(Names,none)),
+    maplist(complete,Xs,Args), maplist(complete,[Return|Templates],Types),
+    setof(rigid(K,N),sub_term(rigid(K,N),Types),Rigids),
+    same_length(Names,Rigids), maplist(identity_for(Rigids),Names,Bs),
+    ( same_length(Bs,Args) -> true ; invalid(Path,Id,type_arguments(Names,Args)) ),
+    modeled_feature(ordered(Bs,Args,Types)),
+    ( trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)) -> Mode = inferred(Bs)
+    ; trie_lookup(Index,node(Callee),value(F,apply(Texts),_,_)),
       trie_lookup(Index,applied(Callee),Child),
       trie_lookup(Index,node(Child),value(F,name([Name]),_,_)),
-      explicit(Text,Expected), Mode = explicit,
-      ( Arg == Expected -> true ; invalid(Path,Id,type_argument(Expected,Arg)) ) ),
-    once(derive(Rules,instantiate_all(B,Arg,Types,[T|Ps]),_)),
+      maplist(explicit,Texts,Expected), Mode = explicit,
+      ( same_length(Expected,Args) -> maplist(check_argument(Path,Id),Expected,Args)
+      ; invalid(Path,Id,type_arguments(Expected,Args)) ) ),
+    once(derive(Rules,instantiate_all(Bs,Args,Types,[T|Ps]),_)),
     ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
 
-template(B,T) :- modeled_feature(template(B,T)).
+identity_for(Rigids,N,rigid(K,N)) :- memberchk(rigid(K,N),Rigids).
+check_argument(Path,Id,Expected,Arg) :-
+    ( Arg == Expected -> true ; invalid(Path,Id,type_argument(Expected,Arg)) ).
+
 explicit('Int',int).
 explicit('String',string).
 explicit('Bool',bool).
@@ -82,7 +91,10 @@ explicit('()',unit).
 
 supported(fixed,_,_,_,_,_,_).
 supported(explicit,_,_,_,_,_,_).
-supported(inferred(B),Templates,Return,Ps,T,Args,Context) :-
+supported(inferred(Bs),Templates,Return,Ps,T,Args,Context) :-
+    maplist(sourced(Templates,Return,Ps,T,Args,Context),Bs).
+
+sourced(Templates,Return,Ps,T,Args,Context,B) :-
     ( complete(Context,T), complete(Return,R), sub_term(B,R) -> true
     ; witness(B,Templates,Ps,Args) ).
 

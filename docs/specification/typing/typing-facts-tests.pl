@@ -394,6 +394,29 @@ test(single_instance_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")).
 
+test(ordered_instances_from_source) :-
+    module_facts("fn pick<A, B>(x: B, y: A) -> B\n  x\nend\nfn run() -> Int\n  pick(1, true)\n  pick<Bool, Int>(2, false)\n  false\nend\nfn ok() -> Int\n  1\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")).
+
+test(swapped_instance, [throws(error(invalid_certificate(test,2,type_argument(bool,int)),_))]) :-
+    certificate([signature(1,caller,[],int,[],false),
+        node(1,2,call,[3,4,7],none,int,[]),
+        decision(2,pick,some(5),true,true,[evidence(4,accepted),evidence(7,accepted)]),
+        node(1,3,apply(['Bool','Int']),[6],none,none,[]), instance(3,[int,bool],[],int),
+        node(1,6,name([pick]),[],none,none,[]),node(1,4,int,[],int,int,[]),node(1,7,bool,[],bool,bool,[]),
+        signature(5,pick,[param(x,x,false,rigid(b,b)),param(y,y,false,rigid(a,a))],rigid(b,b),[],false),
+        binders(5,[a,b],none)],_).
+
+test(missing_second_witness) :-
+    certificate([signature(1,caller,[],int,[],true),
+        node(1,2,call,[3,4],none,int,[]),decision(2,f,some(5),true,true,[evidence(4,accepted)]),
+        node(1,3,name([f]),[],none,none,[]),instance(3,[bool,int],[],int),node(1,4,bool,[],none,bool,[]),
+        root(1,expr,6),node(1,6,bool,[],int,bool,[]),
+        signature(5,f,[param(x,x,false,rigid(a,a))],rigid(b,b),[],false),binders(5,[a,b],none),
+        signature(7,ok,[],int,[],false),root(7,expr,8),node(7,8,int,[],int,int,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
 test(corrupt_instance, [forall(member(case(X,Reported,Context,Actual,Error),[
     case(bool,bool,int,int,type_argument(int,bool)),
     case(int,bool,int,int,instance_result(int,bool)),
@@ -406,14 +429,14 @@ test(corrupt_instance, [forall(member(case(X,Reported,Context,Actual,Error),[
         decision(2,id,some(5),true,true,[evidence(4,accepted)]),
         node(1,3,apply(['Int']),[6],none,none,[]), instance(3,[X],[],Reported),
         node(1,6,name([id]),[],none,none,[]),node(1,4,int,[],Context,int,[]),
-        signature(5,id,[param(x,x,false,T)],T,[],false)],_).
+        signature(5,id,[param(x,x,false,T)],T,[],false),binders(5,[t],none)],_).
 
 test(no_instance_witness) :-
     certificate([signature(1,caller,[],int,[],true),
         node(1,2,call,[3],none,int,[]),decision(2,f,some(5),true,true,[]),
         node(1,3,name([f]),[],none,none,[]),instance(3,[int],[],int),
         root(1,expr,6),node(1,6,bool,[],int,bool,[]),
-        signature(5,f,[],rigid(b,t),[],false),
+        signature(5,f,[],rigid(b,t),[],false),binders(5,[t],none),
         signature(7,ok,[],int,[],false),root(7,expr,8),node(7,8,int,[],int,int,[])],Summary),
     assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
 
