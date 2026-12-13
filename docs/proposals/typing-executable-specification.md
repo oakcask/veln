@@ -53,3 +53,11 @@ function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+### Dictionary entries
+
+Check key and value columns independently for homogeneous dictionary
+literals. Use the empty record form only under concrete dictionary context.
+Require alternating child positions, verify each supplied expectation and
+reject cross-column substitutions. Compare present and absent context,
+incompatible scalar contributions and corrupt certificates in the corpus.
