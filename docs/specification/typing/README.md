@@ -14,12 +14,13 @@ the rules, not independent evidence.
 
 ## Running the check
 
-With SWI-Prolog installed, run the same check as `test--typing-specification`
+With Rust and SWI-Prolog installed, run the same check as `test--typing-specification`
 from the repository root. It checks the fixtures, tests the projection and
-prints the rule view:
+prints the rule view. The second command compares compiler decisions:
 
 ```sh
 node workflow-scripts/check-typing-executable.mjs
+cargo run --locked -p veln-repo-typing-oracle
 ```
 
 For a single operation use:
@@ -50,6 +51,24 @@ singletons and compiler-owned `adt(builtin, 'Option', [T])` over any modeled
 For example, `Option<State::Ready>` is assignable to `Option<State>` by
 `assign_option` with premise `assign_state_widen`. Reversing the assignment
 fails. No rule admits the base where a singleton is required.
+
+### Bounded comparison
+
+The [comparison](typing-comparison.pl) checks direct assignment on all 324
+ordered pairs of the six non-option types above wrapped in zero, one or two
+layers of `Option`. For each pair the compiler supplies its decision, not a
+model premise. The model independently enumerates the expected inputs and
+checks reflexivity and transitivity on its own answers. Missing, duplicate,
+extra or unmodeled comparisons fail the check.
+
+Record exceptions as ground terms in [known-divergences.pl](known-divergences.pl):
+`divergence(Input, Model, Compiler, Class, Reason, Tracking).` Use the resolved
+judgement, its two different decisions, `model`, `compiler` or `ambiguous`,
+a nonblank reason atom and the quoted URL of the Veln pull request correcting
+the discrepancy or clarifying the specification. A new or changed discrepancy,
+duplicate input or stale entry fails the check. Remove the entry as soon as
+the decisions agree. A compiler correction also needs a regression test at
+the affected compiler boundary.
 
 ### Resolved terms
 
@@ -99,6 +118,6 @@ outside the relation.
   exhausted proof search depth or timeout fails the check, not the judgement.
   Each command has a ten-second limit and proof search uses a Prolog depth
   limit of 512.
-- The check does not run the compiler, resolve names, type expressions or
-  compare diagnostics. Passing fixtures show agreement with selected examples,
+- The comparison does not resolve names, type expressions or
+  compare diagnostics. Passing fixtures and comparisons show finite agreement,
   not equivalence to the implementation or a proof for all inputs.

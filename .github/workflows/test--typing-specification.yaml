@@ -6,6 +6,11 @@ on:
       - main
     paths:
       - .github/workflows/test--typing-specification.yaml
+      - Cargo.lock
+      - Cargo.toml
+      - crates/veln-sema/**
+      - rust-toolchain.toml
+      - tools/veln-repo-typing-oracle/**
       - docs/specification/executable-spec-source.pl
       - docs/specification/types.md
       - docs/specification/typing/**
@@ -14,6 +19,11 @@ on:
   pull_request:
     paths:
       - .github/workflows/test--typing-specification.yaml
+      - Cargo.lock
+      - Cargo.toml
+      - crates/veln-sema/**
+      - rust-toolchain.toml
+      - tools/veln-repo-typing-oracle/**
       - docs/specification/executable-spec-source.pl
       - docs/specification/types.md
       - docs/specification/typing/**
@@ -33,3 +43,5 @@ jobs:
         run: node workflow-scripts/install-ubuntu-packages.mjs swi-prolog-nox
       - name: Check typing fixtures and project the rules as Markdown
         run: node workflow-scripts/check-typing-executable.mjs
+      - name: Compare bounded assignments with the compiler and check relation laws
+        run: cargo run --locked -p veln-repo-typing-oracle

@@ -10,6 +10,7 @@ export function checkTyping(run = spawnSync) {
   for (const [stage, ...args] of [
     ["Fixture check", model, "--", "--check"],
     ["Rule projection tests", tests, "-g", "run_tests", "-t", "halt"],
+    ["Comparison and divergence tests", "docs/specification/typing/typing-comparison-tests.pl", "-g", "run_tests", "-t", "halt"],
     ["Markdown generation", model, "--", "--rules"],
   ]) {
     const { error, status } = run("swipl", ["-q", "--on-error=halt", "-f", "none", "-s", ...args], {

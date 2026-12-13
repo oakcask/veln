@@ -33,6 +33,9 @@ mod type_lowering;
 mod type_relations;
 mod type_syntax;
 mod types;
+#[cfg(feature = "typing-oracle")]
+#[doc(hidden)]
+pub mod typing_oracle;
 mod variant_refinement_rendering;
 
 #[cfg(test)]

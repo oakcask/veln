@@ -4,6 +4,9 @@ edition.workspace = true
 version.workspace = true
 publish = false
 
+[features]
+typing-oracle = []
+
 [dependencies]
 veln-ast.workspace = true
 veln-core.workspace = true

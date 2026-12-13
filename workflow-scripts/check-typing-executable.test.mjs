@@ -12,6 +12,7 @@ test("the typing check bounds fixtures, projection tests and Markdown generation
   });
   assert.ok(calls.some((args) => args.includes("--check")));
   assert.ok(calls.some((args) => args.includes("run_tests")));
+  assert.ok(calls.some((args) => args.includes("docs/specification/typing/typing-comparison-tests.pl")));
   assert.ok(calls.some((args) => args.includes("--rules")));
 });
 
