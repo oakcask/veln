@@ -311,3 +311,16 @@ rule(query_list_empty, query(list_is_empty,[adt(builtin,'List',[_])],[none],bool
 rule(query_contains, query(dict_contains,[adt(builtin,'Dict',[K,V]),K],
      [adt(builtin,'Dict',[K,V]),K],bool), []).
 rule(synth_query, synth(prelude,query(H,Ps),T,row([],[])), [query(H,Ps,_,T)]).
+
+% Follow the path from an initializer or scrutinee to one binding. Payload
+% positions include the complete argument spine so wrong arities cannot bind.
+rule(bind_whole, binding_type(T,[],T), []).
+rule(bind_field, binding_type(record(Fs),[field(K)|Ps],T),
+     [select_field(Fs,K,U),binding_type(U,Ps,T)]).
+rule(bind_payload, binding_type(B,[payload(V,Position)|Ps],T),
+     [constructor_payloads(B,V,Ts),pattern_position(Ts,Position,U),binding_type(U,Ps,T)]).
+rule(bind_singleton, binding_type(singleton(B,V),[payload(V,I)|Ps],T),
+     [binding_type(B,[payload(V,I)|Ps],T)]).
+rule(bind_only, pattern_position([T],only,T), []).
+rule(bind_head, pattern_position([H,_],head,H), []).
+rule(bind_tail, pattern_position([_,T],tail,T), []).

@@ -10,6 +10,7 @@
 :- use_module('conditional-certificates.pl').
 :- use_module('propagation-certificates.pl').
 :- use_module('type-terms.pl').
+:- use_module('pattern-certificates.pl').
 :- use_module('observed-types.pl').
 :- use_module(library(assoc)).
 
@@ -65,9 +66,17 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; memberchk(Kind,[dict,record([])]), Sig = body(_,_,Failed,_) -> check_dictionary(Rules,Index,Path,Fact,Failed,Status)
         ; Kind = record([_|_]), Sig = body(_,_,Failed,_) -> check_initializer(Rules,Index,Path,Fact,Failed,Status)
         ; classify(Rules,Model,Index,Path,Id,Fact,Sig,Pending,Status) ),
-        extend(Path,Pending,Fact,Sig,S),
+        extend(Path,Pending,Fact,Sig,WithRoot),
+        ( WithRoot = body(Owner,Result,false,Before), Fact = node(Owner,_,_,_,_,_,_) ->
+            pattern_bindings(Rules,Index,Fact,New), foldl(bind(Path),New,Before,After),
+            S = body(Owner,Result,false,After)
+        ; S = WithRoot ),
         functor(Kind,Form,_), count(Status,Form,C,Updated)
     ; S = Sig, R = none, Updated = C ).
+
+bind(Path,binding(Key,Name,T),Before,After) :-
+    ( modeled_feature(literal(T)) -> Value = T ; Value = derived(T) ),
+    declare(Path,Key,Name,Value,Before,After).
 
 parameter(Path,param(Key,Name,Rest,T),Before,After) :-
     ( Rest == false -> Value = T ; T == none -> Value = none ; Value = rest(T) ),
@@ -110,7 +119,7 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
         ; Status = synthesized )
     ; Status = unsupported ).
 
-% Trees arrive in preorder. Without arm patterns we cannot tell which ADT
+% Trees arrive in preorder. Pattern origins alone cannot tell which ADT
 % roots and aliases are narrowed, even in a nested arm's scrutinee.
 mark_arms(Index,node(_,Id,Kind,Children,_,_,_)) :-
     ( trie_lookup(Index,arm(Id),_) -> Inside = Children
@@ -124,8 +133,9 @@ composite_read(Rules,Index,Path,Id,K,Wire,Actual,Status) :-
     K = local(Key,_),
     ( Wire = rest(Element) -> Input = Element, Env = variadic(Key,T)
     ; Input = Wire, Env = bound(Key,T) ),
-    ( trie_lookup(Index,arm(Id),_), refinable(Wire) -> Status = unsupported
-    ; observed_type(Input,T), type_term(T) ->
+    ( Input = derived(T) -> Shape = T ; Shape = Input ),
+    ( trie_lookup(Index,arm(Id),_), refinable(Shape) -> Status = unsupported
+    ; ( Input = derived(T) ; observed_type(Input,T) ), type_term(T) ->
         ( observed_type(Actual,Type), type_term(Type),
           outcome(Rules,synth(Env,local(Key),Type,row([],[])),accepted) -> Status = synthesized
         ; mismatch(Path,Id,synthesis(K,Actual)) )

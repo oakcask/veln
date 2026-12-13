@@ -37,7 +37,7 @@ Keep the full denominator, with missing and unsupported cases distinct from
 success. Report coverage and ledger changes with each expansion.
 
 Extend [local reads](../specification/typing/README.md#local-expression-certificates)
-to arm-local refinements, nested declarations and completed monotypes for
+to arm-local refinements and completed monotypes for
 pending dictionary and function initializers. Check composite expectations
 as the corresponding assignment families become available.
 
@@ -49,7 +49,7 @@ an identified declaration distinct from checked direct calls.
 Other remaining families include ordinary generic prelude helpers and instantiation beyond committed first-order single-binder calls,
 composite record expectations, refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
-nonexact, variadic and multi-binder function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and pattern bindings.
+nonexact, variadic and multi-binder function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
