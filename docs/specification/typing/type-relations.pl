@@ -203,6 +203,9 @@ rule(target_prelude, target(helper(H),name([prelude,H]),none,none,[]), []).
 rule(target_qualified_helper, target(helper(H),name([prelude_builtin,H]),none,none,[]), []).
 rule(target_variant, target(variant(_,V),name([V]),none,none,[]), []).
 rule(target_qualified_variant, target(variant(B,V),name([B,V]),none,none,[]), []).
+rule(target_selected_variant, target(selected_variant(V),name([C|Cs]),none,none,[]),
+     [target_leaf([C|Cs],V)]).
+
 
 % Fixed parameters supply argument context even when the call is rejected.
 % A ground argument can have accepted provenance yet fail assignment.
@@ -362,6 +365,15 @@ rule(cons_head_context,
      synth(list_tail(adt(builtin,'List',[E])),construct('Cons',[H,T]),
            singleton(adt(builtin,'List',[H]),'Cons'),row([],[])),
      [assignable(H,E),assignable(T,adt(builtin,'List',[H]))]).
+% Without a context, an entire payload position can determine a parameter.
+% Each source position is a distinct declaration binder in this fragment.
+rule(inferred_option_some,
+     inferred_constructor(builtin('Some'),[T],singleton(adt(builtin,'Option',[T]),'Some')), []).
+rule(inferred_source_direct_payloads,
+     inferred_constructor(source(Id,V,Bs,Ps),Ts,singleton(adt(owner(resolved,Id),Id,Args),V)),
+     [constructor_slots(Bs,Args),instantiate_all(Bs,Args,Ps,Ts)]).
+rule(constructor_slots_empty, constructor_slots([],[]), []).
+rule(constructor_slots_next, constructor_slots([_|Bs],[_|As]), [constructor_slots(Bs,As)]).
 rule(option_some, constructor_payloads(adt(builtin,'Option',[T]),'Some',[T]), []).
 rule(option_none, constructor_payloads(adt(builtin,'Option',[_]),'None',[]), []).
 rule(result_success, constructor_payloads(adt(builtin,'Result',[T,_]),'Ok',[T]), []).
