@@ -36,9 +36,10 @@ Target 60% of all emitted expression nodes across the planned families.
 Keep the full denominator, with missing and unsupported cases distinct from
 success. Report coverage and ledger changes with each expansion.
 
-Extend local reads beyond scalar bindings as each corresponding type family
-is modeled. Cover variadic parameter bindings and nested declarations not
-represented by a single-name initializer root.
+Extend [local reads](../specification/typing/README.md#local-expression-certificates)
+to arm-local refinements, nested declarations and completed monotypes for
+pending dictionary and function initializers. Check composite expectations
+as the corresponding assignment families become available.
 
 Extend the [scalar direct call comparison](../specification/typing/README.md#scalar-direct-calls)
 to non-scalar signatures, including variadic ones. Cover nominal effects and
@@ -50,15 +51,3 @@ function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-### Composite local synthesis
-
-Use the [component and parameter types](../specification/types.md#usage-and-annotations)
-as opaque resolved monotypes for `synth_local`. The declaration, not the use's
-expectation, determines the read type. For a variadic parameter derive
-`List<T>` from its element as distinguished by [#2326](https://github.com/oakcask/veln/pull/2326);
-checking trailing arguments there does not check the body binding. Compare
-structural components and resolved identities, not source spellings. Keep
-unresolved unions and unknown function rows outside this check. Separate
-synthesis from compatibility where assignment is not yet modeled. Verify
-with fixtures, compiler exports, corrupt identities and corpus counts.

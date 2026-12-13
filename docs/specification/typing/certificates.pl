@@ -3,6 +3,7 @@
 :- use_module('typing-model.pl').
 :- use_module('direct-calls.pl').
 :- use_module('type-terms.pl').
+:- use_module('observed-types.pl').
 :- use_module(library(assoc)).
 
 check_certificates(Rules, Stream) :-
@@ -17,7 +18,7 @@ check_certificates(Rules, Stream) :-
     report(Totals,Final).
 
 leaf(literal(K),[],literal(K)) :- modeled_feature(literal(K)).
-leaf(local(T),bound(key,T),local(key)) :- modeled_feature(local(T)).
+leaf(local(T),bound(key,T),local(key)) :- modeled_feature(literal(T)).
 
 check_source(Rules,Model,source(Path,Facts),Counts,Final) :-
     setup_call_cleanup(trie_new(Index),
@@ -40,14 +41,15 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         S = Sig, R = Fact, Updated = C
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
         R = none,
+        mark_arms(Index,Fact),
         ( Kind == call -> check_call(Rules,Index,Path,Fact,Status)
-        ; classify(Model,Path,Id,Fact,Sig,Pending,Status) ),
+        ; classify(Rules,Model,Index,Path,Id,Fact,Sig,Pending,Status) ),
         extend(Path,Pending,Fact,Sig,S),
         functor(Kind,Form,_), count(Status,Form,C,Updated)
     ; S = Sig, R = none, Updated = C ).
 
 parameter(Path,param(Key,Name,Rest,T),Before,After) :-
-    ( Rest == false -> Value = T ; Value = variadic ),
+    ( Rest == false -> Value = T ; T == none -> Value = none ; Value = rest(T) ),
     declare(Path,Key,Name,Value,Before,After).
 
 declare(Path,Key,Name,T,Before,After) :-
@@ -56,7 +58,10 @@ declare(Path,Key,Name,T,Before,After) :-
 
 extend(Path,Root,node(_,_,_,_,Expected,Actual,_),Sig,Next) :-
     ( Root = root(F,let(binding(Key,Name),Annotation),_), Sig = body(F,T,Failed,Before) ->
-        ( Annotation == none -> Value = Actual ; Value = Expected ),
+        ( Annotation \== none -> Value = Expected
+        ; Actual == record([]) -> Value = pending
+        ; Actual = fn(_,_,_,_) -> Value = pending
+        ; Value = Actual ),
         declare(Path,Key,Name,Value,Before,After), Next = body(F,T,Failed,After)
     ; Next = Sig ).
 
@@ -66,13 +71,14 @@ resolve(Path,Id,F,local(Key,Name),body(F,_,_,Bindings),local(T)) :-
         ( Name == Declared -> true ; mismatch(Path,Id,wrong_name(Key,Name,Declared)) )
     ; T = absent ).
 
-classify(model(Synthesis,Checks),Path,Id,node(F,Id,K,Children,Expected,Actual,Effects),Sig,Root,Status) :-
+classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expected,Actual,Effects),Sig,Root,Status) :-
     ( resolve(Path,Id,F,K,Sig,Form) ->
         ( Form == local(absent) -> Status = no_declaration
         ; Form == local(none) -> Status = no_binding_type
-        ; \+ modeled_feature(Form) -> Status = unsupported
         ; ( Children \== [] ; Effects \== [] ) -> mismatch(Path,Id,invalid_leaf(K,Children,Effects))
         ; Actual == none -> Status = missing
+        ; Form = local(Wire), \+ modeled_feature(literal(Wire)) ->
+            composite_read(Rules,Index,Path,Id,K,Wire,Actual,Status)
         ; \+ memberchk(Form-Actual,Synthesis) -> mismatch(Path,Id,synthesis(K,Actual))
         ; Root = root(F,RootKind,Id), Sig = body(F,Return,Failed,_),
           obligation(RootKind,Return,Expected,Target) ->
@@ -82,6 +88,32 @@ classify(model(Synthesis,Checks),Path,Id,node(F,Id,K,Children,Expected,Actual,Ef
             ; mismatch(Path,Id,root(K,Target,Result,failed(Failed))) )
         ; Status = synthesized )
     ; Status = unsupported ).
+
+% Trees arrive in preorder. Without arm patterns we cannot tell which ADT
+% roots and aliases are narrowed, even in a nested arm's scrutinee.
+mark_arms(Index,node(_,Id,Kind,Children,_,_,_)) :-
+    ( trie_lookup(Index,arm(Id),_) -> Inside = Children
+    ; Kind == match, Children = [_|Arms] -> Inside = Arms
+    ; Inside = [] ),
+    maplist(mark_arm(Index),Inside).
+
+mark_arm(Index,Child) :- trie_insert(Index,arm(Child),true).
+
+composite_read(Rules,Index,Path,Id,K,Wire,Actual,Status) :-
+    K = local(Key,_),
+    ( Wire = rest(Element) -> Input = Element, Env = variadic(Key,T)
+    ; Input = Wire, Env = bound(Key,T) ),
+    ( trie_lookup(Index,arm(Id),_), refinable(Wire) -> Status = unsupported
+    ; observed_type(Input,T), type_term(T) ->
+        ( observed_type(Actual,Type), type_term(Type),
+          outcome(Rules,synth(Env,local(Key),Type,row([],[])),accepted) -> Status = synthesized
+        ; mismatch(Path,Id,synthesis(K,Actual)) )
+    ; Status = unsupported ).
+
+refinable(rest(_)).
+refinable(adt(_,_,_)).
+refinable(singleton(_,_)).
+refinable(finite_set(_,_)).
 
 % A root can also be a discarded expression or part of a deferred body.
 % Only use a result expectation that agrees with the enclosing signature.

@@ -13,7 +13,7 @@ derive(Rules, Goal, proof(Id, Children)) :-
 
 outcome(Rules, Goal, Outcome) :-
     ( ground(Goal), expression_goal(Goal,Expr,T,Row), type_term(T), row_shape(Row) ->
-        ( modeled_feature(Expr), modeled_feature(literal(T)) -> decide(Rules,Goal,Outcome)
+        ( expression_domain(Goal,Expr,T) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
     ; ground(Goal), row_operands(Goal,Rows), maplist(row_shape,Rows) ->
         ( modeled_feature(effect_rows), maplist(known_row(Rules),Rows) -> decide(Rules,Goal,Outcome)
@@ -42,10 +42,19 @@ row_operands(substitute_row(A,B,C), [A,B,C]).
 row_operands(solve_row(P,A,B,U,S,I), [P,A,B,U,S,I]).
 row_operands(result_only(L,S,I), [row(L,[]),S,I]).
 
+% Copying a resolved monotype needs no structural assignment judgement.
+expression_domain(synth(_,_,_,_),local(T),_) :- modeled_feature(local(T)).
+expression_domain(synth(_,_,_,_),variadic(T),_) :- modeled_feature(variadic(T)).
+expression_domain(_,local(T),U) :- modeled_feature(literal(T)), modeled_feature(literal(U)).
+expression_domain(_,literal(K),U) :- modeled_feature(literal(K)), modeled_feature(literal(U)).
+expression_domain(_,Feature,U) :-
+    functor(Feature,direct,_), modeled_feature(Feature), modeled_feature(literal(U)).
+
 expression_goal(synth(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 expression_goal(check(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 
 expression([],literal(K),literal(K)).
+expression(variadic(Key,T),local(Ref),variadic(T)) :- atom(Key), atom(Ref), type_term(T).
 expression(bound(Key,T),local(Ref),local(T)) :- atom(Key), atom(Ref), type_term(T).
 expression(direct(F,Params,T),call(Ref,Args),direct(Params,T,Args)) :-
     integer(F), integer(Ref), maplist(parameter,Params), type_term(T), maplist(argument,Args).

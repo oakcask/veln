@@ -45,7 +45,8 @@ modeled_feature(covariant(builtin, 'Option')).
 modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
 modeled_feature(literal(Form)) :- primitive(Form).
-modeled_feature(local(T)) :- primitive(T).
+modeled_feature(local(T)) :- type_term(T).
+modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(direct(Params,Result,Args)) :-
     scalar_parameters(Params), primitive(Result), maplist(scalar_argument,Args).
 modeled_feature(invocation_row(row(Labels,[]))) :- maplist(builtin_effect,Labels).

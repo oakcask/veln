@@ -126,6 +126,7 @@ rule(synth_unit,   synth(_,literal(unit),unit,row([],[])), []).
 % The environment projects the binding selected by name resolution, not a
 % candidate with the same spelling. Looking up a value has no direct effects.
 rule(synth_local, synth(bound(Key,T),local(Key),T,row([],[])), []).
+rule(synth_variadic, synth(variadic(Key,T),local(Key),adt(builtin,'List',[T]),row([],[])), []).
 rule(check_synth, check(Env,Expr,Expected,Row),
      [synth(Env,Expr,Actual,Row),assignable(Actual,Expected)]).
 

@@ -318,8 +318,21 @@ not by name. It rejects duplicate keys and inconsistent spellings. A fixed
 parameter supplies its signature type. For a single-name `let` root, use
 the initializer's expected type if annotated and its synthesized type
 otherwise. These are premises for later reads, not a claim that a rejected
-initializer supplies valid inference evidence. Only scalar bindings are in
-scope. A variadic parameter's element type is not its local binding type.
+initializer supplies valid inference evidence. For a [variadic parameter](typing-fixtures/expressions/accepted/locals.pl),
+`synth_variadic` wraps the signature's element type in compiler-owned `List`.
+For example, reading `xs: ...Int` gives `List<Int>`, not `Int`.
+
+Composite reads check synthesis, not assignment to a surrounding context.
+The [observation adapter](observed-types.pl) preserves nominal identities
+and rigid binder tokens, compares fields by name and compares variant and
+built-in effect sets independently of order. An unresolved union or a
+function row outside the closed built-in domain cannot establish the binding.
+An unannotated empty record can still become a dictionary. An unannotated
+function initializer need not have its final effects. Neither supplies a
+fixed type for this check. Within a `match` arm, ADT and variadic bindings
+can have an arm-local refinement, including through aliases. The checker
+skips those reads until the pattern premises are available. It still checks
+an outermost scrutinee and reads after the match.
 
 Each modeled literal or local read must have no children or direct effects. If a synthesized
 type is present it must match the rule, even in a failed function body.

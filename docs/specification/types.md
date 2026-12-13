@@ -1656,7 +1656,8 @@ report parsing, lowering, and analysis times for investigation.
 ## Inference rules
 
 The [literal and local read rules](typing/README.md#local-expression-certificates)
-check scalar results independently of the surrounding expectation.
+check scalar results and fixed composite binding types independently of the
+surrounding expectation.
 
 Local inference is monomorphic and flow-sensitive within one function body.
 Expected types flow into holes and subexpressions from:
