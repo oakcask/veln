@@ -16,6 +16,8 @@ also states it.
 
 ## Ready
 
+- [Executable typing specification](typing-executable-specification.md): effect inclusion, composition and call substitution.
+
 - [Named ADT Variant Fields](named-variant-fields.md): distinguish named and
   positional variants, add named construction and patterns, preserve evaluation
   order through formatting and tooling, and complete stdlib adoption plus its
