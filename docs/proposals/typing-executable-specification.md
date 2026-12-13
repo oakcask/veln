@@ -61,3 +61,13 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Composite local root contexts
+
+After verifying the synthesized type of a resolved composite read, check
+assignment at a single-name annotated initializer or a return root with a
+matching complete expectation. Use the body list type for a variadic read.
+Count the read once. Retain synthesis alone if the context cannot be checked,
+including unknown source variance. Test record width in both directions,
+callback row inclusion and a corrupted successful body. Do not infer a
+return context from a discarded or deferred expression.
