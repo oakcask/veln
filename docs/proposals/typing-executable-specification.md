@@ -60,3 +60,14 @@ composite slots beyond direct callable result chains, constructor and collection
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Source pattern payloads
+
+For a successful body, derive a binding under a local source constructor
+from the resolved scrutinee identity and the selected variant's ordered
+payloads. Use the declaration's binder positions even for nested generic
+arguments and use the instantiated base for recursive self. Compose this
+step with record, builtin and nested local constructor patterns. Never use
+the observed read type as a premise. Check bare and type-qualified cases,
+reordered parameters and declarations, a corrupted read, missing declaration
+and arity mismatch. Leave imported and unresolved declarations unsupported.
