@@ -33,3 +33,5 @@ transport(caller,evidence([],string,accepted),evidence([],string,accepted)).
 transport(callback(direct),evidence([],int,accepted),evidence([],int,accepted)).
 transport(callback(local),evidence([],int,accepted),evidence([],int,accepted)).
 alternatives([evidence([],int,accepted),evidence([],int,accepted)],evidence([],int,accepted)).
+joint_context([],none).
+joint_context([evidence([],string,accepted),evidence([],string,accepted)],string).

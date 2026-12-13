@@ -46,3 +46,7 @@ transport(callback(local),evidence([],int,recovery),evidence([],int,accepted)).
 alternatives([evidence([],int,accepted),evidence([],int,rejected)],evidence([],int,accepted)).
 alternatives([evidence([],int,accepted),evidence([],int,recovery)],evidence([],int,accepted)).
 alternatives([evidence([],int,accepted),evidence([],string,accepted)],evidence([],int,accepted)).
+joint_context([],int).
+joint_context([evidence([],int,recovery)],int).
+joint_context([evidence([],int,rejected)],int).
+joint_context([evidence([],string,accepted),evidence([],int,accepted)],string).

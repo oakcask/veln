@@ -203,6 +203,37 @@ test(collection_without_witness, [forall(member(case(Failed,Child,Extra),[
     private_comparison([signature(1,f,[],T,[],Failed),omitted(1,[],true),root(1,expr,2),
         node(1,2,vec,[3],T,T,[]),Child|Extra],Statuses), assertion(Statuses == [unsupported]).
 
+selected_wrappers(Extra,Order,Facts) :-
+    Base = "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\nfn sink(value) -> ()\n ()\nend\n",
+    Wrappers = "fn selected()\n let {bad: v} = {bad: renamed}\n if true\n  v\n else\n  v\n end\nend\nfn missing()\n let v = {bad: renamed<Int, Missing>()}.bad\n begin\n  v\n end\nend\n",
+    Blocked = " sink(selected())\n sink(missing())\n",
+    ( Order == first -> Calls = [Extra,Blocked] ; Calls = [Blocked,Extra] ),
+    atomics_to_string(Calls,Body),
+    atomics_to_string([Base,Wrappers,"fn run() -> ()\n",Body,"end\n"],Source),
+    module_facts(Source,Facts).
+
+test(selected_joint_wrappers, [forall(member(Order,[first,last]))]) :-
+    selected_wrappers(" sink(\"clean\")\n",Order,Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [supported,supported,supported]).
+
+test(unseeded_joint_wrappers) :-
+    selected_wrappers("",last,Facts), private_comparison(Facts,Statuses),
+    assertion(Statuses == [excluded,excluded,excluded]).
+
+test(unknown_joint_source) :-
+    selected_wrappers("",last,Facts), selectchk(reference(_,_),Facts,Incomplete),
+    private_comparison(Incomplete,Statuses), assertion(Statuses == [unsupported,unsupported,unsupported]).
+
+test(conflicting_joint_callers) :-
+    selected_wrappers(" sink(42)\n sink(\"clean\")\n",first,Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses = [_,unsupported,unsupported]).
+
+test(corrupt_joint_wrapper, [forall(member(Name,[selected,missing])),
+    throws(error(invalid_certificate(test,_,private_type(string,int)),_))]) :-
+    selected_wrappers(" sink(\"clean\")\n",last,Facts),
+    selectchk(signature(F,Name,[],string,R,B),Facts,signature(F,Name,[],int,R,B),Changed),
+    private_comparison(Changed,_).
+
 test(private_selection) :-
     Producer = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n",
     Bad = "  relay(v)\n",

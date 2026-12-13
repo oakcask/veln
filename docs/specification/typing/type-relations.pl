@@ -490,6 +490,10 @@ rule(flow_pack, transport(pack(K),evidence(P,T,S),evidence([payload(K)|P],T,S)),
 rule(flow_unpack, transport(unpack(K),evidence([payload(K)|P],T,S),evidence(P,T,S)), []).
 rule(flow_try, transport(try,evidence([payload(ok)|P],T,S),evidence(P,T,S)), []).
 
+% Closed sinks contribute no constraints beyond the independent callers.
+rule(joint_unresolved, joint_context([],none), []).
+rule(joint_witness, joint_context([E|Rest],T), [constraint(E,T),same_witnesses(Rest,E)]).
+
 % Only independent callers can determine a rejected wrapper's result.
 rule(wrapper_unresolved, wrapper_result(evidence([],_,rejected),[],none), []).
 rule(wrapper_context, wrapper_result(evidence([],_,rejected),[E|Rest],T),

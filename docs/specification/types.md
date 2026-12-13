@@ -1773,6 +1773,8 @@ rejected scrutinee retains the same restriction, whereas an independent string
 literal can still supply a result type. The original unresolved-type diagnostic
 remains in either case.
 
+The [`joint_unresolved` and `joint_witness` rules](typing/README.md#selected-joint-wrappers)
+check which callers can constrain a wrapper returning a selected joint value.
 The selected value must itself be supported, not merely have a recoverable type.
 For example, when `renamed` is a joint type/row scheme,
 `{good: "independent", bad: renamed}.good` can constrain a private parameter as

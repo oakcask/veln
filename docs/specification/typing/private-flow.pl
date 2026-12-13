@@ -246,19 +246,70 @@ check_producers(G,Rules,I,Path,Facts) :-
             \+ trie_lookup(I,instance(C),_)),
         ( once(derive(Rules,producer(uncommitted,T,E),_)),
           trie_insert(G,uncommitted(N),E), trie_update(G,has_producer,true) )),
+    forall((member(Fact,Facts), joint_source(I,Fact,N,D),
+            trie_lookup(I,binders(D),binders([_|_],some(_)))),
+        trie_insert(G,uncommitted(N),evidence([],joint(D),rejected))),
     maplist(index_use(G),Facts),
+    check_joint_sinks(G,Rules,I,Facts),
     ( trie_lookup(G,has_producer,true) ->
         forall((member(node(_,N,call,[C,A],_,_,_),Facts),
                 trie_lookup(I,decision(N),decision(Name,some(F),true,Ok,Args)),
                 trie_lookup(I,node(C),value(_,name([Name]),_,_)),
                 trie_lookup(I,signature(F),signature(Name,[param(K,_,false,_)],_,_)),
                 trie_lookup(G,omitted(binding(K)),_),
-                selected_producer(G,A,[],32,E), E = evidence([],_,rejected)),
+                selected_producer(G,A,[],32,E), E = evidence([],Type,rejected), modeled_feature(literal(Type))),
             ( Args == [evidence(A,rejected)], Ok == false -> trie_insert(G,refused_call(C),E)
             ; invalid(Path,N,uncommitted_argument(A,Args,Ok)) )),
         maplist(caller_context(G,I),Facts)
     ; true ),
     forall(identity(G,I,Facts,F,K,Name),check_identity(G,Rules,I,Path,F,K,Name)).
+
+% A unit-only sink supplies no constraint of its own. Check the entire set
+% of discarded uses before assigning a context to any blocked wrapper.
+check_joint_sinks(G,Rules,I,Facts) :-
+    forall((member(omitted(F,[K],false),Facts),
+            trie_lookup(I,signature(F),signature(Name,[param(K,_,false,_)],unit,[])),
+            trie_lookup(G,only(F),expr-Body), trie_lookup(I,node(Body),value(F,unit,_,_)),
+            trie_lookup(G,uses(Name),Count),
+            findall(C,(between(1,Count,J),trie_lookup(G,ref(Name,J),C)),Refs),
+            maplist(sink_argument(G,I,F),Refs,Args),
+            maplist(sink_input(G,I),Args,Inputs),
+            partition(blocked_wrapper,Inputs,Blocked,Clean), Blocked = [_|_],
+            once(derive(Rules,joint_context(Clean,T),_))),
+           ( maplist(blocked_wrapper,Blocked,Slots),
+             ( T == none -> maplist(exclude(G),[binding(K)|Slots])
+             ; maplist(expectation(G,T),[binding(K)|Slots]) ) )).
+
+% A written unit return also permits a unit-valued tail. Unlike an
+% identity result, that context cannot constrain the omitted input.
+sink_argument(G,I,F,C,A) :- discarded(G,I,F,C,A).
+sink_argument(G,I,F,C,A) :-
+    trie_lookup(G,invocation(C),call(Owner,N,[A],unit)),
+    trie_lookup(I,decision(N),decision(_,some(F),true,_,_)),
+    trie_lookup(G,tail(Owner),expr(N)), trie_lookup(G,root(N),Owner).
+
+blocked_wrapper(blocked(_)).
+blocked_wrapper(blocked(V),V).
+
+sink_input(G,_,A,E) :- independent_literal(G,A,E).
+sink_input(G,I,A,Input) :-
+    trie_lookup(G,callee(A),C), trie_lookup(G,invocation(C),call(_,A,[],_)),
+    trie_lookup(I,decision(A),decision(Name,some(F),true,true,[])),
+    trie_lookup(G,uses(Name),1), trie_lookup(G,ref(Name,1),C),
+    trie_lookup(G,omitted(result(F)),true), \+ trie_lookup(I,binders(F),_),
+    trie_lookup(I,signature(F),signature(Name,[],_,_)), trie_lookup(G,tail(F),expr(N)),
+    selected_input(G,N,E),
+    ( E = evidence([],joint(_),rejected) -> Input = blocked(result(F))
+    ; E = evidence([],_,accepted), Input = E ).
+
+% Keep the rejected marker distinct from a scalar recovery type. Neither
+% the wrapper's inferred return nor the call's expected type is a premise.
+joint_source(I,node(_,N,name(_),[],_,_,_),N,D) :-
+    trie_lookup(I,reference(N),D), \+ trie_lookup(I,value_instance(N),_).
+joint_source(I,node(_,N,call,[C],_,_,_),N,D) :-
+    trie_lookup(I,node(C),value(_,apply([_|_]),_,_)),
+    trie_lookup(I,decision(N),decision(_,some(D),true,true,[])),
+    \+ trie_lookup(I,instance(C),_).
 
 % Only pull a written return through a closed chain ending in a refused
 % producer. An arbitrary callee could have independent, incompatible body
