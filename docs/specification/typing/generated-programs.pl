@@ -24,6 +24,7 @@ generate(Depth,Seed) :-
     check_pipeline_programs(Rules),
     check_hole_programs(Rules),
     check_stdio_programs(Rules),
+    check_callsite_programs(Rules),
     check_arm_read_programs(Rules),
     check_perform_programs(Rules),
     check_private_explicit_programs(Rules),
@@ -36,6 +37,17 @@ generate(Depth,Seed) :-
     check_value_variance_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
+
+check_callsite_programs(Rules) :-
+    once(derive(Rules,callsite_type(Location),_)),
+    forall(member(T-Text,[int-"Int",string-"String"]),
+        ( once(derive(Rules,synth(Location,field(start_line),U,row([],[])),_)),
+          ( T == U -> Failed = false ; Failed = true ),
+          format(string(Source),'fn sample() -> ~s callsite~n\tcallsite.start_line~nend~n',[Text]),
+          ( observe(Source,Failed,Facts),
+            memberchk(signature(F,sample,[],T,[],Failed),Facts),
+            memberchk(node(F,_,local(_,callsite),[],_,Wire,[]),Facts), observed_type(Wire,Location) -> true
+          ; throw(error(generated_callsite_mismatch(T,Source),_)) ) )).
 
 check_stdio_programs(Rules) :-
     forall(member(T-Text,[string-"\"hello\"",int-"7"]),

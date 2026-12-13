@@ -650,6 +650,13 @@ can have an arm-local refinement, including through aliases. The checker
 skips those reads rather than assuming no refinement. It still checks
 an outermost scrutinee and reads after the match.
 
+For the resolved hidden call-site binding, `callsite_location` supplies the
+structural `SourceLocation` type from [Call-site Declarations](../call-site-declarations.md#declaration-behavior).
+The fact adapter identifies the binding with the owner-scoped `callsite-<id>`
+key; the identifier spelling alone never supplies a declaration. An ordinary
+parameter or local named `callsite` uses the normal binding lookup. The certificate
+checks the record fields through `synth_local`, including in a failed body.
+
 Each modeled literal or local read must have no children or direct effects. If a synthesized
 type is present it must match the rule, even in a failed function body.
 A root must immediately precede its node. Check compatibility for an

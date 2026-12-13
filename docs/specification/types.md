@@ -1675,7 +1675,8 @@ report parsing, lowering, and analysis times for investigation.
 
 The [literal and local read rules such as `synth_int` and `synth_local`](typing/README.md#local-expression-certificates)
 check scalar results and fixed composite binding types independently of the
-surrounding expectation.
+surrounding expectation. The [`callsite_location` rule](typing/README.md#local-expression-certificates)
+supplies the structural type for the resolved [call-site local](call-site-declarations.md#declaration-behavior).
 
 Local inference is monomorphic and flow-sensitive within one function body.
 Expected types flow into holes and subexpressions from:
