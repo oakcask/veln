@@ -630,7 +630,9 @@ test(coverage) :-
         root(1,expr,3),node(1,3,bool,[],string,bool,[]),
         node(4,5,vec,[6],none,none,[]), node(4,6,int,[],none,none,[])],Summary),
     assertion(sub_string(Summary,_,_,_,"2/4 expressions checked (50.00%)")),
-    assertion(sub_string(Summary,_,_,_,"1 unsupported, 1 without a synthesized type")).
+    assertion(sub_string(Summary,_,_,_,"1 unsupported, 1 without a synthesized type")),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | vec | facts | body_observations | 1 |")),
+    assertion(sub_string(Summary,_,_,_,"| missing | int | facts | body_observations | 1 |")).
 
 test(corrupt, [forall(member(Failed-Node-Error,[
     true-node(1,2,int,[],int,bool,[])-synthesis(int,bool),
@@ -1139,7 +1141,9 @@ test(direct_call_outcomes) :-
     assertion(sub_string(Summary,_,_,_,"1 admitted, 2 refused")),
     assertion(sub_string(Summary,_,_,_,"target name: 3")),
     assertion(sub_string(Summary,_,_,_,"unsupported name: 1")),
-    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | name | facts | callee_identity | 1 |")),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | call | facts | callee_identity | 1 |")).
 
 test(corrupt_target, [forall(member(case(K,Hint,A,Row),[
         case(name([prelude,int_to_string]),none,int,[]),case(name([int_to_string]),none,none,[fs]),

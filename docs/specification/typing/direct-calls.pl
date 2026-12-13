@@ -18,8 +18,10 @@ index(Index,Path,Fact) :-
     ; Fact = omitted(Id,_,true) -> store(Index,Path,inferred_result(Id),true)
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
-        ( Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child)
-        ; Fact = node(_,_,call,[C,Arg],_,_,Labels) -> store(Index,Path,unary(Id),invocation(C,Arg,Labels))
+        ( Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child), trie_update(Index,applied_by(Child),Id)
+        ; Fact = node(_,_,call,[C|Args],_,_,Labels) ->
+            trie_update(Index,consumer(C),Id),
+            ( Args = [Arg] -> store(Index,Path,unary(Id),invocation(C,Arg,Labels)) ; true )
         ; true )
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
