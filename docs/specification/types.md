@@ -2038,7 +2038,7 @@ type, so a later successful contribution joins with only the preceding
 successful facts. Other conflicting facts remain focused `type.mismatch`
 diagnostics at the incompatible element, key, or value.
 
-The [match result rules `synth_match` and `check_match`](typing/README.md#match-results) check homogeneous arms.
+The [match result rules `synth_match` and `check_match`](typing/README.md#match-results) check homogeneous arms and assignment to a complete nominal context.
 Complete record contributions join structurally only when they have identical
 field-name sets. In that case, inference matches fields by name and recursively
 applies the same bounded join to every corresponding field. Field declaration
@@ -2549,7 +2549,7 @@ initial result type for the existing compatibility and mismatch rules. When
 that type is a concrete base ADT, it supplies context to later arms, including
 an otherwise ambiguous generic constructor. The result remains the base ADT.
 
-[Rules `synth_conditional` and `check_conditional`](typing/README.md#conditional-results) check homogeneous branches.
+[Rules `synth_conditional` and `check_conditional`](typing/README.md#conditional-results) check homogeneous branches and assignment to a complete nominal context.
 `if` and `else if` conditions are checked with expected type `Bool`. A
 non-`Bool` condition reports `type.mismatch` at the condition expression.
 Without a final `else`, every written branch is checked with expected type

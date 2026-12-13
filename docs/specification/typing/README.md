@@ -485,9 +485,18 @@ separate binding evidence. See the [dictionary fixtures](typing-fixtures/express
 ### Conditional results
 
 `synth_conditional` and `check_conditional` require Boolean conditions and
-agreeing branch types in the [homogeneous domain](#vector-elements). For
+agreeing branch types in the [homogeneous domain](#vector-elements) when inferring a result. For
 example, omitting `else` adds a unit alternative, so an `Int` branch fails
 even with no surrounding expectation. See [conditional fixtures](typing-fixtures/expressions/rejected/conditional.pl).
+
+With a complete nominal target, `check_conditional` and `check_match` use
+`accepts_next` and `accepts_empty` to require assignment from every result
+to that target. This check covers bases, singletons and normalized finite
+sets with identical stable type arguments. For example, `Some` and `None`
+[can both contribute](typing-fixtures/expressions/accepted/alternatives.pl)
+to `Option<Int>` but [not to its `Some` refinement](typing-fixtures/expressions/rejected/alternatives.pl).
+Even repeated `Some` results must retain the parent expectation as the
+contextual result. This does not establish a join without that expectation.
 
 The [checker](conditional-certificates.pl) checks every condition context
 and propagates a supplied context to each branch with an explicit `else`.
@@ -537,12 +546,13 @@ verify exhaustiveness or scope.
 ### Match results
 
 For a nonempty list of arm results `arms(Ts)`, `synth_match` requires a
-common type and `check_match` requires that same type in context. As for
-vectors, this covers primitive contributions (including disagreements)
-and identical stable composite contributions. The [checker](conditional-certificates.pl)
-checks each arm's recorded expectation when the parent has one. It skips
+common type in the [vector domain](#vector-elements). `check_match` also
+accepts [contextual alternatives](#conditional-results). The [checker](conditional-certificates.pl)
+checks each arm's recorded expectation when the parent has one. Only then
+does it check each distinct result type once against that target, keeping
+proof depth independent of repeated arms. It skips
 the scrutinee when forming the result and reports unsupported joins and
-missing results separately. An incompatible primitive arm requires a failed
+missing results separately. An incompatible modeled arm requires a failed
 body. The rules do not establish pattern coverage, binding or refinement.
 
 ### Contextual builtin constructors

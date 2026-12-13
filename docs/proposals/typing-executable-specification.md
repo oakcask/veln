@@ -49,7 +49,7 @@ an identified declaration distinct from checked direct calls.
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
 refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
-nonexact function values, source and nonexact constructors, deferred propagation and propagation requiring source variance, heterogeneous match joins and source constructor pattern bindings.
+nonexact function values, source and nonexact constructors, deferred propagation and propagation requiring source variance, inferred heterogeneous branch joins and unequal nominal argument contexts and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 
@@ -62,12 +62,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Contextual alternatives
-
-When a complete nominal expectation reaches an `if` or `match`, check
-assignment from every branch to that expectation rather than requiring
-identical child observations. Retain the expected result even for repeated
-singletons. Test both different tags of a base and a tag outside the
-required refinement. Without context keep inference separate: widening to
-an arbitrary supertype is not a proof of a least join.

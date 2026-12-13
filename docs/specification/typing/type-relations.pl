@@ -213,8 +213,10 @@ rule(check_dictionary, check([],dict(Ks,Vs),adt(builtin,'Dict',[K,V]),row([],[])
 % The final alternative includes implicit Unit when there is no else.
 rule(synth_conditional, synth([],conditional(Cs,Ts,Last),Last,row([],[])),
      [same_elements(Cs,bool),same_elements(Ts,Last)]).
-rule(check_conditional, check([],conditional(Cs,Ts,T),T,row([],[])),
-     [same_elements(Cs,bool),same_elements(Ts,T)]).
+rule(check_conditional, check([],conditional(Cs,Ts,Last),T,row([],[])),
+     [same_elements(Cs,bool),accepts_each([Last|Ts],T)]).
+rule(accepts_empty, accepts_each([],_), []).
+rule(accepts_next, accepts_each([A|As],T), [assignable(A,T),accepts_each(As,T)]).
 
 % Replace occurrences of one declaration binder, not namesakes at the call site.
 rule(instance_binder, instantiate(B,X,B,X), []).
@@ -249,7 +251,7 @@ rule(result_both, result_parts(finite_set(adt(builtin,'Result',[T,E]),['Err','Ok
 
 % Only arm results contribute. Scrutinee and pattern checks are separate.
 rule(synth_match, synth([],arms([T|Ts]),T,row([],[])), [same_elements(Ts,T)]).
-rule(check_match, check([],arms([T|Ts]),T,row([],[])), [same_elements(Ts,T)]).
+rule(check_match, check([],arms([A|As]),T,row([],[])), [accepts_each([A|As],T)]).
 
 % The base context fixes the unoccupied parameter, too. Return the
 % constructor singleton rather than the base even in a widening context.

@@ -447,6 +447,25 @@ test(match_from_source) :-
     assertion(sub_string(Summary,_,_,_,"contextual match: 1")),
     assertion(sub_string(Summary,_,_,_,"incompatible_conditional match: 1")).
 
+contextual_arms(Facts) :-
+    module_facts("fn pick(b: Bool) -> Option<Int>\n  if b\n    Some(1)\n  else\n    None\n  end\nend\nfn same(b: Bool) -> Option<Int>\n  match b\n    true => Some(1)\n    false => Some(2)\n  end\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(contextual_arms) :-
+    contextual_arms(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual if: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual match: 1")).
+
+test(narrowed_contextual_result, [forall(member(Kind,[if,match])),
+     throws(error(invalid_certificate(test,_,result(_,_,_)),_))]) :-
+    contextual_arms(Facts),
+    selectchk(node(F,I,Kind,Ids,T,T,[]),Facts,node(F,I,Kind,Ids,T,singleton(T,'Some'),[]),Changed),
+    certificate(Changed,_).
+
+test(duplicate_arm_still_requires_context, [throws(error(invalid_certificate(test,_,arms(_,_,_)),_))]) :-
+    contextual_arms(Facts), memberchk(node(F,_,match,[_,_,Last],T,_,_),Facts),
+    selectchk(node(F,Last,K,Ids,T,A,[]),Facts,node(F,Last,K,Ids,none,A,[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_match, [forall(member(case(Hint,Actual,Result),[
     case(bool,int,int), case(int,bool,int), case(int,int,bool)])),
     throws(error(invalid_certificate(test,2,_),_))]) :-
