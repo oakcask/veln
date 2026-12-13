@@ -61,3 +61,11 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Deferred expression roots
+
+Record the identities of expression and initializer roots directly inside
+`defer`, including deferred bodies nested in `begin` and conditional branches.
+Use a new wire version so a missing marker in an older stream cannot mean
+ordinary evaluation. Preserve all descendants and ordinary roots after a
+cleanup. Test both forms of `defer`, nested expressions and malformed facts.
