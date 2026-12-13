@@ -46,6 +46,9 @@ pub struct Instance {
 #[derive(Default)]
 pub struct Body {
     pub expressions: HashMap<NodeId, Expression>,
+    /// Local value reads keyed by expression ID. The declaration key belongs
+    /// to this module, not to a particular checker allocation or scope index.
+    pub local_references: HashMap<NodeId, String>,
     pub decisions: HashMap<NodeId, Decision>,
     pub instances: HashMap<NodeId, Instance>,
     pub effects: HashMap<NodeId, Vec<String>>,
@@ -160,6 +163,59 @@ pub fn observe(module: &SurfaceModule) -> Vec<Body> {
 mod tests {
     use super::*;
     use veln_ast::{BodyLineKind, ExprKind};
+
+    #[test]
+    fn local_reads_keep_the_declaration_visible_at_registration() {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            "fn read(x: Int) -> String\n let y = x\n defer\n  let before = y\n  let unknown = later\n  ()\n end\n let y = \"new\"\n let later = 1\n y\nend\n",
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let observed = observe(&module);
+        let function = &module.functions[0];
+        let lines = &function.body;
+        let BodyLineKind::Let {
+            pattern: old,
+            expr: parameter,
+            ..
+        } = &lines[0].kind
+        else {
+            panic!()
+        };
+        let BodyLineKind::Defer { body, .. } = &lines[1].kind else {
+            panic!()
+        };
+        let BodyLineKind::Let { expr: captured, .. } = &body[0].kind else {
+            panic!()
+        };
+        let BodyLineKind::Let { expr: missing, .. } = &body[1].kind else {
+            panic!()
+        };
+        let BodyLineKind::Let { pattern: new, .. } = &lines[2].kind else {
+            panic!()
+        };
+        let BodyLineKind::Expr { expr: tail } = &lines[4].kind else {
+            panic!()
+        };
+        for (class, read, expected) in [
+            (
+                "parameter",
+                parameter,
+                Some(function.params[0].node_id.display("param")),
+            ),
+            ("captured", captured, Some(old.node_id.display("pattern"))),
+            ("not yet declared", missing, None),
+            ("replacement", tail, Some(new.node_id.display("pattern"))),
+        ] {
+            assert_eq!(
+                observed[0].local_references.get(&read.node_id),
+                expected.as_ref(),
+                "{class}"
+            );
+        }
+    }
 
     #[test]
     fn body_observations_separate_argument_evidence_from_committed_instances() {

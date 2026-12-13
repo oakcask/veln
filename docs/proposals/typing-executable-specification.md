@@ -36,7 +36,14 @@ Target 60% of all emitted expression nodes across the planned families.
 Keep the full denominator, with missing and unsupported cases distinct from
 success. Report coverage and ledger changes with each expansion.
 
-Remaining families: local references and annotated bindings, calls including
+For local references and annotated bindings, retain declaration keys in the
+next [wire version](../specification/typing/README.md#versioned-typing-facts).
+Compare reads with the selected parameter or binding, including a captured
+binding and its same-name replacement. Do not reconstruct scope from the
+spelling of the reference. Distinguish absent declaration or type facts
+from a failed compatibility judgement.
+
+Other remaining families: calls including
 prelude helpers and generic instantiation, record fields, collection elements,
 function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema

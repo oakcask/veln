@@ -209,6 +209,15 @@ is not a missing AST node. Direct effects are the retained uses at each node,
 not a reconstructed transitive effect row. Parameter, result and declared or
 inferred effect information comes from the resolved function signature.
 
+For local value reads with a declaration key, `local_references` maps the
+expression ID to that module-local declaration key. Compare it with the
+parameter or binding pattern's node ID displayed with `param` or `pattern`,
+not with the spelling of the name. A [deferred read](../name-resolution.md#value-calls-and-shadowing)
+continues to identify the captured declaration after legal replacement. An
+unresolved name has no local entry. Absence does not prove an unresolved name:
+nonlocal references and directly resolved call targets need not pass through
+local value lookup. This map does not certify the type or admission of a use.
+
 For ordinary calls reaching argument admission, `decisions` is keyed by call
 ID. `accepted` argument evidence means that the argument supplied a ground
 value without failed provenance. It can still have the wrong parameter type.
