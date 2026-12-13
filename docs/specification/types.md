@@ -2021,7 +2021,7 @@ the alias group, even when an argument block contains a successful nested use.
 Accepted calls retain their concrete
 [invocation effects](effects.md#effect-labels) through private wrappers.
 
-[Rules `synth_vector` and `check_vector`](typing/README.md#vector-elements) check homogeneous vector contributions.
+[Rules `synth_vector` and `check_vector`](typing/README.md#vector-elements) check homogeneous synthesis and assignment to a known element type.
 Non-empty `Vec<T>` and `Dict<K, V>` literals infer their element, key, and
 value positions from every successfully typed contribution. Same-constructor
 compiler-owned immutable types recursively join every argument. For source
@@ -4251,7 +4251,7 @@ One record literal cannot declare the same field name twice. Duplicate record
 literal fields are name errors before record assignability chooses an expected
 field type.
 
-[Rules `synth_dictionary` and `check_dictionary`](typing/README.md#dictionary-contributions) check homogeneous keys and values separately.
+[Rules `synth_dictionary` and `check_dictionary`](typing/README.md#dictionary-contributions) check key and value contributions separately, including assignment to known nominal types.
 Dictionary literals infer `Dict<K, V>` from their expected type when available.
 An empty `{}` expression becomes an empty dictionary only when the expected type
 is `Dict<K, V>`. Without an expected dictionary type, the first entry supplies

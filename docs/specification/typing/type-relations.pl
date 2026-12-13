@@ -201,14 +201,14 @@ rule(required_next, required_fields([K-T|Rest],Fs),
 rule(synth_vector, synth([],vec([T|Ts]),adt(builtin,'Vec',[T]),row([],[])),
      [same_elements(Ts,T)]).
 rule(check_vector, check([],vec(Ts),adt(builtin,'Vec',[T]),row([],[])),
-     [same_elements(Ts,T)]).
+     [accepts_each(Ts,T)]).
 rule(elements_empty, same_elements([],_), []).
 rule(elements_next, same_elements([T|Ts],T), [same_elements(Ts,T)]).
 
 rule(synth_dictionary, synth([],dict([K|Ks],[V|Vs]),adt(builtin,'Dict',[K,V]),row([],[])),
      [same_elements(Ks,K),same_elements(Vs,V)]).
 rule(check_dictionary, check([],dict(Ks,Vs),adt(builtin,'Dict',[K,V]),row([],[])),
-     [same_elements(Ks,K),same_elements(Vs,V)]).
+     [accepts_each(Ks,K),accepts_each(Vs,V)]).
 
 % The final alternative includes implicit Unit when there is no else.
 rule(synth_conditional, synth([],conditional(Cs,Ts,Last),Last,row([],[])),

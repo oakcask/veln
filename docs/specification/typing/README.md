@@ -460,6 +460,9 @@ was justified.
 
 `synth_vector` requires a nonempty list of identical element types.
 `check_vector` permits an empty list when the expected element is known.
+For a complete nominal element target it uses the [contextual assignment
+rule](#conditional-results) on every element. For example, `[Some(1), None]`
+can check against `Vec<Option<Int>>` but not a vector of `Some` alone.
 The [certificate](collection-certificates.pl) compares that expectation
 with every child. Without context, earlier contributions can supply later
 expectations, so the check uses child results rather than requiring every
@@ -468,7 +471,7 @@ child expectation to be absent.
 For example, `[0, false]` cannot synthesize `Vec<Int>`. Scalar conflicts
 count as `incompatible_collection` only in failed bodies. Identical composite
 contributions are checked for records, rigid types and nominal applications
-built from this domain. Function types, variant completion, unequal
+built from this domain. Function types, inferred variant completion, unequal
 composite joins, unresolved children and recovery provenance are outside
 this check. See [examples](typing-fixtures/expressions/rejected/vector.pl).
 
@@ -478,7 +481,12 @@ this check. See [examples](typing-fixtures/expressions/rejected/vector.pl).
 domain](#vector-elements) independently for keys and values. For example,
 `{"k": 1}` synthesizes `Dict<String, Int>`, not `Dict<Int, String>`.
 The checker splits alternating children before comparing the expected key
-and value at each position. Only a dictionary expectation lets an empty
+and value at each position. With complete nominal targets, `accepts_next`
+checks [both columns](typing-fixtures/expressions/accepted/nominal-collections.pl)
+independently. A compatible key cannot compensate for an [incompatible
+value](typing-fixtures/expressions/rejected/nominal-collections.pl) or vice versa.
+Only after checking every child context can repeated entries share a proof.
+Only a dictionary expectation lets an empty
 record participate here. Later constraints on an unannotated `{}` require
 separate binding evidence. See the [dictionary fixtures](typing-fixtures/expressions/accepted/dictionary.pl).
 

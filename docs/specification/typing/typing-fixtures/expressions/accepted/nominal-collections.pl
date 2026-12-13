@@ -1,0 +1,2 @@
+check([],vec([singleton(adt(builtin,'Option',[int]),'Some'),singleton(adt(builtin,'Option',[int]),'None')]),adt(builtin,'Vec',[adt(builtin,'Option',[int])]),row([],[])).
+check([],dict([singleton(adt(builtin,'Option',[int]),'Some'),singleton(adt(builtin,'Option',[int]),'None')],[singleton(adt(builtin,'Option',[int]),'Some'),singleton(adt(builtin,'Option',[int]),'None')]),adt(builtin,'Dict',[adt(builtin,'Option',[int]),adt(builtin,'Option',[int])]),row([],[])).

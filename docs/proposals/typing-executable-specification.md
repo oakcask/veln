@@ -47,8 +47,7 @@ open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
-refined field paths, heterogeneous vector joins,
-heterogeneous dictionary joins,
+refined field paths, inferred heterogeneous vector and dictionary joins,
 nonexact function values, source and nonexact constructors, deferred propagation and propagation requiring source variance, inferred heterogeneous branch joins and unequal nominal argument contexts and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
@@ -62,12 +61,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Contextual collection contributions
-
-Apply the contextual assignment rule to a vector element or either
-dictionary position with a complete nominal target. A column of different
-singletons may widen to their base. Verify that neither an incompatible
-key nor an incompatible value can be masked by the other column. Test
-mutations of child and parent observations and keep joins without a target
-separate from checking a supplied type.
