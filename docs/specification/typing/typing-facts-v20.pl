@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(19). Add a new version for a changed shape.
-:- module(typing_facts_v19, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(20). Add a new version for a changed shape.
+:- module(typing_facts_v20, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(19) -> true
+    ( Header == typing_facts(20) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v19, Term),
+    ; throw(error(domain_error(typing_facts_v20, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -53,6 +53,9 @@ valid(decision(Id, Target, Declaration, Arity, Admitted, Evidence)) :-
     uint(Id), atom(Target), declaration(Declaration), boolean(Arity), boolean(Admitted), maplist(evidence, Evidence).
 valid(selected_constructor(Id, Owner, Type, Variant)) :-
     uint(Id), owner(Owner), Owner \== resolved(''), atom(Type), Type \== '', atom(Variant), Variant \== ''.
+valid(handler_entry(Id, Position, Target, Effect, Params, Retained, Args, Admitted)) :-
+    uint(Id), uint(Position), atom(Target), Target \== '', atom(Effect), Effect \== '',
+    maplist(type,Params), atoms(Retained), maplist(uint,Args), boolean(Admitted).
 valid(performed(Id, Effect, Name, Params, Return, Admitted)) :-
     uint(Id), atom(Effect), Effect \== '', atom(Name), Name \== '',
     maplist(type,Params), type(Return), boolean(Admitted).
@@ -98,11 +101,12 @@ target(pattern).
 target(binding(Key, Name)) :- atom(Key), atom(Name).
 annotation(none).
 annotation(some(T)) :- atom(T).
-form(K) :- memberchk(K, [missing,hole,string,int,float,bool,unit,call,handle,decode,encode,
+form(K) :- memberchk(K, [missing,hole,string,int,float,bool,unit,call,decode,encode,
                          validate,try,dict,vec,match,if,begin,branch]).
 form(local(Key, Name)) :- atom(Key), atom(Name).
 form(name(Path)) :- atoms(Path).
 form(apply(Types)) :- atoms(Types).
+form(handle(Count)) :- uint(Count).
 form(perform(Path, Op)) :- atoms(Path), atom(Op).
 form(field(Name)) :- atom(Name).
 form(record(Names)) :- atoms(Names).
@@ -153,6 +157,6 @@ consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
 read_source(Stream,Facts,N,Total) :-
     read_fact(Stream,Fact),
     ( Fact == end_source -> Facts = [], Total = N
-    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,external_signature,binders,omitted,arm,decompose,decision,pipeline_decision,performed,selected_constructor,schema_operation,instance,helper,local_target,reference,value_instance]),
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,external_signature,binders,omitted,arm,decompose,decision,pipeline_decision,performed,handler_entry,selected_constructor,schema_operation,instance,helper,local_target,reference,value_instance]),
       ( Kind == node -> Next is N+1 ; Next = N ),
       Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).

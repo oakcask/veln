@@ -99,7 +99,7 @@ solely because its enclosing body failed.
 
 Extend the [nominal operation certificate](../specification/typing/README.md#effect-operation-calls)
 to nested operations whose retained row depends on an outer decision. Expose
-handler context parameter types and resolved identities, then check row
+handler context parameter types and resolved identities per ordered entry, then check row
 subtraction and resume typing separately.
 
 ## Recovery and holes

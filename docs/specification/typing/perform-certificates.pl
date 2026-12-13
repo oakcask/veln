@@ -10,7 +10,7 @@ mark_effect_children(_,_).
 
 % The final per-node effects can be removed by an enclosing handler or a
 % rejected argument transaction; those effects are not an operation's row.
-effect_boundary(handle).
+effect_boundary(handle(_)).
 effect_boundary(call).
 effect_boundary(perform(_,_)).
 effect_boundary(binary('PipeGreater')).

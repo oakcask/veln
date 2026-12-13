@@ -35,6 +35,9 @@ unsupported(I,node(_,Id,local(Key,_),_,_,_,_),body(_,_,_,Bindings),rules,Detail)
     ( get_assoc(Key,Bindings,binding(_,pending)) -> Detail = pending_initializer
     ; trie_lookup(I,arm(Id),_) -> Detail = arm_local_read
     ; Detail = composite_binding ).
+unsupported(I,node(_,N,handle(Count),_,_,_,_),_,Class,Detail) :- !,
+    ( handler_declarations(I,N,Count) -> Class = rules, Detail = handler_subtree_domain
+    ; Class = facts, Detail = handler_declaration ).
 unsupported(I,node(_,N,perform(_,_),_,_,_,_),_,Class,Detail) :- !,
     ( trie_lookup(I,performed(N),_) ->
         ( trie_lookup(I,conditional_effect(N),true) -> Class = rules, Detail = enclosing_effect_context
@@ -52,12 +55,13 @@ unsupported(I,node(_,_,binary('PipeGreater'),[_,Right],_,_,_),Body,Class,Detail)
     ; Class = rules, Detail = pipeline_target ).
 unsupported(I,node(_,_,Kind,Children,_,_,_),_,Class,Detail) :-
     functor(Kind,Form,_),
-    ( memberchk(Form,[handle,perform,decode,encode,validate]) ->
-        Class = rules, Detail = expression_form
-    ; member(Child,Children), trie_lookup(I,node(Child),value(_,_,_,none)) ->
+    ( member(Child,Children), trie_lookup(I,node(Child),value(_,_,_,none)) ->
         Class = facts, Detail = child_type
     ; memberchk(Form,[binary,prefix]) -> Class = rules, Detail = operator_admission
     ; Class = rules, Detail = expression_domain ).
+
+handler_declarations(I,N,Count) :- Count > 0, Last is Count-1,
+    forall(between(0,Last,Pos), trie_lookup(I,handler_entry(N,Pos),_)).
 
 target_call(I,Id,Call,Callee) :-
     ( trie_lookup(I,consumer(Id),Call) -> Callee = Id

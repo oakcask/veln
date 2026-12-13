@@ -64,6 +64,34 @@ pub struct SelectedConstructor {
     pub variant: String,
 }
 
+/// Declaration inputs for one selected entry of a handle expression.
+pub struct SelectedHandler {
+    pub target: String,
+    pub effect: String,
+    pub parameters: Vec<ObservedType>,
+    pub retained: Vec<String>,
+    pub admitted: bool,
+}
+
+impl SelectedHandler {
+    pub(crate) fn from_signature(
+        handler: &crate::types::signatures::HandlerSignature,
+        admitted: bool,
+    ) -> Option<Self> {
+        Some(Self {
+            target: handler.qualified_name.clone(),
+            effect: handler.effect.clone(),
+            parameters: handler
+                .params
+                .iter()
+                .map(ObservedType::ground)
+                .collect::<Option<_>>()?,
+            retained: handler.effects.clone(),
+            admitted,
+        })
+    }
+}
+
 #[derive(Debug)]
 pub struct Performed {
     pub effect: String,
@@ -185,6 +213,7 @@ pub struct Body {
     pub decisions: HashMap<NodeId, Decision>,
     pub constructors: HashMap<NodeId, SelectedConstructor>,
     pub performed: HashMap<NodeId, Performed>,
+    pub selected_handlers: HashMap<(NodeId, usize), SelectedHandler>,
     pub schema_operations: HashMap<NodeId, SchemaOperation>,
     pub instances: HashMap<NodeId, Instance>,
     pub effects: HashMap<NodeId, Vec<String>>,
