@@ -1,5 +1,5 @@
 //! Observations belong to one final body check. They are never lowering inputs.
-use crate::semantic_model::{FunctionCallTypes, GroundType, Type};
+use crate::semantic_model::{CallOrigin, FunctionCallTypes, GroundType, Type};
 use crate::types::{TypeEnvironment, admission::Admission};
 use std::collections::HashMap;
 use veln_ast::{Expr, NodeId, SurfaceModule};
@@ -31,6 +31,8 @@ pub enum Evidence {
 #[derive(Debug)]
 pub struct Decision {
     pub target: String,
+    /// Origin declaration in this module, never the expression ID of a local callee.
+    pub declaration: Option<NodeId>,
     pub arity_matches: bool,
     pub admitted: bool,
     pub arguments: Vec<(NodeId, Evidence)>,
@@ -72,7 +74,7 @@ impl Body {
 
     pub(crate) fn decision<'a>(
         &mut self,
-        target: &str,
+        origin: &CallOrigin,
         arity_matches: bool,
         admission: Option<&Admission>,
         arguments: impl Iterator<Item = (&'a Expr, &'a Type, bool)>,
@@ -93,7 +95,8 @@ impl Body {
         self.decisions.insert(
             id,
             Decision {
-                target: target.to_owned(),
+                target: origin.symbol.clone(),
+                declaration: origin.declaration_span.as_ref().map(|_| origin.node_id),
                 arity_matches,
                 admitted: admission.is_some(),
                 arguments,
@@ -218,6 +221,25 @@ mod tests {
     }
 
     #[test]
+    fn local_callable_does_not_claim_a_same_named_declaration() {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            "fn make() -> String\n \"shadowed\"\nend\nfn run(make: fn() -> Int) -> Int\n make()\nend\n",
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let bodies = observe(&module);
+        let BodyLineKind::Expr { expr } = &module.functions[1].body[0].kind else {
+            panic!("expected a call through the parameter")
+        };
+        let decision = &bodies[1].decisions[&expr.node_id];
+        assert!(decision.admitted);
+        assert_eq!(decision.target, "make");
+        assert_eq!(decision.declaration, None);
+    }
+
+    #[test]
     fn body_observations_separate_argument_evidence_from_committed_instances() {
         let source = veln_source::SourceFile::new(
             "main.veln",
@@ -246,6 +268,11 @@ mod tests {
             };
             let decision = &body.decisions[&expr.node_id];
             assert_eq!(decision.admitted, admitted, "{class}: {decision:?}");
+            assert_eq!(
+                decision.declaration,
+                Some(module.functions[1].node_id),
+                "{class}"
+            );
             let arg = &args[0];
             let value = &body.expressions[&arg.node_id];
             assert_eq!(
@@ -259,6 +286,11 @@ mod tests {
                 "{class}"
             );
             if let ExprKind::Call { callee, .. } = &arg.kind {
+                assert_eq!(
+                    body.decisions[&arg.node_id].declaration,
+                    Some(module.functions[0].node_id),
+                    "{class}"
+                );
                 assert_eq!(
                     decision.arguments,
                     [(arg.node_id, Evidence::Accepted)],

@@ -16,7 +16,7 @@ also states it.
 
 ## Ready
 
-- [Executable typing specification](typing-executable-specification.md): extend expression certificates beyond literals and scalar local reads.
+- [Executable typing specification](typing-executable-specification.md): check pure direct calls and extend expression certificates.
 
 - [Named ADT Variant Fields](named-variant-fields.md): distinguish named and
   positional variants, add named construction and patterns, preserve evaluation

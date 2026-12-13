@@ -219,7 +219,15 @@ nonlocal references and directly resolved call targets need not pass through
 local value lookup. This map does not certify the type or admission of a use.
 
 For ordinary calls reaching argument admission, `decisions` is keyed by call
-ID. `accepted` argument evidence means that the argument supplied a ground
+ID. The `target` symbol alone does not identify a declaration. When the
+call origin identifies a declaration, `declaration` retains its node ID
+whether or not the call is admitted. A call through a local function value
+has no declaration ID, even when its spelling matches a declared function.
+Do not substitute the callee expression's ID or look up a declaration by
+name in that case. To check direct and shadowed calls, run
+`bash scripts/agent-test -p veln-sema --features typing-oracle --lib typing_oracle::observations::tests`.
+
+`accepted` argument evidence means that the argument supplied a ground
 value without failed provenance. It can still have the wrong parameter type.
 `rejected` means the ground value had invalid provenance and `recovery` means
 the checker lacked a ground value. Local admission also checks arity and
