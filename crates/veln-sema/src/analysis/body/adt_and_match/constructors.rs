@@ -9,6 +9,17 @@ impl<'a> FunctionChecker<'a> {
         expected: Option<&ExpectedType>,
         constructor: AdtConstructor,
     ) -> Type {
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut() {
+            body.constructors.insert(
+                expr.node_id,
+                crate::typing_oracle::observations::SelectedConstructor {
+                    identity: constructor.descriptor.identity(),
+                    type_name: constructor.descriptor.type_name.clone(),
+                    variant: constructor.variant.name.clone(),
+                },
+            );
+        }
         let diagnostic_count = self.diagnostics.len();
         let rejected_before = self.rejected_call_applications;
         let has_aggregate_context = expected.is_some()

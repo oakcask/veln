@@ -435,7 +435,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 17 reader](typing-facts-v17.pl) reads `typing_facts(17).` followed
+The [version 18 reader](typing-facts-v18.pl) reads `typing_facts(18).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -451,6 +451,14 @@ nested type. For example, in `Pair<A, B>`, `Vec<B>` uses `parameter(1)`.
 The reader rejects duplicate parameter or variant names, an empty variant
 list, out-of-range positions and parameter placeholders in node types.
 Absence of a declaration does not imply an empty set of variants.
+
+A `selected_constructor(Node,Owner,TypeName,Variant)` records the declaration
+selected for a payload constructor call independently of its expected or
+synthesized type. `Owner` uses the nominal owner vocabulary; `TypeName` is the
+unqualified declaration name. The fact does not record inferred type arguments,
+payload admission, or a standalone type for the callee syntax. A call with no
+selected constructor has no such fact. Nullary constructor references use the
+ordinary name form and do not emit this fact.
 
 A `schema_operation(Node,Identity,Shape,Admitted)` records a selected
 schema helper by its resolved schema identity within the source's environment.
