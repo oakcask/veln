@@ -1806,6 +1806,7 @@ original declaration targets. The
 [`saved-payload compiler tests`](../../crates/veln-sema/src/tests/generic_public_scheme_aliases/joint/concrete_payload_locals.rs)
 check these accepted-call facts as well as effects.
 
+The [pattern rules `flow_pack` and `flow_unpack`](typing/README.md#constructor-pattern-evidence) check selected builtin paths.
 Constructor payload patterns preserve the same distinction, including when a
 concrete payload annotation would otherwise reconstruct the refused callable
 shape. Extracting and invoking that payload does not publish the rejected

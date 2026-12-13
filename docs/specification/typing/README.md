@@ -854,3 +854,15 @@ in that position, the [rejected-only check](#uncommitted-scalar-producers)
 requires both slots to remain unresolved. The same transport rules run
 backwards from the argument to select the producer. An `Err` alone supplies
 neither proof; the slots remain unsupported in this comparison.
+
+## Constructor pattern evidence
+
+For a resolved builtin payload, `flow_pack` prefixes the path with
+`payload(some)` for `Some`, or `payload(head)` or `payload(tail)` for
+`Cons`. The [Result rules](#result-evidence) supply `payload(ok)` and
+`payload(err)`. A matching pattern uses `flow_unpack` to consume just
+that step. The remaining path, type and status are unchanged: selecting
+`Cons(_, Cons(x, _))` follows `tail` then `head`, not the outer `head`.
+An identically named record field cannot supply either step. The
+[evidence fixtures](typing-fixtures/expressions/accepted/evidence.pl)
+check transport independently of constructor resolution and call admission.
