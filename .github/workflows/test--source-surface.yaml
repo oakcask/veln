@@ -12,6 +12,7 @@ on:
       - crates/veln-cli/tests/toolchain_cases/**
       - crates/veln-project/**
       - crates/veln-source/**
+      - docs/specification/executable-spec-source.pl
       - docs/specification/source-surface-executable.pl
       - docs/specification/source-surface-grammar-export.pl
       - docs/specification/source-surface-grammar-export-tests.pl
@@ -32,6 +33,7 @@ on:
       - crates/veln-cli/tests/toolchain_cases/**
       - crates/veln-project/**
       - crates/veln-source/**
+      - docs/specification/executable-spec-source.pl
       - docs/specification/source-surface-executable.pl
       - docs/specification/source-surface-grammar-export.pl
       - docs/specification/source-surface-grammar-export-tests.pl

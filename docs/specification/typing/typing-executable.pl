@@ -1,0 +1,39 @@
+:- use_module('typing-model.pl').
+:- use_module('typing-rules-export.pl').
+:- use_module('../executable-spec-source.pl').
+:- use_module(library(time)).
+:- initialization(main, main).
+
+main(Args) :-
+    set_prolog_flag(occurs_check, true),
+    source_file(main(_), Source),
+    file_directory_name(Source, Directory),
+    directory_file_path(Directory, 'type-relations.pl', Path),
+    call_with_time_limit(10, run(Args, Directory, Path)).
+
+run(['--rules'], _, Path) :- !, export_rules(Path, current_output).
+run(['--check'], Directory, Path) :- !,
+    read_rules(Path, Rules),
+    directory_file_path(Directory, 'typing-fixtures/assignable', Root),
+    maplist(check_group(Root, Rules), [accepted, rejected, unmodeled]).
+run(_, _, _) :-
+    writeln(user_error, 'usage: swipl -q -s docs/specification/typing/typing-executable.pl -- --check|--rules'),
+    halt(2).
+
+check_group(Root, Rules, Expected) :-
+    directory_file_path(Root, Expected, Directory),
+    directory_files(Directory, Entries),
+    delete(Entries, '.', Names), delete(Names, '..', Files), sort(Files, Sorted),
+    ( Sorted == [] -> throw(error(empty_typing_fixtures(Directory), _)) ; true ),
+    maplist(check_file(Directory, Rules, Expected), Sorted, Counts),
+    sum_list(Counts, Total), format('~w: ~d~n', [Expected, Total]).
+
+check_file(Directory, Rules, Expected, File, Count) :-
+    directory_file_path(Directory, File, Path),
+    read_spec_terms(Path, [], Terms), length(Terms, Count),
+    ( Count =:= 0 -> throw(error(empty_typing_fixtures(Path), _)) ; true ),
+    forall(member(line(Line, Input), Terms),
+        ( outcome(Rules, Input, Actual),
+          ( Actual == Expected -> true
+          ; format(user_error, '~w:~d: ~q expected ~w, got ~w~n',
+                [Path, Line, Input, Expected, Actual]), fail ) )).

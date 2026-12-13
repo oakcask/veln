@@ -1,0 +1,22 @@
+:- module(typing_model, [outcome/3, derive/3]).
+:- use_module('type-terms.pl').
+
+% Fresh variables per application, including recursive uses of the same
+% clause. Never call a term from the rule file or a fixture as Prolog code.
+derive(Rules, Goal, proof(Id, Children)) :-
+    member(rule(Id, Head, Premises), Rules),
+    copy_term(Head-Premises, FreshHead-FreshPremises),
+    unify_with_occurs_check(Goal, FreshHead),
+    maplist(derive(Rules), FreshPremises, Children).
+
+outcome(Rules, Goal, Outcome) :-
+    ( ground(Goal), Goal = assignable(A, B), type_term(A), type_term(B) ->
+        ( modeled_type(A), modeled_type(B) -> decide(Rules, Goal, Outcome)
+        ; Outcome = unmodeled )
+    ; throw(error(invalid_typing_input(Goal), _)) ).
+
+decide(Rules, Goal, Outcome) :-
+    ( call_with_depth_limit(once(derive(Rules, Goal, _)), 512, Result) ->
+        ( Result == depth_limit_exceeded -> throw(error(typing_depth_exceeded(Goal), _))
+        ; Outcome = accepted )
+    ; Outcome = rejected ).

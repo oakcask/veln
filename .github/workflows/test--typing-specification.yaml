@@ -1,0 +1,35 @@
+name: test / typing specification
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/test--typing-specification.yaml
+      - docs/specification/executable-spec-source.pl
+      - docs/specification/types.md
+      - docs/specification/typing/**
+      - workflow-scripts/check-typing-executable.mjs
+      - workflow-scripts/install-ubuntu-packages.mjs
+  pull_request:
+    paths:
+      - .github/workflows/test--typing-specification.yaml
+      - docs/specification/executable-spec-source.pl
+      - docs/specification/types.md
+      - docs/specification/typing/**
+      - workflow-scripts/check-typing-executable.mjs
+      - workflow-scripts/install-ubuntu-packages.mjs
+
+permissions:
+  contents: read
+
+jobs:
+  test-typing-specification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install SWI-Prolog for executable typing checks
+        run: node workflow-scripts/install-ubuntu-packages.mjs swi-prolog-nox
+      - name: Check typing fixtures and project the rules as Markdown
+        run: node workflow-scripts/check-typing-executable.mjs

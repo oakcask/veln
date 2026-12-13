@@ -9,6 +9,7 @@ fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     for input in [
         "docs/specification/source-surface-executable.pl",
+        "docs/specification/executable-spec-source.pl",
         "docs/specification/source-surface-grammar-export.pl",
         "examples/specification",
     ] {
