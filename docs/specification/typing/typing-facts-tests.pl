@@ -222,6 +222,24 @@ test(corrupt_constructor, [forall(member(case(Hint,Error,Variant),[
     certificate([signature(1,f,[],B,[],false),node(1,2,call,[3,4],B,singleton(T,Variant),[]),
         node(1,3,name(['Ok']),[],none,none,[]),node(1,4,int,[],Hint,int,[])],_).
 
+test(function_values_from_source) :-
+    module_facts("fn plain(x: Int) -> Int\n  x\nend\nfn id<T>(x: T) -> T\n  x\nend\nfn pick() -> fn(Int) -> Int\n  let original = plain\n  id\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized name: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual name: 1")).
+
+test(corrupt_reference, [forall(member(case(Key,Effects,Type),[
+        case(4,[],int),case(3,[net],int),case(3,[],string)])),
+        throws(error(invalid_certificate(test,2,reference(_,_,_)),_))]) :-
+    certificate([signature(1,f,[],int,[],false),
+        node(1,2,name([alias]),[],none,fn([],none,Type,effects([net])),Effects),reference(2,Key),
+        signature(3,g,[],int,[net],false),signature(4,g,[],int,[],false)],_).
+
+test(corrupt_value_argument, [throws(error(invalid_certificate(test,2,reference(_,_,_)),_))]) :-
+    T = fn([int],none,int,effects([])), B = rigid(key,t),
+    certificate([signature(1,f,[],T,[],false),node(1,2,name([id]),[],T,T,[]),
+        reference(2,3),value_instance(2,[bool],T),signature(3,id,[param(x,x,false,B)],B,[],false)],_).
+
 test(initializers_from_source) :-
     module_facts("fn width() -> {x: Int}\n  {y: true, x: 0}\nend\nfn failed() -> {x: Int}\n  {x: true}\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),
     certificate(Facts,Summary),

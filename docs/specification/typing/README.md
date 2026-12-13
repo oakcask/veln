@@ -441,6 +441,21 @@ This is not a check of name resolution. Nonexact contributions, incomplete
 context, other owners and wrong arity remain unsupported. In particular,
 checked Core can reject arity after a body has retained a constructor type.
 
+### Function value selection
+
+The [value checker](function-values.pl) matches a `reference` to its
+same-source declaration by ID, not by name. For completed bodies and
+fixed-arity, non-generic signatures with closed builtin effects,
+`synth_reference` requires the full declared function type. The reference
+itself is pure, even if invocation requires effects. For a committed
+ordinary [generic value](../types.md#generic-declarations-as-monomorphic-function-values)
+with one binder and first-order templates, `select_reference` substitutes
+its argument in each parameter and the result and preserves the invocation
+row. The expected, selected and observed callable must agree exactly for
+this comparison. Wider selections, absent signatures, unsupported templates,
+open effects and recovery bodies with provisional effects remain unverified.
+See the [selection fixtures](typing-fixtures/expressions/accepted/references.pl).
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`
