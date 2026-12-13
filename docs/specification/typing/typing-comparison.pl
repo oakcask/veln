@@ -1,6 +1,7 @@
 :- module(typing_comparison, [compare_compiler/2, check_results/3, check_preorder/2]).
 :- use_module('../executable-spec-source.pl').
 :- use_module('typing-model.pl').
+:- use_module('row-comparison.pl').
 line_value(line(_,Term),Term).
 
 % Enumerate independently of the compiler stream. A lost or repeated row
@@ -45,11 +46,11 @@ compare_compiler(Rules, Directory) :-
     findall(Key-Result,
         (member(A,Types), member(B,Types), model_result(Rules,A,B,Key,Result)), Pairs),
     findall(variance(N)-V, (type_terms:modeled_feature(source(N)), derive(Rules,variance(N,V),_)), Classes),
-    append(Classes,Pairs,Model),
-    length(Model, Count), require(Count =:= 14889, unexpected_sample_size(Count)),
+    row_results(Rules,Rows), append([Classes,Pairs,Rows],Model),
+    length(Model, Count), require(Count =:= 17245, unexpected_sample_size(Count)),
     with_results(Model, Compiler, Ledger, check_laws(Types)),
     length(Ledger, Known),
-    format('Assignment and bounds: ~d comparisons, 0 unmodeled, ~d known differences; laws checked.~n',
+    format('Types and effect rows: ~d comparisons, 0 unmodeled, ~d known differences; laws checked.~n',
            [Count, Known]).
 
 read_compiler(Rows) :-
@@ -62,7 +63,7 @@ read_compiler(Rows) :-
 require(Condition, Failure) :- ( call(Condition) -> true ; throw(error(Failure, _)) ).
 
 check_laws(Types, Relation) :-
-    check_preorder(Types, Relation), check_variance(Relation),
+    check_preorder(Types, Relation), check_variance(Relation), check_row_laws(Relation),
     maplist(check_bounds(Types,Relation), [join,meet]).
 
 check_preorder(Types, Relation) :-
@@ -131,6 +132,8 @@ argument_direction(invariant,R,A,B,D) :- trie_lookup(R,exact(A,B),D).
 argument_direction(irrelevant,_,_,_,accepted).
 
 decision(V) :- memberchk(V,[covariant,contravariant,invariant,irrelevant]).
+decision(row(L,T)) :- caller_row(row(L,T)).
+decision(checked(S,I)) :- caller_row(S), caller_row(I).
 decision(none).
 decision(some(T)) :- type_terms:type_term(T).
 decision(accepted).

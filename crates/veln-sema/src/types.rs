@@ -281,3 +281,10 @@ pub(crate) fn source_prelude_scheme_signatures(
     })
     .collect()
 }
+
+#[cfg(feature = "typing-oracle")]
+pub(crate) fn oracle_extend_effects(target: &mut Vec<String>, effects: &[String]) {
+    for effect in effects {
+        effect_call_resolution::push_unique_effect(target, effect);
+    }
+}

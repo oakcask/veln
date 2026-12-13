@@ -3,6 +3,8 @@ use std::io::{self, Write};
 use std::process::{Command, Stdio};
 use veln_sema::typing_oracle::{Sample, Universe};
 
+mod rows;
+
 fn term(sample: &Sample) -> String {
     const STATE: &str = "adt(owner(demo,states),'State',[])";
     match sample {
@@ -90,7 +92,7 @@ fn assignments(out: &mut impl Write) -> io::Result<()> {
             }
         }
     }
-    Ok(())
+    rows::write_rows(out, &universe)
 }
 
 fn main() -> io::Result<()> {
@@ -111,7 +113,7 @@ fn main() -> io::Result<()> {
     let status = child.wait()?;
     if !status.success() {
         return Err(io::Error::other(
-            "Check the reported input against docs/specification/types.md. Correct the model or compiler and remove resolved entries from known-divergences.pl.",
+            "Check the reported input against docs/specification/types.md and effects.md. Correct the model or compiler and remove resolved entries from known-divergences.pl.",
         ));
     }
     written

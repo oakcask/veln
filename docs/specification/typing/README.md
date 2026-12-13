@@ -112,6 +112,34 @@ duplicate input or stale entry fails the check. Remove the entry as soon as
 the decisions agree. A compiler correction also needs a regression test at
 the affected compiler boundary.
 
+### Effect rows
+
+For the [effect-label rules](../effects.md#effect-labels), `row_bits` distinguishes
+`left::io::Log` from `right::io::Log` and distinguishes the caller's rigid
+`E` from the callee's `E`. These are resolved identities, not aliases. Each of
+four concrete prefixes can have no tail or one of those two tails.
+`row_inclusion` requires every entry of the first row in the second.
+`row_compose` unions caller effects. `substitute_bound` replaces only the
+callee tail and retains the concrete prefix. `substitute_closed` preserves a
+row without that tail, including an enclosing rigid tail.
+
+`call_row` checks two callbacks of type `fn(T) -> String` after fixing `T` to
+`Int`. Both expected callbacks share a prefix and a call-bound tail. The least
+solution is the union of their actual effects minus that prefix. A callback
+under a consumer input supplies an upper bound for the tail alone. A solution
+outside that bound rejects the call without publishing a row. On success
+`checked(S,I)` reports the selected row and the instantiated result callback's
+effects, which must also equal the invocation effects in this sample.
+`result_row` covers a separate declaration with no arguments and a tail only
+in its returned callback: `S` is empty and `I` retains the prefix.
+
+The [row comparison](row-comparison.pl) checks 144 inclusions, 64 compositions,
+96 substitutions, 2,048 constrained calls and four result-only calls. It checks
+reflexivity and transitivity of inclusion, associativity of composition and
+preservation of inclusion under one substitution. The [fixtures](typing-fixtures/rows/accepted/rows.pl)
+use `includes_row(Subset,Superset)` and `solve_row(Prefix,A,B,Upper,S,I)`.
+The checks do not resolve imports, infer omitted ordinary arguments or run handlers.
+
 ### Resolved terms
 
 The model consumes resolved identities, not spellings, aliases or source text.

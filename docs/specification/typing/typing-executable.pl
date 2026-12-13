@@ -19,7 +19,9 @@ run(['--check'], Directory, Path) :- !,
     directory_file_path(Directory, 'typing-fixtures/assignable', Root),
     maplist(check_group(Root, Rules), [accepted, rejected, unmodeled]),
     directory_file_path(Directory, 'typing-fixtures/bounds', Bounds),
-    maplist(check_group(Bounds, Rules), [accepted, rejected]).
+    maplist(check_group(Bounds, Rules), [accepted, rejected]),
+    directory_file_path(Directory, 'typing-fixtures/rows', Rows),
+    maplist(check_group(Rows, Rules), [accepted, rejected, unmodeled]).
 run(_, _, _) :-
     writeln(user_error, 'usage: swipl -q -s docs/specification/typing/typing-executable.pl -- --check|--rules|--compare'),
     halt(2).

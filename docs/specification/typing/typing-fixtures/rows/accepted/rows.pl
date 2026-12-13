@@ -1,0 +1,26 @@
+includes_row(row([ref(owner(left,io),'Log')],[]),
+    row([ref(owner(left,io),'Log'),ref(owner(right,io),'Log')],[])).
+compose(row([ref(owner(left,io),'Log')],[]),
+    row([ref(owner(left,io),'Log')],[]),
+    row([ref(owner(left,io),'Log')],[])).
+substitute_row(row([ref(owner(left,io),'Log')],[effect_var(ref(owner(demo,calls),apply),'E')]),
+    row([],[effect_var(ref(owner(demo,calls),caller),'E')]),
+    row([ref(owner(left,io),'Log')],[effect_var(ref(owner(demo,calls),caller),'E')])).
+substitute_row(row([],[effect_var(ref(owner(demo,calls),caller),'E')]),
+    row([ref(owner(right,io),'Log')],[]),
+    row([],[effect_var(ref(owner(demo,calls),caller),'E')])).
+solve_row(row([ref(owner(left,io),'Log')],[]),
+    row([ref(owner(left,io),'Log'),ref(owner(right,io),'Log')],[]),
+    row([ref(owner(left,io),'Log')],[]),
+    row([ref(owner(right,io),'Log')],[]),
+    row([ref(owner(right,io),'Log')],[]),
+    row([ref(owner(left,io),'Log'),ref(owner(right,io),'Log')],[])).
+solve_row(row([],[]),
+    row([],[]),
+    row([],[effect_var(ref(owner(demo,calls),caller),'E')]),
+    row([],[effect_var(ref(owner(demo,calls),caller),'E')]),
+    row([],[effect_var(ref(owner(demo,calls),caller),'E')]),
+    row([],[effect_var(ref(owner(demo,calls),caller),'E')])).
+result_only([ref(owner(left,io),'Log')],
+    row([],[]),
+    row([ref(owner(left,io),'Log')],[])).

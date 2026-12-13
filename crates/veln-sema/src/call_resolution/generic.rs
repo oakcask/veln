@@ -449,3 +449,8 @@ mod inference_tests;
 pub(crate) mod inference_work;
 #[cfg(test)]
 mod substitution_tests;
+
+#[cfg(feature = "typing-oracle")]
+pub(crate) fn oracle_substitute(ty: &Type, identity: &str, argument: &Type) -> Type {
+    substitute(ty, &HashMap::from([(identity, argument)]))
+}
