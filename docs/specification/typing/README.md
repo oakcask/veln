@@ -369,6 +369,16 @@ built from this domain. Function types, variant completion, unequal
 composite joins, unresolved children and recovery provenance are outside
 this check. See [examples](typing-fixtures/expressions/rejected/vector.pl).
 
+### Dictionary contributions
+
+`synth_dictionary` and `check_dictionary` use the [vector contribution
+domain](#vector-elements) independently for keys and values. For example,
+`{"k": 1}` synthesizes `Dict<String, Int>`, not `Dict<Int, String>`.
+The checker splits alternating children before comparing the expected key
+and value at each position. Only a dictionary expectation lets an empty
+record participate here. Later constraints on an unannotated `{}` require
+separate binding evidence. See the [dictionary fixtures](typing-fixtures/expressions/accepted/dictionary.pl).
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`

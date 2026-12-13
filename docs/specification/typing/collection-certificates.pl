@@ -1,4 +1,4 @@
-:- module(collection_certificates, [check_vector/6]).
+:- module(collection_certificates, [check_vector/6, check_dictionary/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -41,3 +41,20 @@ synthesis(rejected,Rules,Expr,true,incompatible_collection) :-
 invalid(Path,Id,Detail) :-
     throw(error(invalid_certificate(Path,Id,Detail),
         'Compare collection elements and expectations with Inference rules before relying on the result')).
+
+check_dictionary(Rules,Index,Path,node(F,Id,Kind,Ids,E,A,Effects),Failed,Status) :-
+    ( dictionary_context(Kind,E,Key,Value) ->
+        ( Effects == [], columns(Ids,Keys,Values),
+          maplist(element(Index,F,Key),Keys,Ks), maplist(element(Index,F,Value),Values,Vs) ->
+            ( ( memberchk(none,Ks) ; memberchk(none,Vs) ) -> Status = unsupported
+            ; checked(Rules,dict(Ks,Vs),E,A,Failed,Result) -> Status = Result
+            ; invalid(Path,Id,result(E,A,dict(Ks,Vs))) )
+        ; invalid(Path,Id,children(Ids,E,Effects)) )
+    ; Status = unsupported ).
+
+dictionary_context(dict,none,none,none).
+dictionary_context(_,adt(builtin,'Dict',[K,V]),K,V) :-
+    observed_type(K,Key), type_term(Key), observed_type(V,Value), type_term(Value).
+
+columns([],[],[]).
+columns([K,V|Ids],[K|Ks],[V|Vs]) :- columns(Ids,Ks,Vs).
