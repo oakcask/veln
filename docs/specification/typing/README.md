@@ -424,12 +424,13 @@ confirmed rejection. Nominal bases, incomplete base types and ADT fields
 inside match arms remain outside this check: a path refinement can change
 the selected type without changing the record.
 
-## Scalar direct calls
+## Direct calls
 
 The [direct-call checker](direct-calls.pl) uses the declaration ID in a
 retained decision to find the signature in the same source, including a
 signature that follows the call. It never resolves a target by spelling.
-It checks bare calls with a matching symbol, scalar parameters and result,
+It checks bare calls with a matching symbol, complete first-order parameters
+and result,
 a closed row of [built-in labels](../effects.md#effect-labels) and no
 recorded generic or row instance. The last
 parameter may be variadic. A misplaced or repeated variadic marker is
@@ -446,7 +447,14 @@ match the corresponding child IDs in order. Only an excess argument of a
 fixed-arity call lacks a parameter expectation and evidence slot.
 A retained result must match the signature, even for a rejected call.
 
-For [scalar arguments](typing-fixtures/expressions/accepted/calls.pl),
+A composite argument identical to the parameter uses `assign_refl`,
+including resolved owners and nested arguments. Unequal composite types
+can require width, variance or refinement checks. Only scalar pairs enter
+this comparison when types differ. Rigid signatures and nested function
+types may need instantiation or callback effect completion and are not
+compared as fixed signatures.
+
+For [comparable arguments](typing-fixtures/expressions/accepted/calls.pl),
 `synth_direct` and `synth_direct_effects` derive the signature result when
 `fixed_next` consumes one accepted, assignable argument per fixed parameter
 and `fixed_empty` ends both lists together. With a [variadic tail](typing-fixtures/expressions/accepted/variadic-calls.pl),

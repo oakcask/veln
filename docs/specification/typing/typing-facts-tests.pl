@@ -249,6 +249,22 @@ test(direct_call_outcomes) :-
     assertion(sub_string(Summary,_,_,_,"1 admitted, 2 refused")),
     assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
 
+test(composite_calls_from_source) :-
+    module_facts("fn echo(xs: Vec<Int>) -> Vec<Int>\n  xs\nend\nfn caller() -> Int\n  echo([1])\n  false\nend\nfn ok() -> Int\n  1\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"1 admitted, 0 refused")).
+
+test(corrupt_nominal_call, [forall(member(case(Context,Owner,Admitted,Error),[
+    case(other,m,true,arguments(f,_,_,_)),case(m,other,true,result(_,_)),
+    case(m,m,false,admission(_,accepted,false))])),
+    throws(error(invalid_certificate(test,2,Error),_))]) :-
+    T = adt(resolved(m),state,[]),
+    certificate([signature(1,caller,[],unit,[],false),
+        node(1,2,call,[3,4],none,adt(resolved(Owner),state,[]),[]),
+        decision(2,f,some(5),true,Admitted,[evidence(4,accepted)]),
+        node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],adt(resolved(Context),state,[]),T,[]),
+        signature(5,f,[param(x,x,false,T)],T,[],false)],_).
+
 test(invocation_effects_from_source) :-
     module_facts("fn inner() -> Int effects [stdio, fs]\n  1\nend\nfn outer(s: String) -> Int effects [net]\n  2\nend\nfn run() -> Int effects [stdio, fs]\n  inner()\n  outer(inner())\n  false\nend\n", Facts),
     findall(Effects,member(node(_,_,call,_,_,_,Effects),Facts),Rows),

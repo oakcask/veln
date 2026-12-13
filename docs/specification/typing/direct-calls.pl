@@ -1,6 +1,7 @@
 :- module(direct_calls, [index_calls/3, check_call/5]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
+:- use_module('observed-types.pl').
 
 % A local callable can shadow a same-named function. Use the selected
 % declaration identity, never a lookup by spelling.
@@ -22,7 +23,7 @@ store(Index,Path,Key,Value) :-
 check_call(Rules,Index,Path,node(F,Id,call,Children,_,Actual,Effects),Status) :-
     ( trie_lookup(Index,decision(Id),decision(Name,some(Key),Arity,Admitted,Evidence)),
       trie_lookup(Index,signature(Key),signature(Name,Params,Return,Declared)),
-      modeled_feature(literal(Return)), parameters(Params,Types),
+      ground_signature(Return,Result), parameters(Params,Types), maplist(ground_parameter,Types,Ps),
       sort(Declared,Labels), maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
       modeled_feature(invocation_row(Row)),
       Children = [Callee|Ids],
@@ -33,25 +34,35 @@ check_call(Rules,Index,Path,node(F,Id,call,Children,_,Actual,Effects),Status) :-
         ( arguments(Index,F,Ids,Types,Evidence,Args) -> true
         ; invalid(Path,Id,arguments(Name,Ids,Types,Evidence)) ),
         ( Actual == none -> Status = missing
-        ; Actual \== Return -> invalid(Path,Id,result(Return,Actual))
-        ; \+ modeled_feature(direct(Types,Return,Args)) -> Status = unsupported
-        ; Goal = synth(direct(Key,Types,Return,Row),call(Key,Args),Return,Row),
+        ; \+ complete(Actual,Result) -> invalid(Path,Id,result(Return,Actual))
+        ; maplist(argument,Args,As), modeled_feature(direct(Ps,Result,As)) ->
+          Goal = synth(direct(Key,Ps,Result,Row),call(Key,As),Result,Row),
           outcome(Rules,Goal,Decision),
           ( Decision == accepted, Admitted == true -> Status = admitted, Expected = Labels
           ; Decision == rejected, Admitted == false -> Status = refused, Expected = []
           ; invalid(Path,Id,admission(Goal,Decision,Admitted)) ),
           sort(Effects,Observed),
           ( Observed == Expected -> true
-          ; invalid(Path,Id,direct_effects(Expected,Observed)) ) )
+          ; invalid(Path,Id,direct_effects(Expected,Observed)) )
+        ; Status = unsupported )
     ; Status = unsupported ).
 
 effect_ref(Name,ref(builtin,Name)).
 
 % A misplaced or duplicate variadic marker is outside this comparison.
 parameters([],[]).
-parameters([param(_,_,true,T)],[rest(T)]) :- modeled_feature(literal(T)).
+parameters([param(_,_,true,T)],[rest(T)]).
 parameters([param(_,_,false,T)|Ps],[T|Ts]) :-
-    modeled_feature(literal(T)), parameters(Ps,Ts).
+    parameters(Ps,Ts).
+
+complete(Wire,T) :- observed_type(Wire,T), type_term(T).
+
+% A refused generic can lack a committed instance. Its declaration is not
+% the argument context, even when there is no instance fact.
+ground_signature(Wire,T) :- complete(Wire,T), \+ sub_term(rigid(_,_),T), \+ sub_term(fn(_,_,_,_),T).
+ground_parameter(rest(A),rest(T)) :- ground_signature(A,T).
+ground_parameter(A,T) :- ground_signature(A,T).
+argument(arg(A,S),arg(T,S)) :- complete(A,T).
 
 matches_arity([],[]).
 matches_arity([rest(_)],_).

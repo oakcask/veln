@@ -59,8 +59,11 @@ expression_domain(synth(_,_,_,_),local(T),_) :- modeled_feature(local(T)).
 expression_domain(synth(_,_,_,_),variadic(T),_) :- modeled_feature(variadic(T)).
 expression_domain(_,local(T),U) :- modeled_feature(literal(T)), modeled_feature(literal(U)).
 expression_domain(_,literal(K),U) :- modeled_feature(literal(K)), modeled_feature(literal(U)).
-expression_domain(_,Feature,U) :-
-    functor(Feature,direct,_), modeled_feature(Feature), modeled_feature(literal(U)).
+expression_domain(synth(_,_,_,_),Feature,_) :-
+    functor(Feature,direct,_), modeled_feature(Feature).
+expression_domain(check(_,_,_,_),Feature,U) :-
+    functor(Feature,direct,_), modeled_feature(Feature), arg(2,Feature,T),
+    ( T == U -> true ; modeled_feature(literal(T)), modeled_feature(literal(U)) ).
 
 scalar_field(_-T) :- modeled_feature(literal(T)).
 

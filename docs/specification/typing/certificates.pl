@@ -142,7 +142,7 @@ report(totals(Cases,Sources,Nodes),Counts) :-
     format('### Local typing certificates~n~n~d cases, ~d sources; ~d/~d expressions checked (~2f%).~n~n',
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),
-    format('Scalar direct calls: ~d admitted, ~d refused.~n~n',[Y,N]),
+    format('Direct calls: ~d admitted, ~d refused.~n~n',[Y,N]),
     format('Unmodeled: ~d unsupported, ~d without a synthesized type, ~d without a declaration, ~d without a binding type.~n~n',[U,M,D,B]),
     forall(member((Status-Kind)-Count,Pairs),format('- ~w ~w: ~d~n',[Status,Kind,Count])),
     ( Checked+M+U+D+B =:= Nodes, A > 0, R > 0 -> true
