@@ -106,6 +106,19 @@ test(corrupt, [forall(member(Failed-Node-Error,[
     throws(error(invalid_certificate(test,2,Error),_))]) :-
     certificate([signature(1,f,[],int,[],Failed),root(1,expr,2),Node],_).
 
+test(selection_from_source) :-
+    module_facts("fn choose(r: {a: String, b: Int}) -> Int\n  r.b\nend\nfn fail(r: {a: Int}) -> Int\n  r.b\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized field: 1")),
+    assertion(sub_string(Summary,_,_,_,"absent_field field: 1")).
+
+test(corrupt_selection, [forall(member(case(Name,Children,T,Effects),[
+    case(x,[3],string,[]), case(y,[3],none,[]), case(x,[3],int,[fs]),
+    case(x,[4],int,[]), case(y,[3],int,[])])),
+    throws(error(invalid_certificate(test,2,_),_))]) :-
+    certificate([signature(1,f,[],int,[],false),node(1,2,field(Name),Children,int,T,Effects),
+                 node(1,3,name([r]),[],none,record([x-int]),[])],_).
+
 test(local_keys) :-
     certificate([signature(1,f,[param(p,x,false,int)],string,[],true),
         root(1,let(binding(old,y),none),2), node(1,2,local(p,x),[],none,int,[]),
