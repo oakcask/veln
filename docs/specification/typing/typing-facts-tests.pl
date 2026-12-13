@@ -687,6 +687,23 @@ test(composite_calls_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"1 admitted, 0 refused")).
 
+test(variant_calls_from_source) :-
+    module_facts("fn use_any(x: Option<Int>) -> Int\n  1\nend\nfn use_some(x: Option<Int>::Some) -> Int\n  2\nend\nfn run() -> Int\n  use_any(Some(1))\n  use_some(None)\n  false\nend\n",Facts),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"1 admitted, 1 refused")).
+
+test(variant_alias_call) :-
+    module_facts("type State\n  Ready\n  Closed\nend\npub type First = State\npub type Second = First\nfn keep(x: First::Ready) -> Int\n  1\nend\nfn f(x: Second::Ready) -> Int\n  keep(x)\n  false\nend\n",Facts),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"1 admitted, 0 refused")).
+
+test(corrupt_variant_admission,[forall(member(case(V,Admitted,Decision),[
+     case('Some',false,accepted),case('None',true,rejected)])),
+     throws(error(invalid_certificate(test,2,admission(_,Decision,Admitted)),_))]) :-
+    B = adt(builtin,'Option',[int]), P = singleton(B,'Some'),
+    certificate([signature(1,caller,[],unit,[],false),node(1,2,call,[3,4],none,int,[]),
+        decision(2,f,some(5),true,Admitted,[evidence(4,accepted)]),
+        node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],P,singleton(B,V),[]),
+        signature(5,f,[param(x,x,false,P)],int,[],false)],_).
+
 test(corrupt_nominal_call, [forall(member(case(Context,Owner,Admitted,Error),[
     case(other,m,true,arguments(f,_,_,_)),case(m,other,true,result(_,_)),
     case(m,m,false,admission(_,accepted,false))])),

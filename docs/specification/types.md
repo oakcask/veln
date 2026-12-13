@@ -3908,7 +3908,8 @@ single-dimension result, and their sum may at most double the baseline sum plus
 ten. Elapsed time is observational and is not an acceptance threshold.
 
 At a direct assignment, argument, or result boundary, variant assignability is
-defined as follows:
+defined as follows. For direct calls with identical type arguments, see the
+[variant rules (`assign_state_widen`, `assign_set_widen`, `assign_variant_member`, `assign_variant_subset`)](typing/README.md#direct-calls).
 
 | Actual | Expected | Outcome |
 | --- | --- | --- |

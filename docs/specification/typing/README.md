@@ -108,7 +108,7 @@ any rule applies.
 | Rule ID | When assignment succeeds |
 | --- | --- |
 | `assign_refl` | The types are identical. |
-| `assign_state_widen` | Either singleton of the sample `State` widens to its base. |
+| `assign_state_widen` | A singleton widens to its resolved base, including either singleton of the sample `State`. |
 | `assign_option` | Both types are compiler-owned options and the actual argument is assignable to the expected argument. |
 | `assign_signal_subset` | Every actual variant belongs to the expected set. |
 
@@ -681,9 +681,18 @@ fixed-arity call lacks both a parameter expectation and evidence slot.
 A retained result must match the signature, even for a rejected call.
 
 A composite argument identical to the parameter uses `assign_refl`,
-including resolved owners and nested arguments. Unequal composite types
-can require width, variance or refinement checks. Only scalar pairs enter
-this comparison when types differ. Rigid signatures and nested function
+including resolved owners and nested arguments. For unequal non-scalar
+arguments, the checker compares an ADT base, singleton or proper finite set
+with another such type when their type arguments are identical. For a
+`resolved(Id)` observation, `Id` identifies the declaration, not the displayed
+alias. A different owner cannot satisfy the parameter by spelling alone.
+`assign_state_widen` and `assign_set_widen` widen to the same base;
+`assign_variant_member` and `assign_variant_subset` require membership of
+every supplied variant. Neither a base nor a larger set can narrow. These
+rules assume resolved, normalized variant sets, not a list of raw source
+alternatives. Unequal type arguments may need variance metadata and are
+[unmodeled](typing-fixtures/expressions/unmodeled/calls.pl).
+Rigid signatures and nested function
 types may need instantiation or callback effect completion and are not
 compared as fixed signatures.
 

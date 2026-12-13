@@ -5,3 +5,8 @@ synth(direct(1,[int],int),call(1,[arg(string,accepted)]),int,row([],[])).
 synth(direct(1,[int],int),call(1,[arg(int,rejected)]),int,row([],[])).
 check(direct(1,[],int),call(1,[]),string,row([],[])).
 synth(direct(1,[adt(builtin,'Vec',[int])],int),call(1,[]),int,row([],[])).
+synth(direct(1,[singleton(adt(owner(pkg,m),'Phase',[int]),'B')],int),call(1,[arg(adt(owner(pkg,m),'Phase',[int]),accepted)]),int,row([],[])).
+synth(direct(1,[finite_set(adt(owner(pkg,m),'Phase',[int]),['A','B'])],int),call(1,[arg(finite_set(adt(owner(pkg,m),'Phase',[int]),['A','B','C']),accepted)]),int,row([],[])).
+synth(direct(1,[adt(owner(other,m),'Phase',[int])],int),call(1,[arg(singleton(adt(owner(pkg,m),'Phase',[int]),'B'),accepted)]),int,row([],[])).
+synth(direct(1,[singleton(adt(owner(pkg,m),'Phase',[int]),'A')],int),call(1,[arg(singleton(adt(owner(pkg,m),'Phase',[int]),'B'),accepted)]),int,row([],[])).
+synth(direct(1,[finite_set(adt(owner(pkg,m),'Phase',[int]),['A','B'])],int),call(1,[arg(singleton(adt(owner(pkg,m),'Phase',[int]),'C'),accepted)]),int,row([],[])).
