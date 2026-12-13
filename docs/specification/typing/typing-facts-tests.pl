@@ -1105,6 +1105,26 @@ test(corrupt_invocation_row, [throws(error(invalid_certificate(test,_,direct_eff
     selectchk(node(F,N,call,C,string,string,[stdio]),Facts,node(F,N,call,C,string,string,[]),Changed),
     certificate(Changed,_).
 
+test(variadic_local_invocations) :-
+    module_facts("fn f(g: fn(Int, ...String) -> Int effects [fs]) -> Int effects [fs]\n g(1, \"ok\")\n g(1, 2)\n g()\n g(1)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    certificate(Facts,S), assertion(sub_string(S,_,_,_,"2 admitted, 2 refused")),
+    assertion(sub_string(S,_,_,_,"target name: 4")).
+
+test(shadowed_local_invocation) :-
+    module_facts("fn g() -> String\n \"x\"\nend\nfn use_it(g: fn() -> Int) -> Int\n let f: fn() -> Int = g\n g()\n f()\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    certificate(Facts,S), assertion(sub_string(S,_,_,_,"2 admitted, 0 refused")).
+
+test(local_invocation_mismatch, [forall(member(case(Key,Origin,Result,Effects,Error),[
+        case(other,none,int,[fs],local_name(other,f,g)),
+        case(k,some(7),int,[fs],local_origin(k,some(7))),
+        case(k,none,string,[fs],result(int,string)),
+        case(k,none,int,[],direct_effects([fs],[]))])),
+        throws(error(invalid_certificate(test,_,Error),_))]) :-
+    Fn = fn([],none,int,effects([fs])),
+    certificate([signature(1,use_it,[param(k,f,false,Fn),param(other,g,false,Fn)],int,[fs],false),
+        node(1,2,call,[3],int,Result,Effects),decision(2,f,Origin,true,true,[]),
+        node(1,3,name([f]),[],none,none,[]),local_target(3,Key)],_).
+
 test(single_instance_from_source) :-
     module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn run() -> Int\n  id(1)\n  id<Int>(2)\n  false\nend\nfn ok() -> Int\n  1\nend\n",Facts),
     certificate(Facts,Summary),

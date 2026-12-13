@@ -1,4 +1,4 @@
-:- module(direct_calls, [index_calls/3, check_call/5]).
+:- module(direct_calls, [index_calls/3, check_call/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -25,6 +25,7 @@ index(Index,Path,Fact) :-
     ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
     ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)
+    ; Fact = local_target(Id,K) -> store(Index,Path,local_target(Id),K)
     ; Fact = reference(Id,Key) -> store(Index,Path,reference(Id),Key)
     ; Fact = value_instance(Id,Ts,T) -> store(Index,Path,value_instance(Id),selection(Ts,T))
     ; Fact = instance(Id,Ts,Rows,T) -> store(Index,Path,instance(Id),instance(Ts,Rows,T))
@@ -34,10 +35,10 @@ store(Index,Path,Key,Value) :-
     ( trie_lookup(Index,Key,_) -> invalid(Path,Key,duplicate_fact)
     ; trie_insert(Index,Key,Value) ).
 
-check_call(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
+check_call(Rules,Index,Path,Body,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
     ( trie_lookup(Index,decision(Id),decision(Name,Origin,Arity,Admitted,Evidence)),
-      signature(Index,Origin,Name,Key,Raw,Open),
       Children = [Callee|Ids],
+      callable(Index,Path,Body,F,Callee,Name,Origin,Key,Raw,Open),
       close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
       sort(Declared,Labels), maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
       modeled_feature(invocation_row(Row)),
@@ -100,6 +101,20 @@ close_labels(Tail,S,Row,Closed) :-
     ( selectchk(Tail,Row,Fixed) -> append(Fixed,S,All), sort(All,Closed) ; Closed = Row ).
 
 effect_ref(Name,ref(builtin,Name)).
+
+% Resolve through the same lexical binding map as a value read. The key
+% and the declaration slot are independent observations of the target.
+callable(I,Path,body(F,_,_,Bindings),F,C,Name,Origin,local(K),source(Ps,R),Labels) :-
+    trie_lookup(I,local_target(C),K), !,
+    \+ trie_lookup(I,instance(C),_),
+    ( Origin == none, \+ trie_lookup(I,reference(C),_) -> true
+    ; invalid(Path,C,local_origin(K,Origin)) ),
+    get_assoc(K,Bindings,binding(Declared,Type)),
+    ( Declared == Name, trie_lookup(I,node(C),value(F,name([Name]),_,_)) -> true
+    ; invalid(Path,C,local_name(K,Name,Declared)) ),
+    Type = fn(Fixed,Rest,R,effects(Labels)),
+    ( Rest == none -> Ps = Fixed ; Rest = some(E), append(Fixed,[rest(E)],Ps) ).
+callable(I,_,_,_,_,Name,Origin,Key,Raw,Open) :- signature(I,Origin,Name,Key,Raw,Open).
 
 signature(Index,some(Key),Name,Key,source(Templates,Return),Declared) :-
     trie_lookup(Index,signature(Key),signature(Name,Params,Return,Declared)),

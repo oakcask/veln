@@ -921,7 +921,7 @@ open callback inputs and unresolved labels are outside it.
 
 ### Resolved targets
 
-A checked direct call, contextual helper or contextual constructor identifies
+A checked direct or local call, contextual helper or contextual constructor identifies
 its target without evaluating it as a value. The [target rules](typing-fixtures/expressions/accepted/targets.pl)
 check that the target belongs to the same body, has the selected spelling
 and carries neither a separate expected or synthesized type, a value
@@ -930,7 +930,7 @@ the explicit argument layer separately from the name. For a helper, both
 `prelude` and `prelude_builtin` qualifiers require an actual helper identity.
 An unrelated qualifier [fails](typing-fixtures/expressions/rejected/targets.pl).
 The name alone never establishes resolution. Unresolved calls, calls through
-values and helpers outside the modeled signatures supply no such certificate.
+arbitrary expressions and helpers outside the modeled signatures supply no such certificate.
 
 Coverage includes these target nodes in the full expression denominator and
 reports their checked count separately from value and invocation checks. In
@@ -947,8 +947,16 @@ and no recorded instance. The last parameter may be variadic. For the
 [generic subset](#committed-generic-instances), use the instantiated
 signature instead. A misplaced or repeated variadic marker is
 [outside the comparison](typing-fixtures/expressions/unmodeled/variadic-calls.pl).
-A missing decision or declaration does not justify success or rejection.
-For example, a local callable can shadow a same-named declaration.
+A missing decision does not justify success or rejection.
+
+For a local invocation, `target_local` requires a single name matching the
+selected binding. Use the `local_target` key to look up its signature in the
+caller's binding map, never a same-named function. The decision must have no
+selected declaration. For example, a parameter of type `fn(Int, ...String)
+-> Int effects [fs]` accepts `(1)` and `(1, "ok")`, but not `()` or
+`(1, 2)`. Only the accepted invocations contribute `fs`. A missing binding,
+pending initializer, specialized local instance or unclosed row does not
+establish this signature. See the [target fixtures](typing-fixtures/expressions/rejected/targets.pl).
 
 The arity flag must agree with the argument count, excluding the callee.
 A fixed-arity call requires exactly one argument per parameter. With a
