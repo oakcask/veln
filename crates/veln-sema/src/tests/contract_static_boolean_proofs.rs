@@ -378,33 +378,6 @@ fn contract_predicate_accepts_left_string_literal_comparison() {
 }
 
 #[test]
-fn contract_predicate_boolean_identity_is_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: Int) -> output: Int\n",
-            "require true or value > 0\n",
-            "ensure (output >= value or true) and not false\n",
-            "  value\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 2);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
 fn contract_predicate_literal_comparisons_use_rounded_float_values() {
     let source = SourceFile::new(
         "main.veln",
@@ -580,120 +553,6 @@ fn long_zero_float_contract_uses_validated_bits_without_runtime_emission() {
 }
 
 #[test]
-fn contract_predicate_grouped_string_literals_are_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: String) -> output: String\n",
-            "require (\"ready\") == \"ready\"\n",
-            "ensure (\"done\") != (\"pending\")\n",
-            "  value\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 2);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
-fn contract_predicate_static_boolean_comparisons_are_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn constant() -> output: Int\n",
-            "require (1 < 2) == true\n",
-            "require (not false) == true and (1 > 2) == false\n",
-            "ensure (output == output) != false\n",
-            "  1\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 3);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
-fn contract_predicate_boolean_formula_comparisons_are_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: {ready: Bool, paid: Bool}) -> output: {ready: Bool, paid: Bool}\n",
-            "require (value.ready and value.paid) == (value.paid and value.ready)\n",
-            "require (value.ready or value.paid) == (value.paid or value.ready)\n",
-            "ensure (output.ready and not output.ready) != (output.paid or not output.paid)\n",
-            "  value\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 3);
-    assert!(
-        contracts.iter().all(|contract| {
-            contract.obligation_status == ContractObligationStatus::StaticallyProven
-        }),
-        "{contracts:#?}"
-    );
-}
-
-#[test]
-fn contract_predicate_complementary_boolean_comparisons_are_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: {ready: Bool}, limit: Int) -> output: {ready: Bool}\n",
-            "require value.ready != not value.ready\n",
-            "require (limit == 0) != (limit != 0)\n",
-            "ensure (output.ready) != not(output.ready)\n",
-            "  value\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 3);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
 fn contract_predicate_literal_arithmetic_keeps_float_clauses_at_runtime() {
     let source = SourceFile::new(
         "main.veln",
@@ -736,222 +595,158 @@ fn contract_predicate_literal_arithmetic_keeps_float_clauses_at_runtime() {
 }
 
 #[test]
-fn contract_predicate_same_shape_comparisons_are_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: Int, label: String) -> output: Int\n",
-            "require value + 1 == value + 1\n",
-            "require not(value < value)\n",
-            "ensure label == label and output >= output\n",
-            "  value\n",
-            "end\n",
+fn boolean_identities_prove_every_contract() {
+    assert_static_contract_proofs(&[
+        (
+            "contract_predicate_boolean_identity_is_statically_proven",
+            concat!(
+                "pub fn identity(value: Int) -> output: Int\n",
+                "require true or value > 0\n",
+                "ensure (output >= value or true) and not false\n",
+                "  value\n",
+                "end\n",
+            ),
+            2,
         ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 3);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
-fn contract_predicate_complementary_or_is_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: {ready: Bool}) -> output: {ready: Bool}\n",
-            "require value.ready or not value.ready\n",
-            "ensure (output.ready) or not(output.ready)\n",
-            "  value\n",
-            "end\n",
+        (
+            "contract_predicate_grouped_string_literals_are_statically_proven",
+            concat!(
+                "pub fn identity(value: String) -> output: String\n",
+                "require (\"ready\") == \"ready\"\n",
+                "ensure (\"done\") != (\"pending\")\n",
+                "  value\n",
+                "end\n",
+            ),
+            2,
         ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 2);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
-fn contract_predicate_boolean_literal_alias_or_is_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: {ready: Bool}) -> output: {ready: Bool}\n",
-            "require value.ready == true or not value.ready\n",
-            "require false == value.ready or value.ready\n",
-            "ensure output.ready != false or output.ready == false\n",
-            "  value\n",
-            "end\n",
+        (
+            "contract_predicate_static_boolean_comparisons_are_statically_proven",
+            concat!(
+                "pub fn constant() -> output: Int\n",
+                "require (1 < 2) == true\n",
+                "require (not false) == true and (1 > 2) == false\n",
+                "ensure (output == output) != false\n",
+                "  1\n",
+                "end\n",
+            ),
+            3,
         ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 3);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
-fn contract_predicate_multi_branch_complementary_or_is_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: {ready: Bool}, extra: Bool) -> output: {ready: Bool}\n",
-            "require value.ready or extra or not value.ready\n",
-            "ensure output.ready or extra or not(output.ready)\n",
-            "  value\n",
-            "end\n",
+        (
+            "contract_predicate_boolean_formula_comparisons_are_statically_proven",
+            concat!(
+                "pub fn identity(value: {ready: Bool, paid: Bool}) -> output: {ready: Bool, paid: Bool}\n",
+                "require (value.ready and value.paid) == (value.paid and value.ready)\n",
+                "require (value.ready or value.paid) == (value.paid or value.ready)\n",
+                "ensure (output.ready and not output.ready) != (output.paid or not output.paid)\n",
+                "  value\n",
+                "end\n",
+            ),
+            3,
         ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 2);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
-fn contract_predicate_nested_complementary_or_is_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: {ready: Bool}, extra: Bool) -> output: {ready: Bool}\n",
-            "require value.ready or (extra or not value.ready)\n",
-            "ensure output.ready or (extra or not(output.ready))\n",
-            "  value\n",
-            "end\n",
+        (
+            "contract_predicate_complementary_boolean_comparisons_are_statically_proven",
+            concat!(
+                "pub fn identity(value: {ready: Bool}, limit: Int) -> output: {ready: Bool}\n",
+                "require value.ready != not value.ready\n",
+                "require (limit == 0) != (limit != 0)\n",
+                "ensure (output.ready) != not(output.ready)\n",
+                "  value\n",
+                "end\n",
+            ),
+            3,
         ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 2);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
-fn contract_predicate_negated_disjunction_or_is_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: {ready: Bool, paid: Bool}, limit: Int) -> output: {ready: Bool, paid: Bool}\n",
-            "require not (value.ready or value.paid) or value.ready or value.paid\n",
-            "require (not (limit < 10 or value.ready)) or limit < 10 or value.ready\n",
-            "ensure (not (output.ready or output.paid)) or output.ready or output.paid\n",
-            "  value\n",
-            "end\n",
+        (
+            "contract_predicate_same_shape_comparisons_are_statically_proven",
+            concat!(
+                "pub fn identity(value: Int, label: String) -> output: Int\n",
+                "require value + 1 == value + 1\n",
+                "require not(value < value)\n",
+                "ensure label == label and output >= output\n",
+                "  value\n",
+                "end\n",
+            ),
+            3,
         ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 3);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
-fn contract_predicate_negated_conjunction_or_is_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: {ready: Bool}, limit: Int) -> output: {ready: Bool}\n",
-            "require value.ready or not (value.ready and limit > 0)\n",
-            "require (not (limit < 10 and value.ready)) or limit < 10\n",
-            "ensure (not (output.ready and limit >= 10)) or output.ready\n",
-            "  value\n",
-            "end\n",
+        (
+            "contract_predicate_complementary_or_is_statically_proven",
+            concat!(
+                "pub fn identity(value: {ready: Bool}) -> output: {ready: Bool}\n",
+                "require value.ready or not value.ready\n",
+                "ensure (output.ready) or not(output.ready)\n",
+                "  value\n",
+                "end\n",
+            ),
+            2,
         ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 3);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
-}
-
-#[test]
-fn contract_predicate_conjunction_covered_by_complement_disjuncts_is_statically_proven() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "pub fn identity(value: {ready: Bool}, limit: Int, extra: Bool) -> output: {ready: Bool}\n",
-            "require (value.ready and extra) or not value.ready or not extra\n",
-            "require (limit < 10 and value.ready and true) or limit >= 10 or not value.ready\n",
-            "ensure (output.ready and extra) or not output.ready or not extra\n",
-            "  value\n",
-            "end\n",
+        (
+            "contract_predicate_boolean_literal_alias_or_is_statically_proven",
+            concat!(
+                "pub fn identity(value: {ready: Bool}) -> output: {ready: Bool}\n",
+                "require value.ready == true or not value.ready\n",
+                "require false == value.ready or value.ready\n",
+                "ensure output.ready != false or output.ready == false\n",
+                "  value\n",
+                "end\n",
+            ),
+            3,
         ),
-    );
-    let parsed = parse(&source);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.expect("valid module should lower to core");
-    let contracts = &core.functions[0].contracts;
-    assert_eq!(contracts.len(), 3);
-    assert!(contracts.iter().all(|contract| {
-        contract.obligation_status == ContractObligationStatus::StaticallyProven
-    }));
+        (
+            "contract_predicate_multi_branch_complementary_or_is_statically_proven",
+            concat!(
+                "pub fn identity(value: {ready: Bool}, extra: Bool) -> output: {ready: Bool}\n",
+                "require value.ready or extra or not value.ready\n",
+                "ensure output.ready or extra or not(output.ready)\n",
+                "  value\n",
+                "end\n",
+            ),
+            2,
+        ),
+        (
+            "contract_predicate_nested_complementary_or_is_statically_proven",
+            concat!(
+                "pub fn identity(value: {ready: Bool}, extra: Bool) -> output: {ready: Bool}\n",
+                "require value.ready or (extra or not value.ready)\n",
+                "ensure output.ready or (extra or not(output.ready))\n",
+                "  value\n",
+                "end\n",
+            ),
+            2,
+        ),
+        (
+            "contract_predicate_negated_disjunction_or_is_statically_proven",
+            concat!(
+                "pub fn identity(value: {ready: Bool, paid: Bool}, limit: Int) -> output: {ready: Bool, paid: Bool}\n",
+                "require not (value.ready or value.paid) or value.ready or value.paid\n",
+                "require (not (limit < 10 or value.ready)) or limit < 10 or value.ready\n",
+                "ensure (not (output.ready or output.paid)) or output.ready or output.paid\n",
+                "  value\n",
+                "end\n",
+            ),
+            3,
+        ),
+        (
+            "contract_predicate_negated_conjunction_or_is_statically_proven",
+            concat!(
+                "pub fn identity(value: {ready: Bool}, limit: Int) -> output: {ready: Bool}\n",
+                "require value.ready or not (value.ready and limit > 0)\n",
+                "require (not (limit < 10 and value.ready)) or limit < 10\n",
+                "ensure (not (output.ready and limit >= 10)) or output.ready\n",
+                "  value\n",
+                "end\n",
+            ),
+            3,
+        ),
+        (
+            "contract_predicate_conjunction_covered_by_complement_disjuncts_is_statically_proven",
+            concat!(
+                "pub fn identity(value: {ready: Bool}, limit: Int, extra: Bool) -> output: {ready: Bool}\n",
+                "require (value.ready and extra) or not value.ready or not extra\n",
+                "require (limit < 10 and value.ready and true) or limit >= 10 or not value.ready\n",
+                "ensure (output.ready and extra) or not output.ready or not extra\n",
+                "  value\n",
+                "end\n",
+            ),
+            3,
+        ),
+    ]);
 }
