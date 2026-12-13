@@ -62,3 +62,12 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Structural record assignment
+
+Apply [record assignment](../specification/types.md#compatibility-and-limits)
+recursively at direct argument and record initializer boundaries. Reuse the
+required-field judgement for nested width and scalar or variant comparisons.
+Check a clean wider record against a missing label and a wrong nested value;
+mutate the call admission in both directions. Leave a required comparison
+outside the model when it needs unobserved variance or callback information.
