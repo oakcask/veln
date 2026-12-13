@@ -19,6 +19,7 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     maplist(mark_slot(G),Slots),
     maplist(connect(G,Index),Facts),
     maplist(connect_tail(G),Slots),
+    check_producers(G,Rules,Index,Path,Facts),
     maplist(compare_slot(G,Path),Slots,Statuses).
 
 % Keep large unrelated rule families out of the table keys and answers.
@@ -45,6 +46,9 @@ compare_slot(G,Path,slot(V,Observed),Status) :-
     ( Types = [Expected] ->
         ( Observed == Expected -> Status = supported
         ; invalid(Path,V,private_type(Expected,Observed)) )
+    ; Types == [], trie_lookup(G,refused(V),true) ->
+        ( Observed == none -> Status = excluded
+        ; invalid(Path,V,rejected_only(Observed)) )
     ; Types == [] -> Status = unsupported
     ; Status = conflicting ).
 
@@ -116,3 +120,57 @@ bind(G,From,Kind,P) :-
     ; true ).
 subpattern(G,From,Kind,K-P) :-
     Selected = selected(From,K), edge(G,From,select(K),Selected), bind(G,Selected,Kind,P).
+
+% A missing commitment is observable independently of both the local
+% admission of the producer and the consuming invocation's evidence bit.
+check_producers(G,Rules,I,Path,Facts) :-
+    forall((member(node(_,N,call,[C|_],_,T,_),Facts), modeled_feature(literal(T)),
+            trie_lookup(I,node(C),value(_,apply([_|_]),_,_)),
+            trie_lookup(I,decision(N),decision(_,some(D),true,true,_)),
+            trie_lookup(I,binders(D),binders([_|_],none)),
+            \+ trie_lookup(I,instance(C),_)),
+        ( once(derive(Rules,producer(uncommitted,T,E),_)),
+          trie_insert(G,uncommitted(N),E), trie_update(G,has_producer,true) )),
+    ( trie_lookup(G,has_producer,true) ->
+        forall((member(node(_,N,call,[C,A],_,_,_),Facts),
+                trie_lookup(I,decision(N),decision(Name,some(F),true,Ok,Args)),
+                trie_lookup(I,node(C),value(_,name([Name]),_,_)),
+                trie_lookup(I,signature(F),signature(Name,[param(K,_,false,_)],_,_)),
+                trie_lookup(G,omitted(binding(K)),_),
+                selected_producer(G,A,[],32,E)),
+            ( Args == [evidence(A,rejected)], Ok == false -> trie_insert(G,refused_call(C),E)
+            ; invalid(Path,N,uncommitted_argument(A,Args,Ok)) )),
+        forall(identity(Facts,F,K,Name),exclude_identity(G,Rules,Facts,F,K,Name))
+    ; true ).
+
+% Trace one selected field through aliases and bindings, not through joins,
+% where another alternative could establish an independent clean witness.
+selected_producer(G,N,Fields,Fuel,E) :-
+    ( Fields == [], trie_lookup(G,uncommitted(N),E) -> true
+    ; Fuel > 0, Left is Fuel-1,
+      trie_lookup(G,count(N),Count), between(1,Count,J),
+      trie_lookup(G,input(N,J),from(U,Kind)),
+      ( Kind = select(K) -> Next = [K|Fields]
+      ; Kind = member(K) -> Fields = [K|Next]
+      ; memberchk(Kind,[alias,destructure,match_binding,block]), Next = Fields ),
+      selected_producer(G,U,Next,Left,E) ).
+
+identity(Facts,F,K,Name) :-
+    member(omitted(F,[K],true),Facts),
+    memberchk(signature(F,Name,[param(K,_,false,_)],_,_,_),Facts),
+    findall(Kind-N,member(root(F,Kind,N),Facts),[expr-Only]),
+    memberchk(node(F,Only,local(K,_),[],_,_,_),Facts).
+
+% Require a closed set of uses. A reference in any other position, including
+% a contextual tail, leaves the negative comparison unsupported.
+exclude_identity(G,Rules,Facts,F,K,Name) :-
+    findall(C,member(node(_,C,name([Name]),_,_,_,_),Facts),Refs),
+    ( maplist(discarded(G,Facts,F),Refs,Inputs), once(derive(Rules,refused_inputs(Inputs),_)) ->
+        trie_insert(G,refused(binding(K)),true), trie_insert(G,refused(result(F)),true)
+    ; true ).
+
+discarded(G,Facts,F,C,E) :-
+    trie_lookup(G,refused_call(C),E),
+    memberchk(node(Owner,N,call,[C,_],none,_,_),Facts),
+    memberchk(decision(N,_,some(F),_,_,_),Facts),
+    memberchk(root(Owner,expr,N),Facts), trie_lookup(G,tail(Owner),expr(Tail)), Tail \== N.

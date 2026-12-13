@@ -29,7 +29,11 @@ prove(Rules, Goal, proof(Id, Children)) :-
     maplist(prove(Rules), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), Goal = transport(Kind,A,B), carrier(Kind),
+    ( ground(Goal), Goal = producer(uncommitted,T,E), modeled_feature(literal(T)),
+      E = evidence(_,_,_), modeled_feature(E) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = refused_inputs(Es), is_list(Es),
+      maplist(valid_evidence,Es) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = transport(Kind,A,B), carrier(Kind),
       modeled_feature(A), A = evidence(_,_,_), modeled_feature(B), B = evidence(_,_,_) ->
         decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = constraint(E,T), E = evidence(_,_,_),
@@ -62,6 +66,8 @@ outcome(Rules, Goal, Outcome) :-
         ( maplist(modeled_type, Types) -> decide(Rules, Goal, Outcome)
         ; Outcome = unmodeled )
     ; throw(error(invalid_typing_input(Goal), _)) ).
+
+valid_evidence(evidence(P,T,S)) :- modeled_feature(evidence(P,T,S)).
 
 carrier(K) :- memberchk(K,[alias,destructure,match_binding,block,conditional,arm,wrapper,parameter,result]).
 carrier(member(K)) :- atom(K).

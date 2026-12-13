@@ -11,3 +11,8 @@ transport(result,evidence([],int,recovery),evidence([],int,recovery)).
 constraint(evidence([],int,rejected),int).
 constraint(evidence([],int,recovery),int).
 constraint(evidence([good],string,accepted),string).
+producer(uncommitted,int,evidence([],int,accepted)).
+producer(uncommitted,int,evidence([],string,rejected)).
+refused_inputs([]).
+refused_inputs([evidence([],int,rejected),evidence([],string,accepted)]).
+refused_inputs([evidence([],int,recovery)]).
