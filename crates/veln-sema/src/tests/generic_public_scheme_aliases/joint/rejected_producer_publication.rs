@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn saved_result_success_preserves_private_payload_evidence() {
+fn saved_builtin_projections_preserve_private_payload_evidence() {
     for (case, payload, calls, expected) in [
         (
             "rejected first",
@@ -23,30 +23,62 @@ fn saved_result_success_preserves_private_payload_evidence() {
         ),
         ("clean", "42", "relay(x)", Type::int()),
     ] {
-        let source = format!(
-            "fn renamed<T, U>(x: T) -> T\n x\nend\nfn relay(value)\n value\nend\n\
-             fn run() -> Result<(), String>\n let r: Result<Int, String> = Ok({payload})\n\
-             let x = r?\n {calls}\n Ok(())\nend\n"
-        );
-        let (module, diagnostics) = analyze(&source);
-        let environment = TypeEnvironment::from_module(&module);
-        let relay = environment.function("relay").unwrap();
-        assert_eq!(
-            relay.params.as_slice(),
-            std::slice::from_ref(&expected),
-            "{case}: {source}\n{diagnostics:#?}"
-        );
-        assert_eq!(relay.return_type, expected, "{case}: {source}");
-        assert_eq!(
-            diagnostics
-                .iter()
-                .filter(|d| d.id == "name.unresolved")
-                .count(),
-            usize::from(payload != "42"),
-            "{case}: {source}\n{diagnostics:#?}"
-        );
-        if payload == "42" {
-            assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+        for (ty, constructor, projection) in [
+            ("Result<Int, String>", "Ok(P)", "r?"),
+            (
+                "Result<Int, String>",
+                "Ok(P)",
+                "match r\n Ok(v) => v\n _ => P\n end",
+            ),
+            (
+                "Result<String, Int>",
+                "Err(P)",
+                "match r\n Err(v) => v\n _ => P\n end",
+            ),
+            (
+                "Option<Int>",
+                "Some(P)",
+                "match r\n Some(v) => v\n _ => P\n end",
+            ),
+            (
+                "List<Int>",
+                "Cons(P, Cons(42, Nil))",
+                "match r\n Cons(v, _) => v\n _ => P\n end",
+            ),
+            (
+                "List<Int>",
+                "Cons(42, Cons(P, Nil))",
+                "match r\n Cons(_, Cons(v, _)) => v\n _ => P\n end",
+            ),
+        ] {
+            let errors = 1 + projection.matches('P').count();
+            let constructor = constructor.replace('P', payload);
+            let projection = projection.replace('P', payload);
+            let source = format!(
+                "fn renamed<T, U>(x: T) -> T\n x\nend\nfn relay(value)\n value\nend\n\
+                 fn run() -> Result<(), String>\n let r: {ty} = {constructor}\n\
+                 let x = {projection}\n {calls}\n Ok(())\nend\n"
+            );
+            let (module, diagnostics) = analyze(&source);
+            let environment = TypeEnvironment::from_module(&module);
+            let relay = environment.function("relay").unwrap();
+            assert_eq!(
+                relay.params.as_slice(),
+                std::slice::from_ref(&expected),
+                "{case}: {source}\n{diagnostics:#?}"
+            );
+            assert_eq!(relay.return_type, expected, "{case}: {source}");
+            assert_eq!(
+                diagnostics
+                    .iter()
+                    .filter(|d| d.id == "name.unresolved")
+                    .count(),
+                usize::from(payload != "42") * errors,
+                "{case}: {source}\n{diagnostics:#?}"
+            );
+            if payload == "42" {
+                assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+            }
         }
     }
 }

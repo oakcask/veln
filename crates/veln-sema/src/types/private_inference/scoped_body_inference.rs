@@ -496,7 +496,7 @@ fn infer_private_let_initializer(
             }
             // The written local type is independent signature evidence;
             // initializer refusal still rejects the enclosing computation.
-            let selected = if adt::propagation_result_parts(&annotation_type).is_some() {
+            let selected = if expression_outcome::annotated_payload_carrier(&annotation_type) {
                 actual.selected_constraints
             } else {
                 None
