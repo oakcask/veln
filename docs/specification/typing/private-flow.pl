@@ -19,6 +19,7 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     flow_rules(Rules,Subset), trie_insert(G,rules,Subset),
     findall(slot(V,T),slot(Facts,Index,Path,V,T),Slots),
     maplist(mark_slot(G),Slots),
+    forall(member(deferred(N),Facts),trie_insert(G,deferred(N),true)),
     maplist(connect(G,Index),Facts),
     maplist(connect_tail(G),Slots),
     check_producers(G,Rules,Index,Path,Facts),
@@ -74,6 +75,7 @@ edge(G,U,Kind,V) :-
 connect(G,I,Fact) :-
     ( Fact = signature(F,_,Ps,R,_,_) ->
         declared(G,result(F),R), forall(member(param(K,_,false,T),Ps),declared(G,binding(K),T))
+    ; Fact = root(_,_,N), trie_lookup(G,deferred(N),true) -> true
     ; Fact = root(F,Kind,N) ->
         ( Kind == expr -> trie_update(G,tail(F),expr(N))
         ; trie_update(G,tail(F),other),
@@ -168,8 +170,22 @@ check_producers(G,Rules,I,Path,Facts) :-
             ( Args == [evidence(A,rejected)], Ok == false -> trie_insert(G,refused_call(C),E)
             ; invalid(Path,N,uncommitted_argument(A,Args,Ok)) )),
         maplist(index_use(G),Facts),
+        maplist(caller_context(G,I),Facts),
         forall(identity(G,I,Facts,F,K,Name),check_identity(G,Rules,I,F,K,Name))
     ; true ).
+
+% Only pull a written return through a closed chain ending in a refused
+% producer. An arbitrary callee could have independent, incompatible body
+% evidence. Neither the observed call context nor a published slot is a seed.
+caller_context(G,I,Fact) :-
+    ( Fact = signature(F,_,_,_,_,_), trie_lookup(G,seed(result(F)),_),
+      trie_lookup(G,tail(F),expr(N)), wrapper_chain(G,I,N,32,Slots,_) ->
+        caller_edges(G,result(F),Slots)
+    ; true ).
+
+caller_edges(_,_,[]).
+caller_edges(G,From,[V|Rest]) :-
+    edge(G,From,caller,V), caller_edges(G,V,Rest).
 
 % Require a proof for every arm, with no fallback to a single rejected input.
 % Table shared subpaths so a chain of diamonds does not duplicate all paths.
@@ -184,7 +200,7 @@ selected_producer(G,N,Fields,Fuel,E) :-
       ; between(1,Count,J), trie_lookup(G,input(N,J),from(U,Kind)),
         % Run transport backwards to identify the selected input. Parameter
         % and result edges do not carry rejection across signature boundaries.
-        \+ memberchk(Kind,[parameter,result,wrapper]),
+        \+ memberchk(Kind,[parameter,result,wrapper,caller]),
         trie_lookup(G,rules,Rules),
         derive(Rules,transport(Kind,evidence(Next,T,rejected),evidence(Fields,T,rejected)),_),
         length(Next,Depth), Depth =< 8,

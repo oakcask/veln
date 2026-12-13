@@ -56,17 +56,8 @@ operations, operators, recovery and unresolved external definitions.
 
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check argument provenance independently of local admission. Account for
-explicit argument resolution beyond the [uncommitted scalar check](../specification/typing/README.md#uncommitted-scalar-producers), selected generic values, caller expectations,
+explicit argument resolution beyond the [uncommitted scalar check](../specification/typing/README.md#uncommitted-scalar-producers), selected generic values, caller expectations beyond closed tail chains,
 composite slots, constructor and collection members, deferred scopes and propagation
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Written caller results
-
-Use a written scalar return as independent evidence for the omitted result
-of a private nullary function called in tail position. Follow admitted direct
-calls through omitted tails by declaration identity. Do not read the call's
-observed expectation or the omitted result itself as a seed. Exercise an
-uncommitted producer under a chain, both declaration orders, a discarded
-call and an unseeded cycle. Corrupt the two omitted results independently.

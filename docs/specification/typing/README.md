@@ -915,6 +915,17 @@ when the outer call is admitted. The [certificate tests](typing-facts-tests.pl)
 check both orders and corrupt each intermediate result. Shared uses, cycles
 and conflicting callers do not establish either wrapper proof.
 
+A written scalar return also supplies an independent caller when the last
+ordinary expression is the direct call to such a chain. `flow_caller`
+transports only [accepted evidence](typing-fixtures/expressions/accepted/evidence.pl)
+from that result through the omitted results. For example, a `String`
+caller returning `pass()` directly supplies `String` to both `pass` and
+`wrap`, not the rejected `Int`. Neither the observed call expectation nor
+the inferred wrapper results seed this proof. Discarded calls and deferred
+roots do not inherit the return. The comparison requires the terminal
+uncommitted producer: a function returning a known callback can have an
+independent result that conflicts with the caller.
+
 ## Result evidence
 
 `flow_ok` and `flow_err` prefix the selected path with `payload(ok)` and
