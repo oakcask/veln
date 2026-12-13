@@ -1251,7 +1251,27 @@ roots do not inherit the return. The comparison requires the terminal
 uncommitted producer: a function returning a known callback can have an
 independent result that conflicts with the caller.
 
-### Selected joint wrappers
+### Callback-dependent publication
+
+For a uniquely called nullary wrapper, compare a tail call to a joint
+identity with a written primitive argument and a two-expression block.
+The block binds a nullary function reference, then invokes that same
+binding. Compare the declaration's single unqualified effect label with
+the local annotation in the same source. An omitted annotation keeps the
+declaration row. This comparison does not establish imported label identity.
+
+`publish_matching` and `publish_annotated` require accepted argument
+evidence, a committed identity instance and the primitive wrapper result.
+A different label prevents commitment and the identity invocation contributes
+no effects. `publish_incomplete` then leaves the result unresolved unless
+`publish_independent` has an independent written caller annotation. In the
+[publication example](../../../examples/specification/check/generic-joint-public-private-effect-publication-json/),
+that annotation supplies `String`, not the attempted `Int`. The inner
+callback invocation still reports `Other`; the outer call cannot add
+`stdio`. The comparison checks the two invocation rows separately, not
+the full enclosing effect summary.
+
+## Selected joint wrappers
 
 A unary private function whose body and written result are both unit cannot
 constrain its omitted parameter on its own. The [comparison](private-flow.pl)

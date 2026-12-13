@@ -49,6 +49,9 @@ outcome(Rules, Goal, Outcome) :-
     ; ground(Goal), Goal = propagation_scope(Scope,Decision), modeled_feature(propagation_scope),
       memberchk(Scope,[ordinary,deferred]), memberchk(Decision,[permitted,forbidden]) ->
         decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = publish_callback(M,T,H,S,U), memberchk(M,[exact,incompatible]),
+      modeled_feature(literal(T)), memberchk(S,[accepted,rejected]), modeled_feature(wrapper_result(U)),
+      ( H == none ; H = some(X), modeled_feature(literal(X)) ) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = saved_invocation(State,Fn,Row), memberchk(State,[accepted,rejected]),
       modeled_feature(declared(Fn)), modeled_feature(invocation_row(Row)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = aggregate_context(Shape,Es,Cs,T),

@@ -52,3 +52,7 @@ joint_context([evidence([],int,rejected)],int).
 joint_context([evidence([],string,accepted),evidence([],int,accepted)],string).
 saved_invocation(rejected,fn([],none,int,row([ref(builtin,net)],[])),row([ref(builtin,net)],[])).
 saved_invocation(accepted,fn([],none,int,row([ref(builtin,db)],[])),row([],[])).
+publish_callback(exact,int,none,rejected,none).
+publish_callback(exact,int,some(int),accepted,string).
+publish_callback(incompatible,int,none,rejected,int).
+publish_callback(incompatible,int,some(string),accepted,string).

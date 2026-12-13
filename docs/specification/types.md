@@ -1724,6 +1724,8 @@ pub fn caller() -> () effects [Ask, stdio]
 end
 ```
 
+The [publication rules `publish_matching`, `publish_incomplete` and `publish_independent`](typing/README.md#callback-dependent-publication)
+check the two callback annotations and independent caller context.
 Here `wrapper` returns `Int`, and `value` has type `Int` even though it is unused.
 The private wrapper still requires both `Ask` from invoking `cb` and `stdio`
 from invoking `consume`. A transparent local alias of `sink` follows the same

@@ -258,6 +258,7 @@ check_producers(G,Rules,I,Path,Facts) :-
             trie_lookup(I,binders(D),binders([_|_],some(_)))),
         trie_insert(G,uncommitted(N),evidence([],joint(D),rejected))),
     maplist(index_use(G),Facts),
+    callback_publication(G,I,Rules,Path,Facts),
     check_joint_sinks(G,Rules,I,Facts),
     ( trie_lookup(G,has_producer,true) ->
         forall((member(node(_,N,call,[C,A],_,_,_),Facts),
@@ -408,7 +409,10 @@ index_use(G,Fact) :-
     ( Fact = node(_,C,name([Name]),_,_,_,_) ->
         ( trie_lookup(G,uses(Name),Old) -> J is Old+1 ; J = 1 ),
         trie_update(G,uses(Name),J), trie_insert(G,ref(Name,J),C)
-    ; Fact = node(Owner,N,call,[C|As],Context,_,_) ->
+    ; Fact = node(_,N,begin,[Init,Call],_,_,_) ->
+        trie_insert(G,callback_block(N),block(Init,Call))
+    ; Fact = node(Owner,N,call,[C|As],Context,_,Effects) ->
+        trie_insert(G,invocation_effects(N),Effects),
         trie_insert(G,invocation(C),call(Owner,N,As,Context)), trie_insert(G,callee(N),C)
     ; Fact = root(F,Kind,N) ->
         ( trie_lookup(G,only(F),_) -> trie_update(G,only(F),multiple)
@@ -522,3 +526,48 @@ saved_source(G,I,N,Fields,Fuel,Type,Fn,State) :-
       memberchk(Kind,[alias,block,member(_),select(_),match_binding,destructure]),
       trie_lookup(G,rules,Rules), derive(Rules,transport(Kind,evidence(Next,X,S),evidence(Fields,X,S)),_),
       saved_source(G,I,From,Next,Left,Type,Fn,State) ).
+
+% A joint identity call with one closed block argument. Select the callback
+% by declaration and binding, never from the observed result of the call.
+callback_publication(G,I,Rules,Path,Facts) :-
+    forall((member(root(_,let(binding(_,_),Written),Use),Facts),
+            unique_wrapper(G,I,Use,F,N), trie_lookup(G,callee(N),C),
+            trie_lookup(G,invocation(C),call(F,N,[A],_)),
+            trie_lookup(I,node(C),value(F,apply([Text]),_,_)),
+            direct_calls:explicit(Text,T), modeled_feature(literal(T)),
+            trie_lookup(I,decision(N),decision(_,some(D),Arity,Ok,Args)),
+            trie_lookup(I,binders(D),binders([B],some(_))),
+            trie_lookup(I,signature(D),signature(_,[param(_,_,false,V)],V,Effects)), V = rigid(_,B),
+            trie_lookup(G,callback_block(A),block(Init,Call)),
+            callback_instance(G,I,Init,Call,T,Actual,Allowed),
+            publication_hint(Written,Hint),
+            ( Actual == Allowed -> Match = exact ; Match = incompatible ),
+            derive(Rules,publish_callback(Match,T,Hint,Status,Result),_)),
+        ( ( Arity == true, Args == [evidence(A,Status)],
+            publication_decision(G,I,N,C,Status,Ok,T,Effects),
+            trie_lookup(G,invocation_effects(Call),[Allowed]) -> true
+          ; invalid(Path,N,callback_decision(Status,T)) ),
+          ( Result == none -> exclude(G,result(F)) ; expectation(G,Result,result(F)) ) )).
+
+publication_hint(none,none).
+publication_hint(some(Name),some(T)) :- direct_calls:explicit(Name,T), modeled_feature(literal(T)).
+
+callback_instance(G,I,Init,Call,T,L,P) :-
+    trie_lookup(I,decompose(Init),let(Has,binding(K,_))),
+    trie_lookup(I,reference(Init),D), \+ trie_lookup(I,binders(D),_),
+    trie_lookup(I,signature(D),signature(_,[],T,[L])),
+    trie_lookup(G,callee(Call),C), trie_lookup(I,local_target(C),K),
+    trie_lookup(I,decision(Call),decision(_,none,true,true,[])),
+    trie_lookup(I,node(Init),value(_,_,Hint,_)),
+    ( Has == false, Hint == none -> P = L
+    ; Has == true, Hint = fn([],none,T,effects([P])) ),
+    atom_chars(L,[X|Xs]), atom_chars(P,[Y|Ys]), char_type(X,upper), char_type(Y,upper),
+    maplist(identifier_char,Xs), maplist(identifier_char,Ys).
+
+identifier_char(C) :- char_type(C,alnum).
+
+publication_decision(G,I,N,C,accepted,true,T,Effects) :-
+    trie_lookup(I,instance(C),instance([T],[bind('$explicit_call_row',[])],T)),
+    trie_lookup(G,invocation_effects(N),Effects), trie_lookup(I,node(N),value(_,call,_,T)).
+publication_decision(G,I,N,C,rejected,false,_,_) :-
+    \+ trie_lookup(I,instance(C),_), trie_lookup(G,invocation_effects(N),[]).
