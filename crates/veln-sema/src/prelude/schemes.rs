@@ -40,3 +40,14 @@ pub(crate) fn source_less_scheme(
         .get_or_init(|| crate::types::source_prelude_scheme_signatures(source_module()))
         .get(name)
 }
+
+#[cfg(feature = "typing-oracle")]
+pub(crate) fn scheme_effect_binder(signature: &FunctionSignature) -> Option<&'static str> {
+    source_module()
+        .functions
+        .iter()
+        .find(|f| f.node_id == signature.node_id)?
+        .effect_binder
+        .as_ref()
+        .map(|binder| binder.name.as_str())
+}

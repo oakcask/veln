@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v12.pl').
+:- use_module('typing-facts-v13.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -20,7 +20,7 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(11).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(12).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -29,6 +29,9 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
+        "fact(prelude_scheme(a,[x,x],none,fn([],none,int,effects([])))).",
+        "fact(prelude_scheme(a,[x],some(1),fn([],none,int,effects([])))).",
+        "fact(prelude_scheme(a,[x],none,int)).",
         "fact(omitted(1,[],false)).", "fact(omitted(1,[a,a],true)).", "fact(omitted(1,[1],true)).",
         "fact(binders(1,[],none)).", "fact(binders(1,[a],some(1))).", "fact(binders(1,[2],none)).",
         "fact(arm(1,2,variant([x],[bogus]))).", "fact(decompose(1,none,wildcard)).",
@@ -38,7 +41,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(deferred(-1)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v12,_),_))]) :-
+        throws(error(domain_error(typing_facts_v13,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -88,13 +91,16 @@ test(prelude_resolution) :-
 
 test(ordinary_prelude_resolution) :-
     module_facts("fn f() -> List<Int>\n list_nil()\nend\n", Facts),
+    findall(S,member(prelude_scheme(list_nil,['A'],none,S),Facts),Schemes),
+    assertion(Schemes = [fn([],none,adt(builtin,'List',[rigid(_,'A')]),effects([]))]),
     memberchk(decision(N,list_nil,prelude,true,true,[]),Facts),
     memberchk(node(_,N,call,[C],_,_,[]),Facts),
     memberchk(instance(C,[int],[],adt(builtin,'List',[int])),Facts),
     module_facts("fn list_nil() -> Int\n 1\nend\nfn f() -> Int\n list_nil()\nend\nfn g(list_nil: fn() -> Int) -> Int\n list_nil()\nend\n",Shadow),
     memberchk(signature(D,list_nil,[],int,[],false),Shadow),
     findall(Origin,member(decision(_,list_nil,Origin,true,true,[]),Shadow),Origins),
-    assertion(Origins == [some(D),none]).
+    assertion(Origins == [some(D),none]),
+    assertion(\+ memberchk(prelude_scheme(_,_,_,_),Shadow)).
 
 test(private_omissions) :-
     module_facts("fn relay(x, y: Missing)\n  x\nend\nfn input(x) -> Int\n  x\nend\nfn output(x: Int)\n  x\nend\npub fn external(x)\n  x\nend\n",Facts),
@@ -596,7 +602,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(12).'),
+    with_output_to(string(Text), (writeln('typing_facts(13).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).

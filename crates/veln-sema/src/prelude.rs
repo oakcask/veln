@@ -13,6 +13,8 @@ mod expected_types;
 mod filesystem_signatures;
 mod schemes;
 mod source_signatures;
+#[cfg(feature = "typing-oracle")]
+pub(crate) use schemes::scheme_effect_binder;
 pub(crate) use schemes::source_less_scheme;
 mod surface_signatures;
 

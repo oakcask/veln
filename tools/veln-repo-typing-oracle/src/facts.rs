@@ -1,5 +1,6 @@
 mod terms;
 use std::{
+    collections::BTreeSet,
     fs,
     io::{self, Write},
     process::Command,
@@ -7,7 +8,7 @@ use std::{
 use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
 use veln_sema::typing_oracle::observations::{
-    Body, Declaration, Evidence, Payload, observe_module,
+    Body, Declaration, Evidence, Payload, observe_module, observe_prelude_scheme,
 };
 
 fn form(expr: &Expr, body: &Body) -> String {
@@ -265,6 +266,26 @@ fn observations(out: &mut impl Write, m: &veln_ast::SurfaceModule) -> io::Result
             atoms(&declaration.parameters)
         )?;
     }
+    let prelude = bodies
+        .iter()
+        .flat_map(|b| b.decisions.values())
+        .filter(|d| d.declaration == Some(Declaration::Prelude))
+        .map(|d| d.target.as_str())
+        .collect::<BTreeSet<_>>();
+    for symbol in prelude {
+        if let Some(scheme) = observe_prelude_scheme(symbol) {
+            let effect = scheme
+                .effect_binder
+                .map_or_else(|| "none".into(), |name| format!("some({})", atom(name)));
+            writeln!(
+                out,
+                "fact(prelude_scheme({},{},{effect},{})).",
+                atom(symbol),
+                atoms(&scheme.binders),
+                ty(&scheme.callable)
+            )?;
+        }
+    }
     assert_eq!(m.functions.len(), bodies.len(), "missing body observation");
     for (f, b) in m.functions.iter().zip(bodies) {
         let id = f.node_id.as_u32();
@@ -380,11 +401,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(12).")?;
+        writeln!(out, "typing_facts(13).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(12).")?;
+    writeln!(out, "typing_facts(13).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
