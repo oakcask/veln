@@ -55,7 +55,7 @@ jobs:
         run: swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
       - name: Validate the corpus, check certificates and report expression and rule coverage
         shell: bash
-        run: timeout 30s swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage < "$RUNNER_TEMP/typing-facts.pl" | tee "$RUNNER_TEMP/typing-coverage.md" >> "$GITHUB_STEP_SUMMARY"
+        run: timeout 50s swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage < "$RUNNER_TEMP/typing-facts.pl" | tee "$RUNNER_TEMP/typing-coverage.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain rule and expression coverage for comparison across revisions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

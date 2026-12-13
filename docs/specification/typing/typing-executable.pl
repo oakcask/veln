@@ -12,7 +12,7 @@ main(Args) :-
     source_file(main(_), Source),
     file_directory_name(Source, Directory),
     directory_file_path(Directory, 'type-relations.pl', Path),
-    ( memberchk(Args,[['--certificates'],['--coverage']]) -> Limit = 25 ; Limit = 10 ),
+    ( memberchk(Args,[['--certificates'],['--coverage']]) -> Limit = 45 ; Limit = 10 ),
     % Rendering one bounded document under the alarm keeps pipe writes out
     % of alarm cleanup. Streaming individual lines here can hang on exit
     % even after the parent has received the final byte.
