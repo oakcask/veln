@@ -55,19 +55,8 @@ operations, operators, recovery and unresolved external definitions.
 
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check argument provenance independently of local admission. Account for
-explicit argument resolution beyond the [uncommitted scalar check](../specification/typing/README.md#uncommitted-scalar-producers), selected generic values, caller expectations beyond closed tail chains,
+explicit argument resolution beyond the [uncommitted scalar check](../specification/typing/README.md#uncommitted-scalar-producers), selected generic values, caller expectations beyond closed tail chains and fixed scalar callback inputs,
 composite slots beyond direct callable result chains, constructor and collection members, deferred scopes and propagation
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Private callback inputs
-
-Check omitted scalar parameters supplied by concrete monomorphic function
-expectations at resolved references or one unannotated local hop. Use
-position, declaration key, and observed complete context, never a published
-parameter or synthesized reference type, as the input. Keep incompatible
-witnesses distinct; skip recursive, failed and incomplete contexts. Test
-multiple parameters, binding depth, reordered declarations, conflicts and
-mutated private slots. Let accepted parameter evidence participate in the
-existing fixed point, but not a return inferred only from an expected type.

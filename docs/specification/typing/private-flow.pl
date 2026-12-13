@@ -25,6 +25,7 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     forall(member(deferred(N),Facts),trie_insert(G,deferred(N),true)),
     maplist(connect(G,Index),Facts),
     maplist(connect_tail(G),Slots),
+    callback_inputs(G,Index,Facts),
     check_producers(G,Rules,Index,Path,Facts),
     maplist(compare_slot(G,Index,Rules,Path),Slots,Statuses).
 
@@ -48,6 +49,31 @@ mark_slot(G,slot(V,_)) :- trie_insert(G,omitted(V),true).
 
 connect_tail(G,slot(V,_)) :-
     ( V = result(F), trie_lookup(G,tail(F),expr(N)) -> edge(G,N,result,V) ; true ).
+
+% Only a reference initializer creates a hop. Never propagate the mapping
+% through another local, even if that read has the same synthesized type.
+callback_inputs(G,I,Facts) :-
+    forall((member(root(F,let(binding(K,_),none),N),Facts),
+            trie_lookup(I,reference(N),D)),trie_insert(G,callback(F,K),D)),
+    forall((member(node(F,N,Kind,[],Context,_,[]),Facts),
+            Context = fn(_,none,_,_), trie_lookup(G,checked_body(F),true),
+            callback_target(G,I,F,N,Kind,D,Route), F \== D,
+            \+ trie_lookup(I,binders(D),_),
+            trie_lookup(I,signature(D),signature(_,Params,_,_)),
+            \+ member(param(_,_,true,_),Params),
+            observed_type(Context,Fn), Fn = fn(Inputs,none,_,_),
+            modeled_feature(declared(Fn)), \+ sub_term(rigid(_,_),Fn),
+            same_length(Params,Inputs)),
+           maplist(callback_parameter(G,N,Route),Params,Inputs)).
+
+callback_target(_,I,_,N,name(_),D,direct) :- trie_lookup(I,reference(N),D).
+callback_target(G,_,F,_,local(K,_),D,local) :- trie_lookup(G,callback(F,K),D).
+
+callback_parameter(G,N,Route,param(K,_,false,_),T) :-
+    ( trie_lookup(G,omitted(binding(K)),_), modeled_feature(literal(T)) ->
+        V = expected(N,K), trie_insert(G,seed(V),evidence([],T,accepted)),
+        edge(G,V,callback(Route),binding(K))
+    ; true ).
 
 % Only follow one resolved reference at the actual tail. Each omitted
 % result has at most one successor, so a reference cycle has no seed.
@@ -96,7 +122,8 @@ edge(G,U,Kind,V) :-
     trie_update(G,count(V),J), trie_insert(G,input(V,J),from(U,Kind)).
 
 connect(G,I,Fact) :-
-    ( Fact = signature(F,_,Ps,R,_,_) ->
+    ( Fact = signature(F,_,Ps,R,_,Failed) ->
+        ( Failed == false -> trie_insert(G,checked_body(F),true) ; true ),
         declared(G,result(F),R), forall(member(param(K,_,false,T),Ps),declared(G,binding(K),T))
     ; Fact = root(_,_,N), trie_lookup(G,deferred(N),true) -> true
     ; Fact = root(F,Kind,N) ->

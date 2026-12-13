@@ -228,6 +228,39 @@ test(independent_callee_body) :-
 factory_parts(["fn output(n: Int) -> String effects [stdio]\n  \"ok\"\nend\n",
                "fn one()\n  output\nend\n", "fn two()\n  one\nend\n"]).
 
+callback_program(Binding,Read,Order,Facts) :-
+    Callback = "fn cb(n, label)\n  label\nend\n",
+    format(string(Caller),'fn run() -> fn(Int, String) -> String~n~s  ~w~nend~n',[Binding,Read]),
+    ( Order == first -> Parts = [Callback,Caller] ; Parts = [Caller,Callback] ),
+    atomics_to_string(Parts,Source), module_facts(Source,Facts).
+
+test(callback_depth) :-
+    forall((member(Order,[first,last]),member(Binding-Read,[""-cb,"  let f = cb\n"-f])),
+        ( callback_program(Binding,Read,Order,Facts), private_comparison(Facts,Slots),
+          assertion(Slots == [supported,supported,supported]) )),
+    callback_program("  let f = cb\n  let g = f\n",g,first,Two),
+    private_comparison(Two,Empty), assertion(Empty == [unsupported,unsupported,unsupported]).
+
+test(callback_unsupported, [forall(member(Context-Flag,[fn([int,none],none,string,effects([]))-false,
+                                                       fn([int,string],none,string,effects([]))-true]))]) :-
+    private_comparison([signature(1,cb,[param(k,n,false,none),param(l,m,false,none)],unit,[],false),
+        omitted(1,[k,l],false),signature(2,f,[],unit,[],Flag),reference(3,1),
+        node(2,3,name([cb]),[],Context,none,[])],Slots),
+    assertion(Slots == [unsupported,unsupported]).
+
+test(callback_conflict) :-
+    callback_program("",cb,first,Facts),
+    memberchk(signature(F,run,_,_,_,_),Facts), memberchk(reference(_,D),Facts),
+    private_comparison([reference(101,D),node(F,101,name([cb]),[],
+        fn([string,string],none,string,effects([])),none,[])|Facts],Slots),
+    assertion(Slots == [conflicting,supported,supported]).
+
+test(corrupt_callback_parameter, [throws(error(invalid_certificate(test,binding(_),private_type(int,string)),_))]) :-
+    callback_program("  let f = cb\n",f,last,Facts),
+    selectchk(signature(F,cb,[param(K,n,false,int),P],R,E,B),Facts,
+              signature(F,cb,[param(K,n,false,string),P],R,E,B),Changed),
+    private_comparison(Changed,_).
+
 test(finite_factory_order) :-
     factory_parts(Parts),
     forall(permutation(Parts,Order),
