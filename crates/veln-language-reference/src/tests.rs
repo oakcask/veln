@@ -1,9 +1,13 @@
 use super::*;
 use std::path::PathBuf;
 
-struct StaticGrammar(&'static str);
+struct StaticRules(&'static str);
 
-impl GrammarSource for StaticGrammar {
+impl RuleSource for StaticRules {
+    fn typing_rules(&self, _repo_root: &Path) -> Result<String, String> {
+        Ok("# Typing rules\n\n## sample\n".into())
+    }
+
     fn complete_grammar(&self, _repo_root: &Path) -> Result<String, String> {
         Ok(self.0.to_string())
     }

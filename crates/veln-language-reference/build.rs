@@ -11,6 +11,7 @@ fn main() {
         "docs/specification/source-surface-executable.pl",
         "docs/specification/executable-spec-source.pl",
         "docs/specification/source-surface-grammar-export.pl",
+        "docs/specification/typing",
         "examples/specification",
     ] {
         println!(

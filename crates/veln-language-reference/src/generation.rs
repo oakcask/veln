@@ -22,7 +22,7 @@ use descriptors::Descriptor;
 #[cfg(test)]
 use descriptors::ExampleSelection;
 pub use examples::{ExampleSource, RepositoryExampleSource};
-pub use grammar::{GrammarSource, SwiplGrammarSource};
+pub use grammar::{RuleSource, SwiplRuleSource};
 #[cfg(test)]
 use markdown::LANGUAGE_REFERENCE_RESOURCE_BYTE_LIMIT;
 use markdown::{render_language_reference, rendered_language_reference_digest};
@@ -33,7 +33,7 @@ use examples::validate_examples;
 use grammar::{GrammarProduction, parse_grammar};
 
 pub const SCHEMA_VERSION: u64 = 1;
-pub const GENERATOR_CONTRACT_VERSION: u64 = 2;
+pub const GENERATOR_CONTRACT_VERSION: u64 = 3;
 #[cfg(not(test))]
 #[path = "digest.rs"]
 mod digest;
@@ -59,16 +59,16 @@ pub struct GeneratedCatalog {
 }
 
 pub fn generate_checked_catalog(repo_root: &Path) -> Result<GeneratedCatalog, String> {
-    generate_catalog(repo_root, &SwiplGrammarSource)
+    generate_catalog(repo_root, &SwiplRuleSource)
 }
 
 pub fn generate_catalog(
     repo_root: &Path,
-    grammar_source: &impl GrammarSource,
+    rule_source: &impl RuleSource,
 ) -> Result<GeneratedCatalog, String> {
     generate_catalog_with_inputs(
         repo_root,
-        grammar_source,
+        rule_source,
         &topic_descriptors(),
         PUBLIC_KEYWORDS,
         PUBLIC_PUNCTUATION,
@@ -77,14 +77,14 @@ pub fn generate_catalog(
 
 pub fn generate_catalog_with_inputs(
     repo_root: &Path,
-    grammar_source: &impl GrammarSource,
+    rule_source: &impl RuleSource,
     descriptors: &[Descriptor],
     keywords: &[veln_syntax::PublicToken],
     punctuation: &[veln_syntax::PublicToken],
 ) -> Result<GeneratedCatalog, String> {
     generate_catalog_with_sources(
         repo_root,
-        grammar_source,
+        rule_source,
         &RepositoryExampleSource,
         descriptors,
         keywords,
@@ -94,7 +94,7 @@ pub fn generate_catalog_with_inputs(
 
 pub fn generate_catalog_with_sources(
     repo_root: &Path,
-    grammar_source: &impl GrammarSource,
+    rule_source: &impl RuleSource,
     example_source: &impl ExampleSource,
     descriptors: &[Descriptor],
     keywords: &[veln_syntax::PublicToken],
@@ -103,7 +103,7 @@ pub fn generate_catalog_with_sources(
     let repo_root = repo_root.canonicalize().map_err(|error| {
         format!("select a readable repository root before generating the language-reference catalog: {error}")
     })?;
-    let grammar_text = grammar_source.complete_grammar(&repo_root)?;
+    let grammar_text = rule_source.complete_grammar(&repo_root)?;
     let grammar = parse_grammar(&grammar_text)?;
     validate_descriptors(descriptors, &grammar)?;
     let examples = example_source.selected_examples(&repo_root, descriptors)?;
@@ -112,6 +112,7 @@ pub fn generate_catalog_with_sources(
     let catalog = catalog_value(
         descriptors,
         &grammar_text,
+        &rule_source.typing_rules(&repo_root)?,
         &grammar,
         &examples,
         keywords,
@@ -131,6 +132,7 @@ pub fn generate_catalog_with_sources(
 fn catalog_value(
     descriptors: &[Descriptor],
     complete_grammar: &str,
+    typing_rules: &str,
     grammar: &[GrammarProduction],
     examples: &BTreeMap<String, BTreeMap<String, String>>,
     keywords: &[veln_syntax::PublicToken],
@@ -180,8 +182,12 @@ fn catalog_value(
                     })
                 })
                 .collect::<Vec<_>>();
+            let mut body = normalize_lines(descriptor.body);
+            if descriptor.id == "types-inference-constructors" {
+                body.push(typing_rules.to_owned());
+            }
             json!({
-                "body": normalize_lines(descriptor.body),
+                "body": body,
                 "examples": selected_examples,
                 "grammar": selected_grammar,
                 "id": normalize_catalog_text(descriptor.id),
