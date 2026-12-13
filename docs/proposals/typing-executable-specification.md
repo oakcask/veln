@@ -53,3 +53,13 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+## Validate rule references
+
+Use the generated Markdown headings as the rule ID inventory rather than
+parsing Prolog in a second language. Require each level-two or level-three
+section of Types and Effects to link to the model with explicit IDs, or name
+its uncovered boundary in a reason table. Reject stale reasons, unknown IDs
+and unclassified sections. Report the uncovered list without treating a link
+as proof that a whole section is modeled. Check changes to rules and prose
+in the typing workflow where SWI-Prolog is already available.
