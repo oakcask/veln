@@ -53,3 +53,15 @@ function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+### Committed single-binder calls
+
+Check one ordinary binder in a fixed first-order declaration against
+one committed instance. Reconstruct parameters and result by structural
+substitution; compare explicit primitive arguments, available child contexts,
+ordered arguments, result and closed invocation effects. Inferred arguments
+may have been checked before a context was available. Require support for
+inferred solutions from an exact argument or expected result, not merely
+the reported instance. Test substitutions independently and mutate the
+instance and its uses. Defer binder lists: first occurrence order need not
+be declaration order and the current wire format has no binder list.
