@@ -60,3 +60,10 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Final private statements
+
+Compare omitted results after a trailing deferred root or binding with
+unit, not with an earlier discarded expression. A later ordinary tail must
+replace the unit result. Test short and block forms, independent declaration
+order, and a mutated return equal to the discarded expression.
