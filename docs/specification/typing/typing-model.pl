@@ -49,6 +49,8 @@ outcome(Rules, Goal, Outcome) :-
     ; ground(Goal), Goal = propagation_scope(Scope,Decision), modeled_feature(propagation_scope),
       memberchk(Scope,[ordinary,deferred]), memberchk(Decision,[permitted,forbidden]) ->
         decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = joint_context(Es,T), is_list(Es),
+      maplist(valid_evidence,Es), modeled_feature(wrapper_result(T)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = wrapper_result(E,Es,T), valid_evidence(E), is_list(Es),
       maplist(valid_evidence,Es), modeled_feature(wrapper_result(T)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = alternatives(Es,E), is_list(Es), valid_evidence(E),

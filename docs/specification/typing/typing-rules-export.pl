@@ -35,7 +35,7 @@ judgement(Goal) :-
         labels/3, tails/3, row_bits/2, includes_row/2, compose/3, substitute_row/3,
         callback_solution/2, residual/3, solve_row/6, result_only/3, factory_result/3, target/5, synth/4, check/4, fixed_arguments/2, select_field/3, required_fields/2,
         same_elements/2, accepts_each/2, contributions/3, contribution_join/3, binary_tags/3, instantiate/4, instantiate_all/4, instantiate_fields/4, result_parts/3, propagation_scope/2, fixed_helper/3, generic_helper/4, query/4, binding_type/3, pattern_position/3, source_payloads/4, constructor_payloads/3,
-        constraint/2, transport/3, producer/3, refused_inputs/1, alternatives/2, same_witnesses/2, wrapper_result/3]).
+        constraint/2, transport/3, producer/3, refused_inputs/1, alternatives/2, same_witnesses/2, joint_context/2, wrapper_result/3]).
 
 export_rules(Path, Output) :-
     read_rules(Path, Rules),

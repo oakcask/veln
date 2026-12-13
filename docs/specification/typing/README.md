@@ -1211,6 +1211,25 @@ roots do not inherit the return. The comparison requires the terminal
 uncommitted producer: a function returning a known callback can have an
 independent result that conflicts with the caller.
 
+### Selected joint wrappers
+
+A unary private function whose body and written result are both unit cannot
+constrain its omitted parameter on its own. The [comparison](private-flow.pl)
+checks all uses together, including a unit-valued tail call. Each argument
+must be a scalar literal or a uniquely used nullary private wrapper whose
+tail selects a literal, a joint scheme without a value instance, or an
+explicit joint call without a committed instance. The declaration identity,
+not the spelling of an alias, determines whether the scheme binds both
+ordinary types and a row. The selected path must agree across alternatives.
+
+In the [selected transport example](../../../examples/specification/check/generic-joint-public-selected-transport-json/),
+the independent string and the clean field supply the same context for the
+blocked wrappers. `joint_witness` checks that this context reaches the
+parameter and every blocked result. With neither independent source,
+`joint_unresolved` requires all of them to stay unresolved. Unknown uses and
+[conflicting inputs](typing-fixtures/expressions/rejected/evidence.pl) prove
+neither conclusion. The observed wrapper result is never a seed.
+
 ## Result evidence
 
 `flow_ok` and `flow_err` prefix the selected path with `payload(ok)` and
