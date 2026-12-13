@@ -8,6 +8,7 @@
   backend, or host-integration contract, not substitute for stdlib coverage.
   When adding, changing, or reviewing such tests, follow the test placement
   policy in `docs/reference/toolchain-test-harness.md`.
+* Use `$unit-test-design` when adding, consolidating, or reviewing Rust tests or Veln companions, not toolchain cases.
 * Deterministic effect tests must inject scoped fake handlers written in Veln
   through separate test support. Production handlers use real host effects by
   default and must not branch on environment variables or system properties to

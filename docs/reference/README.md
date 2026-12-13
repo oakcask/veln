@@ -35,6 +35,8 @@ material.
   [specification/diagnostics-json.md](../specification/diagnostics-json.md).
 - Machine-readable command output:
   [specification/json-output.md](../specification/json-output.md).
+- Unit test design, case replacement evidence, and timing budgets:
+  [unit-test-design.md](unit-test-design.md).
 - CLI integration test harness:
   [toolchain-test-harness.md](toolchain-test-harness.md).
 - HTTP/2 public symbol migration and residual-name classification:

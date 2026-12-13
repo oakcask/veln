@@ -26,6 +26,10 @@ reference for test organization, not a source for command behavior.
 
 ## Test Placement Policy
 
+After choosing the test location, use [Unit Test Design](unit-test-design.md)
+for Rust tests of the harness itself, other Rust tests, and standard-library
+companions. The harness case rules below govern integration cases.
+
 Standard-library API behavior belongs in companion `.test.veln` files under
 `crates/veln-stdlib/veln/`. Assert returned values, error variants or messages,
 boundary conditions, ordering, and preserved input state directly there.
