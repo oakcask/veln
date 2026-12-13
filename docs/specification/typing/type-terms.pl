@@ -86,6 +86,9 @@ modeled_feature(selection(Fn,Target)) :-
 modeled_feature(declared(T)) :- T = fn(_,_,_,Row), type_term(T), modeled_feature(invocation_row(Row)).
 modeled_feature(scheme(B,Ts,Row)) :-
     modeled_feature(invocation_row(Row)), maplist(modeled_template(B),Ts).
+modeled_feature(source_payloads(adt(owner(resolved,I),I,Xs),descriptor(Id,V,S,Bs,Ts))) :-
+    atom(I), atom(Id), atom(V), is_list(Bs), is_list(Ts), maplist(type_term,Ts),
+    modeled_feature(ordered([S|Bs],[adt(owner(resolved,I),I,Xs)|Xs],Ts)).
 modeled_feature(binding_path(T,Ps)) :- type_term(T), is_list(Ps), maplist(binding_step,Ps).
 modeled_feature(local(T)) :- type_term(T).
 modeled_feature(local_context(A,T)) :- comparable_type(A,T).

@@ -3,3 +3,7 @@ binding_type(adt(builtin,'Result',[int,string]),[payload('Err',only)],int).
 binding_type(adt(builtin,'List',[int]),[payload('Cons',only)],int).
 binding_type(adt(builtin,'List',[int]),[payload('Cons',tail)],int).
 binding_type(singleton(adt(builtin,'Result',[int,string]),'Ok'),[payload('Err',only)],string).
+source_payloads(adt(owner(resolved,c),c,[int,string]),more,descriptor(c,more,rigid(ref(builtin,s),s),[rigid(ref(builtin,a),a),rigid(ref(builtin,b),b)],[rigid(ref(builtin,b),b)]),[int]).
+source_payloads(adt(owner(resolved,c),c,[]),more,descriptor(other,more,rigid(ref(builtin,s),s),[],[int]),[int]).
+source_payloads(singleton(adt(owner(resolved,c),c,[]),less),more,descriptor(c,more,rigid(ref(builtin,s),s),[],[int]),[int]).
+source_payloads(finite_set(adt(owner(resolved,c),c,[]),[less,same]),more,descriptor(c,more,rigid(ref(builtin,s),s),[],[int]),[int]).
