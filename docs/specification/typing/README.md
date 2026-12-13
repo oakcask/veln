@@ -241,7 +241,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The [version 1 reader](typing-facts-v1.pl) reads `typing_facts(1).` followed
+The [version 2 reader](typing-facts-v2.pl) reads `typing_facts(2).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -252,8 +252,11 @@ Each `source(Path,SyntaxDiagnosticCount)` starts a fresh ID namespace and
 `end_source` closes it. A function's `signature` records its declaration ID,
 name, parameter names, variadic flags and types, result type, effects and body
 failure flag. `root(Owner,Kind,Id)` identifies expression and let initializers
-in body order, descending into deferred bodies. A binding and its written
-annotation are tagged separately; other patterns use `pattern`.
+in body order, descending into deferred bodies. Each `param(Key,Name,Rest,Type)`
+and single-name `let(binding(Key,Name),Annotation)` includes its declaration
+key. Other patterns use `pattern`. A resolved local value read has the form
+`local(Key,Name)`. Other paths keep `name(Segments)`. The reader rejects
+the previous header and unkeyed declaration shapes.
 
 `node(Owner,Id,Form,Children,Expected,Synthesized,Effects)` uses the AST's
 ordered child IDs and preserves missing and unsupported forms. `none` in a
@@ -290,7 +293,17 @@ requires the synthesized type to be assignable to the expectation. For
 example, checking an integer against `float` [fails](typing-fixtures/expressions/rejected/literals.pl);
 the expectation does not convert the value.
 
-Each literal node must have no children or direct effects. If a synthesized
+For a [local read](typing-fixtures/expressions/accepted/locals.pl),
+`synth_local` derives `T` and the empty row from `bound(Key,T)` and
+`local(Key)`. The checker selects the declaration by key within one function,
+not by name. It rejects duplicate keys and inconsistent spellings. A fixed
+parameter supplies its signature type. For a single-name `let` root, use
+the initializer's expected type if annotated and its synthesized type
+otherwise. These are premises for later reads, not a claim that a rejected
+initializer supplies valid inference evidence. Only scalar bindings are in
+scope. A variadic parameter's element type is not its local binding type.
+
+Each modeled literal or local read must have no children or direct effects. If a synthesized
 type is present it must match the rule, even in a failed function body.
 A root must immediately precede its node. Check compatibility for an
 annotated single-name `let` with an observed scalar expectation, or an
@@ -300,11 +313,11 @@ An incompatible root requires a failed body. A compatible root does not
 require a successful body: an unrelated expression may have failed. The
 body flag alone cannot establish the location or cause of a rejection.
 
-The CI summary divides checked literals by **all** emitted expression nodes.
+The CI summary divides checked nodes by **all** emitted expression nodes.
 It separates synthesis alone from compatible and incompatible roots and
-requires both root outcomes in the corpus. Nonliteral forms and literals
-without a synthesized type are reported separately as unmodeled. Neither
-counts as a successful check. The [certificate tests](typing-facts-tests.pl)
+requires both root outcomes in the corpus. It reports unsupported forms,
+missing declarations (including nested pattern bindings), missing binding
+types and absent synthesis separately. None counts as a successful check. The [certificate tests](typing-facts-tests.pl)
 exercise corrupt observations and missing witnesses. These checks do not
 establish that every expected type was supplied or that every rejection
 was justified.

@@ -8,12 +8,19 @@ use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
 use veln_sema::typing_oracle::observations::{Body, Evidence, observe};
 
-fn form(expr: &Expr) -> String {
+fn form(expr: &Expr, body: &Body) -> String {
     use ExprKind::*;
     match &expr.kind {
         Missing => "missing",
         Hole { .. } => "hole",
-        NamePath { segments, .. } => return format!("name({})", atoms(segments)),
+        NamePath { segments, .. } => {
+            if let [name] = segments.as_slice()
+                && let Some(key) = body.local_references.get(&expr.node_id)
+            {
+                return format!("local({},{})", atom(key), atom(name));
+            }
+            return format!("name({})", atoms(segments));
+        }
         StringLiteral(_) => "string",
         IntLiteral(_) => "int",
         FloatLiteral { .. } => "float",
@@ -66,7 +73,7 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
         writeln!(
             out,
             "fact(node({owner},{id},{},{children},{expected},{actual},{effects})).",
-            form(e)
+            form(e, b)
         )?;
         if let Some(d) = b.decisions.get(&key) {
             let args = list(d.arguments.iter().map(|(a, status)| {
@@ -114,7 +121,11 @@ fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::R
                 ..
             } => {
                 let name = match &pattern.kind {
-                    veln_ast::PatternKind::Binding(n) => format!("binding({})", atom(n)),
+                    veln_ast::PatternKind::Binding(n) => format!(
+                        "binding({},{})",
+                        atom(&pattern.node_id.display("pattern")),
+                        atom(n)
+                    ),
                     _ => "pattern".into(),
                 };
                 (
@@ -154,7 +165,8 @@ fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
         let id = f.node_id.as_u32();
         let params = list(f.params.iter().enumerate().map(|(i, p)| {
             format!(
-                "param({},{},{})",
+                "param({},{},{},{})",
+                atom(&p.node_id.display("param")),
                 atom(&p.name),
                 p.is_variadic,
                 opt(b.parameters.get(i).and_then(Option::as_ref))
@@ -223,7 +235,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
 }
 pub fn run(mode: &str) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(1).")?;
+    writeln!(out, "typing_facts(2).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,

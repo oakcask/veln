@@ -1655,7 +1655,7 @@ report parsing, lowering, and analysis times for investigation.
 
 ## Inference rules
 
-The [literal synthesis and checking rules](typing/README.md#local-expression-certificates)
+The [literal and local read rules](typing/README.md#local-expression-certificates)
 check scalar results independently of the surrounding expectation.
 
 Local inference is monomorphic and flow-sensitive within one function body.

@@ -42,5 +42,8 @@ row_operands(substitute_row(A,B,C), [A,B,C]).
 row_operands(solve_row(P,A,B,U,S,I), [P,A,B,U,S,I]).
 row_operands(result_only(L,S,I), [row(L,[]),S,I]).
 
-expression_goal(synth([],literal(K),T,R),literal(K),T,R).
-expression_goal(check([],literal(K),T,R),literal(K),T,R).
+expression_goal(synth(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
+expression_goal(check(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
+
+expression([],literal(K),literal(K)).
+expression(bound(Key,T),local(Ref),local(T)) :- atom(Key), atom(Ref), type_term(T).
