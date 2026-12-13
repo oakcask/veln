@@ -315,6 +315,15 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
+The repository-only [module observer](../../../crates/veln-sema/src/typing_oracle/observations.rs)
+collects local source ADTs in the same resolved environment as function
+bodies. It keeps nominal identity and declaration order for parameters,
+variants and their payloads. A field can refer to a parameter position,
+recursive self or a structural type template. A missing or ambiguous
+variant, incomplete payload or quarantined declaration excludes the whole
+ADT: the remaining tags cannot establish exhaustiveness. Registry variance
+and inferred joins are not declaration inputs.
+
 The [version 10 reader](typing-facts-v10.pl) reads `typing_facts(10).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
