@@ -900,7 +900,9 @@ must both match the substitution exactly. `compatible_reference` separately
 requires assignment from that instance to the expected callable. For example,
 a pure instance can fill a [context permitting `fs`](typing-fixtures/expressions/accepted/compatible-selections.pl)
 but does not acquire `fs`. The [reverse assignment](typing-fixtures/expressions/rejected/compatible-selections.pl)
-fails. When the comparison needs [unknown source variance](typing-fixtures/expressions/unmodeled/compatible-selections.pl),
+fails. When the argument or result comparison changes source ADT type
+arguments, the checker applies [declaration-derived variance](#source-variance)
+in the assignment direction for that position. When the comparison needs [unknown source variance](typing-fixtures/expressions/unmodeled/compatible-selections.pl),
 it remains unsupported, as do absent signatures, unsupported templates,
 open effects and recovery bodies with provisional effects.
 See the [selection fixtures](typing-fixtures/expressions/accepted/references.pl).

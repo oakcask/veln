@@ -10,7 +10,7 @@ check_reference(Rules,Index,Path,Key,node(_,Id,_,Children,Expected,Actual,Effect
       selection(Index,Id,Key,Fn,Expected,Goal,Selected,Result) ->
         ( Actual == none -> Status = missing
         ; Children == [], Effects == [], observed_type(Actual,Selected),
-          outcome(Rules,Goal,accepted) -> Status = Result
+          once(derive_scoped(Rules,Index,Goal,_)) -> Status = Result
         ; throw(error(invalid_certificate(Path,Id,reference(Key,Goal,Actual)),
               'Compare the declaration, selection and callable against Generic declarations as monomorphic function values in types.md')) )
     ; Status = unsupported ).
@@ -30,4 +30,5 @@ selection(Index,Id,D,Fn,Expected,Goal,Selected,contextual) :-
     maplist(observed_type,Args,Xs), maplist(type_term,Xs),
     modeled_feature(scheme(Bs,[R|Ps],Row)),
     observed_type(Expected,T), T = fn(_,none,_,_), observed_type(Wire,Selected),
-    modeled_feature(selection(Selected,T)).
+    modeled_feature(declared(Selected)), modeled_feature(declared(T)),
+    scoped_comparable(Index,Selected,T).
