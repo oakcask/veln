@@ -28,6 +28,7 @@ generate(Depth,Seed) :-
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
+    check_fixed_constructor_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
 
@@ -154,6 +155,23 @@ check_propagation_programs(Rules) :-
               [AS,BS]),
           ( observe(Source,Failed,_) -> true
           ; throw(error(generated_propagation_mismatch(AS,BS,Source),_)) ) )).
+
+check_fixed_constructor_programs(Rules) :-
+    forall(variance_direction(A,AS,B,BS),
+        ( BoxA = adt(owner(resolved,box),box,[A]),
+          Payload = adt(owner(resolved,box),box,[B]),
+          Decls = [source_adt(box,['T'],[variant(box,[parameter(0)])])],
+          Wrapper = adt(owner(resolved,wrapper),wrapper,[]),
+          setup_call_cleanup(trie_new(Scope),
+              ( index_source_classes(Scope,Decls),
+                ( once(derive_scoped(Rules,Scope,
+                    check(source(Wrapper,descriptor(wrapper,wrapped,rigid(wrapper,self),[],[Payload])),
+                        construct(wrapped,[BoxA]),Wrapper,row([],[])),_)) -> Failed = false
+                ; Failed = true ) ), trie_destroy(Scope)),
+          format(string(Source),'type Box<T>~n\tBoxed(T)~nend~n~ntype Wrapper~n\tWrapped(Box<~s>)~nend~n~nfn sample(x: Box<~s>) -> Wrapper~n\tWrapped(x)~nend~n',
+              [BS,AS]),
+          ( observe(Source,Failed,_) -> true
+          ; throw(error(generated_constructor_variance_mismatch(AS,BS,Source),_)) ) )).
 
 variance_probe("T",[parameter(0)]).
 variance_probe("fn(T) -> ()",[fn([parameter(0)],none,unit,effects([]))]).

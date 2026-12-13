@@ -848,8 +848,12 @@ payloads require a failed body, even when the outer tag was retained.
 The checker uses the expected owner and a bare or type-qualified variant,
 not the observed result, to select a declaration. Ordinary call decisions
 and function references do not identify constructors. Missing declarations,
-wrong arity and unknown variance remain unsupported. For generic variants
-all payloads must have hints. A sibling in an inferred aggregate can provide
+wrong arity and unknown variance remain unsupported. For a nongeneric outer
+type, the declaration fixes each payload type. The checker uses the
+[declaration-derived variance](#source-variance) of any generic types
+inside that payload to compare unequal arguments. For generic outer types
+all payloads must have hints, and those comparisons still use the bounded
+assignment fragment. A sibling in an inferred aggregate can provide
 partial context while leaving a complete payload to infer a more specific
 argument. Such a hint alone does not fix the entire instance.
 

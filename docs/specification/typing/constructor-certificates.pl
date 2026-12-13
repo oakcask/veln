@@ -31,14 +31,20 @@ check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),
       same_length(Ts,Args), maplist(argument(Index,F),Args,Hints,Actuals),
       fixed_context(Env,Hints) ->
         ( memberchk(none,Actuals) -> Status = unsupported
-        ; outcome(Rules,check(Env,construct(V,Actuals),Base,row([],[])),Decision),
-          ( Decision == unmodeled -> Status = unsupported
-          ; Decision == rejected ->
-              ( Failed == true -> Status = incompatible_payload
-              ; invalid(Path,Id,payloads(V,Ts,Actuals)) )
-          ; Effects == [], retained(Rules,T,Ts,Actuals,Hints,A) -> Status = contextual
-          ; invalid(Path,Id,constructor(T,Hints,A)) ) )
+        ; \+ comparable_payloads(Index,Env,Actuals,Ts) -> Status = unsupported
+        ; once(derive_scoped(Rules,Index,check(Env,construct(V,Actuals),Base,row([],[])),_)) ->
+            ( Effects == [], retained(Rules,T,Ts,Actuals,Hints,A) -> Status = contextual
+            ; invalid(Path,Id,constructor(T,Hints,A)) )
+        ; Failed == true -> Status = incompatible_payload
+        ; invalid(Path,Id,payloads(V,Ts,Actuals)) )
     ; Status = unsupported ).
+
+% A nullary source declaration fixes its payload types. For a generic
+% constructor the contextual base might be only a sibling hint; comparing
+% widened payloads alone cannot establish the selected type arguments.
+comparable_payloads(Index,source(adt(_,_,[]),_),Actual,Expected) :- !,
+    maplist(scoped_comparable(Index),Actual,Expected).
+comparable_payloads(_,_,Actual,Expected) :- modeled_feature(payloads(Actual,Expected)).
 
 % Sibling hints can fill unknown arguments without fixing the whole
 % instance. A complete payload may then be inferred without a hint.
