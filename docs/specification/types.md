@@ -2254,6 +2254,8 @@ containing `unknown` is insufficient. Empty `Vec`, `Nil`, and dictionary literal
 otherwise report `type.inference_ambiguous`; omitted local bindings that remain
 unresolved report `type.local_inference_incomplete`.
 Record field access gets its result type from the inferred base record type.
+[Rule `synth_field`](typing/README.md#record-field-selection) checks this
+selection on complete anonymous records outside path refinements.
 Wildcard lets use the same annotation rule as named lets but do not add a
 binding to the local environment. Record let patterns bind each nested binding
 to the corresponding record field type when the right-hand side or annotation

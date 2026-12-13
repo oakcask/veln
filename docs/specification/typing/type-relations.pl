@@ -146,3 +146,8 @@ rule(fixed_next, fixed_arguments([P|Ps],[arg(A,accepted)|Args]),
 rule(rest_empty, fixed_arguments([rest(_)],[]), []).
 rule(rest_next, fixed_arguments([rest(T)],[arg(A,accepted)|Args]),
      [assignable(A,T),fixed_arguments([rest(T)],Args)]).
+
+% Labels in a complete record are unique. Traversal order is immaterial.
+rule(synth_field, synth(record(Fs),field(K),T,row([],[])), [select_field(Fs,K,T)]).
+rule(field_here, select_field([K-T|_],K,T), []).
+rule(field_later, select_field([_|Fs],K,T), [select_field(Fs,K,T)]).
