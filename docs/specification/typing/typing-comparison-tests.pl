@@ -1,5 +1,4 @@
 :- use_module('typing-comparison.pl').
-:- use_module(library(assoc)).
 :- begin_tests(typing_comparison).
 
 record(Entry) :-
@@ -10,6 +9,7 @@ test(exact_exception) :-
     record(E), check_results([assignable(int,int)-accepted],[assignable(int,int)-rejected],[E]).
 
 test(invalid_batch, [forall(member(case(M,C,Error), [
+    case([a-accepted],[bad],invalid_row(compiler,bad)),
     case([a-accepted],[a-rejected],divergence(a,model(accepted),compiler(rejected))),
     case([a-accepted],[],missing_comparison(a)),
     case([],[a-rejected],unexpected_comparison(a)),
@@ -36,11 +36,15 @@ test(bad_entry, [forall(member(Index-Value, [1-_,2-rejected,4-unknown,5-'  ',
     record(E), setarg(Index,E,Value), check_results([],[],[E]).
 
 test(missing_diagonal, [throws(error(non_reflexive(a),_))]) :-
-    empty_assoc(R), check_preorder([a],R).
+    verify_preorder([a], []).
 
 test(missing_transitive_edge, [throws(error(non_transitive(a,b,c),_))]) :-
-    list_to_assoc([assignable(a,a)-accepted,assignable(b,b)-accepted,assignable(c,c)-accepted,
-        assignable(a,b)-accepted,assignable(b,c)-accepted,assignable(a,c)-rejected], R),
-    check_preorder([a,b,c],R).
+    verify_preorder([a,b,c], [assignable(a,a)-accepted,assignable(b,b)-accepted,assignable(c,c)-accepted,
+        assignable(a,b)-accepted,assignable(b,c)-accepted,assignable(a,c)-rejected]).
+
+verify_preorder(Types, Rows) :-
+    setup_call_cleanup(trie_new(R),
+        ( typing_comparison:index_rows(model, Rows, R), check_preorder(Types,R) ),
+        trie_destroy(R)).
 
 :- end_tests(typing_comparison).

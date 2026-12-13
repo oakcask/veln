@@ -71,6 +71,17 @@ ones. Invariant and irrelevant arguments must match exactly for either bound.
 The [fixtures](typing-fixtures/assignable/rejected/variance.pl) distinguish
 failed admission from ordinary assignment.
 
+### Pure functions
+
+`assign_function` compares fixed inputs in reverse order of assignment
+(not argument position), requires equal arity and variadic presence, compares
+variadic elements in the same reversed direction, and compares results
+forwards. `join_function` meets each input and joins the results. A missing
+input meet rules out a structural join. The [shape fixtures](typing-fixtures/assignable/rejected/functions.pl)
+distinguish a variadic element from a single fixed argument. The function
+sample has empty rows and uses `State` and its two singletons for each
+position. Effects and nested functions are outside this sample.
+
 ### Bounded comparison
 
 For `join(A,B,C)` and `meet(A,B,C)` fixtures under `typing-fixtures/bounds/`,
@@ -81,9 +92,10 @@ assignable to both inputs. Two incomparable sets have no contributed meet,
 even when they overlap. See the [negative fixtures](typing-fixtures/bounds/rejected/finite.pl).
 
 The [comparison](typing-comparison.pl) checks exact identity, assignment, join and meet
-for every ordered pair of 40 types: the three primitives, `State` and its two
-singletons under zero to two `Option` layers, the seven nonempty `Signal` subsets and
-the 15 source instances above. It also compares the five classifications
+for every ordered pair of 61 types: the three primitives, `State` and its two
+singletons under zero to two `Option` layers, the seven nonempty `Signal` subsets,
+the 15 source instances above and 21 pure functions (no input, one fixed
+input or one variadic element). It also compares the five classifications
 and checks assignment direction against the underlying argument relations. A bound result is `some(Type)` or `none`. The model checks idempotence,
 commutativity and the direction of each bound. It checks associativity when
 both intermediate bounds exist; absence is not a bottom type. For each pair the compiler supplies its decision, not a

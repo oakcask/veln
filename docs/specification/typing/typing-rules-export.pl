@@ -29,7 +29,7 @@ judgement(Goal) :-
     nonvar(Goal), functor(Goal, Name, Arity),
     memberchk(Name/Arity, [assignable/2, mask/2, mask_union/3, join/3, meet/3,
         exact/2, variance/2, classify/2, payloads/2, occurrences/2, occurs_in/2,
-        compare_arg/3, join_arg/4, admitted/2]).
+        compare_arg/3, join_arg/4, admitted/2, inputs/2, rest_input/2, input_bounds/3, rest_bound/3]).
 
 export_rules(Path, Output) :-
     read_rules(Path, Rules),

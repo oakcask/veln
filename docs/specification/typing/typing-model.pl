@@ -4,7 +4,9 @@
 % Fresh variables per application, including recursive uses of the same
 % clause. Never call a term from the rule file or a fixture as Prolog code.
 derive(Rules, Goal, proof(Id, Children)) :-
+    functor(Goal, Name, Arity),
     member(rule(Id, Head, Premises), Rules),
+    functor(Head, Name, Arity),
     copy_term(Head-Premises, FreshHead-FreshPremises),
     unify_with_occurs_check(Goal, FreshHead),
     maplist(derive(Rules), FreshPremises, Children).

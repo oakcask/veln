@@ -1,7 +1,6 @@
 :- module(typing_comparison, [compare_compiler/2, check_results/3, check_preorder/2]).
 :- use_module('../executable-spec-source.pl').
 :- use_module('typing-model.pl').
-:- use_module(library(assoc)).
 line_value(line(_,Term),Term).
 
 % Enumerate independently of the compiler stream. A lost or repeated row
@@ -20,6 +19,11 @@ sample(T) :-
 
 sample(adt(owner(demo,states),N,[Arg])) :-
     type_terms:modeled_feature(source(N)), state_arg(Arg).
+
+sample(fn(Params,Rest,Result,row([],[]))) :-
+    state_arg(Result),
+    ( Params=[], Rest=none
+    ; state_arg(Input), member(Params-Rest, [[Input]-none,[]-some(Input)]) ).
 
 state_arg(Arg) :- State = adt(owner(demo,states),'State',[]),
     member(Arg,[State,singleton(State,'Ready'),singleton(State,'Closed')]).
@@ -42,10 +46,8 @@ compare_compiler(Rules, Directory) :-
         (member(A,Types), member(B,Types), model_result(Rules,A,B,Key,Result)), Pairs),
     findall(variance(N)-V, (type_terms:modeled_feature(source(N)), derive(Rules,variance(N,V),_)), Classes),
     append(Classes,Pairs,Model),
-    length(Model, Count), require(Count =:= 6405, unexpected_sample_size(Count)),
-    check_results(Model, Compiler, Ledger),
-    list_to_assoc(Model, Relation), check_preorder(Types, Relation), check_variance(Relation),
-    maplist(check_bounds(Types,Relation), [join,meet]),
+    length(Model, Count), require(Count =:= 14889, unexpected_sample_size(Count)),
+    with_results(Model, Compiler, Ledger, check_laws(Types)),
     length(Ledger, Known),
     format('Assignment and bounds: ~d comparisons, 0 unmodeled, ~d known differences; laws checked.~n',
            [Count, Known]).
@@ -59,31 +61,49 @@ read_compiler(Rows) :-
 
 require(Condition, Failure) :- ( call(Condition) -> true ; throw(error(Failure, _)) ).
 
+check_laws(Types, Relation) :-
+    check_preorder(Types, Relation), check_variance(Relation),
+    maplist(check_bounds(Types,Relation), [join,meet]).
+
 check_preorder(Types, Relation) :-
     forall(member(T,Types),
-        require(get_assoc(assignable(T,T),Relation,accepted), non_reflexive(T))),
-    forall((gen_assoc(assignable(A,B),Relation,accepted), member(C,Types),
-            get_assoc(assignable(B,C),Relation,accepted)),
-        require(get_assoc(assignable(A,C),Relation,accepted), non_transitive(A,B,C))).
+        require(trie_lookup(Relation,assignable(T,T),accepted), non_reflexive(T))),
+    forall((member(A,Types),member(B,Types),trie_lookup(Relation,assignable(A,B),accepted),
+            member(C,Types),
+            trie_lookup(Relation,assignable(B,C),accepted)),
+        require(trie_lookup(Relation,assignable(A,C),accepted), non_transitive(A,B,C))).
 
-check_results(Model, Compiler, Ledger) :-
-    unique_index(model, Model, Expected),
-    unique_index(compiler, Compiler, Actual),
+check_results(Model, Compiler, Ledger) :- with_results(Model, Compiler, Ledger, no_laws).
+no_laws(_).
+
+% Keep occurs checking enabled without repeatedly traversing list tails
+% to build a balanced tree. The same model index serves every law.
+with_results(Model, Compiler, Ledger, Laws) :-
     maplist(ledger_entry, Ledger, Recorded),
-    unique_index(ledger, Recorded, Exceptions),
-    forall(gen_assoc(Key, Expected, M),
-        ( require(get_assoc(Key,Actual,C), missing_comparison(Key)),
+    setup_call_cleanup(
+        maplist(trie_new, [Expected,Actual,Exceptions]),
+        ( index_rows(model, Model, Expected),
+          index_rows(compiler, Compiler, Actual),
+          index_rows(ledger, Recorded, Exceptions),
+          check_indexes(Model, Compiler, Recorded, Expected, Actual, Exceptions),
+          call(Laws, Expected) ),
+        maplist(trie_destroy, [Expected,Actual,Exceptions])).
+
+index_rows(Source, Rows, Index) :-
+    forall(member(Row, Rows),
+        ( require((ground(Row), Row = Key-Value), invalid_row(Source,Row)),
+          ( trie_lookup(Index,Key,_) -> throw(error(duplicate_key(Source,Key), _))
+          ; trie_insert(Index,Key,Value) ) )).
+
+check_indexes(Model, Compiler, Recorded, Expected, Actual, Exceptions) :-
+    forall(member(Key-M, Model),
+        ( require(trie_lookup(Actual,Key,C), missing_comparison(Key)),
           require((decision(M),decision(C)), unsupported_comparison(Key,M,C)),
           ( M == C -> true
-          ; require(get_assoc(Key,Exceptions,outcomes(M,C)), divergence(Key,model(M),compiler(C))) ) )),
-    forall(gen_assoc(Key,Actual,_), require(get_assoc(Key,Expected,_), unexpected_comparison(Key))),
-    forall(gen_assoc(Key,Exceptions,outcomes(M,C)),
-        require((get_assoc(Key,Expected,M),get_assoc(Key,Actual,C)), stale_divergence(Key,M,C))).
-
-unique_index(Source, Pairs, Index) :-
-    keysort(Pairs, Sorted),
-    ( append(_, [Key-_,Key-_|_], Sorted) -> throw(error(duplicate_key(Source,Key), _))
-    ; ord_list_to_assoc(Sorted, Index) ).
+          ; require(trie_lookup(Exceptions,Key,outcomes(M,C)), divergence(Key,model(M),compiler(C))) ) )),
+    forall(member(Key-_, Compiler), require(trie_lookup(Expected,Key,_), unexpected_comparison(Key))),
+    forall(member(Key-outcomes(M,C), Recorded),
+        require((trie_lookup(Expected,Key,M),trie_lookup(Actual,Key,C)), stale_divergence(Key,M,C))).
 
 check_bounds(Types, Relation, Op) :-
     forall(member(A,Types),
@@ -95,19 +115,19 @@ check_bounds(Types, Relation, Op) :-
               require((bound(Relation,Op,X,C,R),bound(Relation,Op,A,Y,R)),
                       non_associative(Op,A,B,C))) )).
 
-bound(Relation,Op,A,B,Result) :- Key =.. [Op,A,B], get_assoc(Key,Relation,Result).
-fits(R,join,T,U) :- get_assoc(assignable(T,U),R,accepted).
-fits(R,meet,T,L) :- get_assoc(assignable(L,T),R,accepted).
+bound(Relation,Op,A,B,Result) :- Key =.. [Op,A,B], trie_lookup(Relation,Key,Result).
+fits(R,join,T,U) :- trie_lookup(R,assignable(T,U),accepted).
+fits(R,meet,T,L) :- trie_lookup(R,assignable(L,T),accepted).
 
 check_variance(R) :-
-    forall((gen_assoc(variance(N),R,V),state_arg(A),state_arg(B)),
+    forall((type_terms:modeled_feature(source(N)),trie_lookup(R,variance(N),V),state_arg(A),state_arg(B)),
         ( X = adt(owner(demo,states),N,[A]), Y = adt(owner(demo,states),N,[B]),
-          require((argument_direction(V,R,A,B,Expected),get_assoc(assignable(X,Y),R,Expected)),
+          require((argument_direction(V,R,A,B,Expected),trie_lookup(R,assignable(X,Y),Expected)),
                   inconsistent_variance(V,X,Y)) )).
 
-argument_direction(covariant,R,A,B,D) :- get_assoc(assignable(A,B),R,D).
-argument_direction(contravariant,R,A,B,D) :- get_assoc(assignable(B,A),R,D).
-argument_direction(invariant,R,A,B,D) :- get_assoc(exact(A,B),R,D).
+argument_direction(covariant,R,A,B,D) :- trie_lookup(R,assignable(A,B),D).
+argument_direction(contravariant,R,A,B,D) :- trie_lookup(R,assignable(B,A),D).
+argument_direction(invariant,R,A,B,D) :- trie_lookup(R,exact(A,B),D).
 argument_direction(irrelevant,_,_,_,accepted).
 
 decision(V) :- memberchk(V,[covariant,contravariant,invariant,irrelevant]).

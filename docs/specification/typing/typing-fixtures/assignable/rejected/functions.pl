@@ -1,0 +1,10 @@
+assignable(fn([singleton(adt(owner(demo,states),'State',[]),'Ready')],none,adt(owner(demo,states),'State',[]),row([],[])),
+           fn([adt(owner(demo,states),'State',[])],none,adt(owner(demo,states),'State',[]),row([],[]))).
+assignable(fn([adt(owner(demo,states),'State',[])],none,adt(owner(demo,states),'State',[]),row([],[])),
+           fn([adt(owner(demo,states),'State',[])],none,singleton(adt(owner(demo,states),'State',[]),'Closed'),row([],[]))).
+assignable(fn([],some(singleton(adt(owner(demo,states),'State',[]),'Ready')),singleton(adt(owner(demo,states),'State',[]),'Ready'),row([],[])),
+           fn([],some(adt(owner(demo,states),'State',[])),adt(owner(demo,states),'State',[]),row([],[]))).
+assignable(fn([adt(owner(demo,states),'State',[])],none,singleton(adt(owner(demo,states),'State',[]),'Ready'),row([],[])),
+           fn([],some(adt(owner(demo,states),'State',[])),singleton(adt(owner(demo,states),'State',[]),'Ready'),row([],[]))).
+assignable(fn([],none,adt(owner(demo,states),'State',[]),row([],[])),
+           fn([adt(owner(demo,states),'State',[])],none,adt(owner(demo,states),'State',[]),row([],[]))).

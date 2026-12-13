@@ -74,3 +74,20 @@ rule(admit_positive, admitted(adt(owner(demo,states),N,[_]),adt(owner(demo,state
      [variance(N,covariant)]).
 rule(admit_negative, admitted(adt(owner(demo,states),N,[_]),adt(owner(demo,states),N,[_])),
      [variance(N,contravariant)]).
+
+% A fixed input and a variadic element occupy different positions, even
+% when both have the same type. Empty rows isolate shape from effects.
+rule(assign_function, assignable(fn(P,V,R,row([],[])),fn(Q,W,S,row([],[]))),
+     [inputs(P,Q),rest_input(V,W),assignable(R,S)]).
+rule(inputs_empty, inputs([],[]), []).
+rule(inputs_reverse, inputs([A|As],[B|Bs]), [assignable(B,A),inputs(As,Bs)]).
+rule(rest_absent, rest_input(none,none), []).
+rule(rest_reverse, rest_input(some(A),some(B)), [assignable(B,A)]).
+rule(join_function, join(fn(P,V,R,row([],[])),fn(Q,W,S,row([],[])),fn(T,X,U,row([],[]))),
+     [input_bounds(P,Q,T),rest_bound(V,W,X),join(R,S,U)]).
+rule(bounds_empty, input_bounds([],[],[]), []).
+rule(bounds_input, input_bounds([A|As],[B|Bs],[C|Cs]), [meet(A,B,C),input_bounds(As,Bs,Cs)]).
+rule(bounds_fixed, rest_bound(none,none,none), []).
+rule(bounds_variadic, rest_bound(some(A),some(B),some(C)), [meet(A,B,C)]).
+rule(admit_pure_state_function,
+     admitted(fn(_,_,_,row([],[])),fn(_,_,_,row([],[]))), []).
