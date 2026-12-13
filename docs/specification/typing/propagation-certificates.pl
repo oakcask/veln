@@ -1,10 +1,23 @@
-:- module(propagation_certificates, [check_try/7]).
+:- module(propagation_certificates, [check_try/7, mark_scope/2]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 
+% The wire visits each parent before its children. Only marked parents
+% propagate the restriction, so a sibling after a cleanup stays ordinary.
+mark_scope(Index,deferred(N)) :- trie_update(Index,deferred(N),true).
+mark_scope(Index,node(_,N,_,Children,_,_,_)) :-
+    ( trie_lookup(Index,deferred(N),true) ->
+        forall(member(C,Children),trie_update(Index,deferred(C),true))
+    ; true ).
+
 check_try(Rules,Index,Path,node(F,Id,try,Children,E,A,Effects),Return,Failed,Status) :-
-    ( A == none -> Status = missing
+    ( trie_lookup(Index,deferred(Id),true) -> Scope = deferred ; Scope = ordinary ),
+    derive(Rules,propagation_scope(Scope,Decision),_),
+    ( Decision == forbidden ->
+        ( Failed == true -> Status = forbidden_propagation
+        ; invalid(Path,Id,deferred_propagation) )
+    ; A == none -> Status = missing
     ; Children = [Child], Effects == [], trie_lookup(Index,node(Child),value(F,_,Hint,Actual)) ->
         ( observed_type(Actual,R), type_term(R), derive(Rules,result_parts(R,T,Err),_),
           observed_type(Return,Outer), derive(Rules,result_parts(Outer,_,Target),_) ->

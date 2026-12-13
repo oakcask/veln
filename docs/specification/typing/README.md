@@ -537,9 +537,13 @@ expectation supplies the first argument of the operand expectation, with
 the enclosing error as its second. No effect belongs to projection itself.
 
 A failed body may retain an expected type different from the payload for
-recovery. Such projections do not count. Neither a successful projection
-nor an error mismatch determines whether leaving a deferred block was
-allowed: the projection checker does not yet use `deferred` markers.
+recovery. Such projections do not count as payload checks. Scope is checked
+first: `try_deferred` forbids propagation at each `deferred` root and all
+its descendants, even without a synthesized type. A successful enclosing
+body then fails the comparison. A failed body counts once as
+`forbidden_propagation`, not as a valid payload or proof of any diagnostic
+code. `try_ordinary` allows the usual payload and error checks outside that
+subtree, including subsequent expressions in the same function.
 
 ### Pattern bindings
 
@@ -820,8 +824,8 @@ not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not classify unresolved type names from spelling alone.
 Selection paths are bounded to eight steps; composite signatures, heterogeneous
-joins, contextual back-propagation, and distinguishing deferred roots from
-ordinary tails are outside this comparison.
+joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)
+are outside this comparison. Deferred roots are not ordinary tails.
 
 ## Generated comparisons
 

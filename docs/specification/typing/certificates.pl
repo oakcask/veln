@@ -51,8 +51,10 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
     ; Fact = root(F,_,Id) ->
         ( Sig = body(F,_,_,_) -> true ; mismatch(Path,Id,missing_signature) ),
         S = Sig, R = Fact, Updated = C
+    ; Fact = deferred(_) ->
+        mark_scope(Index,Fact), S = Sig, R = none, Updated = C
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
-        R = none,
+        R = none, mark_scope(Index,Fact),
         mark_arms(Index,Fact),
         ( Kind = name(_), Sig = body(_,_,false,_), trie_lookup(Index,reference(Id),Key) ->
             check_reference(Rules,Index,Path,Key,Fact,Status)
@@ -162,9 +164,9 @@ total(Pairs,Status,N) :- findall(V,member((Status-_)-V,Pairs),Vs), sum_list(Vs,N
 report(totals(Cases,Sources,Nodes),Counts) :-
     assoc_to_list(Counts,Pairs),
     maplist(total(Pairs),[synthesized,compatible,incompatible,missing,unsupported,
-                          no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection,incompatible_conditional,incompatible_propagation],
-            [S,A,R,M,U,D,B,Y,N,H,I,J,K,L,P]),
-    Checked is S+A+R+Y+N+H+I+J+K+L+P, Percent is 100*Checked/Nodes,
+                          no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection,incompatible_conditional,incompatible_propagation,forbidden_propagation],
+            [S,A,R,M,U,D,B,Y,N,H,I,J,K,L,P,Q]),
+    Checked is S+A+R+Y+N+H+I+J+K+L+P+Q, Percent is 100*Checked/Nodes,
     format('### Local typing certificates~n~n~d cases, ~d sources; ~d/~d expressions checked (~2f%).~n~n',
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),

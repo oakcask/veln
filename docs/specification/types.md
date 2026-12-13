@@ -1945,7 +1945,8 @@ conditional, or match expression. These restrictions prevent a
 deferred block from replacing the cleanup region's value or transferring
 result propagation out of the block. Statements following the `defer` statement
 are checked in their enclosing context; a later `?` follows the normal
-[result-propagation rules](#result-propagation).
+[result-propagation rules](#result-propagation). The [`try_deferred` and
+`try_ordinary` rules](typing/README.md#postfix-projection) distinguish the two scopes.
 
 Typed holes use the same concrete expected-type flow as other subexpressions.
 When a hole appears under a concrete return, call argument, record field, `if`
