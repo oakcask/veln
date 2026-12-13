@@ -474,6 +474,8 @@ rule(rejected_only, refused_inputs([evidence([],_,rejected)]), []).
 rule(rejected_more, refused_inputs([evidence([],_,rejected)|Rest]), [refused_inputs(Rest)]).
 
 % Joins have no clean witness only when all branches refuse the selected slot.
+rule(clean_alternatives, alternatives([E|Rest],E),
+     [constraint(E,_),same_witnesses(Rest,E)]).
 rule(reject_alternatives, alternatives([E|Rest],E),
      [refused_inputs([E|Rest]),same_witnesses(Rest,E)]).
 rule(same_end, same_witnesses([],_), []).

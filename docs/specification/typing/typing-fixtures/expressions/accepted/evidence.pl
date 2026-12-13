@@ -32,3 +32,4 @@ transport(unpack(tail),evidence([payload(tail),payload(head)],int,recovery),evid
 transport(caller,evidence([],string,accepted),evidence([],string,accepted)).
 transport(callback(direct),evidence([],int,accepted),evidence([],int,accepted)).
 transport(callback(local),evidence([],int,accepted),evidence([],int,accepted)).
+alternatives([evidence([],int,accepted),evidence([],int,accepted)],evidence([],int,accepted)).

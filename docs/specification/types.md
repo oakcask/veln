@@ -1784,6 +1784,7 @@ private return does not select an instance. Invoking that transported value
 cannot contribute its recovery result to private signature inference either.
 
 The [`reject_alternatives` rule](typing/README.md#uncommitted-scalar-producers) checks all-rejected scalar branches.
+[`clean_alternatives`](typing/README.md#independent-private-arguments) checks equal independent scalar witnesses.
 Wrapping a selected value in `begin`, an `if` branch, or a `match` result does
 not erase this distinction. Joins use independently supported branch values;
 an expected recovery type alone cannot certify an all-rejected result. A clean

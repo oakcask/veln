@@ -1169,6 +1169,19 @@ unseeded recursive cycle, which the model leaves unsupported. See the
 [generated comparisons](#generated-comparisons), which also remove the clean
 caller and check both omissions for each generated carrier sequence.
 
+### Independent private arguments
+
+For the same closed set of discarded identity calls, trace each argument
+back to a scalar literal or an uncommitted producer without crossing a
+signature boundary. `clean_alternatives` requires all alternatives at a
+selection to contribute the same accepted scalar. When every use is known
+and the accepted inputs agree, each such call must report both accepted
+argument evidence and admission. For example, `relay(r.good)` with a
+literal `good` field must still be admitted when `r.bad` is rejected.
+A false rejection must not silently remove the only independent witness
+from the graph. Mixed, incomplete or conflicting selections cannot justify
+this comparison. See the [corrupted observations](typing-facts-tests.pl).
+
 ### Closed private wrappers
 
 A discarded identity call can instead receive the result of a parameterless
