@@ -144,483 +144,226 @@ fn generated_schema_decode_helpers_resolve_from_format_neutral_schema_declaratio
 }
 
 #[test]
-fn generated_schema_encode_helpers_resolve_from_supported_format_neutral_encode_declarations() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema ScalarPacket\n",
-            "  code: Int\n",
-            "  ready: Bool\n",
-            "  ratio: Float\n",
-            "  label: String\n",
-            "  optional_code: Option<Int>\n",
-            "  optional_ready: Option<Bool>\n",
-            "  optional_ratio: Option<Float>\n",
-            "  optional_label: Option<String>\n",
-            "  items: List<Int>\n",
-            "  flags: List<Bool>\n",
-            "  ratios: List<Float>\n",
-            "  labels: List<String>\n",
-            "  vec_items: Vec<Int>\n",
-            "  vec_flags: Vec<Bool>\n",
-            "  vec_ratios: Vec<Float>\n",
-            "  vec_labels: Vec<String>\n",
-            "  scores: Dict<String, Int>\n",
-            "  states: Dict<String, Bool>\n",
-            "  weights: Dict<String, Float>\n",
-            "  names: Dict<String, String>\n",
-            "end\n",
-            "\n",
-            "pub fn direct(packet: {code: Int, ready: Bool, ratio: Float, label: String, optional_code: Option<Int>, optional_ready: Option<Bool>, optional_ratio: Option<Float>, optional_label: Option<String>, items: List<Int>, flags: List<Bool>, ratios: List<Float>, labels: List<String>, vec_items: Vec<Int>, vec_flags: Vec<Bool>, vec_ratios: Vec<Float>, vec_labels: Vec<String>, scores: Dict<String, Int>, states: Dict<String, Bool>, weights: Dict<String, Float>, names: Dict<String, String>}) -> Result<{code: Int, ready: Bool, ratio: Float, label: String, optional_code: Option<Int>, optional_ready: Option<Bool>, optional_ratio: Option<Float>, optional_label: Option<String>, items: List<Int>, flags: List<Bool>, ratios: List<Float>, labels: List<String>, vec_items: Vec<Int>, vec_flags: Vec<Bool>, vec_ratios: Vec<Float>, vec_labels: Vec<String>, scores: Dict<String, Int>, states: Dict<String, Bool>, weights: Dict<String, Float>, names: Dict<String, String>}, String>\n",
-            "  byte_encode_scalar_packet(packet)\n",
-            "end\n",
-            "\n",
-            "pub fn explicit(packet: {code: Int, ready: Bool, ratio: Float, label: String, optional_code: Option<Int>, optional_ready: Option<Bool>, optional_ratio: Option<Float>, optional_label: Option<String>, items: List<Int>, flags: List<Bool>, ratios: List<Float>, labels: List<String>, vec_items: Vec<Int>, vec_flags: Vec<Bool>, vec_ratios: Vec<Float>, vec_labels: Vec<String>, scores: Dict<String, Int>, states: Dict<String, Bool>, weights: Dict<String, Float>, names: Dict<String, String>}) -> Result<{code: Int, ready: Bool, ratio: Float, label: String, optional_code: Option<Int>, optional_ready: Option<Bool>, optional_ratio: Option<Float>, optional_label: Option<String>, items: List<Int>, flags: List<Bool>, ratios: List<Float>, labels: List<String>, vec_items: Vec<Int>, vec_flags: Vec<Bool>, vec_ratios: Vec<Float>, vec_labels: Vec<String>, scores: Dict<String, Int>, states: Dict<String, Bool>, weights: Dict<String, Float>, names: Dict<String, String>}, String>\n",
-            "  encode ScalarPacket from packet\n",
-            "end\n",
+fn direct_and_explicit_encoders_preserve_schema_and_arity_in_core_and_ir() {
+    let cases = [
+        (
+            "generated_schema_encode_helpers_resolve_from_supported_format_neutral_encode_declarations",
+            concat!(
+                "schema ScalarPacket\n",
+                "  code: Int\n",
+                "  ready: Bool\n",
+                "  ratio: Float\n",
+                "  label: String\n",
+                "  optional_code: Option<Int>\n",
+                "  optional_ready: Option<Bool>\n",
+                "  optional_ratio: Option<Float>\n",
+                "  optional_label: Option<String>\n",
+                "  items: List<Int>\n",
+                "  flags: List<Bool>\n",
+                "  ratios: List<Float>\n",
+                "  labels: List<String>\n",
+                "  vec_items: Vec<Int>\n",
+                "  vec_flags: Vec<Bool>\n",
+                "  vec_ratios: Vec<Float>\n",
+                "  vec_labels: Vec<String>\n",
+                "  scores: Dict<String, Int>\n",
+                "  states: Dict<String, Bool>\n",
+                "  weights: Dict<String, Float>\n",
+                "  names: Dict<String, String>\n",
+                "end\n",
+                "\n",
+                "pub fn direct(packet: {code: Int, ready: Bool, ratio: Float, label: String, optional_code: Option<Int>, optional_ready: Option<Bool>, optional_ratio: Option<Float>, optional_label: Option<String>, items: List<Int>, flags: List<Bool>, ratios: List<Float>, labels: List<String>, vec_items: Vec<Int>, vec_flags: Vec<Bool>, vec_ratios: Vec<Float>, vec_labels: Vec<String>, scores: Dict<String, Int>, states: Dict<String, Bool>, weights: Dict<String, Float>, names: Dict<String, String>}) -> Result<{code: Int, ready: Bool, ratio: Float, label: String, optional_code: Option<Int>, optional_ready: Option<Bool>, optional_ratio: Option<Float>, optional_label: Option<String>, items: List<Int>, flags: List<Bool>, ratios: List<Float>, labels: List<String>, vec_items: Vec<Int>, vec_flags: Vec<Bool>, vec_ratios: Vec<Float>, vec_labels: Vec<String>, scores: Dict<String, Int>, states: Dict<String, Bool>, weights: Dict<String, Float>, names: Dict<String, String>}, String>\n",
+                "  byte_encode_scalar_packet(packet)\n",
+                "end\n",
+                "\n",
+                "pub fn explicit(packet: {code: Int, ready: Bool, ratio: Float, label: String, optional_code: Option<Int>, optional_ready: Option<Bool>, optional_ratio: Option<Float>, optional_label: Option<String>, items: List<Int>, flags: List<Bool>, ratios: List<Float>, labels: List<String>, vec_items: Vec<Int>, vec_flags: Vec<Bool>, vec_ratios: Vec<Float>, vec_labels: Vec<String>, scores: Dict<String, Int>, states: Dict<String, Bool>, weights: Dict<String, Float>, names: Dict<String, String>}) -> Result<{code: Int, ready: Bool, ratio: Float, label: String, optional_code: Option<Int>, optional_ready: Option<Bool>, optional_ratio: Option<Float>, optional_label: Option<String>, items: List<Int>, flags: List<Bool>, ratios: List<Float>, labels: List<String>, vec_items: Vec<Int>, vec_flags: Vec<Bool>, vec_ratios: Vec<Float>, vec_labels: Vec<String>, scores: Dict<String, Int>, states: Dict<String, Bool>, weights: Dict<String, Float>, names: Dict<String, String>}, String>\n",
+                "  encode ScalarPacket from packet\n",
+                "end\n",
+            ),
+            "ScalarPacket",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.as_ref().expect("checked core should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = core
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be lowered");
-        let CoreStmtKind::Return { expr } = &function.body[0].kind else {
-            panic!("tail expression should lower as return");
-        };
-        assert!(matches!(
-            &expr.kind,
-            CoreExprKind::Call {
-                target: CoreCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "ScalarPacket" && args.len() == 1
-        ));
-    }
-
-    let ir = lowered.ir.expect("typed IR should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = ir
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be in IR");
-        let IrStmtKind::Return { value } = &function.body[0].kind else {
-            panic!("tail expression should lower as IR return");
-        };
-        assert!(matches!(
-            &value.kind,
-            IrExprKind::Call {
-                target: IrCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "ScalarPacket" && args.len() == 1
-        ));
-    }
-}
-
-#[test]
-fn generated_schema_encode_helpers_resolve_from_format_neutral_container_declarations() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema ContainerPacket\n",
-            "  items: Option<List<Int>>\n",
-            "  metadata: {names: List<String>, flags: Option<List<Bool>>}\n",
-            "  outcome: Result<Int, String>\n",
-            "end\n",
-            "\n",
-            "pub fn direct(packet: {items: Option<List<Int>>, metadata: {names: List<String>, flags: Option<List<Bool>>}, outcome: Result<Int, String>}) -> Result<{items: Option<List<Int>>, metadata: {names: List<String>, flags: Option<List<Bool>>}, outcome: Result<Int, String>}, String>\n",
-            "  byte_encode_container_packet(packet)\n",
-            "end\n",
-            "\n",
-            "pub fn explicit(packet: {items: Option<List<Int>>, metadata: {names: List<String>, flags: Option<List<Bool>>}, outcome: Result<Int, String>}) -> Result<{items: Option<List<Int>>, metadata: {names: List<String>, flags: Option<List<Bool>>}, outcome: Result<Int, String>}, String>\n",
-            "  encode ContainerPacket from packet\n",
-            "end\n",
+        (
+            "generated_schema_encode_helpers_resolve_from_format_neutral_container_declarations",
+            concat!(
+                "schema ContainerPacket\n",
+                "  items: Option<List<Int>>\n",
+                "  metadata: {names: List<String>, flags: Option<List<Bool>>}\n",
+                "  outcome: Result<Int, String>\n",
+                "end\n",
+                "\n",
+                "pub fn direct(packet: {items: Option<List<Int>>, metadata: {names: List<String>, flags: Option<List<Bool>>}, outcome: Result<Int, String>}) -> Result<{items: Option<List<Int>>, metadata: {names: List<String>, flags: Option<List<Bool>>}, outcome: Result<Int, String>}, String>\n",
+                "  byte_encode_container_packet(packet)\n",
+                "end\n",
+                "\n",
+                "pub fn explicit(packet: {items: Option<List<Int>>, metadata: {names: List<String>, flags: Option<List<Bool>>}, outcome: Result<Int, String>}) -> Result<{items: Option<List<Int>>, metadata: {names: List<String>, flags: Option<List<Bool>>}, outcome: Result<Int, String>}, String>\n",
+                "  encode ContainerPacket from packet\n",
+                "end\n",
+            ),
+            "ContainerPacket",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.as_ref().expect("checked core should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = core
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be lowered");
-        let CoreStmtKind::Return { expr } = &function.body[0].kind else {
-            panic!("tail expression should lower as return");
-        };
-        assert!(matches!(
-            &expr.kind,
-            CoreExprKind::Call {
-                target: CoreCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "ContainerPacket" && args.len() == 1
-        ));
-    }
-
-    let ir = lowered.ir.expect("typed IR should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = ir
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be in IR");
-        let IrStmtKind::Return { value } = &function.body[0].kind else {
-            panic!("tail expression should lower as IR return");
-        };
-        assert!(matches!(
-            &value.kind,
-            IrExprKind::Call {
-                target: IrCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "ContainerPacket" && args.len() == 1
-        ));
-    }
-}
-
-#[test]
-fn generated_schema_encode_helpers_resolve_from_result_option_encode_declarations() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema ResultOptionPacket\n",
-            "  code: Result<Int, Option<String>>\n",
-            "  ready: Result<Bool, Option<Int>>\n",
-            "  ratio: Result<Float, Option<Bool>>\n",
-            "  metadata: {label: Result<String, Option<Float>>}\n",
-            "end\n",
-            "\n",
-            "pub fn direct(packet: {code: Result<Int, Option<String>>, ready: Result<Bool, Option<Int>>, ratio: Result<Float, Option<Bool>>, metadata: {label: Result<String, Option<Float>>}}) -> Result<{code: Result<Int, Option<String>>, ready: Result<Bool, Option<Int>>, ratio: Result<Float, Option<Bool>>, metadata: {label: Result<String, Option<Float>>}}, String>\n",
-            "  byte_encode_result_option_packet(packet)\n",
-            "end\n",
-            "\n",
-            "pub fn explicit(packet: {code: Result<Int, Option<String>>, ready: Result<Bool, Option<Int>>, ratio: Result<Float, Option<Bool>>, metadata: {label: Result<String, Option<Float>>}}) -> Result<{code: Result<Int, Option<String>>, ready: Result<Bool, Option<Int>>, ratio: Result<Float, Option<Bool>>, metadata: {label: Result<String, Option<Float>>}}, String>\n",
-            "  encode ResultOptionPacket from packet\n",
-            "end\n",
+        (
+            "generated_schema_encode_helpers_resolve_from_result_option_encode_declarations",
+            concat!(
+                "schema ResultOptionPacket\n",
+                "  code: Result<Int, Option<String>>\n",
+                "  ready: Result<Bool, Option<Int>>\n",
+                "  ratio: Result<Float, Option<Bool>>\n",
+                "  metadata: {label: Result<String, Option<Float>>}\n",
+                "end\n",
+                "\n",
+                "pub fn direct(packet: {code: Result<Int, Option<String>>, ready: Result<Bool, Option<Int>>, ratio: Result<Float, Option<Bool>>, metadata: {label: Result<String, Option<Float>>}}) -> Result<{code: Result<Int, Option<String>>, ready: Result<Bool, Option<Int>>, ratio: Result<Float, Option<Bool>>, metadata: {label: Result<String, Option<Float>>}}, String>\n",
+                "  byte_encode_result_option_packet(packet)\n",
+                "end\n",
+                "\n",
+                "pub fn explicit(packet: {code: Result<Int, Option<String>>, ready: Result<Bool, Option<Int>>, ratio: Result<Float, Option<Bool>>, metadata: {label: Result<String, Option<Float>>}}) -> Result<{code: Result<Int, Option<String>>, ready: Result<Bool, Option<Int>>, ratio: Result<Float, Option<Bool>>, metadata: {label: Result<String, Option<Float>>}}, String>\n",
+                "  encode ResultOptionPacket from packet\n",
+                "end\n",
+            ),
+            "ResultOptionPacket",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.as_ref().expect("checked core should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = core
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be lowered");
-        let CoreStmtKind::Return { expr } = &function.body[0].kind else {
-            panic!("tail expression should lower as return");
-        };
-        assert!(matches!(
-            &expr.kind,
-            CoreExprKind::Call {
-                target: CoreCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "ResultOptionPacket" && args.len() == 1
-        ));
-    }
-
-    let ir = lowered.ir.expect("typed IR should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = ir
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be in IR");
-        let IrStmtKind::Return { value } = &function.body[0].kind else {
-            panic!("tail expression should lower as IR return");
-        };
-        assert!(matches!(
-            &value.kind,
-            IrExprKind::Call {
-                target: IrCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "ResultOptionPacket" && args.len() == 1
-        ));
-    }
-}
-
-#[test]
-fn generated_schema_encode_helpers_resolve_from_option_dict_encode_declarations() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema OptionDictPacket\n",
-            "  scores: Option<Dict<String, Int>>\n",
-            "  states: Option<Dict<String, Bool>>\n",
-            "  weights: Option<Dict<String, Float>>\n",
-            "  names: Option<Dict<String, String>>\n",
-            "  metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}\n",
-            "end\n",
-            "\n",
-            "pub fn direct(packet: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>, metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}}) -> Result<{scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>, metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}}, String>\n",
-            "  byte_encode_option_dict_packet(packet)\n",
-            "end\n",
-            "\n",
-            "pub fn explicit(packet: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>, metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}}) -> Result<{scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>, metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}}, String>\n",
-            "  encode OptionDictPacket from packet\n",
-            "end\n",
+        (
+            "generated_schema_encode_helpers_resolve_from_option_dict_encode_declarations",
+            concat!(
+                "schema OptionDictPacket\n",
+                "  scores: Option<Dict<String, Int>>\n",
+                "  states: Option<Dict<String, Bool>>\n",
+                "  weights: Option<Dict<String, Float>>\n",
+                "  names: Option<Dict<String, String>>\n",
+                "  metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}\n",
+                "end\n",
+                "\n",
+                "pub fn direct(packet: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>, metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}}) -> Result<{scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>, metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}}, String>\n",
+                "  byte_encode_option_dict_packet(packet)\n",
+                "end\n",
+                "\n",
+                "pub fn explicit(packet: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>, metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}}) -> Result<{scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>, metadata: {scores: Option<Dict<String, Int>>, states: Option<Dict<String, Bool>>, weights: Option<Dict<String, Float>>, names: Option<Dict<String, String>>}}, String>\n",
+                "  encode OptionDictPacket from packet\n",
+                "end\n",
+            ),
+            "OptionDictPacket",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.as_ref().expect("checked core should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = core
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be lowered");
-        let CoreStmtKind::Return { expr } = &function.body[0].kind else {
-            panic!("tail expression should lower as return");
-        };
-        assert!(matches!(
-            &expr.kind,
-            CoreExprKind::Call {
-                target: CoreCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "OptionDictPacket" && args.len() == 1
-        ));
-    }
-
-    let ir = lowered.ir.expect("typed IR should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = ir
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be in IR");
-        let IrStmtKind::Return { value } = &function.body[0].kind else {
-            panic!("tail expression should lower as IR return");
-        };
-        assert!(matches!(
-            &value.kind,
-            IrExprKind::Call {
-                target: IrCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "OptionDictPacket" && args.len() == 1
-        ));
-    }
-}
-
-#[test]
-fn generated_schema_encode_helpers_resolve_from_option_vec_encode_declarations() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema OptionVecPacket\n",
-            "  items: Vec<Option<Int>>\n",
-            "  flags: Vec<Option<Bool>>\n",
-            "  ratios: Vec<Option<Float>>\n",
-            "  labels: Vec<Option<String>>\n",
-            "end\n",
-            "\n",
-            "pub fn direct(packet: {items: Vec<Option<Int>>, flags: Vec<Option<Bool>>, ratios: Vec<Option<Float>>, labels: Vec<Option<String>>}) -> Result<{items: Vec<Option<Int>>, flags: Vec<Option<Bool>>, ratios: Vec<Option<Float>>, labels: Vec<Option<String>>}, String>\n",
-            "  byte_encode_option_vec_packet(packet)\n",
-            "end\n",
-            "\n",
-            "pub fn explicit(packet: {items: Vec<Option<Int>>, flags: Vec<Option<Bool>>, ratios: Vec<Option<Float>>, labels: Vec<Option<String>>}) -> Result<{items: Vec<Option<Int>>, flags: Vec<Option<Bool>>, ratios: Vec<Option<Float>>, labels: Vec<Option<String>>}, String>\n",
-            "  encode OptionVecPacket from packet\n",
-            "end\n",
+        (
+            "generated_schema_encode_helpers_resolve_from_option_vec_encode_declarations",
+            concat!(
+                "schema OptionVecPacket\n",
+                "  items: Vec<Option<Int>>\n",
+                "  flags: Vec<Option<Bool>>\n",
+                "  ratios: Vec<Option<Float>>\n",
+                "  labels: Vec<Option<String>>\n",
+                "end\n",
+                "\n",
+                "pub fn direct(packet: {items: Vec<Option<Int>>, flags: Vec<Option<Bool>>, ratios: Vec<Option<Float>>, labels: Vec<Option<String>>}) -> Result<{items: Vec<Option<Int>>, flags: Vec<Option<Bool>>, ratios: Vec<Option<Float>>, labels: Vec<Option<String>>}, String>\n",
+                "  byte_encode_option_vec_packet(packet)\n",
+                "end\n",
+                "\n",
+                "pub fn explicit(packet: {items: Vec<Option<Int>>, flags: Vec<Option<Bool>>, ratios: Vec<Option<Float>>, labels: Vec<Option<String>>}) -> Result<{items: Vec<Option<Int>>, flags: Vec<Option<Bool>>, ratios: Vec<Option<Float>>, labels: Vec<Option<String>>}, String>\n",
+                "  encode OptionVecPacket from packet\n",
+                "end\n",
+            ),
+            "OptionVecPacket",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.as_ref().expect("checked core should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = core
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be lowered");
-        let CoreStmtKind::Return { expr } = &function.body[0].kind else {
-            panic!("tail expression should lower as return");
-        };
-        assert!(matches!(
-            &expr.kind,
-            CoreExprKind::Call {
-                target: CoreCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "OptionVecPacket" && args.len() == 1
-        ));
-    }
-
-    let ir = lowered.ir.expect("typed IR should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = ir
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be in IR");
-        let IrStmtKind::Return { value } = &function.body[0].kind else {
-            panic!("tail expression should lower as IR return");
-        };
-        assert!(matches!(
-            &value.kind,
-            IrExprKind::Call {
-                target: IrCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "OptionVecPacket" && args.len() == 1
-        ));
-    }
-}
-
-#[test]
-fn generated_schema_encode_helpers_resolve_from_list_option_encode_declarations() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema ListOptionPacket\n",
-            "  items: List<Option<Int>>\n",
-            "  flags: List<Option<Bool>>\n",
-            "  ratios: List<Option<Float>>\n",
-            "  labels: List<Option<String>>\n",
-            "  nested_items: List<Option<List<Int>>>\n",
-            "  nested_flags: List<Option<List<Bool>>>\n",
-            "  nested_ratios: List<Option<List<Float>>>\n",
-            "  nested_labels: List<Option<List<String>>>\n",
-            "  metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}\n",
-            "end\n",
-            "\n",
-            "pub fn direct(packet: {items: List<Option<Int>>, flags: List<Option<Bool>>, ratios: List<Option<Float>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_flags: List<Option<List<Bool>>>, nested_ratios: List<Option<List<Float>>>, nested_labels: List<Option<List<String>>>, metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}}) -> Result<{items: List<Option<Int>>, flags: List<Option<Bool>>, ratios: List<Option<Float>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_flags: List<Option<List<Bool>>>, nested_ratios: List<Option<List<Float>>>, nested_labels: List<Option<List<String>>>, metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}}, String>\n",
-            "  byte_encode_list_option_packet(packet)\n",
-            "end\n",
-            "\n",
-            "pub fn explicit(packet: {items: List<Option<Int>>, flags: List<Option<Bool>>, ratios: List<Option<Float>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_flags: List<Option<List<Bool>>>, nested_ratios: List<Option<List<Float>>>, nested_labels: List<Option<List<String>>>, metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}}) -> Result<{items: List<Option<Int>>, flags: List<Option<Bool>>, ratios: List<Option<Float>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_flags: List<Option<List<Bool>>>, nested_ratios: List<Option<List<Float>>>, nested_labels: List<Option<List<String>>>, metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}}, String>\n",
-            "  encode ListOptionPacket from packet\n",
-            "end\n",
+        (
+            "generated_schema_encode_helpers_resolve_from_list_option_encode_declarations",
+            concat!(
+                "schema ListOptionPacket\n",
+                "  items: List<Option<Int>>\n",
+                "  flags: List<Option<Bool>>\n",
+                "  ratios: List<Option<Float>>\n",
+                "  labels: List<Option<String>>\n",
+                "  nested_items: List<Option<List<Int>>>\n",
+                "  nested_flags: List<Option<List<Bool>>>\n",
+                "  nested_ratios: List<Option<List<Float>>>\n",
+                "  nested_labels: List<Option<List<String>>>\n",
+                "  metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}\n",
+                "end\n",
+                "\n",
+                "pub fn direct(packet: {items: List<Option<Int>>, flags: List<Option<Bool>>, ratios: List<Option<Float>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_flags: List<Option<List<Bool>>>, nested_ratios: List<Option<List<Float>>>, nested_labels: List<Option<List<String>>>, metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}}) -> Result<{items: List<Option<Int>>, flags: List<Option<Bool>>, ratios: List<Option<Float>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_flags: List<Option<List<Bool>>>, nested_ratios: List<Option<List<Float>>>, nested_labels: List<Option<List<String>>>, metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}}, String>\n",
+                "  byte_encode_list_option_packet(packet)\n",
+                "end\n",
+                "\n",
+                "pub fn explicit(packet: {items: List<Option<Int>>, flags: List<Option<Bool>>, ratios: List<Option<Float>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_flags: List<Option<List<Bool>>>, nested_ratios: List<Option<List<Float>>>, nested_labels: List<Option<List<String>>>, metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}}) -> Result<{items: List<Option<Int>>, flags: List<Option<Bool>>, ratios: List<Option<Float>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_flags: List<Option<List<Bool>>>, nested_ratios: List<Option<List<Float>>>, nested_labels: List<Option<List<String>>>, metadata: {items: List<Option<Int>>, labels: List<Option<String>>, nested_items: List<Option<List<Int>>>, nested_labels: List<Option<List<String>>>}}, String>\n",
+                "  encode ListOptionPacket from packet\n",
+                "end\n",
+            ),
+            "ListOptionPacket",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let lowered = lower_checked_surface_module(&module);
-
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.as_ref().expect("checked core should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = core
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be lowered");
-        let CoreStmtKind::Return { expr } = &function.body[0].kind else {
-            panic!("tail expression should lower as return");
-        };
-        assert!(matches!(
-            &expr.kind,
-            CoreExprKind::Call {
-                target: CoreCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "ListOptionPacket" && args.len() == 1
-        ));
-    }
-
-    let ir = lowered.ir.expect("typed IR should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = ir
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be in IR");
-        let IrStmtKind::Return { value } = &function.body[0].kind else {
-            panic!("tail expression should lower as IR return");
-        };
-        assert!(matches!(
-            &value.kind,
-            IrExprKind::Call {
-                target: IrCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "ListOptionPacket" && args.len() == 1
-        ));
-    }
-}
-
-#[test]
-fn generated_schema_encode_helpers_resolve_from_nested_vec_scalar_encode_declarations() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "schema NestedVecPacket\n",
-            "  metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}\n",
-            "end\n",
-            "\n",
-            "pub fn direct(packet: {metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}}) -> Result<{metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}}, String>\n",
-            "  byte_encode_nested_vec_packet(packet)\n",
-            "end\n",
-            "\n",
-            "pub fn explicit(packet: {metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}}) -> Result<{metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}}, String>\n",
-            "  encode NestedVecPacket from packet\n",
-            "end\n",
+        (
+            "generated_schema_encode_helpers_resolve_from_nested_vec_scalar_encode_declarations",
+            concat!(
+                "schema NestedVecPacket\n",
+                "  metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}\n",
+                "end\n",
+                "\n",
+                "pub fn direct(packet: {metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}}) -> Result<{metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}}, String>\n",
+                "  byte_encode_nested_vec_packet(packet)\n",
+                "end\n",
+                "\n",
+                "pub fn explicit(packet: {metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}}) -> Result<{metadata: {items: Vec<Int>, flags: Vec<Bool>, ratios: Vec<Float>, labels: Vec<String>}}, String>\n",
+                "  encode NestedVecPacket from packet\n",
+                "end\n",
+            ),
+            "NestedVecPacket",
         ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
+    ];
+    assert_source_cases(&cases, |input, schema| {
+        let parsed = parse(&SourceFile::new("main.veln", input));
+        let module = lower_surface_ast(&parsed.tree);
 
-    let lowered = lower_checked_surface_module(&module);
+        let lowered = lower_checked_surface_module(&module);
 
-    assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let core = lowered.core.as_ref().expect("checked core should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = core
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be lowered");
-        let CoreStmtKind::Return { expr } = &function.body[0].kind else {
-            panic!("tail expression should lower as return");
-        };
-        assert!(matches!(
-            &expr.kind,
-            CoreExprKind::Call {
-                target: CoreCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "NestedVecPacket" && args.len() == 1
-        ));
-    }
+        assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
+        let core = lowered.core.as_ref().expect("checked core should be built");
+        for function_name in ["direct", "explicit"] {
+            let function = core
+                .functions
+                .iter()
+                .find(|function| function.name == function_name)
+                .unwrap_or_else(|| panic!("missing {function_name} in core"));
+            let CoreStmtKind::Return { expr } = &function.body[0].kind else {
+                panic!(
+                    "{function_name}: expected core return, got {:#?}",
+                    function.body[0]
+                );
+            };
+            assert!(
+                matches!(
+                    &expr.kind,
+                    CoreExprKind::Call {
+                        target: CoreCallTarget::SchemaNeutralEncode(name),
+                        args,
+                    } if name == schema && args.len() == 1
+                ),
+                "{function_name}: expected unary encoder for {schema}, got {:#?}",
+                expr.kind
+            );
+        }
 
-    let ir = lowered.ir.expect("typed IR should be built");
-    for function_name in ["direct", "explicit"] {
-        let function = ir
-            .functions
-            .iter()
-            .find(|function| function.name == function_name)
-            .expect("function should be in IR");
-        let IrStmtKind::Return { value } = &function.body[0].kind else {
-            panic!("tail expression should lower as IR return");
-        };
-        assert!(matches!(
-            &value.kind,
-            IrExprKind::Call {
-                target: IrCallTarget::SchemaNeutralEncode(name),
-                args,
-            } if name == "NestedVecPacket" && args.len() == 1
-        ));
-    }
+        let ir = lowered.ir.expect("typed IR should be built");
+        for function_name in ["direct", "explicit"] {
+            let function = ir
+                .functions
+                .iter()
+                .find(|function| function.name == function_name)
+                .unwrap_or_else(|| panic!("missing {function_name} in IR"));
+            let IrStmtKind::Return { value } = &function.body[0].kind else {
+                panic!(
+                    "{function_name}: expected IR return, got {:#?}",
+                    function.body[0]
+                );
+            };
+            assert!(
+                matches!(
+                    &value.kind,
+                    IrExprKind::Call {
+                        target: IrCallTarget::SchemaNeutralEncode(name),
+                        args,
+                    } if name == schema && args.len() == 1
+                ),
+                "{function_name}: expected unary encoder for {schema}, got {:#?}",
+                value.kind
+            );
+        }
+    });
 }
 
 #[test]
