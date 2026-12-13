@@ -30,19 +30,29 @@ pub fn plan_nextest_suites(
             "Test shard bounds must be positive.",
         ));
     }
-    let mut targets = Vec::new();
-    let mut repository = Vec::new();
+    let mut groups: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for package in selection.reasons.keys() {
-        if package.starts_with("veln-repo-") {
-            repository.push(package.clone());
-        } else {
-            targets.push((
-                format!("package-{package}"),
-                vec![package.clone()],
-                format!("not ({TOOLCHAIN_FILTER})"),
-            ));
-        }
+        let group = match package.as_str() {
+            "veln-cli" => "cli",
+            "veln-sema" => "sema",
+            "veln-backend-jvm" => "backend",
+            "veln-language-service" | "veln-lsp" | "veln-mcp" => "adapters",
+            name if name.starts_with("veln-repo-") => "repository",
+            _ => "foundation",
+        };
+        groups.entry(group).or_default().push(package.clone());
     }
+    let mut targets = groups
+        .into_iter()
+        .map(|(group, packages)| {
+            let filterset = if group == "repository" {
+                "all()".to_owned()
+            } else {
+                format!("not ({TOOLCHAIN_FILTER})")
+            };
+            (build_scope_identity(group, &packages), packages, filterset)
+        })
+        .collect::<Vec<_>>();
     if selection.reasons.contains_key("veln-cli") {
         targets.push((
             "toolchain".to_owned(),
@@ -50,19 +60,12 @@ pub fn plan_nextest_suites(
             TOOLCHAIN_FILTER.to_owned(),
         ));
     }
-    if !repository.is_empty() {
-        targets.push(("repository".to_owned(), repository, "all()".to_owned()));
-    }
-    let plans: Vec<_> = targets
+    let mut plans: Vec<_> = targets
         .into_iter()
         .map(|(suite, packages, filterset)| {
-            // Repository package membership may vary between PRs. Do not size its
-            // partitions using reports for a different selection.
-            let elapsed = if suite == "repository" {
-                Vec::new()
-            } else {
-                read_suite_elapsed_seconds(root, &suite)?
-            };
+            // Group identities include selected membership, so partial PR scopes
+            // cannot reuse timings for a different package set.
+            let elapsed = read_suite_elapsed_seconds(root, &suite)?;
             // Only the known long-running generated toolchain suite needs multiple
             // cold-start partitions. New package targets start with one build.
             let fallback = if suite == "toolchain" {
@@ -78,18 +81,63 @@ pub fn plan_nextest_suites(
             })
         })
         .collect::<io::Result<_>>()?;
-    if plans
+    cap_total_shards(&mut plans, max_shards)?;
+    Ok(plans)
+}
+
+fn build_scope_identity(group: &str, packages: &[String]) -> String {
+    if packages.len() == 1 && group != "repository" {
+        return format!("package-{}", packages[0]);
+    }
+    // FNV-1a gives a stable, compact artifact identity without duplicating long
+    // package lists in GitHub artifact names. Selection never depends on this hash.
+    let hash = packages
         .iter()
-        .map(|target| target.plan.shard_count)
-        .sum::<u64>()
-        > 256
-    {
+        .flat_map(|p| p.bytes().chain(std::iter::once(0)))
+        .fold(0xcbf29ce484222325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+        });
+    let prefix = if group == "repository" {
+        "repository".to_owned()
+    } else {
+        format!("group-{group}")
+    };
+    format!("{prefix}-{hash:016x}")
+}
+
+fn cap_total_shards(plans: &mut [SuiteShardPlan], max_shards: u64) -> io::Result<()> {
+    if plans.len() as u64 > max_shards || max_shards > 256 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Rust test planning exceeds GitHub's 256-job matrix limit; lower NEXTEST_MAX_SHARDS or group build scopes before rerunning.",
+            format!(
+                "Set NEXTEST_MAX_SHARDS between {} and 256 so each selected build scope runs within one bounded GitHub matrix.",
+                plans.len()
+            ),
         ));
     }
-    Ok(plans)
+    let desired: Vec<_> = plans.iter().map(|suite| suite.plan.shard_count).collect();
+    let total: u64 = desired.iter().sum();
+    if total <= max_shards {
+        return Ok(());
+    }
+    // Reserve one build per scope, then share additional partitions by demand.
+    let remaining = max_shards - plans.len() as u64;
+    let demand = total - plans.len() as u64;
+    let mut remainders = Vec::new();
+    for (index, suite) in plans.iter_mut().enumerate() {
+        let weighted = remaining * (desired[index] - 1);
+        suite.plan.shard_count = 1 + weighted / demand;
+        remainders.push((index, weighted % demand));
+    }
+    remainders.sort_by_key(|(index, remainder)| (std::cmp::Reverse(*remainder), *index));
+    let allocated: u64 = plans.iter().map(|suite| suite.plan.shard_count).sum();
+    for (index, _) in remainders
+        .into_iter()
+        .take((max_shards - allocated) as usize)
+    {
+        plans[index].plan.shard_count += 1;
+    }
+    Ok(())
 }
 
 fn read_suite_elapsed_seconds(root: &Path, suite: &str) -> io::Result<Vec<f64>> {
@@ -163,6 +211,13 @@ pub fn render_suite_shard_summary(
     if plans.is_empty() {
         summary.push_str("No changed inputs require Rust tests.\n");
     }
+    summary.push_str(&format!(
+        "\nMatrix jobs: {} (package grouping changes build placement, never test selection).\n",
+        plans
+            .iter()
+            .map(|suite| suite.plan.shard_count)
+            .sum::<u64>()
+    ));
     summary.push_str("\nCargo build scopes (dependencies are built by Cargo; their own tests require separate selection):\n");
     for suite in plans {
         let timing = suite.plan.measured_seconds.map_or_else(
@@ -175,6 +230,13 @@ pub fn render_suite_shard_summary(
             suite.packages.join(", "),
             suite.plan.shard_count
         ));
+        if suite
+            .plan
+            .required_shards
+            .is_some_and(|desired| desired > suite.plan.shard_count)
+        {
+            summary.push_str("  The shared job budget limits partitions; inspect slow tests or regroup build scopes before increasing account-wide runner demand.\n");
+        }
     }
     summary
 }
@@ -223,16 +285,16 @@ mod tests {
         let plans = plan_nextest_suites(&root, &chosen, 90, 4, 16).unwrap();
         assert_eq!(plans.len(), 4);
         assert_eq!(plans[0].packages, ["veln-cli"]);
-        assert_eq!(plans[1].packages, ["veln-sema"]);
-        assert_eq!(plans[2].suite, "toolchain");
-        assert_eq!(plans[2].packages, ["veln-cli"]);
-        assert_eq!(plans[2].plan.shard_count, 4);
+        assert_eq!(plans[2].packages, ["veln-sema"]);
+        assert_eq!(plans[3].suite, "toolchain");
+        assert_eq!(plans[3].packages, ["veln-cli"]);
+        assert_eq!(plans[3].plan.shard_count, 4);
         assert_eq!(
-            plans[3].packages,
+            plans[1].packages,
             ["veln-repo-fuzz", "veln-repo-workflow-scripts"]
         );
-        assert_eq!(plans[3].plan.shard_count, 1);
-        assert_eq!(plans[0].filterset, format!("not ({})", plans[2].filterset));
+        assert_eq!(plans[1].plan.shard_count, 1);
+        assert_eq!(plans[0].filterset, format!("not ({})", plans[3].filterset));
         let output = render_suite_shard_outputs(&plans);
         let matrix: serde_json::Value =
             serde_json::from_str(output.split_once("matrix=").unwrap().1).unwrap();
@@ -308,5 +370,92 @@ mod tests {
         let summary = render_suite_shard_summary(&[], &chosen);
         assert!(summary.contains("bad\\n::error::&lt;script&gt;"));
         assert!(!summary.contains("\n::error::"));
+    }
+
+    #[test]
+    fn grouped_scopes_preserve_every_selected_package_within_the_total_job_budget() {
+        let root = crate::tests::temporary_directory("group-budget");
+        let chosen = selection(&[
+            "veln-ast",
+            "veln-source",
+            "veln-backend-jvm",
+            "veln-cli",
+            "veln-sema",
+            "veln-language-service",
+            "veln-lsp",
+            "veln-mcp",
+            "veln-repo-fuzz",
+        ]);
+        report(&root, "toolchain", 1, 1, 600.0);
+        report(&root, "package-veln-sema", 1, 1, 200.0);
+        let plans = plan_nextest_suites(&root, &chosen, 90, 4, 10).unwrap();
+        assert_eq!(plans.len(), 7);
+        assert_eq!(
+            plans
+                .iter()
+                .map(|suite| suite.plan.shard_count)
+                .sum::<u64>(),
+            10
+        );
+        assert!(plans.iter().all(|suite| suite.plan.shard_count >= 1));
+        let mut occurrences = BTreeMap::new();
+        for suite in plans.iter().filter(|suite| suite.suite != "toolchain") {
+            for package in &suite.packages {
+                *occurrences.entry(package.clone()).or_insert(0) += 1;
+            }
+        }
+        assert_eq!(
+            occurrences,
+            chosen
+                .reasons
+                .keys()
+                .map(|name| (name.clone(), 1))
+                .collect()
+        );
+        let minimum = plan_nextest_suites(&root, &chosen, 90, 4, 7).unwrap();
+        assert_eq!(
+            minimum
+                .iter()
+                .map(|suite| suite.plan.shard_count)
+                .sum::<u64>(),
+            7
+        );
+        assert!(plan_nextest_suites(&root, &chosen, 90, 4, 6).is_err());
+        assert!(plan_nextest_suites(&root, &chosen, 90, 4, 257).is_err());
+        assert!(
+            render_suite_shard_summary(&plans, &chosen)
+                .contains("shared job budget limits partitions")
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn group_timing_identity_changes_with_membership_but_not_input_order() {
+        let root = crate::tests::temporary_directory("group-history");
+        let original = selection(&["veln-ast", "veln-source"]);
+        let plans = plan_nextest_suites(&root, &original, 90, 4, 10).unwrap();
+        let identity = plans[0].suite.clone();
+        report(&root, &identity, 1, 1, 200.0);
+        assert_eq!(
+            plan_nextest_suites(&root, &original, 90, 4, 10).unwrap()[0]
+                .plan
+                .shard_count,
+            3
+        );
+        for (names, same_identity) in [
+            (vec!["veln-source", "veln-ast"], true),
+            (vec!["veln-source"], false),
+            (vec!["veln-ast", "veln-source", "veln-core"], false),
+        ] {
+            let chosen = selection(&names);
+            let plans = plan_nextest_suites(&root, &chosen, 90, 4, 10).unwrap();
+            assert_eq!(plans[0].suite == identity, same_identity, "{names:?}");
+            assert_eq!(
+                plans[0].plan.shard_count,
+                if same_identity { 3 } else { 1 },
+                "{names:?}"
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 }

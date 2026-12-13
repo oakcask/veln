@@ -10,6 +10,10 @@ permissions:
   actions: read
   contents: read
 
+concurrency:
+  group: rust-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
   # renovate: datasource=github-releases depName=nextest-rs/nextest versioning=semver extractVersion=^cargo-nextest-(?<version>.*)$
@@ -20,8 +24,8 @@ env:
   NEXTEST_TARGET_SECONDS: "90"
   # Cold-start partition count for generated toolchain tests; packages start at one.
   NEXTEST_FALLBACK_SHARDS: "4"
-  # Maximum partitions per build scope; matrix concurrency is bounded separately.
-  NEXTEST_MAX_SHARDS: "16"
+  # Total matrix jobs, including package groups and generated toolchain partitions.
+  NEXTEST_MAX_SHARDS: "10"
 
 jobs:
   plan-test-shards:
@@ -65,7 +69,8 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
-      max-parallel: 16
+      # Leave account-wide runner slots for doctests and other workflows.
+      max-parallel: 8
       matrix: ${{ fromJSON(needs.plan-test-shards.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

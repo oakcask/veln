@@ -23,7 +23,8 @@ function runSuite(args, status = 0) {
 for (const [suite, packages, scope] of [
   ["package-veln-sema", "veln-sema", ["-p", "veln-sema"]],
   ["toolchain", "veln-cli", ["-p", "veln-cli", "--test", "toolchain_harness"]],
-  ["repository", "veln-repo-fuzz veln-repo-workflow-scripts", ["-p", "veln-repo-fuzz", "-p", "veln-repo-workflow-scripts"]],
+  ["repository-example", "veln-repo-fuzz veln-repo-workflow-scripts", ["-p", "veln-repo-fuzz", "-p", "veln-repo-workflow-scripts"]],
+  ["group-foundation-example", "veln-ast veln-source", ["-p", "veln-ast", "-p", "veln-source"]],
 ]) {
   for (const [coverage, command] of [
     ["true", ["cargo", "llvm-cov", "--no-report", "nextest"]],
@@ -44,7 +45,7 @@ test("rejects missing or unknown suites without falling back to a workspace buil
     const result = runSuite(args);
     assert.equal(result.status, 64);
     assert.equal(result.stdout, "");
-    assert.match(result.stderr, /Select package-<name>, toolchain, or repository/);
+    assert.match(result.stderr, /Select package-<name>, group-<name>, toolchain, or repository/);
   }
 });
 
@@ -73,7 +74,7 @@ test("rejects missing, wildcard and option-like package scopes before invoking C
 });
 
 test("rejects scopes that do not match the suite identity", () => {
-  for (const [suite, packages] of [["package-veln-sema", "veln-cli"], ["package-veln-sema", "veln-sema veln-cli"], ["toolchain", "veln-sema"], ["repository", "veln-cli"]]) {
+  for (const [suite, packages] of [["package-veln-sema", "veln-cli"], ["package-veln-sema", "veln-sema veln-cli"], ["toolchain", "veln-sema"], ["repository-example", "veln-cli"]]) {
     const result = runSuite([suite, "false", packages]);
     assert.equal(result.status, 64, `${suite}: ${packages}`);
     assert.equal(result.stdout, "");

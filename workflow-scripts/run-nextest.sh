@@ -39,7 +39,9 @@ case "$suite" in
     fi
     scope+=(--test toolchain_harness)
     ;;
-  repository)
+  group-*)
+    ;;
+  repository-*)
     for package in "${selected_packages[@]}"; do
       if [[ "$package" != veln-repo-* ]]; then
         printf 'The repository suite accepts only veln-repo-* packages; use a package suite for toolchain components.\n' >&2
@@ -48,7 +50,7 @@ case "$suite" in
     done
     ;;
   *)
-    printf 'Unknown Rust test suite: %s. Select package-<name>, toolchain, or repository so Cargo builds the intended test targets.\n' "$suite" >&2
+    printf 'Unknown Rust test suite: %s. Select package-<name>, group-<name>, toolchain, or repository-<identity> so Cargo builds the intended test targets.\n' "$suite" >&2
     exit 64
     ;;
 esac
