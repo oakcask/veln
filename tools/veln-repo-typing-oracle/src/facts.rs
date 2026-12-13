@@ -218,7 +218,11 @@ fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
         parsed.diagnostics.len()
     )?;
     let m = veln_ast::lower_surface_ast(&parsed.tree);
-    let bodies = observe(&m);
+    observations(out, &m)
+}
+
+fn observations(out: &mut impl Write, m: &veln_ast::SurfaceModule) -> io::Result<()> {
+    let bodies = observe(m);
     assert_eq!(m.functions.len(), bodies.len(), "missing body observation");
     for (f, b) in m.functions.iter().zip(bodies) {
         let id = f.node_id.as_u32();
@@ -320,6 +324,24 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
 }
 pub fn run(mode: &str) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
+    if mode == "--generated" {
+        let text = io::read_to_string(io::stdin())?;
+        let source = veln_source::SourceFile::new("stdin.veln", &text);
+        let parsed = veln_syntax::parse(&source);
+        if !parsed.diagnostics.is_empty() || veln_syntax::format_tree(&parsed.tree) != text {
+            return Err(io::Error::other(
+                "Correct the generated program: typing comparisons require parsed, canonical source",
+            ));
+        }
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let rejected = veln_sema::analyze_surface_module(&module)
+            .iter()
+            .any(|d| d.severity == veln_diagnostics::Severity::Error);
+        writeln!(out, "rejected({rejected}).")?;
+        writeln!(out, "typing_facts(8).")?;
+        writeln!(out, "fact(source('stdin.veln',0)).")?;
+        return observations(&mut out, &module).and_then(|()| out.flush());
+    }
     writeln!(out, "typing_facts(8).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,

@@ -35,6 +35,7 @@ output before and after the change and compare premises as well as IDs.
 swipl -q -s docs/specification/typing/typing-executable.pl -- --rules
 bash scripts/agent-run node workflow-scripts/check-typing-executable.mjs
 bash scripts/agent-run cargo run --locked -p veln-repo-typing-oracle
+bash scripts/agent-run swipl -q --on-error=halt -f none -l docs/specification/typing/generated-programs.pl -g 'generate(2,73)' -t halt
 bash scripts/agent-run swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 bash scripts/agent-run bash -o pipefail -c 'target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage'
 ```

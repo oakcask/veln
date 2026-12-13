@@ -724,3 +724,35 @@ The comparison does not classify unresolved type names from spelling alone.
 Record paths are bounded to eight labels; composite signatures, heterogeneous
 joins, contextual back-propagation, and distinguishing deferred roots from
 ordinary tails are outside this comparison.
+
+## Generated comparisons
+
+Build `veln-repo-typing-oracle` in the default debug profile. From the
+repository root, run the pull request sample with:
+
+```sh
+bash scripts/agent-run swipl -q --on-error=halt -f none -l docs/specification/typing/generated-programs.pl -g 'generate(2,73)' -t halt
+```
+
+The [generator](generated-programs.pl) runs literal synthesis backwards for
+`Int`, `Bool` and `String`. At each depth from zero to the bound, it chooses
+a seeded literal for each sequence of record projections and inferred or
+explicit identity applications. The compiler must accept the program and
+infer the model type at the unannotated initializer. Replacing only the
+literal must invalidate an argument or the later annotated use, and the
+compiler must reject the program. A parse error or a difference from the
+canonical formatter is not a typing rejection: both fail the comparison, as
+does rejection by the executable source grammar.
+
+For each sequence of aliases, field selections and destructuring, a rejected
+`renamed<Int, Missing>(42)` must not constrain `relay`. An independent string
+caller must determine both omitted slots. Reversing the two calls, the two
+helper declarations or both must preserve the signature and corresponding
+call decisions. The comparison pairs calls using the known permutation rather
+than comparing source-local IDs. It checks selected observations, not IR
+or diagnostic equality.
+
+The scheduled check uses depth four and seeds 73, 127 and 509. On a mismatch,
+the generator reports the seed and a shortest subsequence of wrappers retaining
+the failure category. The bound limits both generation and reduction; this is
+not minimization over arbitrary programs.

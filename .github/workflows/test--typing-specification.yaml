@@ -1,6 +1,8 @@
 name: test / typing specification
 
 on:
+  schedule:
+    - cron: "37 4 * * 2"
   push:
     branches:
       - main
@@ -17,6 +19,7 @@ on:
       - examples/**
       - rust-toolchain.toml
       - tools/veln-repo-typing-oracle/**
+      - docs/specification/source-surface-*.pl
       - docs/specification/executable-spec-source.pl
       - docs/specification/effects.md
       - docs/specification/types.md
@@ -41,6 +44,11 @@ jobs:
         run: node workflow-scripts/check-typing-executable.mjs
       - name: Compare types and effect rows with the compiler and check relation laws
         run: cargo run --locked -p veln-repo-typing-oracle
+      - name: Compare generated programs, mutations, carrier paths and permutations
+        run: timeout 20s swipl -q --on-error=halt -f none -l docs/specification/typing/generated-programs.pl -g 'generate(2,73)' -t halt
+      - name: Check deeper paths with multiple seeds
+        if: github.event_name == 'schedule'
+        run: timeout 90s swipl -q --on-error=halt -f none -l docs/specification/typing/generated-programs.pl -g 'maplist(generate(4),[73,127,509])' -t halt
       - name: Export typing facts for all tracked cases, standard sources and examples
         run: target/debug/veln-repo-typing-oracle --corpus > "$RUNNER_TEMP/typing-facts.pl"
       - name: Check the versioned reader and round trip accepted and rejected calls
