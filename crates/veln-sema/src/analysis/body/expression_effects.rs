@@ -415,6 +415,8 @@ impl<'a> FunctionChecker<'a> {
         let operation = resolved.operation;
 
         let origin = CallOrigin {
+            #[cfg(feature = "typing-oracle")]
+            runtime_declaration: false,
             node_id: operation.node_id,
             span: operation.name_span.clone(),
             declaration_span: Some(operation.name_span.clone()),
@@ -508,6 +510,8 @@ impl<'a> FunctionChecker<'a> {
                     &handler.params,
                     None,
                     &CallOrigin {
+                        #[cfg(feature = "typing-oracle")]
+                        runtime_declaration: false,
                         node_id: expr.node_id,
                         span: entry.handler_span.clone(),
                         declaration_span: None,

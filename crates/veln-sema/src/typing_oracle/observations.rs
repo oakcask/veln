@@ -37,6 +37,7 @@ pub enum Declaration {
     Source(NodeId),
     External(usize),
     Prelude,
+    Runtime,
 }
 
 #[derive(Debug)]
@@ -222,6 +223,9 @@ impl Body {
     }
 
     fn declaration(&self, origin: &CallOrigin) -> Option<Declaration> {
+        if origin.runtime_declaration {
+            return Some(Declaration::Runtime);
+        }
         let span = origin.declaration_span.as_ref()?;
         if let Some(declaration) = self.declarations.selected(origin.node_id, span) {
             return Some(declaration);

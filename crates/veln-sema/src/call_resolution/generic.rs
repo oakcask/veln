@@ -251,6 +251,8 @@ pub(crate) fn declaration_note(function: &FunctionSignature) -> JsonValue {
 pub(crate) fn call_origin(function: &FunctionSignature) -> CallOrigin {
     let declaration = function.declaration();
     CallOrigin {
+        #[cfg(feature = "typing-oracle")]
+        runtime_declaration: false,
         node_id: declaration.node_id,
         span: declaration.span.clone(),
         declaration_span: Some(declaration.span.clone()),

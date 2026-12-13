@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(18). Add a new version for a changed shape.
-:- module(typing_facts_v18, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(19). Add a new version for a changed shape.
+:- module(typing_facts_v19, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(18) -> true
+    ( Header == typing_facts(19) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v18, Term),
+    ; throw(error(domain_error(typing_facts_v19, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -83,6 +83,7 @@ effect_binder(some(E)) :- atom(E).
 
 declaration(none).
 declaration(prelude).
+declaration(runtime).
 declaration(some(Id)) :- uint(Id).
 uint(N) :- integer(N), N >= 0.
 boolean(B) :- memberchk(B, [false,true]).
