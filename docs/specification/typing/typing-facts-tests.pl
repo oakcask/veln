@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v19.pl').
+:- use_module('typing-facts-v20.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -36,7 +36,7 @@ schema_operation_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(18).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(19).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -59,18 +59,40 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(selected_constructor(1,resolved(''),'Option','Some')).",
         "fact(selected_constructor(1,builtin,'Option','')).",
         "fact(selected_constructor(-1,builtin,'Option','Some')).",
-        "fact(deferred(-1)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
+        "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
+        "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
         "fact(schema_operation(1,part,binary_decode(int),true)).",
         "fact(schema_operation(1,part,refined_validate(int,record([])),false)).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v19,_),_))]) :-
+        throws(error(domain_error(typing_facts_v20,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
     setup_call_cleanup(open_string("fact(source('a\\'b\\\\c\\xa\\λ',1)).", S),
                        read_fact(S,source('a\'b\\c\nλ',1)), close(S)).
+
+handler_entry_facts(Facts) :-
+    module_facts("effect Supply\n value() -> Int\nend\neffect Request\n value() -> Int\nend\nhandler supply(value: Int) for Supply\n value() => value\nend\nhandler request() for Request effects [Supply]\n value() => perform Supply::value()\nend\nfn flat() -> Int\n handle perform Request::value() with\n  supply(42),\n  request()\n end\nend\nfn wrong() -> Int\n handle 0 with supply()\nend\n", Facts).
+
+test(selected_handler_entries_keep_written_order_and_signature) :-
+    handler_entry_facts(Exported),
+    append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
+    with_output_to(string(Wire),(writeln('typing_facts(20).'),
+        forall(member(Value,Values),format('fact(~q).~n',[Value])))),
+    setup_call_cleanup(open_string(Wire,S),
+        fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
+    memberchk(signature(F,flat,[],int,[],false),Facts),
+    memberchk(node(F,N,handle(2),_,int,int,[]),Facts),
+    memberchk(handler_entry(N,0,supply,'Supply',[int],[],[A],true),Facts),
+    memberchk(handler_entry(N,1,request,'Request',[],['Supply'],[],true),Facts),
+    memberchk(node(F,A,int,[],int,int,[]),Facts),
+    memberchk(signature(G,wrong,[],int,[],true),Facts),
+    memberchk(node(G,M,handle(1),_,int,int,[]),Facts),
+    memberchk(handler_entry(M,0,supply,'Supply',[int],[],[],false),Facts).
+
+collect_handler_source(source(test,Facts),none,Facts).
 
 test(grouped_project_sources_match_separate_exports) :-
     project_sources(['app.veln'],[App]), project_sources(['library.veln'],[Library]),
@@ -704,7 +726,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(19).'),
+    with_output_to(string(Text), (writeln('typing_facts(20).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
