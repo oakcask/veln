@@ -32,8 +32,9 @@ Follow the [design policy](../../../docs/reference/unit-test-design.md).
   row name, input, expected and actual values, and locate a panic?
 - Does a property reach the claimed classes and stages at its fixed seed and
   count? Use `$dependency-review` before proposing a test dependency.
-- For consolidation, check the baseline and cutoff first. Review one invariant
-  family per PR. Separate the one-for-one move and reduction into two commits.
+- For consolidation, check the measured prototype and aggregate savings
+  against the tracking issue's target. Review one invariant family per PR.
+  Commit the one-for-one move separately from any reduction.
   Apply the [removal checks](../../../docs/reference/unit-test-design.md#evidence-required-to-remove-or-replace-a-case)
   to every omitted case. Keep cases with incomplete evidence.
 
@@ -45,8 +46,10 @@ also record:
 - Rule and branch distinctions, both sides of limits and their row names.
 - Old test → row or property, retained witness and transferred assertions.
   For properties include oracle and distribution by class, outcome and stage.
-- Before/after function and input counts, comparable binary or batch times,
-  spread, material build costs and any budget tradeoff.
+- Before/after function, input and test-line counts. Record medians and
+  ranges for comparable test-target builds and nextest runs or companion
+  stages. Include peak build memory, budget tradeoffs and any change to
+  the aggregate estimate.
 - Module line and branch deltas, mutation outcomes before/after (including
   off-by-one changes), survivor sets if available and a sample row failure.
 - Retained candidates, protected points and isolation exclusions with reasons.

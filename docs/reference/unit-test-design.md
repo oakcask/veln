@@ -1,7 +1,7 @@
 ---
 role: reference
 authority: normative
-update-when: Rust unit or integration test design, standard-library companion tables, case replacement evidence, nextest timing budgets, or CI coverage collection changes.
+update-when: Rust unit or integration test design, standard-library companion tables, case replacement evidence, test build or nextest timing budgets, or CI coverage collection changes.
 ---
 
 # Unit Test Design
@@ -24,8 +24,9 @@ generated or saved-navigation conformance tests, doctests, or fuzz smoke runs.
 2. Partition inputs by **both** the rules in the
    [current specification](../specification/README.md) or other contract and
    the implementation decisions exercised. Check branches with per-test
-   coverage. Keep distinct rules separate even if they share code. Split
-   uncertain classes rather than assuming equivalence.
+   coverage. If unavailable, record unverified distinctions and keep the
+   cases. Split uncertain classes. Distinct rules stay separate even if they
+   share code.
 3. List each boundary separately from the interior of its class. For each
    limit identify the value **on** the boundary and the first value **off** it
    on the other side. Check both ends of a bounded interval. Inspect comparisons,
@@ -137,24 +138,52 @@ as part of consolidation.
 
 ## Timing budget and review
 
+### Measure the cost of consolidation
+
+Before migrating a family, record a baseline and try the new shape locally.
+Keep the same inputs, assertions and failure context. Count functions, inputs
+and test source lines separately. Fewer lines do not establish a faster build.
+
+- **Rust build:** Warm the dependencies. Rebuild the affected test targets
+  without incremental compilation under the test profile. Repeat with only the
+  non-test targets. Record the difference as an estimate of test compilation
+  cost. Compare the same test targets before and after the prototype, including
+  linking and peak memory. Keep instrumentation, toolchain and parallelism
+  fixed. Run builds serially.
+- **Execution:** Sum nextest JUnit testcase durations by binary across shards.
+  Estimate saved work from removable inputs separately from avoided process
+  launches and fixture initializations. Do not count startup twice when using
+  whole-test timings. For companions compare the same batches and stages from
+  `bash scripts/agent-stdlib-test`. Do not credit a process saving for an
+  unchanged batch count.
+- **Decision:** Estimate the combined build and execution savings across
+  eligible families. Base extrapolations on mapped classes and measured
+  prototypes, not textual matches. Distinguish candidates from proven
+  removals. Account for repeated builds, parallel test execution and shard
+  placement before comparing with suite wall time. Set the target in the
+  tracking issue. If the total falls short, defer migration. Otherwise rank
+  families by expected savings per unit of effort. Do not reject individual
+  families because their estimated savings fall inside the variation of a
+  whole binary.
+
+Compare cumulative results with the estimate as changes land. If a class of
+changes consistently underperforms, revise the estimate before continuing.
+Investigate expensive individual tests separately. Keep scaling inputs and
+isolation intact even when they dominate the total.
+
+### Review budgets
+
 - Aim for **at most one second** per new table or property under covered CI.
   This leaves room below the three-second slow threshold in
   `.config/nextest.toml` and helps balance shards. Split longer tables by
   class. Do not truncate boundary coverage or treat runner timing as a
   functional assertion.
-- Budget each Rust binary for **no growth beyond measured variation**. Sum
-  JUnit testcase durations by binary across shards. Compare the median of
-  repeated runs with the base median plus the base range (maximum minus
-  minimum). Use the same profile, instrumentation, environment and thread
-  count. Separate build time and shard wall time from summed test time.
-  Do not compare uninstrumented PR durations with covered main durations.
-- Estimate savings as removed inputs times repeated work, plus avoided launches
-  and fixture initializations. Do not count startup twice when using whole-test
-  timings. Skip discretionary migrations that cannot beat the binary's repeat
-  range. For companions compare the same batches and stages from
-  `bash scripts/agent-stdlib-test`, not Rust process costs.
-- Report the median and spread, explain any overrun and identify offsetting
-  savings or the remaining cost. Use manual review rather than a CI timing
-  gate: runner variation and changes in instrumentation can hide or mimic
-  savings. Reconsider monitoring if repeated comparable runs show sustained
-  growth that review misses.
+- Budget for **no growth beyond measured variation** in both the affected
+  test-target build and the binary's summed test time. For each metric compare
+  the new median with the base median plus the base range (maximum minus
+  minimum). Use repeated runs under the same conditions. Report medians and
+  ranges. Do not compare uninstrumented PR runs with covered main runs.
+- Explain any overrun and identify offsetting savings or the remaining cost.
+  These are manual review budgets, not CI gates. Runner variation and changes
+  in instrumentation can hide or mimic savings. Reconsider monitoring if
+  comparable runs show sustained growth that review misses.
