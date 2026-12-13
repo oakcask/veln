@@ -60,11 +60,3 @@ composite slots beyond direct callable result chains, constructor and collection
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Source declaration facts
-
-Version the wire vocabulary to carry resolved source declaration inputs
-before using them to check inferred finite variant unions. Preserve nominal
-identity, parameter positions (including nested occurrences), recursive self
-and variant and field order. Reject malformed facts, exercise round trips
-and check that the new corpus stream remains deterministic.
