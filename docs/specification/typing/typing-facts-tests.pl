@@ -683,6 +683,29 @@ test(composite_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"4/4 expressions checked")).
 
+local_roots(Facts) :-
+    module_facts("fn take(x: {a: Int, b: String}) -> {a: Int}\n  let y: {a: Int} = x\n  x\nend\nfn wrong(x: {a: Int}) -> {a: Int, b: String}\n  x\nend\n",Facts).
+
+test(composite_roots) :-
+    local_roots(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"3/3 expressions checked")),
+    assertion(sub_string(Summary,_,_,_,"compatible roots: 2; incompatible roots in failed bodies: 1")).
+
+test(accepted_narrow_read,[throws(error(invalid_certificate(test,_,root(local(_,x),_,rejected,failed(false))),_))]) :-
+    local_roots(Facts),
+    selectchk(signature(F,wrong,Ps,T,R,true),Facts,signature(F,wrong,Ps,T,R,false),Changed),
+    certificate(Changed,_).
+
+test(composite_synthesis_only) :-
+    A = record([a-int]), B = record([a-int,b-string]),
+    X = adt(resolved(m),box,[int]), Y = adt(resolved(m),box,[string]),
+    local_roots(Facts),
+    append(Facts,[signature(12,f,[param(p,x,false,A),param(q,y,false,X)],B,[],false),
+        deferred(13),root(12,expr,13),node(12,13,local(p,x),[],B,A,[]),
+        root(12,expr,14),node(12,14,local(p,x),[],none,A,[]),
+        root(12,let(binding(k,v),some(box)),15),node(12,15,local(q,y),[],Y,X,[])],More),
+    certificate(More,Summary), assertion(sub_string(Summary,_,_,_,"synthesized local: 3")).
+
 test(composite_boundaries) :-
     A = adt(resolved(m),state,[]), Rec = record([b-string,a-int]),
     certificate([signature(1,f,[param(p,x,false,A),param(q,r,false,Rec)],int,[],true),

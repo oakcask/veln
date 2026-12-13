@@ -38,8 +38,7 @@ success. Report coverage and ledger changes with each expansion.
 
 Extend [local reads](../specification/typing/README.md#local-expression-certificates)
 to arm-local refinements and completed monotypes for
-pending dictionary and function initializers. Check composite expectations
-as the corresponding assignment families become available.
+pending dictionary and function initializers. Extend root checks to unequal source arguments when variance is available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to unequal source ADT arguments and inferred callback results after recovery. Cover nominal effects and
