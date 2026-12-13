@@ -21,17 +21,6 @@ and addition, and keep the relations pure and occurs-checked. Extend
 `modeled_feature/1` and both positive and negative fixtures when expanding
 the domain. Report unmodeled pairs separately; never count them as agreement.
 
-## Resolved local value observations
-
-Before checking local references, expose the [selected declaration](../specification/name-resolution.md#value-calls-and-shadowing)
-for a local value read in the repository-only body observations. Keep the
-reference expression ID and the selected declaration ID within the same
-module. Use the checker's existing declaration keys, not allocation addresses,
-lexical indices or a reconstruction from identifier text. Unresolved names
-must not acquire a binding through a later declaration. Test parameter reads,
-deferred capture and legal same-name replacement in one body. This records
-identity, not admission or the type a reference should synthesize.
-
 ## Extend local expression certificates
 
 Extend the [literal checker](../specification/typing/README.md#local-expression-certificates)
@@ -47,7 +36,14 @@ Target 60% of all emitted expression nodes across the planned families.
 Keep the full denominator, with missing and unsupported cases distinct from
 success. Report coverage and ledger changes with each expansion.
 
-Remaining families: local references and annotated bindings, calls including
+For local references and annotated bindings, retain declaration keys in the
+next [wire version](../specification/typing/README.md#versioned-typing-facts).
+Compare reads with the selected parameter or binding, including a captured
+binding and its same-name replacement. Do not reconstruct scope from the
+spelling of the reference. Distinguish absent declaration or type facts
+from a failed compatibility judgement.
+
+Other remaining families: calls including
 prelude helpers and generic instantiation, record fields, collection elements,
 function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema

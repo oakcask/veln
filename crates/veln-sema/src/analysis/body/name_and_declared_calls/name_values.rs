@@ -257,6 +257,13 @@ impl FunctionChecker<'_> {
         expected: Option<&ExpectedType>,
     ) -> Option<Type> {
         let index = self.visible_binding_index(name)?;
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = &mut self.observations
+            && let Some((declaration, _)) = self.local_names.get(name)
+        {
+            body.local_references
+                .insert(expr.node_id, declaration.clone());
+        }
         self.record_defer_capture(index, name, expr.span.start.offset);
         if let Some(group) = self.bindings[index].transparent_alias_group
             && self.transparent_alias_groups[group]
