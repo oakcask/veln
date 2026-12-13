@@ -38,10 +38,11 @@ pub(crate) fn observe_body(
     function: &Function,
     environment: &TypeEnvironment,
     variant_diagnostics: &mut VariantDiagnosticInterner,
+    observations: crate::typing_oracle::observations::Body,
 ) -> crate::typing_oracle::observations::Body {
     let mut checker =
         FunctionChecker::for_source_declaration(function, environment, variant_diagnostics);
-    checker.observations = Some(Box::default());
+    checker.observations = Some(Box::new(observations));
     checker.check_body();
     checker.check_unavailable_constructor_patterns();
     let mut body = checker.observations.take().unwrap();
