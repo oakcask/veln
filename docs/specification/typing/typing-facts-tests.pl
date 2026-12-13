@@ -980,11 +980,23 @@ test(direct_call_outcomes) :-
         signature(20,f,[param(p,x,false,int)],string,[],false),
         root(20,expr,21),node(20,21,string,[],string,string,[])],Summary),
     assertion(sub_string(Summary,_,_,_,"1 admitted, 2 refused")),
+    assertion(sub_string(Summary,_,_,_,"target name: 3")),
+    assertion(sub_string(Summary,_,_,_,"unsupported name: 1")),
     assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
+test(corrupt_target, [forall(member(case(K,Hint,A,Row),[
+        case(name([prelude,int_to_string]),none,int,[]),case(name([int_to_string]),none,none,[fs]),
+        case(name([other,int_to_string]),none,none,[]),case(name([vec_len]),none,none,[]),
+        case(name([int_to_string]),string,none,[])])),
+        throws(error(invalid_certificate(test,3,target(_,_,_,_,_)),_))]) :-
+    certificate([signature(1,f,[],string,[],false),node(1,2,call,[3,4],string,string,[]),
+        node(1,3,K,[],Hint,A,Row),helper(3,int_to_string),node(1,4,int,[],int,int,[])],_).
 
 test(single_instance_from_source) :-
     module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn run() -> Int\n  id(1)\n  id<Int>(2)\n  false\nend\nfn ok() -> Int\n  1\nend\n",Facts),
     certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"target apply: 1")),
+    assertion(sub_string(Summary,_,_,_,"target name: 2")),
     assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")).
 
 test(ordered_instances_from_source) :-

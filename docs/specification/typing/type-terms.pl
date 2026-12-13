@@ -46,6 +46,10 @@ modeled_feature(immutable(N,1)) :- memberchk(N,['Option','List','Vec']).
 modeled_feature(immutable(N,2)) :- memberchk(N,['Result','Dict']).
 modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
+modeled_feature(target(application)).
+modeled_feature(target(helper(H))) :- atom(H).
+modeled_feature(target(direct(H))) :- atom(H).
+modeled_feature(target(variant(B,V))) :- atom(B), atom(V).
 modeled_feature(literal(Form)) :- primitive(Form).
 modeled_feature(wrapper_result(T)) :- ( T == none -> true ; primitive(T) ).
 modeled_feature(evidence(P,T,S)) :-

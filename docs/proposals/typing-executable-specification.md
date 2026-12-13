@@ -60,13 +60,3 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Check resolved callee roles
-
-On calls with a successful direct, helper or constructor certificate, verify
-that the target denotes the selected declaration, scheme or variant without
-claiming a standalone value type. Check identity, missing value observations,
-shape and effects, preserving explicit application layers. Report these
-checks separately from synthesis. Do not infer a target from spelling or
-count unresolved or unmodeled parents as evidence. Cover corrupt role and
-identity facts and distinguish value calls and rejections.

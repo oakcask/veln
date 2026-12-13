@@ -34,7 +34,8 @@ prove(Rules, Goal, proof(Id, Children)) :-
     maplist(prove(Rules), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), Goal = producer(uncommitted,T,E), modeled_feature(literal(T)),
+    ( ground(Goal), Goal = target(Role,_,_,_,_), modeled_feature(target(Role)) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = producer(uncommitted,T,E), modeled_feature(literal(T)),
       E = evidence(_,_,_), modeled_feature(E) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = joined_dictionary(K,V) ->
         ( join_column(K,Keys), join_column(V,Values), same_length(Keys,Values) ->

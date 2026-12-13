@@ -879,6 +879,25 @@ written types remain outside this judgement.
 
 ## Direct calls
 
+### Resolved targets
+
+A checked direct call, contextual helper or contextual constructor identifies
+its target without evaluating it as a value. The [target rules](typing-fixtures/expressions/accepted/targets.pl)
+check that the target belongs to the same body, has the selected spelling
+and carries neither a separate expected or synthesized type, a value
+reference or instance, nor invocation effects. `target_application` checks
+the explicit argument layer separately from the name. For a helper, both
+`prelude` and `prelude_builtin` qualifiers require an actual helper identity.
+An unrelated qualifier [fails](typing-fixtures/expressions/rejected/targets.pl).
+The name alone never establishes resolution. Unresolved calls, calls through
+values and helpers outside the modeled signatures supply no such certificate.
+
+Coverage includes these target nodes in the full expression denominator and
+reports their checked count separately from value and invocation checks. In
+particular, a missing type on an arbitrary name is not a target certificate.
+
+### Invocation
+
 The [direct-call checker](direct-calls.pl) uses the declaration ID in a
 retained decision to find the signature in the same source, including a
 signature that follows the call. It never resolves a target by spelling.
