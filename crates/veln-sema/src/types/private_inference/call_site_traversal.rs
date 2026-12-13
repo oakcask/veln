@@ -225,10 +225,30 @@ pub(crate) fn collect_private_callback_let_bindings(
         .flatten();
     let mut recovery_only = crate::semantic_model::ResultRecovery::default();
     let mut selected_constraints = None;
-    let ty = annotation_type.unwrap_or_else(|| {
-        if let Some(scheme) = &scheme {
-            return scheme.ty();
+    let ty = if let Some(ty) = annotation_type {
+        if adt::propagation_result_parts(&ty).is_some() {
+            // Read only payload provenance. A probe must not commit any
+            // contextual completions back into the caller's bindings.
+            bindings.begin_inference_transaction();
+            let outcome = infer_private_signature_expr_type_with_failures(
+                expression,
+                Some(&ty),
+                context.current_module,
+                context.current_package,
+                context.uses,
+                bindings,
+                context.signatures_by_path,
+                context.returns_by_path,
+                context.adts,
+                &mut 0,
+            );
+            bindings.rollback_inference_transaction();
+            selected_constraints = outcome.selected_constraints;
         }
+        ty
+    } else if let Some(scheme) = &scheme {
+        scheme.ty()
+    } else {
         let mut failures = 0;
         let outcome = infer_private_signature_expr_type_with_failures(
             expression,
@@ -245,7 +265,7 @@ pub(crate) fn collect_private_callback_let_bindings(
         selected_constraints = outcome.selected_constraints;
         recovery_only = outcome.recovery_only;
         outcome.ty
-    });
+    };
     let count = bindings.len();
     collect_let_pattern_bindings(pattern, &ty, initializer_private_function, bindings);
     apply_result_recovery_to_pattern(pattern, &recovery_only, &mut bindings[count..]);

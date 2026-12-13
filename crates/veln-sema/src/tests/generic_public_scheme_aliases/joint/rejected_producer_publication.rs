@@ -1,6 +1,57 @@
 use super::*;
 
 #[test]
+fn saved_result_success_preserves_private_payload_evidence() {
+    for (case, payload, calls, expected) in [
+        (
+            "rejected first",
+            "renamed<Int, Missing>(42)",
+            "relay(x)\n relay(\"ok\")",
+            Type::string(),
+        ),
+        (
+            "rejected last",
+            "renamed<Int, Missing>(42)",
+            "relay(\"ok\")\n relay(x)",
+            Type::string(),
+        ),
+        (
+            "rejected only",
+            "renamed<Int, Missing>(42)",
+            "relay(x)",
+            Type::Unknown,
+        ),
+        ("clean", "42", "relay(x)", Type::int()),
+    ] {
+        let source = format!(
+            "fn renamed<T, U>(x: T) -> T\n x\nend\nfn relay(value)\n value\nend\n\
+             fn run() -> Result<(), String>\n let r: Result<Int, String> = Ok({payload})\n\
+             let x = r?\n {calls}\n Ok(())\nend\n"
+        );
+        let (module, diagnostics) = analyze(&source);
+        let environment = TypeEnvironment::from_module(&module);
+        let relay = environment.function("relay").unwrap();
+        assert_eq!(
+            relay.params.as_slice(),
+            std::slice::from_ref(&expected),
+            "{case}: {source}\n{diagnostics:#?}"
+        );
+        assert_eq!(relay.return_type, expected, "{case}: {source}");
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| d.id == "name.unresolved")
+                .count(),
+            usize::from(payload != "42"),
+            "{case}: {source}\n{diagnostics:#?}"
+        );
+        if payload == "42" {
+            assert!(diagnostics.is_empty(), "{case}: {diagnostics:#?}");
+        }
+    }
+}
+
+#[test]
 fn rejected_explicit_recovery_never_fixes_an_omitted_private_parameter() {
     for local in [false, true] {
         for reverse in [false, true] {
