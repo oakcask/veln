@@ -55,6 +55,9 @@ modeled_feature(constructor(adt(builtin,Name,[_]))) :- memberchk(Name,['List','O
 modeled_feature(constructor(adt(builtin,'Result',[_,_]))).
 modeled_feature(projection(R)) :- type_term(R).
 modeled_feature(propagate(E,F)) :- ( E == F -> type_term(E) ; primitive(E), primitive(F) ).
+modeled_feature(declared(T)) :- T = fn(_,none,_,Row), type_term(T), modeled_feature(invocation_row(Row)).
+modeled_feature(scheme(B,Ts,Row)) :-
+    modeled_feature(invocation_row(Row)), maplist(modeled_template(B),Ts).
 modeled_feature(local(T)) :- type_term(T).
 modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(direct(Params,Result,Args)) :-

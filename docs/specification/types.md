@@ -743,6 +743,8 @@ callbacks with and without a recursive cycle.
 
 ## Generic declarations as monomorphic function values
 
+The [function value rules](typing/README.md#function-value-selection) check exact selections.
+
 A reference to a source-loaded fixed-arity function declaration with ordinary
 type binders and no effect-row binder, or to its public or transparent local
 scheme alias, can select one instance when a complete

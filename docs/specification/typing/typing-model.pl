@@ -73,6 +73,8 @@ expression_domain(synth(_,_,_,_),fields(Fs),_) :- modeled_feature(fields(Fs)).
 expression_domain(check(_,_,_,_),fields(Fs),record(Rs)) :-
     modeled_feature(fields(Fs)), maplist(scalar_field,Fs), maplist(scalar_field,Rs).
 expression_domain(synth(_,_,_,_),field(Fs),_) :- modeled_feature(field(Fs)).
+expression_domain(synth(_,_,_,_),declared(T),_) :- modeled_feature(declared(T)).
+expression_domain(check(_,_,_,_),scheme(B,Ts,Row),_) :- modeled_feature(scheme(B,Ts,Row)).
 expression_domain(synth(_,_,_,_),local(T),_) :- modeled_feature(local(T)).
 expression_domain(synth(_,_,_,_),variadic(T),_) :- modeled_feature(variadic(T)).
 expression_domain(_,local(T),U) :- modeled_feature(literal(T)), modeled_feature(literal(U)).
@@ -88,6 +90,9 @@ scalar_field(_-T) :- modeled_feature(literal(T)).
 expression_goal(synth(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 expression_goal(check(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 
+expression(declared(D,T),reference(K),declared(T)) :- ground(D-K), type_term(T).
+expression(scheme(D,B,Ps,R,Row),reference(K,X),scheme(B,[R|Ps],Row)) :-
+    ground(D-K), B = rigid(_,_), type_term(B), type_term(X), type_term(fn(Ps,none,R,Row)).
 expression(base(B),construct(V,Ts),constructor(B)) :- atom(V), type_term(B), maplist(type_term,Ts).
 expression([],try(R),projection(R)) :- type_term(R).
 expression(propagate(F),try(R),propagate(E,F)) :-

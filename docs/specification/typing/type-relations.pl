@@ -214,3 +214,9 @@ rule(result_success, constructor_payloads(adt(builtin,'Result',[T,_]),'Ok',[T]),
 rule(result_failure, constructor_payloads(adt(builtin,'Result',[_,E]),'Err',[E]), []).
 rule(list_nil, constructor_payloads(adt(builtin,'List',[_]),'Nil',[]), []).
 rule(list_cons, constructor_payloads(adt(builtin,'List',[T]),'Cons',[T,adt(builtin,'List',[T])]), []).
+
+% Taking a function value is pure; invocation effects stay on its type.
+rule(synth_reference, synth(declared(D,Fn),reference(D),Fn,row([],[])), []).
+rule(select_reference,
+     check(scheme(D,B,Ps,R,Row),reference(D,X),fn(Ts,none,T,Row),row([],[])),
+     [instantiate_all(B,X,Ps,Ts),instantiate(B,X,R,T)]).

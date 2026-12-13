@@ -2,6 +2,7 @@
 :- use_module('typing-facts-v4.pl').
 :- use_module('typing-model.pl').
 :- use_module('direct-calls.pl').
+:- use_module('function-values.pl').
 :- use_module('record-certificates.pl').
 :- use_module('collection-certificates.pl').
 :- use_module('constructor-certificates.pl').
@@ -48,7 +49,9 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
         R = none,
         mark_arms(Index,Fact),
-        ( constructor_node(Index,Fact,Base,V,Args) ->
+        ( Kind = name(_), Sig = body(_,_,false,_), trie_lookup(Index,reference(Id),Key) ->
+            check_reference(Rules,Index,Path,Key,Fact,Status)
+        ; constructor_node(Index,Fact,Base,V,Args) ->
             check_constructor(Rules,Index,Path,Fact,ctor(Base,V,Args),Status)
         ; Kind == call -> check_call(Rules,Index,Path,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
