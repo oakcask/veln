@@ -2918,7 +2918,9 @@ Postfix `?` unwraps the success type `T` from an operand whose type is
 `Result<T, E>`. It uses the existing propagation context rules, including the
 prohibition inside a deferred block described above. When the enclosing
 function or test returns `Result<_, F>`, `E` must satisfy the existing
-propagation error-compatibility rule for `F`. An incompatible error type
+propagation error-compatibility rule for `F`, including declared parameter
+variance ([`assign_resolved_source`](typing/README.md#source-variance)).
+An incompatible error type
 reports the ordinary `type.mismatch` diagnostic at the operand.
 
 The [success selection rules `flow_ok`, `flow_err` and `flow_try`](typing/README.md#result-evidence)

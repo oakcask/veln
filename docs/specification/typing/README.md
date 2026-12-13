@@ -714,7 +714,10 @@ requires a complete enclosing `Result` and uses the [direct argument
 comparison](#direct-calls) from the operand error to the enclosing error.
 For example, `{a: Int, b: Bool}` can propagate to `{a: Int}`, but the
 [reverse fails even for `Ok`](typing-fixtures/expressions/rejected/propagation.pl).
-Unequal source type arguments without variance evidence remain
+A complete local source declaration also supplies the variance of nominal
+error arguments; `Failure<{a: Int, b: Bool}>` can propagate to
+`Failure<{a: Int}>` when `Failure<T>` has payload `T`. Unequal source type
+arguments without variance evidence remain
 [unsupported](typing-fixtures/expressions/unmodeled/propagation.pl).
 Incompatible errors require a failed body. A success
 expectation supplies the first argument of the operand expectation, with

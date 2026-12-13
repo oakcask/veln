@@ -21,6 +21,7 @@ generate(Depth,Seed) :-
     length(Literals,3),
     check_operator_programs(Rules),
     check_variance_programs(Rules),
+    check_propagation_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
 
@@ -66,6 +67,20 @@ check_variance_programs(Rules) :-
               [Field,BS,AS]),
           ( observe(Source,Failed,_) -> true
           ; throw(error(generated_variance_mismatch(Field,AS,BS,Source),_)) ) )).
+
+check_propagation_programs(Rules) :-
+    forall(variance_direction(A,AS,B,BS),
+        ( Decls = [source_adt(err,['T'],[variant(failed,[parameter(0)])])],
+          Error = adt(owner(resolved,err),err,[A]), Target = adt(owner(resolved,err),err,[B]),
+          R = adt(builtin,'Result',[int,Error]),
+          setup_call_cleanup(trie_new(Scope),
+              ( index_source_classes(Scope,Decls),
+                ( once(derive_scoped(Rules,Scope,synth(propagate(Target),try(R),int,row([],[])),_)) -> Failed = false
+                ; Failed = true ) ), trie_destroy(Scope)),
+          format(string(Source),'type Failure<T>~n\tFailed(T)~nend~n~nfn sample(x: Result<Int, Failure<~s>>) -> Result<Int, Failure<~s>>~n\tOk(x?)~nend~n',
+              [AS,BS]),
+          ( observe(Source,Failed,_) -> true
+          ; throw(error(generated_propagation_mismatch(AS,BS,Source),_)) ) )).
 
 variance_probe("T",[parameter(0)]).
 variance_probe("fn(T) -> ()",[fn([parameter(0)],none,unit,effects([]))]).
