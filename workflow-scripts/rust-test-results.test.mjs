@@ -18,11 +18,17 @@ test("aggregate check requires all selected jobs and accepts only an explicitly 
 });
 
 test("doctests deduplicate selected packages across toolchain partitions without a workspace build", () => {
+  const metadata = {
+    workspace_members: ["veln-cli", "veln-sema", "veln-repo-fuzz", "veln-repo-workflow-scripts"],
+    packages: ["veln-cli", "veln-sema", "veln-repo-fuzz", "veln-repo-workflow-scripts"].map((name) => ({ name, id: name, targets: [{ doctest: name !== "veln-cli" && name !== "veln-repo-fuzz" }] })),
+  };
   assert.deepEqual(doctestArguments({ include: [
     { packages: "veln-sema" }, { packages: "veln-cli" }, { packages: "veln-cli" },
     { packages: "veln-repo-fuzz veln-repo-workflow-scripts" },
-  ] }), ["scripts/ci-run", "cargo", "test", "--locked", "-p", "veln-cli", "-p", "veln-repo-fuzz", "-p", "veln-repo-workflow-scripts", "-p", "veln-sema", "--doc", "--", "--test-threads=1"]);
+  ] }, metadata), ["scripts/ci-run", "cargo", "test", "--locked", "-p", "veln-repo-workflow-scripts", "-p", "veln-sema", "--doc", "--", "--test-threads=1"]);
   for (const matrix of [{}, { include: [] }, { include: [{ packages: "--workspace" }] }, { include: [{ packages: "veln-*" }] }]) {
-    assert.throws(() => doctestArguments(matrix));
+    assert.throws(() => doctestArguments(matrix, metadata));
   }
+  assert.equal(doctestArguments({ include: [{ packages: "veln-cli veln-repo-fuzz" }] }, metadata), null);
+  assert.throws(() => doctestArguments({ include: [{ packages: "unknown-package" }] }, metadata), /missing from Cargo metadata/);
 });

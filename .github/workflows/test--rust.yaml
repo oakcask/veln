@@ -154,4 +154,4 @@ jobs:
       - name: Run Rust doctests
         env:
           RUST_TEST_MATRIX: ${{ needs.plan-test-shards.outputs.matrix }}
-        run: node workflow-scripts/run-rust-doctests.mjs
+        run: bash scripts/agent-run node workflow-scripts/run-rust-doctests.mjs
