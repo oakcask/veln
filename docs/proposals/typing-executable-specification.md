@@ -53,13 +53,3 @@ function values, source and nonexact constructors, deferred and nonexact propaga
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-### Function reference observations
-
-Record the selected source declaration ID for function values and the ordered
-ordinary arguments and callable type of each committed generic value. A path
-alone cannot distinguish local reads, aliases and source declarations. Keep
-local reads and direct call decisions distinct, preserve unresolved paths,
-version the fact stream and reject malformed or old forms. Verify an ordinary
-and generic function reference and a same-spelled local with compiler exports.
-Do not use the new observations for lowering or user diagnostics.

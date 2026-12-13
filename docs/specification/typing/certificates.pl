@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v3.pl').
+:- use_module('typing-facts-v4.pl').
 :- use_module('typing-model.pl').
 :- use_module('direct-calls.pl').
 :- use_module('record-certificates.pl').

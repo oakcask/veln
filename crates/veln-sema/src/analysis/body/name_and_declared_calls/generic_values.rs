@@ -81,6 +81,16 @@ impl FunctionChecker<'_> {
         expr: &Expr,
         expected: Option<&ExpectedType>,
     ) -> Type {
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = &mut self.observations
+            && matches!(
+                function.declaration().lowering,
+                crate::types::signatures::FunctionLowering::Declared
+            )
+        {
+            body.function_references
+                .insert(expr.node_id, function.declaration().node_id);
+        }
         let joint_scheme = !function.type_parameters.is_empty()
             && generic::in_local_scheme_scope(function, self.environment)
             && !generic::in_direct_scope(function, self.environment);
