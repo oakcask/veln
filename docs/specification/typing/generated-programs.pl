@@ -22,6 +22,7 @@ generate(Depth,Seed) :-
     check_operator_programs(Rules),
     check_pipeline_programs(Rules),
     check_hole_programs(Rules),
+    check_arm_read_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
@@ -66,6 +67,17 @@ operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
 operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
 operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
 operator_probe(prefix('Negate'),[int],float,"-42","Float").
+
+check_arm_read_programs(Rules) :-
+    forall(member(Name-Relation,['other'-distinct,'subject'-same]),
+        ( ( once(derive(Rules,arm_unchanged([Relation]),_)) -> Kept = true ; Kept = false ),
+          format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nfn pick(subject: State, other: State) -> State~n\tmatch subject~n\t\tReady => ~w~n\t\tClosed => other~n\tend~nend~n',[Name]),
+          ( observe(Source,false,Facts), memberchk(node(_,M,match,_,_,_,_),Facts),
+            memberchk(arm(M,Arm,variant(['Ready'],[])),Facts),
+            memberchk(node(_,Arm,local(_,Name),[],_,Actual,[]),Facts),
+            Base = adt(resolved('State'),'State',[]),
+            ( Kept == true -> Actual == Base ; Actual == singleton(Base,'Ready') ) -> true
+          ; throw(error(generated_arm_read_mismatch(Name,Source),_)) ) )).
 
 check_hole_programs(Rules) :-
     forall(member(Type-Text-Value,[int-"Int"-"1",bool-"Bool"-"false"]),

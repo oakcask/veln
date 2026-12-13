@@ -64,8 +64,9 @@ to the selected owner, including when a local declaration shadows its spelling.
 ## Remaining expression families
 
 Extend [local reads](../specification/typing/README.md#local-expression-certificates)
-to arm-local refinements and completed monotypes for
-pending dictionary and function initializers. Extend root checks to unequal source arguments when variance is available.
+to arm-local refinements on the matched stable root and completed monotypes for
+pending dictionary and function initializers. Separate unchanged distinct-root
+reads from reads that depend on the active refinement. Extend root checks to unequal source arguments when variance is available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to inferred callback results after recovery. Measure imported calls separately from standalone sources using project

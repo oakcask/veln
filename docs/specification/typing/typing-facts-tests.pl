@@ -701,6 +701,28 @@ test(operator_result_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
 
+arm_root_inputs(Facts) :-
+    module_facts("type State\n  Ready\n  Closed\nend\nfn pick(subject: State, other: State) -> State\n  let alias = subject\n  match alias\n    Ready => other\n    Closed => subject\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Bool\n  1\nend\n",Facts).
+
+test(distinct_root_inside_arm) :-
+    arm_root_inputs(Facts), certificate(Facts,Summary),
+    % The initializer, scrutinee and unrelated parameter have stable types.
+    % A read of the aliased subject in its arm still needs refinement.
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 3")),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 1")).
+
+test(corrupt_distinct_arm_read, [throws(error(invalid_certificate(test,_,synthesis(local(_,other),int)),_))]) :-
+    arm_root_inputs(Facts),
+    append(Prefix,[node(F,N,local(Key,other),[],Expected,_,[])|Suffix],Facts), !,
+    append(Prefix,[node(F,N,local(Key,other),[],Expected,int,[])|Suffix],Changed),
+    certificate(Changed,_).
+
+test(nested_arm_root_comparison) :-
+    rules(Rules), index_rules(Rules,Index),
+    assertion(derive(Index,arm_unchanged([distinct,distinct]),_)),
+    assertion(\+ derive(Index,arm_unchanged([distinct,same]),_)),
+    assertion(\+ derive(Index,arm_unchanged([same,distinct]),_)).
+
 hole_inputs(Facts) :-
     module_facts("fn check() -> Bool\n  _\n  let annotated: Int = _\n  _\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Bool\n  1\nend\n",Facts).
 
