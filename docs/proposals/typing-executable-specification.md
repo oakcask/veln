@@ -41,8 +41,8 @@ to arm-local refinements, nested declarations and completed monotypes for
 pending dictionary and function initializers. Check composite expectations
 as the corresponding assignment families become available.
 
-Extend the [scalar direct call comparison](../specification/typing/README.md#scalar-direct-calls)
-to non-scalar signatures, including variadic ones. Cover nominal effects and
+Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
+to unequal composite arguments and callback signatures. Cover nominal effects and
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 

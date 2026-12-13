@@ -53,7 +53,7 @@ modeled_feature(field(Fs)) :- type_term(record(Fs)).
 modeled_feature(local(T)) :- type_term(T).
 modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(direct(Params,Result,Args)) :-
-    scalar_parameters(Params), primitive(Result), maplist(scalar_argument,Args).
+    call_parameters(Params), type_term(Result), comparable_arguments(Params,Args).
 modeled_feature(invocation_row(row(Labels,[]))) :- maplist(builtin_effect,Labels).
 modeled_feature(direct(Params,Result,Args,Row)) :-
     modeled_feature(invocation_row(Row)), modeled_feature(direct(Params,Result,Args)).
@@ -62,11 +62,16 @@ modeled_feature(source(Name)) :- member(Name,['Producer','Consumer','Fixed','Ign
 builtin_effect(ref(builtin,Name)) :-
     memberchk(Name,[stdio,fs,net,db,time,random,process,concurrency]).
 
-scalar_parameters([]).
-scalar_parameters([rest(T)]) :- primitive(T).
-scalar_parameters([T|Ts]) :- primitive(T), scalar_parameters(Ts).
+call_parameters([]).
+call_parameters([rest(T)]) :- type_term(T).
+call_parameters([T|Ts]) :- type_term(T), call_parameters(Ts).
 
-scalar_argument(arg(T,_)) :- primitive(T).
+comparable_arguments(_,[]).
+comparable_arguments([],[_|Args]) :- comparable_arguments([],Args).
+comparable_arguments([P|Ps],[arg(A,_)|Args]) :-
+    ( P = rest(T) -> Tail = [P] ; P = T, Tail = Ps ),
+    ( A == T -> true ; primitive(A), primitive(T) ),
+    comparable_arguments(Tail,Args).
 
 modeled_type(T) :- modeled_feature(primitive(T)).
 modeled_type(T) :- modeled_feature(finite(T, _)).
