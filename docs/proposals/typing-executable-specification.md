@@ -62,3 +62,12 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Contextual collection contributions
+
+Apply the contextual assignment rule to a vector element or either
+dictionary position with a complete nominal target. A column of different
+singletons may widen to their base. Verify that neither an incompatible
+key nor an incompatible value can be masked by the other column. Test
+mutations of child and parent observations and keep joins without a target
+separate from checking a supplied type.
