@@ -266,6 +266,14 @@ key. Other patterns use `pattern`. A resolved local value read has the form
 `local(Key,Name)`. Other paths keep `name(Segments)`. The reader rejects
 the previous header and decisions without a declaration slot.
 
+Parameter observations follow declaration order. For `param(Key,Name,true,Type)`,
+`Type` is the variadic element type, not the `List<Type>` bound in the body.
+Even in a rejected declaration, a misplaced variadic marker does not move
+fixed parameter types to other slots. If multiple parameters are variadic,
+the recovered signature supplies only the last element type. Earlier
+variadic slots have `none`. The [wire tests](typing-facts-tests.pl) compare
+these observations with the corresponding body reads.
+
 `node(Owner,Id,Form,Children,Expected,Synthesized,Effects)` uses the AST's
 ordered child IDs and preserves missing and unsupported forms. `none` in a
 type slot means unavailable, never a type. Non-scalar nominal types carry

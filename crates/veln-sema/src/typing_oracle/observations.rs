@@ -152,7 +152,25 @@ pub fn observe(module: &SurfaceModule) -> Vec<Body> {
             .map(|function| {
                 let mut body = crate::analysis::observe_body(function, &environment, &mut interner);
                 if let Some(signature) = environment.function_for(function) {
-                    body.parameters = signature.params.iter().map(ObservedType::ground).collect();
+                    // Recovery keeps every fixed type but only the last variadic
+                    // element. Keep each observation at its source position.
+                    let mut fixed = signature.params.iter();
+                    let last_rest = function.params.iter().rposition(|p| p.is_variadic);
+                    body.parameters = function
+                        .params
+                        .iter()
+                        .enumerate()
+                        .map(|(i, param)| {
+                            let ty = if !param.is_variadic {
+                                fixed.next()
+                            } else if Some(i) == last_rest {
+                                signature.variadic.as_ref()
+                            } else {
+                                None
+                            };
+                            ty.and_then(ObservedType::ground)
+                        })
+                        .collect();
                     body.result = ObservedType::ground(&signature.return_type);
                     body.signature_effects = signature.effects.clone();
                 }
