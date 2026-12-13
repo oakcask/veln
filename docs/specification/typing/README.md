@@ -216,6 +216,14 @@ keeps identical inputs. `meet_left` and `meet_right` select a contributed type
 assignable to both inputs. Two incomparable sets have no contributed meet,
 even when they overlap. See the [negative fixtures](typing-fixtures/bounds/rejected/finite.pl).
 
+For example, the join of `Producer<Ready>` and `Producer<State>` selects
+`Producer<State>`. Changing both constructors to `Consumer` instead selects
+`Consumer<Ready>` because the argument position reverses. The
+[opposite choices](typing-fixtures/bounds/rejected/variance.pl) fail.
+A [function join](typing-fixtures/bounds/accepted/functions.pl) can take
+its fixed input from one contribution and its variadic element from the
+other. It need not equal either original function.
+
 The [comparison](typing-comparison.pl) checks exact identity, assignment, join and meet
 for every ordered pair of 61 types: the three primitives, `State` and its two
 singletons under zero to two `Option` layers, the seven nonempty `Signal` subsets,

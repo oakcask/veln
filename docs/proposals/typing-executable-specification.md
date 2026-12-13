@@ -60,11 +60,3 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Distinguishing bound witnesses
-
-Exercise positive and negative argument positions in source bounds,
-variadic and fixed callable bounds, nested options and partial signal sets.
-Use accepted proofs and near-miss fixtures without changing the proof
-accounting or the rule semantics. Distinguish successful derivations from
-failed proof prefixes and reflexive shortcuts.

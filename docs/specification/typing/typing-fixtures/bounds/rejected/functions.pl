@@ -1,3 +1,9 @@
 join(fn([singleton(adt(owner(demo,states),'State',[]),'Closed')],none,singleton(adt(owner(demo,states),'State',[]),'Ready'),row([],[])),
      fn([singleton(adt(owner(demo,states),'State',[]),'Ready')],none,singleton(adt(owner(demo,states),'State',[]),'Closed'),row([],[])),
      fn([adt(owner(demo,states),'State',[])],none,adt(owner(demo,states),'State',[]),row([],[]))).
+join(fn([singleton(adt(owner(demo,states),'State',[]),'Ready')],some(adt(owner(demo,states),'State',[])),adt(owner(demo,states),'State',[]),row([],[])),
+     fn([adt(owner(demo,states),'State',[])],some(singleton(adt(owner(demo,states),'State',[]),'Closed')),adt(owner(demo,states),'State',[]),row([],[])),
+     fn([singleton(adt(owner(demo,states),'State',[]),'Ready')],some(adt(owner(demo,states),'State',[])),adt(owner(demo,states),'State',[]),row([],[]))).
+meet(fn([adt(owner(demo,states),'State',[])],some(adt(owner(demo,states),'State',[])),adt(owner(demo,states),'State',[]),row([],[])),
+     fn([singleton(adt(owner(demo,states),'State',[]),'Ready')],some(singleton(adt(owner(demo,states),'State',[]),'Closed')),adt(owner(demo,states),'State',[]),row([],[])),
+     fn([singleton(adt(owner(demo,states),'State',[]),'Ready')],some(singleton(adt(owner(demo,states),'State',[]),'Closed')),adt(owner(demo,states),'State',[]),row([],[]))).
