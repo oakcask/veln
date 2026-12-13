@@ -50,6 +50,7 @@ modeled_feature(target(application)).
 modeled_feature(target(local(K,H))) :- atom(K), atom(H).
 modeled_feature(target(helper(H))) :- atom(H).
 modeled_feature(target(direct(H))) :- atom(H).
+modeled_feature(target(imported(H))) :- atom(H).
 modeled_feature(target(variant(B,V))) :- atom(B), atom(V).
 modeled_feature(literal(Form)) :- primitive(Form).
 modeled_feature(operator(Op,As,Hint)) :-

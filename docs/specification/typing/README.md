@@ -1017,7 +1017,9 @@ and carries neither a separate expected or synthesized type, a value
 reference or instance, nor invocation effects. `target_application` checks
 the explicit argument layer separately from the name. For a helper, both
 `prelude` and `prelude_builtin` qualifiers require an actual helper identity.
-An unrelated qualifier [fails](typing-fixtures/expressions/rejected/targets.pl).
+An unrelated helper qualifier [fails](typing-fixtures/expressions/rejected/targets.pl).
+`target_imported` checks that a qualified external target ends in the
+selected declaration name without redoing module or package resolution.
 The name alone never establishes resolution. Unresolved calls, calls through
 arbitrary expressions and helpers outside the modeled signatures supply no such certificate.
 
@@ -1028,9 +1030,10 @@ particular, a missing type on an arbitrary name is not a target certificate.
 ### Invocation
 
 The [direct-call checker](direct-calls.pl) uses the declaration ID in a
-retained decision to find the signature in the same source, including a
-signature that follows the call. It never resolves a target by spelling.
-It checks bare calls with a matching symbol, complete monomorphic parameters
+retained decision to find the signature in the observed source or among its
+project declaration inputs. It never resolves a target by spelling.
+It checks bare calls and qualified imports with a matching terminal symbol,
+complete monomorphic parameters
 and result, a closed row of [built-in labels](../effects.md#effect-labels)
 and no recorded instance. The last parameter may be variadic. For the
 [generic subset](#committed-generic-instances), use the instantiated

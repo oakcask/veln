@@ -193,6 +193,10 @@ rule(check_synth, check(Env,Expr,Expected,Row),
 % A direct target does not separately synthesize a value or invoke a row.
 rule(target_local, target(local(_,H),name([H]),none,none,[]), []).
 rule(target_direct, target(direct(H),name([H]),none,none,[]), []).
+% The import owner is already resolved; only the terminal spelling is checked.
+rule(target_imported, target(imported(H),name([_|Tail]),none,none,[]), [target_leaf(Tail,H)]).
+rule(target_leaf_last, target_leaf([H],H), []).
+rule(target_leaf_next, target_leaf([_|Tail],H), [target_leaf(Tail,H)]).
 rule(target_application, target(application,application,none,none,[]), []).
 rule(target_helper, target(helper(H),name([H]),none,none,[]), []).
 rule(target_prelude, target(helper(H),name([prelude,H]),none,none,[]), []).

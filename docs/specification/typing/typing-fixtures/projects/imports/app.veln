@@ -9,7 +9,7 @@ fn accepts() -> Int
 end
 
 fn refuses() -> Int
-	fixed(false)
+	library::fixed(false)
 end
 
 fn forward() -> Int
