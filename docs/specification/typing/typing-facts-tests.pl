@@ -760,6 +760,25 @@ test(corrupt_callback_admission,[forall(member(case(Labels,Flag,Expected),[
         node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],P,A,[]),
         signature(5,f,[param(x,x,false,P)],int,[],false)],_).
 
+factory_facts(Facts) :-
+    module_facts("fn work() -> Int effects [stdio]\n  1\nend\nfn make() -> fn() -> Int effects [stdio] effects [fs]\n  work\nend\nfn run() -> Int effects [fs]\n  make()\n  false\nend\n",Facts).
+
+test(returned_callback) :-
+    factory_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"1 admitted, 0 refused")).
+
+test(corrupt_factory_rows,[forall(member(case(Inner,Outer,Error),[
+     case([], [fs],result(_,_)), case([stdio],[fs,stdio],direct_effects([fs],[fs,stdio]))])),
+     throws(error(invalid_certificate(test,_,Error),_))]) :-
+    factory_facts(Facts),
+    selectchk(node(F,I,call,Args,E,fn([],none,int,effects([stdio])),[fs]),Facts,
+              node(F,I,call,Args,E,fn([],none,int,effects(Inner)),Outer),Changed),
+    certificate(Changed,_).
+
+test(omitted_callback_result) :-
+    module_facts("fn work() -> Int effects [stdio]\n  1\nend\nfn make()\n  work\nend\nfn run() -> Int\n  make()\n  false\nend\n",Facts),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
 test(invocation_effects_from_source) :-
     module_facts("fn inner() -> Int effects [stdio, fs]\n  1\nend\nfn outer(s: String) -> Int effects [net]\n  2\nend\nfn run() -> Int effects [stdio, fs]\n  inner()\n  outer(inner())\n  false\nend\n", Facts),
     findall(Effects,member(node(_,_,call,_,_,_,Effects),Facts),Rows),

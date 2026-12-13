@@ -10,6 +10,7 @@ index_calls(Index,Path,Facts) :- maplist(index(Index,Path),Facts).
 index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,_) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
+    ; Fact = omitted(Id,_,true) -> store(Index,Path,inferred_result(Id),true)
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
         ( Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child) ; true )
@@ -64,7 +65,10 @@ call_types(_,Index,_,_,F,selected(Key,Name),Callee,source(Templates,Return),fixe
     \+ trie_lookup(Index,binders(Key),_),
     \+ trie_lookup(Index,instance(Callee),_),
     trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
-    ground_signature(Return,T), maplist(ground_parameter,Templates,Ps).
+    ground_type(Return,T),
+    % An omitted result may retain a provisional callback row during recovery.
+    ( trie_lookup(Index,inferred_result(Key),true) -> \+ sub_term(fn(_,_,_,_),T) ; true ),
+    maplist(ground_parameter,Templates,Ps).
 call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
     trie_lookup(Index,instance(Callee),instance(Xs,[],Reported)),
     maplist(complete,Xs,Args),
@@ -123,9 +127,9 @@ complete(Wire,T) :- observed_type(Wire,T), type_term(T).
 
 % A refused generic can lack a committed instance. Its declaration is not
 % the argument context, even when there is no instance fact.
-ground_signature(Wire,T) :- complete(Wire,T), \+ sub_term(rigid(_,_),T), \+ sub_term(fn(_,_,_,_),T).
-ground_parameter(rest(A),rest(T)) :- ground_parameter(A,T).
-ground_parameter(A,T) :- complete(A,T), \+ sub_term(rigid(_,_),T).
+ground_type(A,T) :- complete(A,T), \+ sub_term(rigid(_,_),T).
+ground_parameter(rest(A),rest(T)) :- ground_type(A,T).
+ground_parameter(A,T) :- ground_type(A,T).
 argument(arg(A,S),arg(T,S)) :- complete(A,T).
 
 matches_arity([],[]).

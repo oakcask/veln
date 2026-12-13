@@ -671,7 +671,7 @@ The [direct-call checker](direct-calls.pl) uses the declaration ID in a
 retained decision to find the signature in the same source, including a
 signature that follows the call. It never resolves a target by spelling.
 It checks bare calls with a matching symbol, complete monomorphic parameters
-and a first-order result, a closed row of [built-in labels](../effects.md#effect-labels)
+and result, a closed row of [built-in labels](../effects.md#effect-labels)
 and no recorded instance. The last parameter may be variadic. For the
 [generic subset](#committed-generic-instances), use the instantiated
 signature instead. A misplaced or repeated variadic marker is
@@ -708,9 +708,16 @@ or keep its tag (`assign_builtin_tag`), but it still has to satisfy the
 complete argument comparison. For example, an `Ok` value cannot hide an
 incompatible error type. Unequal arguments of a source ADT, even one named
 `Vec`, still need variance metadata and are
-[unmodeled](typing-fixtures/expressions/unmodeled/calls.pl). Rigid signatures
-and function-valued results may still need instantiation or effect completion
-and are not compared as fixed signatures.
+[unmodeled](typing-fixtures/expressions/unmodeled/calls.pl). Rigid signatures still need instantiation.
+
+For a [written callback result](typing-fixtures/expressions/accepted/callable-results.pl),
+`synth_direct_effects` preserves the whole result, including its own effect
+row. Calling a factory with `fs` that returns a callback with `stdio` charges
+only `fs` at this node. Swapping the two rows or dropping the callback row
+[violates the rule](typing-fixtures/expressions/rejected/callable-results.pl).
+If a private declaration omits the result annotation and the inferred result
+contains a function, the checker skips the call: recovery can retain a
+provisional callback row that differs from the final signature.
 
 For [closed callback parameters](typing-fixtures/expressions/accepted/callbacks.pl),
 `assign_function` checks each fixed input and the variadic element in reverse
