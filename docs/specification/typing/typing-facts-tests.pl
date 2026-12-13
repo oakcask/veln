@@ -403,6 +403,20 @@ test(propagation_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized try: 1")),
     assertion(sub_string(Summary,_,_,_,"incompatible_propagation try: 1")).
 
+structural_errors(Facts) :-
+    module_facts("fn wide(x: Result<Int, {a: Int, b: Bool}>) -> Result<Int, {a: Int}>\n  Ok(x?)\nend\nfn narrow(x: Result<Int, {a: Int}>) -> Result<Int, {a: Int, b: Bool}>\n  Ok(x?)\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(structural_error_assignment) :-
+    structural_errors(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized try: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_propagation try: 1")).
+
+test(accepted_missing_error_field,
+     [throws(error(invalid_certificate(test,_,propagation_error(record([a-int]),record([a-int,b-bool]))),_))]) :-
+    structural_errors(Facts),
+    selectchk(signature(F,narrow,Ps,T,Row,true),Facts,signature(F,narrow,Ps,T,Row,false),Changed),
+    certificate(Changed,_).
+
 test(corrupt_try, [forall(member(case(Hint,Actual,Error,Problem),[
     case(bool,int,string,operand_context(_,_,_)),case(int,string,string,payload(int,string)),
     case(int,int,bool,propagation_error(bool,string))])),

@@ -49,7 +49,7 @@ an identified declaration distinct from checked direct calls.
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
 refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
-nonexact function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and source constructor pattern bindings.
+nonexact function values, source and nonexact constructors, deferred propagation and propagation requiring source variance, heterogeneous match joins and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 

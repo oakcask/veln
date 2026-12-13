@@ -65,7 +65,7 @@ modeled_feature(ordered(Bs,Xs,Ts)) :-
 modeled_feature(constructor(adt(builtin,Name,[_]))) :- memberchk(Name,['List','Option']).
 modeled_feature(constructor(adt(builtin,'Result',[_,_]))).
 modeled_feature(projection(R)) :- type_term(R).
-modeled_feature(propagate(E,F)) :- ( E == F -> type_term(E) ; primitive(E), primitive(F) ).
+modeled_feature(propagate(E,F)) :- type_term(E), type_term(F), comparable_type(E,F).
 modeled_feature(declared(T)) :- T = fn(_,_,_,Row), type_term(T), modeled_feature(invocation_row(Row)).
 modeled_feature(scheme(B,Ts,Row)) :-
     modeled_feature(invocation_row(Row)), maplist(modeled_template(B),Ts).

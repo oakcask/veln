@@ -1,1 +1,1 @@
-synth(propagate(record([])),try(adt(builtin,'Result',[int,record([x-int])])),int,row([],[])).
+synth(propagate(adt(owner(p,m),box,[record([])])),try(adt(builtin,'Result',[int,adt(owner(p,m),box,[record([x-int])])])),int,row([],[])).
