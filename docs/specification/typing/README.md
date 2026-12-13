@@ -56,6 +56,40 @@ expression is unsupported. It excludes separate compiler comparisons, property
 checks and unit tests. A missing ID is a prompt to inspect fixtures and rule
 ordering, not a rejected program or an equivalence result.
 
+### Prose coverage
+
+The typing workflow checks the rule IDs in links from [Types](../types.md)
+and [Effects](../effects.md) against the generated headings. Include IDs as
+inline code in the link label and point to the corresponding explanation in
+this document. A link covers only the named judgment, not its entire section.
+Use the ID to find the exact heading in the generated rule view. Each level-two
+or level-three section without such a link needs a reason below. Remove the
+entry when adding a link. Examples and references are included so that the
+check need not infer which headings are normative.
+
+| Page | Section without a rule link | Reason |
+| --- | --- | --- |
+| types | Representative usage | The example combines multiple judgments, not a separate rule. |
+| types | Local generic function scheme aliases | The checker observes committed values, not alias generalization. |
+| types | Ordinary-only selection and pending results | No pending inference state is exported. |
+| types | Public generic function scheme aliases | Public alias publication needs cross-module facts. |
+| types | Nested inference work | Work accounting is not a typing judgment. |
+| types | Module immutable value initializers | Module initializers lack function-body observations. |
+| types | Operators and diagnostics | Operator resolution and diagnostic codes are not compared. |
+| types | Executable integer evaluation | The model retains literal types, not evaluated integers. |
+| types | Closed scalar expression folding | Constant folding needs values and operation semantics. |
+| types | Schema predicate operators | The model does not evaluate schema predicates. |
+| types | References | Evidence routes are not judgments. |
+| effects | Representative usage | The example combines effect operations and execution. |
+| effects | Stdio Calls | Row comparison does not establish host I/O behavior. |
+| effects | File System Calls | Filesystem operations require host execution. |
+| effects | Network And Time Boundary Calls | Host network and clock behavior is outside row checking. |
+| effects | Scoped host adapters | Handler execution is not modeled. |
+| effects | Process Calls | Process behavior is outside row checking. |
+| effects | Concurrency Calls | The model does not execute or schedule concurrent calls. |
+| effects | Limits | Runtime effect boundaries require more than label comparisons. |
+| effects | References | Evidence routes are not judgments. |
+
 ## Assignment rules
 
 The [modeled features](type-terms.pl) are `int`, `string`, `unit`, the sample

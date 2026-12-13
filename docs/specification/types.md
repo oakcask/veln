@@ -61,7 +61,7 @@ declared type parameters from surrounding context and payload expressions.
 Refinement annotations in source-declared payloads resolve against the owning
 module like function annotations. An exact singleton payload is accepted, but
 the direct-widening rule does not recurse into a payload type.
-See the [contextual builtin constructor rules](typing/README.md#contextual-builtin-constructors) for exact payload contributions.
+See the [constructor rule `synth_constructor`](typing/README.md#contextual-builtin-constructors) for exact payload contributions.
 Nullary generic constructors require surrounding type context; when no
 assignment, return, call, match, or other expected type determines the omitted
 parameter, inference reports an ambiguous constructor type. A partial
@@ -269,7 +269,7 @@ Test declarations are not callable function values.
 
 ## Explicit generic direct calls
 
-See the [single-binder certificate boundary](typing/README.md#committed-generic-instances) for `instance_binder` and `instance_adt`.
+See the [single-binder rules `instance_binder` and `instance_adt`](typing/README.md#committed-generic-instances) for the checked subset.
 
 A fixed-arity function with ordinary binders and complete parameter and result
 annotations accepts a direct `name<Type, ...>(arguments)` call to a selected
@@ -399,7 +399,7 @@ separate rules.
 
 ### Explicit types with an inferred effect row
 
-The [executable call-row rules](typing/README.md#effect-rows) check a bounded
+The [call-row rules `call_row` and `result_row`](typing/README.md#effect-rows) check a bounded
 instance with a fixed ordinary argument, lower bounds and an upper bound.
 
 A source-loaded fixed-arity declaration may bind ordinary types and one effect
@@ -743,7 +743,7 @@ callbacks with and without a recursive cycle.
 
 ## Generic declarations as monomorphic function values
 
-The [function value rules](typing/README.md#function-value-selection) check exact selections.
+The [function value rules `synth_reference` and `select_reference`](typing/README.md#function-value-selection) check exact selections.
 
 A reference to a source-loaded fixed-arity function declaration with ordinary
 type binders and no effect-row binder, or to its public or transparent local
@@ -1142,7 +1142,7 @@ through one shared body.
 
 ## Inferred generic direct calls
 
-See the [single-binder certificate boundary](typing/README.md#committed-generic-instances) for `instance_binder` and `instance_adt`.
+See the [single-binder rules `instance_binder` and `instance_adt`](typing/README.md#committed-generic-instances) for the checked subset.
 
 The same source-loaded declarations and direct-name resolution boundary as
 [explicit calls](#explicit-generic-direct-calls) accept omitted ordinary type
@@ -1662,7 +1662,7 @@ report parsing, lowering, and analysis times for investigation.
 
 ## Inference rules
 
-The [literal and local read rules](typing/README.md#local-expression-certificates)
+The [literal and local read rules such as `synth_int` and `synth_local`](typing/README.md#local-expression-certificates)
 check scalar results and fixed composite binding types independently of the
 surrounding expectation.
 
@@ -1672,7 +1672,7 @@ Expected types flow into holes and subexpressions from:
 - declared return types for tail expressions
 - local `let` annotations
 - function call parameters
-- [prelude helper parameters](typing/README.md#contextual-prelude-helpers) and return context
+- [prelude helper parameters (`synth_fixed_helper`, `synth_query`)](typing/README.md#contextual-prelude-helpers) and return context
 - record fields
 - vec elements
 - dictionary keys and values
@@ -1882,7 +1882,7 @@ argument-local completion. The unresolved-consumer
 [`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
 examples also retain an independently evaluated argument's `fs` effect.
-The [direct call rules](typing/README.md#direct-calls) check
+The [direct call rules `synth_direct` and `synth_direct_effects`](typing/README.md#direct-calls) check
 parameter context and admission for scalar calls and exact composite arguments
 within the closed first-order domain.
 A value-argument count mismatch preserves context for the supplied fixed prefix;
@@ -2032,7 +2032,7 @@ type, so a later successful contribution joins with only the preceding
 successful facts. Other conflicting facts remain focused `type.mismatch`
 diagnostics at the incompatible element, key, or value.
 
-The [match result rules](typing/README.md#match-results) check `synth_match` and `check_match` for homogeneous arms.
+The [match result rules `synth_match` and `check_match`](typing/README.md#match-results) check homogeneous arms.
 Complete record contributions join structurally only when they have identical
 field-name sets. In that case, inference matches fields by name and recursively
 applies the same bounded join to every corresponding field. Field declaration
@@ -2291,8 +2291,7 @@ report `type.inference_ambiguous` when a concrete scrutinee type is required.
 The JSON details identify the match scrutinee slot, candidate domains, and
 constructor-pattern domain constraint.
 
-The [binding rules](typing/README.md#pattern-bindings) check `bind_whole`,
-`bind_field` and `bind_payload` for reads with known pattern origins.
+The [binding rules `bind_whole`, `bind_field` and `bind_payload`](typing/README.md#pattern-bindings) check reads with known pattern origins.
 A binding pattern has the scrutinee type. `Some(value)`,
 `Option::Some(value)`, `Ok(value)`, `Result::Ok(value)`, `Err(error)`,
 `Result::Err(error)`, `Cons(head, tail)`, and `List::Cons(head, tail)`, and
@@ -2544,7 +2543,7 @@ initial result type for the existing compatibility and mismatch rules. When
 that type is a concrete base ADT, it supplies context to later arms, including
 an otherwise ambiguous generic constructor. The result remains the base ADT.
 
-[Conditional rules](typing/README.md#conditional-results) check homogeneous branches.
+[Rules `synth_conditional` and `check_conditional`](typing/README.md#conditional-results) check homogeneous branches.
 `if` and `else if` conditions are checked with expected type `Bool`. A
 non-`Bool` condition reports `type.mismatch` at the condition expression.
 Without a final `else`, every written branch is checked with expected type
@@ -2879,7 +2878,7 @@ cases cover direct and nested alias exposure.
 
 ### Result propagation
 
-The [postfix projection check](typing/README.md#postfix-projection) covers `synth_try` and `try_error`.
+The [postfix rules `synth_try` and `try_error`](typing/README.md#postfix-projection) check success and error types.
 Postfix `?` unwraps the success type `T` from an operand whose type is
 `Result<T, E>`. It uses the existing propagation context rules, including the
 prohibition inside a deferred block described above. When the enclosing
@@ -2909,9 +2908,9 @@ diagnostic cases, and the
 
 ## Compatibility and limits
 
-The [executable typing model](typing/README.md#assignment-rules) checks
+The [model (`assign_refl`, `assign_state_widen`, `assign_option`)](typing/README.md#assignment-rules) checks
 reflexivity, singleton widening and `Option` covariance on a limited domain.
-The [bounded comparison](typing/README.md#bounded-comparison) and fixtures
+The [bounded comparison of `assign_signal_subset`](typing/README.md#bounded-comparison) and fixtures
 do not establish equivalence with the compiler.
 
 The type checker retains ordinary function binders as declaration-owned rigid
@@ -3410,7 +3409,7 @@ identity rather than displayed spelling.
 
 ### Bounded joins and meets
 
-The [executable bound rules](typing/README.md#bounded-comparison) check finite
+The [bound rules `join_finite`, `join_option`, `meet_left` and `meet_right`](typing/README.md#bounded-comparison) check finite
 variant union, recursive option joins and contributed meets on a fixed domain.
 
 Bounded inference retains every successfully typed, structurally admissible
@@ -3437,7 +3436,7 @@ presentation, and contribution order does not change that presentation. A
 rejected or diagnostically failed contribution does not change the retained
 contributions or presentation state.
 
-The [executable pure function comparison](typing/README.md#pure-functions)
+The [pure function rule `join_function`](typing/README.md#pure-functions)
 checks input meets and result joins with empty effect rows.
 
 Structural functions join only when their fixed parameter counts and variadic
@@ -3820,7 +3819,7 @@ functions, and other positive contributions under the bounded rules above.
 
 ### Source ADT parameter classifications
 
-The [executable variance rules](typing/README.md#source-variance) compare
+The [variance rules `source_variance` and `assign_source`](typing/README.md#source-variance) compare
 these classifications on fixed unary declarations.
 
 Source declarations keep the syntax `type Name<T...>` and have no variance
