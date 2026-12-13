@@ -370,3 +370,68 @@ rule(flow_try, transport(try,evidence([payload(ok)|P],T,S),evidence(P,T,S)), [])
 rule(wrapper_unresolved, wrapper_result(evidence([],_,rejected),[],none), []).
 rule(wrapper_context, wrapper_result(evidence([],_,rejected),[E|Rest],T),
      [constraint(E,T),same_witnesses(Rest,E)]).
+
+% Ordinary prelude schemes in prelude-helpers.md, Helper Signatures.
+% The second argument is declaration order, not first occurrence.
+rule(scheme_vec_push, generic_helper(vec_push,[A],
+     [adt(builtin,'Vec',[A]),A],adt(builtin,'Vec',[A])), []).
+rule(scheme_vec_concat, generic_helper(vec_concat,[A],
+     [adt(builtin,'Vec',[A]),adt(builtin,'Vec',[A])],adt(builtin,'Vec',[A])), []).
+rule(scheme_vec_map, generic_helper(vec_map,[Item,A],
+     [adt(builtin,'Vec',[Item]),fn([Item],none,A,row([],[]))],adt(builtin,'Vec',[A])), []).
+rule(scheme_vec_filter, generic_helper(vec_filter,[A],
+     [adt(builtin,'Vec',[A]),fn([A],none,bool,row([],[]))],adt(builtin,'Vec',[A])), []).
+rule(scheme_vec_fold, generic_helper(vec_fold,[A,B],
+     [adt(builtin,'Vec',[A]),B,fn([B,A],none,B,row([],[]))],B), []).
+rule(scheme_vec_try_map, generic_helper(vec_try_map,[Item,A,E],
+     [adt(builtin,'Vec',[Item]),fn([Item],none,adt(builtin,'Result',[A,E]),row([],[]))],adt(builtin,'Result',[adt(builtin,'Vec',[A]),E])), []).
+rule(scheme_vec_try_map_with, generic_helper(vec_try_map_with,[C,Item,A,E],
+     [C,adt(builtin,'Vec',[Item]),fn([C,Item],none,adt(builtin,'Result',[A,E]),row([],[]))],adt(builtin,'Result',[adt(builtin,'Vec',[A]),E])), []).
+rule(scheme_list_nil, generic_helper(list_nil,[A],
+     [],adt(builtin,'List',[A])), []).
+rule(scheme_list_cons, generic_helper(list_cons,[A],
+     [A,adt(builtin,'List',[A])],adt(builtin,'List',[A])), []).
+rule(scheme_list_fold, generic_helper(list_fold,[Item,B],
+     [adt(builtin,'List',[Item]),B,fn([B,Item],none,B,row([],[]))],B), []).
+rule(scheme_list_reverse, generic_helper(list_reverse,[A],
+     [adt(builtin,'List',[A])],adt(builtin,'List',[A])), []).
+rule(scheme_list_map, generic_helper(list_map,[Item,A],
+     [adt(builtin,'List',[Item]),fn([Item],none,A,row([],[]))],adt(builtin,'List',[A])), []).
+rule(scheme_list_filter, generic_helper(list_filter,[A],
+     [adt(builtin,'List',[A]),fn([A],none,bool,row([],[]))],adt(builtin,'List',[A])), []).
+rule(scheme_list_try_map, generic_helper(list_try_map,[Item,A,E],
+     [adt(builtin,'List',[Item]),fn([Item],none,adt(builtin,'Result',[A,E]),row([],[]))],adt(builtin,'Result',[adt(builtin,'List',[A]),E])), []).
+rule(scheme_dict_get, generic_helper(dict_get,[K,V],
+     [adt(builtin,'Dict',[K,V]),K],adt(builtin,'Option',[V])), []).
+rule(scheme_dict_insert, generic_helper(dict_insert,[K,V],
+     [adt(builtin,'Dict',[K,V]),K,V],adt(builtin,'Dict',[K,V])), []).
+rule(scheme_dict_remove, generic_helper(dict_remove,[K,V],
+     [adt(builtin,'Dict',[K,V]),K],adt(builtin,'Dict',[K,V])), []).
+rule(scheme_dict_map, generic_helper(dict_map,[K,V,A],
+     [adt(builtin,'Dict',[K,V]),fn([K,V],none,A,row([],[]))],adt(builtin,'Dict',[K,A])), []).
+rule(scheme_dict_map_with, generic_helper(dict_map_with,[C,K,V,A],
+     [C,adt(builtin,'Dict',[K,V]),fn([C,K,V],none,A,row([],[]))],adt(builtin,'Dict',[K,A])), []).
+rule(scheme_dict_filter, generic_helper(dict_filter,[K,V],
+     [adt(builtin,'Dict',[K,V]),fn([K,V],none,bool,row([],[]))],adt(builtin,'Dict',[K,V])), []).
+rule(scheme_dict_filter_with, generic_helper(dict_filter_with,[C,K,V],
+     [C,adt(builtin,'Dict',[K,V]),fn([C,K,V],none,bool,row([],[]))],adt(builtin,'Dict',[K,V])), []).
+rule(scheme_dict_fold, generic_helper(dict_fold,[K,V,A],
+     [adt(builtin,'Dict',[K,V]),A,fn([A,K,V],none,A,row([],[]))],A), []).
+rule(scheme_dict_fold_with, generic_helper(dict_fold_with,[C,K,V,A],
+     [C,adt(builtin,'Dict',[K,V]),A,fn([C,A,K,V],none,A,row([],[]))],A), []).
+rule(scheme_dict_try_map, generic_helper(dict_try_map,[K,V,A,E],
+     [adt(builtin,'Dict',[K,V]),fn([K,V],none,adt(builtin,'Result',[A,E]),row([],[]))],adt(builtin,'Result',[adt(builtin,'Dict',[K,A]),E])), []).
+rule(scheme_dict_try_map_with, generic_helper(dict_try_map_with,[C,K,V,A,E],
+     [C,adt(builtin,'Dict',[K,V]),fn([C,K,V],none,adt(builtin,'Result',[A,E]),row([],[]))],adt(builtin,'Result',[adt(builtin,'Dict',[K,A]),E])), []).
+rule(scheme_option_map, generic_helper(option_map,[A,B],
+     [adt(builtin,'Option',[A]),fn([A],none,B,row([],[]))],adt(builtin,'Option',[B])), []).
+rule(scheme_option_and_then, generic_helper(option_and_then,[A,B],
+     [adt(builtin,'Option',[A]),fn([A],none,adt(builtin,'Option',[B]),row([],[]))],adt(builtin,'Option',[B])), []).
+rule(scheme_option_unwrap_or, generic_helper(option_unwrap_or,[A],
+     [adt(builtin,'Option',[A]),A],A), []).
+rule(scheme_result_map, generic_helper(result_map,[A,B,E],
+     [adt(builtin,'Result',[A,E]),fn([A],none,B,row([],[]))],adt(builtin,'Result',[B,E])), []).
+rule(scheme_result_map_err, generic_helper(result_map_err,[A,E,F],
+     [adt(builtin,'Result',[A,E]),fn([E],none,F,row([],[]))],adt(builtin,'Result',[A,F])), []).
+rule(scheme_result_and_then, generic_helper(result_and_then,[A,B,E],
+     [adt(builtin,'Result',[A,E]),fn([A],none,adt(builtin,'Result',[B,E]),row([],[]))],adt(builtin,'Result',[B,E])), []).

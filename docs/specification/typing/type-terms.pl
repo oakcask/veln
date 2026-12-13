@@ -70,6 +70,7 @@ modeled_feature(binding_path(T,Ps)) :- type_term(T), is_list(Ps), maplist(bindin
 modeled_feature(local(T)) :- type_term(T).
 modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(fixed_helpers).
+modeled_feature(generic_helpers).
 modeled_feature(collection_queries).
 modeled_feature(direct(Params,Result,Args)) :-
     call_parameters(Params), type_term(Result), comparable_arguments(Params,Args).
