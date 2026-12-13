@@ -40,6 +40,16 @@ Extend local reads beyond scalar bindings as each corresponding type family
 is modeled. Cover variadic parameter bindings and nested declarations not
 represented by a single-name initializer root.
 
+For resolved scalar direct calls, include closed rows of [built-in effect
+labels](../specification/effects.md#effect-labels). Check the invocation's own
+row as a set against the selected signature after deriving local admission.
+An admitted call contributes the callee's row even if the result is discarded;
+a rejected invocation contributes nothing. Check argument nodes independently,
+including an accepted nested call under a rejected consumer. Cover missing,
+extra and misattributed labels and malformed admission observations. Leave
+unresolved, nominal and open rows outside this comparison because the current
+wire format does not identify their owners and binders independently.
+
 Extend the [pure direct call comparison](../specification/typing/README.md#pure-direct-calls)
 to non-scalar and effectful signatures, including variadic ones. Keep calls without an
 identified declaration distinct from checked direct calls.
