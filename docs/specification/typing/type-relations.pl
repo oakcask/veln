@@ -183,6 +183,9 @@ rule(synth_unit,   synth(_,literal(unit),unit,row([],[])), []).
 % The environment projects the binding selected by name resolution, not a
 % candidate with the same spelling. Looking up a value has no direct effects.
 rule(synth_local, synth(bound(Key,T),local(Key),T,row([],[])), []).
+% Structural SourceLocation from Call-site Declarations, in field-key order.
+rule(callsite_location, callsite_type(record([end_column-int,end_line-int,end_offset-int,
+     file-string,module-string,package-string,start_column-int,start_line-int,start_offset-int])), []).
 rule(synth_variadic, synth(variadic(Key,T),local(Key),adt(builtin,'List',[T]),row([],[])), []).
 % Prefer the contextual proof to synthesizing a record and widening it.
 rule(check_record, check([],fields(Fs),record(Required),row([],[])),

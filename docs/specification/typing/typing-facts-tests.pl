@@ -698,6 +698,24 @@ certificate(Facts, Summary) :-
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
 
+callsite_facts(Facts) :-
+    module_facts("fn line() -> Int callsite\n  callsite.start_line\nend\nfn wrong() -> {other: Int} callsite\n  callsite\nend\nfn ordinary(callsite: Int) -> Int\n  callsite\nend\n",Facts).
+
+test(callsite_reads_and_ordinary_shadow) :-
+    callsite_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 1")),
+    assertion(sub_string(Summary,_,_,_,"compatible local: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible local: 1")),
+    assertion(sub_string(Summary,_,_,_,"0 without a declaration")).
+
+test(corrupt_callsite_type,
+     [throws(error(invalid_certificate(test,_,synthesis(local(_,callsite),record(['start_line'-string]))),_))]) :-
+    callsite_facts(Facts),
+    memberchk(signature(F,wrong,[],record([other-int]),[],true),Facts),
+    selectchk(node(F,N,local(K,callsite),[],E,record(_),[]),Facts,
+              node(F,N,local(K,callsite),[],E,record(['start_line'-string]),[]),Changed),
+    certificate(Changed,_).
+
 stdio_facts(Facts) :-
     module_facts("fn good(text: String) -> () effects [stdio]\n  stdio::print(text)\nend\nfn wrong() -> ()\n  stdio::println(7)\nend\nfn wrong_count() -> ()\n  stdio::eprintln()\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
 
