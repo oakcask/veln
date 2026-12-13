@@ -60,3 +60,13 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Inferred binary variant joins
+
+Without a complete expectation, fold contributions with the same instantiated
+builtin `Option`, `List` or `Result` base. Preserve an identical tag; opposite
+tags or the base itself require the base. Compare both dictionary columns
+independently and use the same relation for vectors, `if` and `match`.
+Do not infer variant completeness for source ADTs or contribution admission
+from a failed body. Test repeated, reversed and mixed contributions, scope
+exclusions and a corrupted inferred result.
