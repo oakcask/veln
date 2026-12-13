@@ -71,7 +71,8 @@ call_gap(I,Call,Callee,Body,Class,Detail) :-
     ; Class = facts, Detail = call_decision ).
 
 decision_gap(I,Callee,Origin,Body,Class,Detail) :-
-    ( Origin == prelude -> Class = rules, Detail = prelude_scheme
+    ( Origin == runtime -> Class = rules, Detail = runtime_call_signature
+    ; Origin == prelude -> Class = rules, Detail = prelude_scheme
     ; Origin = some(Key) ->
         ( trie_lookup(I,signature(Key),signature(_,_,_,Labels)) ->
             signature_gap(I,Callee,Key,Labels,Class,Detail)

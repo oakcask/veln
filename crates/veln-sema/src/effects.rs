@@ -82,6 +82,8 @@ pub(crate) fn standard_library_origin(segments: &[String], callee: &Expr) -> Opt
 fn call_origin(symbol: &StandardSymbolDescriptor, callee: &Expr) -> Option<CallOrigin> {
     let module = symbol.module?;
     Some(CallOrigin {
+        #[cfg(feature = "typing-oracle")]
+        runtime_declaration: true,
         node_id: callee.node_id,
         span: callee.span.clone(),
         declaration_span: None,
@@ -180,6 +182,8 @@ pub(crate) fn prelude_effect_origin(segments: &[String], callee: &Expr) -> Optio
     let effects = prelude_effects(segments)?;
     let symbol = prelude_effect_symbol(segments)?;
     Some(CallOrigin {
+        #[cfg(feature = "typing-oracle")]
+        runtime_declaration: false,
         node_id: callee.node_id,
         span: callee.span.clone(),
         declaration_span: None,

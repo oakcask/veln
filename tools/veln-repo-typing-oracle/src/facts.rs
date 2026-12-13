@@ -102,7 +102,7 @@ fn declaration_key(declaration: Declaration) -> Option<u64> {
     match declaration {
         Declaration::Source(id) => Some(id.as_u32().into()),
         Declaration::External(index) => Some(external_key(index)),
-        Declaration::Prelude => None,
+        Declaration::Prelude | Declaration::Runtime => None,
     }
 }
 
@@ -239,6 +239,7 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                 atom(&d.target),
                 match d.declaration {
                     Some(Declaration::Prelude) => "prelude".into(),
+                    Some(Declaration::Runtime) => "runtime".into(),
                     Some(origin) =>
                         format!("some({})", declaration_key(origin).expect("source key")),
                     None => "none".into(),
@@ -506,11 +507,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(18).")?;
+        writeln!(out, "typing_facts(19).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module, None).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(18).")?;
+    writeln!(out, "typing_facts(19).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -537,7 +538,7 @@ pub fn project(root: &str, file: &str) -> io::Result<()> {
     let parsed = veln_syntax::parse(source);
     let (module, _) = veln_analysis::load_surface_module(&project);
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(18).")?;
+    writeln!(out, "typing_facts(19).")?;
     writeln!(
         out,
         "fact(source({},{})).",

@@ -290,6 +290,8 @@ fn type_binding_call_signature(
         variadic: variadic.cloned(),
         return_type: return_type.clone(),
         origin: CallOrigin {
+            #[cfg(feature = "typing-oracle")]
+            runtime_declaration: false,
             node_id: callee.node_id,
             span: callee.span.clone(),
             declaration_span: None,
@@ -531,6 +533,8 @@ fn function_type_call_signature(
         variadic: function.variadic.clone(),
         return_type,
         origin: CallOrigin {
+            #[cfg(feature = "typing-oracle")]
+            runtime_declaration: false,
             node_id: function.node_id,
             span: function.span.clone(),
             declaration_span: Some(function.span.clone()),

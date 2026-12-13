@@ -435,7 +435,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 18 reader](typing-facts-v18.pl) reads `typing_facts(18).` followed
+The [version 19 reader](typing-facts-v19.pl) reads `typing_facts(19).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -451,6 +451,12 @@ nested type. For example, in `Pair<A, B>`, `Vec<B>` uses `parameter(1)`.
 The reader rejects duplicate parameter or variant names, an empty variant
 list, out-of-range positions and parameter placeholders in node types.
 Absence of a declaration does not imply an empty set of variants.
+
+A `decision` or `pipeline_decision` has declaration origin `runtime` if the
+compiler selected a qualified source-less standard symbol. Its target is the
+canonical qualified name. This distinguishes runtime targets from unresolved
+origins (`none`) and from source definitions with similar spelling. The
+marker by itself supplies neither a signature nor a claim of admission.
 
 A `selected_constructor(Node,Owner,TypeName,Variant)` records the declaration
 selected for a payload constructor call independently of its expected or
