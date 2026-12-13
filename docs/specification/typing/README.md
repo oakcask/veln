@@ -35,6 +35,27 @@ Put one or more ground `assignable(Actual, Expected).` terms in a file under
 The subdirectory names the expected outcome. Each group has a separate count. A mismatch fails
 the check and reports the file, line, input and both outcomes.
 
+## Rule coverage
+
+After building the oracle, run the same combined check as the CI summary:
+
+```sh
+target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage
+```
+
+This checks the fixtures and the [expression certificates](#local-expression-certificates)
+against the same rules. The [report](typing-coverage.pl) counts distinct IDs
+in completed proof trees, including nested premises, and lists the remaining
+IDs in sorted order. The denominator is every projected rule. Repeated proofs
+count once. A premise explored only in an abandoned derivation does not count.
+A check that stops at the first proof need not exercise other applicable rules.
+
+This measures execution, not the number of accepted expressions. It includes
+auxiliary goals and finite lookup table construction, even when the subsequent
+expression is unsupported. It excludes separate compiler comparisons, property
+checks and unit tests. A missing ID is a prompt to inspect fixtures and rule
+ordering, not a rejected program or an equivalence result.
+
 ## Assignment rules
 
 The [modeled features](type-terms.pl) are `int`, `string`, `unit`, the sample
@@ -186,7 +207,7 @@ outside the relation.
   declared features, even if both operands are identical.
 - An invalid input shape, empty fixture group or file, invalid rule source,
   exhausted proof search depth or timeout fails the check, not the judgement.
-  Corpus verification (`--certificates`) has a 25-second limit inside the
+  Corpus verification (`--certificates` or `--coverage`) has a 25-second limit inside the
   workflow's 30-second bound. Other commands have a ten-second limit.
   The depth limit for `outcome/3` is 512.
 - The comparison does not resolve names, infer whole function bodies or
