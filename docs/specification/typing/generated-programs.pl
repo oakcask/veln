@@ -6,7 +6,7 @@
 :- use_module('private-flow.pl').
 :- use_module('direct-calls.pl').
 :- use_module('source-variance.pl').
-:- use_module('typing-facts-v14.pl').
+:- use_module('typing-facts-v15.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -20,6 +20,7 @@ generate(Depth,Seed) :-
     findall(T-E,(derive(Shuffled,synth([],E,T,row([],[])),_),scalar(T,_,_)),Literals),
     length(Literals,3),
     check_operator_programs(Rules),
+    check_pipeline_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
@@ -64,6 +65,20 @@ operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
 operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
 operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
 operator_probe(prefix('Negate'),[int],float,"-42","Float").
+
+check_pipeline_programs(Rules) :-
+    forall(member(T-Text,[int-"1",bool-"false"]),
+        ( once(derive(Rules,pipeline_arguments(T,[bool],Args),_)),
+          maplist(pure_argument,Args,Inputs),
+          Goal = synth(direct(pick,[int,bool],int,row([],[])),call(pick,Inputs),int,row([],[])),
+          ( once(derive(Rules,Goal,_)) -> Failed = false, Admitted = true
+          ; Failed = true, Admitted = false ),
+          format(string(Source),'fn pick(x: Int, flag: Bool) -> Int~n\tx~nend~n~nfn sample() -> Int~n\t~s |> pick(true)~nend~n',[Text]),
+          ( observe(Source,Failed,Facts), memberchk(node(_,_,binary('PipeGreater'),[L,R],_,int,[]),Facts),
+            memberchk(pipeline_decision(R,pick,some(_),true,Admitted,[evidence(L,_),evidence(_,_)]),Facts) -> true
+          ; throw(error(generated_pipeline_mismatch(T,Source),_)) ) )).
+
+pure_argument(T,arg(T,accepted)).
 
 % Generate both directions of a widening at a direct nominal call.
 check_variance_programs(Rules) :-

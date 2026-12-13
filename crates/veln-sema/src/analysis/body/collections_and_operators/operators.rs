@@ -317,7 +317,19 @@ impl<'a> FunctionChecker<'a> {
         let mut piped_args = Vec::with_capacity(args.len() + 1);
         piped_args.push(left.clone());
         piped_args.extend(args.iter().cloned());
-        self.infer_call(right, callee, &piped_args, expected_result)
+        // The right-hand call is checked with the injected operand, without
+        // passing through the ordinary expression observer.
+        #[cfg(feature = "typing-oracle")]
+        let previous = self
+            .observations
+            .as_mut()
+            .and_then(|body| body.current_call.replace(right.node_id));
+        let ty = self.infer_call(right, callee, &piped_args, expected_result);
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut() {
+            body.current_call = previous;
+        }
+        ty
     }
 
     fn push_pipeline_target_diagnostic(
