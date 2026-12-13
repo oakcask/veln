@@ -5,7 +5,7 @@
 :- use_module('typing-model.pl').
 :- use_module('private-flow.pl').
 :- use_module('direct-calls.pl').
-:- use_module('typing-facts-v8.pl').
+:- use_module('typing-facts-v9.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including

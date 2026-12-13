@@ -283,8 +283,9 @@ For ordinary calls reaching argument admission, `decisions` is keyed by call
 ID. The `target` symbol alone does not identify a declaration. When the
 call origin identifies a function in the observed source, `declaration`
 retains its node ID whether or not the call is admitted. Both the node ID and
-declaration span must match. A prelude declaration belongs to another syntax
-tree: its ID is absent even if the same number occurs locally. Argument
+declaration span must match. A source-less generic prelude scheme belongs
+to another syntax tree. Matching the selected declaration ID and span against
+that scheme yields `Prelude`, not a local ID or a match by spelling. Argument
 evidence and committed instances are independent of this check. A call
 through a local function value
 has no declaration ID, even when its spelling matches a declared function.
@@ -314,7 +315,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The [version 8 reader](typing-facts-v8.pl) reads `typing_facts(8).` followed
+The [version 9 reader](typing-facts-v9.pl) reads `typing_facts(9).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -374,8 +375,10 @@ type slot means unavailable, never a type. Non-scalar nominal types carry
 compiler identity, including rigid binders. Written path segments and explicit
 argument syntax describe the form, not evidence of successful resolution.
 `decision(Id,Target,Declaration,Arity,Admitted,Evidence)` records the target
-symbol, `some(DeclarationId)` or `none`, the arity and admission flags and
-per-argument evidence. The declaration ID belongs to the current source.
+symbol, origin, arity and admission flags and per-argument evidence. An
+origin of `some(DeclarationId)` identifies a function in the current source.
+`prelude` identifies a selected source-less generic scheme; `none` supplies
+neither identity, including calls through local parameters.
 `instance` adds ordinary arguments, row bindings and
 result to the callee ID. In a value position, `reference(Id,DeclarationId)`
 identifies a selected source function by terminal declaration, not by path

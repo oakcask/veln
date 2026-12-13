@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v8.pl').
+:- use_module('typing-facts-v9.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -20,7 +20,7 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(7).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(8).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
@@ -33,7 +33,7 @@ test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v8,_),_))]) :-
+        throws(error(domain_error(typing_facts_v9,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -56,6 +56,16 @@ test(prelude_resolution) :-
     module_facts("fn f(vec_len: fn(Int) -> Int) -> Int\n vec_len(1)\nend\n",Shadow),
     memberchk(decision(_,vec_len,none,true,true,_),Shadow),
     \+ memberchk(helper(_,_),Shadow).
+
+test(ordinary_prelude_resolution) :-
+    module_facts("fn f() -> List<Int>\n list_nil()\nend\n", Facts),
+    memberchk(decision(N,list_nil,prelude,true,true,[]),Facts),
+    memberchk(node(_,N,call,[C],_,_,[]),Facts),
+    memberchk(instance(C,[int],[],adt(builtin,'List',[int])),Facts),
+    module_facts("fn list_nil() -> Int\n 1\nend\nfn f() -> Int\n list_nil()\nend\nfn g(list_nil: fn() -> Int) -> Int\n list_nil()\nend\n",Shadow),
+    memberchk(signature(D,list_nil,[],int,[],false),Shadow),
+    findall(Origin,member(decision(_,list_nil,Origin,true,true,[]),Shadow),Origins),
+    assertion(Origins == [some(D),none]).
 
 test(private_omissions) :-
     module_facts("fn relay(x, y: Missing)\n  x\nend\nfn input(x) -> Int\n  x\nend\nfn output(x: Int)\n  x\nend\npub fn external(x)\n  x\nend\n",Facts),
@@ -275,7 +285,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(8).'),
+    with_output_to(string(Text), (writeln('typing_facts(9).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).

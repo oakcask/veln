@@ -62,14 +62,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Identify ordinary prelude schemes
-
-Extend the [decision origin](../specification/typing/README.md#versioned-typing-facts)
-with a distinct `prelude` tag for a resolved source-less generic prelude
-scheme. Match the selected declaration identity, never the spelling alone.
-Keep `none` for shadowing values and `some(Id)` for local declarations.
-Bump both wire endpoints together and test previous-version rejection,
-positive and shadowed observations and deterministic corpus export. This
-provides the missing input for ordinary generic helper certificates; the
-signatures themselves must still come from the specification.
