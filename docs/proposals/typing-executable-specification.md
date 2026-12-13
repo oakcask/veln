@@ -62,3 +62,13 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Ordinary generic helper instances
+
+On `prelude` decisions use the generic [helper signatures](../specification/prelude-helpers.md#helper-signatures)
+as independent templates, not the compiler's signature table. Preserve binder
+order through callback parameters, collection elements and results. Compare
+committed instances, child contexts, invocation effects and admission under
+the same exact-witness limits as source generic calls. Cover full and partial
+binder evidence, a swapped declaration order and an incorrect callback type
+with rules, fixtures and mutated facts. Record corpus coverage and ledger delta.
