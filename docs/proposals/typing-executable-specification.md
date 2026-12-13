@@ -61,3 +61,12 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Compatible function selections
+
+Verify a selected generic declaration against a complete, possibly wider
+expected callable. Substitute the committed arguments before comparing the
+callable to the target. Keep the selected instance and the expression result
+identical to the substitution, not the target. Test widening a pure function
+to an effectful context and reject the converse, changed arguments and a
+fabricated widened instance. Keep unknown variance outside the comparison.
