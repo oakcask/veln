@@ -426,6 +426,25 @@ test(function_values_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized name: 1")),
     assertion(sub_string(Summary,_,_,_,"contextual name: 1")).
 
+callable_facts(Facts) :- module_facts("fn pick<A, B>(x: B, y: A) -> B\n  x\nend\nfn many(x: Bool, ys: ...Int) -> Bool\n  x\nend\nfn choose() -> fn(Int, Bool) -> Int\n  let original = many\n  pick\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(ordered_callable_selection) :-
+    callable_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized name: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual name: 1")).
+
+test(corrupt_callable_selection, [forall(member(Change,[order,argument,arity,committed,variadic])),
+        throws(error(invalid_certificate(test,_,reference(_,_,_)),_))]) :-
+    callable_facts(Facts),
+    ( Change == order -> Old = binders(D,['A','B'],none), Bad = binders(D,['B','A'],none)
+    ; Change == variadic -> Old = node(F,N,name([many]),[],none,fn([bool],some(int),bool,E),[]),
+        Bad = node(F,N,name([many]),[],none,fn([bool,int],none,bool,E),[])
+    ; Old = value_instance(N,[bool,int],T),
+      ( Change == argument -> Bad = value_instance(N,[int,bool],T)
+      ; Change == arity -> Bad = value_instance(N,[bool],T)
+      ; Bad = value_instance(N,[bool,int],fn([int,bool],none,bool,effects([]))) ) ),
+    selectchk(Old,Facts,Bad,Changed), certificate(Changed,_).
+
 test(helper_from_source) :-
     module_facts("fn convert(x: Int) -> String\n  int_to_string(x)\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> String\n  1\nend\n",Facts),
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"contextual call: 1")).
@@ -457,7 +476,7 @@ test(corrupt_reference, [forall(member(case(Key,Effects,Type),[
 test(corrupt_value_argument, [throws(error(invalid_certificate(test,2,reference(_,_,_)),_))]) :-
     T = fn([int],none,int,effects([])), B = rigid(key,t),
     certificate([signature(1,f,[],T,[],false),node(1,2,name([id]),[],T,T,[]),
-        reference(2,3),value_instance(2,[bool],T),signature(3,id,[param(x,x,false,B)],B,[],false)],_).
+        reference(2,3),binders(3,[t],none),value_instance(2,[bool],T),signature(3,id,[param(x,x,false,B)],B,[],false)],_).
 
 test(initializers_from_source) :-
     module_facts("fn width() -> {x: Int}\n  {y: true, x: 0}\nend\nfn failed() -> {x: Int}\n  {x: true}\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),

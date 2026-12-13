@@ -135,7 +135,7 @@ A function type parameter may be variadic by writing `...T` as the final
 parameter type. The marker is not an ordinary type constructor and is rejected
 outside function declaration parameter syntax and function type parameter
 syntax. Inside a function body, a variadic declaration parameter is bound as
-`List<T>`.
+`List<T>`. The [value rule `synth_reference`](typing/README.md#function-value-selection) checks that the callable retains `...T`.
 
 Record type field lists may include a trailing comma, as in
 `{name: String, count: Int,}`.
