@@ -52,3 +52,12 @@ function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+### Vector elements
+
+Model homogeneous nonempty vectors by synthesizing a common element from
+all child results. Check contextual vectors, including the empty case, with
+the required element at each position. Compare scalar disagreements against
+body failure; distinguish missing elements, unresolved empty vectors and
+cases requiring a composite join. Exercise child and result mutations and
+report the corpus coverage change separately from dictionary inference.
