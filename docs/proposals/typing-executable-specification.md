@@ -60,3 +60,14 @@ composite slots beyond direct callable result chains, constructor and collection
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Contextual local source constructors
+
+Use a complete local ADT expectation to select a bare or type-qualified
+variant, excluding ordinary calls and resolved function references. Derive
+its ordered payload types from the declaration. Require assignment to each
+position, consistent recorded hints, empty invocation effects and the
+matching singleton, including phantom arguments. Check nullary, recursive
+and generic constructors, failed payloads, corrupted observations and a
+missing declaration. Leave unknown variance, wrong arity and imported
+constructors unsupported rather than reconstructing name resolution.
