@@ -779,6 +779,12 @@ than comparing source-local IDs. It checks selected observations, not IR
 or diagnostic equality. Up to depth two the generator also combines a saved
 `Ok` and `?` with each of those carriers or another saved success. These
 programs return `Result<(), String>` so that propagation itself is valid.
+At the same bound, each [constructor pattern](#constructor-pattern-evidence)
+can precede or follow every other carrier in this sample, including another
+pattern. The two list choices select the head or the head of the tail and
+keep a clean integer in the other position. The wildcard arm returns the
+same refused input. Without the independent caller both slots must remain
+unresolved; the clean position must not leak into the selected path.
 
 At each positive depth the generator also builds a [closed chain](#closed-private-wrappers)
 of that many private functions. Without a second caller all wrapper results

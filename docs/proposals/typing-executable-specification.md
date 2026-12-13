@@ -62,11 +62,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Generated constructor paths
-
-Compose the [builtin pattern selectors](../specification/typing/README.md#constructor-pattern-evidence)
-with alias, field, branch and success transport. Keep both arms dependent on
-the refused producer. Check refusal alone and alongside an independent
-caller under declaration and call reordering. Use the existing reducer and
-seeded bounded runs; require formatted source for every path.

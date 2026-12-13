@@ -37,8 +37,10 @@ level(Rules,Seed,N,Literals) :-
     ( between(1,2,N) ->
         forall(maplist(choice([block,conditional,arm]),Steps),
             run_case(Rules,Seed,private,Steps)),
-        forall((maplist(choice([success,alias,select,destructure,block,conditional,arm]),Steps),
-                memberchk(success,Steps)), run_case(Rules,Seed,private,Steps))
+        Patterns = [some,ok,err,head,nested],
+        append(Patterns,[success,alias,select,destructure,block,conditional,arm],Choices),
+        forall((maplist(choice(Choices),Steps),once((member(K,Steps),memberchk(K,[success|Patterns])))),
+            run_case(Rules,Seed,private,Steps))
     ; true ).
 
 choice(Options,Step) :- random_permutation(Options,Order), member(Step,Order).
@@ -153,6 +155,20 @@ carry(Kind,state(N,Lines,X,Before),state(M,More,Y,After)) :-
     carrier(Kind,X,Y,Line,Path), string_concat(Lines,Line,More),
     append(Before,Path,After).
 transport(R,Kind,E,F) :- derive(R,transport(Kind,E,F),_).
+% The wildcard also returns the refused input. Neither arm may introduce
+% a clean caller, even when a different position contains a literal.
+projection(some,"Option<Int>","Some(~s)","Some(x)",[pack(some)],[unpack(some)]).
+projection(ok,"Result<Int, String>","Ok(~s)","Ok(x)",[ok],[unpack(ok)]).
+projection(err,"Result<String, Int>","Err(~s)","Err(x)",[err],[unpack(err)]).
+projection(head,"List<Int>","Cons(~s, Cons(42, Nil))","Cons(x, _)",[pack(head)],[unpack(head)]).
+projection(nested,"List<Int>","Cons(42, Cons(~s, Nil))","Cons(_, Cons(x, _))",
+           [pack(head),pack(tail)],[unpack(tail),unpack(head)]).
+
+carrier(K,X,Y,Line,Path) :-
+    projection(K,T,Ctor,Pattern,Build,Select), format(string(V),Ctor,[X]),
+    append([Build,[alias],Select,[match_binding,arm,alias]],Path),
+    format(string(Line),'\tlet r~s: ~s = ~s~n\tlet ~s = match r~s~n\t\t~s => x~n\t\t_ => ~s~n\tend~n',
+           [Y,T,V,Y,Y,Pattern,X]).
 carrier(success,X,Y,Line,[ok,alias,try,alias]) :-
     format(string(Line),'\tlet r~s: Result<Int, String> = Ok(~s)~n\tlet ~s = r~s?~n',[Y,X,Y,Y]).
 carrier(block,X,Y,Line,[block,alias]) :-
