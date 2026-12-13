@@ -53,3 +53,12 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+## Contextual prelude resolution
+
+Before checking contextual helpers, publish the selected helper name at its
+callee ID in a new fact version. Never infer selection from the last path
+segment: bare names can be shadowed and qualified calls require authorization.
+Keep ordinary declarations separate. Check old headers, malformed identities,
+shadowing, and deterministic whole-corpus transport without counting the
+selection alone as typing evidence.
