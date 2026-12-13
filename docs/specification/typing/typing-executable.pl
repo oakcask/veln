@@ -1,5 +1,6 @@
 :- use_module('typing-comparison.pl').
 :- use_module('typing-model.pl').
+:- use_module('typing-coverage.pl').
 :- use_module('certificates.pl').
 :- use_module('typing-rules-export.pl').
 :- use_module('../executable-spec-source.pl').
@@ -11,15 +12,27 @@ main(Args) :-
     source_file(main(_), Source),
     file_directory_name(Source, Directory),
     directory_file_path(Directory, 'type-relations.pl', Path),
-    ( Args == ['--certificates'] -> Limit = 25 ; Limit = 10 ),
+    ( memberchk(Args,[['--certificates'],['--coverage']]) -> Limit = 25 ; Limit = 10 ),
     call_with_time_limit(Limit, run(Args, Directory, Path)).
 
+run(['--coverage'], Directory, Path) :- !,
+    read_rules(Path,Rules), measure(Rules,exercise(Directory),Used,Missing), report_coverage(Used,Missing).
 run(['--certificates'], _, Path) :- !,
     read_rules(Path, Rules), check_certificates(Rules, user_input).
 run(['--compare'], Directory, Path) :- !, read_rules(Path, Rules), compare_compiler(Rules, Directory).
 run(['--rules'], _, Path) :- !, export_rules(Path, current_output).
 run(['--check'], Directory, Path) :- !,
     read_rules(Path, Rules),
+    fixtures(Directory, Rules).
+run(_, _, _) :-
+    writeln(user_error, 'usage: swipl -q -s docs/specification/typing/typing-executable.pl -- --check|--rules|--compare|--certificates|--coverage'),
+    halt(2).
+
+exercise(Directory,Rules) :-
+    with_output_to(string(_),fixtures(Directory,Rules)),
+    check_certificates(Rules,user_input).
+
+fixtures(Directory,Rules) :-
     directory_file_path(Directory, 'typing-fixtures/assignable', Root),
     maplist(check_group(Root, Rules), [accepted, rejected, unmodeled]),
     directory_file_path(Directory, 'typing-fixtures/bounds', Bounds),
@@ -28,9 +41,6 @@ run(['--check'], Directory, Path) :- !,
     maplist(check_group(Rows, Rules), [accepted, rejected, unmodeled]),
     directory_file_path(Directory, 'typing-fixtures/expressions', Expressions),
     maplist(check_group(Expressions, Rules), [accepted, rejected, unmodeled]).
-run(_, _, _) :-
-    writeln(user_error, 'usage: swipl -q -s docs/specification/typing/typing-executable.pl -- --check|--rules|--compare|--certificates'),
-    halt(2).
 
 check_group(Root, Rules, Expected) :-
     directory_file_path(Root, Expected, Directory),

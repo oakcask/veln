@@ -63,8 +63,8 @@ jobs:
         run: target/debug/veln-repo-typing-oracle --corpus > "$RUNNER_TEMP/typing-facts.pl"
       - name: Check the versioned reader and round trip accepted and rejected calls
         run: swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
-      - name: Validate the corpus, check expression certificates and report coverage
-        run: timeout 30s swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --certificates < "$RUNNER_TEMP/typing-facts.pl" >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate the corpus, check certificates and report expression and rule coverage
+        run: timeout 30s swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage < "$RUNNER_TEMP/typing-facts.pl" >> "$GITHUB_STEP_SUMMARY"
       - name: Compare independent exports to detect unstable typing IDs or ordering
         run: target/debug/veln-repo-typing-oracle --corpus | cmp "$RUNNER_TEMP/typing-facts.pl" -
         shell: bash

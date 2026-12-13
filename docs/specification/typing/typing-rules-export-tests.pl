@@ -1,7 +1,24 @@
 :- use_module('typing-rules-export.pl').
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
+:- use_module('typing-coverage.pl').
 :- begin_tests(typing_rules).
+
+exercise_proofs(Rules) :-
+    index_rules(Rules,Index),
+    forall(between(1,2,_),once(derive(Index,assignable(int,int),_))),
+    \+ derive(Index,assignable(int,string),_).
+
+no_proofs(_).
+
+test(completed_proofs_only) :-
+    Rules = [rule(failed,assignable(A,B),[exact(int,int),exact(A,B),exact(string,int)]),
+             rule(outer,assignable(T,T),[exact(string,string)]),
+             rule(partial,exact(int,int),[]),rule(inner,exact(string,string),[])],
+    measure(Rules,exercise_proofs,Used,Missing),
+    assertion(Used == [inner,outer]), assertion(Missing == [failed,partial]),
+    measure(Rules,no_proofs,Again,All),
+    assertion(Again == []), assertion(All == [failed,inner,outer,partial]).
 
 project(Source, Text) :-
     setup_call_cleanup(tmp_file_stream(text, Path, Stream),
