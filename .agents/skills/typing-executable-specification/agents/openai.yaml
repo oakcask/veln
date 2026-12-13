@@ -1,0 +1,4 @@
+interface:
+  display_name: "Executable Typing Specification"
+  short_description: "Check typing changes against independent rules and fixtures"
+  default_prompt: "Use $typing-executable-specification to review the typing judgement, rule view, fixture changes and compiler comparison."

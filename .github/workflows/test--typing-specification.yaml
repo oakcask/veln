@@ -23,26 +23,8 @@ on:
       - docs/specification/typing/**
       - workflow-scripts/check-typing-executable.mjs
       - workflow-scripts/install-ubuntu-packages.mjs
+  # Required PR checks must also finish for changes outside the push filter.
   pull_request:
-    paths:
-      - .github/workflows/test--typing-specification.yaml
-      - Cargo.lock
-      - Cargo.toml
-      - crates/veln-ast/**
-      - crates/veln-cli/tests/toolchain_cases/**
-      - crates/veln-sema/**
-      - crates/veln-source/**
-      - crates/veln-stdlib/veln/**
-      - crates/veln-syntax/**
-      - examples/**
-      - rust-toolchain.toml
-      - tools/veln-repo-typing-oracle/**
-      - docs/specification/executable-spec-source.pl
-      - docs/specification/effects.md
-      - docs/specification/types.md
-      - docs/specification/typing/**
-      - workflow-scripts/check-typing-executable.mjs
-      - workflow-scripts/install-ubuntu-packages.mjs
 
 permissions:
   contents: read
@@ -64,7 +46,14 @@ jobs:
       - name: Check the versioned reader and round trip accepted and rejected calls
         run: swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
       - name: Validate the corpus, check certificates and report expression and rule coverage
-        run: timeout 30s swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage < "$RUNNER_TEMP/typing-facts.pl" >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        run: timeout 30s swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --coverage < "$RUNNER_TEMP/typing-facts.pl" | tee "$RUNNER_TEMP/typing-coverage.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain rule and expression coverage for comparison across revisions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: typing-coverage-${{ github.sha }}
+          path: ${{ runner.temp }}/typing-coverage.md
+          if-no-files-found: error
       - name: Compare independent exports to detect unstable typing IDs or ordering
         run: target/debug/veln-repo-typing-oracle --corpus | cmp "$RUNNER_TEMP/typing-facts.pl" -
         shell: bash

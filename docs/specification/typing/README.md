@@ -50,6 +50,11 @@ IDs in sorted order. The denominator is every projected rule. Repeated proofs
 count once. A premise explored only in an abandoned derivation does not count.
 A check that stops at the first proof need not exercise other applicable rules.
 
+The typing workflow retains the same Markdown summary as a
+`typing-coverage-<revision>` artifact. When comparing two revisions, inspect
+both denominators, the missing IDs and the unsupported expression categories:
+a changed corpus or a new rule can lower a percentage without losing checks.
+
 This measures execution, not the number of accepted expressions. It includes
 auxiliary goals and finite lookup table construction, even when the subsequent
 expression is unsupported. It excludes separate compiler comparisons, property

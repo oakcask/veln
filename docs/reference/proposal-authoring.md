@@ -43,6 +43,16 @@ verification routes does not require those checks to pass before Ready.
 Do not add prototype, measurement, or passing-test prerequisites merely to
 increase confidence or satisfy the requirement for verifiable behavior.
 
+For changes to typing, inference or admission behavior, include the
+[executable typing model](../specification/typing/README.md) rule delta and
+accepted and rejected fixtures in the completion conditions. Identify the
+judgement and the observation that distinguishes old from new behavior.
+Review the generated rule diff at completion. If the rule already specifies
+the intended behavior, identify it and show the distinguishing fixture
+instead of editing a correct rule. If a boundary is unmodeled, explain the
+limit and require independent evidence there; an unsupported node does not
+verify a change.
+
 Pre-Ready feasibility evidence is justified only when an unresolved question
 prevents choosing the public API, semantics, or scope. Name that question and
 explain which design choice changes with the possible findings. Bound the
