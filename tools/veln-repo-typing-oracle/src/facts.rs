@@ -50,6 +50,28 @@ fn form(expr: &Expr, body: &Body) -> String {
     .into()
 }
 
+fn nested_lets(out: &mut impl Write, lines: &[BodyLine]) -> io::Result<()> {
+    for line in lines {
+        match &line.kind {
+            BodyLineKind::Let {
+                pattern,
+                annotation,
+                expr,
+                ..
+            } => writeln!(
+                out,
+                "fact(decompose({},{},{})).",
+                expr.node_id.as_u32(),
+                annotation.is_some(),
+                pattern_term(pattern)
+            )?,
+            BodyLineKind::Defer { body, .. } => nested_lets(out, body)?,
+            BodyLineKind::Expr { .. } => {}
+        }
+    }
+    Ok(())
+}
+
 fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {
     let mut stack = vec![root];
     while let Some(e) = stack.pop() {
@@ -75,6 +97,22 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
             "fact(node({owner},{id},{},{children},{expected},{actual},{effects})).",
             form(e, b)
         )?;
+        match &e.kind {
+            ExprKind::Match { arms, .. } => {
+                for arm in arms {
+                    writeln!(
+                        out,
+                        "fact(arm({id},{},{})).",
+                        arm.expr.node_id.as_u32(),
+                        pattern_term(&arm.pattern)
+                    )?;
+                }
+            }
+            ExprKind::Begin { body, .. } | ExprKind::BranchBody { body, .. } => {
+                nested_lets(out, body)?
+            }
+            _ => {}
+        }
         if let Some(helper) = b.prelude_helpers.get(&key) {
             writeln!(out, "fact(helper({id},{})).", atom(helper))?;
         }
@@ -137,12 +175,17 @@ fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::R
                 ..
             } => {
                 let name = match &pattern.kind {
-                    veln_ast::PatternKind::Binding(n) => format!(
-                        "binding({},{})",
-                        atom(&pattern.node_id.display("pattern")),
-                        atom(n)
-                    ),
-                    _ => "pattern".into(),
+                    veln_ast::PatternKind::Binding(_) => pattern_term(pattern),
+                    _ => {
+                        writeln!(
+                            out,
+                            "fact(decompose({},{},{})).",
+                            expr.node_id.as_u32(),
+                            annotation.is_some(),
+                            pattern_term(pattern)
+                        )?;
+                        "pattern".into()
+                    }
                 };
                 (
                     format!(
@@ -251,7 +294,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
 }
 pub fn run(mode: &str) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(5).")?;
+    writeln!(out, "typing_facts(6).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,

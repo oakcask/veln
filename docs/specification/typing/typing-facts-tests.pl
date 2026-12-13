@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v5.pl').
+:- use_module('typing-facts-v6.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -20,21 +20,33 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(4).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(5).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
+        "fact(arm(1,2,variant([x],[bogus]))).", "fact(decompose(1,none,wildcard)).",
+        "fact(decompose(1,false,fields([binding(x,y)]))).",
         "fact(helper(2,[])).", "fact(helper(1,'')).", "fact(reference(1,-1)).", "fact(value_instance(2,[int],int)).",
         "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v5,_),_))]) :-
+        throws(error(domain_error(typing_facts_v6,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
     setup_call_cleanup(open_string("fact(source('a\\'b\\\\c\\xa\\λ',1)).", S),
                        read_fact(S,source('a\'b\\c\nλ',1)), close(S)).
+
+test(pattern_origins) :-
+    module_facts("fn inspect(x: Option<{a: Int}>) -> Int\n  match x\n    Some({a: y}) => y\n    None => 0\n  end\nend\nfn select(x: {a: Int}) -> Int\n  let {a: v} = x\n  v\nend\n",Facts),
+    memberchk(node(_,M,match,[_,A,B],_,_,_),Facts),
+    memberchk(arm(M,A,variant(['Some'],[fields([a-binding(Y,y)])])),Facts),
+    memberchk(arm(M,B,variant(['None'],[])),Facts),
+    memberchk(node(_,A,local(Y,y),[],_,int,[]),Facts),
+    memberchk(decompose(I,false,fields([a-binding(V,v)])),Facts),
+    memberchk(root(F,let(pattern,none),I),Facts),
+    memberchk(node(F,_,local(V,v),[],_,int,[]),Facts), Y \== V.
 
 test(prelude_resolution) :-
     module_facts("fn f(xs: Vec<Int>) -> Int\n vec_len(xs)\nend\n", Facts),
@@ -110,7 +122,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(5).'),
+    with_output_to(string(Text), (writeln('typing_facts(6).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
