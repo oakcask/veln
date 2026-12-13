@@ -15,3 +15,22 @@ main([Family]) :-
 
 expected(rows,Rules,Expected) :- row_results(Rules,Expected).
 expected(types,Rules,Expected) :- type_results(Rules,_,Expected).
+expected(admission,Rules,Expected) :-
+    findall(Key-Result,(sample_input(E),flow_result(Rules,E,Key,Result)),Expected).
+
+sample_input(evidence(Path,T,S)) :-
+    member(Path,[[],[x],[y],[payload(ok),x],[x,payload(ok)],[x,x,x,x,x,x,x,x],
+                 [payload(some)],[payload(ok)],[payload(err)],[payload(head)],[payload(tail)]]),
+    type_terms:primitive(T), member(S,[accepted,rejected,recovery]).
+
+flow_result(Rules,E,constraint(E,T),Result) :-
+    E = evidence(_,T,_), outcome(Rules,constraint(E,T),Result).
+flow_result(Rules,E,transfer(K,E,Output),accepted) :-
+    member(K,[alias,destructure,match_binding,block,conditional,arm,wrapper,parameter,result,caller,
+              callback(direct),callback(local),try,member(x),member(y),select(x),select(y),
+              ok,err,pack(some),pack(head),pack(tail),unpack(ok),unpack(err),unpack(some),
+              unpack(head),unpack(tail)]),
+    findall(O,(derive(Rules,transport(K,E,O),_),type_terms:modeled_feature(O)),Outputs),
+    ( Outputs == [] -> Output = none
+    ; Outputs = [Output] -> true
+    ; throw(error(ambiguous_transport(K,E,Outputs),_)) ).
