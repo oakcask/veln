@@ -121,7 +121,10 @@ fn infer_private_try(
                 )
             }),
             recovery_only: inner_outcome.recovery_only,
-            selected_constraints: None,
+            selected_constraints: inner_outcome
+                .selected_constraints
+                .as_ref()
+                .map(|constraints| private_payload_constraints(constraints, 0)),
             needs_constructor_context: false,
         },
         None if inner_type == Type::Unknown => PrivateExprInference::successful(Type::Unknown),

@@ -58,7 +58,12 @@ fn infer_private_constructor_payload(
         field,
         &payload_context.expected,
     );
-    let (inferred_actual, constraints) = plan.infer(arg, &payload_context.expected, context);
+    let (inferred_actual, constraints) = plan.infer(
+        arg,
+        &payload_context.expected,
+        constructor.variant.kind == crate::adt::descriptors::AdtVariantKind::ResultOk,
+        context,
+    );
     let Some(inferred_actual) = inferred_actual else {
         return constraints;
     };
@@ -246,6 +251,7 @@ impl PrivatePayloadInferencePlan {
         &self,
         arg: &Expr,
         payload_expected: &Type,
+        success_payload: bool,
         context: &mut PrivateSignatureInferContext<'_, '_>,
     ) -> (Option<Type>, crate::semantic_model::ResultRecovery) {
         let outcome = if self.direct_joining_parameter
@@ -260,7 +266,13 @@ impl PrivatePayloadInferencePlan {
         // Only value-dependent negative evidence is transported. Ordinary
         // rejected computations still retain the constructor's independently
         // inferred declaration/member recovery, as before.
-        let constraints = outcome.selected_constraints.clone().unwrap_or_default();
+        let constraints = if success_payload && outcome.recovery_only.has_recovery() {
+            // A refused explicit result can have exactly the written success
+            // type. Preserve its provenance for later selection by `?`.
+            outcome.recovery_only.clone()
+        } else {
+            outcome.selected_constraints.clone().unwrap_or_default()
+        };
         if !outcome.may_contribute || outcome.recovery_only.has_recovery() {
             return (None, constraints);
         }
