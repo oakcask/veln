@@ -226,7 +226,7 @@ pub(crate) fn collect_private_callback_let_bindings(
     let mut recovery_only = crate::semantic_model::ResultRecovery::default();
     let mut selected_constraints = None;
     let ty = if let Some(ty) = annotation_type {
-        if adt::propagation_result_parts(&ty).is_some() {
+        if expression_outcome::annotated_payload_carrier(&ty) {
             // Read only payload provenance. A probe must not commit any
             // contextual completions back into the caller's bindings.
             bindings.begin_inference_transaction();

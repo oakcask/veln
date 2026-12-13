@@ -88,6 +88,14 @@ impl PrivateExprInference {
     }
 }
 
+// A builtin annotation determines the carrier shape, not whether a
+// selected payload is independent evidence for an omitted signature.
+pub(super) fn annotated_payload_carrier(ty: &Type) -> bool {
+    adt::propagation_result_parts(ty).is_some()
+        || adt::option_part(ty).is_some()
+        || adt::list_part(ty).is_some()
+}
+
 // Constructor selectors use decimal ordinals in the same sparse path tree as
 // record selectors. Source record identifiers cannot be decimal ordinals, so
 // nested record/payload paths remain distinct without changing shared facts.
