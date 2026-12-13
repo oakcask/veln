@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(1). Add a new version for a changed shape.
-:- module(typing_facts_v1, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(2). Add a new version for a changed shape.
+:- module(typing_facts_v2, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(1) -> true
+    ( Header == typing_facts(2) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v1, Term),
+    ; throw(error(domain_error(typing_facts_v2, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -33,17 +33,18 @@ valid(decision(Id, Target, Arity, Admitted, Evidence)) :-
 uint(N) :- integer(N), N >= 0.
 boolean(B) :- memberchk(B, [false,true]).
 atoms(Names) :- maplist(atom, Names).
-param(param(Name, Rest, T)) :- atom(Name), boolean(Rest), optional(T).
+param(param(Key, Name, Rest, T)) :- atom(Key), atom(Name), boolean(Rest), optional(T).
 row(bind(Name, Labels)) :- atom(Name), atoms(Labels).
 evidence(evidence(Id,S)) :- uint(Id), memberchk(S, [accepted,rejected,recovery]).
 root_form(expr).
 root_form(let(Target, Annotation)) :- target(Target), annotation(Annotation).
 target(pattern).
-target(binding(Name)) :- atom(Name).
+target(binding(Key, Name)) :- atom(Key), atom(Name).
 annotation(none).
 annotation(some(T)) :- atom(T).
 form(K) :- memberchk(K, [missing,hole,string,int,float,bool,unit,call,handle,decode,encode,
                          validate,try,dict,vec,match,if,begin,branch]).
+form(local(Key, Name)) :- atom(Key), atom(Name).
 form(name(Path)) :- atoms(Path).
 form(apply(Types)) :- atoms(Types).
 form(perform(Path, Op)) :- atoms(Path), atom(Op).

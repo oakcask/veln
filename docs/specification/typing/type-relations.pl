@@ -123,5 +123,8 @@ rule(synth_float,  synth(_,literal(float),float,row([],[])), []).
 rule(synth_bool,   synth(_,literal(bool),bool,row([],[])), []).
 rule(synth_string, synth(_,literal(string),string,row([],[])), []).
 rule(synth_unit,   synth(_,literal(unit),unit,row([],[])), []).
+% The environment projects the binding selected by name resolution, not a
+% candidate with the same spelling. Looking up a value has no direct effects.
+rule(synth_local, synth(bound(Key,T),local(Key),T,row([],[])), []).
 rule(check_synth, check(Env,Expr,Expected,Row),
      [synth(Env,Expr,Actual,Row),assignable(Actual,Expected)]).

@@ -23,7 +23,7 @@ the domain. Report unmodeled pairs separately; never count them as agreement.
 
 ## Extend local expression certificates
 
-Extend the [literal checker](../specification/typing/README.md#local-expression-certificates)
+Extend the [expression checker](../specification/typing/README.md#local-expression-certificates)
 to check [inference](../specification/types.md#inference-rules) against
 [versioned module facts](../specification/typing/README.md#versioned-typing-facts).
 For each new family derive the result from resolved inputs and child facts.
@@ -36,12 +36,9 @@ Target 60% of all emitted expression nodes across the planned families.
 Keep the full denominator, with missing and unsupported cases distinct from
 success. Report coverage and ledger changes with each expansion.
 
-For local references and annotated bindings, retain declaration keys in the
-next [wire version](../specification/typing/README.md#versioned-typing-facts).
-Compare reads with the selected parameter or binding, including a captured
-binding and its same-name replacement. Do not reconstruct scope from the
-spelling of the reference. Distinguish absent declaration or type facts
-from a failed compatibility judgement.
+Extend local reads beyond scalar bindings as each corresponding type family
+is modeled. Cover variadic parameter bindings and nested declarations not
+represented by a single-name initializer root.
 
 Other remaining families: calls including
 prelude helpers and generic instantiation, record fields, collection elements,
