@@ -433,7 +433,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 15 reader](typing-facts-v15.pl) reads `typing_facts(15).` followed
+The [version 16 reader](typing-facts-v16.pl) reads `typing_facts(16).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -536,6 +536,10 @@ of a pipeline and its argument evidence includes the injected first operand.
 The right-hand node retains the invocation's own effects, while the binary
 node carries the expression's expected and synthesized types. The right-hand
 call does not have a standalone result.
+`performed(Id,Effect,Operation,Parameters,Result,Admitted)` retains the
+resolved operation's nominal effect identity and complete parameter and
+result types. Its admission bit describes only argument checking, not the
+surrounding body or whether the operation's effect escapes a handler.
 `prelude_scheme(Symbol,Binders,EffectBinder,Callable)` supplies the declaration
 input once per selected source-less generic prelude symbol in a source. It
 preserves declaration order, fixed and variadic parameters, result and
@@ -1003,6 +1007,16 @@ An explicit ordinary application records the solution under the synthetic
 A callback need not have a separately recorded expectation. This comparison
 requires at least one such callback and closed builtin rows. Nested bounds,
 open callback inputs and unresolved labels are outside it.
+
+## Effect operation calls
+
+`synth_perform` checks an already resolved operation's arity and argument
+types. `perform_result` supplies the declared result and the operation's
+nominal effect even when an isolated argument list is refused. The checker
+compares that row to the retained effect only outside enclosing handler and
+invocation contexts, where the effect cannot be removed by an outer decision.
+It leaves incomplete operation signatures and unsupported comparisons open.
+Handler typing, resume and runtime dispatch are not proved by this check.
 
 ## Hole context and recovery
 

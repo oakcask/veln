@@ -429,7 +429,17 @@ impl<'a> FunctionChecker<'a> {
                 args.len(),
             ));
         }
-        self.check_call_arguments(args, &operation.params, None, &origin);
+        let _admission = self.check_call_arguments(args, &operation.params, None, &origin);
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut()
+            && let Some(operation) = crate::typing_oracle::observations::Performed::resolved(
+                &effect_name,
+                &operation,
+                _admission.is_some(),
+            )
+        {
+            body.performed.insert(expr.node_id, operation);
+        }
         self.inferred_effects.push(EffectUse {
             effect: effect_name,
             node_id: expr.node_id,
