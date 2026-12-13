@@ -180,6 +180,15 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                 ty(callable)
             )?;
         }
+        if let Some(constructor) = b.constructors.get(&key) {
+            let owner = nominal_owner(&constructor.identity);
+            writeln!(
+                out,
+                "fact(selected_constructor({id},{owner},{},{})).",
+                atom(&constructor.type_name),
+                atom(&constructor.variant)
+            )?;
+        }
         if let Some(operation) = b.schema_operations.get(&key) {
             let shape = match &operation.shape {
                 SchemaShape::BinaryDecode(record) => format!("binary_decode({})", ty(record)),
@@ -497,11 +506,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(17).")?;
+        writeln!(out, "typing_facts(18).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module, None).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(17).")?;
+    writeln!(out, "typing_facts(18).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -528,7 +537,7 @@ pub fn project(root: &str, file: &str) -> io::Result<()> {
     let parsed = veln_syntax::parse(source);
     let (module, _) = veln_analysis::load_surface_module(&project);
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(17).")?;
+    writeln!(out, "typing_facts(18).")?;
     writeln!(
         out,
         "fact(source({},{})).",
