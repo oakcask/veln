@@ -20,6 +20,27 @@ omit [DecidableEq α] in
 theorem associative (a b c : List α) : compose (compose a b) c = compose a (compose b c) :=
   List.append_assoc ..
 
+theorem compose_inclusion (a b upper : List α) :
+    includes (compose a b) upper = true ↔ includes a upper = true ∧ includes b upper = true := by
+  constructor
+  · intro h
+    refine ⟨(inclusion ..).mpr ?_, (inclusion ..).mpr ?_⟩
+    · exact fun x hx => (inclusion ..).mp h x (List.mem_append.mpr (Or.inl hx))
+    · exact fun x hx => (inclusion ..).mp h x (List.mem_append.mpr (Or.inr hx))
+  · rintro ⟨ha, hb⟩
+    apply (inclusion ..).mpr
+    intro x hx
+    rcases List.mem_append.mp hx with left | right
+    · exact (inclusion ..).mp ha x left
+    · exact (inclusion ..).mp hb x right
+
+theorem compose_monotone {a b c d : List α} (ac : includes a c) (bd : includes b d) :
+    includes (compose a b) (compose c d) := by
+  apply (compose_inclusion ..).mpr
+  refine ⟨transitive ac ((inclusion ..).mpr ?_), transitive bd ((inclusion ..).mpr ?_)⟩
+  · exact fun x hx => List.mem_append.mpr (Or.inl hx)
+  · exact fun x hx => List.mem_append.mpr (Or.inr hx)
+
 def subst (formal : α) (actual row : List α) : List α :=
   row.flatMap fun x => if x = formal then actual else [x]
 
