@@ -36,12 +36,6 @@ Target 60% of all emitted expression nodes across the planned families.
 Keep the full denominator, with missing and unsupported cases distinct from
 success. Report coverage and ledger changes with each expansion.
 
-Before checking variadic calls, preserve the [variadic element type](../specification/types.md)
-in the parameter observations and the existing `param` type slot. Check a
-variadic-only declaration and one after a fixed prefix. Distinguish the
-signature's element type from the body binding's `List<T>` type. Missing
-element information must not shift or replace any fixed parameter type.
-
 Extend local reads beyond scalar bindings as each corresponding type family
 is modeled. Cover variadic parameter bindings and nested declarations not
 represented by a single-name initializer root.

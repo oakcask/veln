@@ -20,13 +20,18 @@ test(escaped_atoms) :-
     setup_call_cleanup(open_string("fact(source('a\\'b\\\\c\\xa\\λ',1)).", S),
                        read_fact(S,source('a\'b\\c\nλ',1)), close(S)).
 
-test(module_round_trip) :-
+module_facts(Source, Facts) :-
     process_create('target/debug/veln-repo-typing-oracle', ['--facts'],
                    [stdin(pipe(In)), stdout(pipe(Out)), process(Pid)]),
     setup_call_cleanup(true,
-        ( setup_call_cleanup(true, write(In, "fn id<T>(x: T) -> T\n  x\nend\nfn use_id() -> Int\n  let n: Int = id<Int>(1)\n  n\nend\nfn invalid() -> String\n  id<Int>(\"bad\")\nend\n"), close(In)),
-          read_header(Out),
-          maplist(read_fact(Out), [source('stdin.veln',0),
+        ( setup_call_cleanup(true, write(In, Source), close(In)),
+          read_header(Out), read_fact(Out,source('stdin.veln',0)),
+          maplist(read_fact(Out), Facts), read_fact(Out,end_source),
+          read_term(Out,end_of_file,[]) ),
+        (close(Out), process_wait(Pid,exit(0)))).
+
+test(module_round_trip) :-
+    module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn use_id() -> Int\n  let n: Int = id<Int>(1)\n  n\nend\nfn invalid() -> String\n  id<Int>(\"bad\")\nend\n", [
             signature(F,id,[param(P,x,false,T)],T,[],false), root(F,expr,X),
             node(F,X,local(P,x),[],T,T,[]),
             signature(G,use_id,[],int,[],false), root(G,let(binding(L,n),some('Int')),C),
@@ -37,9 +42,23 @@ test(module_round_trip) :-
             signature(H,invalid,[],string,[],true), root(H,expr,R),
             node(H,R,call,[B,J],string,int,[]), decision(R,id,some(F),true,false,[evidence(J,accepted)]),
             node(H,B,apply(['Int']),[E],none,none,[]), node(H,E,name([id]),[],none,none,[]),
-            node(H,J,string,[],int,string,[]), end_source]),
-          T = rigid(_,'T'), read_term(Out,end_of_file,[]) ),
-        (close(Out), process_wait(Pid,exit(0)))).
+            node(H,J,string,[],int,string,[])]),
+    T = rigid(_,'T').
+
+test(variadic_element_and_body_binding) :-
+    Strings = adt(builtin,'List',[string]),
+    module_facts("fn all(xs: ...String) -> List<String>\n  xs\nend\nfn tail(n: Int, xs: ...String) -> List<String>\n  xs\nend\n", [
+        signature(F,all,[param(P,xs,true,string)],Strings,[],false),
+        root(F,expr,X), node(F,X,local(P,xs),[],Strings,Strings,[]),
+        signature(G,tail,[param(_,n,false,int),param(Q,xs,true,string)],Strings,[],false),
+        root(G,expr,Y), node(G,Y,local(Q,xs),[],Strings,Strings,[])]).
+
+test(variadic_recovery_positions) :-
+    module_facts("fn early(xs: ...Int, y: String) -> String\n  y\nend\nfn duplicate(a: ...Int, b: ...String) -> Int\n  1\nend\n", [
+        signature(F,early,[param(_,xs,true,int),param(P,y,false,string)],string,[],true),
+        root(F,expr,X), node(F,X,local(P,y),[],string,string,[]),
+        signature(G,duplicate,[param(_,a,true,none),param(_,b,true,string)],int,[],true),
+        root(G,expr,Y), node(G,Y,int,[],int,int,[])]).
 
 :- end_tests(typing_facts).
 
