@@ -42,11 +42,11 @@ pending dictionary and function initializers. Check composite expectations
 as the corresponding assignment families become available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to unequal composite arguments and callback signatures. Cover nominal effects and
+to unequal composite arguments and nonexact callback signatures. Cover nominal effects and
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
-Other remaining families include ordinary generic prelude helpers and instantiation beyond committed first-order single-binder calls,
+Other remaining families include ordinary generic prelude helpers and generic applications with record templates, nonprimitive written arguments or no committed instance,
 composite record expectations, refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
 nonexact, variadic and multi-binder function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and source constructor pattern bindings.

@@ -601,19 +601,23 @@ the selected type without changing the record.
 
 ## Committed generic instances
 
-For a fixed-arity call with one committed type argument and no effect
-arguments, `instance_binder` and `instance_adt` substitute through the
-parameter and result types. The declaration must expose exactly one rigid
-identity in a template of primitives, that binder and nominal applications.
-Check the instance result and the call result separately. For a primitive
-explicit application, the type argument must also equal the written one.
-For an inferred application, allow absent argument contexts, but require
-an exact accepted argument or matching expected result at a position whose
-template contains the binder before counting the admission check. A reported
-instance alone is not evidence for the choice. These checks do not decide
-whether a wider solution should have been preferred. Multiple binders,
-missing instances and nonprimitive explicit arguments remain outside this
-judgement.
+For a fixed-arity ordinary generic call, pair the committed arguments with
+binders in declaration order. Each name must select one rigid identity in
+the signature. `instance_first` and `instance_later` replace that identity
+without recursively substituting in the replacement. `instance_adt` descends
+through nominal arguments and `instance_callback` through fixed callback
+parameters and results, preserving the closed builtin row. For example,
+`pick<A, B>(x: B, y: A) -> B` with `<Bool, Int>` takes `Int` then `Bool`
+and returns `Int`. See the [simultaneous substitutions](typing-fixtures/expressions/accepted/ordered.pl).
+
+Check the instance result and the call result separately. Each explicit
+primitive argument must equal the corresponding written type. For inferred
+applications, allow absent argument contexts but require an exact accepted
+argument or matching expected result involving **each** binder before counting
+admission. A matching argument for `A` alone does not justify `B`. The check
+does not decide whether a wider solution should have been preferred. Unused
+or ambiguous binders, effect arguments, missing instances and nonprimitive
+written types remain outside this judgement.
 
 ## Direct calls
 

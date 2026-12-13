@@ -181,12 +181,18 @@ rule(check_conditional, check([],conditional(Cs,Ts,T),T,row([],[])),
 
 % Replace occurrences of one declaration binder, not namesakes at the call site.
 rule(instance_binder, instantiate(B,X,B,X), []).
+% Look up the original rigid, never substitute again inside its replacement.
+rule(instance_first, instantiate([B|_],[X|_],B,X), []).
+rule(instance_later, instantiate([_|Bs],[_|Xs],rigid(K,N),T),
+     [instantiate(Bs,Xs,rigid(K,N),T)]).
 rule(instance_int, instantiate(_,_,int,int), []).
 rule(instance_string, instantiate(_,_,string,string), []).
 rule(instance_unit, instantiate(_,_,unit,unit), []).
 rule(instance_bool, instantiate(_,_,bool,bool), []).
 rule(instance_float, instantiate(_,_,float,float), []).
 rule(instance_adt, instantiate(B,X,adt(O,N,As),adt(O,N,Ts)), [instantiate_all(B,X,As,Ts)]).
+rule(instance_callback, instantiate(Bs,Xs,fn(Ps,none,R,Row),fn(Ts,none,T,Row)),
+     [instantiate_all(Bs,Xs,Ps,Ts),instantiate(Bs,Xs,R,T)]).
 rule(instance_empty, instantiate_all(_,_,[],[]), []).
 rule(instance_next, instantiate_all(B,X,[A|As],[T|Ts]),
      [instantiate(B,X,A,T),instantiate_all(B,X,As,Ts)]).
