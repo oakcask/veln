@@ -12,6 +12,7 @@ measure(Rules, Run, Used, Missing) :-
     findall(Id,member(rule(Id,_,_),Rules),All), sort(All,Sorted),
     ord_subtract(Sorted,Used,Missing).
 
+record_proof(_,input).
 record_proof(Seen,proof(Id,Children)) :-
     trie_update(Seen,Id,true), maplist(record_proof(Seen),Children).
 

@@ -5,6 +5,7 @@
 :- use_module('typing-model.pl').
 :- use_module('private-flow.pl').
 :- use_module('direct-calls.pl').
+:- use_module('source-variance.pl').
 :- use_module('typing-facts-v13.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
@@ -19,6 +20,7 @@ generate(Depth,Seed) :-
     findall(T-E,(derive(Shuffled,synth([],E,T,row([],[])),_),scalar(T,_,_)),Literals),
     length(Literals,3),
     check_operator_programs(Rules),
+    check_variance_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
 
@@ -50,6 +52,25 @@ operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
 operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
 operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
 operator_probe(prefix('Negate'),[int],float,"-42","Float").
+
+% Generate both directions of a widening at a direct nominal call.
+check_variance_programs(Rules) :-
+    forall((variance_probe(Field,Template), variance_direction(A,AS,B,BS)),
+        ( Decls = [source_adt(box,['T'],[variant(box,Template)])],
+          Actual = adt(owner(resolved,box),box,[A]), Expected = adt(owner(resolved,box),box,[B]),
+          setup_call_cleanup(trie_new(Scope),
+              ( index_source_classes(Scope,Decls),
+                ( once(derive_scoped(Rules,Scope,assignable(Actual,Expected),_)) -> Failed = false
+                ; Failed = true ) ), trie_destroy(Scope)),
+          format(string(Source),'type Box<T>~n\tBoxed(~s)~nend~n~nfn accept(x: Box<~s>) -> ()~n\t()~nend~n~nfn sample(x: Box<~s>) -> ()~n\taccept(x)~nend~n',
+              [Field,BS,AS]),
+          ( observe(Source,Failed,_) -> true
+          ; throw(error(generated_variance_mismatch(Field,AS,BS,Source),_)) ) )).
+
+variance_probe("T",[parameter(0)]).
+variance_probe("fn(T) -> ()",[fn([parameter(0)],none,unit,effects([]))]).
+variance_direction(record([x-int,y-bool]),"{ x : Int, y : Bool }",record([x-int]),"{ x : Int }").
+variance_direction(record([x-int]),"{ x : Int }",record([x-int,y-bool]),"{ x : Int, y : Bool }").
 
 literal_rule(rule(_,synth(_,literal(_),_,_),_)).
 scalar(int,"Int","42").

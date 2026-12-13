@@ -209,6 +209,17 @@ without taking `assign_refl`, ask `variance('Fixed',invariant)` and
 whereas changing just one to `State` fails the second check, in either
 order. An unknown declaration or unsupported operand is unmodeled.
 
+For direct call certificates, [the source-local pass](source-variance.pl)
+starts each parameter at irrelevant and composes payload positions to a
+least fixed point. Function inputs reverse position, including the rest
+input, and every variant contributes. A missing composed declaration with
+arguments blocks the classification of its dependents. `assign_resolved_source`
+compares the arguments using those classifications. `source_tag_base`,
+`source_set_base`, `source_tag_tag`, `source_tag_set` and `source_set_set`
+add tag containment without weakening the argument comparison. The
+[assignment fixtures](typing-fixtures/assignable/accepted/source-variance.pl)
+exercise this on refined inputs independently of compiler observations.
+
 ### Pure functions
 
 `assign_function` compares fixed inputs in reverse order of assignment

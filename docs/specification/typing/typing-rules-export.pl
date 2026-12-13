@@ -15,7 +15,7 @@ read_rules(Path, Rules) :-
 checked_rule(line(Line, Term), Term, Id) :-
     ( nonvar(Term), Term = rule(Id, Conclusion, Premises),
       atom(Id), atom_codes(Id, [First | Rest]), between(0'a, 0'z, First),
-      maplist(id_code, Rest), judgement(Conclusion),
+      maplist(id_code, Rest), judgement(Conclusion), functor(Conclusion, Head, _), Head \== source_classes,
       is_list(Premises), maplist(judgement, Premises) -> true
     ; throw(error(invalid_typing_rule(Line, Term), _)) ).
 
@@ -27,7 +27,7 @@ id_code(0'_).
 % vocabulary is exhaustive even for rules not exercised by fixtures.
 judgement(Goal) :-
     nonvar(Goal), functor(Goal, Name, Arity),
-    memberchk(Name/Arity, [operator/4, operator_family/2, numeric_mode/3, numeric_operands/1, assignable/2, variant_member/2, variant_subset/2, mask/2, joined_conditional/2, joined_dictionary/2, joined_column/1,
+    memberchk(Name/Arity, [operator/4, operator_family/2, numeric_mode/3, numeric_operands/1, source_classes/2, source_arguments/3, assignable/2, variant_member/2, variant_subset/2, mask/2, joined_conditional/2, joined_dictionary/2, joined_column/1,
         source_join/4, union_masks/3, selected_tags/4, union_type/4,
         mask_union/3, join/3, meet/3,
         exact/2, variance/2, classify/2, payloads/2, occurrences/2, occurs_in/2,
