@@ -49,16 +49,7 @@ an identified declaration distinct from checked direct calls.
 Other remaining families include prelude helpers and instantiation beyond committed first-order single-binder calls,
 composite record expectations, refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
-function values, constructors, deferred and nonexact propagation, heterogeneous match joins and pattern bindings.
+function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-### Contextual builtin constructor certificates
-
-Use resolved builtin Option, Result and List contexts to derive payload
-expectations and the retained singleton. Require the observed owner to be
-builtin; source constructors may have the same names. Check all payload
-contexts and exact contributions, including swapped positions and corrupted
-results. Keep unavailable owners and nontrivial payload assignments out of
-the count. Do not use this check as evidence of name resolution.

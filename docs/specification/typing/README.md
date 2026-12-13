@@ -420,6 +420,21 @@ the scrutinee when forming the result and reports unsupported joins and
 missing results separately. An incompatible primitive arm requires a failed
 body. The rules do not establish pattern coverage, binding or refinement.
 
+### Contextual builtin constructors
+
+For a complete builtin `Option`, `Result` or `List` expectation,
+`synth_constructor` derives the payload positions and retained singleton.
+The [constructor checker](constructor-certificates.pl) requires a matching
+unqualified or type-qualified name, builtin result ownership and no ordinary
+call decision. It checks the result (including unused parameters), empty
+invocation effects and any recorded payload hints when contributions match
+exactly. A list tail may retain `Nil` or `Cons` at that same list type.
+A payload without a hint can supply its type by synthesis.
+
+This is not a check of name resolution. Nonexact contributions, incomplete
+context, other owners and wrong arity remain unsupported. In particular,
+checked Core can reject arity after a body has retained a constructor type.
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`
