@@ -60,3 +60,16 @@ composite slots beyond direct callable result chains, constructor and collection
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Source variant contribution joins
+
+Use the [resolved declaration](../specification/typing/README.md#versioned-typing-facts)
+to check inferred joins of refinements of one local ADT with identical
+arguments. At an uncontextualized vector, dictionary column, conditional or
+match in a successful body, retain one tag, retain a proper finite subset,
+or produce the base for a complete union. Use nominal identity, not display
+spelling. Require at least two declared variants to distinguish completeness
+from singleton retention. Missing declarations, unequal arguments and failed
+bodies do not establish the join. Test duplicates, permutations, overlap,
+missing metadata and mutations of the reported result. Reuse the finite
+mask union rules rather than enumerating all subsets of a declaration.
