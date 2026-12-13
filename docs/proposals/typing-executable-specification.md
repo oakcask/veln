@@ -47,18 +47,8 @@ open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
 Other remaining families include prelude helpers and generic instantiation,
-record initializers, refined field paths, collection elements,
+composite record expectations, refined field paths, collection elements,
 function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-### Record initializers
-
-For a nonempty record, combine unique labels with child results before
-checking the surrounding context. Preserve extra fields under width
-assignment. Verify each supplied expected field by name, not ordinal, and
-separate checking a complete result from checking compatibility. Missing
-inference facts and duplicate labels do not supply a derivation. Leave `{}`
-to the dictionary judgement. Exercise corrupted child contexts and results,
-width and missing fields, and compare the corpus to the preceding family.
