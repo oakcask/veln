@@ -60,3 +60,12 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Callback-dependent private publication
+
+Compare closed identity wrappers receiving a block with one local nullary
+callback. Distinguish exact or omitted annotations from incompatible rows
+and check argument admission, invocation effects, the committed result and
+the independent caller's annotation. Use local unqualified labels only
+within a single source. Never seed the calculation from a wrapper's own
+inferred return or its caller's observed expression type.
