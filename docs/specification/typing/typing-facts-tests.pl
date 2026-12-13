@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v11.pl').
+:- use_module('typing-facts-v12.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -20,7 +20,7 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(10).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(11).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -33,16 +33,27 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(binders(1,[],none)).", "fact(binders(1,[a],some(1))).", "fact(binders(1,[2],none)).",
         "fact(arm(1,2,variant([x],[bogus]))).", "fact(decompose(1,none,wildcard)).",
         "fact(decompose(1,false,fields([binding(x,y)]))).",
+        "fact(local_target(1,'')).", "fact(local_target(-1,x)).", "fact(local_target(1,2)).",
         "fact(helper(2,[])).", "fact(helper(1,'')).", "fact(reference(1,-1)).", "fact(value_instance(2,[int],int)).",
         "fact(deferred(-1)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v11,_),_))]) :-
+        throws(error(domain_error(typing_facts_v12,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
     setup_call_cleanup(open_string("fact(source('a\\'b\\\\c\\xa\\λ',1)).", S),
                        read_fact(S,source('a\'b\\c\nλ',1)), close(S)).
+
+test(local_callable_target) :-
+    module_facts("fn f() -> Int\n  1\nend\nfn use_it(f: fn() -> Int) -> Int\n  f()\n  let g = f\n  g()\nend\nfn direct() -> Int\n  f()\nend\n",Facts),
+    memberchk(signature(F,use_it,[param(P,f,false,_)],_,_,false),Facts),
+    memberchk(root(F,let(binding(G,g),none),R),Facts),
+    memberchk(node(F,R,local(P,f),[],_,_,_),Facts),
+    findall(N-K,member(local_target(N,K),Facts),Targets),
+    Targets = [A-P,B-G], P \== G,
+    memberchk(node(F,A,name([f]),[],none,none,[]),Facts),
+    memberchk(node(F,B,name([g]),[],none,none,[]),Facts).
 
 test(source_declarations) :-
     module_facts("type Chain<A, B>\n  More(x: B, y: Vec<A>, tail: Chain<A, B>)\n  Empty\nend\ntype Flag\n  On\n  Off\nend\n",Facts),
@@ -520,7 +531,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(11).'),
+    with_output_to(string(Text), (writeln('typing_facts(12).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
