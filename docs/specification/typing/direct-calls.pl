@@ -22,11 +22,11 @@ store(Index,Path,Key,Value) :-
 check_call(Rules,Index,Path,node(F,Id,call,Children,_,Actual,Effects),Status) :-
     ( trie_lookup(Index,decision(Id),decision(Name,some(Key),Arity,Admitted,Evidence)),
       trie_lookup(Index,signature(Key),signature(Name,Params,Return,[])),
-      modeled_feature(literal(Return)), maplist(fixed,Params,Types),
+      modeled_feature(literal(Return)), parameters(Params,Types),
       Children = [Callee|Ids],
       trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
       \+ trie_lookup(Index,instance(Callee),_) ->
-        ( same_length(Ids,Types) -> Count = true ; Count = false ),
+        ( matches_arity(Types,Ids) -> Count = true ; Count = false ),
         ( Count == Arity -> true ; invalid(Path,Id,arity(Count,Arity)) ),
         ( arguments(Index,F,Ids,Types,Evidence,Args) -> true
         ; invalid(Path,Id,arguments(Name,Ids,Types,Evidence)) ),
@@ -41,12 +41,21 @@ check_call(Rules,Index,Path,node(F,Id,call,Children,_,Actual,Effects),Status) :-
           ; invalid(Path,Id,admission(Goal,Decision,Admitted)) ) )
     ; Status = unsupported ).
 
-fixed(param(_,_,false,T),T) :- modeled_feature(literal(T)).
+% A misplaced or duplicate variadic marker is outside this comparison.
+parameters([],[]).
+parameters([param(_,_,true,T)],[rest(T)]) :- modeled_feature(literal(T)).
+parameters([param(_,_,false,T)|Ps],[T|Ts]) :-
+    modeled_feature(literal(T)), parameters(Ps,Ts).
 
-% Evidence covers the matched prefix. Excess arguments are evaluated
-% independently and carry no parameter expectation.
+matches_arity([],[]).
+matches_arity([rest(_)],_).
+matches_arity([_|Ps],[_|Ids]) :- matches_arity(Ps,Ids).
+
+% Only an excess argument of a fixed-arity call lacks a parameter context.
+% A final variadic parameter supplies the same context at every position.
 arguments(_,_,[],_,[],[]).
-arguments(Index,F,[Id|Ids],[T|Types],[evidence(Id,S)|Evidence],[arg(A,S)|Args]) :-
+arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],[arg(A,S)|Args]) :-
+    ( P = rest(T) -> Types = [P] ; T = P, Types = Ps ),
     trie_lookup(Index,node(Id),value(F,_,T,A)),
     arguments(Index,F,Ids,Types,Evidence,Args).
 arguments(Index,F,[Id|Ids],[],[],[arg(A,extra)|Args]) :-

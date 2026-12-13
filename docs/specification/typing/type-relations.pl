@@ -136,3 +136,9 @@ rule(synth_direct, synth(direct(F,Ps,T),call(F,Args),T,row([],[])),
 rule(fixed_empty, fixed_arguments([],[]), []).
 rule(fixed_next, fixed_arguments([P|Ps],[arg(A,accepted)|Args]),
      [assignable(A,P),fixed_arguments(Ps,Args)]).
+
+% Only a final rest parameter can consume zero or more arguments. Each
+% supplied element has its own evidence and must fit the same element type.
+rule(rest_empty, fixed_arguments([rest(_)],[]), []).
+rule(rest_next, fixed_arguments([rest(T)],[arg(A,accepted)|Args]),
+     [assignable(A,T),fixed_arguments([rest(T)],Args)]).

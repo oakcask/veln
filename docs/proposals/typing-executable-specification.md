@@ -41,7 +41,7 @@ is modeled. Cover variadic parameter bindings and nested declarations not
 represented by a single-name initializer root.
 
 Extend the [pure direct call comparison](../specification/typing/README.md#pure-direct-calls)
-to non-scalar, effectful and variadic signatures. Keep calls without an
+to non-scalar and effectful signatures, including variadic ones. Keep calls without an
 identified declaration distinct from checked direct calls.
 
 Other remaining families include prelude helpers and generic instantiation, record fields, collection elements,

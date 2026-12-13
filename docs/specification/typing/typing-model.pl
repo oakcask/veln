@@ -48,6 +48,9 @@ expression_goal(check(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature)
 expression([],literal(K),literal(K)).
 expression(bound(Key,T),local(Ref),local(T)) :- atom(Key), atom(Ref), type_term(T).
 expression(direct(F,Params,T),call(Ref,Args),direct(Params,T,Args)) :-
-    integer(F), integer(Ref), maplist(type_term,Params), type_term(T), maplist(argument,Args).
+    integer(F), integer(Ref), maplist(parameter,Params), type_term(T), maplist(argument,Args).
+
+parameter(rest(T)) :- type_term(T).
+parameter(T) :- type_term(T).
 
 argument(arg(T,Status)) :- type_term(T), memberchk(Status,[accepted,rejected,recovery,extra]).
