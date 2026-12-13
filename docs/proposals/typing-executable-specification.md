@@ -62,3 +62,14 @@ composite slots, constructor and collection members, deferred scopes and postfix
 propagation. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Uncommitted scalar producers
+
+A locally admitted explicit application without a committed ordinary instance
+must not turn its scalar recovery result into accepted evidence. Compare the
+argument status after unambiguous, single-path transport, independently of
+the consuming call's admission. For an unannotated private identity with only
+such rejected, discarded callers and no other references, check both omitted
+slots remain unresolved. Distinguish that negative proof from an unsupported
+slot. Cover the positive and negative rules, corrupt evidence and slots, and
+retain the independent-caller and recursive cases.
