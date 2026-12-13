@@ -554,8 +554,11 @@ impl TypeEnvironment {
         for function in self.functions.iter() {
             symbols.insert_function(
                 function.target_name.clone(),
-                function.params.len() + usize::from(function.callsite),
-                function.variadic.is_some(),
+                // Source variadics are packed into one retained List operand.
+                function.params.len()
+                    + usize::from(function.variadic.is_some())
+                    + usize::from(function.callsite),
+                false,
             );
         }
         // Partial module IR can refer to providers emitted only when linking
