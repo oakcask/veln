@@ -317,6 +317,21 @@ rule(instance_empty, instantiate_all(_,_,[],[]), []).
 rule(instance_next, instantiate_all(B,X,[A|As],[T|Ts]),
      [instantiate(B,X,A,T),instantiate_all(B,X,As,Ts)]).
 
+% Schema resolution and shape derivation precede the expression judgment.
+rule(schema_binary_decode, schema_signature(binary_decode(Record),decode,
+     [adt(owner(resolved,'ByteView'),'ByteView',[]),adt(owner(resolved,'ByteOffset'),'ByteOffset',[])],
+     adt(owner(resolved,'DecodeStep'),'DecodeStep',[Record])), []).
+rule(schema_binary_encode, schema_signature(binary_encode(Record),encode,[Record],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),
+                          adt(owner(resolved,'EncodeError'),'EncodeError',[])])), []).
+rule(schema_neutral_encode, schema_signature(neutral_encode(Record),encode,[Record],
+     adt(builtin,'Result',[Record,string])), []).
+rule(schema_validate_refined, schema_signature(refined_validate(Erased,Refined),validate,
+     [Erased,adt(owner(resolved,'ByteOffset'),'ByteOffset',[])],
+     adt(builtin,'Result',[Refined,adt(owner(resolved,'DecodeError'),'DecodeError',[])])), []).
+rule(schema_checked_operands, schema_admission(Shape,Args,Result),
+     [schema_signature(Shape,_,Params,Result),inputs(Params,Args)]).
+
 % Projection survives even when the error cannot be propagated.
 rule(try_deferred, propagation_scope(deferred,forbidden), []).
 rule(try_ordinary, propagation_scope(ordinary,permitted), []).

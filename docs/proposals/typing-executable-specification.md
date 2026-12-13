@@ -77,8 +77,8 @@ checked direct calls.
 Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance beyond [recovered primitive contexts](../specification/typing/README.md#recovered-parameter-context),
 refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
 function value selections requiring source variance, generic source constructors with partial or inferred arguments and payloads requiring source variance, propagation without a complete enclosing Result context, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts, and imported source constructor pattern bindings.
-Keep unobserved and unsupported cases visible, including handlers, schema
-operations, recovery and unresolved external definitions.
+Keep unobserved and unsupported cases visible, including handlers, schema operations without resolved eligible shapes or with
+operands outside the comparison domain, recovery and unresolved external definitions.
 
 ### Remaining operator comparisons
 

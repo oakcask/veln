@@ -6,6 +6,7 @@
 :- use_module('private-flow.pl').
 :- use_module('direct-calls.pl').
 :- use_module('source-variance.pl').
+:- use_module('observed-types.pl').
 :- use_module('typing-facts-v17.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
@@ -29,6 +30,7 @@ generate(Depth,Seed) :-
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
     check_fixed_constructor_programs(Rules),
+    check_schema_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
 
@@ -172,6 +174,26 @@ check_fixed_constructor_programs(Rules) :-
               [BS,AS]),
           ( observe(Source,Failed,_) -> true
           ; throw(error(generated_constructor_variance_mismatch(AS,BS,Source),_)) ) )).
+
+% The fixed schema declaration supplies the record. Vary the type of the
+% operand independently of the written result and compare both decisions.
+check_schema_programs(Rules) :-
+    forall(schema_probe(Type,Text),
+        ( Record = record([tag-int]), Shape = binary_encode(Record),
+          once(derive(Rules,schema_signature(Shape,encode,[Record],Result),_)),
+          ( once(derive(Rules,schema_admission(Shape,[record([tag-Type])],Result),_)) -> Failed = false
+          ; Failed = true ),
+          format(string(Source),'schema Wire~n\tformat binary~n~n\ttag: uint8~nend~n~nfn sample(value: { tag : ~s }) -> Result<ByteChunk, EncodeError>~n\tencode Wire from value~nend~n',[Text]),
+          ( observe(Source,Failed,Facts),
+            memberchk(schema_operation(N,'Wire',Shape,Accepted),Facts),
+            schema_decision(Failed,Accepted), memberchk(node(_,N,encode,_,_,Wire,_),Facts),
+            observed_type(Wire,Result) -> true
+          ; throw(error(generated_schema_mismatch(Type,Source),_)) ) )).
+
+schema_probe(int,"Int").
+schema_probe(bool,"Bool").
+schema_decision(true,false).
+schema_decision(false,true).
 
 variance_probe("T",[parameter(0)]).
 variance_probe("fn(T) -> ()",[fn([parameter(0)],none,unit,effects([]))]).

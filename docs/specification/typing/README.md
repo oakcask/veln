@@ -845,6 +845,20 @@ incomplete context, other owners and wrong arity remain unsupported. In
 particular, checked Core can reject arity after a body has retained a
 constructor type.
 
+### Schema operation certificates
+
+The [schema operation rules](../source-surface.md#schema-operations) consume
+the selected, eligible schema's record shape, not a synthesized expression
+result. `schema_binary_decode`, `schema_binary_encode`, `schema_neutral_encode`
+and `schema_validate_refined` produce the documented operand contexts and
+wrapped results. `schema_checked_operands` checks argument assignment. A
+refused operand does not remove the result type from the observation. The
+checker compares these independently, including the variant refinements in
+the successful validation type. An erased input is not also the refined
+result. Schema declaration eligibility, unresolved targets, validation
+predicate evaluation and operand effects are not checked here. Failed bodies
+are checked only with independently readable literal or local operands.
+
 ### Contextual local constructors
 
 For a complete local source ADT expectation, `synth_source_constructor`

@@ -40,6 +40,10 @@ unsupported(I,node(_,N,perform(_,_),_,_,_,_),_,Class,Detail) :- !,
         ( trie_lookup(I,conditional_effect(N),true) -> Class = rules, Detail = enclosing_effect_context
         ; Class = rules, Detail = operation_argument_domain )
     ; Class = facts, Detail = operation_signature ).
+unsupported(I,node(_,N,Kind,_,_,_,_),_,Class,Detail) :-
+    memberchk(Kind,[decode,encode,validate]), !,
+    ( trie_lookup(I,schema_operation(N),_) -> Class = rules, Detail = schema_operand_domain
+    ; Class = facts, Detail = schema_declaration ).
 unsupported(I,node(_,_,binary('PipeGreater'),[_,Right],_,_,_),Body,Class,Detail) :- !,
     ( trie_lookup(I,pipeline_call(Right),site(C,_,_)) ->
         ( trie_lookup(I,pipeline_decision(Right),decision(_,Origin,_,_,_)) ->
