@@ -170,6 +170,28 @@ branch_evidence(Alternative,Facts) :-
     atomics_to_string(["fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let v = renamed<Int, Missing>(42)\n  let a = if true\n    v\n  else\n    v\n  end\n  let b = match 1\n    1 => a\n    _ => ",Alternative,"\n  end\n  relay(begin\n    b\n  end)\n  ()\nend\n"],Source),
     module_facts(Source,Facts).
 
+saved_result(Initializer,Calls,Facts) :-
+    atomics_to_string(["fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> Result<(), String>\n  let r: Result<Int, String> = ",Initializer,"\n  let x = r?\n",Calls,"  Ok(())\nend\n"],Source),
+    module_facts(Source,Facts).
+
+test(saved_result) :-
+    Bad = "Ok(renamed<Int, Missing>(42))", Call = "  relay(x)\n",
+    saved_result(Bad,Call,Only), private_comparison(Only,Excluded),
+    assertion(Excluded == [excluded,excluded]),
+    forall(permutation([Call,"  relay(\"ok\")\n"],Order),
+        ( atomics_to_string(Order,Calls), saved_result(Bad,Calls,Facts),
+          private_comparison(Facts,Checked), assertion(Checked == [supported,supported]) )),
+    saved_result("Ok(42)",Call,Clean), private_comparison(Clean,Accepted),
+    assertion(Accepted == [supported,supported]),
+    saved_result("Err(\"no\")",Call,Error), private_comparison(Error,Unknown),
+    assertion(Unknown == [unsupported,unsupported]).
+
+test(corrupt_saved_result,[forall(member(P-T,[int-none,none-int])),
+     throws(error(invalid_certificate(test,_,rejected_only(int)),_))]) :-
+    saved_result("Ok(renamed<Int, Missing>(42))","  relay(x)\n",Facts),
+    selectchk(signature(F,relay,[param(K,value,false,none)],none,[],true),Facts,Rest),
+    private_comparison([signature(F,relay,[param(K,value,false,P)],T,[],true)|Rest],_).
+
 test(refused_alternatives) :-
     branch_evidence("v",Refused),
     private_comparison(Refused,Empty), assertion(Empty == [excluded,excluded]),

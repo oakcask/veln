@@ -721,7 +721,7 @@ absence of every invalid constraint. It takes local call admission as input,
 not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not classify unresolved type names from spelling alone.
-Record paths are bounded to eight labels; composite signatures, heterogeneous
+Selection paths are bounded to eight steps; composite signatures, heterogeneous
 joins, contextual back-propagation, and distinguishing deferred roots from
 ordinary tails are outside this comparison.
 
@@ -751,7 +751,9 @@ caller must determine both omitted slots. Reversing the two calls, the two
 helper declarations or both must preserve the signature and corresponding
 call decisions. The comparison pairs calls using the known permutation rather
 than comparing source-local IDs. It checks selected observations, not IR
-or diagnostic equality.
+or diagnostic equality. Up to depth two the generator also combines a saved
+`Ok` and `?` with each of those carriers or another saved success. These
+programs return `Result<(), String>` so that propagation itself is valid.
 
 The scheduled check uses depth four and seeds 73, 127 and 509. On a mismatch,
 the generator reports the seed and a shortest subsequence of wrappers retaining
@@ -793,3 +795,12 @@ types and status: a rejected success payload remains ineligible for
 `flow_constraint`, even with an independently known enclosing `Result` type.
 An error payload supplies no success evidence. These are transport rules,
 not a replacement for the [error compatibility check](#postfix-projection).
+
+The [private comparison](private-flow.pl) follows a unary builtin constructor
+with a contextual `Result` and matching singleton, including an annotated
+local. It uses payload evidence, not the annotation, as input. For a clean
+`Ok(42)` the selected value can determine `Int`. With an uncommitted producer
+in that position, the [rejected-only check](#uncommitted-scalar-producers)
+requires both slots to remain unresolved. The same transport rules run
+backwards from the argument to select the producer. An `Err` alone supplies
+neither proof; the slots remain unsupported in this comparison.

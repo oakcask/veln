@@ -35,7 +35,9 @@ level(Rules,Seed,N,Literals) :-
         run_case(Rules,Seed,private,Steps)),
     ( between(1,2,N) ->
         forall(maplist(choice([block,conditional,arm]),Steps),
-            run_case(Rules,Seed,private,Steps))
+            run_case(Rules,Seed,private,Steps)),
+        forall((maplist(choice([success,alias,select,destructure,block,conditional,arm]),Steps),
+                memberchk(success,Steps)), run_case(Rules,Seed,private,Steps))
     ; true ).
 
 choice(Options,Step) :- random_permutation(Options,Order), member(Step,Order).
@@ -65,16 +67,16 @@ failure(Rules,scalar(T,E),Steps,Kind,Source) :-
     ; \+ (observe(Source,Model,Facts), ( Model == true -> true ; sample(Facts,T) )) ).
 failure(Rules,private,Steps,Kind,Source) :-
     foldl(carry,Steps,state(0,"","renamed<Int, Missing>(42)",[]),state(_,Lines,Arg,Path)),
-    private_source(Lines,Arg,normal,normal,Original),
+    private_source(Steps,Lines,Arg,normal,normal,Original),
     E = evidence([],int,rejected),
     ( \+ foldl(transport(Rules),Path,E,E) -> Kind = transport, Source = Original
     ; derive(Rules,constraint(E,_),_) -> Kind = constraint, Source = Original
-    ; private_source(Lines,Arg,normal,alone,Only),
+    ; private_source(Steps,Lines,Arg,normal,alone,Only),
       \+ excluded(Rules,Only) -> Kind = rejected_only, Source = Only
     ; observe(Original,true,Base), relay(Base,normal,Decisions) ->
         Kind = permutation,
         member(Decl-Calls,[normal-reversed,reversed-normal,reversed-reversed]),
-        private_source(Lines,Arg,Decl,Calls,Changed),
+        private_source(Steps,Lines,Arg,Decl,Calls,Changed),
         \+ (observe(Changed,true,Other),relay(Other,Calls,Decisions)),
         format(string(Source),'~s~nPermuted:~n~s',[Original,Changed])
     ; Kind = evidence, Source = Original ).
@@ -115,6 +117,8 @@ carry(Kind,state(N,Lines,X,Before),state(M,More,Y,After)) :-
     carrier(Kind,X,Y,Line,Path), string_concat(Lines,Line,More),
     append(Before,Path,After).
 transport(R,Kind,E,F) :- derive(R,transport(Kind,E,F),_).
+carrier(success,X,Y,Line,[ok,alias,try,alias]) :-
+    format(string(Line),'\tlet r~s: Result<Int, String> = Ok(~s)~n\tlet ~s = r~s?~n',[Y,X,Y,Y]).
 carrier(block,X,Y,Line,[block,alias]) :-
     format(string(Line),'\tlet ~s = begin\n\t\t~s\n\tend~n',[Y,X]).
 carrier(conditional,X,Y,Line,[conditional,alias]) :-
@@ -127,12 +131,14 @@ carrier(select,X,Y,Line,[member(bad),select(bad),alias]) :-
 carrier(destructure,X,Y,Line,[member(bad),select(bad),destructure]) :-
     format(string(Line),'\tlet { bad: ~s } = { bad: ~s, good: "ok" }~n',[Y,X]).
 
-private_source(Lines,Arg,Decl,Calls,Source) :-
+private_source(Steps,Lines,Arg,Decl,Calls,Source) :-
     Producer = "fn renamed<T, U>(x: T) -> T\n\tx\nend\n\n",
     Relay = "fn relay(value)\n\tvalue\nend\n\n",
     order(Decl,Producer,Relay,Defs),
     format(string(Bad),'\trelay(~s)~n',[Arg]), order(Calls,Bad,"\trelay(\"ok\")\n",Uses),
-    format(string(Source),'~sfn run() -> ()~n~s~s\t()~nend~n',[Defs,Lines,Uses]).
+    ( memberchk(success,Steps) -> Return = "Result<(), String>", Tail = "Ok(())"
+    ; Return = "()", Tail = "()" ),
+    format(string(Source),'~sfn run() -> ~s~n~s~s\t~s~nend~n',[Defs,Return,Lines,Uses,Tail]).
 order(alone,A,_,A).
 order(normal,A,B,C) :- string_concat(A,B,C).
 order(reversed,A,B,C) :- string_concat(B,A,C).
