@@ -63,3 +63,7 @@ jobs:
         shell: bash
         working-directory: docs/specification/typing/proofs
         run: '"$RUNNER_TEMP/lean-${LEAN_VERSION}-linux/bin/lean" -j1 -s8192 -DwarningAsError=true --run Types.lean | swipl -q --on-error=halt -f none -s compare.pl -- types'
+      - name: Check scalar evidence closure proofs and reconcile every result with the executable rules
+        shell: bash
+        working-directory: docs/specification/typing/proofs
+        run: '"$RUNNER_TEMP/lean-${LEAN_VERSION}-linux/bin/lean" -j1 -s8192 -DwarningAsError=true --run Admission.lean | swipl -q --on-error=halt -f none -s compare.pl -- admission'

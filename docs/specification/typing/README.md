@@ -45,6 +45,7 @@ failure propagation enabled:
 set -o pipefail
 lean -j1 -s8192 -DwarningAsError=true --run Rows.lean | swipl -q --on-error=halt -f none -s compare.pl -- rows
 lean -j1 -s8192 -DwarningAsError=true --run Types.lean | swipl -q --on-error=halt -f none -s compare.pl -- types
+lean -j1 -s8192 -DwarningAsError=true --run Admission.lean | swipl -q --on-error=halt -f none -s compare.pl -- admission
 ```
 
 [Rows](proofs/Rows.lean) proves inclusion reflexive and transitive, composition
@@ -68,6 +69,17 @@ selects a contributed type. Both are commutative, idempotent, bound both
 inputs and associate when both inner bounds exist. These are partial laws,
 not a total lattice. The comparison checks every ordered pair and variance
 class, not arbitrary Veln shapes with multiple arguments of the same polarity.
+
+[Admission](proofs/Admission.lean) defines the [scalar evidence](#private-scalar-evidence)
+closure over fixed seeds and a list of directed edges. One step is monotone
+in known evidence. Inductive reachability is the least fixed point; any
+sound saturated result equals it, and permuting edges preserves it. Every
+derivation retains the status and scalar of an original seed. In particular,
+rejected and recovery seeds alone cannot produce a constraint, even through
+cycles. This assumes a fixed graph, not correct seed extraction or fair
+scheduling. The comparison checks whole-value admission and each transport
+step on all primitive types and statuses, with sample field and payload
+paths including nested selection and the eight-step limit.
 
 The separate `test--typing-proofs` workflow checks the proofs without
 Mathlib. The [comparison](proofs/compare.pl) requires exactly the Prolog

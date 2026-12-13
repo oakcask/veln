@@ -60,17 +60,3 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Mechanize the stable comparison core
-
-Extend the [mechanized core](../specification/typing/README.md#mechanized-core)
-without using compiler observations as axioms.
-
-Prove monotonicity and order independence of closure under scalar evidence
-propagation and exclusion of rejected-only constraints. Compare executable
-transport with the corresponding pure rules, including path selection.
-
-These families are independent of unresolved private composite inference.
-A proof of progress or preservation additionally requires a common dynamic
-semantics for these resolved terms; the facts omit evaluation state, so
-neither the comparison nor the closure argument establishes runtime safety.
