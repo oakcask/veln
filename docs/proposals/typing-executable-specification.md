@@ -53,3 +53,11 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+## Contextual collection queries
+
+For selected queries from [Helper Signatures](../specification/prelude-helpers.md#helper-signatures),
+require ground collection evidence before checking the scalar result. Check
+that vector and list queries cannot provide item context and that dictionary
+membership checks its key against the dictionary. Test mismatched container,
+key, child contexts and result. A missing payload remains unsupported.
