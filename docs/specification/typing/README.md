@@ -842,7 +842,7 @@ comparison; it does not exclude its children.
 The [program comparison](private-flow.pl) runs with the local certificates.
 It checks a different denominator: the parameters and results identified by
 `omitted`. A slot is supported when the model derives exactly one scalar type
-for it. The final signature must contain that type, not `none` or a different
+or a [finite callable result](#private-callable-results) for it. The final signature must contain that type, not `none` or a different
 type. Without a witness or a proof of exclusion the slot is unsupported; distinct scalar witnesses mean conflicting.
 Neither counts as a successful comparison.
 
@@ -870,9 +870,26 @@ absence of every invalid constraint. It takes local call admission as input,
 not as proof of generic instantiation. Generic calls without a committed
 instance do not seed accepted evidence, even if a recovery type is present.
 The comparison does not classify unresolved type names from spelling alone.
-Selection paths are bounded to eight steps; composite signatures, heterogeneous
+Selection paths are bounded to eight steps; other composite signatures, heterogeneous
 joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)
 are outside this comparison. Deferred roots are not ordinary tails.
+
+### Private callable results
+
+A factory returning the name of a monomorphic declaration can supply a
+callable result independently of its callers. `factory_reference` uses
+`synth_reference` with the declaration's fixed and variadic parameters,
+result and [latent effects](typing-fixtures/expressions/accepted/factories.pl).
+For example, if `one` returns `output` and `two` returns `one`, an effect
+on `output` belongs to the innermost callback, not the invocation of `one`.
+The observed effects of each declaration are premises, not inferred here.
+
+The [tabled comparison](private-flow.pl) follows resolved tail references
+until it finds a written result. No omitted result or observed reference
+type supplies its own witness. A cycle without a written end remains
+unsupported, as do generic selections, omitted callback parameters and
+unresolved rows. A [lost effect or changed variadic shape](typing-fixtures/expressions/rejected/factories.pl)
+is a mismatch even when the caller expects a different result.
 
 ## Generated comparisons
 

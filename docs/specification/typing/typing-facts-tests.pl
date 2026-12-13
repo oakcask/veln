@@ -222,7 +222,26 @@ test(no_tail_context,[forall(member(Body,["  wrap()\n  \"ok\"", "  defer wrap()"
 
 test(independent_callee_body) :-
     module_facts("fn make()\n  known\nend\nfn known() -> Int\n  1\nend\nfn caller() -> String\n  make()\nend\n",Facts),
-    private_comparison(Facts,Statuses), assertion(Statuses == [unsupported]).
+    memberchk(signature(_,make,[],fn([],none,int,effects([])),[],false),Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [supported]).
+
+factory_parts(["fn output(n: Int) -> String effects [stdio]\n  \"ok\"\nend\n",
+               "fn one()\n  output\nend\n", "fn two()\n  one\nend\n"]).
+
+test(finite_factory_order) :-
+    factory_parts(Parts),
+    forall(permutation(Parts,Order),
+        ( atomics_to_string(Order,Source), module_facts(Source,Facts),
+          private_comparison(Facts,Slots), assertion(Slots == [supported,supported]) )),
+    module_facts("fn left()\n  right\nend\nfn right()\n  left\nend\n",Cycle),
+    private_comparison(Cycle,Empty), assertion(Empty == [unsupported,unsupported]).
+
+test(corrupt_factory, [forall(member(Name-Wrong,[one-string,one-fn([int],none,string,effects([])),
+        two-fn([],none,fn([int],none,string,effects([])),effects([stdio]))])),
+        throws(error(invalid_certificate(test,result(_),private_callable(_,Wrong)),_))]) :-
+    factory_parts(Parts), atomics_to_string(Parts,Source), module_facts(Source,Facts),
+    selectchk(signature(F,Name,[],_,[],false),Facts,signature(F,Name,[],Wrong,[],false),Changed),
+    private_comparison(Changed,_).
 
 test(closed_wrappers) :-
     Call = "  relay(pass())\n",
