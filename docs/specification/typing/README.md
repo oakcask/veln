@@ -906,8 +906,8 @@ comparison; it does not exclude its children.
 
 The [program comparison](private-flow.pl) runs with the local certificates.
 It checks a different denominator: the parameters and results identified by
-`omitted`. A slot is supported when the model derives exactly one scalar type
-or a [finite callable result](#private-callable-results) for it. The final signature must contain that type, not `none` or a different
+`omitted`. A slot is supported when the model derives exactly one scalar type,
+a [finite callable result](#private-callable-results) or a [collection result](#private-collection-results) for it. The final signature must contain that type, not `none` or a different
 type. Without a witness or a proof of exclusion the slot is unsupported; distinct scalar witnesses mean conflicting.
 Neither counts as a successful comparison.
 
@@ -938,6 +938,25 @@ The comparison does not classify unresolved type names from spelling alone.
 Selection paths are bounded to eight steps; other composite signatures, heterogeneous
 joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)
 are outside this comparison. Deferred roots are not ordinary tails.
+
+### Private collection results
+
+For a successful body with an omitted result, the comparison can reconstruct
+an entire nonempty vector or dictionary tail. It ignores the inferred
+expectations written back onto the tail and members, as well as the tail's
+observed type. Each member must be a literal, a written fixed parameter,
+a nullary constructor of a local nongeneric ADT or an admitted nullary
+nongeneric call with a written result. An omitted callee result cannot
+justify itself through a cycle. Empty literals, missing observations and
+members requiring contextual completion provide no such witness.
+
+`synth_vector` and `synth_dictionary` fold ordinary contributions. For a
+local source variant column, `source_union` instead checks against the
+resolved declaration. For example, `[Ready, Closed, Ready]` retains two
+variants of a three-variant type, not the base. Dictionary keys and values
+contribute separately. The [certificate tests](typing-facts-tests.pl)
+change both the tail and published signature to the same incorrect type;
+this still fails the independent comparison.
 
 ### Private callback inputs
 
