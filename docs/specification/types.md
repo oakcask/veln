@@ -1889,8 +1889,8 @@ argument-local completion. The unresolved-consumer
 and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
 examples also retain an independently evaluated argument's `fs` effect.
 The [direct call rules `synth_direct` and `synth_direct_effects`](typing/README.md#direct-calls) check
-parameter context and admission for scalar calls and exact composite arguments
-within the closed first-order domain.
+parameter context, admission and closed invocation effects separately from
+any effects in a written callback result.
 A value-argument count mismatch preserves context for the supplied fixed prefix;
 an extra argument has no parameter context. Parentheses and a `begin` argument
 preserve known parameter context. A wrong ordinary-type-list length exits
