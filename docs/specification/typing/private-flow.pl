@@ -7,6 +7,7 @@
 :- use_module('observed-types.pl').
 :- use_module('function-values.pl',[callable_parameters/3]).
 :- use_module('constructor-certificates.pl',[constructor_node/5]).
+:- use_module('direct-calls.pl',[explicit/2]).
 
 % Each vertex has a finite set of scalar witnesses at bounded field paths.
 % Recursive callers share the table, but separate sources never share IDs.
@@ -30,6 +31,7 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     maplist(mark_slot(G),Slots),
     forall(member(deferred(N),Facts),trie_insert(G,deferred(N),true)),
     maplist(connect(G,Index),Facts),
+    maplist(seed_explicit_scalar(G,Index,Rules,Path),Facts),
     saved_callbacks(G,Index,Rules,Path,Facts),
     maplist(connect_tail(G,Rules),Slots),
     callback_inputs(G,Index,Facts),
@@ -248,6 +250,36 @@ unpack(G,From,Kind,K,P) :-
     Selected = payload(From,K), edge(G,From,unpack(K),Selected), bind(G,Selected,Kind,P).
 subpattern(G,From,Kind,K-P) :-
     Selected = selected(From,K), edge(G,From,select(K),Selected), bind(G,Selected,Kind,P).
+
+% A written explicit application can supply a scalar without reading the
+% caller's expected type, the callee's selected type arguments or the
+% eventual private slot. The input leaves below cannot reach this seed.
+seed_explicit_scalar(G,I,Rules,Path,Fact) :-
+    ( Fact = node(F,N,call,[C|Ids],_,Actual,[]),
+      trie_lookup(I,node(C),value(F,apply(Written),_,_)),
+      trie_lookup(I,decision(N),decision(Name,some(D),Arity,Admitted,Evidence)),
+      trie_lookup(I,applied(C),NameNode), trie_lookup(I,node(NameNode),value(F,name([Name]),_,_)),
+      trie_lookup(I,binders(D),binders(Names,none)), Names = [_|_], same_length(Names,Written),
+      \+ trie_lookup(G,omitted(result(D)),_),
+      trie_lookup(I,signature(D),signature(Name,Params,R,[])),
+      maplist(written_parameter(G),Params,Raw),
+      maplist(observed_type,[R|Raw],Templates), declaration_binders(Names,Templates,Bs),
+      maplist(explicit,Written,Ts), maplist(modeled_scalar,Ts),
+      maplist(explicit_input(G,I,F),Ids,Args),
+      once(derive(Rules,explicit_scalar(Bs,Ts,Templates,Args,T),_)), modeled_scalar(T) ->
+        ( Arity == true, Admitted == true, maplist(accepted_input,Ids,Evidence),
+          trie_lookup(I,instance(C),instance(Ts,[],T)), Actual == T -> expectation(G,T,N)
+        ; invalid(Path,N,private_explicit_scalar(Ts,T,Actual)) )
+    ; true ).
+
+written_parameter(G,param(K,_,false,T),T) :- \+ trie_lookup(G,omitted(binding(K)),_).
+modeled_scalar(T) :- modeled_feature(literal(T)).
+accepted_input(N,evidence(N,accepted)).
+
+explicit_input(G,I,F,N,arg(T,accepted)) :-
+    trie_lookup(I,node(N),value(F,K,_,_)),
+    ( modeled_scalar(K) -> T = K
+    ; K = local(Key,_), trie_lookup(G,written(F,Key),T), modeled_scalar(T) ).
 
 % A missing commitment is observable independently of both the local
 % admission of the producer and the consuming invocation's evidence bit.

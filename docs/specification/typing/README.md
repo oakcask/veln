@@ -1355,6 +1355,17 @@ A false rejection must not silently remove the only independent witness
 from the graph. Mixed, incomplete or conflicting selections cannot justify
 this comparison. See the [corrupted observations](typing-facts-tests.pl).
 
+### Committed explicit scalar producers
+
+`private_explicit_scalar` substitutes complete written scalar arguments in
+written parameter and result types, then checks independently readable
+literals and written scalar parameters. The selected ordinary generic
+function must be pure and fixed-arity. The observed result, instance and
+admission must agree before the check adds a scalar witness; a mismatching
+argument adds none. Neither the caller expectation nor the inferred private
+slot is used as a premise. Other type arguments and argument producers remain
+outside this comparison.
+
 ### Closed private wrappers
 
 A discarded identity call can instead receive the result of a parameterless

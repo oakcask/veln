@@ -218,6 +218,34 @@ test(private_recursion) :-
     private_comparison(Cycle,Empty),
     assertion(Empty == [unsupported,unsupported,unsupported,unsupported]).
 
+explicit_scalar_source(Input,Order,Facts) :-
+    Select = "fn select<T, U>(value: U, guard: T) -> U\n  value\nend\n",
+    Relay = "fn relay(value)\n  value\nend\n",
+    format(string(Use),"fn run(flag: Bool) -> ()\n  relay(select<Bool, Int>(~s, flag))\n  ()\nend\n",[Input]),
+    ( Order == forward -> Parts = [Select,Relay,Use] ; Parts = [Use,Relay,Select] ),
+    atomics_to_string(Parts,Source), module_facts(Source,Facts).
+
+test(explicit_scalar_private_slots, [forall(member(Order,[forward,reversed]))]) :-
+    explicit_scalar_source("42",Order,Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [supported,supported]).
+
+test(refused_explicit_scalar_not_a_witness) :-
+    explicit_scalar_source("false",forward,Facts),
+    private_comparison(Facts,Statuses), assertion(\+ memberchk(supported,Statuses)).
+
+test(corrupt_explicit_scalar_private_slot,
+    [throws(error(invalid_certificate(test,binding(_),private_type(int,bool)),_))]) :-
+    explicit_scalar_source("42",forward,Facts),
+    selectchk(signature(F,relay,[param(K,value,false,int)],int,[],false),Facts,
+              signature(F,relay,[param(K,value,false,bool)],int,[],false),Changed),
+    private_comparison(Changed,_).
+
+test(corrupt_explicit_scalar_instance,
+    [throws(error(invalid_certificate(test,_,private_explicit_scalar([bool,int],int,int)),_))]) :-
+    explicit_scalar_source("42",forward,Facts),
+    selectchk(instance(C,[bool,int],[],int),Facts,instance(C,[bool,bool],[],int),Changed),
+    private_comparison(Changed,_).
+
 test(private_written_seeds) :-
     module_facts("fn wrap(x: String)\n  x\nend\nfn known() -> Int\n  1\nend\nfn forward()\n  known()\nend\n",Facts),
     private_comparison(Facts,Statuses), assertion(Statuses == [supported,supported]).
