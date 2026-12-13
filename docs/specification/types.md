@@ -2262,6 +2262,8 @@ omitted parameter types from one concrete function type and its body return is
 checked against the concrete return type. Effects are checked as part of
 function compatibility.
 
+The [rules `callback_direct` and `callback_local`](typing/README.md#private-callback-inputs)
+check scalar parameter contributions from concrete fixed function contexts.
 A named private callback in an omitted local binding may receive one later
 concrete function expected type through one direct binding hop. Aliases of
 aliases, imported functions, public boundary signatures, and function types

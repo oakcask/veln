@@ -874,6 +874,24 @@ Selection paths are bounded to eight steps; other composite signatures, heteroge
 joins and contextual back-propagation beyond [closed wrappers](#closed-private-wrappers)
 are outside this comparison. Deferred roots are not ordinary tails.
 
+### Private callback inputs
+
+For a direct monomorphic function reference, `callback_direct` can supply
+an omitted scalar parameter from its position in a complete fixed function
+expectation. `callback_local` permits the same evidence from a read of one
+unannotated binding initialized by that reference. For example, `let f = cb`
+followed by returning `f` as `fn(Int) -> Int` can constrain the parameter of
+`cb`. Inserting `let g = f` and returning `g` instead supplies no evidence.
+The checker uses declaration and binding identities, not the observed
+reference type or published omitted parameters.
+
+The [private comparison](private-flow.pl) excludes self-references, failed
+caller bodies, variadic signatures and incomplete or rigid expectations.
+[Recovery](typing-fixtures/expressions/rejected/evidence.pl) cannot seed a
+parameter. Distinct witnesses conflict. The expected return is not itself
+a seed: an identity callback can derive its result through the parameter
+and body tail, not directly from the callback expectation.
+
 ### Private callable results
 
 A factory returning the name of a monomorphic declaration can supply a
