@@ -1,6 +1,7 @@
 :- module(private_flow,[private_slots/5]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
+:- use_module('constructor-certificates.pl',[constructor_node/5]).
 
 % Each vertex has a finite set of scalar witnesses at bounded field paths.
 % Recursive callers share the table, but separate sources never share IDs.
@@ -76,8 +77,16 @@ connect(G,I,Fact) :-
     ; Fact = root(F,Kind,N) ->
         ( Kind == expr -> trie_update(G,tail(F),expr(N))
         ; trie_update(G,tail(F),other),
-          ( Kind = let(binding(K,_),none) -> edge(G,N,alias,binding(K)) ; true ) )
+          ( Kind = let(binding(K,_),none) -> edge(G,N,alias,binding(K))
+          ; Kind = let(binding(K,_),some(_)),
+            trie_lookup(I,node(N),value(F,_,adt(builtin,'Result',[_,_]),_)) ->
+              edge(G,N,alias,binding(K))
+          ; true ) )
     ; Fact = decompose(N,false,P) -> bind(G,N,destructure,P)
+    ; Fact = node(_,N,call,[_,Payload],_,singleton(adt(builtin,'Result',_),Variant),_),
+      constructor_node(I,Fact,adt(builtin,'Result',_),Variant,[Payload]),
+      memberchk(Variant-Kind,['Ok'-ok,'Err'-err]) -> edge(G,Payload,Kind,N)
+    ; Fact = node(_,N,try,[Operand],_,_,_) -> edge(G,Operand,try,N)
     ; Fact = node(_,N,Form,Cs,_,Actual,_) -> node(G,I,N,Form,Cs,Actual)
     ; true ).
 
@@ -157,10 +166,13 @@ selected_producer(G,N,Fields,Fuel,E) :-
           maplist(refused_arm(G,N,Fields,Left,First),Positions,Inputs),
           trie_lookup(G,rules,Rules), derive(Rules,alternatives(Inputs,E),_)
       ; between(1,Count,J), trie_lookup(G,input(N,J),from(U,Kind)),
-        ( Kind = select(K) -> Next = [K|Fields]
-        ; Kind = member(K) -> Fields = [K|Next]
-        ; memberchk(Kind,[alias,destructure,match_binding,block]), Next = Fields ),
-        selected_producer(G,U,Next,Left,E) ) ).
+        % Run transport backwards to identify the selected input. Parameter
+        % and result edges do not carry rejection across signature boundaries.
+        \+ memberchk(Kind,[parameter,result,wrapper]),
+        trie_lookup(G,rules,Rules),
+        derive(Rules,transport(Kind,evidence(Next,T,rejected),evidence(Fields,T,rejected)),_),
+        length(Next,Depth), Depth =< 8,
+        selected_producer(G,U,Next,Left,evidence([],T,rejected)), E = evidence([],T,rejected) ) ).
 
 refused_arm(G,N,Fields,Left,Kind,J,E) :-
     trie_lookup(G,input(N,J),from(U,Kind)), selected_producer(G,U,Fields,Left,E).
