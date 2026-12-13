@@ -19,3 +19,5 @@ transport(err,evidence([],string,accepted),evidence([payload(err)],string,accept
 transport(try,evidence([payload(ok)],int,rejected),evidence([],int,rejected)).
 transport(try,evidence([payload(ok),good],string,accepted),evidence([good],string,accepted)).
 transport(try,evidence([payload(ok)],bool,recovery),evidence([],bool,recovery)).
+wrapper_result(evidence([],int,rejected),[],none).
+wrapper_result(evidence([],int,rejected),[evidence([],string,accepted),evidence([],string,accepted)],string).

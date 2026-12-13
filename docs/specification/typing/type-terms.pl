@@ -45,6 +45,7 @@ modeled_feature(covariant(builtin, 'Option')).
 modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
 modeled_feature(literal(Form)) :- primitive(Form).
+modeled_feature(wrapper_result(T)) :- ( T == none -> true ; primitive(T) ).
 modeled_feature(evidence(P,T,S)) :-
     is_list(P), length(P,N), N =< 8, maplist(evidence_step,P), primitive(T),
     memberchk(S,[accepted,rejected,recovery]).

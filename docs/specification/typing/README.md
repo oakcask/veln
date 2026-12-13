@@ -694,7 +694,7 @@ The [program comparison](private-flow.pl) runs with the local certificates.
 It checks a different denominator: the parameters and results identified by
 `omitted`. A slot is supported when the model derives exactly one scalar type
 for it. The final signature must contain that type, not `none` or a different
-type. No witness means unsupported; distinct scalar witnesses mean conflicting.
+type. Without a witness or a proof of exclusion the slot is unsupported; distinct scalar witnesses mean conflicting.
 Neither counts as a successful comparison.
 
 `evidence(Path,Type,Status)` describes a scalar at a selected path, with the
@@ -785,6 +785,24 @@ unseeded recursive cycle, which the model leaves unsupported. See the
 [evidence fixtures](typing-fixtures/expressions/rejected/evidence.pl) and
 [generated comparisons](#generated-comparisons), which also remove the clean
 caller and check both omissions for each generated carrier sequence.
+
+### Closed private wrappers
+
+A discarded identity call can instead receive the result of a parameterless
+private function. The comparison follows up to 32 such functions. Each must
+be nongeneric, have an omitted result, have exactly one resolved use and
+contain only a call returning the next result or the uncommitted scalar.
+All other uses of the identity must be discarded calls with literal arguments.
+
+With no other callers, `wrapper_unresolved` requires the identity slots and
+every wrapper result to stay unresolved. With agreeing independent callers,
+`wrapper_context` checks that their scalar type reaches every wrapper result.
+For example, `relay("ok")` can supply `String` through `relay(pass())` to
+`wrap()` when `pass` returns `wrap()` and `wrap` returns the rejected
+`renamed<Int, Missing>(42)`. The rejected `Int` is not a constraint, even
+when the outer call is admitted. The [certificate tests](typing-facts-tests.pl)
+check both orders and corrupt each intermediate result. Shared uses, cycles
+and conflicting callers do not establish either wrapper proof.
 
 ## Result evidence
 

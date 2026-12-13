@@ -28,3 +28,8 @@ transport(try,evidence([payload(ok)],int,rejected),evidence([],int,accepted)).
 transport(try,evidence([payload(err)],int,accepted),evidence([],int,accepted)).
 transport(try,evidence([ok],int,accepted),evidence([],int,accepted)).
 constraint(evidence([payload(ok)],string,accepted),string).
+wrapper_result(evidence([],int,rejected),[],int).
+wrapper_result(evidence([],int,rejected),[evidence([],string,accepted)],int).
+wrapper_result(evidence([],int,rejected),[evidence([],string,recovery)],string).
+wrapper_result(evidence([],int,rejected),[evidence([],string,accepted),evidence([],int,accepted)],string).
+wrapper_result(evidence([],int,accepted),[],none).
