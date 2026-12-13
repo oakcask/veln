@@ -179,6 +179,30 @@ test(private_written_seeds) :-
     module_facts("fn wrap(x: String)\n  x\nend\nfn known() -> Int\n  1\nend\nfn forward()\n  known()\nend\n",Facts),
     private_comparison(Facts,Statuses), assertion(Statuses == [supported,supported]).
 
+private_collection(Tail,Facts) :-
+    atomics_to_string(["type State\n  Ready\n  Closed\n  Failed\nend\nfn ready() -> State::Ready\n  Ready\nend\nfn values(x: State)\n  ",Tail,"\nend\n"],Source),
+    module_facts(Source,Facts).
+
+test(collection_results, [forall(member(Tail,["[Ready, Closed, Ready]","[Closed, Ready]",
+        "[Ready, Failed, Closed]","[Ready, x]","[1, 2]","{1: Closed, 2: ready()}","{2: ready(), 1: Closed}"]))]) :-
+    private_collection(Tail,Facts), private_comparison(Facts,Statuses), assertion(Statuses == [supported]).
+
+test(collection_corrupt_both, [forall(member(Tail-Wrong,["[Ready, Closed]"-adt(builtin,'Vec',[adt(resolved('State'),'State',[])]),
+        "{1: true, 2: false}"-adt(builtin,'Dict',[bool,int])])),
+        throws(error(invalid_certificate(test,result(_),private_collection(_,_)),_))]) :-
+    private_collection(Tail,Facts),
+    selectchk(signature(F,values,Ps,_,[],false),Facts,signature(F,values,Ps,Wrong,[],false),Edited),
+    memberchk(root(F,expr,N),Edited),
+    selectchk(node(F,N,K,C,_,_,[]),Edited,node(F,N,K,C,Wrong,Wrong,[]),Changed),
+    private_comparison(Changed,_).
+
+test(collection_without_witness, [forall(member(case(Failed,Child,Extra),[
+        case(true,node(1,3,int,[],int,int,[]),[]),case(false,node(1,3,int,[],int,none,[]),[]),
+        case(false,node(1,3,call,[4],int,int,[]),[decision(3,f,some(1),true,true,[]),node(1,4,name([f]),[],none,none,[])])]))]) :-
+    T = adt(builtin,'Vec',[int]),
+    private_comparison([signature(1,f,[],T,[],Failed),omitted(1,[],true),root(1,expr,2),
+        node(1,2,vec,[3],T,T,[]),Child|Extra],Statuses), assertion(Statuses == [unsupported]).
+
 test(private_selection) :-
     Producer = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n",
     Bad = "  relay(v)\n",

@@ -1,4 +1,4 @@
-:- module(collection_certificates, [check_vector/6, check_dictionary/6]).
+:- module(collection_certificates, [check_vector/6, check_dictionary/6, columns/3]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').

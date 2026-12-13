@@ -56,18 +56,7 @@ operations, operators, recovery and unresolved external definitions.
 Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
 to check argument provenance independently of local admission. Account for
 explicit argument resolution beyond the [uncommitted scalar check](../specification/typing/README.md#uncommitted-scalar-producers), selected generic values, caller expectations beyond closed tail chains and fixed scalar callback inputs,
-composite slots beyond direct callable result chains, constructor and collection members, deferred scopes and propagation
+composite slots beyond direct callable result chains and independently witnessed collection tails, constructor and contextual collection members, deferred scopes and propagation
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Private collection results
-
-In successful functions with an omitted return and an uncontextualized
-nonempty vector or dictionary tail, use the member observations to derive
-the result independently of the observed tail and published signature.
-Compare the signature even when a corrupted tail agrees with it. Preserve
-source variant universes, column order and repeated contributions. Cover
-both member orders, missing members and failed bodies. Exclude contextual
-completion and unsupported joins. Do not use the result of a recursive
-call chain as independent evidence for that same result.

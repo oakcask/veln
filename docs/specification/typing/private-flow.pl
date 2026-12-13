@@ -1,6 +1,9 @@
 :- module(private_flow,[private_slots/5]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
+:- use_module('source-joins.pl').
+:- use_module('source-payloads.pl').
+:- use_module('collection-certificates.pl',[columns/3]).
 :- use_module('observed-types.pl').
 :- use_module('function-values.pl',[callable_parameters/3]).
 :- use_module('constructor-certificates.pl',[constructor_node/5]).
@@ -90,6 +93,35 @@ factory(G,I,F,Fn) :-
     Fn = fn(Inputs,Rest,Result,Row), modeled_feature(declared(Fn)),
     \+ sub_term(rigid(_,_),Fn).
 
+% An inferred expectation is written back onto the tail and its members.
+% Use neither it nor the tail's synthesized type to reconstruct the result.
+collection_result(G,I,Rules,F,T) :-
+    trie_lookup(G,checked_body(F),true), trie_lookup(G,tail(F),expr(N)),
+    trie_lookup(G,collection(N),members(Kind,Ids)), Ids = [_|_],
+    maplist(independent_member(G,I,Rules,F),Ids,Ts),
+    collection_expression(Kind,Ts,Expr),
+    ( source_inference(I,Expr,Goal,T) -> derive(Rules,Goal,_)
+    ; ordinary_columns(Expr), derive(Rules,synth([],Expr,T,row([],[])),_) ).
+
+collection_expression(vec,Ts,vec(Ts)).
+collection_expression(dict,Ts,dict(Ks,Vs)) :- columns(Ts,Ks,Vs).
+ordinary_columns(vec(Ts)) :- modeled_feature(elements(Ts)).
+ordinary_columns(dict(Ks,Vs)) :- modeled_feature(elements(Ks)), modeled_feature(elements(Vs)).
+
+independent_member(G,I,Rules,F,N,T) :-
+    trie_lookup(I,node(N),value(F,Kind,_,Wire)), observed_type(Wire,T), type_term(T),
+    ( modeled_feature(literal(Kind)) -> T == Kind
+    ; Kind = local(K,_) -> trie_lookup(G,written(F,K),Wire)
+    ; Kind = name(Names) ->
+        T = singleton(adt(owner(resolved,_),_,[]),_), variant_payloads(Rules,I,T,Names,[])
+    ; Kind == call, trie_lookup(I,decision(N),decision(Name,some(D),true,true,[])),
+      \+ trie_lookup(I,inferred_result(D),_), \+ trie_lookup(I,binders(D),_),
+      trie_lookup(I,signature(D),signature(Name,[],Wire,_)) ).
+
+compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
+    collection_result(G,I,Rules,F,T), !,
+    ( observed_type(Observed,T) -> true
+    ; invalid(Path,result(F),private_collection(T,Observed)) ).
 compare_slot(G,I,Rules,Path,slot(V,Observed),Status) :-
     V = result(F), factory(G,I,F,Fn), !,
     trie_lookup(G,tail(F),expr(N)), trie_lookup(I,reference(N),D),
@@ -124,6 +156,8 @@ edge(G,U,Kind,V) :-
 connect(G,I,Fact) :-
     ( Fact = signature(F,_,Ps,R,_,Failed) ->
         ( Failed == false -> trie_insert(G,checked_body(F),true) ; true ),
+        forall((member(param(K,_,false,T),Ps), \+ trie_lookup(G,omitted(binding(K)),_)),
+               trie_insert(G,written(F,K),T)),
         declared(G,result(F),R), forall(member(param(K,_,false,T),Ps),declared(G,binding(K),T))
     ; Fact = root(_,_,N), trie_lookup(G,deferred(N),true) -> true
     ; Fact = root(F,Kind,N) ->
@@ -140,6 +174,8 @@ connect(G,I,Fact) :-
       constructor_node(I,Fact,adt(builtin,Owner,_),Variant,Args),
       payloads(Owner,Variant,Keys), same_length(Keys,Args) ->
         maplist(pack(G,N),Keys,Args)
+    ; Fact = node(_,N,Kind,Ids,_,_,[]), memberchk(Kind,[vec,dict]) ->
+        trie_insert(G,collection(N),members(Kind,Ids))
     ; Fact = node(_,N,try,[Operand],_,_,_) -> edge(G,Operand,try,N)
     ; Fact = node(_,N,Form,Cs,_,Actual,_) -> node(G,I,N,Form,Cs,Actual)
     ; true ).
