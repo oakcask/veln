@@ -89,8 +89,10 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
             }));
             writeln!(
                 out,
-                "fact(decision({id},{},{},{},{args})).",
+                "fact(decision({id},{},{},{},{},{args})).",
                 atom(&d.target),
+                d.declaration
+                    .map_or_else(|| "none".into(), |key| format!("some({})", key.as_u32())),
                 d.arity_matches,
                 d.admitted
             )?;
@@ -235,7 +237,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
 }
 pub fn run(mode: &str) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(2).")?;
+    writeln!(out, "typing_facts(3).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,

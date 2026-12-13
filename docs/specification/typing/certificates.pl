@@ -1,6 +1,7 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v2.pl').
+:- use_module('typing-facts-v3.pl').
 :- use_module('typing-model.pl').
+:- use_module('direct-calls.pl').
 :- use_module('type-terms.pl').
 :- use_module(library(assoc)).
 
@@ -12,30 +13,38 @@ check_certificates(Rules, Stream) :-
     findall(Form-T-Result, (leaf(Form,Env,E), modeled_feature(literal(T)),
                             outcome(Rules,check(Env,E,T,row([],[])),Result)), Checks),
     empty_assoc(Counts),
-    fold_corpus(Stream, step(model(Synthesis,Checks)), state(none,none,none,Counts), state(_,_,_,Final), Totals),
+    fold_corpus(Stream, check_source(Rules,model(Synthesis,Checks)), Counts, Final, Totals),
     report(Totals,Final).
 
 leaf(literal(K),[],literal(K)) :- modeled_feature(literal(K)).
 leaf(local(T),bound(key,T),local(key)) :- modeled_feature(local(T)).
 
+check_source(Rules,Model,source(Path,Facts),Counts,Final) :-
+    setup_call_cleanup(trie_new(Index),
+        ( index_calls(Index,Path,Facts),
+          foldl(step(Path,Rules,Index,Model),Facts,state(none,none,Counts),state(_,Pending,Final)),
+          ( Pending == none -> true
+          ; Pending = root(_,_,Id), mismatch(Path,Id,missing_root_node) ) ),
+        trie_destroy(Index)).
+
 % A root immediately precedes its node. Add a let key only after checking
 % its initializer. Reset the declaration index at every signature.
-step(Model, Fact, state(Path,Sig,Pending,C), state(P,S,R,Updated)) :-
+step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) :-
     ( Pending = root(F,_,Id), Fact \= node(F,Id,_,_,_,_,_) ->
         mismatch(Path,Id,missing_root_node)
-    ; Fact = source(P,_) -> S = none, R = none, Updated = C
     ; Fact = signature(F,_,Params,Return,_,Failed) ->
         empty_assoc(Empty), foldl(parameter(Path),Params,Empty,Bindings),
-        P = Path, S = body(F,Return,Failed,Bindings), R = none, Updated = C
+        S = body(F,Return,Failed,Bindings), R = none, Updated = C
     ; Fact = root(F,_,Id) ->
         ( Sig = body(F,_,_,_) -> true ; mismatch(Path,Id,missing_signature) ),
-        P = Path, S = Sig, R = Fact, Updated = C
+        S = Sig, R = Fact, Updated = C
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
-        P = Path, R = none,
-        classify(Model,Path,Id,Fact,Sig,Pending,Status),
+        R = none,
+        ( Kind == call -> check_call(Rules,Index,Path,Fact,Status)
+        ; classify(Model,Path,Id,Fact,Sig,Pending,Status) ),
         extend(Path,Pending,Fact,Sig,S),
         functor(Kind,Form,_), count(Status,Form,C,Updated)
-    ; P = Path, S = Sig, R = none, Updated = C ).
+    ; S = Sig, R = none, Updated = C ).
 
 parameter(Path,param(Key,Name,Rest,T),Before,After) :-
     ( Rest == false -> Value = T ; Value = variadic ),
@@ -92,11 +101,12 @@ total(Pairs,Status,N) :- findall(V,member((Status-_)-V,Pairs),Vs), sum_list(Vs,N
 report(totals(Cases,Sources,Nodes),Counts) :-
     assoc_to_list(Counts,Pairs),
     maplist(total(Pairs),[synthesized,compatible,incompatible,missing,unsupported,
-                          no_declaration,no_binding_type], [S,A,R,M,U,D,B]),
-    Checked is S+A+R, Percent is 100*Checked/Nodes,
+                          no_declaration,no_binding_type,admitted,refused], [S,A,R,M,U,D,B,Y,N]),
+    Checked is S+A+R+Y+N, Percent is 100*Checked/Nodes,
     format('### Local typing certificates~n~n~d cases, ~d sources; ~d/~d expressions checked (~2f%).~n~n',
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),
+    format('Pure direct calls: ~d admitted, ~d refused.~n~n',[Y,N]),
     format('Unmodeled: ~d unsupported, ~d without a synthesized type, ~d without a declaration, ~d without a binding type.~n~n',[U,M,D,B]),
     forall(member((Status-Kind)-Count,Pairs),format('- ~w ~w: ~d~n',[Status,Kind,Count])),
     ( Checked+M+U+D+B =:= Nodes, A > 0, R > 0 -> true

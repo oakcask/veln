@@ -249,7 +249,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The [version 2 reader](typing-facts-v2.pl) reads `typing_facts(2).` followed
+The [version 3 reader](typing-facts-v3.pl) reads `typing_facts(3).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -264,15 +264,17 @@ in body order, descending into deferred bodies. Each `param(Key,Name,Rest,Type)`
 and single-name `let(binding(Key,Name),Annotation)` includes its declaration
 key. Other patterns use `pattern`. A resolved local value read has the form
 `local(Key,Name)`. Other paths keep `name(Segments)`. The reader rejects
-the previous header and unkeyed declaration shapes.
+the previous header and decisions without a declaration slot.
 
 `node(Owner,Id,Form,Children,Expected,Synthesized,Effects)` uses the AST's
 ordered child IDs and preserves missing and unsupported forms. `none` in a
 type slot means unavailable, never a type. Non-scalar nominal types carry
 compiler identity, including rigid binders. Written path segments and explicit
 argument syntax describe the form, not evidence of successful resolution.
-`decision` adds the checker's target, arity and admission flags and per-argument
-evidence to the call ID. `instance` adds ordinary arguments, row bindings and
+`decision(Id,Target,Declaration,Arity,Admitted,Evidence)` records the target
+symbol, `some(DeclarationId)` or `none`, the arity and admission flags and
+per-argument evidence. The declaration ID belongs to the current source.
+`instance` adds ordinary arguments, row bindings and
 result to the callee ID. Module initializers and handler bodies have structure
 but no function-body observations.
 
@@ -329,3 +331,31 @@ types and absent synthesis separately. None counts as a successful check. The [c
 exercise corrupt observations and missing witnesses. These checks do not
 establish that every expected type was supplied or that every rejection
 was justified.
+
+### Pure direct calls
+
+The [direct-call checker](direct-calls.pl) uses the declaration ID in a
+retained decision to find the signature in the same source, including a
+signature that follows the call. It never resolves a target by spelling.
+It checks bare calls with a matching symbol, fixed scalar parameters, a
+scalar result, no declared effects and no recorded generic or row instance.
+A missing decision or declaration does not justify success or rejection.
+For example, a local callable can shadow a same-named declaration.
+
+For a supplied argument in the fixed prefix, the expected type must equal
+the corresponding parameter type. Evidence IDs must match these child IDs
+in order. An excess argument has no parameter expectation or evidence slot.
+The arity flag must agree with the argument count, excluding the callee.
+A retained result must match the signature, even for a rejected call, and
+the call itself must not contribute effects.
+
+For [scalar arguments](typing-fixtures/expressions/accepted/calls.pl),
+`synth_direct` derives the signature result and an empty direct row if
+`fixed_next` consumes one accepted, assignable argument per parameter and
+`fixed_empty` ends both lists together. A missing or excess argument,
+invalid provenance or [incompatible type](typing-fixtures/expressions/rejected/calls.pl)
+prevents admission. The checker compares this local decision in both
+directions. It does not infer the provenance of the arguments or check
+that the enclosing body accepts the result. The summary counts admitted
+and refused calls separately from leaf checks. Unavailable results and
+out-of-domain arguments do not count as checked calls.

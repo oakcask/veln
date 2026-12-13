@@ -46,7 +46,11 @@ modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
 modeled_feature(literal(Form)) :- primitive(Form).
 modeled_feature(local(T)) :- primitive(T).
+modeled_feature(direct(Params,Result,Args)) :-
+    maplist(primitive,Params), primitive(Result), maplist(scalar_argument,Args).
 modeled_feature(source(Name)) :- member(Name,['Producer','Consumer','Fixed','Ignored','Twice']).
+
+scalar_argument(arg(T,_)) :- primitive(T).
 
 modeled_type(T) :- modeled_feature(primitive(T)).
 modeled_type(T) :- modeled_feature(finite(T, _)).

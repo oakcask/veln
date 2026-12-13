@@ -128,3 +128,11 @@ rule(synth_unit,   synth(_,literal(unit),unit,row([],[])), []).
 rule(synth_local, synth(bound(Key,T),local(Key),T,row([],[])), []).
 rule(check_synth, check(Env,Expr,Expected,Row),
      [synth(Env,Expr,Actual,Row),assignable(Actual,Expected)]).
+
+% Fixed parameters supply argument context even when the call is rejected.
+% A ground argument can have accepted provenance yet fail assignment.
+rule(synth_direct, synth(direct(F,Ps,T),call(F,Args),T,row([],[])),
+     [fixed_arguments(Ps,Args)]).
+rule(fixed_empty, fixed_arguments([],[]), []).
+rule(fixed_next, fixed_arguments([P|Ps],[arg(A,accepted)|Args]),
+     [assignable(A,P),fixed_arguments(Ps,Args)]).

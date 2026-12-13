@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(2). Add a new version for a changed shape.
-:- module(typing_facts_v2, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(3). Add a new version for a changed shape.
+:- module(typing_facts_v3, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(2) -> true
+    ( Header == typing_facts(3) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v2, Term),
+    ; throw(error(domain_error(typing_facts_v3, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -27,9 +27,11 @@ valid(node(Owner, Id, Form, Children, Expected, Actual, Effects)) :-
     optional(Expected), optional(Actual), atoms(Effects).
 valid(instance(Id, Types, Rows, Return)) :-
     uint(Id), maplist(type, Types), maplist(row, Rows), type(Return).
-valid(decision(Id, Target, Arity, Admitted, Evidence)) :-
-    uint(Id), atom(Target), boolean(Arity), boolean(Admitted), maplist(evidence, Evidence).
+valid(decision(Id, Target, Declaration, Arity, Admitted, Evidence)) :-
+    uint(Id), atom(Target), declaration(Declaration), boolean(Arity), boolean(Admitted), maplist(evidence, Evidence).
 
+declaration(none).
+declaration(some(Id)) :- uint(Id).
 uint(N) :- integer(N), N >= 0.
 boolean(B) :- memberchk(B, [false,true]).
 atoms(Names) :- maplist(atom, Names).
@@ -71,23 +73,29 @@ alternative(alternative(Name, Args, Variant)) :- atom(Name), maplist(type, Args)
 rest(none).
 rest(some(T)) :- type(T).
 
-% Boundaries and totals are checked even if the consumer ignores a fact.
+% Hold at most one source so forward references and child observations are
+% available together. Only the outer loop accepts file and case boundaries.
 fold_corpus(Stream, Step, Initial, Final, Totals) :-
     read_header(Stream),
-    ( consume(Stream, Step, outside, totals(0,0,0), Totals, Initial, Final) -> true
+    ( consume(Stream, Step, totals(0,0,0), Totals, Initial, Final) -> true
     ; throw(error(invalid_corpus, 'Check source boundaries and counts in --corpus output')) ).
 
-consume(Stream, Step, Scope, totals(C,S,N), Totals, State, Final) :-
+consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
     read_fact(Stream, Fact),
     ( Fact = end_corpus(C,S) ->
-        Scope == outside, C > 0, S > 0, N > 0,
+        C > 0, S > 0, N > 0,
         read_term(Stream,Tail,[]), Tail == end_of_file, at_end_of_stream(Stream),
         Totals = totals(C,S,N), Final = State
-    ; ( Fact = case(_) -> Scope == outside, Next = outside, C1 is C+1, S1 = S, N1 = N
-      ; Fact = source(_,_) -> Scope == outside, Next = inside, C1 = C, S1 is S+1, N1 = N
-      ; Fact = invalid_utf8(_) -> Scope == outside, Next = outside, C1 = C, S1 is S+1, N1 = N
-      ; Scope == inside, C1 = C, S1 = S,
-        ( Fact == end_source -> Next = outside ; Next = inside ),
-        ( Fact = node(_,_,_,_,_,_,_) -> N1 is N+1 ; N1 = N ) ),
-      once(call(Step,Fact,State,Updated)),
-      consume(Stream,Step,Next,totals(C1,S1,N1),Totals,Updated,Final) ).
+    ; ( Fact = case(_) -> C1 is C+1, S1 = S, N1 = N, Updated = State
+      ; Fact = invalid_utf8(_) -> C1 = C, S1 is S+1, N1 = N, Updated = State
+      ; Fact = source(Path,_) -> C1 = C, S1 is S+1,
+        read_source(Stream,Facts,N,N1),
+        once(call(Step,source(Path,Facts),State,Updated)) ),
+      consume(Stream,Step,totals(C1,S1,N1),Totals,Updated,Final) ).
+
+read_source(Stream,Facts,N,Total) :-
+    read_fact(Stream,Fact),
+    ( Fact == end_source -> Facts = [], Total = N
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,signature,decision,instance]),
+      ( Kind == node -> Next is N+1 ; Next = N ),
+      Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).
