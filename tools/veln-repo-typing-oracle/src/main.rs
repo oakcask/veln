@@ -99,12 +99,14 @@ fn assignments(out: &mut impl Write) -> io::Result<()> {
 fn main() -> io::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
-        [mode, root, file] if mode == "--project-facts" => return facts::project(root, file),
+        [mode, root, files @ ..] if mode == "--project-facts" && !files.is_empty() => {
+            return facts::project(root, files);
+        }
         [mode] => return facts::run(mode),
         [] => {}
         _ => {
             return Err(io::Error::other(
-                "Use --project-facts ROOT SOURCE for a file in a resolved project",
+                "Use --project-facts ROOT SOURCE [SOURCE ...] for files in a resolved project",
             ));
         }
     }

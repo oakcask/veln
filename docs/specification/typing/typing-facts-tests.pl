@@ -12,14 +12,18 @@ module_facts(Source, Facts) :-
           read_term(Out,end_of_file,[]) ),
         (close(Out), process_wait(Pid,exit(0)))).
 
-project_facts(Facts) :-
-    process_create('target/debug/veln-repo-typing-oracle',
-                   ['--project-facts','docs/specification/typing/typing-fixtures/projects/imports','app.veln'],
+project_facts(Facts) :- project_sources(['app.veln'],[Facts]).
+
+project_sources(Paths,Batches) :-
+    append(['--project-facts','docs/specification/typing/typing-fixtures/projects/imports'],Paths,Args),
+    process_create('target/debug/veln-repo-typing-oracle',Args,
                    [stdout(pipe(Out)), process(Pid)]),
     setup_call_cleanup(true,
-        ( read_header(Out), read_fact(Out,source('app.veln',0)),
-          module_body(Out,Facts), read_term(Out,end_of_file,[]) ),
+        ( read_header(Out), maplist(project_source(Out),Paths,Batches),
+          read_term(Out,end_of_file,[]) ),
         (close(Out), process_wait(Pid,exit(0)))).
+
+project_source(Out,Path,Facts) :- read_fact(Out,source(Path,0)), module_body(Out,Facts).
 
 module_body(Out,Facts) :-
     read_fact(Out,Fact),
@@ -67,6 +71,13 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
 test(escaped_atoms) :-
     setup_call_cleanup(open_string("fact(source('a\\'b\\\\c\\xa\\λ',1)).", S),
                        read_fact(S,source('a\'b\\c\nλ',1)), close(S)).
+
+test(grouped_project_sources_match_separate_exports) :-
+    project_sources(['app.veln'],[App]), project_sources(['library.veln'],[Library]),
+    project_sources(['library.veln','app.veln'],[BatchLibrary,BatchApp]),
+    assertion(BatchApp == App), assertion(BatchLibrary == Library),
+    assertion(\+ member(external_signature(_,_,_,_,_,_),BatchLibrary)),
+    assertion(member(external_signature(_,'library.veln',fixed,_,int,[]),BatchApp)).
 
 test(local_callable_target) :-
     module_facts("fn f() -> Int\n  1\nend\nfn use_it(f: fn() -> Int) -> Int\n  f()\n  let g = f\n  g()\nend\nfn direct() -> Int\n  f()\nend\n",Facts),

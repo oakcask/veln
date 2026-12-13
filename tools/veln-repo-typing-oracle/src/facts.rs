@@ -1,6 +1,6 @@
 mod terms;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Write},
     process::Command,
@@ -8,8 +8,8 @@ use std::{
 use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
 use veln_sema::typing_oracle::observations::{
-    Body, Declaration, Evidence, ObservedType, Payload, SchemaShape, observe_prelude_scheme,
-    observe_source,
+    Body, Declaration, Evidence, ObservedType, Payload, SchemaShape, SourceObservation,
+    observe_prelude_scheme, observe_project_sources, observe_source,
 };
 
 fn form(expr: &Expr, body: &Body) -> String {
@@ -350,7 +350,15 @@ fn observations(
     m: &veln_ast::SurfaceModule,
     file: Option<&veln_source::SourcePath>,
 ) -> io::Result<()> {
-    let observed = observe_source(m, file);
+    write_observations(out, m, file, observe_source(m, file))
+}
+
+fn write_observations(
+    out: &mut impl Write,
+    m: &veln_ast::SurfaceModule,
+    file: Option<&veln_source::SourcePath>,
+    observed: SourceObservation,
+) -> io::Result<()> {
     let declarations = observed.types;
     let bodies = observed.bodies;
     for declaration in declarations {
@@ -525,26 +533,38 @@ pub fn run(mode: &str) -> io::Result<()> {
 }
 
 /// Resolve the dependency environment once, then export one source namespace.
-pub fn project(root: &str, file: &str) -> io::Result<()> {
+pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let project = veln_project::Project::discover(root, &[])?;
-    let path = veln_source::SourcePath::new(file);
-    let source = project
+    let sources: BTreeMap<_, _> = project
         .files
         .iter()
-        .find(|source| source.path() == &path)
-        .ok_or_else(|| {
-            io::Error::other("Select a project-relative Veln source file discovered under ROOT")
-        })?;
-    let parsed = veln_syntax::parse(source);
+        .map(|file| (file.path(), file))
+        .collect();
+    let selected = files
+        .iter()
+        .map(|file| {
+            sources
+                .get_key_value(&veln_source::SourcePath::new(file.as_str()))
+                .map(|(path, _)| *path)
+                .ok_or_else(|| {
+                    io::Error::other(
+                        "Select project-relative Veln source files discovered under ROOT",
+                    )
+                })
+        })
+        .collect::<io::Result<Vec<_>>>()?;
     let (module, _) = veln_analysis::load_surface_module(&project);
     let mut out = io::BufWriter::new(io::stdout().lock());
     writeln!(out, "typing_facts(19).")?;
-    writeln!(
-        out,
-        "fact(source({},{})).",
-        atom(path.as_str()),
-        parsed.diagnostics.len()
-    )?;
-    observations(&mut out, &module, Some(&path))?;
+    observe_project_sources(&module, selected, |path, observed| {
+        let parsed = veln_syntax::parse(sources[path]);
+        writeln!(
+            out,
+            "fact(source({},{})).",
+            atom(path.as_str()),
+            parsed.diagnostics.len()
+        )?;
+        write_observations(&mut out, &module, Some(path), observed)
+    })?;
     out.flush()
 }
