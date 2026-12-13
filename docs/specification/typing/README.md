@@ -401,7 +401,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 11 reader](typing-facts-v11.pl) reads `typing_facts(11).` followed
+The [version 12 reader](typing-facts-v12.pl) reads `typing_facts(12).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -427,6 +427,12 @@ and single-name `let(binding(Key,Name),Annotation)` includes its declaration
 key. Other patterns use `pattern`. A resolved local value read has the form
 `local(Key,Name)`. Other paths keep `name(Segments)`. The reader rejects
 the previous header and decisions without a declaration slot.
+
+`local_target(Callee,Key)` attaches a monomorphic local binding to the
+callee's `name` node. For example, in `let g = f` followed by `g()`, the
+read of `f` keeps its own key and the target has the key of `g`. The
+call's declaration slot remains `none`. Neither the target nor the absent
+declaration alone establishes that the invocation succeeded.
 
 `deferred(Id)` identifies each expression or initializer directly inside a
 `defer`, including the operand of a short statement. The marker precedes

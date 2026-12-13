@@ -132,6 +132,9 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
             }
             _ => {}
         }
+        if let Some(binding) = b.local_targets.get(&key) {
+            writeln!(out, "fact(local_target({id},{})).", atom(binding))?;
+        }
         if let Some(helper) = b.prelude_helpers.get(&key) {
             writeln!(out, "fact(helper({id},{})).", atom(helper))?;
         }
@@ -377,11 +380,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(11).")?;
+        writeln!(out, "typing_facts(12).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(11).")?;
+    writeln!(out, "typing_facts(12).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
