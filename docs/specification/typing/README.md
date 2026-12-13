@@ -605,7 +605,7 @@ See the [helper fixtures](typing-fixtures/expressions/accepted/generic-helpers.p
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`
-constructs the record by name. With a scalar record expectation,
+constructs the record by name. With a record expectation,
 `check_record` and `required_next` demand every expected label with a
 compatible value. Extra labels are permitted. For example,
 [these fixtures](typing-fixtures/expressions/rejected/records.pl) distinguish
@@ -614,9 +614,17 @@ compatible value. Extra labels are permitted. For example,
 The checker compares the expected type of every supplied child by label,
 then checks the projected result on success. An incompatible shape counts
 as `invalid_record` only in a failed body. Neither that status nor a missing
-result certifies the recovery type. Composite contextual compatibility,
-empty literals (potential dictionaries), duplicate labels and parser
-recovery labels are not checked here.
+result certifies the recovery type. Empty literals (potential dictionaries),
+duplicate labels and parser recovery labels are not checked here.
+
+`assign_record` applies the same `required_fields` comparison to complete
+records at [direct calls](#direct-calls) and recursively to nested fields.
+For example, `{item: {x: Int, y: Bool}}` can supply `{item: {x: Int}}`;
+`{item: {y: Int}}` cannot. A missing required field is a failed comparison,
+not a reason to skip the record. Shared fields can use exact identity,
+scalar assignment, record width or the modeled variant comparisons. An
+unsupported comparison at a shared field leaves the record
+[unmodeled](typing-fixtures/expressions/unmodeled/records.pl).
 
 ## Record field selection
 
@@ -681,8 +689,8 @@ fixed-arity call lacks both a parameter expectation and evidence slot.
 A retained result must match the signature, even for a rejected call.
 
 A composite argument identical to the parameter uses `assign_refl`,
-including resolved owners and nested arguments. For unequal non-scalar
-arguments, the checker compares an ADT base, singleton or proper finite set
+including resolved owners and nested arguments. Unequal records use
+[recursive width](#record-initializers). The checker compares an ADT base, singleton or proper finite set
 with another such type when their type arguments are identical. For a
 `resolved(Id)` observation, `Id` identifies the declaration, not the displayed
 alias. A different owner cannot satisfy the parameter by spelling alone.

@@ -118,7 +118,7 @@ expression_domain(synth(_,_,_,_),vec(Ts),_) :- modeled_feature(elements(Ts)).
 expression_domain(check(_,_,_,_),vec(Ts),adt(builtin,'Vec',[T])) :- modeled_feature(elements([T|Ts])).
 expression_domain(synth(_,_,_,_),fields(Fs),_) :- modeled_feature(fields(Fs)).
 expression_domain(check(_,_,_,_),fields(Fs),record(Rs)) :-
-    modeled_feature(fields(Fs)), maplist(scalar_field,Fs), maplist(scalar_field,Rs).
+    modeled_feature(fields(Fs)), modeled_feature(record_assignment(Fs,Rs)).
 expression_domain(synth(_,_,_,_),field(Fs),_) :- modeled_feature(field(Fs)).
 expression_domain(synth(_,_,_,_),declared(T),_) :- modeled_feature(declared(T)).
 expression_domain(check(_,_,_,_),ordered_scheme(Bs,Xs,Ts,Row),_) :-
@@ -133,8 +133,6 @@ expression_domain(synth(_,_,_,_),Feature,_) :-
 expression_domain(check(_,_,_,_),Feature,U) :-
     functor(Feature,direct,_), modeled_feature(Feature), arg(2,Feature,T),
     ( T == U -> true ; modeled_feature(literal(T)), modeled_feature(literal(U)) ).
-
-scalar_field(_-T) :- modeled_feature(literal(T)).
 
 expression_goal(synth(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 expression_goal(check(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).

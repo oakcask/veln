@@ -52,6 +52,7 @@ modeled_feature(evidence(P,T,S)) :-
 modeled_feature(conditional(Cs,Ts)) :- maplist(primitive,Cs), modeled_feature(elements(Ts)).
 modeled_feature(elements(Ts)) :- maplist(primitive,Ts).
 modeled_feature(elements([T|Ts])) :- stable_element(T), maplist(=(T),Ts).
+modeled_feature(record_assignment(Fs,Rs)) :- maplist(comparable_field(Fs),Rs).
 modeled_feature(fields([F|Fs])) :- type_term(record([F|Fs])).
 modeled_feature(field(Fs)) :- type_term(record(Fs)).
 modeled_feature(template(B,T)) :- B = rigid(_,_), modeled_template(B,T).
@@ -90,8 +91,18 @@ comparable_arguments(_,[]).
 comparable_arguments([],[_|Args]) :- comparable_arguments([],Args).
 comparable_arguments([P|Ps],[arg(A,_)|Args]) :-
     ( P = rest(T) -> Tail = [P] ; P = T, Tail = Ps ),
-    ( A == T -> true ; primitive(A), primitive(T) -> true ; variant_pair(A,T) ),
+    comparable_type(A,T),
     comparable_arguments(Tail,Args).
+
+% This gate decides scope only. A missing field is a modeled failure;
+% its absence must be detected by required_fields, not hidden here.
+comparable_field(Fs,K-T) :-
+    ( memberchk(K-A,Fs) -> comparable_type(A,T) ; true ).
+comparable_type(A,T) :-
+    ( A == T -> true
+    ; primitive(A), primitive(T) -> true
+    ; A = record(Fs), T = record(Rs) -> modeled_feature(record_assignment(Fs,Rs))
+    ; variant_pair(A,T) ).
 
 % Proper refinements and base ADTs with the same argument vector need
 % no variance metadata. Different owners remain comparable (and fail).

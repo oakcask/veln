@@ -10,3 +10,5 @@ synth(direct(1,[finite_set(adt(owner(pkg,m),'Phase',[int]),['A','B'])],int),call
 synth(direct(1,[adt(owner(other,m),'Phase',[int])],int),call(1,[arg(singleton(adt(owner(pkg,m),'Phase',[int]),'B'),accepted)]),int,row([],[])).
 synth(direct(1,[singleton(adt(owner(pkg,m),'Phase',[int]),'A')],int),call(1,[arg(singleton(adt(owner(pkg,m),'Phase',[int]),'B'),accepted)]),int,row([],[])).
 synth(direct(1,[finite_set(adt(owner(pkg,m),'Phase',[int]),['A','B'])],int),call(1,[arg(singleton(adt(owner(pkg,m),'Phase',[int]),'C'),accepted)]),int,row([],[])).
+synth(direct(1,[record([item-record([x-int])])],int),call(1,[arg(record([item-record([y-int])]),accepted)]),int,row([],[])).
+synth(direct(1,[record([item-record([x-int])])],int),call(1,[arg(record([item-record([x-bool])]),accepted)]),int,row([],[])).

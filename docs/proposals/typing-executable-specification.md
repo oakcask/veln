@@ -42,12 +42,12 @@ pending dictionary and function initializers. Check composite expectations
 as the corresponding assignment families become available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to record width, unequal ADT arguments and nonexact callback signatures. Cover nominal effects and
+to unequal ADT arguments and nonexact callback signatures. Cover nominal effects and
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
-composite record expectations, refined field paths, heterogeneous vector joins,
+refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
 nonexact function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
@@ -62,12 +62,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Structural record assignment
-
-Apply [record assignment](../specification/types.md#compatibility-and-limits)
-recursively at direct argument and record initializer boundaries. Reuse the
-required-field judgement for nested width and scalar or variant comparisons.
-Check a clean wider record against a missing label and a wrong nested value;
-mutate the call admission in both directions. Leave a required comparison
-outside the model when it needs unobserved variance or callback information.

@@ -3939,7 +3939,7 @@ condition. An earlier error that leaves an expression untyped does not add a
 derivative refinement mismatch.
 
 Complete record and function types use the same assignment relation
-recursively. A source ADT uses the checked classification retained for each
+recursively. See the [record rules (`assign_record`, `required_next`, `required_empty`)](typing/README.md#record-initializers) for direct arguments and nested fields. A source ADT uses the checked classification retained for each
 parameter of its resolved declaration. Local declarations, imported
 declarations, refinements, and aliases of those declarations use the same
 classification because assignment selects metadata by resolved constructor
