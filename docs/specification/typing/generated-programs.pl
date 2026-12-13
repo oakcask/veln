@@ -31,6 +31,7 @@ generate(Depth,Seed) :-
     check_propagation_programs(Rules),
     check_fixed_constructor_programs(Rules),
     check_schema_programs(Rules),
+    check_value_variance_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
 
@@ -194,6 +195,23 @@ schema_probe(int,"Int").
 schema_probe(bool,"Bool").
 schema_decision(true,false).
 schema_decision(false,true).
+
+check_value_variance_programs(Rules) :-
+    forall(variance_direction(A,AS,B,BS),
+        ( BoxA = adt(owner(resolved,box),box,[A]), BoxB = adt(owner(resolved,box),box,[B]),
+          Type = fn([int,BoxA],none,BoxA,row([],[])), Expected = fn([int,BoxA],none,BoxB,row([],[])),
+          Decl = [source_adt(box,['T'],[variant(box,[parameter(0)])])],
+          Binder = rigid(ref(owner(resolved,keep),'T'),'T'),
+          Goal = check(selected(scheme(keep,[Binder],[Binder,BoxA],BoxA,row([],[])),Type),
+                       reference(keep,[int]),Expected,row([],[])),
+          setup_call_cleanup(trie_new(Scope),
+              ( index_source_classes(Scope,Decl),
+                ( once(derive_scoped(Rules,Scope,Goal,_)) -> Failed = false ; Failed = true ) ),
+              trie_destroy(Scope)),
+          format(string(Source),'type Box<T>~n\tBoxed(T)~nend~n~nfn keep<T>(tag: T, value: Box<~s>) -> Box<~s>~n\tvalue~nend~n~nfn sample() -> ()~n\tlet f: fn(Int, Box<~s>) -> Box<~s> = keep~n\t()~nend~n',
+              [AS,AS,AS,BS]),
+          ( observe(Source,Failed,_) -> true
+          ; throw(error(generated_function_value_variance_mismatch(AS,BS,Source),_)) ) )).
 
 variance_probe("T",[parameter(0)]).
 variance_probe("fn(T) -> ()",[fn([parameter(0)],none,unit,effects([]))]).
