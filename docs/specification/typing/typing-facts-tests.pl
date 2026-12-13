@@ -412,6 +412,30 @@ test(corrupt_selection, [forall(member(case(Name,Children,T,Effects),[
     certificate([signature(1,f,[],int,[],false),node(1,2,field(Name),Children,int,T,Effects),
                  node(1,3,name([r]),[],none,record([x-int]),[])],_).
 
+join_inputs(Facts) :-
+    module_facts("fn choose(b: Bool, x: Option<Int>) -> ()\n  let v = [Some(1), None]\n  let d = {\"a\": Some(1), \"b\": None}\n  let z = if b\n    Some(1)\n  else\n    None\n  end\n  let m = match x\n    Some(n) => Some(n)\n    None => None\n  end\n  ()\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(inferred_tag_joins) :-
+    join_inputs(Facts), certificate(Facts,Summary),
+    forall(member(K,[vec,dict,if,match]),
+        ( format(string(Line),'synthesized ~w: 1',[K]), assertion(sub_string(Summary,_,_,_,Line)) )).
+
+test(inferred_tag_order) :-
+    rules(Rules), index_rules(Rules,Index), Base = adt(builtin,'Option',[int]),
+    Some = singleton(Base,'Some'), None = singleton(Base,'None'),
+    forall((member(Ts,[[Some,None,Some],[Base,None,Some],[Some,Base,Some]]),permutation(Ts,Order)),
+        ( findall(T,derive(Index,synth([],arms(Order),T,row([],[])),_),Out),
+          assertion(Out == [Base]) )).
+
+test(corrupt_tag_join,[forall(member(K,[vec,dict,if,match])),
+    throws(error(invalid_certificate(test,_,_),_))]) :-
+    join_inputs(Facts), B = adt(builtin,'Option',[int]), Narrow = singleton(B,'Some'),
+    ( K == vec -> T = adt(builtin,'Vec',[Narrow])
+    ; K == dict -> T = adt(builtin,'Dict',[string,Narrow])
+    ; T = Narrow ),
+    selectchk(node(F,N,K,C,none,_,[]),Facts,node(F,N,K,C,none,T,[]),Changed),
+    certificate(Changed,_).
+
 test(vector_from_source) :-
     module_facts("fn ok() -> Vec<Int>\n [1, 2]\nend\nfn bad() -> Vec<Int>\n [true]\nend\nfn inferred() -> Int\n let xs = [0, 2]\n 1\nend\nfn empty() -> Vec<Int>\n []\nend\nfn mixed() -> Bool\n let xs = [0, false]\n 0\nend\n",Facts),
     certificate(Facts,Summary),

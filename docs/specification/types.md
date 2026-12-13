@@ -2100,7 +2100,9 @@ name rather than preserving a module qualifier from the local annotation.
 For an omitted private result whose final expression is `if` or `match`, typed
 branches with refinements of the same instantiated ADT use the control-flow
 result join described below. Equal constructor singletons retain that
-singleton. Different singletons can retain a finite refinement set instead of
+singleton. The [builtin join rules `contribution_same`, `contribution_forward`
+and `contribution_reverse`](typing/README.md#vector-elements) check this
+distinction for two-variant builtins. Different singletons can retain a finite refinement set instead of
 widening immediately to the base ADT.
 
 Empty `Vec<T>` literals, `Nil` for `List<T>`, and empty dictionary literals

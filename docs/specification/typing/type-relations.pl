@@ -198,24 +198,40 @@ rule(required_empty, required_fields([],_), []).
 rule(required_next, required_fields([K-T|Rest],Fs),
      [select_field(Fs,K,A),assignable(A,T),required_fields(Rest,Fs)]).
 
-rule(synth_vector, synth([],vec([T|Ts]),adt(builtin,'Vec',[T]),row([],[])),
-     [same_elements(Ts,T)]).
+% Fold a nonempty column. Equal inputs retain a singleton; only the
+% two different tags of a known binary family complete its base.
+rule(contributions_done, contributions([],T,T), []).
+rule(contributions_next, contributions([B|Bs],A,T),
+     [contribution_join(A,B,C),contributions(Bs,C,T)]).
+rule(contribution_same, contribution_join(T,T,T), []).
+rule(contribution_base_left, contribution_join(B,singleton(B,_),B), []).
+rule(contribution_base_right, contribution_join(singleton(B,_),B,B), []).
+rule(contribution_forward, contribution_join(singleton(B,X),singleton(B,Y),B),
+     [binary_tags(B,X,Y)]).
+rule(contribution_reverse, contribution_join(singleton(B,Y),singleton(B,X),B),
+     [binary_tags(B,X,Y)]).
+rule(option_tags, binary_tags(adt(builtin,'Option',[_]),'Some','None'), []).
+rule(list_tags, binary_tags(adt(builtin,'List',[_]),'Cons','Nil'), []).
+rule(result_tags, binary_tags(adt(builtin,'Result',[_,_]),'Ok','Err'), []).
+
+rule(synth_vector, synth([],vec([A|Ts]),adt(builtin,'Vec',[T]),row([],[])),
+     [contributions(Ts,A,T)]).
 rule(check_vector, check([],vec(Ts),adt(builtin,'Vec',[T]),row([],[])),
      [accepts_each(Ts,T)]).
 rule(elements_empty, same_elements([],_), []).
 rule(elements_next, same_elements([T|Ts],T), [same_elements(Ts,T)]).
 
-rule(synth_dictionary, synth([],dict([K|Ks],[V|Vs]),adt(builtin,'Dict',[K,V]),row([],[])),
-     [same_elements(Ks,K),same_elements(Vs,V)]).
+rule(synth_dictionary, synth([],dict([A|Ks],[B|Vs]),adt(builtin,'Dict',[K,V]),row([],[])),
+     [contributions(Ks,A,K),contributions(Vs,B,V)]).
 rule(check_dictionary, check([],dict(Ks,Vs),adt(builtin,'Dict',[K,V]),row([],[])),
      [accepts_each(Ks,K),accepts_each(Vs,V)]).
 
-% The final alternative includes implicit Unit when there is no else.
 rule(body_empty, synth([],body(empty),unit,row([],[])), []).
 rule(body_tail, synth([],body(value(T)),T,row([],[])), []).
 
-rule(synth_conditional, synth([],conditional(Cs,Ts,Last),Last,row([],[])),
-     [same_elements(Cs,bool),same_elements(Ts,Last)]).
+% The final alternative includes implicit Unit when there is no else.
+rule(synth_conditional, synth([],conditional(Cs,Ts,Last),T,row([],[])),
+     [same_elements(Cs,bool),contributions(Ts,Last,T)]).
 rule(check_conditional, check([],conditional(Cs,Ts,Last),T,row([],[])),
      [same_elements(Cs,bool),accepts_each([Last|Ts],T)]).
 rule(accepts_empty, accepts_each([],_), []).
@@ -255,7 +271,7 @@ rule(result_err, result_parts(singleton(adt(builtin,'Result',[T,E]),'Err'),T,E),
 rule(result_both, result_parts(finite_set(adt(builtin,'Result',[T,E]),['Err','Ok']),T,E), []).
 
 % Only arm results contribute. Scrutinee and pattern checks are separate.
-rule(synth_match, synth([],arms([T|Ts]),T,row([],[])), [same_elements(Ts,T)]).
+rule(synth_match, synth([],arms([A|Ts]),T,row([],[])), [contributions(Ts,A,T)]).
 rule(check_match, check([],arms([A|As]),T,row([],[])), [accepts_each([A|As],T)]).
 
 % The base context fixes the unoccupied parameter, too. Return the

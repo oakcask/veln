@@ -61,6 +61,9 @@ modeled_feature(contextual_elements(Ts,T)) :-
     ; modeled_feature(elements([T|Ts])) ).
 modeled_feature(elements(Ts)) :- maplist(primitive,Ts).
 modeled_feature(elements([T|Ts])) :- stable_element(T), maplist(=(T),Ts).
+modeled_feature(elements([T|Ts])) :-
+    variant_base(T,B), modeled_feature(constructor(B)), B = adt(_,_,Args),
+    maplist(stable_element,Args), maplist(binary_contribution(B),[T|Ts]).
 modeled_feature(record_assignment(Fs,Rs)) :- maplist(comparable_field(Fs),Rs).
 modeled_feature(fields([F|Fs])) :- type_term(record([F|Fs])).
 modeled_feature(field(Fs)) :- type_term(record(Fs)).
@@ -160,7 +163,12 @@ modeled_type(fn(Params,Rest,Result,row([],[]))) :-
 state_arg(Arg) :- State = adt(owner(demo,states),'State',[]),
     member(Arg,[State,singleton(State,'Ready'),singleton(State,'Closed')]).
 
-% No variant universe is available to decide singleton completion.
+binary_contribution(B,B).
+binary_contribution(B,singleton(B,V)) :-
+    B = adt(builtin,N,_), memberchk(N-V,['Option'-'Some','Option'-'None',
+        'List'-'Cons','List'-'Nil','Result'-'Ok','Result'-'Err']).
+
+% No source variant universe is available to decide singleton completion.
 stable_element(T) :- primitive(T).
 stable_element(adt(_,_,Args)) :- maplist(stable_element,Args).
 stable_element(rigid(_,_)).
