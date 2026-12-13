@@ -47,7 +47,7 @@ open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
 Other remaining families include prelude helpers and generic instantiation,
-record initializers, refined field paths, collection elements,
+composite record expectations, refined field paths, collection elements,
 function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.

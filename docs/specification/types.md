@@ -2248,7 +2248,8 @@ Public callback signatures, exported aliases, and recursive slots inferred only
 from recursion remain uninferred.
 
 Concrete record, constructor, branch, and collection contexts recurse into
-initializers. An empty collection or nullary generic constructor requires a
+initializers. [Rules `synth_record` and `check_record`](typing/README.md#record-initializers)
+check named fields and scalar record requirements. An empty collection or nullary generic constructor requires a
 concrete expected type at the context that constrains it; an expected type still
 containing `unknown` is insufficient. Empty `Vec`, `Nil`, and dictionary literals
 otherwise report `type.inference_ambiguous`; omitted local bindings that remain

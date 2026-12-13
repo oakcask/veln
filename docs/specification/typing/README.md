@@ -353,7 +353,23 @@ exercise corrupt observations and missing witnesses. These checks do not
 establish that every expected type was supplied or that every rejection
 was justified.
 
-### Record field selection
+### Record initializers
+
+Given distinct resolved labels and complete child types, `synth_record`
+constructs the record by name. With a scalar record expectation,
+`check_record` and `required_next` demand every expected label with a
+compatible value. Extra labels are permitted. For example,
+[these fixtures](typing-fixtures/expressions/rejected/records.pl) distinguish
+`{y: 0}` from `{x: Int}` despite their equal width.
+
+The checker compares the expected type of every supplied child by label,
+then checks the projected result on success. An incompatible shape counts
+as `invalid_record` only in a failed body. Neither that status nor a missing
+result certifies the recovery type. Composite contextual compatibility,
+empty literals (potential dictionaries), duplicate labels and parser
+recovery labels are not checked here.
+
+## Record field selection
 
 For an anonymous record base, `synth_field` uses `field_here` and
 `field_later` to select a unique label. The result must preserve the field

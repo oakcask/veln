@@ -151,3 +151,12 @@ rule(rest_next, fixed_arguments([rest(T)],[arg(A,accepted)|Args]),
 rule(synth_field, synth(record(Fs),field(K),T,row([],[])), [select_field(Fs,K,T)]).
 rule(field_here, select_field([K-T|_],K,T), []).
 rule(field_later, select_field([_|Fs],K,T), [select_field(Fs,K,T)]).
+
+% Inputs are sorted, unique name-type pairs. Contextual checking projects
+% the requirements onto the supplied fields, not the other way round.
+rule(synth_record, synth([],fields(Fs),record(Fs),row([],[])), []).
+rule(check_record, check([],fields(Fs),record(Required),row([],[])),
+     [required_fields(Required,Fs)]).
+rule(required_empty, required_fields([],_), []).
+rule(required_next, required_fields([K-T|Rest],Fs),
+     [select_field(Fs,K,A),assignable(A,T),required_fields(Rest,Fs)]).

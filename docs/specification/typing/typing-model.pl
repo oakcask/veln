@@ -43,6 +43,9 @@ row_operands(solve_row(P,A,B,U,S,I), [P,A,B,U,S,I]).
 row_operands(result_only(L,S,I), [row(L,[]),S,I]).
 
 % Copying a resolved monotype needs no structural assignment judgement.
+expression_domain(synth(_,_,_,_),fields(Fs),_) :- modeled_feature(fields(Fs)).
+expression_domain(check(_,_,_,_),fields(Fs),record(Rs)) :-
+    modeled_feature(fields(Fs)), maplist(scalar_field,Fs), maplist(scalar_field,Rs).
 expression_domain(synth(_,_,_,_),field(Fs),_) :- modeled_feature(field(Fs)).
 expression_domain(synth(_,_,_,_),local(T),_) :- modeled_feature(local(T)).
 expression_domain(synth(_,_,_,_),variadic(T),_) :- modeled_feature(variadic(T)).
@@ -51,9 +54,12 @@ expression_domain(_,literal(K),U) :- modeled_feature(literal(K)), modeled_featur
 expression_domain(_,Feature,U) :-
     functor(Feature,direct,_), modeled_feature(Feature), modeled_feature(literal(U)).
 
+scalar_field(_-T) :- modeled_feature(literal(T)).
+
 expression_goal(synth(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 expression_goal(check(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 
+expression([],fields(Fs),fields(Fs)) :- type_term(record(Fs)).
 expression(record(Fs),field(K),field(Fs)) :- atom(K), type_term(record(Fs)).
 expression([],literal(K),literal(K)).
 expression(variadic(Key,T),local(Ref),variadic(T)) :- atom(Key), atom(Ref), type_term(T).
