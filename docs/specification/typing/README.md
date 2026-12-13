@@ -35,6 +35,30 @@ Put one or more ground `assignable(Actual, Expected).` terms in a file under
 The subdirectory names the expected outcome. Each group has a separate count. A mismatch fails
 the check and reports the file, line, input and both outcomes.
 
+## Mechanized core
+
+Use the [pinned Lean release](../../../lean-toolchain) and SWI-Prolog. From
+`docs/specification/typing/proofs`, run each comparison with pipeline
+failure propagation enabled:
+
+```bash
+set -o pipefail
+lean -j1 -s8192 -DwarningAsError=true --run Rows.lean | swipl -q --on-error=halt -f none -s compare.pl -- rows
+```
+
+[Rows](proofs/Rows.lean) proves inclusion reflexive and transitive, composition
+associative, and substitution of a fixed row for one formal monotone in the
+input. These proofs apply to arbitrary lists of atoms with decidable equality,
+not just the two nominal labels and two binder identities in the sample.
+Composition concatenates lists; membership ignores order and repetition.
+
+The separate `test--typing-proofs` workflow checks the proofs without
+Mathlib. The [comparison](proofs/compare.pl) requires exactly the Prolog
+comparison keys and results, without compiler divergence exceptions. It
+also checks residual inference and result-only calls on the finite sample;
+those checks are not proofs for arbitrary calls. Neither finite agreement nor
+the theorems establish compiler equivalence or runtime safety.
+
 ## Rule coverage
 
 After building the oracle, run the same combined check as the CI summary:

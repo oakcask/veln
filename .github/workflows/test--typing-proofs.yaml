@@ -1,0 +1,61 @@
+name: test / typing proofs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/test--typing-proofs.yaml
+      - lean-toolchain
+      - docs/specification/typing/**
+      - docs/specification/executable-spec-source.pl
+      - workflow-scripts/install-ubuntu-packages.mjs
+  pull_request:
+    paths:
+      - .github/workflows/test--typing-proofs.yaml
+      - lean-toolchain
+      - docs/specification/typing/**
+      - docs/specification/executable-spec-source.pl
+      - workflow-scripts/install-ubuntu-packages.mjs
+
+permissions:
+  contents: read
+
+env:
+  LEAN_VERSION: 4.36.0
+  LEAN_SHA256: 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
+
+jobs:
+  compare-proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check that the proof toolchain pin matches local development
+        run: grep -Fx "leanprover/lean4:v${LEAN_VERSION}" lean-toolchain
+      - name: Restore pinned Lean archive
+        id: lean-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: lean.tar.zst
+          key: lean-linux-${{ env.LEAN_SHA256 }}
+      - name: Fetch the upstream Lean release
+        if: steps.lean-cache.outputs.cache-hit != 'true'
+        run: curl --fail --location --proto '=https' --output lean.tar.zst "https://github.com/leanprover/lean4/releases/download/v${LEAN_VERSION}/lean-${LEAN_VERSION}-linux.tar.zst"
+      - name: Verify the pinned digest before using or caching Lean
+        run: echo "${LEAN_SHA256}  lean.tar.zst" | sha256sum --check
+      - name: Cache the verified archive
+        if: steps.lean-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: lean.tar.zst
+          key: ${{ steps.lean-cache.outputs.cache-primary-key }}
+      - name: Extract the verified release without running an installer
+        run: tar --zstd -xf lean.tar.zst -C "$RUNNER_TEMP"
+      - name: Install SWI-Prolog for independent rule evaluation
+        run: node workflow-scripts/install-ubuntu-packages.mjs swi-prolog-nox
+      - name: Check row proofs and reconcile every result with the executable rules
+        shell: bash
+        working-directory: docs/specification/typing/proofs
+        run: '"$RUNNER_TEMP/lean-${LEAN_VERSION}-linux/bin/lean" -j1 -s8192 -DwarningAsError=true --run Rows.lean | swipl -q --on-error=halt -f none -s compare.pl -- rows'
