@@ -46,6 +46,7 @@ set -o pipefail
 lean -j1 -s8192 -DwarningAsError=true --run Rows.lean | swipl -q --on-error=halt -f none -s compare.pl -- rows
 lean -j1 -s8192 -DwarningAsError=true --run Types.lean | swipl -q --on-error=halt -f none -s compare.pl -- types
 lean -j1 -s8192 -DwarningAsError=true --run Admission.lean | swipl -q --on-error=halt -f none -s compare.pl -- admission
+lean -j1 -s8192 -DwarningAsError=true --run Safety.lean | swipl -q --on-error=halt -f none -s compare.pl -- safety
 ```
 
 [Rows](proofs/Rows.lean) proves inclusion reflexive and transitive, composition
@@ -80,6 +81,17 @@ cycles. This assumes a fixed graph, not correct seed extraction or fair
 scheduling. The comparison checks whole-value admission and each transport
 step on all primitive types and statuses, with sample field and payload
 paths including nested selection and the eight-step limit.
+
+[Safety](proofs/Safety.lean) proves progress and one-step preservation for
+closed expressions built from primitive literals and pure conditionals.
+Following [conditional execution](../execution.md#runtime-readiness-and-host-boundaries),
+reduce the guard first and then select only the indicated arm. An `else if`
+nests in the false arm; a missing `else` contributes unit. Only Boolean
+payloads matter in this fragment. A well-typed expression is a value or can
+step, and any step retains its type. The comparison exercises every primitive
+literal type and every triple of primitive guard and arm types. Neither the
+proof nor this comparison covers bindings, calls, effects, cleanup or backend
+execution.
 
 The separate `test--typing-proofs` workflow checks the proofs without
 Mathlib. The [comparison](proofs/compare.pl) requires exactly the Prolog

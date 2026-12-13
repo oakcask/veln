@@ -67,3 +67,7 @@ jobs:
         shell: bash
         working-directory: docs/specification/typing/proofs
         run: '"$RUNNER_TEMP/lean-${LEAN_VERSION}-linux/bin/lean" -j1 -s8192 -DwarningAsError=true --run Admission.lean | swipl -q --on-error=halt -f none -s compare.pl -- admission'
+      - name: Check progress and preservation proofs and reconcile every result with the executable rules
+        shell: bash
+        working-directory: docs/specification/typing/proofs
+        run: '"$RUNNER_TEMP/lean-${LEAN_VERSION}-linux/bin/lean" -j1 -s8192 -DwarningAsError=true --run Safety.lean | swipl -q --on-error=halt -f none -s compare.pl -- safety'
