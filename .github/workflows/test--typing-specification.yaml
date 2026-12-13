@@ -10,8 +10,10 @@ on:
       - .github/workflows/test--typing-specification.yaml
       - Cargo.lock
       - Cargo.toml
+      - crates/veln-analysis/**
       - crates/veln-ast/**
       - crates/veln-cli/tests/toolchain_cases/**
+      - crates/veln-project/**
       - crates/veln-sema/**
       - crates/veln-source/**
       - crates/veln-stdlib/veln/**

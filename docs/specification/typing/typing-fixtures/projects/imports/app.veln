@@ -1,0 +1,33 @@
+use library
+
+fn select() -> fn(Int) -> Int
+	library::fixed
+end
+
+fn accepts() -> Int
+	fixed(1)
+end
+
+fn refuses() -> Int
+	fixed(false)
+end
+
+fn forward() -> Int
+	library::apply<Int>(library::fixed, 1)
+end
+
+fn shadow(value: Bool) -> Bool
+	value
+end
+
+fn local() -> Bool
+	shadow(false)
+end
+
+fn literal() -> Int
+	1
+end
+
+fn bad_literal() -> Int
+	false
+end

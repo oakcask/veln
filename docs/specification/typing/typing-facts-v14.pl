@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(13). Add a new version for a changed shape.
-:- module(typing_facts_v13, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(14). Add a new version for a changed shape.
+:- module(typing_facts_v14, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(13) -> true
+    ( Header == typing_facts(14) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v13, Term),
+    ; throw(error(domain_error(typing_facts_v14, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -24,6 +24,9 @@ valid(source_adt(Id,Parameters,Variants)) :-
     Variants = [_|_], maplist(source_variant(Arity),Variants,Names), distinct_names(Names).
 valid(signature(Id, Name, Params, Return, Effects, Failed)) :-
     uint(Id), atom(Name), maplist(param, Params), optional(Return), atoms(Effects), boolean(Failed).
+valid(external_signature(Id, Path, Name, Params, Return, Effects)) :-
+    uint(Id), atom(Path), Path \== '', atom(Name), Name \== '',
+    maplist(external_param, Params), type(Return), atoms(Effects).
 valid(prelude_scheme(Name, Names, Effect, Fn)) :-
     atom(Name), Name \== '', distinct_names(Names), Names = [_|_], effect_binder(Effect),
     Fn = fn(_,_,_,_), type(Fn).
@@ -71,6 +74,7 @@ uint(N) :- integer(N), N >= 0.
 boolean(B) :- memberchk(B, [false,true]).
 atoms(Names) :- maplist(atom, Names).
 param(param(Key, Name, Rest, T)) :- atom(Key), atom(Name), boolean(Rest), optional(T).
+external_param(param(Key, Name, Rest, T)) :- atom(Key), atom(Name), boolean(Rest), type(T).
 row(bind(Name, Labels)) :- atom(Name), atoms(Labels).
 evidence(evidence(Id,S)) :- uint(Id), memberchk(S, [accepted,rejected,recovery]).
 root_form(expr).
@@ -134,6 +138,6 @@ consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
 read_source(Stream,Facts,N,Total) :-
     read_fact(Stream,Fact),
     ( Fact == end_source -> Facts = [], Total = N
-    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,binders,omitted,arm,decompose,decision,instance,helper,local_target,reference,value_instance]),
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,external_signature,binders,omitted,arm,decompose,decision,instance,helper,local_target,reference,value_instance]),
       ( Kind == node -> Next is N+1 ; Next = N ),
       Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).

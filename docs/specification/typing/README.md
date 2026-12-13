@@ -416,6 +416,14 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
+To inspect an import in its project environment, run
+`target/debug/veln-repo-typing-oracle --project-facts ROOT SOURCE`. `SOURCE`
+is a project-relative Veln file under `ROOT`. The project loader supplies
+resolved declarations, including available dependencies. Only `SOURCE`
+contributes expression nodes, body signatures and private slots. The
+`--corpus` stream still checks each tracked source in isolation; project
+fixtures do not increase its denominator or its coverage.
+
 The repository-only module observer in `veln-sema`
 collects local source ADTs in the same resolved environment as function
 bodies. It keeps nominal identity and declaration order for parameters,
@@ -425,7 +433,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 13 reader](typing-facts-v13.pl) reads `typing_facts(13).` followed
+The [version 14 reader](typing-facts-v14.pl) reads `typing_facts(14).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -451,6 +459,15 @@ and single-name `let(binding(Key,Name),Annotation)` includes its declaration
 key. Other patterns use `pattern`. A resolved local value read has the form
 `local(Key,Name)`. Other paths keep `name(Segments)`. The reader rejects
 the previous header and decisions without a declaration slot.
+
+In project mode, `external_signature(Id,Path,Name,Params,Return,Effects)`
+records a referenced declaration with complete written parameter and result
+types. The declaration key is outside the file-local AST ID range because
+numeric node IDs can repeat between files. A call or reference retains the
+key for the declaration selected by the checker, not a name search in the
+fact reader. A generic external signature has the same `binders` record as
+a body signature, but there is no external body failure or admission flag.
+Missing signatures and unresolved declarations do not certify a call.
 
 `local_target(Callee,Key)` attaches a monomorphic local binding to the
 callee's `name` node. For example, in `let g = f` followed by `g()`, the

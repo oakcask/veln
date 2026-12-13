@@ -1,8 +1,12 @@
 //! Observations belong to one final body check. They are never lowering inputs.
 use crate::semantic_model::{CallOrigin, FunctionCallTypes, GroundType, Type};
 use crate::types::{TypeEnvironment, admission::Admission};
-use std::{collections::HashMap, sync::Arc};
-use veln_ast::{Expr, NodeId, SurfaceModule};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
+use veln_ast::{Expr, Function, NodeId, SurfaceModule};
+use veln_source::SourcePath;
 
 #[derive(Clone, Debug)]
 pub struct ObservedType(pub(crate) GroundType);
@@ -30,7 +34,8 @@ pub enum Evidence {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Declaration {
-    Local(NodeId),
+    Source(NodeId),
+    External(usize),
     Prelude,
 }
 
@@ -61,7 +66,7 @@ pub struct Body {
     /// Target identity does not imply admission or a standalone value read.
     pub local_targets: HashMap<NodeId, String>,
     pub prelude_helpers: HashMap<NodeId, String>,
-    pub function_references: HashMap<NodeId, NodeId>,
+    pub function_references: HashMap<NodeId, Declaration>,
     pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
     pub decisions: HashMap<NodeId, Decision>,
     pub instances: HashMap<NodeId, Instance>,
@@ -70,8 +75,25 @@ pub struct Body {
     pub result: Option<ObservedType>,
     pub signature_effects: Vec<String>,
     pub failed: bool,
-    declarations: Arc<HashMap<NodeId, veln_source::SourceSpan>>,
+    declarations: Arc<Declarations>,
     pub(crate) current_call: Option<NodeId>,
+}
+
+/// AST IDs are file-local. Exact spans disambiguate origins; an ambiguous
+/// origin is not a declaration input even if the numeric IDs match.
+#[derive(Default)]
+struct Declarations(HashMap<(SourcePath, NodeId), Vec<(veln_source::SourceSpan, Declaration)>>);
+
+impl Declarations {
+    fn selected(&self, id: NodeId, span: &veln_source::SourceSpan) -> Option<Declaration> {
+        let mut matches = self
+            .0
+            .get(&(span.file.clone(), id))?
+            .iter()
+            .filter(|(candidate, _)| candidate == span);
+        let picked = matches.next()?.1;
+        matches.next().is_none().then_some(picked)
+    }
 }
 
 impl Body {
@@ -87,13 +109,18 @@ impl Body {
 
     fn declaration(&self, origin: &CallOrigin) -> Option<Declaration> {
         let span = origin.declaration_span.as_ref()?;
-        // Numeric IDs alone cannot distinguish two syntax trees.
-        if self.declarations.get(&origin.node_id) == Some(span) {
-            return Some(Declaration::Local(origin.node_id));
+        if let Some(declaration) = self.declarations.selected(origin.node_id, span) {
+            return Some(declaration);
         }
         let scheme =
             crate::prelude::source_less_scheme(std::slice::from_ref(&origin.symbol), None)?;
         (scheme.node_id == origin.node_id && &scheme.span == span).then_some(Declaration::Prelude)
+    }
+
+    pub(crate) fn reference(&mut self, expr: NodeId, id: NodeId, span: &veln_source::SourceSpan) {
+        if let Some(declaration) = self.declarations.selected(id, span) {
+            self.function_references.insert(expr, declaration);
+        }
     }
 
     pub(crate) fn decision<'a>(
@@ -260,27 +287,60 @@ pub fn observe(module: &SurfaceModule) -> Vec<Body> {
     observe_module(module).1
 }
 
+/// Signature inputs for a selected function outside the observed source.
+pub struct ExternalSignature {
+    pub index: usize,
+    pub parameters: Vec<Option<ObservedType>>,
+    pub result: ObservedType,
+    pub effects: Vec<String>,
+}
+
+pub struct SourceObservation {
+    pub types: Vec<SourceAdt>,
+    pub bodies: Vec<(usize, Body)>,
+    pub external: Vec<ExternalSignature>,
+}
+
 /// Collect declarations and bodies from one resolved environment.
 pub fn observe_module(module: &SurfaceModule) -> (Vec<SourceAdt>, Vec<Body>) {
+    let observed = observe_source(module, None);
+    (
+        observed.types,
+        observed.bodies.into_iter().map(|(_, body)| body).collect(),
+    )
+}
+
+/// Check only bodies from `file` when supplied. Declaration resolution still
+/// uses the complete loaded project, never a per-file reconstruction.
+pub fn observe_source(module: &SurfaceModule, file: Option<&SourcePath>) -> SourceObservation {
     crate::name_recovery::with_import_classification(module, || {
         let environment = TypeEnvironment::from_module(module);
-        let declarations = Arc::new(
-            module
-                .functions
-                .iter()
-                .map(|function| (function.node_id, function.span.clone()))
-                .collect::<HashMap<_, _>>(),
-        );
+        let mut declarations = Declarations::default();
+        for (index, function) in module.functions.iter().enumerate() {
+            let location = if file.is_none_or(|path| &function.span.file == path) {
+                Declaration::Source(function.node_id)
+            } else {
+                Declaration::External(index)
+            };
+            declarations
+                .0
+                .entry((function.span.file.clone(), function.node_id))
+                .or_default()
+                .push((function.span.clone(), location));
+        }
+        let declarations = Arc::new(declarations);
         let mut interner = crate::analysis::VariantDiagnosticInterner::default();
         let types = module
             .types
             .iter()
             .filter_map(|d| source_adt(&environment, d))
             .collect();
-        let bodies = module
+        let bodies: Vec<_> = module
             .functions
             .iter()
-            .map(|function| {
+            .enumerate()
+            .filter(|(_, function)| file.is_none_or(|path| &function.span.file == path))
+            .map(|(index, function)| {
                 let mut body = crate::analysis::observe_body(
                     function,
                     &environment,
@@ -291,33 +351,79 @@ pub fn observe_module(module: &SurfaceModule) -> (Vec<SourceAdt>, Vec<Body>) {
                     },
                 );
                 if let Some(signature) = environment.function_for(function) {
-                    // Recovery keeps every fixed type but only the last variadic
-                    // element. Keep each observation at its source position.
-                    let mut fixed = signature.params.iter();
-                    let last_rest = function.params.iter().rposition(|p| p.is_variadic);
-                    body.parameters = function
-                        .params
-                        .iter()
-                        .enumerate()
-                        .map(|(i, param)| {
-                            let ty = if !param.is_variadic {
-                                fixed.next()
-                            } else if Some(i) == last_rest {
-                                signature.variadic.as_ref()
-                            } else {
-                                None
-                            };
-                            ty.and_then(ObservedType::ground)
-                        })
-                        .collect();
+                    body.parameters = parameters(function, signature);
                     body.result = ObservedType::ground(&signature.return_type);
                     body.signature_effects = signature.effects.clone();
                 }
-                body
+                (index, body)
             })
             .collect();
-        (types, bodies)
+        let mut external = Vec::new();
+        if file.is_some() {
+            let external_index = |d| match d {
+                Declaration::External(index) => Some(index),
+                _ => None,
+            };
+            let selected: HashSet<_> = bodies
+                .iter()
+                .flat_map(|(_, body)| {
+                    body.function_references
+                        .values()
+                        .copied()
+                        .chain(body.decisions.values().filter_map(|d| d.declaration))
+                        .filter_map(external_index)
+                })
+                .collect();
+            for (index, function) in module.functions.iter().enumerate() {
+                if selected.contains(&index)
+                    && function.params.iter().all(|param| param.ty.is_some())
+                    && function.return_type.is_some()
+                    && let Some(signature) = environment.function_for(function)
+                    && let Some(result) = ObservedType::ground(&signature.return_type)
+                {
+                    let parameters = parameters(function, signature);
+                    if parameters.iter().all(Option::is_some) {
+                        external.push(ExternalSignature {
+                            index,
+                            parameters,
+                            result,
+                            effects: signature.effects.clone(),
+                        });
+                    }
+                }
+            }
+        }
+        SourceObservation {
+            types,
+            bodies,
+            external,
+        }
     })
+}
+
+fn parameters(
+    function: &Function,
+    signature: &crate::types::FunctionSignature,
+) -> Vec<Option<ObservedType>> {
+    // Recovery keeps every fixed type but only the last variadic element.
+    // Keep each observation at its source position.
+    let mut fixed = signature.params.iter();
+    let last_rest = function.params.iter().rposition(|p| p.is_variadic);
+    function
+        .params
+        .iter()
+        .enumerate()
+        .map(|(i, param)| {
+            let ty = if !param.is_variadic {
+                fixed.next()
+            } else if Some(i) == last_rest {
+                signature.variadic.as_ref()
+            } else {
+                None
+            };
+            ty.and_then(ObservedType::ground)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -493,7 +599,7 @@ mod tests {
             assert_eq!(decision.admitted, admitted, "{class}: {decision:?}");
             assert_eq!(
                 decision.declaration,
-                Some(Declaration::Local(module.functions[1].node_id)),
+                Some(Declaration::Source(module.functions[1].node_id)),
                 "{class}"
             );
             let arg = &args[0];
@@ -511,7 +617,7 @@ mod tests {
             if let ExprKind::Call { callee, .. } = &arg.kind {
                 assert_eq!(
                     body.decisions[&arg.node_id].declaration,
-                    Some(Declaration::Local(module.functions[0].node_id)),
+                    Some(Declaration::Source(module.functions[0].node_id)),
                     "{class}"
                 );
                 assert_eq!(
