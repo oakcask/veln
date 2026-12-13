@@ -37,39 +37,6 @@ fn marks_satisfy_equality_hole_candidate_as_safe_repair() {
 }
 
 #[test]
-fn marks_negated_satisfy_equality_candidate_as_safe_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(limit: Int) -> Int\n",
-            "  let fallback = 1\n",
-            "  _value satisfy candidate => not (candidate != fallback)\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"Int\",\"rank\":1,\"reason\":\"satisfy_equality_match\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains("\"replacement\":\"fallback\""));
-    assert!(details.contains("\"satisfy_status\":\"statically_satisfied\""));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"limit\",",
-        "\"type\":\"Int\",\"rank\":2,\"reason\":\"exact_type_match\",",
-        "\"application_policy\":\"manual_review_required\","
-    )));
-}
-
-#[test]
 fn marks_negated_disjunctive_direct_satisfy_candidate_as_safe_repair() {
     let source = SourceFile::new(
         "main.veln",
@@ -124,39 +91,6 @@ fn marks_negated_conjunctive_direct_satisfy_candidate_as_safe_repair() {
     assert!(details.contains(concat!(
         "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
         "\"type\":\"Int\",\"rank\":1,\"reason\":\"satisfy_reflexive_match\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains("\"replacement\":\"fallback\""));
-    assert!(details.contains("\"satisfy_status\":\"statically_satisfied\""));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"limit\",",
-        "\"type\":\"Int\",\"rank\":2,\"reason\":\"exact_type_match\",",
-        "\"application_policy\":\"manual_review_required\","
-    )));
-}
-
-#[test]
-fn ignores_false_branch_from_negated_true_conjunct_in_direct_satisfy_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(limit: Int) -> Int\n",
-            "  let fallback = 1\n",
-            "  _value satisfy candidate => not (true and candidate != fallback)\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"Int\",\"rank\":1,\"reason\":\"satisfy_equality_match\",",
         "\"application_policy\":\"safe_repair_candidate\","
     )));
     assert!(details.contains("\"replacement\":\"fallback\""));
@@ -267,39 +201,6 @@ fn marks_satisfy_reflexive_comparison_candidate_as_safe_repair() {
 }
 
 #[test]
-fn marks_same_shape_expression_satisfy_candidate_as_safe_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(limit: Int) -> Int\n",
-            "  let fallback = 1\n",
-            "  _value satisfy candidate => candidate + 1 == fallback + 1\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"Int\",\"rank\":1,\"reason\":\"satisfy_equality_match\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains("\"replacement\":\"fallback\""));
-    assert!(details.contains("\"satisfy_status\":\"statically_satisfied\""));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"limit\",",
-        "\"type\":\"Int\",\"rank\":2,\"reason\":\"exact_type_match\",",
-        "\"application_policy\":\"manual_review_required\","
-    )));
-}
-
-#[test]
 fn marks_same_shape_expression_satisfy_comparison_as_safe_repair() {
     let source = SourceFile::new(
         "main.veln",
@@ -325,39 +226,6 @@ fn marks_same_shape_expression_satisfy_comparison_as_safe_repair() {
     )));
     assert!(details.contains("\"replacement\":\"fallback\""));
     assert!(details.contains("\"satisfy_status\":\"statically_satisfied\""));
-}
-
-#[test]
-fn marks_parenthesized_same_shape_expression_satisfy_candidate_as_safe_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(limit: Int) -> Int\n",
-            "  let fallback = 1\n",
-            "  _value satisfy candidate => (candidate) + 1 == fallback + 1\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"Int\",\"rank\":1,\"reason\":\"satisfy_equality_match\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains("\"replacement\":\"fallback\""));
-    assert!(details.contains("\"satisfy_status\":\"statically_satisfied\""));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"limit\",",
-        "\"type\":\"Int\",\"rank\":2,\"reason\":\"exact_type_match\",",
-        "\"application_policy\":\"manual_review_required\","
-    )));
 }
 
 #[test]
@@ -445,39 +313,6 @@ fn marks_negated_strict_satisfy_comparison_candidate_as_safe_repair() {
     )));
     assert!(details.contains("\"replacement\":\"fallback\""));
     assert!(details.contains("\"satisfy_status\":\"statically_satisfied\""));
-}
-
-#[test]
-fn marks_disjunctive_direct_satisfy_candidate_as_safe_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(limit: Int) -> Int\n",
-            "  let fallback = 1\n",
-            "  _value satisfy candidate => candidate == fallback or candidate >= fallback\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"Int\",\"rank\":1,\"reason\":\"satisfy_equality_match\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains("\"replacement\":\"fallback\""));
-    assert!(details.contains("\"satisfy_status\":\"statically_satisfied\""));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"limit\",",
-        "\"type\":\"Int\",\"rank\":2,\"reason\":\"exact_type_match\",",
-        "\"application_policy\":\"manual_review_required\","
-    )));
 }
 
 #[test]
@@ -595,4 +430,94 @@ fn marks_intersecting_disjunctive_satisfy_conjuncts_as_safe_repair() {
         "\"type\":\"Int\",\"rank\":3,\"reason\":\"exact_type_match\",",
         "\"application_policy\":\"manual_review_required\","
     )));
+}
+
+#[test]
+fn direct_equalities_make_fallback_safe_and_limit_manual() {
+    let cases = [
+        (
+            "marks_negated_satisfy_equality_candidate_as_safe_repair",
+            concat!(
+                "fn main(limit: Int) -> Int\n",
+                "  let fallback = 1\n",
+                "  _value satisfy candidate => not (candidate != fallback)\n",
+                "end\n",
+            ),
+            (),
+        ),
+        (
+            "ignores_false_branch_from_negated_true_conjunct_in_direct_satisfy_repair",
+            concat!(
+                "fn main(limit: Int) -> Int\n",
+                "  let fallback = 1\n",
+                "  _value satisfy candidate => not (true and candidate != fallback)\n",
+                "end\n",
+            ),
+            (),
+        ),
+        (
+            "marks_same_shape_expression_satisfy_candidate_as_safe_repair",
+            concat!(
+                "fn main(limit: Int) -> Int\n",
+                "  let fallback = 1\n",
+                "  _value satisfy candidate => candidate + 1 == fallback + 1\n",
+                "end\n",
+            ),
+            (),
+        ),
+        (
+            "marks_parenthesized_same_shape_expression_satisfy_candidate_as_safe_repair",
+            concat!(
+                "fn main(limit: Int) -> Int\n",
+                "  let fallback = 1\n",
+                "  _value satisfy candidate => (candidate) + 1 == fallback + 1\n",
+                "end\n",
+            ),
+            (),
+        ),
+        (
+            "marks_disjunctive_direct_satisfy_candidate_as_safe_repair",
+            concat!(
+                "fn main(limit: Int) -> Int\n",
+                "  let fallback = 1\n",
+                "  _value satisfy candidate => candidate == fallback or candidate >= fallback\n",
+                "end\n",
+            ),
+            (),
+        ),
+    ];
+    assert_source_cases(&cases, |input, ()| {
+        let parsed = parse(&SourceFile::new("main.veln", input));
+        let module = lower_surface_ast(&parsed.tree);
+
+        let diagnostics = analyze_surface_module(&module);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "hole.unfilled");
+        let details = diagnostics[0].details.to_json();
+        assert!(
+            details.contains(concat!(
+                "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
+                "\"type\":\"Int\",\"rank\":1,\"reason\":\"satisfy_equality_match\",",
+                "\"application_policy\":\"safe_repair_candidate\","
+            )),
+            "{details}"
+        );
+        assert!(
+            details.contains("\"replacement\":\"fallback\""),
+            "{details}"
+        );
+        assert!(
+            details.contains("\"satisfy_status\":\"statically_satisfied\""),
+            "{details}"
+        );
+        assert!(
+            details.contains(concat!(
+                "{\"candidate_id\":\"symbol-2\",\"name\":\"limit\",",
+                "\"type\":\"Int\",\"rank\":2,\"reason\":\"exact_type_match\",",
+                "\"application_policy\":\"manual_review_required\","
+            )),
+            "{details}"
+        );
+    });
 }
