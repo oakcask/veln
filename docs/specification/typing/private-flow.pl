@@ -4,13 +4,14 @@
 
 % Each vertex has a finite set of scalar witnesses at bounded field paths.
 % Recursive callers share the table, but separate sources never share IDs.
-:- table flow/3.
+:- table flow/3, selected_producer/5.
 
 private_slots(Rules,Index,Path,Facts,Statuses) :-
     ( memberchk(omitted(_,_,_),Facts) ->
         setup_call_cleanup(trie_new(G),
             once(compare_slots(G,Rules,Index,Path,Facts,Statuses)),
-            ( abolish_table_subgoals(flow(G,_,_)), trie_destroy(G) ))
+            ( abolish_table_subgoals(flow(G,_,_)),
+              abolish_table_subgoals(selected_producer(G,_,_,_,_)), trie_destroy(G) ))
     ; Statuses = [] ).
 
 compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
@@ -26,7 +27,9 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
 flow_rules(tracked(Rules,Seen),tracked(Subset,Seen)) :- flow_rules(Rules,Subset).
 flow_rules(indexed(Assoc),Subset) :-
     get_assoc(transport/3,Assoc,Carriers), get_assoc(constraint/2,Assoc,Constraints),
-    append(Carriers,Constraints,Subset).
+    get_assoc(alternatives/2,Assoc,Joins), get_assoc(same_witnesses/2,Assoc,Same),
+    get_assoc(refused_inputs/1,Assoc,Refusals),
+    append([Carriers,Constraints,Joins,Same,Refusals],Subset).
 
 slot(Facts,I,Path,V,T) :-
     member(omitted(F,Keys,Return),Facts),
@@ -143,17 +146,24 @@ check_producers(G,Rules,I,Path,Facts) :-
         forall(identity(Facts,F,K,Name),exclude_identity(G,Rules,Facts,F,K,Name))
     ; true ).
 
-% Trace one selected field through aliases and bindings, not through joins,
-% where another alternative could establish an independent clean witness.
+% Require a proof for every arm, with no fallback to a single rejected input.
+% Table shared subpaths so a chain of diamonds does not duplicate all paths.
 selected_producer(G,N,Fields,Fuel,E) :-
     ( Fields == [], trie_lookup(G,uncommitted(N),E) -> true
     ; Fuel > 0, Left is Fuel-1,
-      trie_lookup(G,count(N),Count), between(1,Count,J),
-      trie_lookup(G,input(N,J),from(U,Kind)),
-      ( Kind = select(K) -> Next = [K|Fields]
-      ; Kind = member(K) -> Fields = [K|Next]
-      ; memberchk(Kind,[alias,destructure,match_binding,block]), Next = Fields ),
-      selected_producer(G,U,Next,Left,E) ).
+      trie_lookup(G,count(N),Count), trie_lookup(G,input(N,1),from(_,First)),
+      ( memberchk(First,[conditional,arm]) ->
+          numlist(1,Count,Positions),
+          maplist(refused_arm(G,N,Fields,Left,First),Positions,Inputs),
+          trie_lookup(G,rules,Rules), derive(Rules,alternatives(Inputs,E),_)
+      ; between(1,Count,J), trie_lookup(G,input(N,J),from(U,Kind)),
+        ( Kind = select(K) -> Next = [K|Fields]
+        ; Kind = member(K) -> Fields = [K|Next]
+        ; memberchk(Kind,[alias,destructure,match_binding,block]), Next = Fields ),
+        selected_producer(G,U,Next,Left,E) ) ).
+
+refused_arm(G,N,Fields,Left,Kind,J,E) :-
+    trie_lookup(G,input(N,J),from(U,Kind)), selected_producer(G,U,Fields,Left,E).
 
 identity(Facts,F,K,Name) :-
     member(omitted(F,[K],true),Facts),
