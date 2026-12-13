@@ -67,13 +67,13 @@ fn function_shell(function: &Function) -> CoreFunction {
 }
 
 fn complete_program(functions: Vec<CoreFunction>) -> CheckedProgram {
-    CheckedProgram {
+    CheckedProgram::new(veln_core::CheckedProgramParts {
         functions,
         effects: Vec::new(),
         module_values: Vec::new(),
         schema_refinement_validators: Vec::new(),
         readiness: CoreReadiness::Complete,
-    }
+    })
 }
 
 fn let_expr(line: &BodyLine) -> &Expr {

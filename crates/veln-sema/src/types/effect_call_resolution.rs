@@ -199,14 +199,19 @@ pub(super) fn effect_match_scrutinee_context(
         bindings.as_mut(),
         context,
     )?;
-    effect_argument_types::checked_callable_row_substitutions(None, &comparisons, context.adts)?;
+    let admission = effect_argument_types::checked_callable_row_substitutions(
+        None,
+        &comparisons,
+        context.adts,
+    )?;
     // Patterns may leave holes (Some(n)); retain the scrutinee's actual
     // payload, not the partial pattern context, for arm-local bindings.
     let actual = comparisons.into_iter().next()?.1;
-    Some(EffectCallContext {
-        params: vec![actual].into(),
+    Some(EffectCallContext::admitted(
+        vec![actual].into(),
         bindings,
-    })
+        &admission,
+    ))
 }
 
 pub(super) fn effect_schema_encode_context(

@@ -161,8 +161,21 @@ impl FunctionChecker<'_> {
             return (Type::Unknown, None);
         }
         if allow_pending && let Some(pending) = self.pending_ordinary_instance(&call, &inference) {
-            let (_, result) = generic::instantiate(function, &inference.solution);
-            self.record_call_effects(expr, &call.origin, &Default::default());
+            let (params, result) = generic::instantiate(function, &inference.solution);
+            let admission = crate::types::admission::admit(
+                args.len() == params.len(),
+                true,
+                params.iter().zip(
+                    inference
+                        .actuals
+                        .iter()
+                        .map(|actual| &actual.as_ref().unwrap().0),
+                ),
+                &Default::default(),
+                &self.environment.adts,
+            )
+            .expect("pending call has admitted arguments");
+            self.record_call_effects(expr, &call.origin, &admission);
             return (result, Some(pending));
         }
         (self.complete_ordinary_instance(&call, inference), None)
@@ -417,7 +430,7 @@ impl FunctionChecker<'_> {
             };
         }
         let (params, result) = generic::instantiate(function, &inference.solution);
-        let Ok(instance) = crate::semantic_model::GenericCallInstance::try_new(
+        let Ok(shape) = crate::semantic_model::GenericCallInstanceData::try_new(
             function,
             inference.solution,
             params,
@@ -426,23 +439,17 @@ impl FunctionChecker<'_> {
             self.reject_incomplete_call_fact(callee);
             return Type::Unknown;
         };
-        if !self.validate_recursive_generic_arguments(
-            callee,
-            function,
-            &instance.ordinary_arguments,
-        ) {
+        if !self.validate_recursive_generic_arguments(callee, function, &shape.ordinary_arguments) {
             return Type::Unknown;
         }
-        if !self.validate_ordinary_instance(
-            call,
-            &instance.params,
-            &instance.result,
-            inference.actuals,
-        ) {
+        let Some(admission) =
+            self.validate_ordinary_instance(call, &shape.params, &shape.result, inference.actuals)
+        else {
             return Type::Unknown;
-        }
+        };
+        let instance = crate::semantic_model::GenericCallInstance::admitted(shape, &admission);
         if args.len() == instance.params.len() {
-            self.record_call_effects(expr, &call.origin, &Default::default());
+            self.record_call_effects(expr, &call.origin, &admission);
             self.checked_call_types
                 .generic
                 .insert(callee.node_id, instance);
@@ -456,7 +463,7 @@ impl FunctionChecker<'_> {
         params: &[Type],
         result: &Type,
         actuals: Vec<Option<(Type, bool)>>,
-    ) -> bool {
+    ) -> Option<crate::types::admission::Admission> {
         // Suppressed or earlier-phase diagnostics need not be emitted again,
         // but their recovery types still cannot prove argument acceptance.
         let arguments_accepted = actuals
@@ -490,7 +497,23 @@ impl FunctionChecker<'_> {
             call.args,
             call.expected,
         );
-        arguments_accepted && valid && self.diagnostics.len() == call.diagnostic_start
+        let admission = crate::types::admission::admit(
+            call.args.len() == params.len(),
+            arguments_accepted && self.diagnostics.len() == call.diagnostic_start,
+            inferred
+                .iter()
+                .map(|(_, expected, actual, _)| (&expected.ty, actual)),
+            &Default::default(),
+            &self.environment.adts,
+        );
+        #[cfg(test)]
+        crate::types::admission::assert_agreement(
+            "ordinary body",
+            arguments_accepted && valid && self.diagnostics.len() == call.diagnostic_start,
+            &admission,
+        );
+        let _ = valid;
+        admission
     }
 
     fn inferred_generic_failure(

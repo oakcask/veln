@@ -1,4 +1,5 @@
 use super::*;
+use crate::effect_rows::EffectRowSubstitutions;
 
 impl FunctionChecker<'_> {
     pub(super) fn reject_incomplete_call_fact(&mut self, callee: &Expr) {
@@ -36,7 +37,7 @@ impl FunctionChecker<'_> {
         params: &[Type],
         variadic: Option<&Type>,
         return_type: &Type,
-        substitutions: &EffectRowSubstitutions,
+        substitutions: &crate::types::admission::Admission,
     ) -> Type {
         let result = instantiate_effect_rows_in_type(return_type, substitutions);
         if !substitutions.is_empty() {
@@ -46,9 +47,12 @@ impl FunctionChecker<'_> {
                 .collect();
             let variadic =
                 variadic.map(|param| instantiate_effect_rows_in_type(param, substitutions));
-            let Ok(instance) =
-                crate::semantic_model::RowCallInstance::try_new(params, variadic, result.clone())
-            else {
+            let Ok(instance) = crate::semantic_model::RowCallInstance::try_new(
+                substitutions,
+                params,
+                variadic,
+                result.clone(),
+            ) else {
                 self.reject_incomplete_call_fact(callee);
                 return Type::Unknown;
             };
@@ -63,7 +67,7 @@ impl FunctionChecker<'_> {
         &mut self,
         expr: &Expr,
         origin: &CallOrigin,
-        instantiated_effects: &EffectRowSubstitutions,
+        instantiated_effects: &crate::types::admission::Admission,
     ) {
         for effect in &instantiate_effect_rows(&origin.effects, instantiated_effects) {
             self.inferred_effects.push(EffectUse {
@@ -82,7 +86,7 @@ impl FunctionChecker<'_> {
         params: &[Type],
         variadic: Option<&Type>,
         origin: &CallOrigin,
-    ) -> Option<EffectRowSubstitutions> {
+    ) -> Option<crate::types::admission::Admission> {
         let row = call_bound_effect_row(params, variadic, &Type::Unknown, &origin.effects);
         self.check_call_arguments_with_origin(args, params, variadic, origin, None, row.as_deref())
     }
@@ -95,7 +99,7 @@ impl FunctionChecker<'_> {
         origin: &CallOrigin,
         type_origin: Option<&TypeOrigin>,
         call_bound_row: Option<&str>,
-    ) -> Option<EffectRowSubstitutions> {
+    ) -> Option<crate::types::admission::Admission> {
         let checked_before = std::mem::take(&mut self.checked_call_types);
         self.begin_binding_inference_transaction();
         let valid_arity = variadic.is_some_and(|_| args.len() >= params.len())
@@ -119,7 +123,22 @@ impl FunctionChecker<'_> {
         if !valid_arguments {
             self.annotate_explicit_row_conflict(diagnostic_start, &inferred, call_bound_row);
         }
-        let accepted = valid_arity && valid_arguments;
+        let admission = crate::types::admission::admit(
+            valid_arity,
+            inferred.iter().all(|(_, _, _, valid)| *valid),
+            inferred
+                .iter()
+                .map(|(_, expected, actual, _)| (&expected.ty, actual)),
+            &row_substitutions,
+            &self.environment.adts,
+        );
+        #[cfg(test)]
+        crate::types::admission::assert_agreement(
+            "body",
+            valid_arity && valid_arguments,
+            &admission,
+        );
+        let accepted = admission.is_some();
         if accepted {
             self.commit_binding_inference_transaction();
         } else {
@@ -127,7 +146,7 @@ impl FunctionChecker<'_> {
             self.rollback_binding_inference_transaction();
         }
         self.finish_ordinary_checked_calls(checked_before, accepted);
-        accepted.then_some(row_substitutions)
+        admission
     }
 
     // Only failed joint calls need provenance beyond the shared row solution.

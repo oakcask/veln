@@ -74,6 +74,9 @@ fn accepted_fact_constructors_reject_recovery_slots_in_every_field() {
     let module = module("fn identity<T>(value: T) -> T\n value\nend\n");
     let environment = TypeEnvironment::from_module(&module);
     let function = environment.function("identity").unwrap();
+    let admission =
+        crate::types::admission::admit(true, true, std::iter::empty(), &vec![], &environment.adts)
+            .unwrap();
     for incomplete in [
         Type::Unknown,
         Type::recovery_slot(3),
@@ -82,6 +85,7 @@ fn accepted_fact_constructors_reject_recovery_slots_in_every_field() {
         let nested = Type::option(incomplete);
         assert!(
             GenericCallInstance::try_new(
+                &admission,
                 function,
                 vec![nested.clone()],
                 vec![Type::int()].into(),
@@ -91,6 +95,7 @@ fn accepted_fact_constructors_reject_recovery_slots_in_every_field() {
         );
         assert!(
             GenericCallInstance::try_new(
+                &admission,
                 function,
                 vec![Type::int()],
                 vec![nested.clone()].into(),
@@ -100,6 +105,7 @@ fn accepted_fact_constructors_reject_recovery_slots_in_every_field() {
         );
         assert!(
             GenericCallInstance::try_new(
+                &admission,
                 function,
                 vec![Type::int()],
                 vec![Type::int()].into(),
@@ -107,12 +113,22 @@ fn accepted_fact_constructors_reject_recovery_slots_in_every_field() {
             )
             .is_err()
         );
-        assert!(RowCallInstance::try_new(vec![nested.clone()].into(), None, Type::int()).is_err());
         assert!(
-            RowCallInstance::try_new(vec![Type::int()].into(), Some(nested.clone()), Type::int())
+            RowCallInstance::try_new(&admission, vec![nested.clone()].into(), None, Type::int())
                 .is_err()
         );
-        assert!(RowCallInstance::try_new(vec![Type::int()].into(), None, nested).is_err());
+        assert!(
+            RowCallInstance::try_new(
+                &admission,
+                vec![Type::int()].into(),
+                Some(nested.clone()),
+                Type::int()
+            )
+            .is_err()
+        );
+        assert!(
+            RowCallInstance::try_new(&admission, vec![Type::int()].into(), None, nested).is_err()
+        );
     }
 }
 

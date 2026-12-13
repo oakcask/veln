@@ -4,8 +4,7 @@ use super::effect_argument_types::{
 };
 use super::*;
 use crate::effect_rows::{
-    EffectRowSubstitutions, instantiate_effect_rows, instantiate_effect_rows_in_type,
-    mask_call_bound_effect_row,
+    instantiate_effect_rows, instantiate_effect_rows_in_type, mask_call_bound_effect_row,
 };
 
 pub(in crate::types) fn instantiate_call_effect_rows(
@@ -227,7 +226,7 @@ fn checked_callable_effect_context(
     mut bindings: Option<PrivateBindings>,
     context: &ExprEffectContext<'_>,
     result_context: Option<(&Type, &Type)>,
-) -> Option<(EffectRowSubstitutions, EffectCallContext)> {
+) -> Option<(crate::types::admission::Admission, EffectCallContext)> {
     let comparisons = callable_argument_comparisons(
         params,
         variadic,
@@ -246,15 +245,16 @@ fn checked_callable_effect_context(
     {
         return None;
     }
-    let call_context = EffectCallContext {
+    let call_context = EffectCallContext::admitted(
         // Argument-effect traversal must use the admitted row instance,
         // not send the unresolved declaration row back into nested calls.
-        params: comparisons
+        comparisons
             .iter()
             .map(|(param, _)| instantiate_effect_rows_in_type(param, &row_substitutions))
             .collect(),
         bindings,
-    };
+        &row_substitutions,
+    );
     Some((row_substitutions, call_context))
 }
 

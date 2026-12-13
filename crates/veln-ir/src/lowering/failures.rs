@@ -12,7 +12,7 @@ fn blocked_readiness_cannot_produce_a_complete_snapshot() {
     let second = CoreBlocker::Hole {
         node_id: invalid_expr.node_id,
     };
-    let program = CheckedProgram {
+    let program = CheckedProgram::new(veln_core::CheckedProgramParts {
         functions: vec![CoreFunction {
             body: CoreCleanupRegion::new(vec![core_stmt(
                 &surface.body[2],
@@ -33,7 +33,7 @@ fn blocked_readiness_cannot_produce_a_complete_snapshot() {
         module_values: Vec::new(),
         schema_refinement_validators: Vec::new(),
         readiness: CoreReadiness::Blocked(vec![first.clone(), second]),
-    };
+    });
 
     assert!(matches!(
         CompleteProgram::try_from(&program),

@@ -7,7 +7,7 @@ pub(super) use row_admission::{
 
 use super::*;
 use crate::adt::registry::AdtRegistry;
-use crate::effect_rows::{instantiate_effect_rows_in_type, solve_call_bound_effect_row};
+use crate::effect_rows::instantiate_effect_rows_in_type;
 
 pub(super) fn type_for_effect_call_argument(
     expr: &Expr,
@@ -395,21 +395,11 @@ fn type_for_callable_effect_call(
         call_bound_effect_row.as_deref(),
         context,
     )?;
-    let substitutions = solve_call_bound_effect_row(
+    let substitutions = checked_callable_row_substitutions(
         call_bound_effect_row.as_deref(),
-        comparisons
-            .iter()
-            .map(|(expected, actual)| (*expected, actual)),
-    );
-    if comparisons.iter().any(|(expected, actual)| {
-        !crate::type_relations::is_assignable_with_registry(
-            &instantiate_effect_rows_in_type(expected, &substitutions),
-            actual,
-            context.adts,
-        )
-    }) {
-        return None;
-    }
+        &comparisons,
+        context.adts,
+    )?;
     Some(instantiate_effect_rows_in_type(return_type, &substitutions))
 }
 
@@ -420,15 +410,11 @@ pub(super) fn inferred_ordinary_call_effects(
     context: &ExprEffectContext<'_>,
 ) -> Option<(Vec<String>, EffectCallContext)> {
     let (progress, bindings) = infer_effect_call_instance(signature, args, expected, context)?;
-    progress.arguments_accepted().then(|| {
-        (
-            signature.effects.clone(),
-            EffectCallContext {
-                params: progress.instance.params,
-                bindings,
-            },
-        )
-    })
+    let admission = progress.argument_admission()?;
+    Some((
+        signature.effects.clone(),
+        EffectCallContext::admitted(progress.instance.params.clone(), bindings, admission),
+    ))
 }
 
 fn infer_effect_call_instance(
@@ -568,11 +554,12 @@ pub(super) fn checked_declared_arguments(
     let mut bindings = incomplete_effect_call_bindings(&arguments, context.bindings);
     let comparisons =
         callable_argument_comparisons(params, None, None, &arguments, bindings.as_mut(), context)?;
-    checked_callable_row_substitutions(None, &comparisons, context.adts)?;
-    Some(EffectCallContext {
-        params: params.to_vec().into(),
+    let admission = checked_callable_row_substitutions(None, &comparisons, context.adts)?;
+    Some(EffectCallContext::admitted(
+        params.to_vec().into(),
         bindings,
-    })
+        &admission,
+    ))
 }
 
 fn type_for_effect_schema_call(

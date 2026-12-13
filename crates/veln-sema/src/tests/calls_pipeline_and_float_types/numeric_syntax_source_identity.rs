@@ -73,9 +73,9 @@ fn evidence(module: &SurfaceModule) -> SourceEvidence {
                 .map(|(id, instance)| {
                     (
                         id,
-                        instance.target_name,
+                        instance.target_name.clone(),
                         instance.params.to_vec(),
-                        instance.result.into_type(),
+                        instance.result.as_type().clone(),
                     )
                 })
                 .collect::<Vec<_>>();

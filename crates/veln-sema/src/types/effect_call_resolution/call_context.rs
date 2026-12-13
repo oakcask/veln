@@ -8,8 +8,9 @@ use super::*;
 pub(in crate::types) struct EffectCallContext {
     // Supplied argument contexts, with variadic tails expanded. Invalid arity
     // may leave only a known prefix; extra arguments have no parameter.
-    pub(in crate::types) params: crate::semantic_model::TypeArgs,
-    pub(in crate::types) bindings: Option<PrivateBindings>,
+    params: crate::semantic_model::TypeArgs,
+    bindings: Option<PrivateBindings>,
+    admission: Option<crate::types::admission::Admission>,
 }
 
 impl EffectCallContext {
@@ -17,11 +18,34 @@ impl EffectCallContext {
         Self {
             params,
             bindings: None,
+            admission: None,
         }
     }
 
+    pub(in crate::types) fn admitted(
+        params: crate::semantic_model::TypeArgs,
+        bindings: Option<PrivateBindings>,
+        admission: &crate::types::admission::Admission,
+    ) -> Self {
+        Self {
+            params,
+            bindings,
+            admission: Some(admission.clone()),
+        }
+    }
+
+    pub(in crate::types) fn params(&self) -> &crate::semantic_model::TypeArgs {
+        &self.params
+    }
+
+    pub(in crate::types) fn bindings(&self) -> Option<&PrivateBindings> {
+        self.bindings.as_ref()
+    }
+
     pub(in crate::types) fn complete_bindings(&self, target: &mut PrivateBindings) {
-        if let Some(bindings) = &self.bindings {
+        if self.admission.is_some()
+            && let Some(bindings) = &self.bindings
+        {
             for binding in bindings.iter() {
                 if binding.generic_scheme.is_none()
                     && let Some(index) = target.iter().rposition(|local| local.name == binding.name)

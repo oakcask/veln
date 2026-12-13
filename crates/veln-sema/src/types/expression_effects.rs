@@ -204,11 +204,11 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: input
                 .as_ref()
-                .and_then(|input| input.bindings.as_ref())
+                .and_then(|input| input.bindings())
                 .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
-        let scrutinee_expected = input.as_ref().and_then(|input| input.params.first());
+        let scrutinee_expected = input.as_ref().and_then(|input| input.params().first());
         ExprEffectCollector {
             lexical_numeric_shapes: Default::default(),
             context: &context,
@@ -275,7 +275,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: input
                 .as_ref()
-                .and_then(|input| input.bindings.as_ref())
+                .and_then(|input| input.bindings())
                 .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
@@ -284,7 +284,10 @@ impl ExprEffectCollector<'_, '_, '_> {
             context: &context,
             inferred: self.inferred,
         }
-        .collect(value, input.as_ref().and_then(|input| input.params.first()));
+        .collect(
+            value,
+            input.as_ref().and_then(|input| input.params().first()),
+        );
     }
 
     fn collect_call(
@@ -302,7 +305,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: call
                 .as_ref()
-                .and_then(|call| call.bindings.as_ref())
+                .and_then(|call| call.bindings())
                 .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
@@ -314,7 +317,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         for (index, argument) in args.iter().enumerate() {
             collector.collect(
                 argument,
-                call.as_ref().and_then(|call| call.params.get(index)),
+                call.as_ref().and_then(|call| call.params().get(index)),
             );
         }
     }
@@ -518,7 +521,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         let context = ExprEffectContext {
             bindings: call
                 .as_ref()
-                .and_then(|call| call.bindings.as_ref())
+                .and_then(|call| call.bindings())
                 .unwrap_or(self.context.bindings),
             ..self.context.clone()
         };
@@ -528,7 +531,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             inferred: self.inferred,
         };
         for (index, arg) in args.iter().enumerate() {
-            collector.collect(arg, call.as_ref().and_then(|call| call.params.get(index)));
+            collector.collect(arg, call.as_ref().and_then(|call| call.params().get(index)));
         }
     }
 
@@ -579,7 +582,7 @@ impl ExprEffectCollector<'_, '_, '_> {
         };
         let call = effect_handler_context(entry, &context);
         if let Some(call) = &call
-            && call.bindings.is_some()
+            && call.bindings().is_some()
         {
             call.complete_bindings(
                 bindings.get_or_insert_with(|| {
@@ -597,7 +600,7 @@ impl ExprEffectCollector<'_, '_, '_> {
             inferred: self.inferred,
         };
         for (index, arg) in entry.args.iter().enumerate() {
-            collector.collect(arg, call.as_ref().and_then(|call| call.params.get(index)));
+            collector.collect(arg, call.as_ref().and_then(|call| call.params().get(index)));
         }
     }
 

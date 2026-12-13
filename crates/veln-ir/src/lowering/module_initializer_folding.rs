@@ -25,7 +25,7 @@ fn module_initializers_do_not_fold_closed_expressions() {
 
 fn program_with_closed_module_initializers(surface: &Function, anchor: &Expr) -> CheckedProgram {
     let record_type = CoreType::Record(vec![("value".to_string(), CoreType::int())]);
-    let mut program = complete_program(Vec::new());
+    let mut program = complete_program(Vec::new()).into_parts();
     program.module_values.extend([
         module_value_fixture(
             surface,
@@ -51,7 +51,7 @@ fn program_with_closed_module_initializers(surface: &Function, anchor: &Expr) ->
             ),
         ),
     ]);
-    program
+    CheckedProgram::new(program)
 }
 
 fn module_value_fixture(

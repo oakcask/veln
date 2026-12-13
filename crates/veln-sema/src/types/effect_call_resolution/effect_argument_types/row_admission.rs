@@ -1,7 +1,5 @@
 use super::*;
-use crate::effect_rows::{
-    EffectRowSubstitutions, mask_call_bound_effect_row, solve_call_bound_effect_row,
-};
+use crate::effect_rows::{mask_call_bound_effect_row, solve_call_bound_effect_row};
 
 // Solve and admit the row against every argument before publishing effects or
 // parameter context. Contextual completion remains separate from this check.
@@ -9,23 +7,33 @@ pub(in crate::types::effect_call_resolution) fn checked_callable_row_substitutio
     row: Option<&str>,
     comparisons: &[(&Type, Type)],
     adts: &AdtRegistry,
-) -> Option<EffectRowSubstitutions> {
+) -> Option<crate::types::admission::Admission> {
     let row_substitutions = solve_call_bound_effect_row(
         row,
         comparisons
             .iter()
             .map(|(expected, actual)| (*expected, actual)),
     );
-    if comparisons.iter().any(|(expected, actual)| {
+    let admission = crate::types::admission::admit(
+        true,
+        true,
+        comparisons
+            .iter()
+            .map(|(expected, actual)| (*expected, actual)),
+        &row_substitutions,
+        adts,
+    );
+    #[cfg(test)]
+    let accepted = !comparisons.iter().any(|(expected, actual)| {
         !crate::type_relations::is_assignable_with_registry(
             &instantiate_effect_rows_in_type(expected, &row_substitutions),
             actual,
             adts,
         )
-    }) {
-        return None;
-    }
-    Some(row_substitutions)
+    });
+    #[cfg(test)]
+    crate::types::admission::assert_agreement("shared effect collectors", accepted, &admission);
+    admission
 }
 
 // Keep contextual argument completion separate from row solving and admission.

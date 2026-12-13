@@ -11,7 +11,7 @@ fn entry_with_colliding_core_function(
     let module = veln_ast::lower_surface_ast(&parsed.tree);
     let lowered = veln_sema::lower_checked_surface_module(&module);
     assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
-    let mut core = lowered.core.expect("checked core");
+    let mut core = lowered.core.expect("checked core").into_parts();
     let mut other = core.functions[0].clone();
     // IDs are local to each parsed source; a dependency can precede the entry
     // with the same ID but unrelated effects, even with the same source range.
@@ -22,7 +22,7 @@ fn entry_with_colliding_core_function(
         .map(|effect| effect.to_string())
         .collect();
     core.functions.insert(0, other);
-    (module, core)
+    (module, CheckedProgram::new(core))
 }
 
 fn retained_effect(module: &SurfaceModule, core: &CheckedProgram) -> Option<Diagnostic> {

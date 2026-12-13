@@ -301,7 +301,7 @@ fn lower_surface_module_to_core_if(
         CoreReadiness::Blocked(blockers)
     };
     CoreLoweringOutput {
-        program: CheckedProgram {
+        program: CheckedProgram::new(veln_core::CheckedProgramParts {
             functions,
             effects: module
                 .effects
@@ -313,7 +313,7 @@ fn lower_surface_module_to_core_if(
                 module,
             ),
             readiness,
-        },
+        }),
         diagnostics,
     }
 }

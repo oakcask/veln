@@ -10,7 +10,7 @@ fn lower_module_value_preserves_declaration_and_reference_identity() {
         module: Some("config".to_string()),
         name: "answer".to_string(),
     };
-    let mut program = complete_program(Vec::new());
+    let mut program = complete_program(Vec::new()).into_parts();
     program.module_values.push(CoreModuleValueDecl {
         node_id: surface.node_id,
         identity: identity.clone(),
@@ -25,6 +25,7 @@ fn lower_module_value_preserves_declaration_and_reference_identity() {
         span: surface.span.clone(),
     });
 
+    let program = CheckedProgram::new(program);
     let ir = lower_checked_core(&CompleteProgram::try_from(&program).expect("ground core fixture"))
         .expect("module value should lower");
     assert_lowered_module_value(&ir.module_values[0], surface, expr, &identity);

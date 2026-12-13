@@ -48,7 +48,7 @@ impl Fixture {
     }
 
     fn program(&self) -> CheckedProgram {
-        CheckedProgram {
+        CheckedProgram::new(CheckedProgramParts {
             functions: vec![CoreFunction {
                 node_id: self.function,
                 name: "main".into(),
@@ -66,7 +66,7 @@ impl Fixture {
             module_values: vec![],
             schema_refinement_validators: vec![],
             readiness: CoreReadiness::Complete,
-        }
+        })
     }
 
     fn rejects(&self, program: &CheckedProgram, node_id: NodeId) {
@@ -86,7 +86,7 @@ fn completion_rejects_blocked_even_with_an_empty_blocker_list() {
         }],
     ] {
         let mut program = fixture.program();
-        program.readiness = CoreReadiness::Blocked(blockers.clone());
+        program.parts.readiness = CoreReadiness::Blocked(blockers.clone());
         assert!(
             matches!(CompleteProgram::try_from(&program), Err(CoreCompletionError::Blocked(actual)) if actual == blockers)
         );
@@ -97,7 +97,7 @@ fn completion_rejects_blocked_even_with_an_empty_blocker_list() {
 fn completion_accepts_ground_and_erased_types_but_rejects_nested_recovery() {
     let fixture = Fixture::new();
     let mut program = fixture.program();
-    program.functions[0].return_type = CoreType::vec(CoreType::Erased);
+    program.parts.functions[0].return_type = CoreType::vec(CoreType::Erased);
     let complete = CompleteProgram::try_from(&program).unwrap();
     assert!(std::ptr::eq(complete.as_checked(), &program));
     for ty in [
@@ -123,7 +123,7 @@ fn completion_accepts_ground_and_erased_types_but_rejects_nested_recovery() {
             effects: vec![],
         },
     ] {
-        program.functions[0].return_type = ty;
+        program.parts.functions[0].return_type = ty;
         fixture.rejects(&program, fixture.function);
     }
 }
@@ -132,19 +132,19 @@ fn completion_accepts_ground_and_erased_types_but_rejects_nested_recovery() {
 fn completion_checks_parameters_effects_module_values_and_deferred_captures() {
     let fixture = Fixture::new();
     let mut program = fixture.program();
-    program.functions[0].params.push(CoreParam {
+    program.parts.functions[0].params.push(CoreParam {
         node_id: fixture.value,
         name: "param".into(),
         ty: CoreType::Unknown,
         span: fixture.span.clone(),
     });
     fixture.rejects(&program, fixture.value);
-    program.functions[0].params.clear();
+    program.parts.functions[0].params.clear();
     for (params, return_type) in [
         (vec![CoreType::Unknown], CoreType::unit()),
         (vec![], CoreType::Unknown),
     ] {
-        program.effects = vec![CoreEffectDecl {
+        program.parts.effects = vec![CoreEffectDecl {
             node_id: fixture.function,
             name: "effect".into(),
             visibility: Visibility::Private,
@@ -159,12 +159,12 @@ fn completion_checks_parameters_effects_module_values_and_deferred_captures() {
         }];
         fixture.rejects(&program, fixture.value);
     }
-    program.effects.clear();
+    program.parts.effects.clear();
     for (ty, initializer) in [
         (CoreType::Unknown, fixture.unit()),
         (CoreType::unit(), fixture.unknown()),
     ] {
-        program.module_values = vec![CoreModuleValueDecl {
+        program.parts.module_values = vec![CoreModuleValueDecl {
             node_id: fixture.value,
             identity: CoreModuleValueIdentity {
                 package: None,
@@ -179,7 +179,7 @@ fn completion_checks_parameters_effects_module_values_and_deferred_captures() {
         }];
         fixture.rejects(&program, fixture.value);
     }
-    program.module_values.clear();
+    program.parts.module_values.clear();
     for kind in [
         CoreStmtKind::Let {
             name: "local".into(),
@@ -205,7 +205,7 @@ fn completion_checks_parameters_effects_module_values_and_deferred_captures() {
             })],
         }),
     ] {
-        program.functions[0].body = CoreCleanupRegion::new(vec![fixture.stmt(kind)]);
+        program.parts.functions[0].body = CoreCleanupRegion::new(vec![fixture.stmt(kind)]);
         fixture.rejects(&program, fixture.value);
     }
 }
@@ -256,7 +256,7 @@ fn completion_checks_hidden_callsite_and_handler_argument_types() {
     ] {
         let mut program = fixture.program();
         let expr = fixture.expr(CoreType::unit(), kind);
-        program.functions[0].body =
+        program.parts.functions[0].body =
             CoreCleanupRegion::new(vec![fixture.stmt(CoreStmtKind::Expr { expr })]);
         fixture.rejects(&program, fixture.value);
     }
@@ -267,7 +267,7 @@ fn completion_work_is_linear_in_retained_nodes() {
     let fixture = Fixture::new();
     for width in [32, 64, 128, 1024, 2048, 4096] {
         let mut program = fixture.program();
-        program.functions[0].body = CoreCleanupRegion::new(
+        program.parts.functions[0].body = CoreCleanupRegion::new(
             (0..width)
                 .map(|_| {
                     fixture.stmt(CoreStmtKind::Expr {

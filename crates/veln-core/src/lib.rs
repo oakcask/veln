@@ -8,14 +8,14 @@ pub mod readiness;
 pub mod types;
 
 pub use model::{
-    CheckedProgram, ContractObligationStatus, CoreCallTarget, CoreCallbackTarget,
-    CoreCleanupRegion, CoreContract, CoreContractCall, CoreDeferredBlock, CoreDeferredCapture,
-    CoreDictEntry, CoreEffectDecl, CoreEffectOperationDecl, CoreExpr, CoreExprKind,
-    CoreFloatLiteral, CoreFunction, CoreHandlerApplication, CoreHandlerProvider, CoreMatchArm,
-    CoreModuleValueDecl, CoreModuleValueIdentity, CoreParam, CorePattern, CorePatternField,
-    CorePatternKind, CoreRecordField, CoreSchemaRefinementField, CoreSchemaRefinementPayload,
-    CoreSchemaRefinementPlan, CoreSchemaRefinementPlanNode, CoreSchemaRefinementValidationSpec,
-    CoreSchemaRefinementVariant, CoreStmt, CoreStmtKind,
+    CheckedProgram, CheckedProgramParts, ContractObligationStatus, CoreCallTarget,
+    CoreCallbackTarget, CoreCleanupRegion, CoreContract, CoreContractCall, CoreDeferredBlock,
+    CoreDeferredCapture, CoreDictEntry, CoreEffectDecl, CoreEffectOperationDecl, CoreExpr,
+    CoreExprKind, CoreFloatLiteral, CoreFunction, CoreHandlerApplication, CoreHandlerProvider,
+    CoreMatchArm, CoreModuleValueDecl, CoreModuleValueIdentity, CoreParam, CorePattern,
+    CorePatternField, CorePatternKind, CoreRecordField, CoreSchemaRefinementField,
+    CoreSchemaRefinementPayload, CoreSchemaRefinementPlan, CoreSchemaRefinementPlanNode,
+    CoreSchemaRefinementValidationSpec, CoreSchemaRefinementVariant, CoreStmt, CoreStmtKind,
 };
 pub use readiness::{CoreBlocker, CoreReadiness};
 pub use types::CoreType;

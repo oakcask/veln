@@ -1,3 +1,4 @@
+pub(crate) mod admission;
 pub(crate) mod call_query_facts;
 pub(crate) use call_query_facts::LocalAnnotationAcceptance;
 mod effect_call_resolution;

@@ -59,7 +59,7 @@ impl FunctionChecker<'_> {
         &mut self,
         expr: &Expr,
         function: &FunctionSignature,
-        substitutions: &EffectRowSubstitutions,
+        substitutions: &crate::types::admission::Admission,
     ) {
         let origin = generic::explicit_call_origin(function, self.environment);
         self.record_call_effects(expr, &origin, substitutions);
@@ -117,7 +117,7 @@ impl FunctionChecker<'_> {
         callee: &Expr,
         args: &[Expr],
         function: &FunctionSignature,
-    ) -> (Type, Option<EffectRowSubstitutions>) {
+    ) -> (Type, Option<crate::types::admission::Admission>) {
         let ExprKind::TypeApply { type_args, .. } = &callee.kind else {
             unreachable!("explicit generic callee");
         };
@@ -191,7 +191,7 @@ impl FunctionChecker<'_> {
         function: &FunctionSignature,
         arguments: Vec<Type>,
         instance: generic::ExplicitCallShape,
-        substitutions: &EffectRowSubstitutions,
+        substitutions: &crate::types::admission::Admission,
     ) -> Type {
         let result = instantiate_effect_rows_in_type(&instance.result, substitutions);
         let params = instance
@@ -200,6 +200,7 @@ impl FunctionChecker<'_> {
             .map(|param| instantiate_effect_rows_in_type(param, substitutions))
             .collect();
         let Ok(accepted) = crate::semantic_model::GenericCallInstance::try_new(
+            substitutions,
             function,
             arguments,
             params,

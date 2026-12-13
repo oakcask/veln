@@ -37,21 +37,33 @@ pub(super) fn infer_private_row_call(
         Some(row),
         comparisons.iter().map(|(param, actual)| (*param, actual)),
     );
-    accepted &= *context.failures == before
-        && substituted_arguments_are_assignable(&comparisons, &substitutions, context.adts);
-    finish_row_call_inference(return_type, &substitutions, accepted, context)
+    let admission = crate::types::admission::admit(
+        args.len() >= params.len() && (variadic.is_some() || args.len() == params.len()),
+        accepted && *context.failures == before,
+        comparisons
+            .iter()
+            .map(|(expected, actual)| (*expected, actual)),
+        &substitutions,
+        context.adts,
+    );
+    #[cfg(test)]
+    {
+        accepted &= *context.failures == before
+            && substituted_arguments_are_assignable(&comparisons, &substitutions, context.adts);
+        crate::types::admission::assert_agreement("private row query", accepted, &admission);
+    }
+    finish_row_call_inference(return_type, admission.as_ref(), context)
 }
 
 // Commit completion and the instantiated result together, or roll both back.
 fn finish_row_call_inference(
     return_type: &Type,
-    substitutions: &crate::effect_rows::EffectRowSubstitutions,
-    accepted: bool,
+    admission: Option<&crate::types::admission::Admission>,
     context: &mut PrivateSignatureInferContext<'_, '_>,
 ) -> Type {
-    if accepted {
+    if let Some(admission) = admission {
         context.bindings.commit_inference_transaction();
-        instantiate_effect_rows_in_type(return_type, substitutions)
+        instantiate_effect_rows_in_type(return_type, admission.rows())
     } else {
         context.bindings.rollback_inference_transaction();
         *context.failures += 1;
@@ -80,6 +92,7 @@ pub(in crate::types::private_inference) fn replay_private_row_comparisons(
     }
 }
 
+#[cfg(test)]
 fn substituted_arguments_are_assignable(
     comparisons: &[(&Type, Type)],
     substitutions: &crate::effect_rows::EffectRowSubstitutions,
