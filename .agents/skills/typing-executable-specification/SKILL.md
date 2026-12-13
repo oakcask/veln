@@ -58,3 +58,14 @@ entries. Never suppress a certificate failure by counting it as success.
 In review, request missing rule, fixture or comparison evidence before signing
 off. If the model does not change, verify the stated reason against the actual
 scope and name the remaining blind spot in the PR.
+
+## Maintain the mechanized core
+
+When a change touches a [proved judgement](../../../docs/specification/typing/README.md#mechanized-core),
+review the corresponding Lean definition and theorem hypotheses against the
+new premises. Update the executable comparison and both enumerations together
+if its domain changes. Run the linked pipelines with the `lean-toolchain` pin;
+review missing, duplicate and unequal results rather than importing compiler
+ledger exceptions. Do not assume a goal, suppress a proof warning or replace a
+universal proof with a sample. Review toolchain upgrades with `$dependency-review`
+and update the proof workflow version and official archive digest together.
