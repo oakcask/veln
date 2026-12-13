@@ -234,6 +234,40 @@ test(corrupt_joint_wrapper, [forall(member(Name,[selected,missing])),
     selectchk(signature(F,Name,[],string,R,B),Facts,signature(F,Name,[],int,R,B),Changed),
     private_comparison(Changed,_).
 
+aggregate_source(Bad,Good,Order,Facts) :-
+    Base = "fn original<T, U, effect E>() -> Int effects [net]\n 42\nend\npub fn renamed = original\ntype Pair<A, B>\n Pair(A, B)\nend\nfn sink(value) -> ()\n ()\nend\n",
+    atomics_to_string(["fn wrap()\n let x = {bad: renamed}.bad\n ",Bad,"\nend\n"],Wrapper),
+    ( Good == "" -> Other = "" ; atomics_to_string([" sink(",Good,")\n"],Other) ),
+    Blocked = " sink(wrap())\n",
+    ( Order == first -> Calls = [Other,Blocked] ; Calls = [Blocked,Other] ),
+    atomics_to_string(Calls,Body),
+    atomics_to_string([Base,Wrapper,"fn run() -> ()\n",Body," ()\nend\n"],Source),
+    module_facts(Source,Facts).
+
+test(aggregate_orders, [forall((member(Order,[first,last]),member(Bad-Good,[
+        "[x]"-"[\"ok\"]", "{(x): 1}"-"{\"ok\": 1}", "{1: x}"-"{1: \"ok\"}",
+        "Some(x)"-"Some(\"ok\")", "Pair(x, 1)"-"Pair(\"ok\", 1)"])))]) :-
+    aggregate_source(Bad,Good,Order,Facts), private_comparison(Facts,Statuses),
+    assertion(Statuses == [supported,supported]).
+
+test(unseeded_aggregate, [forall(member(Bad,["[x]","{(x): 1}","{1: x}"]))]) :-
+    aggregate_source(Bad,"",last,Facts), private_comparison(Facts,Statuses),
+    assertion(Statuses == [excluded,excluded]).
+
+test(no_aggregate_proof, [forall(member(Bad-Good,["Some(x)"-"","Pair(x, 1)"-"",
+        "{1: x}"-"{false: \"ok\"}","[x]"-"[]"]))]) :-
+    aggregate_source(Bad,Good,last,Facts), private_comparison(Facts,Statuses),
+    assertion(Statuses == [unsupported,unsupported]).
+
+test(corrupt_aggregate, [forall(member(Slot,[sink,wrap])),
+        throws(error(invalid_certificate(test,_,private_aggregate(adt(builtin,'Dict',[int,string]),_)),_))]) :-
+    aggregate_source("{1: x}","{1: \"ok\"}",last,Facts), Wrong = adt(builtin,'Dict',[string,int]),
+    ( Slot == sink ->
+        selectchk(signature(F,sink,[param(K,V,false,_)],unit,R,B),Facts,
+            signature(F,sink,[param(K,V,false,Wrong)],unit,R,B),Changed)
+    ; selectchk(signature(F,wrap,[],_,R,B),Facts,signature(F,wrap,[],Wrong,R,B),Changed) ),
+    private_comparison(Changed,_).
+
 test(private_selection) :-
     Producer = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n",
     Bad = "  relay(v)\n",

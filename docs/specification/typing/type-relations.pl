@@ -491,6 +491,24 @@ rule(flow_unpack, transport(unpack(K),evidence([payload(K)|P],T,S),evidence(P,T,
 rule(flow_try, transport(try,evidence([payload(ok)|P],T,S),evidence(P,T,S)), []).
 
 % Closed sinks contribute no constraints beyond the independent callers.
+% A blocked member supplies no type. A clean sibling, if present, must
+% agree with the independent caller in the same position.
+rule(aggregate_only, partial_members([blocked]), []).
+rule(aggregate_first, partial_members([blocked,E]), [constraint(E,_)]).
+rule(aggregate_second, partial_members([E,blocked]), [constraint(E,_)]).
+rule(aggregate_unresolved, aggregate_context(_,Es,[],none), [partial_members(Es)]).
+rule(aggregate_independent, aggregate_context(Shape,Es,[Cs],T),
+     [partial_members(Es),complete_members(Es,Cs,Ts),aggregate_type(Shape,Ts,T)]).
+rule(member_blocked, complete_members([blocked|Es],[C|Cs],[T|Ts]),
+     [constraint(C,T),complete_members(Es,Cs,Ts)]).
+rule(member_clean, complete_members([E|Es],[E|Cs],[T|Ts]),
+     [constraint(E,T),complete_members(Es,Cs,Ts)]).
+rule(members_complete, complete_members([],[],[]), []).
+rule(aggregate_vec, aggregate_type(vec,[T],adt(builtin,'Vec',[T])), []).
+rule(aggregate_dict, aggregate_type(dict,[K,V],adt(builtin,'Dict',[K,V])), []).
+rule(aggregate_some, aggregate_type(some,[T],singleton(adt(builtin,'Option',[T]),'Some')), []).
+rule(aggregate_variant, aggregate_type(variant(Id,V),Ts,singleton(adt(owner(resolved,Id),Id,Ts),V)), []).
+
 rule(joint_unresolved, joint_context([],none), []).
 rule(joint_witness, joint_context([E|Rest],T), [constraint(E,T),same_witnesses(Rest,E)]).
 

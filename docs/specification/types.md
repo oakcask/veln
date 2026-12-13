@@ -1803,6 +1803,8 @@ The [`selected-field semantic tests`](../../crates/veln-sema/src/tests/generic_p
 also inspect producer and relay signatures with no independent caller, mixed
 branches, patterns, and later independent local completion.
 
+The [aggregate rules `aggregate_unresolved`, `aggregate_independent` and `member_clean`](typing/README.md#selected-aggregate-callers)
+check selected joint members against an independent caller.
 Collections and ADT constructors do not remove the restriction on a selected
 value. For example, `[{bad: renamed}.bad]`, a dictionary key or value containing
 that selection, and `Some({bad: renamed}.bad)` cannot publish its recovery
