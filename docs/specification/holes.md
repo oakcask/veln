@@ -38,7 +38,9 @@ record contains:
 | `local_bindings` | Visible names considered by candidate lookup. |
 | `candidate_queries` | Advisory lookup and repair records. |
 
-Concrete expected types flow from function-body tail expressions, local
+[The `hole_required` and `hole_discarded` rules](typing/README.md#hole-context-and-recovery)
+separate a required type from the absence of a context. Concrete expected
+types flow from function-body tail expressions, local
 annotations, call arguments, record fields, `if` branches, `match` arms, and ADT
 constructor payloads. A non-tail expression statement does not inherit the
 enclosing function's return type. A bare hole in that position therefore has

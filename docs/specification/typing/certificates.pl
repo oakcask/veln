@@ -14,6 +14,7 @@
 :- use_module('pattern-certificates.pl').
 :- use_module('observed-types.pl').
 :- use_module('operator-certificates.pl').
+:- use_module('hole-certificates.pl').
 :- use_module('coverage-gaps.pl').
 :- use_module(library(assoc)).
 :- use_module(library(pairs)).
@@ -36,6 +37,7 @@ leaf(local(T),bound(key,T),local(key)) :- modeled_feature(literal(T)).
 check_source(Rules,Model,source(Path,Facts),Counts,Final) :-
     setup_call_cleanup(trie_new(Index),
         ( index_calls(Index,Path,Facts),
+          index_hole_roots(Index,Facts),
           check_recovery(Rules,Index,Path,Facts),
           private_slots(Rules,Index,Path,Facts,Slots),
           foldl(count_slot,Slots,Counts,WithSlots),
@@ -77,6 +79,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
         ; ( Kind = binary(_) ; Kind = prefix(_) ), Sig = body(F,_,_,_), Fact = node(F,_,_,_,_,_,_) ->
             check_operator(Rules,Index,Path,Fact,Status)
+        ; Kind == hole -> check_hole(Rules,Index,Path,Fact,Sig,Pending,Status)
         ; Kind == try, Sig = body(F,Return,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
             check_try(Rules,Index,Path,Fact,Return,Failed,Status)
         ; memberchk(Kind,[begin,branch]) -> check_body(Rules,Index,Path,Fact,Status)
@@ -248,7 +251,7 @@ report(totals(Cases,Sources,Nodes),Counts) :-
     Typed is S+A+R+Y+N+H+I+J+K+L+P+Q+W, Checked is Typed+Targets, Percent is 100*Checked/Nodes,
     format('### Local typing certificates~n~n~d cases, ~d sources; ~d/~d expressions checked (~2f%).~n~n',
            [Cases,Sources,Checked,Nodes,Percent]),
-    format('Of these, ~d value or invocation checks and ~d resolved target roles (no standalone type).~n~n',[Typed,Targets]),
+    format('Of these, ~d value, context or invocation checks and ~d resolved target roles (no standalone type).~n~n',[Typed,Targets]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),
     format('Direct and local invocations (including pipelines): ~d admitted, ~d refused.~n~n',[Y,N]),
     format('Unmodeled: ~d unsupported, ~d without a synthesized type, ~d without a declaration, ~d without a binding type.~n~n',[U,M,D,B]),

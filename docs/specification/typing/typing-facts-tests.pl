@@ -701,6 +701,27 @@ test(operator_result_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
 
+hole_inputs(Facts) :-
+    module_facts("fn check() -> Bool\n  _\n  let annotated: Int = _\n  _\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Bool\n  1\nend\n",Facts).
+
+test(hole_context_from_source) :-
+    hole_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual hole: 3")).
+
+test(corrupt_hole_context, [forall(member(Type,[none,int,bool])),
+    throws(error(invalid_certificate(test,_,hole_type(Type,_,_,_)),_))]) :-
+    hole_inputs(Facts),
+    append(Prefix,[node(F,N,hole,Children,Type,Type,[])|Suffix],Facts), !,
+    append(Prefix,[node(F,N,hole,Children,string,string,[])|Suffix],Changed),
+    certificate(Changed,_).
+
+test(recovery_placeholder_not_checked) :-
+    certificate([signature(1,f,[],int,[],false),root(1,expr,2),node(1,2,int,[],int,int,[]),
+                 signature(3,bad,[],bool,[],true),root(3,expr,4),node(3,4,int,[],bool,int,[]),
+                 node(3,5,missing,[],int,none,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"2/3 expressions checked")),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | missing | outside | recovery_result | 1 |" )).
+
 pipeline_inputs(Facts) :-
     module_facts("fn choose(x: Int, y: Bool) -> Int\n  x\nend\nfn good() -> Int\n  1 |> choose(false)\nend\nfn bad() -> Int\n  false |> choose(true)\nend\nfn wrong_root() -> Bool\n  1\nend\n",Facts).
 

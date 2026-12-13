@@ -995,6 +995,19 @@ A callback need not have a separately recorded expectation. This comparison
 requires at least one such callback and closed builtin rows. Nested bounds,
 open callback inputs and unresolved labels are outside it.
 
+## Hole context and recovery
+
+`hole_required` checks a hole's retained context, not whether it provides a
+value or can execute. `hole_discarded` checks the absence of a context in a
+discarded expression. The comparison uses a function's declared tail result,
+a supported written local annotation or a non-final function-body position.
+Other hole positions and missing body observations remain unmodeled.
+
+A parser-inserted `missing` expression is a recovery artifact with no required
+synthesized type. The report retains it in the expression denominator and
+counts it as `outside / recovery_result`, not as a successful check. An
+ordinary expression without an observed type is not excluded on that basis.
+
 ## Operator results
 
 Given the operand types and whether the operator has a Float result

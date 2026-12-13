@@ -21,6 +21,7 @@ generate(Depth,Seed) :-
     length(Literals,3),
     check_operator_programs(Rules),
     check_pipeline_programs(Rules),
+    check_hole_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
@@ -65,6 +66,16 @@ operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
 operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
 operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
 operator_probe(prefix('Negate'),[int],float,"-42","Float").
+
+check_hole_programs(Rules) :-
+    forall(member(Type-Text-Value,[int-"Int"-"1",bool-"Bool"-"false"]),
+        ( once(derive(Rules,hole_context(required(Type),Tail),_)),
+          once(derive(Rules,hole_context(discarded,Discarded),_)),
+          format(string(Source),'fn erased() -> ~s~n\t_~n\t~s~nend~n~nfn tail() -> ~s~n\t_~nend~n',[Text,Value,Text]),
+          ( observe(Source,false,Facts),
+            findall(Context-Actual,member(node(_,_,hole,_,Context,Actual,[]),Facts),
+                    [Discarded-Discarded,Tail-Tail]) -> true
+          ; throw(error(generated_hole_context_mismatch(Type,Source),_)) ) )).
 
 check_pipeline_programs(Rules) :-
     forall(member(T-Text,[int-"1",bool-"false"]),
