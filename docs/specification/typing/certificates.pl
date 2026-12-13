@@ -64,7 +64,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
             check_constructor(Rules,Index,Path,Fact,ctor(Base,V,Args),Failed,Status)
         ; Fact = node(_,_,call,[Callee|_],_,_,_), trie_lookup(Index,helper(Callee),H) ->
             check_helper(Rules,Index,Path,H,Fact,Status)
-        ; Kind == call -> check_call(Rules,Index,Path,Fact,Status)
+        ; Kind == call -> check_call(Rules,Index,Path,Sig,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == try, Sig = body(F,Return,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
@@ -87,16 +87,21 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
 % callee's value observations. Do not resolve an arbitrary name by spelling.
 mark_target(I,F,Id,C,Status) :-
     ( memberchk(Status,[admitted,refused]), trie_lookup(I,decision(Id),decision(H,_,_,_,_)) ->
-        ( trie_lookup(I,applied(C),Child) ->
-            trie_insert(I,target(C),role(F,application)), N = Child
-        ; N = C ),
-        trie_insert(I,target(N),role(F,direct(H)))
+        ( trie_lookup(I,local_target(C),K) ->
+            trie_insert(I,target(C),role(F,local(K,H)))
+        ; mark_direct(I,F,C,H) )
     ; Status == contextual, trie_lookup(I,helper(C),H) ->
         trie_insert(I,target(C),role(F,helper(H)))
     ; Status == contextual, trie_lookup(I,node(Id),value(_,call,adt(_,Base,_),_)),
       trie_lookup(I,node(C),value(_,name(Path),_,_)), last(Path,V) ->
         trie_insert(I,target(C),role(F,variant(Base,V)))
     ; true ).
+
+mark_direct(I,F,C,H) :-
+    ( trie_lookup(I,applied(C),Child) ->
+        trie_insert(I,target(C),role(F,application)), N = Child
+    ; N = C ),
+    trie_insert(I,target(N),role(F,direct(H))).
 
 check_target(Rules,I,Path,role(F,Role),node(Owner,N,K,Cs,E,A,Effects)) :-
     ( Owner == F, \+ trie_lookup(I,reference(N),_), \+ trie_lookup(I,value_instance(N),_),
@@ -209,7 +214,7 @@ report(totals(Cases,Sources,Nodes),Counts) :-
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Of these, ~d value or invocation checks and ~d resolved target roles (no standalone type).~n~n',[Typed,Targets]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),
-    format('Direct calls: ~d admitted, ~d refused.~n~n',[Y,N]),
+    format('Direct and local calls: ~d admitted, ~d refused.~n~n',[Y,N]),
     format('Unmodeled: ~d unsupported, ~d without a synthesized type, ~d without a declaration, ~d without a binding type.~n~n',[U,M,D,B]),
     total(Pairs,private,Slots),
     format('Private signature slots: ~d total (separate from expression counts).~n~n',[Slots]),

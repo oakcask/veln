@@ -3,3 +3,9 @@ target(application,application,int,none,[]).
 target(helper(vec_len),name([vec_len]),none,none,[io]).
 target(helper(vec_len),name([other,vec_len]),none,none,[]).
 target(variant('Option','Some'),name(['List','Some']),none,none,[]).
+target(local(k,f),name([other]),none,none,[]).
+target(local(k,f),name([f]),none,int,[]).
+synth(direct(local(k),[int,rest(string)],int,row([ref(builtin,fs)],[])),
+      call(local(other),[arg(int,accepted),arg(string,accepted)]),int,row([ref(builtin,fs)],[])).
+synth(direct(local(k),[int,rest(string)],int,row([ref(builtin,fs)],[])),
+      call(local(k),[arg(int,accepted),arg(int,accepted)]),int,row([ref(builtin,fs)],[])).

@@ -172,6 +172,7 @@ rule(check_synth, check(Env,Expr,Expected,Row),
      [synth(Env,Expr,Actual,Row),assignable(Actual,Expected)]).
 
 % A direct target does not separately synthesize a value or invoke a row.
+rule(target_local, target(local(_,H),name([H]),none,none,[]), []).
 rule(target_direct, target(direct(H),name([H]),none,none,[]), []).
 rule(target_application, target(application,application,none,none,[]), []).
 rule(target_helper, target(helper(H),name([H]),none,none,[]), []).

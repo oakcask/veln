@@ -5,3 +5,6 @@ target(helper(vec_len),name([prelude_builtin,vec_len]),none,none,[]).
 target(variant('Option','Some'),name(['Some']),none,none,[]).
 target(variant('Option','Some'),name(['Option','Some']),none,none,[]).
 target(helper(vec_len),name([prelude,vec_len]),none,none,[]).
+target(local(k,f),name([f]),none,none,[]).
+synth(direct(local(k),[int,rest(string)],int,row([ref(builtin,fs)],[])),
+      call(local(k),[arg(int,accepted),arg(string,accepted)]),int,row([ref(builtin,fs)],[])).

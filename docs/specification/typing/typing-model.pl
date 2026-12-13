@@ -227,6 +227,7 @@ expression(direct(F,Params,T,Row),call(Ref,Args),direct(Params,T,Args,Row)) :-
     row_shape(Row), expression(direct(F,Params,T),call(Ref,Args),direct(Params,T,Args)).
 
 direct_key(Id) :- integer(Id).
+direct_key(local(K)) :- atom(K).
 direct_key(prelude(H)) :- atom(H).
 
 parameter(rest(T)) :- type_term(T).
