@@ -59,6 +59,8 @@ use crate::types::{
     infer_match_scrutinee_type_from_constructor_patterns,
 };
 
+#[cfg(feature = "typing-oracle")]
+pub(crate) use body::observe_body;
 mod body;
 pub(crate) mod boundary;
 mod handlers;

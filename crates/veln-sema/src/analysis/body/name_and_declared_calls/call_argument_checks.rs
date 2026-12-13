@@ -138,6 +138,17 @@ impl FunctionChecker<'_> {
             valid_arity && valid_arguments,
             &admission,
         );
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut() {
+            body.decision(
+                &origin.symbol,
+                valid_arity,
+                admission.as_ref(),
+                inferred
+                    .iter()
+                    .map(|(arg, _, actual, valid)| (*arg, actual, *valid)),
+            );
+        }
         let accepted = admission.is_some();
         if accepted {
             self.commit_binding_inference_transaction();

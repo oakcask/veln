@@ -83,6 +83,10 @@ pub(crate) struct GenericFunctionValueInstance {
 }
 
 impl GenericCallInstance {
+    #[cfg(feature = "typing-oracle")]
+    pub(crate) fn substitutions(&self) -> &crate::effect_rows::EffectRowSubstitutions {
+        self._admission.rows()
+    }
     // Groundness certifies representation only, not assignability, recursion,
     // effect admission or declaration ownership. The checker proves those first.
     pub(crate) fn try_new(
@@ -128,6 +132,10 @@ impl GenericCallInstanceData {
 }
 
 impl RowCallInstance {
+    #[cfg(feature = "typing-oracle")]
+    pub(crate) fn substitutions(&self) -> &crate::effect_rows::EffectRowSubstitutions {
+        self._admission.rows()
+    }
     pub(crate) fn try_new(
         admission: &crate::types::admission::Admission,
         params: TypeArgs,

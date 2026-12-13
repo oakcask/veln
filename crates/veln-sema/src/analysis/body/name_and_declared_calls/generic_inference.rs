@@ -21,7 +21,20 @@ impl FunctionChecker<'_> {
         let ExprKind::Call { callee, args } = &expr.kind else {
             return None;
         };
-        self.infer_ordinary_generic_call(expr, callee, args, None, true)
+        #[cfg(feature = "typing-oracle")]
+        let previous = self
+            .observations
+            .as_mut()
+            .and_then(|b| b.current_call.replace(expr.node_id));
+        let result = self.infer_ordinary_generic_call(expr, callee, args, None, true);
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut() {
+            body.current_call = previous;
+            if let Some((ty, _)) = &result {
+                body.expression(expr, None, ty);
+            }
+        }
+        result
     }
 
     fn infer_ordinary_generic_call(
@@ -469,6 +482,17 @@ impl FunctionChecker<'_> {
         let arguments_accepted = actuals
             .iter()
             .all(|actual| actual.as_ref().is_some_and(|(_, accepted)| *accepted));
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = self.observations.as_mut() {
+            body.decision(
+                &call.origin.symbol,
+                call.args.len() == params.len(),
+                None,
+                call.args.iter().zip(&actuals).filter_map(|(arg, value)| {
+                    value.as_ref().map(|(actual, valid)| (arg, actual, *valid))
+                }),
+            );
+        }
         let inferred = call
             .args
             .iter()
@@ -512,6 +536,14 @@ impl FunctionChecker<'_> {
             arguments_accepted && valid && self.diagnostics.len() == call.diagnostic_start,
             &admission,
         );
+        #[cfg(feature = "typing-oracle")]
+        if let Some(decision) = self
+            .observations
+            .as_mut()
+            .and_then(|body| body.decisions.get_mut(&call.expr.node_id))
+        {
+            decision.admitted = admission.is_some();
+        }
         let _ = valid;
         admission
     }

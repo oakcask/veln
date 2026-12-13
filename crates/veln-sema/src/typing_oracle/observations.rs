@@ -1,0 +1,225 @@
+//! Observations belong to one final body check. They are never lowering inputs.
+use crate::semantic_model::{FunctionCallTypes, GroundType, Type};
+use crate::types::{TypeEnvironment, admission::Admission};
+use std::collections::HashMap;
+use veln_ast::{Expr, NodeId, SurfaceModule};
+
+#[derive(Clone, Debug)]
+pub struct ObservedType(pub(crate) GroundType);
+impl ObservedType {
+    pub(crate) fn ground(ty: &Type) -> Option<Self> {
+        GroundType::try_from(ty.clone()).ok().map(Self)
+    }
+    pub fn display_name(&self) -> String {
+        self.0.render()
+    }
+}
+
+#[derive(Debug)]
+pub struct Expression {
+    pub expected: Option<ObservedType>,
+    pub synthesized: Option<ObservedType>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Evidence {
+    Accepted,
+    Rejected,
+    Recovery,
+}
+
+#[derive(Debug)]
+pub struct Decision {
+    pub target: String,
+    pub arity_matches: bool,
+    pub admitted: bool,
+    pub arguments: Vec<(NodeId, Evidence)>,
+}
+
+#[derive(Debug)]
+pub struct Instance {
+    pub types: Vec<ObservedType>,
+    pub rows: Vec<(String, Vec<String>)>,
+    pub result: ObservedType,
+}
+
+#[derive(Default)]
+pub struct Body {
+    pub expressions: HashMap<NodeId, Expression>,
+    pub decisions: HashMap<NodeId, Decision>,
+    pub instances: HashMap<NodeId, Instance>,
+    pub effects: HashMap<NodeId, Vec<String>>,
+    pub parameters: Vec<Option<ObservedType>>,
+    pub result: Option<ObservedType>,
+    pub signature_effects: Vec<String>,
+    pub failed: bool,
+    pub(crate) current_call: Option<NodeId>,
+}
+
+impl Body {
+    pub(crate) fn expression(&mut self, expr: &Expr, expected: Option<&Type>, actual: &Type) {
+        self.expressions.insert(
+            expr.node_id,
+            Expression {
+                expected: expected.and_then(ObservedType::ground),
+                synthesized: ObservedType::ground(actual),
+            },
+        );
+    }
+
+    pub(crate) fn decision<'a>(
+        &mut self,
+        target: &str,
+        arity_matches: bool,
+        admission: Option<&Admission>,
+        arguments: impl Iterator<Item = (&'a Expr, &'a Type, bool)>,
+    ) {
+        let Some(id) = self.current_call else { return };
+        let arguments = arguments
+            .map(|(arg, actual, valid)| {
+                let status = if !crate::semantic_model::type_is_ground(actual) {
+                    Evidence::Recovery
+                } else if valid {
+                    Evidence::Accepted
+                } else {
+                    Evidence::Rejected
+                };
+                (arg.node_id, status)
+            })
+            .collect();
+        self.decisions.insert(
+            id,
+            Decision {
+                target: target.to_owned(),
+                arity_matches,
+                admitted: admission.is_some(),
+                arguments,
+            },
+        );
+    }
+
+    pub(crate) fn finish(&mut self, checked: &FunctionCallTypes) {
+        for (id, ty) in &checked.completed_expressions {
+            self.expressions
+                .entry(*id)
+                .or_insert(Expression {
+                    expected: None,
+                    synthesized: None,
+                })
+                .synthesized = Some(ObservedType(ty.clone()));
+        }
+        for (&callee, instance) in &checked.row_calls {
+            self.instances.insert(
+                callee,
+                Instance {
+                    types: vec![],
+                    rows: instance.substitutions().clone(),
+                    result: ObservedType(instance.result.clone()),
+                },
+            );
+        }
+        for (&callee, instance) in &checked.generic {
+            self.instances.insert(
+                callee,
+                Instance {
+                    types: instance
+                        .ordinary_arguments
+                        .iter()
+                        .map(|t| ObservedType::ground(t).expect("committed argument"))
+                        .collect(),
+                    rows: instance.substitutions().clone(),
+                    result: ObservedType(instance.result.clone()),
+                },
+            );
+        }
+    }
+}
+
+/// Keep bodies in declaration order, including anonymous and duplicate declarations.
+pub fn observe(module: &SurfaceModule) -> Vec<Body> {
+    crate::name_recovery::with_import_classification(module, || {
+        let environment = TypeEnvironment::from_module(module);
+        let mut interner = crate::analysis::VariantDiagnosticInterner::default();
+        module
+            .functions
+            .iter()
+            .map(|function| {
+                let mut body = crate::analysis::observe_body(function, &environment, &mut interner);
+                if let Some(signature) = environment.function_for(function) {
+                    body.parameters = signature.params.iter().map(ObservedType::ground).collect();
+                    body.result = ObservedType::ground(&signature.return_type);
+                    body.signature_effects = signature.effects.clone();
+                }
+                body
+            })
+            .collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use veln_ast::{BodyLineKind, ExprKind};
+
+    #[test]
+    fn body_observations_separate_argument_evidence_from_committed_instances() {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            "fn id<T>(x: T) -> T\n x\nend\nfn consume(x: Int) -> Int\n x\nend\nfn caller() -> Int\n let good = consume(id<Int>(1))\n let wrong = consume(id<String>(\"bad\"))\n let missing = consume(absent)\n good\nend\n",
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let bodies = observe(&module);
+        let body = &bodies[2];
+        assert!(body.failed);
+        assert_eq!(body.instances.len(), 1);
+        for (index, (class, admitted, ty)) in [
+            ("committed", true, Some(Type::int())),
+            ("rolled back", false, Some(Type::string())),
+            ("recovery", false, None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let BodyLineKind::Let { expr, .. } = &module.functions[2].body[index].kind else {
+                panic!("{class}")
+            };
+            let ExprKind::Call { args, .. } = &expr.kind else {
+                panic!("{class}")
+            };
+            let decision = &body.decisions[&expr.node_id];
+            assert_eq!(decision.admitted, admitted, "{class}: {decision:?}");
+            let arg = &args[0];
+            let value = &body.expressions[&arg.node_id];
+            assert_eq!(
+                value.expected.as_ref().map(|t| t.0.as_type()),
+                Some(&Type::int()),
+                "{class}"
+            );
+            assert_eq!(
+                value.synthesized.as_ref().map(|t| t.0.as_type()),
+                ty.as_ref(),
+                "{class}"
+            );
+            if let ExprKind::Call { callee, .. } = &arg.kind {
+                assert_eq!(
+                    decision.arguments,
+                    [(arg.node_id, Evidence::Accepted)],
+                    "{class}"
+                );
+                assert_eq!(
+                    body.instances.contains_key(&callee.node_id),
+                    admitted,
+                    "{class}"
+                );
+            } else {
+                assert_eq!(
+                    decision.arguments,
+                    [(arg.node_id, Evidence::Recovery)],
+                    "{class}"
+                );
+            }
+        }
+    }
+}
