@@ -14,9 +14,9 @@ fn effect_callback_factory() -> fn(String) -> () effects [stdio]
 	emit
 end
 
-pub fn main() -> {text: String, effect: ()} effects [stdio]
+pub fn main() -> {text: String, result: ()} effects [stdio]
 	let callback: fn(Int) -> String = callback_factory()
 	let effectful: fn(String) -> () effects [stdio] = effect_callback_factory()
 	let ignored: () = effectful("ready")
-	{text: callback(7), effect: ignored}
+	{text: callback(7), result: ignored}
 end
