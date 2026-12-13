@@ -1836,6 +1836,8 @@ public `net` requirement. The
 also check wrapper expressions, constructor patterns, caller ordering, clean
 members, and retained evaluation effects.
 
+The [saved invocation rules `saved_clean` and `saved_refused`](typing/README.md#constructor-pattern-evidence)
+check the selected callback row for nullary calls.
 Saving a constructor in an unannotated or annotated local retains these payload
 facts for later aliases, projections, and patterns. Its declared nominal shape
 is not an admission certificate for a rejected payload. Independent initializer

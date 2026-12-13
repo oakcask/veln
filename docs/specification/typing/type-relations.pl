@@ -453,6 +453,8 @@ rule(bind_tail, pattern_position([_,T],tail,T), []).
 
 % The slot is a path inside the selected value, outermost field first.
 % Carry provenance unchanged until a private signature would acquire a type.
+rule(saved_clean, saved_invocation(accepted,fn([],none,_,Row),Row), []).
+rule(saved_refused, saved_invocation(rejected,fn([],none,_,_),row([],[])), []).
 rule(flow_alias, transport(alias,E,E), []).
 rule(flow_member, transport(member(K),evidence(P,T,S),evidence([K|P],T,S)), []).
 rule(flow_select, transport(select(K),evidence([K|P],T,S),evidence(P,T,S)), []).

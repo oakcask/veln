@@ -279,6 +279,23 @@ test(corrupt_aggregate, [forall(member(Slot,[sink,wrap])),
     ; selectchk(signature(F,wrap,[],_,R,B),Facts,signature(F,wrap,[],Wrong,R,B),Changed) ),
     private_comparison(Changed,_).
 
+saved_source_payloads(Facts) :-
+    read_file_to_string('examples/specification/check/generic-joint-public-concrete-payload-locals-json/main.veln',Text,[]),
+    module_facts(Text,Facts).
+
+test(saved_payload_rows) :-
+    saved_source_payloads(Facts), private_comparison(Facts,[]),
+    assertion(memberchk(node(_,_,call,[_],_,unit,[fs]),Facts)).
+
+test(corrupt_saved_row, [forall(member(case(Name,Before,After,Status),[
+        case(callback,[],[net],rejected),case(callback,[],[fs],rejected),
+        case(good,[db],[],accepted),case(good,[db],[net],accepted)])),
+        throws(error(invalid_certificate(test,_,saved_effects(Status,_,After)),_))]) :-
+    saved_source_payloads(Facts),
+    memberchk(decision(Id,Name,none,true,true,[]),Facts),
+    selectchk(node(F,Id,call,[C],Hint,T,Before),Facts,node(F,Id,call,[C],Hint,T,After),Changed),
+    private_comparison(Changed,_).
+
 test(private_selection) :-
     Producer = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n",
     Bad = "  relay(v)\n",

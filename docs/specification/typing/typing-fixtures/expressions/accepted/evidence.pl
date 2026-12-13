@@ -35,3 +35,5 @@ transport(callback(local),evidence([],int,accepted),evidence([],int,accepted)).
 alternatives([evidence([],int,accepted),evidence([],int,accepted)],evidence([],int,accepted)).
 joint_context([],none).
 joint_context([evidence([],string,accepted),evidence([],string,accepted)],string).
+saved_invocation(rejected,fn([],none,int,row([ref(builtin,net)],[])),row([],[])).
+saved_invocation(accepted,fn([],none,int,row([ref(builtin,db)],[])),row([ref(builtin,db)],[])).
