@@ -53,3 +53,12 @@ function values, source and nonexact constructors, deferred and nonexact propaga
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+## Function value selection
+
+Compare v4 references with fixed-arity signatures identified by declaration,
+including their closed invocation effects. Taking a value does not invoke it.
+Check one ordinary binder in scalar and ADT templates by substituting the
+reported argument and requiring the expected callable to witness that exact
+selection. Retain wider selections, unresolved references, aliases without
+a declaration key, and joint effect solutions outside this comparison.
