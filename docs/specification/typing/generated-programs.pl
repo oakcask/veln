@@ -32,7 +32,11 @@ level(Rules,Seed,N,Literals) :-
         ( random_member(T-E,Literals),
           run_case(Rules,Seed,scalar(T,E),Steps) )),
     forall(maplist(choice([alias,select,destructure]),Steps),
-        run_case(Rules,Seed,private,Steps)).
+        run_case(Rules,Seed,private,Steps)),
+    ( between(1,2,N) ->
+        forall(maplist(choice([block,conditional,arm]),Steps),
+            run_case(Rules,Seed,private,Steps))
+    ; true ).
 
 choice(Options,Step) :- random_permutation(Options,Order), member(Step,Order).
 
@@ -111,6 +115,12 @@ carry(Kind,state(N,Lines,X,Before),state(M,More,Y,After)) :-
     carrier(Kind,X,Y,Line,Path), string_concat(Lines,Line,More),
     append(Before,Path,After).
 transport(R,Kind,E,F) :- derive(R,transport(Kind,E,F),_).
+carrier(block,X,Y,Line,[block,alias]) :-
+    format(string(Line),'\tlet ~s = begin\n\t\t~s\n\tend~n',[Y,X]).
+carrier(conditional,X,Y,Line,[conditional,alias]) :-
+    format(string(Line),'\tlet ~s = if true\n\t\t~s\n\telse\n\t\t~s\n\tend~n',[Y,X,X]).
+carrier(arm,X,Y,Line,[arm,alias]) :-
+    format(string(Line),'\tlet ~s = match 1\n\t\t1 => ~s\n\t\t_ => ~s\n\tend~n',[Y,X,X]).
 carrier(alias,X,Y,Line,[alias]) :- format(string(Line),'\tlet ~s = ~s~n',[Y,X]).
 carrier(select,X,Y,Line,[member(bad),select(bad),alias]) :-
     format(string(Line),'\tlet ~s = { bad: ~s, good: "ok" }.bad~n',[Y,X]).

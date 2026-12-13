@@ -166,6 +166,26 @@ rejected_only_source(Extra,Facts) :-
     atomics_to_string(["fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n  relay(v)\n",Extra,"  ()\nend\n"],Source),
     module_facts(Source,Facts).
 
+branch_evidence(Alternative,Facts) :-
+    atomics_to_string(["fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let v = renamed<Int, Missing>(42)\n  let a = if true\n    v\n  else\n    v\n  end\n  let b = match 1\n    1 => a\n    _ => ",Alternative,"\n  end\n  relay(begin\n    b\n  end)\n  ()\nend\n"],Source),
+    module_facts(Source,Facts).
+
+test(refused_alternatives) :-
+    branch_evidence("v",Refused),
+    private_comparison(Refused,Empty), assertion(Empty == [excluded,excluded]),
+    branch_evidence("42",Mixed),
+    private_comparison(Mixed,Clean), assertion(Clean == [supported,supported]),
+    % A missing premise is not a proof of refusal, even with a recovery type.
+    selectchk(node(F,N,match,[Base,Arm,_],X,T,R),Refused,Others),
+    private_comparison([node(F,N,match,[Base,Arm,99999],X,T,R)|Others],Unknown),
+    assertion(Unknown == [unsupported,unsupported]).
+
+test(corrupt_branch_admission,
+     [throws(error(invalid_certificate(test,_,uncommitted_argument(_,_,_)),_))]) :-
+    branch_evidence("v",Facts),
+    selectchk(decision(N,relay,D,true,false,[evidence(A,rejected)]),Facts,Rest),
+    private_comparison([decision(N,relay,D,true,true,[evidence(A,accepted)])|Rest],_).
+
 test(rejected_only) :-
     rejected_only_source("  relay(r.bad)\n",Facts),
     private_comparison(Facts,Statuses), assertion(Statuses == [excluded,excluded]),

@@ -744,7 +744,8 @@ compiler must reject the program. A parse error or a difference from the
 canonical formatter is not a typing rejection: both fail the comparison, as
 does rejection by the executable source grammar.
 
-For each sequence of aliases, field selections and destructuring, a rejected
+For each sequence of aliases, field selections and destructuring, and separately
+for each sequence of `begin`, `if` and integer `match` up to depth two, a rejected
 `renamed<Int, Missing>(42)` must not constrain `relay`. An independent string
 caller must determine both omitted slots. Reversing the two calls, the two
 helper declarations or both must preserve the signature and corresponding
@@ -765,7 +766,12 @@ result as rejected evidence. This checks the consequences of a missing
 commitment, not whether resolution should have succeeded. A direct use at an
 omitted unary parameter must report rejected evidence and no admission. The
 comparison also follows up to 32 edges through aliases, block tails, selected
-record fields, destructuring and match bindings, not alternative result joins.
+record fields, destructuring and match bindings. At `if` with `else` and
+`match` results, `reject_alternatives` requires the same rejection for that
+selection in every arm. The tabled traversal shares repeated subpaths. One
+unsupported arm prevents this proof; an independent accepted scalar can
+still constrain the signature. Neither a condition nor the scrutinee is a
+result alternative.
 
 For a private identity whose parameter and result were both omitted, the
 checker can also prove a negative result. Every occurrence of its name must

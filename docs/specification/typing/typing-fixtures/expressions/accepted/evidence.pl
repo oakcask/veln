@@ -12,3 +12,5 @@ transport(result,evidence([],string,accepted),evidence([],string,accepted)).
 constraint(evidence([],string,accepted),string).
 producer(uncommitted,int,evidence([],int,rejected)).
 refused_inputs([evidence([],int,rejected),evidence([],string,rejected)]).
+alternatives([evidence([],int,rejected),evidence([],int,rejected)],evidence([],int,rejected)).
+alternatives([evidence([],int,rejected)],evidence([],int,rejected)).

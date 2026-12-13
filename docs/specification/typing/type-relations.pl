@@ -350,3 +350,9 @@ rule(flow_return, transport(result,E,E), [constraint(E,_)]).
 rule(uncommitted_result, producer(uncommitted,T,evidence([],T,rejected)), []).
 rule(rejected_only, refused_inputs([evidence([],_,rejected)]), []).
 rule(rejected_more, refused_inputs([evidence([],_,rejected)|Rest]), [refused_inputs(Rest)]).
+
+% Joins have no clean witness only when all branches refuse the selected slot.
+rule(reject_alternatives, alternatives([E|Rest],E),
+     [refused_inputs([E|Rest]),same_witnesses(Rest,E)]).
+rule(same_end, same_witnesses([],_), []).
+rule(same_next, same_witnesses([E|Rest],E), [same_witnesses(Rest,E)]).

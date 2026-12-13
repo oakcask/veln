@@ -16,3 +16,9 @@ producer(uncommitted,int,evidence([],string,rejected)).
 refused_inputs([]).
 refused_inputs([evidence([],int,rejected),evidence([],string,accepted)]).
 refused_inputs([evidence([],int,recovery)]).
+alternatives([],evidence([],int,rejected)).
+alternatives([evidence([],int,rejected),evidence([],int,accepted)],evidence([],int,rejected)).
+alternatives([evidence([],int,accepted),evidence([],int,rejected)],evidence([],int,rejected)).
+alternatives([evidence([],int,rejected),evidence([],int,recovery)],evidence([],int,rejected)).
+alternatives([evidence([],int,rejected),evidence([],int,rejected)],evidence([],int,accepted)).
+alternatives([evidence([],int,rejected),evidence([],string,rejected)],evidence([],int,rejected)).

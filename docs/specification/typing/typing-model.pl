@@ -31,6 +31,8 @@ prove(Rules, Goal, proof(Id, Children)) :-
 outcome(Rules, Goal, Outcome) :-
     ( ground(Goal), Goal = producer(uncommitted,T,E), modeled_feature(literal(T)),
       E = evidence(_,_,_), modeled_feature(E) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = alternatives(Es,E), is_list(Es), valid_evidence(E),
+      maplist(valid_evidence,Es) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = refused_inputs(Es), is_list(Es),
       maplist(valid_evidence,Es) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = transport(Kind,A,B), carrier(Kind),
