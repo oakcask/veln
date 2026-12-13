@@ -26,11 +26,18 @@ checked(Rules,Expr,E,A,Failed,Result) :-
         ; observed_type(A,T), type_term(T),
           outcome(Rules,synth([],Expr,T,row([],[])),Decision),
           synthesis(Decision,Rules,Expr,Failed,Result) )
-    ; observed_type(E,T), outcome(Rules,check([],Expr,T,row([],[])),Decision),
+    ; observed_type(E,T), obligations(Expr,Distinct),
+      outcome(Rules,check([],Distinct,T,row([],[])),Decision),
       ( Decision == unmodeled -> Result = unsupported
       ; Decision == rejected -> Failed == true, Result = incompatible_collection
       ; A == none -> Result = missing
       ; observed_type(A,T), Result = contextual ) ).
+
+% Validate every child first. Repeated contributions to a complete target
+% have identical obligations. Keep dictionary entries paired for check/4.
+obligations(vec(Ts),vec(Unique)) :- sort(Ts,Unique).
+obligations(dict(Ks,Vs),dict(Keys,Values)) :-
+    pairs_keys_values(Entries,Ks,Vs), sort(Entries,Unique), pairs_keys_values(Unique,Keys,Values).
 
 % A fabricated result is not evidence that the children conflict.
 synthesis(accepted,_,_,_,synthesized).

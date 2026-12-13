@@ -375,6 +375,27 @@ test(dictionary_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized dict: 1")),
     assertion(sub_string(Summary,_,_,_,"incompatible_collection dict: 2")).
 
+nominal_collections(Facts) :-
+    module_facts("fn items() -> Vec<Option<Int>>\n  [Some(1), None]\nend\nfn mapping() -> Dict<Option<Int>, Option<String>>\n  {Some(1): None, None: Some(\"x\")}\nend\nfn yes() -> Int\n  1\nend\nfn no() -> Int\n  false\nend\n",Facts).
+
+test(nominal_collections) :-
+    nominal_collections(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual vec: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual dict: 1")).
+
+test(corrupt_nominal_column,[forall(member(Kind-Position,[vec-2,dict-3,dict-4])),
+     throws(error(invalid_certificate(test,_,children(_,_,_)),_))]) :-
+    nominal_collections(Facts), memberchk(node(F,_,Kind,Ids,_,_,_),Facts),
+    nth1(Position,Ids,I),
+    selectchk(node(F,I,K,C,_,A,[]),Facts,node(F,I,K,C,none,A,[]),Changed),
+    certificate(Changed,_).
+
+test(narrowed_vector_result,[throws(error(invalid_certificate(test,_,result(_,_,_)),_))]) :-
+    nominal_collections(Facts), T = adt(builtin,'Vec',[B]),
+    selectchk(node(F,I,vec,Ids,T,T,[]),Facts,
+              node(F,I,vec,Ids,T,adt(builtin,'Vec',[singleton(B,'Some')]),[]),Changed),
+    certificate(Changed,_).
+
 test(corrupt_dictionary, [forall(member(case(Ids,K,V),[
     case([3],string,int),case([4,3],string,int),case([3,4],int,string)])),
     throws(error(invalid_certificate(test,2,_),_))]) :-

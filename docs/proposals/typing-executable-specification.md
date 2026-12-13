@@ -47,8 +47,7 @@ open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
-refined field paths, heterogeneous vector joins,
-heterogeneous dictionary joins,
+refined field paths, inferred heterogeneous vector and dictionary joins,
 nonexact function values, source and nonexact constructors, deferred propagation and propagation requiring source variance, inferred heterogeneous branch joins and unequal nominal argument contexts and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.

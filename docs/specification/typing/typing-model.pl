@@ -114,14 +114,14 @@ expression_domain(synth(_,_,_,_),propagate(E,F),_) :- modeled_feature(propagate(
 expression_domain(synth(_,_,_,_),dict(Ks,Vs),_) :-
     modeled_feature(elements(Ks)), modeled_feature(elements(Vs)).
 expression_domain(check(_,_,_,_),dict(Ks,Vs),adt(builtin,'Dict',[K,V])) :-
-    modeled_feature(elements([K|Ks])), modeled_feature(elements([V|Vs])).
+    modeled_feature(contextual_elements(Ks,K)), modeled_feature(contextual_elements(Vs,V)).
 expression_domain(synth(_,_,_,_),arms(Ts),_) :- modeled_feature(elements(Ts)).
 expression_domain(check(_,_,_,_),arms(Ts),T) :- modeled_feature(contextual_elements(Ts,T)).
 expression_domain(synth(_,_,_,_),conditional(Cs,Ts,B),_) :- modeled_feature(conditional(Cs,[B|Ts])).
 expression_domain(check(_,_,_,_),conditional(Cs,Ts,B),T) :-
     modeled_feature(guards(Cs)), modeled_feature(contextual_elements([B|Ts],T)).
 expression_domain(synth(_,_,_,_),vec(Ts),_) :- modeled_feature(elements(Ts)).
-expression_domain(check(_,_,_,_),vec(Ts),adt(builtin,'Vec',[T])) :- modeled_feature(elements([T|Ts])).
+expression_domain(check(_,_,_,_),vec(Ts),adt(builtin,'Vec',[T])) :- modeled_feature(contextual_elements(Ts,T)).
 expression_domain(synth(_,_,_,_),fields(Fs),_) :- modeled_feature(fields(Fs)).
 expression_domain(check(_,_,_,_),fields(Fs),record(Rs)) :-
     modeled_feature(fields(Fs)), modeled_feature(record_assignment(Fs,Rs)).
