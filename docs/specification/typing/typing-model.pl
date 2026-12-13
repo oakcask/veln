@@ -56,6 +56,7 @@ row_operands(solve_row(P,A,B,U,S,I), [P,A,B,U,S,I]).
 row_operands(result_only(L,S,I), [row(L,[]),S,I]).
 
 % Copying a resolved monotype needs no structural assignment judgement.
+expression_domain(synth(_,_,_,_),constructor(B),_) :- modeled_feature(constructor(B)).
 expression_domain(synth(_,_,_,_),projection(R),_) :- modeled_feature(projection(R)).
 expression_domain(synth(_,_,_,_),propagate(E,F),_) :- modeled_feature(propagate(E,F)).
 expression_domain(synth(_,_,_,_),dict(Ks,Vs),_) :-
@@ -87,6 +88,7 @@ scalar_field(_-T) :- modeled_feature(literal(T)).
 expression_goal(synth(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 expression_goal(check(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 
+expression(base(B),construct(V,Ts),constructor(B)) :- atom(V), type_term(B), maplist(type_term,Ts).
 expression([],try(R),projection(R)) :- type_term(R).
 expression(propagate(F),try(R),propagate(E,F)) :-
     type_term(F), type_term(R), propagation_error(R,E).

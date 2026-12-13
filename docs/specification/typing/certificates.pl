@@ -4,6 +4,7 @@
 :- use_module('direct-calls.pl').
 :- use_module('record-certificates.pl').
 :- use_module('collection-certificates.pl').
+:- use_module('constructor-certificates.pl').
 :- use_module('conditional-certificates.pl').
 :- use_module('propagation-certificates.pl').
 :- use_module('type-terms.pl').
@@ -47,7 +48,9 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
         R = none,
         mark_arms(Index,Fact),
-        ( Kind == call -> check_call(Rules,Index,Path,Fact,Status)
+        ( constructor_node(Index,Fact,Base,V,Args) ->
+            check_constructor(Rules,Index,Path,Fact,ctor(Base,V,Args),Status)
+        ; Kind == call -> check_call(Rules,Index,Path,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == try, Sig = body(F,Return,Failed,_), Fact = node(F,_,_,_,_,_,_) ->

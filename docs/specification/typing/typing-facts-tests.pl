@@ -196,6 +196,19 @@ test(corrupt_match, [forall(member(case(Hint,Actual,Result),[
         node(1,2,match,[3,4,5],int,Result,[]),node(1,3,bool,[],none,bool,[]),
         node(1,4,int,[],int,int,[]),node(1,5,name([x]),[],Hint,Actual,[])],_).
 
+test(constructors_from_source) :-
+    module_facts("fn result() -> Result<Int, String>\n  Ok(1)\nend\nfn list() -> List<Int>\n  Cons(1, Nil)\nend\nfn empty() -> Option<Int>\n  None\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 2")),
+    assertion(sub_string(Summary,_,_,_,"contextual name: 2")).
+
+test(corrupt_constructor, [forall(member(case(Hint,Error,Variant),[
+    case(bool,string,'Ok'), case(int,int,'Ok'), case(int,string,'Err')])),
+    throws(error(invalid_certificate(test,2,constructor(_,_,_)),_))]) :-
+    B = adt(builtin,'Result',[int,string]), T = adt(builtin,'Result',[int,Error]),
+    certificate([signature(1,f,[],B,[],false),node(1,2,call,[3,4],B,singleton(T,Variant),[]),
+        node(1,3,name(['Ok']),[],none,none,[]),node(1,4,int,[],Hint,int,[])],_).
+
 test(initializers_from_source) :-
     module_facts("fn width() -> {x: Int}\n  {y: true, x: 0}\nend\nfn failed() -> {x: Int}\n  {x: true}\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),
     certificate(Facts,Summary),

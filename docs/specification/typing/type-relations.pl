@@ -203,3 +203,14 @@ rule(result_both, result_parts(finite_set(adt(builtin,'Result',[T,E]),['Err','Ok
 % Only arm results contribute. Scrutinee and pattern checks are separate.
 rule(synth_match, synth([],arms([T|Ts]),T,row([],[])), [same_elements(Ts,T)]).
 rule(check_match, check([],arms([T|Ts]),T,row([],[])), [same_elements(Ts,T)]).
+
+% The base context fixes the unoccupied parameter, too. Return the
+% constructor singleton rather than the base even in a widening context.
+rule(synth_constructor, synth(base(B),construct(V,Ts),singleton(B,V),row([],[])),
+     [constructor_payloads(B,V,Ts)]).
+rule(option_some, constructor_payloads(adt(builtin,'Option',[T]),'Some',[T]), []).
+rule(option_none, constructor_payloads(adt(builtin,'Option',[_]),'None',[]), []).
+rule(result_success, constructor_payloads(adt(builtin,'Result',[T,_]),'Ok',[T]), []).
+rule(result_failure, constructor_payloads(adt(builtin,'Result',[_,E]),'Err',[E]), []).
+rule(list_nil, constructor_payloads(adt(builtin,'List',[_]),'Nil',[]), []).
+rule(list_cons, constructor_payloads(adt(builtin,'List',[T]),'Cons',[T,adt(builtin,'List',[T])]), []).

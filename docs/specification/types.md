@@ -61,6 +61,7 @@ declared type parameters from surrounding context and payload expressions.
 Refinement annotations in source-declared payloads resolve against the owning
 module like function annotations. An exact singleton payload is accepted, but
 the direct-widening rule does not recurse into a payload type.
+See the [contextual builtin constructor rules](typing/README.md#contextual-builtin-constructors) for exact payload contributions.
 Nullary generic constructors require surrounding type context; when no
 assignment, return, call, match, or other expected type determines the omitted
 parameter, inference reports an ambiguous constructor type. A partial
