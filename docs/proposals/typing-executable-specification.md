@@ -60,3 +60,11 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Saved source callback invocation
+
+Follow a saved local constructor through aliases, fields, blocks, match
+and destructuring to a nullary local invocation. Contrast an uncommitted
+joint value with a clean reference of the same concrete callable shape.
+Check the invocation row independently of evaluation effects and keep an
+unavailable selection distinct from an empty row.
