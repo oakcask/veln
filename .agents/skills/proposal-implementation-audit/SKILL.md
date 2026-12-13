@@ -59,6 +59,11 @@ behavior, and limits without reconstructing them from tests.
     feature and make sure current-behavior claims point to `docs/specification/`
     or checked examples instead of proposal text.
 
+For typing, inference or admission changes use `$typing-executable-specification`.
+Check the proposal's completion conditions for rule and fixture changes.
+Compare the projected rule diff with the new and rejected cases. Flag missing
+evidence or an unjustified unchanged model before closing the proposal.
+
 ## Specification Update Routes
 
 When the matching current-behavior page is unclear, read

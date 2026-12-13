@@ -39,3 +39,7 @@ decided. Do not include commands or results for anything CI can report. When no 
 state the review rule and remaining risk. When no decision-specific trigger is known, state which
 premise would have to change before reconsideration.
 -->
+
+<!-- For typing, inference or admission changes: which executable rule IDs and
+fixtures changed, and which comparison protects the new behavior? If unchanged,
+explain why and identify the alternative evidence or remaining gap. -->

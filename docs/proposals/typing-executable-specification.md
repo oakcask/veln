@@ -53,13 +53,3 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-## Review and coverage evidence
-
-Require typing behavior changes to identify rule and fixture deltas, including
-the projected view at completion. Detect an omitted update in the proposal and
-PR audit, not by assuming every compiler edit changes semantics. Give reviewers
-a route to the same local checks and disagreement policy. Run the corpus job
-on every PR so branch protection can require it without a skipped workflow.
-Retain the two coverage denominators and their exclusions per revision for
-comparison without running a second compiler analysis in a metrics job.

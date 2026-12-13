@@ -30,6 +30,7 @@
 * When designing, changing, or reviewing source syntax or its canonical
   formatting, follow `docs/reference/source-syntax-design.md` for expression
   and block forms, token boundaries, scope semantics, and review evidence.
+* When designing, changing, or reviewing typing, inference, or admission behavior, use `$typing-executable-specification`.
 * When selecting, implementing, completing, reviewing, or cleaning up proposal
   work, use `$proposal-implementation-audit`.
 * When adding, moving, classifying, or reorganizing documentation, or changing
