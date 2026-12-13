@@ -3384,6 +3384,9 @@ identity rather than displayed spelling.
 
 ### Bounded joins and meets
 
+The [executable bound rules](typing/README.md#bounded-comparison) check finite
+variant union, recursive option joins and contributed meets on a fixed domain.
+
 Bounded inference retains every successfully typed, structurally admissible
 contribution. For a same-constructor source ADT, invariant and irrelevant
 arguments must match exactly before the contribution is admitted. An

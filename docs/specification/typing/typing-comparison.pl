@@ -12,18 +12,33 @@ sample(T) :-
     Option = adt(builtin,'Option',[Base]),
     member(T, [Base,Option,adt(builtin,'Option',[Option])]).
 
+sample(T) :-
+    Signal = adt(owner(demo,states),'Signal',[]),
+    member(T, [Signal,singleton(Signal,'Amber'),singleton(Signal,'Green'),singleton(Signal,'Red'),
+               finite_set(Signal,['Amber','Green']),finite_set(Signal,['Amber','Red']),
+               finite_set(Signal,['Green','Red'])]).
+
+model_result(Rules,A,B,assignable(A,B),Result) :- outcome(Rules,assignable(A,B),Result).
+model_result(Rules,A,B,Key,Result) :-
+    member(Op,[join,meet]), Key =.. [Op,A,B], Goal =.. [Op,A,B,C],
+    findall(C,derive(Rules,Goal,_),ProofResults), sort(ProofResults,Distinct),
+    ( Distinct = [] -> Result = none
+    ; Distinct = [Only], ground(Only) -> Result = some(Only)
+    ; throw(error(ambiguous_bound(Key,Distinct),_)) ).
+
 compare_compiler(Rules, Directory) :-
     directory_file_path(Directory, 'known-divergences.pl', Path),
     read_spec_terms(Path, [], Lines), maplist(line_value, Lines, Ledger),
     read_compiler(Compiler),
     setof(T, sample(T), Types),
-    findall(assignable(A,B)-Result,
-        (member(A,Types), member(B,Types), outcome(Rules,assignable(A,B),Result)), Model),
-    length(Model, Count), require(Count =:= 324, unexpected_sample_size(Count)),
+    findall(Key-Result,
+        (member(A,Types), member(B,Types), model_result(Rules,A,B,Key,Result)), Model),
+    length(Model, Count), require(Count =:= 1875, unexpected_sample_size(Count)),
     check_results(Model, Compiler, Ledger),
     list_to_assoc(Model, Relation), check_preorder(Types, Relation),
+    maplist(check_bounds(Types,Relation), [join,meet]),
     length(Ledger, Known),
-    format('Assignment: ~d pairs, 0 unmodeled, ~d known differences; reflexive and transitive.~n',
+    format('Assignment and bounds: ~d comparisons, 0 unmodeled, ~d known differences; laws checked.~n',
            [Count, Known]).
 
 read_compiler(Rows) :-
@@ -61,6 +76,22 @@ unique_index(Source, Pairs, Index) :-
     ( append(_, [Key-_,Key-_|_], Sorted) -> throw(error(duplicate_key(Source,Key), _))
     ; ord_list_to_assoc(Sorted, Index) ).
 
+check_bounds(Types, Relation, Op) :-
+    forall(member(A,Types),
+        require(bound(Relation,Op,A,A,some(A)), non_idempotent(Op,A))),
+    forall((member(A,Types),member(B,Types),bound(Relation,Op,A,B,some(X))),
+        ( require(bound(Relation,Op,B,A,some(X)), non_commutative(Op,A,B,X)),
+          require((fits(Relation,Op,A,X),fits(Relation,Op,B,X)), invalid_bound(Op,A,B,X)),
+          forall((member(C,Types),bound(Relation,Op,B,C,some(Y))),
+              require((bound(Relation,Op,X,C,R),bound(Relation,Op,A,Y,R)),
+                      non_associative(Op,A,B,C))) )).
+
+bound(Relation,Op,A,B,Result) :- Key =.. [Op,A,B], get_assoc(Key,Relation,Result).
+fits(R,join,T,U) :- get_assoc(assignable(T,U),R,accepted).
+fits(R,meet,T,L) :- get_assoc(assignable(L,T),R,accepted).
+
+decision(none).
+decision(some(T)) :- type_terms:type_term(T).
 decision(accepted).
 decision(rejected).
 

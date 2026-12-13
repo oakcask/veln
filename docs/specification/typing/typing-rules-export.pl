@@ -25,7 +25,9 @@ id_code(0'_).
 
 % No dynamic calls, control operators, arithmetic or side effects. This
 % vocabulary is exhaustive even for rules not exercised by fixtures.
-judgement(Goal) :- nonvar(Goal), Goal = assignable(_, _).
+judgement(Goal) :-
+    nonvar(Goal), functor(Goal, Name, Arity),
+    memberchk(Name/Arity, [assignable/2, mask/2, mask_union/3, join/3, meet/3]).
 
 export_rules(Path, Output) :-
     read_rules(Path, Rules),

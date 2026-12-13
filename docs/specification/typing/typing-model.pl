@@ -10,8 +10,8 @@ derive(Rules, Goal, proof(Id, Children)) :-
     maplist(derive(Rules), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), Goal = assignable(A, B), type_term(A), type_term(B) ->
-        ( modeled_type(A), modeled_type(B) -> decide(Rules, Goal, Outcome)
+    ( ground(Goal), operands(Goal, Types), maplist(type_term, Types) ->
+        ( maplist(modeled_type, Types) -> decide(Rules, Goal, Outcome)
         ; Outcome = unmodeled )
     ; throw(error(invalid_typing_input(Goal), _)) ).
 
@@ -20,3 +20,7 @@ decide(Rules, Goal, Outcome) :-
         ( Result == depth_limit_exceeded -> throw(error(typing_depth_exceeded(Goal), _))
         ; Outcome = accepted )
     ; Outcome = rejected ).
+
+operands(assignable(A,B), [A,B]).
+operands(join(A,B,C), [A,B,C]).
+operands(meet(A,B,C), [A,B,C]).
