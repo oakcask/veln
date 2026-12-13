@@ -53,3 +53,14 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+## Report exercised rules
+
+Report stable rule IDs in completed proof trees reached during fixture and
+certificate checks. Count nested premises but not partial proofs abandoned
+before the outer derivation succeeds. Report the sorted complement against
+the entire projection. Distinguish this metric from checked expression nodes:
+checking can exercise auxiliary goals or finite lookup tables. Keep the
+collector scoped to a single run and the rule data pure. Reuse the existing
+corpus pass. Verify duplicate uses, unsuccessful alternatives, scope isolation
+and identical checked-node counts with and without coverage.
