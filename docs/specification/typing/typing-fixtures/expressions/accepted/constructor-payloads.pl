@@ -1,0 +1,3 @@
+check(base(adt(builtin,'Option',[record([x-int])])),construct('Some',[record([x-int,y-bool])]),adt(builtin,'Option',[record([x-int])]),row([],[])).
+check(base(adt(builtin,'Option',[adt(owner(p,m),state,[])])),construct('Some',[singleton(adt(owner(p,m),state,[]),ready)]),adt(builtin,'Option',[adt(owner(p,m),state,[])]),row([],[])).
+synth(list_tail(adt(builtin,'List',[adt(owner(p,m),state,[])])),construct('Cons',[singleton(adt(owner(p,m),state,[]),ready),adt(builtin,'List',[singleton(adt(owner(p,m),state,[]),ready)])]),singleton(adt(builtin,'List',[singleton(adt(owner(p,m),state,[]),ready)]),'Cons'),row([],[])).
