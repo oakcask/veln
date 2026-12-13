@@ -239,6 +239,14 @@ fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
             atoms(&b.signature_effects),
             b.failed
         )?;
+        if !f.type_binders.is_empty() || f.effect_binder.is_some() {
+            let names = list(f.type_binders.iter().map(|binder| atom(&binder.name)));
+            let effect = f.effect_binder.as_ref().map_or_else(
+                || "none".into(),
+                |binder| format!("some({})", atom(&binder.name)),
+            );
+            writeln!(out, "fact(binders({id},{names},{effect})).")?;
+        }
         lines(out, id, &f.body, &b)?;
     }
     let absent = Body::default();
@@ -294,7 +302,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
 }
 pub fn run(mode: &str) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(6).")?;
+    writeln!(out, "typing_facts(7).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,

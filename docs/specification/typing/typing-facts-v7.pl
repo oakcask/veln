@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(6). Add a new version for a changed shape.
-:- module(typing_facts_v6, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(7). Add a new version for a changed shape.
+:- module(typing_facts_v7, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(6) -> true
+    ( Header == typing_facts(7) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v6, Term),
+    ; throw(error(domain_error(typing_facts_v7, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -21,6 +21,8 @@ valid(end_source).
 valid(end_corpus(Cases, Sources)) :- uint(Cases), uint(Sources).
 valid(signature(Id, Name, Params, Return, Effects, Failed)) :-
     uint(Id), atom(Name), maplist(param, Params), optional(Return), atoms(Effects), boolean(Failed).
+valid(binders(Id, Names, Effect)) :-
+    uint(Id), atoms(Names), ( Effect = some(E) -> atom(E) ; Effect == none, Names \== [] ).
 valid(root(Owner, Form, Id)) :- uint(Owner), root_form(Form), uint(Id).
 valid(node(Owner, Id, Form, Children, Expected, Actual, Effects)) :-
     uint(Owner), uint(Id), form(Form), maplist(uint, Children),
@@ -108,6 +110,6 @@ consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
 read_source(Stream,Facts,N,Total) :-
     read_fact(Stream,Fact),
     ( Fact == end_source -> Facts = [], Total = N
-    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,signature,arm,decompose,decision,instance,helper,reference,value_instance]),
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,signature,binders,arm,decompose,decision,instance,helper,reference,value_instance]),
       ( Kind == node -> Next is N+1 ; Next = N ),
       Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).

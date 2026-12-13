@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v6.pl').
+:- use_module('typing-facts-v7.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -20,18 +20,19 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(5).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(6).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
+        "fact(binders(1,[],none)).", "fact(binders(1,[a],some(1))).", "fact(binders(1,[2],none)).",
         "fact(arm(1,2,variant([x],[bogus]))).", "fact(decompose(1,none,wildcard)).",
         "fact(decompose(1,false,fields([binding(x,y)]))).",
         "fact(helper(2,[])).", "fact(helper(1,'')).", "fact(reference(1,-1)).", "fact(value_instance(2,[int],int)).",
         "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v6,_),_))]) :-
+        throws(error(domain_error(typing_facts_v7,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -55,11 +56,17 @@ test(prelude_resolution) :-
     memberchk(decision(_,vec_len,none,true,true,_),Shadow),
     \+ memberchk(helper(_,_),Shadow).
 
+test(declared_binder_order) :-
+    module_facts("fn second<A, B>(x: B, y: A) -> B\n  x\nend\nfn via<effect E>(f: fn() -> Int effects [...E]) -> Int effects [...E]\n  f()\nend\n", Facts),
+    memberchk(signature(Id,second,[param(_,x,false,rigid(_,'B')),param(_,y,false,rigid(_,'A'))],_,_,false),Facts),
+    memberchk(binders(Id,['A','B'],none),Facts),
+    memberchk(signature(V,via,_,_,_,_),Facts), memberchk(binders(V,[],some('E')),Facts).
+
 test(function_reference_identity) :-
     Ty = fn([int],none,int,effects([])),
     module_facts("fn plain(x: Int) -> Int\n  x\nend\nfn id<T>(x: T) -> T\n  x\nend\nfn pick() -> fn(Int) -> Int\n  let original = plain\n  let plain: fn(Int) -> Int = id\n  plain\nend\n", [
         signature(P,plain,_,int,[],false), root(P,_,_), node(P,_,_,_,_,_,_),
-        signature(G,id,_,_,[],false), root(G,_,_), node(G,_,_,_,_,_,_),
+        signature(G,id,_,_,[],false), binders(G,['T'],none), root(G,_,_), node(G,_,_,_,_,_,_),
         signature(F,pick,[],Ty,[],false),
         root(F,let(_,none),A), node(F,A,name([plain]),[],none,Ty,[]), reference(A,P),
         root(F,let(binding(Key,plain),some(_)),B), node(F,B,name([id]),[],Ty,Ty,[]),
@@ -69,7 +76,7 @@ test(function_reference_identity) :-
 
 test(module_round_trip) :-
     module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn use_id() -> Int\n  let n: Int = id<Int>(1)\n  n\nend\nfn invalid() -> String\n  id<Int>(\"bad\")\nend\n", [
-            signature(F,id,[param(P,x,false,T)],T,[],false), root(F,expr,X),
+            signature(F,id,[param(P,x,false,T)],T,[],false), binders(F,['T'],none), root(F,expr,X),
             node(F,X,local(P,x),[],T,T,[]),
             signature(G,use_id,[],int,[],false), root(G,let(binding(L,n),some('Int')),C),
             node(G,C,call,[A,I],int,int,[]), decision(C,id,some(F),true,true,[evidence(I,accepted)]),
@@ -122,7 +129,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(6).'),
+    with_output_to(string(Text), (writeln('typing_facts(7).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
