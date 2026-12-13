@@ -211,6 +211,9 @@ rule(check_dictionary, check([],dict(Ks,Vs),adt(builtin,'Dict',[K,V]),row([],[])
      [accepts_each(Ks,K),accepts_each(Vs,V)]).
 
 % The final alternative includes implicit Unit when there is no else.
+rule(body_empty, synth([],body(empty),unit,row([],[])), []).
+rule(body_tail, synth([],body(value(T)),T,row([],[])), []).
+
 rule(synth_conditional, synth([],conditional(Cs,Ts,Last),Last,row([],[])),
      [same_elements(Cs,bool),same_elements(Ts,Last)]).
 rule(check_conditional, check([],conditional(Cs,Ts,Last),T,row([],[])),

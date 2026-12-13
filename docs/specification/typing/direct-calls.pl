@@ -17,6 +17,7 @@ index(Index,Path,Fact) :-
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)
+    ; Fact = deferred(Id) -> store(Index,Path,defer_line(Id),true)
     ; Fact = decompose(Id,Annotated,P) -> store(Index,Path,decompose(Id),let(Annotated,P))
     ; Fact = helper(Id,Name) -> store(Index,Path,helper(Id),Name)
     ; Fact = reference(Id,Key) -> store(Index,Path,reference(Id),Key)

@@ -125,6 +125,7 @@ expression_domain(synth(_,_,_,_),dict(Ks,Vs),_) :-
     modeled_feature(elements(Ks)), modeled_feature(elements(Vs)).
 expression_domain(check(_,_,_,_),dict(Ks,Vs),adt(builtin,'Dict',[K,V])) :-
     modeled_feature(contextual_elements(Ks,K)), modeled_feature(contextual_elements(Vs,V)).
+expression_domain(synth(_,_,_,_),body(Tail),_) :- modeled_feature(body(Tail)).
 expression_domain(synth(_,_,_,_),arms(Ts),_) :- modeled_feature(elements(Ts)).
 expression_domain(check(_,_,_,_),arms(Ts),T) :- modeled_feature(contextual_elements(Ts,T)).
 expression_domain(synth(_,_,_,_),conditional(Cs,Ts,B),_) :- modeled_feature(conditional(Cs,[B|Ts])).
@@ -172,6 +173,7 @@ expression(propagate(F),try(R),propagate(E,F)) :-
 
 expression([],dict(Ks,Vs),dict(Ks,Vs)) :-
     same_length(Ks,Vs), maplist(type_term,Ks), maplist(type_term,Vs).
+expression([],body(Tail),body(Tail)).
 expression([],arms(Ts),arms(Ts)) :- Ts = [_|_], maplist(type_term,Ts).
 expression([],conditional(Cs,Ts,B),conditional(Cs,Ts,B)) :-
     Cs = [_|_], same_length(Cs,Ts), maplist(type_term,Cs), maplist(type_term,Ts), type_term(B).
