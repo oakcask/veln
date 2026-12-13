@@ -1,42 +1,6 @@
 use super::*;
 
 #[test]
-fn marks_literal_bound_contradiction_satisfy_predicate_as_tautology_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(primary: Int, fallback: Int) -> Int\n",
-            "  _value satisfy candidate => not (candidate > 10 and candidate < 5)\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"Int\",\"rank\":1,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"primary\",",
-        "\"type\":\"Int\",\"rank\":2,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert_eq!(
-        details
-            .matches("\"satisfy_status\":\"statically_satisfied\"")
-            .count(),
-        2
-    );
-}
-
-#[test]
 fn marks_inclusive_bound_as_order_or_equality_satisfy_repair_evidence() {
     let source = SourceFile::new(
         "main.veln",
@@ -303,114 +267,6 @@ fn does_not_mark_boolean_disequality_alias_when_literal_conflicts() {
 }
 
 #[test]
-fn marks_static_case_split_satisfy_predicate_as_tautology_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(primary: {ready: Bool}, fallback: {ready: Bool}) -> {ready: Bool}\n",
-            "  _value satisfy candidate => candidate.ready or (not candidate.ready and true)\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"{ready: Bool}\",\"rank\":1,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"primary\",",
-        "\"type\":\"{ready: Bool}\",\"rank\":2,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert_eq!(
-        details
-            .matches("\"satisfy_status\":\"statically_satisfied\"")
-            .count(),
-        2
-    );
-}
-
-#[test]
-fn marks_static_negated_disjunction_covered_satisfy_predicate_as_tautology_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(primary: {ready: Bool, paid: Bool}, fallback: {ready: Bool, paid: Bool}) -> {ready: Bool, paid: Bool}\n",
-            "  _value satisfy candidate => not ((candidate.ready or candidate.paid) and not candidate.ready and not candidate.paid)\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"{ready: Bool, paid: Bool}\",\"rank\":1,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"primary\",",
-        "\"type\":\"{ready: Bool, paid: Bool}\",\"rank\":2,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert_eq!(
-        details
-            .matches("\"satisfy_status\":\"statically_satisfied\"")
-            .count(),
-        2
-    );
-}
-
-#[test]
-fn marks_static_negated_disjunction_or_satisfy_predicate_as_tautology_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(primary: {ready: Bool, paid: Bool}, fallback: {ready: Bool, paid: Bool}) -> {ready: Bool, paid: Bool}\n",
-            "  _value satisfy candidate => not (candidate.ready or candidate.paid) or candidate.ready or candidate.paid\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"{ready: Bool, paid: Bool}\",\"rank\":1,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"primary\",",
-        "\"type\":\"{ready: Bool, paid: Bool}\",\"rank\":2,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert_eq!(
-        details
-            .matches("\"satisfy_status\":\"statically_satisfied\"")
-            .count(),
-        2
-    );
-}
-
-#[test]
 fn marks_static_negated_disjunction_repeat_satisfy_predicate_as_tautology_repair() {
     let source = SourceFile::new(
         "main.veln",
@@ -428,102 +284,6 @@ fn marks_static_negated_disjunction_repeat_satisfy_predicate_as_tautology_repair
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0].id, "hole.unfilled");
     let details = diagnostics[0].details.to_json();
-    assert_eq!(
-        details
-            .matches("\"satisfy_status\":\"statically_satisfied\"")
-            .count(),
-        2
-    );
-}
-
-#[test]
-fn marks_static_triple_case_split_satisfy_predicate_as_tautology_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(primary: {ready: Bool, paid: Bool, shipped: Bool}, fallback: {ready: Bool, paid: Bool, shipped: Bool}) -> {ready: Bool, paid: Bool, shipped: Bool}\n",
-            "  _value satisfy candidate => ",
-            "(candidate.ready and candidate.paid and candidate.shipped) or ",
-            "(candidate.ready and candidate.paid and not candidate.shipped) or ",
-            "(candidate.ready and not candidate.paid and candidate.shipped) or ",
-            "(candidate.ready and not candidate.paid and not candidate.shipped) or ",
-            "(not candidate.ready and candidate.paid and candidate.shipped) or ",
-            "(not candidate.ready and candidate.paid and not candidate.shipped) or ",
-            "(not candidate.ready and not candidate.paid and candidate.shipped) or ",
-            "(not candidate.ready and not candidate.paid and not candidate.shipped)\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"{ready: Bool, paid: Bool, shipped: Bool}\",\"rank\":1,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"primary\",",
-        "\"type\":\"{ready: Bool, paid: Bool, shipped: Bool}\",\"rank\":2,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert_eq!(
-        details
-            .matches("\"satisfy_status\":\"statically_satisfied\"")
-            .count(),
-        2
-    );
-}
-
-#[test]
-fn marks_static_quad_case_split_satisfy_predicate_as_tautology_repair() {
-    let source = SourceFile::new(
-        "main.veln",
-        concat!(
-            "fn main(primary: {a: Bool, b: Bool, c: Bool, d: Bool}, fallback: {a: Bool, b: Bool, c: Bool, d: Bool}) -> {a: Bool, b: Bool, c: Bool, d: Bool}\n",
-            "  _value satisfy candidate => ",
-            "(candidate.a and candidate.b and candidate.c and candidate.d) or ",
-            "(candidate.a and candidate.b and candidate.c and not candidate.d) or ",
-            "(candidate.a and candidate.b and not candidate.c and candidate.d) or ",
-            "(candidate.a and candidate.b and not candidate.c and not candidate.d) or ",
-            "(candidate.a and not candidate.b and candidate.c and candidate.d) or ",
-            "(candidate.a and not candidate.b and candidate.c and not candidate.d) or ",
-            "(candidate.a and not candidate.b and not candidate.c and candidate.d) or ",
-            "(candidate.a and not candidate.b and not candidate.c and not candidate.d) or ",
-            "(not candidate.a and candidate.b and candidate.c and candidate.d) or ",
-            "(not candidate.a and candidate.b and candidate.c and not candidate.d) or ",
-            "(not candidate.a and candidate.b and not candidate.c and candidate.d) or ",
-            "(not candidate.a and candidate.b and not candidate.c and not candidate.d) or ",
-            "(not candidate.a and not candidate.b and candidate.c and candidate.d) or ",
-            "(not candidate.a and not candidate.b and candidate.c and not candidate.d) or ",
-            "(not candidate.a and not candidate.b and not candidate.c and candidate.d) or ",
-            "(not candidate.a and not candidate.b and not candidate.c and not candidate.d)\n",
-            "end\n",
-        ),
-    );
-    let parsed = parse(&source);
-    let module = lower_surface_ast(&parsed.tree);
-
-    let diagnostics = analyze_surface_module(&module);
-
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].id, "hole.unfilled");
-    let details = diagnostics[0].details.to_json();
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-1\",\"name\":\"fallback\",",
-        "\"type\":\"{a: Bool, b: Bool, c: Bool, d: Bool}\",\"rank\":1,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
-    assert!(details.contains(concat!(
-        "{\"candidate_id\":\"symbol-2\",\"name\":\"primary\",",
-        "\"type\":\"{a: Bool, b: Bool, c: Bool, d: Bool}\",\"rank\":2,\"reason\":\"satisfy_tautology\",",
-        "\"application_policy\":\"safe_repair_candidate\","
-    )));
     assert_eq!(
         details
             .matches("\"satisfy_status\":\"statically_satisfied\"")
@@ -600,4 +360,111 @@ fn marks_static_sext_case_split_satisfy_predicate_as_tautology_repair() {
             .count(),
         2
     );
+}
+
+#[test]
+fn case_split_tautologies_make_fallback_and_primary_statically_safe() {
+    let cases = [
+        (
+            "marks_literal_bound_contradiction_satisfy_predicate_as_tautology_repair",
+            concat!(
+                "fn main(primary: Int, fallback: Int) -> Int\n",
+                "  _value satisfy candidate => not (candidate > 10 and candidate < 5)\n",
+                "end\n",
+            ),
+            "Int",
+        ),
+        (
+            "marks_static_case_split_satisfy_predicate_as_tautology_repair",
+            concat!(
+                "fn main(primary: {ready: Bool}, fallback: {ready: Bool}) -> {ready: Bool}\n",
+                "  _value satisfy candidate => candidate.ready or (not candidate.ready and true)\n",
+                "end\n",
+            ),
+            "{ready: Bool}",
+        ),
+        (
+            "marks_static_negated_disjunction_covered_satisfy_predicate_as_tautology_repair",
+            concat!(
+                "fn main(primary: {ready: Bool, paid: Bool}, fallback: {ready: Bool, paid: Bool}) -> {ready: Bool, paid: Bool}\n",
+                "  _value satisfy candidate => not ((candidate.ready or candidate.paid) and not candidate.ready and not candidate.paid)\n",
+                "end\n",
+            ),
+            "{ready: Bool, paid: Bool}",
+        ),
+        (
+            "marks_static_negated_disjunction_or_satisfy_predicate_as_tautology_repair",
+            concat!(
+                "fn main(primary: {ready: Bool, paid: Bool}, fallback: {ready: Bool, paid: Bool}) -> {ready: Bool, paid: Bool}\n",
+                "  _value satisfy candidate => not (candidate.ready or candidate.paid) or candidate.ready or candidate.paid\n",
+                "end\n",
+            ),
+            "{ready: Bool, paid: Bool}",
+        ),
+        (
+            "marks_static_triple_case_split_satisfy_predicate_as_tautology_repair",
+            concat!(
+                "fn main(primary: {ready: Bool, paid: Bool, shipped: Bool}, fallback: {ready: Bool, paid: Bool, shipped: Bool}) -> {ready: Bool, paid: Bool, shipped: Bool}\n",
+                "  _value satisfy candidate => ",
+                "(candidate.ready and candidate.paid and candidate.shipped) or ",
+                "(candidate.ready and candidate.paid and not candidate.shipped) or ",
+                "(candidate.ready and not candidate.paid and candidate.shipped) or ",
+                "(candidate.ready and not candidate.paid and not candidate.shipped) or ",
+                "(not candidate.ready and candidate.paid and candidate.shipped) or ",
+                "(not candidate.ready and candidate.paid and not candidate.shipped) or ",
+                "(not candidate.ready and not candidate.paid and candidate.shipped) or ",
+                "(not candidate.ready and not candidate.paid and not candidate.shipped)\n",
+                "end\n",
+            ),
+            "{ready: Bool, paid: Bool, shipped: Bool}",
+        ),
+        (
+            "marks_static_quad_case_split_satisfy_predicate_as_tautology_repair",
+            concat!(
+                "fn main(primary: {a: Bool, b: Bool, c: Bool, d: Bool}, fallback: {a: Bool, b: Bool, c: Bool, d: Bool}) -> {a: Bool, b: Bool, c: Bool, d: Bool}\n",
+                "  _value satisfy candidate => ",
+                "(candidate.a and candidate.b and candidate.c and candidate.d) or ",
+                "(candidate.a and candidate.b and candidate.c and not candidate.d) or ",
+                "(candidate.a and candidate.b and not candidate.c and candidate.d) or ",
+                "(candidate.a and candidate.b and not candidate.c and not candidate.d) or ",
+                "(candidate.a and not candidate.b and candidate.c and candidate.d) or ",
+                "(candidate.a and not candidate.b and candidate.c and not candidate.d) or ",
+                "(candidate.a and not candidate.b and not candidate.c and candidate.d) or ",
+                "(candidate.a and not candidate.b and not candidate.c and not candidate.d) or ",
+                "(not candidate.a and candidate.b and candidate.c and candidate.d) or ",
+                "(not candidate.a and candidate.b and candidate.c and not candidate.d) or ",
+                "(not candidate.a and candidate.b and not candidate.c and candidate.d) or ",
+                "(not candidate.a and candidate.b and not candidate.c and not candidate.d) or ",
+                "(not candidate.a and not candidate.b and candidate.c and candidate.d) or ",
+                "(not candidate.a and not candidate.b and candidate.c and not candidate.d) or ",
+                "(not candidate.a and not candidate.b and not candidate.c and candidate.d) or ",
+                "(not candidate.a and not candidate.b and not candidate.c and not candidate.d)\n",
+                "end\n",
+            ),
+            "{a: Bool, b: Bool, c: Bool, d: Bool}",
+        ),
+    ];
+    assert_source_cases(&cases, |input, expected_type| {
+        let parsed = parse(&SourceFile::new("main.veln", input));
+        let diagnostics = analyze_surface_module(&lower_surface_ast(&parsed.tree));
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+        assert_eq!(diagnostics[0].id, "hole.unfilled");
+        let details = diagnostics[0].details.to_json();
+        for (id, name, rank) in [("symbol-1", "fallback", 1), ("symbol-2", "primary", 2)] {
+            let expected = format!(
+                r#"{{"candidate_id":"{id}","name":"{name}","type":"{expected_type}","rank":{rank},"reason":"satisfy_tautology","application_policy":"safe_repair_candidate","#
+            );
+            assert!(
+                details.contains(&expected),
+                "expected {expected} in {details}"
+            );
+        }
+        assert_eq!(
+            details
+                .matches("\"satisfy_status\":\"statically_satisfied\"")
+                .count(),
+            2,
+            "{details}"
+        );
+    });
 }
