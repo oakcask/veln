@@ -1,0 +1,11 @@
+[package]
+name = "veln-repo-typing-oracle"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+veln-sema = { workspace = true, features = ["typing-oracle"] }
+
+[lints]
+workspace = true

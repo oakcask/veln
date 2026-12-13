@@ -28,6 +28,7 @@ members = [
     "tools/veln-repo-mcp-standard-library-docs",
     "tools/veln-repo-toolchain-case",
     "tools/veln-repo-toolchain-cases",
+    "tools/veln-repo-typing-oracle",
     "tools/veln-repo-workflow-scripts",
 ]
 resolver = "3"

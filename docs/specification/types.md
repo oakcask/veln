@@ -2885,7 +2885,8 @@ diagnostic cases, and the
 
 The [executable typing model](typing/README.md#assignment-rules) checks
 reflexivity, singleton widening and `Option` covariance on a limited domain.
-Its fixtures do not establish equivalence with the compiler.
+The [bounded comparison](typing/README.md#bounded-comparison) and fixtures
+do not establish equivalence with the compiler.
 
 The type checker retains ordinary function binders as declaration-owned rigid
 parameters. Complete explicit type lists instantiate the source-loaded direct

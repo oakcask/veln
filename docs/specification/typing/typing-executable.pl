@@ -1,3 +1,4 @@
+:- use_module('typing-comparison.pl').
 :- use_module('typing-model.pl').
 :- use_module('typing-rules-export.pl').
 :- use_module('../executable-spec-source.pl').
@@ -11,13 +12,14 @@ main(Args) :-
     directory_file_path(Directory, 'type-relations.pl', Path),
     call_with_time_limit(10, run(Args, Directory, Path)).
 
+run(['--compare'], Directory, Path) :- !, read_rules(Path, Rules), compare_compiler(Rules, Directory).
 run(['--rules'], _, Path) :- !, export_rules(Path, current_output).
 run(['--check'], Directory, Path) :- !,
     read_rules(Path, Rules),
     directory_file_path(Directory, 'typing-fixtures/assignable', Root),
     maplist(check_group(Root, Rules), [accepted, rejected, unmodeled]).
 run(_, _, _) :-
-    writeln(user_error, 'usage: swipl -q -s docs/specification/typing/typing-executable.pl -- --check|--rules'),
+    writeln(user_error, 'usage: swipl -q -s docs/specification/typing/typing-executable.pl -- --check|--rules|--compare'),
     halt(2).
 
 check_group(Root, Rules, Expected) :-
