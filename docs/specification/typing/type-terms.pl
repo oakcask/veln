@@ -47,8 +47,12 @@ modeled_feature(effect_rows).
 modeled_feature(literal(Form)) :- primitive(Form).
 modeled_feature(local(T)) :- primitive(T).
 modeled_feature(direct(Params,Result,Args)) :-
-    maplist(primitive,Params), primitive(Result), maplist(scalar_argument,Args).
+    scalar_parameters(Params), primitive(Result), maplist(scalar_argument,Args).
 modeled_feature(source(Name)) :- member(Name,['Producer','Consumer','Fixed','Ignored','Twice']).
+
+scalar_parameters([]).
+scalar_parameters([rest(T)]) :- primitive(T).
+scalar_parameters([T|Ts]) :- primitive(T), scalar_parameters(Ts).
 
 scalar_argument(arg(T,_)) :- primitive(T).
 

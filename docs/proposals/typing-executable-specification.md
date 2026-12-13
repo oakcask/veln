@@ -40,17 +40,8 @@ Extend local reads beyond scalar bindings as each corresponding type family
 is modeled. Cover variadic parameter bindings and nested declarations not
 represented by a single-name initializer root.
 
-For a pure direct call with scalar parameters and result, admit a final
-variadic parameter with zero or more supplied elements. Require the full
-fixed prefix. Check each trailing argument against the element type, not
-against the list bound in the body. Compare arity, argument expectations,
-ordered evidence and admission independently. Include missing fixed
-arguments, empty and multiple trailing arguments, an incompatible later
-element and rejected evidence. Leave malformed variadic declarations
-outside the comparison and report the coverage delta.
-
 Extend the [pure direct call comparison](../specification/typing/README.md#pure-direct-calls)
-to non-scalar, effectful and variadic signatures. Keep calls without an
+to non-scalar and effectful signatures, including variadic ones. Keep calls without an
 identified declaration distinct from checked direct calls.
 
 Other remaining families include prelude helpers and generic instantiation, record fields, collection elements,

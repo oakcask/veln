@@ -345,23 +345,31 @@ was justified.
 The [direct-call checker](direct-calls.pl) uses the declaration ID in a
 retained decision to find the signature in the same source, including a
 signature that follows the call. It never resolves a target by spelling.
-It checks bare calls with a matching symbol, fixed scalar parameters, a
-scalar result, no declared effects and no recorded generic or row instance.
+It checks bare calls with a matching symbol, scalar parameters and result,
+no declared effects and no recorded generic or row instance. The last
+parameter may be variadic. A misplaced or repeated variadic marker is
+[outside the comparison](typing-fixtures/expressions/unmodeled/variadic-calls.pl).
 A missing decision or declaration does not justify success or rejection.
 For example, a local callable can shadow a same-named declaration.
 
-For a supplied argument in the fixed prefix, the expected type must equal
-the corresponding parameter type. Evidence IDs must match these child IDs
-in order. An excess argument has no parameter expectation or evidence slot.
 The arity flag must agree with the argument count, excluding the callee.
+A fixed-arity call requires exactly one argument per parameter. With a
+final `rest(T)`, the fixed prefix is still required but the tail may be
+empty. Each supplied fixed argument gets its parameter type. Every trailing
+argument gets `T`, not the `List<T>` bound in the body. Evidence IDs must
+match the corresponding child IDs in order. Only an excess argument of a
+fixed-arity call lacks a parameter expectation and evidence slot.
 A retained result must match the signature, even for a rejected call, and
 the call itself must not contribute effects.
 
 For [scalar arguments](typing-fixtures/expressions/accepted/calls.pl),
-`synth_direct` derives the signature result and an empty direct row if
-`fixed_next` consumes one accepted, assignable argument per parameter and
-`fixed_empty` ends both lists together. A missing or excess argument,
-invalid provenance or [incompatible type](typing-fixtures/expressions/rejected/calls.pl)
+`synth_direct` derives the signature result and an empty direct row when
+`fixed_next` consumes one accepted, assignable argument per fixed parameter
+and `fixed_empty` ends both lists together. With a [variadic tail](typing-fixtures/expressions/accepted/variadic-calls.pl),
+`rest_next` consumes one accepted argument assignable to `T` and keeps the
+same element type for the next argument. `rest_empty` ends the tail.
+A missing fixed argument, excess fixed-arity argument, invalid provenance
+or [incompatible element](typing-fixtures/expressions/rejected/variadic-calls.pl)
 prevents admission. The checker compares this local decision in both
 directions. It does not infer the provenance of the arguments or check
 that the enclosing body accepts the result. The summary counts admitted

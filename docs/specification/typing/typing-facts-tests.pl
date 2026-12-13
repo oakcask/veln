@@ -2,6 +2,21 @@
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
+module_facts(Source, Facts) :-
+    process_create('target/debug/veln-repo-typing-oracle', ['--facts'],
+                   [stdin(pipe(In)), stdout(pipe(Out)), process(Pid)]),
+    setup_call_cleanup(true,
+        ( setup_call_cleanup(true, write(In, Source), close(In)),
+          read_header(Out), read_fact(Out,source('stdin.veln',0)),
+          module_body(Out,Facts),
+          read_term(Out,end_of_file,[]) ),
+        (close(Out), process_wait(Pid,exit(0)))).
+
+module_body(Out,Facts) :-
+    read_fact(Out,Fact),
+    ( Fact == end_source -> Facts = []
+    ; Facts = [Fact|Rest], module_body(Out,Rest) ).
+
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
@@ -19,16 +34,6 @@ test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
 test(escaped_atoms) :-
     setup_call_cleanup(open_string("fact(source('a\\'b\\\\c\\xa\\λ',1)).", S),
                        read_fact(S,source('a\'b\\c\nλ',1)), close(S)).
-
-module_facts(Source, Facts) :-
-    process_create('target/debug/veln-repo-typing-oracle', ['--facts'],
-                   [stdin(pipe(In)), stdout(pipe(Out)), process(Pid)]),
-    setup_call_cleanup(true,
-        ( setup_call_cleanup(true, write(In, Source), close(In)),
-          read_header(Out), read_fact(Out,source('stdin.veln',0)),
-          maplist(read_fact(Out), Facts), read_fact(Out,end_source),
-          read_term(Out,end_of_file,[]) ),
-        (close(Out), process_wait(Pid,exit(0)))).
 
 test(module_round_trip) :-
     module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn use_id() -> Int\n  let n: Int = id<Int>(1)\n  n\nend\nfn invalid() -> String\n  id<Int>(\"bad\")\nend\n", [
@@ -148,6 +153,27 @@ test(direct_call_outcomes) :-
         root(20,expr,21),node(20,21,string,[],string,string,[])],Summary),
     assertion(sub_string(Summary,_,_,_,"1 admitted, 2 refused")),
     assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
+test(variadic_calls_from_source) :-
+    module_facts("fn take(first: Int, more: ...String) -> Int\n  first\nend\nfn entry() -> Int\n  take()\n  take(1)\n  take(1, \"a\", \"b\")\n  take(1, \"a\", false)\n  true\nend\n", Facts),
+    findall(Arity-Admitted,member(decision(_,take,some(_),Arity,Admitted,_),Facts),Decisions),
+    assertion(Decisions == [false-false,true-true,true-true,true-false]),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"2 admitted, 2 refused")).
+
+test(corrupt_variadic_call, [forall(member(case(Arity,Expected,Tail,Error),[
+    case(false,string,[evidence(5,accepted),evidence(6,accepted)],arity(true,false)),
+    case(true,adt(builtin,'List',[string]),[evidence(5,accepted),evidence(6,accepted)],arguments(f,_,_,_)),
+    case(true,string,[evidence(6,accepted),evidence(5,accepted)],arguments(f,_,_,_)),
+    case(true,string,[evidence(5,accepted)],arguments(f,_,_,_)),
+    case(true,string,[evidence(5,accepted),evidence(6,rejected)],admission(_,rejected,true))])),
+    throws(error(invalid_certificate(test,2,Error),_))]) :-
+    certificate([signature(1,caller,[],int,[],false),
+        root(1,expr,2),node(1,2,call,[3,4,5,6],int,int,[]),
+        decision(2,f,some(7),Arity,true,[evidence(4,accepted)|Tail]),
+        node(1,3,name([f]),[],none,none,[]),node(1,4,int,[],int,int,[]),
+        node(1,5,string,[],string,string,[]),node(1,6,string,[],Expected,string,[]),
+        signature(7,f,[param(p,x,false,int),param(q,ys,true,string)],int,[],false)],_).
 
 test(corrupt_call, [forall(member(case(Arity,Admitted,Arg,Status,Expected,Result,Effects,Error),[
     case(true,false,int,accepted,int,string,[],admission(_,accepted,false)),
