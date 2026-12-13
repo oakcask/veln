@@ -130,3 +130,5 @@ mod rows;
 pub use rows::Row;
 
 pub mod observations;
+mod observed_shape;
+pub use observed_shape::Shape;

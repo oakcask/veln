@@ -3,6 +3,7 @@ use std::io::{self, Write};
 use std::process::{Command, Stdio};
 use veln_sema::typing_oracle::{Sample, Universe};
 
+mod facts;
 mod rows;
 
 fn term(sample: &Sample) -> String {
@@ -96,6 +97,9 @@ fn assignments(out: &mut impl Write) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
+    if let Some(mode) = std::env::args().nth(1) {
+        return facts::run(&mode);
+    }
     let mut child = Command::new("swipl")
         .args([
             "-q",

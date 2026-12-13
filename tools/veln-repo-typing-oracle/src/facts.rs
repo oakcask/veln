@@ -1,0 +1,237 @@
+mod terms;
+use std::{
+    fs,
+    io::{self, Write},
+    process::Command,
+};
+use terms::*;
+use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
+use veln_sema::typing_oracle::observations::{Body, Evidence, observe};
+
+fn form(expr: &Expr) -> String {
+    use ExprKind::*;
+    match &expr.kind {
+        Missing => "missing",
+        Hole { .. } => "hole",
+        NamePath { segments, .. } => return format!("name({})", atoms(segments)),
+        StringLiteral(_) => "string",
+        IntLiteral(_) => "int",
+        FloatLiteral { .. } => "float",
+        BoolLiteral(_) => "bool",
+        Unit => "unit",
+        TypeApply { type_args, .. } => return format!("apply({})", atoms(type_args)),
+        Call { .. } => "call",
+        Perform {
+            effect, operation, ..
+        } => return format!("perform({},{})", atoms(effect), atom(operation)),
+        Handle { .. } => "handle",
+        SchemaDecode { .. } => "decode",
+        SchemaEncode { .. } => "encode",
+        SchemaValidate { .. } => "validate",
+        FieldAccess { field, .. } => return format!("field({})", atom(field)),
+        Try { .. } => "try",
+        Record(fields) => return format!("record({})", list(fields.iter().map(|f| atom(&f.name)))),
+        Dict(_) => "dict",
+        List(_) => "vec",
+        Match { .. } => "match",
+        If { .. } => "if",
+        Begin { .. } => "begin",
+        BranchBody { .. } => "branch",
+        Prefix { op, .. } => return format!("prefix('{op:?}')"),
+        Binary { op, .. } => return format!("binary('{op:?}')"),
+    }
+    .into()
+}
+
+fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {
+    let mut stack = vec![root];
+    while let Some(e) = stack.pop() {
+        let key = e.node_id;
+        let id = key.as_u32();
+        let start = stack.len();
+        e.for_each_child(&mut |child| stack.push(child));
+        let children = list(
+            stack[start..]
+                .iter()
+                .map(|c| c.node_id.as_u32().to_string()),
+        );
+        stack[start..].reverse();
+        let data = b.expressions.get(&key);
+        let expected = opt(data.and_then(|x| x.expected.as_ref()));
+        let actual = opt(data.and_then(|x| x.synthesized.as_ref()));
+        let effects = b
+            .effects
+            .get(&key)
+            .map_or_else(|| "[]".into(), |xs| atoms(xs));
+        writeln!(
+            out,
+            "fact(node({owner},{id},{},{children},{expected},{actual},{effects})).",
+            form(e)
+        )?;
+        if let Some(d) = b.decisions.get(&key) {
+            let args = list(d.arguments.iter().map(|(a, status)| {
+                format!(
+                    "evidence({},{})",
+                    a.as_u32(),
+                    match status {
+                        Evidence::Accepted => "accepted",
+                        Evidence::Rejected => "rejected",
+                        Evidence::Recovery => "recovery",
+                    }
+                )
+            }));
+            writeln!(
+                out,
+                "fact(decision({id},{},{},{},{args})).",
+                atom(&d.target),
+                d.arity_matches,
+                d.admitted
+            )?;
+        }
+        if let Some(i) = b.instances.get(&key) {
+            let rows = list(
+                i.rows
+                    .iter()
+                    .map(|(v, xs)| format!("bind({},{})", atom(v), atoms(xs))),
+            );
+            writeln!(
+                out,
+                "fact(instance({id},{},{rows},{})).",
+                list(i.types.iter().map(ty)),
+                ty(&i.result)
+            )?;
+        }
+    }
+    Ok(())
+}
+fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::Result<()> {
+    for line in body {
+        let (form, expr) = match &line.kind {
+            BodyLineKind::Let {
+                pattern,
+                annotation,
+                expr,
+                ..
+            } => {
+                let name = match &pattern.kind {
+                    veln_ast::PatternKind::Binding(n) => format!("binding({})", atom(n)),
+                    _ => "pattern".into(),
+                };
+                (
+                    format!(
+                        "let({name},{})",
+                        annotation
+                            .as_deref()
+                            .map_or_else(|| "none".into(), |a| format!("some({})", atom(a)))
+                    ),
+                    expr,
+                )
+            }
+            BodyLineKind::Expr { expr } => ("expr".into(), expr),
+            BodyLineKind::Defer { body, .. } => {
+                lines(out, owner, body, b)?;
+                continue;
+            }
+        };
+        writeln!(out, "fact(root({owner},{form},{})).", expr.node_id.as_u32())?;
+        tree(out, owner, expr, b)?;
+    }
+    Ok(())
+}
+fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
+    let source = veln_source::SourceFile::new(path, text);
+    let parsed = veln_syntax::parse(&source);
+    writeln!(
+        out,
+        "fact(source({},{})).",
+        atom(path),
+        parsed.diagnostics.len()
+    )?;
+    let m = veln_ast::lower_surface_ast(&parsed.tree);
+    let bodies = observe(&m);
+    assert_eq!(m.functions.len(), bodies.len(), "missing body observation");
+    for (f, b) in m.functions.iter().zip(bodies) {
+        let id = f.node_id.as_u32();
+        let params = list(f.params.iter().enumerate().map(|(i, p)| {
+            format!(
+                "param({},{},{})",
+                atom(&p.name),
+                p.is_variadic,
+                opt(b.parameters.get(i).and_then(Option::as_ref))
+            )
+        }));
+        writeln!(
+            out,
+            "fact(signature({id},{},{params},{},{},{})).",
+            atom(f.name.as_deref().unwrap_or_default()),
+            opt(b.result.as_ref()),
+            atoms(&b.signature_effects),
+            b.failed
+        )?;
+        lines(out, id, &f.body, &b)?;
+    }
+    let absent = Body::default();
+    for value in &m.module_values {
+        tree(out, value.node_id.as_u32(), &value.initializer, &absent)?;
+    }
+    for clause in m.handlers.iter().flat_map(|h| &h.operation_clauses) {
+        tree(out, clause.node_id.as_u32(), &clause.body, &absent)?;
+    }
+    writeln!(out, "fact(end_source).")
+}
+
+fn corpus(out: &mut impl Write) -> io::Result<()> {
+    let files = Command::new("git")
+        .args([
+            "ls-files",
+            "-z",
+            "--",
+            "examples",
+            "crates/veln-cli/tests/toolchain_cases",
+            "crates/veln-stdlib/veln",
+        ])
+        .output()?;
+    if !files.status.success() {
+        return Err(io::Error::other(
+            "Run from the repository root to enumerate the tracked typing corpus",
+        ));
+    }
+    let files = String::from_utf8(files.stdout).map_err(io::Error::other)?;
+    let mut count = 0;
+    let mut cases = 0;
+    for path in files.split('\0') {
+        if path.ends_with("/case.toml") {
+            cases += 1;
+            writeln!(out, "fact(case({})).", atom(path))?;
+        }
+        if !path.ends_with(".veln") {
+            continue;
+        }
+        count += 1;
+        let bytes = fs::read(path)?;
+        match std::str::from_utf8(&bytes) {
+            Ok(text) => module(out, path, text)?,
+            Err(_) => writeln!(out, "fact(invalid_utf8({})).", atom(path))?,
+        }
+    }
+    if count == 0 || cases == 0 {
+        return Err(io::Error::other(
+            "No corpus inputs: run the oracle from the repository root",
+        ));
+    }
+    writeln!(out, "fact(end_corpus({cases},{count})).")
+}
+pub fn run(mode: &str) -> io::Result<()> {
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    writeln!(out, "typing_facts(1).")?;
+    match mode {
+        "--corpus" => corpus(&mut out)?,
+        "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
+        _ => {
+            return Err(io::Error::other(
+                "Use --facts for standard input or --corpus for all tracked sources",
+            ));
+        }
+    }
+    out.flush()
+}
