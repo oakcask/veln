@@ -21,6 +21,17 @@ and addition, and keep the relations pure and occurs-checked. Extend
 `modeled_feature/1` and both positive and negative fixtures when expanding
 the domain. Report unmodeled pairs separately; never count them as agreement.
 
+## Resolved local value observations
+
+Before checking local references, expose the [selected declaration](../specification/name-resolution.md#value-calls-and-shadowing)
+for a local value read in the repository-only body observations. Keep the
+reference expression ID and the selected declaration ID within the same
+module. Use the checker's existing declaration keys, not allocation addresses,
+lexical indices or a reconstruction from identifier text. Unresolved names
+must not acquire a binding through a later declaration. Test parameter reads,
+deferred capture and legal same-name replacement in one body. This records
+identity, not admission or the type a reference should synthesize.
+
 ## Extend local expression certificates
 
 Extend the [literal checker](../specification/typing/README.md#local-expression-certificates)
