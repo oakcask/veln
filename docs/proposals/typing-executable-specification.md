@@ -36,9 +36,10 @@ Target 60% of all emitted expression nodes across the planned families.
 Keep the full denominator, with missing and unsupported cases distinct from
 success. Report coverage and ledger changes with each expansion.
 
-Extend local reads beyond scalar bindings as each corresponding type family
-is modeled. Cover variadic parameter bindings and nested declarations not
-represented by a single-name initializer root.
+Extend [local reads](../specification/typing/README.md#local-expression-certificates)
+to arm-local refinements, nested declarations and completed monotypes for
+pending dictionary and function initializers. Check composite expectations
+as the corresponding assignment families become available.
 
 Extend the [scalar direct call comparison](../specification/typing/README.md#scalar-direct-calls)
 to non-scalar signatures, including variadic ones. Cover nominal effects and

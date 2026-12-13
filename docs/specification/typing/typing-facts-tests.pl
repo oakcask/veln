@@ -114,10 +114,35 @@ test(local_keys) :-
         root(1,expr,5),node(1,5,local(new,y),[],string,string,[]),
         signature(6,g,[param(q,x,false,none),param(r,z,true,int)],unit,[],true),
         node(6,7,local(old,y),[],none,int,[]), node(6,8,local(q,x),[],none,int,[]),
-        node(6,9,local(r,z),[],none,int,[])],Summary),
-    assertion(sub_string(Summary,_,_,_,"4/7 expressions checked")),
+        node(6,9,local(r,z),[],none,adt(builtin,'List',[int]),[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"5/7 expressions checked")),
     assertion(sub_string(Summary,_,_,_,"1 without a declaration, 1 without a binding type")),
-    assertion(sub_string(Summary,_,_,_,"unsupported local: 1")).
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 3")).
+
+test(composite_from_source) :-
+    module_facts("fn rest(xs: ...Int) -> List<Int>\n  xs\nend\nfn id<T>(v: T) -> T\n  v\nend\nfn failed() -> Int\n  let n: Int = 1\n  false\nend\n", Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"4/4 expressions checked")).
+
+test(composite_boundaries) :-
+    A = adt(resolved(m),state,[]), Rec = record([b-string,a-int]),
+    certificate([signature(1,f,[param(p,x,false,A),param(q,r,false,Rec)],int,[],true),
+        node(1,2,match,[3,4],none,none,[]),node(1,3,local(p,x),[],none,A,[]),
+        node(1,4,local(p,x),[],none,singleton(A,ready),[]),
+        node(1,5,local(q,r),[],none,record([a-int,b-string]),[]),
+        root(1,let(binding(k,v),none),6),node(1,6,record([]),[],none,record([]),[]),
+        node(1,7,local(k,v),[],none,adt(builtin,'Dict',[int,int]),[]),
+        root(1,expr,8),node(1,8,int,[],int,int,[]),root(1,expr,9),node(1,9,bool,[],int,bool,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 2")),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 2")).
+
+test(corrupt_composite, [forall(member(case(Rest,T,Actual),[
+    case(true,int,int), case(false,rigid(a,t),rigid(b,t)),
+    case(false,adt(resolved(a),state,[]),adt(resolved(b),state,[])),
+    case(false,fn([],none,int,effects([fs])),fn([],none,int,effects([])))])),
+    throws(error(invalid_certificate(test,2,synthesis(local(p,x),Actual)),_))]) :-
+    certificate([signature(1,f,[param(p,x,Rest,T)],int,[],false),
+        node(1,2,local(p,x),[],none,Actual,[])],_).
 
 test(corrupt_local, [forall(member(Node-Error,[
     node(1,2,local(p,x),[],int,string,[])-synthesis(local(p,x),string),
