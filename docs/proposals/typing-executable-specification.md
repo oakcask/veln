@@ -61,3 +61,12 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Written caller results
+
+Use a written scalar return as independent evidence for the omitted result
+of a private nullary function called in tail position. Follow admitted direct
+calls through omitted tails by declaration identity. Do not read the call's
+observed expectation or the omitted result itself as a seed. Exercise an
+uncommitted producer under a chain, both declaration orders, a discarded
+call and an unseeded cycle. Corrupt the two omitted results independently.
