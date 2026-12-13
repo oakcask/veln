@@ -296,6 +296,34 @@ test(corrupt_saved_row, [forall(member(case(Name,Before,After,Status),[
     selectchk(node(F,Id,call,[C],Hint,T,Before),Facts,node(F,Id,call,[C],Hint,T,After),Changed),
     private_comparison(Changed,_).
 
+publication_source(Order,Facts) :-
+    read_file_to_string('examples/specification/check/generic-joint-public-private-effect-publication-json/main.veln',Source,[]),
+    ( Order == original -> Text = Source
+    ; sub_string(Source,I,_,_,"fn ask()"), sub_string(Source,J,_,_,"fn accepted()"),
+      Len is J-I, sub_string(Source,I,Len,_,Ask), sub_string(Source,0,I,_,Before),
+      sub_string(Source,J,_,0,After), atomics_to_string([Ask,Before,After],Text) ),
+    module_facts(Text,Facts).
+
+test(callback_publication, [forall(member(Order,[original,first]))]) :-
+    once(publication_source(Order,Facts)), private_comparison(Facts,Statuses),
+    assertion(Statuses == [supported,excluded,supported,supported]).
+
+test(wrong_callback_publication, [forall(member(Name,[rejected,local_rejected,accepted,annotation_free])),
+        throws(error(invalid_certificate(test,result(_),_),_))]) :-
+    publication_source(original,Facts),
+    selectchk(signature(F,Name,[],_,L,B),Facts,signature(F,Name,[],bool,L,B),Changed),
+    private_comparison(Changed,_).
+
+test(wrong_publication_decision, [forall(member(Kind,[admission,instance,effects])),
+        throws(error(invalid_certificate(test,_,callback_decision(_,int)),_))]) :-
+    publication_source(original,Facts),
+    ( Kind == admission ->
+        selectchk(decision(N,consume,D,true,false,As),Facts,decision(N,consume,D,true,true,As),Changed)
+    ; Kind == instance ->
+        selectchk(instance(C,[int],Rows,int),Facts,instance(C,[string],Rows,int),Changed)
+    ; selectchk(node(F,N,call,Cs,E,T,[stdio]),Facts,node(F,N,call,Cs,E,T,[]),Changed) ),
+    private_comparison(Changed,_).
+
 test(private_selection) :-
     Producer = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n",
     Bad = "  relay(v)\n",
