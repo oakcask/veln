@@ -4,6 +4,7 @@
 :- use_module('direct-calls.pl').
 :- use_module('record-certificates.pl').
 :- use_module('collection-certificates.pl').
+:- use_module('conditional-certificates.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 :- use_module(library(assoc)).
@@ -47,6 +48,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ( Kind == call -> check_call(Rules,Index,Path,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
+        ; Kind == if, Sig = body(_,_,Failed,_) -> check_conditional(Rules,Index,Path,Fact,Failed,Status)
         ; memberchk(Kind,[dict,record([])]), Sig = body(_,_,Failed,_) -> check_dictionary(Rules,Index,Path,Fact,Failed,Status)
         ; Kind = record([_|_]), Sig = body(_,_,Failed,_) -> check_initializer(Rules,Index,Path,Fact,Failed,Status)
         ; classify(Rules,Model,Index,Path,Id,Fact,Sig,Pending,Status) ),
@@ -134,9 +136,9 @@ total(Pairs,Status,N) :- findall(V,member((Status-_)-V,Pairs),Vs), sum_list(Vs,N
 report(totals(Cases,Sources,Nodes),Counts) :-
     assoc_to_list(Counts,Pairs),
     maplist(total(Pairs),[synthesized,compatible,incompatible,missing,unsupported,
-                          no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection],
-            [S,A,R,M,U,D,B,Y,N,H,I,J,K]),
-    Checked is S+A+R+Y+N+H+I+J+K, Percent is 100*Checked/Nodes,
+                          no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection,incompatible_conditional],
+            [S,A,R,M,U,D,B,Y,N,H,I,J,K,L]),
+    Checked is S+A+R+Y+N+H+I+J+K+L, Percent is 100*Checked/Nodes,
     format('### Local typing certificates~n~n~d cases, ~d sources; ~d/~d expressions checked (~2f%).~n~n',
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),

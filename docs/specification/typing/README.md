@@ -379,6 +379,20 @@ and value at each position. Only a dictionary expectation lets an empty
 record participate here. Later constraints on an unannotated `{}` require
 separate binding evidence. See the [dictionary fixtures](typing-fixtures/expressions/accepted/dictionary.pl).
 
+### Conditional results
+
+`synth_conditional` and `check_conditional` require Boolean conditions and
+agreeing branch types in the [homogeneous domain](#vector-elements). For
+example, omitting `else` adds a unit alternative, so an `Int` branch fails
+even with no surrounding expectation. See [conditional fixtures](typing-fixtures/expressions/rejected/conditional.pl).
+
+The [checker](conditional-certificates.pl) checks every condition context
+and propagates a supplied context to each branch with an explicit `else`.
+Without `else`, it checks unit branch contexts instead. In inference mode,
+branch results can provide context to later branches. Missing parent and
+child observations, unequal composite joins and the statements producing
+each branch value are not established by this judgement.
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`

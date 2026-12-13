@@ -2533,6 +2533,7 @@ initial result type for the existing compatibility and mismatch rules. When
 that type is a concrete base ADT, it supplies context to later arms, including
 an otherwise ambiguous generic constructor. The result remains the base ADT.
 
+[Conditional rules](typing/README.md#conditional-results) check homogeneous branches.
 `if` and `else if` conditions are checked with expected type `Bool`. A
 non-`Bool` condition reports `type.mismatch` at the condition expression.
 Without a final `else`, every written branch is checked with expected type

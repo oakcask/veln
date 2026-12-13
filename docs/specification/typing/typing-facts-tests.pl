@@ -149,6 +149,20 @@ test(corrupt_dictionary, [forall(member(case(Ids,K,V),[
         node(1,2,dict,Ids,T,adt(builtin,'Dict',[K,V]),[]),
         node(1,3,string,[],string,string,[]),node(1,4,int,[],int,int,[])],_).
 
+test(conditional_from_source) :-
+    module_facts("fn ok(flag: Bool) -> Int\n if flag\n   1\n else\n   2\n end\nend\nfn bad(flag: Bool) -> Int\n if flag\n   1\n else\n   false\n end\nend\nfn missing(flag: Bool) -> ()\n if flag\n   ()\n end\nend\nfn fail() -> Int\n if 1\n   2\n else\n   3\n end\nend\nfn good_root() -> Int\n  0\nend\nfn bad_root() -> Bool\n  0\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual if: 2")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_conditional if: 2")).
+
+test(corrupt_conditional, [forall(member(case(C,B,T),[
+    case(int,int,int),case(bool,none,int),case(bool,int,bool)])),
+    throws(error(invalid_certificate(test,2,_),_))]) :-
+    certificate([signature(1,f,[],unit,[],false),node(1,2,if,[3,4,5,6,7],int,T,[]),
+        node(1,3,bool,[],bool,bool,[]),node(1,4,branch,[],int,int,[]),
+        node(1,5,name([g]),[],C,bool,[]),node(1,6,branch,[],B,int,[]),
+        node(1,7,branch,[],int,int,[])],_).
+
 test(initializers_from_source) :-
     module_facts("fn width() -> {x: Int}\n  {y: true, x: 0}\nend\nfn failed() -> {x: Int}\n  {x: true}\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),
     certificate(Facts,Summary),
