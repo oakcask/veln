@@ -85,6 +85,81 @@ impl Performed {
     }
 }
 
+/// Resolved schema helper inputs before applying an expression's result wrapper.
+#[derive(Debug)]
+pub enum SchemaShape {
+    BinaryDecode(ObservedType),
+    BinaryEncode(ObservedType),
+    NeutralEncode(ObservedType),
+    Validate {
+        erased: ObservedType,
+        refined: ObservedType,
+    },
+}
+
+#[derive(Debug)]
+pub struct SchemaOperation {
+    pub identity: String,
+    pub shape: SchemaShape,
+    pub admitted: bool,
+}
+
+impl SchemaOperation {
+    pub(crate) fn resolved(
+        signature: &crate::types::signatures::FunctionSignature,
+        admitted: bool,
+    ) -> Option<Self> {
+        use crate::types::signatures::{
+            SCHEMA_DECODE_STEP_TARGET_PREFIX, SCHEMA_ENCODE_TARGET_PREFIX,
+            SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX, SCHEMA_REFINEMENT_VALIDATE_TARGET_PREFIX,
+        };
+        fn record(ty: &Type) -> Option<ObservedType> {
+            match ty {
+                Type::Record(_) => ObservedType::ground(ty),
+                _ => None,
+            }
+        }
+        fn result_field(ty: &Type, wrapper: &str) -> Option<ObservedType> {
+            match ty {
+                Type::Named { name, args, .. } if name == wrapper => record(args.first()?),
+                _ => None,
+            }
+        }
+        let target = &signature.target_name;
+        let (identity, shape) =
+            if let Some(name) = target.strip_prefix(SCHEMA_DECODE_STEP_TARGET_PREFIX) {
+                (
+                    name,
+                    SchemaShape::BinaryDecode(result_field(&signature.return_type, "DecodeStep")?),
+                )
+            } else if let Some(name) = target.strip_prefix(SCHEMA_ENCODE_TARGET_PREFIX) {
+                (
+                    name,
+                    SchemaShape::BinaryEncode(record(signature.params.first()?)?),
+                )
+            } else if let Some(name) = target.strip_prefix(SCHEMA_NEUTRAL_ENCODE_TARGET_PREFIX) {
+                (
+                    name,
+                    SchemaShape::NeutralEncode(record(signature.params.first()?)?),
+                )
+            } else {
+                let name = target.strip_prefix(SCHEMA_REFINEMENT_VALIDATE_TARGET_PREFIX)?;
+                (
+                    name,
+                    SchemaShape::Validate {
+                        erased: record(signature.params.first()?)?,
+                        refined: result_field(&signature.return_type, "Result")?,
+                    },
+                )
+            };
+        Some(Self {
+            identity: identity.to_owned(),
+            shape,
+            admitted,
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct Body {
     pub expressions: HashMap<NodeId, Expression>,
@@ -99,6 +174,7 @@ pub struct Body {
     pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
     pub decisions: HashMap<NodeId, Decision>,
     pub performed: HashMap<NodeId, Performed>,
+    pub schema_operations: HashMap<NodeId, SchemaOperation>,
     pub instances: HashMap<NodeId, Instance>,
     pub effects: HashMap<NodeId, Vec<String>>,
     pub parameters: Vec<Option<ObservedType>>,

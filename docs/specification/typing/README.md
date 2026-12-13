@@ -435,7 +435,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 16 reader](typing-facts-v16.pl) reads `typing_facts(16).` followed
+The [version 17 reader](typing-facts-v17.pl) reads `typing_facts(17).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -451,6 +451,16 @@ nested type. For example, in `Pair<A, B>`, `Vec<B>` uses `parameter(1)`.
 The reader rejects duplicate parameter or variant names, an empty variant
 list, out-of-range positions and parameter placeholders in node types.
 Absence of a declaration does not imply an empty set of variants.
+
+A `schema_operation(Node,Identity,Shape,Admitted)` records a selected
+schema helper by its resolved schema identity within the source's environment.
+`binary_decode(Record)`, `binary_encode(Record)` and `neutral_encode(Record)`
+retain the declaration-derived record. `refined_validate(Erased,Refined)`
+retains the validated input and declared refined output shapes. They do not
+record an operation's result wrapper. Admission describes the immediate
+operand checks, not the enclosing body or evaluation of schema predicates.
+The oracle omits the fact when no eligible helper or complete record shape is
+available. These inputs alone do not count as an expression check.
 
 Each `source(Path,SyntaxDiagnosticCount)` starts a fresh ID namespace and
 `end_source` closes it. A function's `signature` records its declaration ID,
