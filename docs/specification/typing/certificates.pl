@@ -17,6 +17,7 @@
 :- use_module('hole-certificates.pl').
 :- use_module('arm-read-certificates.pl').
 :- use_module('perform-certificates.pl').
+:- use_module('schema-certificates.pl').
 :- use_module('coverage-gaps.pl').
 :- use_module(library(assoc)).
 :- use_module(library(pairs)).
@@ -85,6 +86,8 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
             check_operator(Rules,Index,Path,Fact,Status)
         ; Kind = perform(_,_), Sig = body(_,_,Failed,_) ->
             check_perform(Rules,Index,Path,Fact,Failed,Status)
+        ; memberchk(Kind,[decode,encode,validate]), Sig = body(_,_,Failed,_) ->
+            check_schema(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == hole -> check_hole(Rules,Index,Path,Fact,Sig,Pending,Status)
         ; Kind == try, Sig = body(F,Return,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
             check_try(Rules,Index,Path,Fact,Return,Failed,Status)
@@ -250,7 +253,7 @@ report(totals(Cases,Sources,Nodes),Counts) :-
            [Cases,Sources,Checked,Nodes,Percent]),
     format('Of these, ~d value, context or invocation checks and ~d resolved target roles (no standalone type).~n~n',[Typed,Targets]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),
-    format('Direct and local invocations (including pipelines): ~d admitted, ~d refused.~n~n',[Y,N]),
+    format('Invocations and operations (including pipelines): ~d admitted, ~d refused.~n~n',[Y,N]),
     format('Unmodeled: ~d unsupported, ~d without a synthesized type, ~d without a declaration, ~d without a binding type.~n~n',[U,M,D,B]),
     total(Pairs,private,Slots),
     format('Private signature slots: ~d total (separate from expression counts).~n~n',[Slots]),

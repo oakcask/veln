@@ -2194,7 +2194,10 @@ module identity. The explicit alias contributes no bare type or constructor
 candidate. The [name-resolution contract](name-resolution.md#explicit-import-aliases)
 defines qualifier selection and quarantine; this page's compatibility,
 inference, visibility, and payload rules apply to the selected identity without
-regard to the local qualifier spelling.
+regard to the local qualifier spelling. The [schema rules `schema_binary_decode`,
+`schema_binary_encode`, `schema_neutral_encode`, `schema_validate_refined` and
+`schema_checked_operands`](typing/README.md#schema-operation-certificates)
+use the selected schema shape to check the operand types and result wrapper.
 
 The owner package is part of a source ADT's nominal identity. ADTs with equal
 type and module spellings but different owner packages remain distinct, even
