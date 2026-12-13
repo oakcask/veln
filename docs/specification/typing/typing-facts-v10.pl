@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(9). Add a new version for a changed shape.
-:- module(typing_facts_v9, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(10). Add a new version for a changed shape.
+:- module(typing_facts_v10, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(9) -> true
+    ( Header == typing_facts(10) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v9, Term),
+    ; throw(error(domain_error(typing_facts_v10, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -26,6 +26,7 @@ valid(binders(Id, Names, Effect)) :-
 valid(omitted(Id,Params,Result)) :-
     uint(Id), atoms(Params), boolean(Result), ( Result == true -> true ; Params \== [] ),
     sort(Params,Unique), same_length(Unique,Params).
+valid(deferred(Id)) :- uint(Id).
 valid(root(Owner, Form, Id)) :- uint(Owner), root_form(Form), uint(Id).
 valid(node(Owner, Id, Form, Children, Expected, Actual, Effects)) :-
     uint(Owner), uint(Id), form(Form), maplist(uint, Children),
@@ -114,6 +115,6 @@ consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
 read_source(Stream,Facts,N,Total) :-
     read_fact(Stream,Fact),
     ( Fact == end_source -> Facts = [], Total = N
-    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,signature,binders,omitted,arm,decompose,decision,instance,helper,reference,value_instance]),
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,signature,binders,omitted,arm,decompose,decision,instance,helper,reference,value_instance]),
       ( Kind == node -> Next is N+1 ; Next = N ),
       Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).

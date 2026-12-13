@@ -50,6 +50,20 @@ fn form(expr: &Expr, body: &Body) -> String {
     .into()
 }
 
+// Deferred lines share the enclosing expression walk. Mark only direct
+// roots here; their descendants are already connected by child IDs.
+fn deferred_roots(out: &mut impl Write, body: &[BodyLine]) -> io::Result<()> {
+    for line in body {
+        match &line.kind {
+            BodyLineKind::Let { expr, .. } | BodyLineKind::Expr { expr } => {
+                writeln!(out, "fact(deferred({})).", expr.node_id.as_u32())?;
+            }
+            BodyLineKind::Defer { .. } => {}
+        }
+    }
+    Ok(())
+}
+
 fn nested_lets(out: &mut impl Write, lines: &[BodyLine]) -> io::Result<()> {
     for line in lines {
         match &line.kind {
@@ -65,7 +79,10 @@ fn nested_lets(out: &mut impl Write, lines: &[BodyLine]) -> io::Result<()> {
                 annotation.is_some(),
                 pattern_term(pattern)
             )?,
-            BodyLineKind::Defer { body, .. } => nested_lets(out, body)?,
+            BodyLineKind::Defer { body, .. } => {
+                deferred_roots(out, body)?;
+                nested_lets(out, body)?;
+            }
             BodyLineKind::Expr { .. } => {}
         }
     }
@@ -202,6 +219,7 @@ fn lines(out: &mut impl Write, owner: u32, body: &[BodyLine], b: &Body) -> io::R
             }
             BodyLineKind::Expr { expr } => ("expr".into(), expr),
             BodyLineKind::Defer { body, .. } => {
+                deferred_roots(out, body)?;
                 lines(out, owner, body, b)?;
                 continue;
             }
@@ -341,11 +359,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(9).")?;
+        writeln!(out, "typing_facts(10).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(9).")?;
+    writeln!(out, "typing_facts(10).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
