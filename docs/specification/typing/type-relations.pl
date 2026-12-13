@@ -167,6 +167,15 @@ rule(check_record, check([],fields(Fs),record(Required),row([],[])),
 rule(check_synth, check(Env,Expr,Expected,Row),
      [synth(Env,Expr,Actual,Row),assignable(Actual,Expected)]).
 
+% A direct target does not separately synthesize a value or invoke a row.
+rule(target_direct, target(direct(H),name([H]),none,none,[]), []).
+rule(target_application, target(application,application,none,none,[]), []).
+rule(target_helper, target(helper(H),name([H]),none,none,[]), []).
+rule(target_prelude, target(helper(H),name([prelude,H]),none,none,[]), []).
+rule(target_qualified_helper, target(helper(H),name([prelude_builtin,H]),none,none,[]), []).
+rule(target_variant, target(variant(_,V),name([V]),none,none,[]), []).
+rule(target_qualified_variant, target(variant(B,V),name([B,V]),none,none,[]), []).
+
 % Fixed parameters supply argument context even when the call is rejected.
 % A ground argument can have accepted provenance yet fail assignment.
 rule(synth_direct, synth(direct(F,Ps,T),call(F,Args),T,row([],[])),

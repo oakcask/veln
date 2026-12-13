@@ -56,7 +56,9 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
         R = none, mark_scope(Index,Fact),
         mark_arms(Index,Fact),
-        ( Kind = name(_), Sig = body(_,_,false,_), trie_lookup(Index,reference(Id),Key) ->
+        ( trie_lookup(Index,target(Id),Role) ->
+            check_target(Rules,Index,Path,Role,Fact), Status = target
+        ; Kind = name(_), Sig = body(_,_,false,_), trie_lookup(Index,reference(Id),Key) ->
             check_reference(Rules,Index,Path,Key,Fact,Status)
         ; constructor_node(Index,Fact,Base,V,Args), Sig = body(_,_,Failed,_) ->
             check_constructor(Rules,Index,Path,Fact,ctor(Base,V,Args),Failed,Status)
@@ -72,6 +74,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; memberchk(Kind,[dict,record([])]), Sig = body(_,_,Failed,_) -> check_dictionary(Rules,Index,Path,Fact,Failed,Status)
         ; Kind = record([_|_]), Sig = body(_,_,Failed,_) -> check_initializer(Rules,Index,Path,Fact,Failed,Status)
         ; classify(Rules,Model,Index,Path,Id,Fact,Sig,Pending,Status) ),
+        ( Fact = node(Caller,Id,call,[Dest|_],_,_,_) -> mark_target(Index,Caller,Id,Dest,Status) ; true ),
         extend(Path,Pending,Fact,Sig,WithRoot),
         ( WithRoot = body(Owner,Result,false,Before), Fact = node(Owner,_,_,_,_,_,_) ->
             pattern_bindings(Rules,Index,Fact,New), foldl(bind(Path),New,Before,After),
@@ -79,6 +82,28 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; S = WithRoot ),
         functor(Kind,Form,_), count(Status,Form,C,Updated)
     ; S = Sig, R = none, Updated = C ).
+
+% A certified application identifies its callee independently of the
+% callee's value observations. Do not resolve an arbitrary name by spelling.
+mark_target(I,F,Id,C,Status) :-
+    ( memberchk(Status,[admitted,refused]), trie_lookup(I,decision(Id),decision(H,_,_,_,_)) ->
+        ( trie_lookup(I,applied(C),Child) ->
+            trie_insert(I,target(C),role(F,application)), N = Child
+        ; N = C ),
+        trie_insert(I,target(N),role(F,direct(H)))
+    ; Status == contextual, trie_lookup(I,helper(C),H) ->
+        trie_insert(I,target(C),role(F,helper(H)))
+    ; Status == contextual, trie_lookup(I,node(Id),value(_,call,adt(_,Base,_),_)),
+      trie_lookup(I,node(C),value(_,name(Path),_,_)), last(Path,V) ->
+        trie_insert(I,target(C),role(F,variant(Base,V)))
+    ; true ).
+
+check_target(Rules,I,Path,role(F,Role),node(Owner,N,K,Cs,E,A,Effects)) :-
+    ( Owner == F, \+ trie_lookup(I,reference(N),_), \+ trie_lookup(I,value_instance(N),_),
+      ( Role == application -> K = apply([_|_]), Cs = [_], Target = application
+      ; K = name(Names), Cs == [], Target = name(Names) ),
+      derive(Rules,target(Role,Target,E,A,Effects),_) -> true
+    ; mismatch(Path,N,target(Role,K,E,A,Effects)) ).
 
 bind(Path,binding(Key,Name,T),Before,After) :-
     ( modeled_feature(literal(T)) -> Value = T ; Value = derived(T) ),
@@ -178,9 +203,11 @@ report(totals(Cases,Sources,Nodes),Counts) :-
     maplist(total(Pairs),[synthesized,compatible,incompatible,missing,unsupported,
                           no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection,incompatible_conditional,incompatible_propagation,forbidden_propagation,incompatible_payload],
             [S,A,R,M,U,D,B,Y,N,H,I,J,K,L,P,Q,W]),
-    Checked is S+A+R+Y+N+H+I+J+K+L+P+Q+W, Percent is 100*Checked/Nodes,
+    total(Pairs,target,Targets),
+    Typed is S+A+R+Y+N+H+I+J+K+L+P+Q+W, Checked is Typed+Targets, Percent is 100*Checked/Nodes,
     format('### Local typing certificates~n~n~d cases, ~d sources; ~d/~d expressions checked (~2f%).~n~n',
            [Cases,Sources,Checked,Nodes,Percent]),
+    format('Of these, ~d value or invocation checks and ~d resolved target roles (no standalone type).~n~n',[Typed,Targets]),
     format('Synthesis only: ~d; compatible roots: ~d; incompatible roots in failed bodies: ~d.~n~n',[S,A,R]),
     format('Direct calls: ~d admitted, ~d refused.~n~n',[Y,N]),
     format('Unmodeled: ~d unsupported, ~d without a synthesized type, ~d without a declaration, ~d without a binding type.~n~n',[U,M,D,B]),
