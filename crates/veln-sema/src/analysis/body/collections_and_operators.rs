@@ -21,7 +21,10 @@ impl<'a> FunctionChecker<'a> {
         }
         let actual = Type::Record(actual_fields);
         if let Some(expected) = expected
-            && matches!(expected.ty, Type::Record(_))
+            && let Type::Record(required) = &expected.ty
+            // Field checks only visit supplied labels. Keep the actual shape
+            // for the enclosing assignment if a required label is absent.
+            && required.iter().all(|(name, _)| seen_fields.contains_key(name))
             && !expected.ty.contains_unknown()
         {
             expected.ty.clone()
