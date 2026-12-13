@@ -618,7 +618,11 @@ For a fixed-arity ordinary generic call, pair the committed arguments with
 binders in declaration order. Each name must select one rigid identity in
 the signature. `instance_first` and `instance_later` replace that identity
 without recursively substituting in the replacement. `instance_adt` descends
-through nominal arguments and `instance_callback` through fixed callback
+through nominal arguments. `instance_record` and `instance_field` substitute
+each field type without adding, dropping or renaming labels. For example,
+substituting `<Bool, Int>` for `<A, B>` in `{a: B, b: A}` gives
+`{a: Int, b: Bool}` regardless of the order of fields in the supplied value.
+This checks substitution, not width conversion. `instance_callback` substitutes fixed callback
 parameters and results, preserving the closed builtin row. For example,
 `pick<A, B>(x: B, y: A) -> B` with `<Bool, Int>` takes `Int` then `Bool`
 and returns `Int`. See the [simultaneous substitutions](typing-fixtures/expressions/accepted/ordered.pl).

@@ -46,7 +46,7 @@ to unequal composite arguments and nonexact callback signatures. Cover nominal e
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
-Other remaining families include ordinary generic prelude helpers and generic applications with record templates, nonprimitive written arguments or no committed instance,
+Other remaining families include ordinary generic prelude helpers and generic applications with nonprimitive written arguments or no committed instance,
 composite record expectations, refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
 nonexact, variadic and multi-binder function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and source constructor pattern bindings.
@@ -62,13 +62,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Record substitution
-
-Extend [committed generic instances](../specification/typing/README.md#committed-generic-instances)
-through exact structural record templates. Preserve every label and replace
-binder occurrences simultaneously, including repeated and nested fields.
-Keep width conversions separate: substitution constructs the parameter type,
-not the set of fields supplied by a particular caller. Compare both explicit
-and inferred calls, including replaced labels and swapped field types as
-negative controls. Inspect the projected rules and the full certificate run.
