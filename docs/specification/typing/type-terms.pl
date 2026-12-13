@@ -52,6 +52,8 @@ modeled_feature(target(helper(H))) :- atom(H).
 modeled_feature(target(direct(H))) :- atom(H).
 modeled_feature(target(variant(B,V))) :- atom(B), atom(V).
 modeled_feature(literal(Form)) :- primitive(Form).
+modeled_feature(operator(Op,As,Hint)) :-
+    memberchk(Hint,[ordinary,float]), operator_arity(Op,N), length(As,N), maplist(type_term,As).
 modeled_feature(wrapper_result(T)) :- ( T == none -> true ; primitive(T) ).
 modeled_feature(aggregate(vec,[_])).
 modeled_feature(aggregate(dict,[_,_])).
@@ -215,3 +217,9 @@ binding_step(payload(V,I)) :- memberchk(V,['Some','Ok','Err','Cons']), memberchk
 
 evidence_step(Field) :- atom(Field).
 evidence_step(payload(K)) :- memberchk(K,[ok,err,some,head,tail]).
+
+operator_arity(prefix(Op),1) :- memberchk(Op,['Not','Negate','BitwiseNot']).
+operator_arity(binary(Op),2) :-
+    memberchk(Op,['Add','Subtract','Multiply','Divide','Less','LessEqual','Greater','GreaterEqual',
+                  'BitwiseOr','BitwiseXor','BitwiseAnd','ShiftLeft','ShiftRight','ShiftRightLogical','Remainder',
+                  'Or','And','Equal','NotEqual']).

@@ -643,6 +643,22 @@ test(corrupt, [forall(member(Failed-Node-Error,[
     throws(error(invalid_certificate(test,2,Error),_))]) :-
     certificate([signature(1,f,[],int,[],Failed),root(1,expr,2),Node],_).
 
+test(operator_result_from_source) :-
+    module_facts("fn score(x: Int, y: Float) -> Float\n  -x + y\nend\nfn good() -> Int\n  1\nend\nfn fail() -> Bool\n  1\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
+
+test(corrupt_operator_result, [forall(member(Kind-Operands-Expected-Result,[
+    binary('Add')-[int,float]-none-float,
+    binary('Less')-[int,int]-float-bool,
+    prefix('Not')-[bool]-none-bool])),
+    throws(error(invalid_certificate(test,2,operator_result(Kind,Operands,Result,string)),_))]) :-
+    findall(node(1,Id,T,[],none,T,[]),(nth1(J,Operands,T),Id is J+2),Children),
+    findall(Id,member(node(_,Id,_,_,_,_,_),Children),Ids),
+    append([signature(1,f,[],int,[],false),node(1,2,Kind,Ids,Expected,string,[])],Children,Facts),
+    certificate(Facts,_).
+
 test(selection_from_source) :-
     module_facts("fn choose(r: {a: String, b: Int}) -> Int\n  r.b\nend\nfn fail(r: {a: Int}) -> Int\n  r.b\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),
     certificate(Facts,Summary),

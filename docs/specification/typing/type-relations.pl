@@ -591,3 +591,45 @@ rule(scheme_result_map_err, generic_helper(result_map_err,[A,E,F],
      [adt(builtin,'Result',[A,E]),fn([E],none,F,row([],[]))],adt(builtin,'Result',[A,F])), []).
 rule(scheme_result_and_then, generic_helper(result_and_then,[A,B,E],
      [adt(builtin,'Result',[A,E]),fn([A],none,adt(builtin,'Result',[B,E]),row([],[]))],adt(builtin,'Result',[B,E])), []).
+
+% Types: ordinary operator results on completed operands. Numeric promotion
+% is local to the operator, not a change to assignability.
+rule(op_not, operator(prefix('Not'),[bool],_,bool), []).
+rule(op_complement, operator(prefix('BitwiseNot'),[int],_,int), []).
+rule(op_negate, operator(prefix('Negate'),[A],Hint,T), [numeric_mode([A],Hint,T)]).
+rule(op_arithmetic, operator(binary(Op),[A,B],Hint,T),
+     [operator_family(Op,arithmetic),numeric_mode([A,B],Hint,T)]).
+rule(op_ordering, operator(binary(Op),[A,B],_,bool),
+     [operator_family(Op,ordering),numeric_mode([A,B],ordinary,_)]).
+rule(op_integer, operator(binary(Op),[int,int],_,int), [operator_family(Op,bitwise)]).
+rule(op_boolean, operator(binary(Op),[bool,bool],_,bool), [operator_family(Op,logical)]).
+rule(op_equality, operator(binary(Op),[_,_],_,bool), [operator_family(Op,equality)]).
+
+rule(numeric_int_unary, numeric_mode([int],ordinary,int), []).
+rule(numeric_int_binary, numeric_mode([int,int],ordinary,int), []).
+rule(numeric_float_expected, numeric_mode(Types,float,float), [numeric_operands(Types)]).
+rule(numeric_float_unary, numeric_mode([float],ordinary,float), []).
+rule(numeric_float_left, numeric_mode([float,B],ordinary,float), [numeric_operands([B])]).
+rule(numeric_float_right, numeric_mode([int,float],ordinary,float), []).
+rule(numeric_end, numeric_operands([]), []).
+rule(numeric_has_int, numeric_operands([int|Rest]), [numeric_operands(Rest)]).
+rule(numeric_has_float, numeric_operands([float|Rest]), [numeric_operands(Rest)]).
+rule(operator_add, operator_family('Add',arithmetic), []).
+rule(operator_subtract, operator_family('Subtract',arithmetic), []).
+rule(operator_multiply, operator_family('Multiply',arithmetic), []).
+rule(operator_divide, operator_family('Divide',arithmetic), []).
+rule(operator_less, operator_family('Less',ordering), []).
+rule(operator_less_equal, operator_family('LessEqual',ordering), []).
+rule(operator_greater, operator_family('Greater',ordering), []).
+rule(operator_greater_equal, operator_family('GreaterEqual',ordering), []).
+rule(operator_bitwise_or, operator_family('BitwiseOr',bitwise), []).
+rule(operator_bitwise_xor, operator_family('BitwiseXor',bitwise), []).
+rule(operator_bitwise_and, operator_family('BitwiseAnd',bitwise), []).
+rule(operator_shift_left, operator_family('ShiftLeft',bitwise), []).
+rule(operator_shift_right, operator_family('ShiftRight',bitwise), []).
+rule(operator_shift_right_logical, operator_family('ShiftRightLogical',bitwise), []).
+rule(operator_remainder, operator_family('Remainder',bitwise), []).
+rule(operator_or, operator_family('Or',logical), []).
+rule(operator_and, operator_family('And',logical), []).
+rule(operator_equal, operator_family('Equal',equality), []).
+rule(operator_not_equal, operator_family('NotEqual',equality), []).

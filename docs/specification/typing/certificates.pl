@@ -13,6 +13,7 @@
 :- use_module('type-terms.pl').
 :- use_module('pattern-certificates.pl').
 :- use_module('observed-types.pl').
+:- use_module('operator-certificates.pl').
 :- use_module('coverage-gaps.pl').
 :- use_module(library(assoc)).
 :- use_module(library(pairs)).
@@ -70,6 +71,8 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; Kind == call -> check_call(Rules,Index,Path,Sig,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
+        ; ( Kind = binary(_) ; Kind = prefix(_) ), Sig = body(F,_,_,_), Fact = node(F,_,_,_,_,_,_) ->
+            check_operator(Rules,Index,Path,Fact,Status)
         ; Kind == try, Sig = body(F,Return,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
             check_try(Rules,Index,Path,Fact,Return,Failed,Status)
         ; memberchk(Kind,[begin,branch]) -> check_body(Rules,Index,Path,Fact,Status)
