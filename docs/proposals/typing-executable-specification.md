@@ -60,3 +60,11 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Monomorphic local invocation
+
+Check local calls to closed, concrete parameter and annotated binding
+signatures, including shadowed targets, arity, variadic inputs, admission
+and invocation effects. Compare the selected target independently of its
+spelling and of the result. Leave recovery-only or pending selections
+without an independent signature unsupported.
