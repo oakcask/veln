@@ -13,6 +13,8 @@ index_calls(Index,Path,Facts) :-
 index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,_) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
+    ; Fact = external_signature(Id,_,Name,Params,T,Effects) ->
+        store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
     ; Fact = source_adt(Id,Params,Variants) ->
         findall(V,member(variant(V,_),Variants),Names), sort(Names,Tags),
         length(Params,Arity), store(Index,Path,source_adt(Id),universe(Arity,Tags)),

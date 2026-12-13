@@ -97,8 +97,16 @@ fn assignments(out: &mut impl Write) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
-    if let Some(mode) = std::env::args().nth(1) {
-        return facts::run(&mode);
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    match args.as_slice() {
+        [mode, root, file] if mode == "--project-facts" => return facts::project(root, file),
+        [mode] => return facts::run(mode),
+        [] => {}
+        _ => {
+            return Err(io::Error::other(
+                "Use --project-facts ROOT SOURCE for a file in a resolved project",
+            ));
+        }
     }
     let mut child = Command::new("swipl")
         .args([
