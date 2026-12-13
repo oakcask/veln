@@ -32,9 +32,36 @@ Require independent evidence of the rejected judgement before reporting a
 false rejection: a failed body can contain unrelated errors. Compare ground
 types and admission rather than diagnostic codes.
 
-Target 60% of all emitted expression nodes across the planned families.
-Keep the full denominator, with missing and unsupported cases distinct from
-success. Report coverage and ledger changes with each expansion.
+Close each unmodeled expression category and each unsupported private signature
+slot category. A category is closed when every observation in it is independently
+checked, or the remaining observations have a counted exclusion reason. For
+checked families, retain accepted and rejected fixtures and corrupt observations
+that fail certificate validation. Keep all emitted nodes in the denominator;
+classification as missing, unsupported or excluded is not a successful check.
+
+Close a category outside the model only when its type depends on name resolution
+itself, the specification still does not decide the judgement (link the
+clarification PR), the observation is a recovery artifact with no specified
+type, or an external declaration cannot be provided as an input fact. Missing
+facts that can be provided and unimplemented rules are open work. Report the
+count by category and reason, and report coverage and ledger changes with each
+expansion. The [current coverage report](../specification/typing/README.md#rule-coverage)
+uses the same distinction between missing inputs and rule gaps to route work.
+
+## Shared inputs for certificate expansion
+
+Apply declaration-derived source ADT variance to certificate comparisons that
+currently require equal nominal arguments. A supported covariant comparison
+must accept a narrower payload or argument; reversing that comparison or
+changing an invariant argument must not be accepted. Verify both directions in
+fixtures and mutate the reported type or admission in a module certificate.
+Expose missing declarations, binding inputs and resolved callable identities as
+versioned boundary facts where available, including imported and prelude
+declaration types, binders and effects. Do not emit inference worklists or
+intermediate substitutions as typing inputs. A declaration identity must refer
+to the selected owner, including when a local declaration shadows its spelling.
+
+## Remaining expression families
 
 Extend [local reads](../specification/typing/README.md#local-expression-certificates)
 to arm-local refinements and completed monotypes for

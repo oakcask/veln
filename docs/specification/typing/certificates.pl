@@ -13,7 +13,9 @@
 :- use_module('type-terms.pl').
 :- use_module('pattern-certificates.pl').
 :- use_module('observed-types.pl').
+:- use_module('coverage-gaps.pl').
 :- use_module(library(assoc)).
+:- use_module(library(pairs)).
 
 check_certificates(Source, Stream) :-
     index_rules(Source,Rules),
@@ -35,7 +37,7 @@ check_source(Rules,Model,source(Path,Facts),Counts,Final) :-
         ( index_calls(Index,Path,Facts),
           check_recovery(Rules,Index,Path,Facts),
           private_slots(Rules,Index,Path,Facts,Slots),
-          foldl(count(private),Slots,Counts,WithSlots),
+          foldl(count_slot,Slots,Counts,WithSlots),
           foldl(step(Path,Rules,Index,Model),Facts,state(none,none,WithSlots),state(_,Pending,Final)),
           ( Pending == none -> true
           ; Pending = root(_,_,Id), mismatch(Path,Id,missing_root_node) ) ),
@@ -81,7 +83,10 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
             pattern_bindings(Rules,Index,Fact,New), foldl(bind(Path),New,Before,After),
             S = body(Owner,Result,false,After)
         ; S = WithRoot ),
-        functor(Kind,Form,_), count(Status,Form,C,Updated)
+        functor(Kind,Form,_), count(Status,Form,C,WithNode),
+        ( gap(Status,Index,Fact,Sig,Class,Detail) ->
+            increment(gap(Status,Form,Class,Detail),WithNode,Updated)
+        ; Updated = WithNode )
     ; S = Sig, R = none, Updated = C ).
 
 % A certified application identifies its callee independently of the
@@ -198,11 +203,21 @@ mismatch(Path,Id,Failure) :-
     throw(error(invalid_certificate(Path,Id,Failure),
         'Compare this node with Inference rules in types.md; correct the model or the compiler observation before relying on its type')).
 
-count(Status,Kind,C,Updated) :-
-    ( get_assoc(Status-Kind,C,N) -> M is N+1 ; M = 1 ),
-    put_assoc(Status-Kind,C,M,Updated).
+count_slot(Status,C,Updated) :-
+    count(private,Status,C,WithSlot),
+    ( Status == unsupported ->
+        increment(gap(unsupported,private_slot,rules,no_independent_witness),WithSlot,Updated)
+    ; Updated = WithSlot ).
 
-total(Pairs,Status,N) :- findall(V,member((Status-_)-V,Pairs),Vs), sum_list(Vs,N).
+count(Status,Kind,C,Updated) :- increment(Status-Kind,C,Updated).
+
+increment(Key,C,Updated) :-
+    ( get_assoc(Key,C,N) -> M is N+1 ; M = 1 ),
+    put_assoc(Key,C,M,Updated).
+
+total(Pairs,Status,N) :- total_kind(Pairs,Status,_,N).
+
+total_kind(Pairs,Status,Kind,N) :- findall(V,member((Status-Kind)-V,Pairs),Vs), sum_list(Vs,N).
 
 report(totals(Cases,Sources,Nodes),Counts) :-
     assoc_to_list(Counts,Pairs),
@@ -220,6 +235,9 @@ report(totals(Cases,Sources,Nodes),Counts) :-
     total(Pairs,private,Slots),
     format('Private signature slots: ~d total (separate from expression counts).~n~n',[Slots]),
     forall(member((Status-Kind)-Count,Pairs),format('- ~w ~w: ~d~n',[Status,Kind,Count])),
-    ( Checked+M+U+D+B =:= Nodes, A > 0, R > 0 -> true
+    findall(gap(S0,K0,C0,D0)-V,member(gap(S0,K0,C0,D0)-V,Pairs),Gaps),
+    report_gaps(Gaps),
+    pairs_values(Gaps,GapCounts), sum_list(GapCounts,GapTotal), total_kind(Pairs,private,unsupported,PrivateUnsupported),
+    ( Checked+M+U+D+B =:= Nodes, GapTotal =:= M+U+D+B+PrivateUnsupported, A > 0, R > 0 -> true
     ; throw(error(incomplete_certificates,
         'Check corpus counts and retain both compatible and incompatible roots to exercise both outcomes')) ).

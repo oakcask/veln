@@ -120,6 +120,15 @@ The typing workflow retains the same Markdown summary as a
 both denominators, the missing IDs and the unsupported expression categories:
 a changed corpus or a new rule can lower a percentage without losing checks.
 
+The expression report counts every unmodeled node by status, expression kind
+and reason. `facts` indicates a missing boundary observation, such as the
+resolved declaration for an invocation; `rules` indicates a certificate gap,
+such as an application without a committed generic instance. A missing
+observation does not establish that it can never be supplied. Neither class
+is an exclusion from the comparison scope or a successful check. Unsupported
+private signature slots appear separately: an absent independent evidence
+witness does not prove that a value was refused.
+
 This measures execution, not the number of accepted expressions. It includes
 auxiliary goals and finite lookup table construction, even when the subsequent
 expression is unsupported. It excludes separate compiler comparisons, property

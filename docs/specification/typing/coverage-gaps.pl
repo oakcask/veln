@@ -1,0 +1,84 @@
+:- module(coverage_gaps, [gap/6, report_gaps/1]).
+
+:- use_module(library(assoc)).
+% Report missing inputs separately from available inputs outside the rules.
+% Neither one is a scope exclusion: absence alone cannot establish recovery
+% or prove that an external declaration can never be supplied.
+gap(no_declaration,_,_,_,facts, binding_declaration) :- !.
+gap(no_binding_type,_,_,_,facts, binding_type) :- !.
+gap(missing,_,Node,Body,Class,Detail) :- !,
+    node_scope(Node,Body,Class,Detail,synthesized_type).
+gap(unsupported,I,Node,Body,Class,Detail) :-
+    ( Node = node(_,_,K,_,_,_,_), memberchk(K,[hole,missing]) ->
+        Class = rules, Detail = recovery_form
+    ; Node = node(F,_,_,_,_,_,_), Body \= body(F,_,_,_) ->
+        Class = facts, Detail = body_observations
+    ; unsupported(I,Node,Body,Class,Detail) ).
+
+node_scope(node(F,_,_,_,_,_,_),Body,facts,Detail,Default) :-
+    ( Body = body(F,_,_,_) -> Detail = Default ; Detail = body_observations ).
+
+unsupported(I,node(_,Id,name(_),_,_,_,_),Body,Class,Detail) :- !,
+    ( target_call(I,Id,Call,Callee) -> call_gap(I,Call,Callee,Body,Class,Detail)
+    ; trie_lookup(I,reference(Id),_) ->
+        ( Body = body(_,_,true,_) -> Class = rules, Detail = reference_in_failed_body
+        ; Class = rules, Detail = function_value )
+    ; Class = facts, Detail = value_identity ).
+unsupported(I,node(_,Id,apply(_),_,_,_,_),Body,Class,Detail) :- !,
+    ( trie_lookup(I,consumer(Id),Call) -> call_gap(I,Call,Id,Body,Class,Detail)
+    ; Class = rules, Detail = standalone_type_application ).
+unsupported(I,node(_,Id,call,Children,_,_,_),Body,Class,Detail) :- !,
+    ( Children = [Callee|_] -> call_gap(I,Id,Callee,Body,Class,Detail)
+    ; Class = facts, Detail = callee_identity ).
+unsupported(I,node(_,Id,local(Key,_),_,_,_,_),body(_,_,_,Bindings),rules,Detail) :- !,
+    ( get_assoc(Key,Bindings,binding(_,pending)) -> Detail = pending_initializer
+    ; trie_lookup(I,arm(Id),_) -> Detail = arm_local_read
+    ; Detail = composite_binding ).
+unsupported(I,node(_,_,Kind,Children,_,_,_),_,Class,Detail) :-
+    functor(Kind,Form,_),
+    ( memberchk(Form,[binary,prefix,handle,perform,decode,encode,validate]) ->
+        Class = rules, Detail = expression_form
+    ; member(Child,Children), trie_lookup(I,node(Child),value(_,_,_,none)) ->
+        Class = facts, Detail = child_type
+    ; Class = rules, Detail = expression_domain ).
+
+target_call(I,Id,Call,Callee) :-
+    ( trie_lookup(I,consumer(Id),Call) -> Callee = Id
+    ; trie_lookup(I,applied_by(Id),Callee), trie_lookup(I,consumer(Callee),Call) ).
+
+call_gap(I,Call,Callee,Body,Class,Detail) :-
+    ( trie_lookup(I,decision(Call),decision(_,Origin,_,_,_)) ->
+        decision_gap(I,Callee,Origin,Body,Class,Detail)
+    ; trie_lookup(I,helper(Callee),_) -> Class = rules, Detail = prelude_helper
+    ; Class = facts, Detail = call_decision ).
+
+decision_gap(I,Callee,Origin,Body,Class,Detail) :-
+    ( Origin == prelude -> Class = rules, Detail = prelude_scheme
+    ; Origin = some(Key) ->
+        ( trie_lookup(I,signature(Key),signature(_,_,_,Labels)) ->
+            signature_gap(I,Callee,Key,Labels,Class,Detail)
+        ; Class = facts, Detail = callable_signature )
+    ; trie_lookup(I,local_target(Callee),Key) ->
+        ( Body = body(_,_,_,Bindings), get_assoc(Key,Bindings,binding(_,Type)) ->
+            ( Type == pending -> Class = rules, Detail = pending_initializer
+            ; Type == none -> Class = facts, Detail = binding_type
+            ; Class = rules, Detail = local_callable )
+        ; Class = facts, Detail = binding_declaration )
+    ; Class = facts, Detail = callee_identity ).
+
+signature_gap(I,Callee,Key,Labels,Class,Detail) :-
+    ( trie_lookup(I,binders(Key),binders(_,_)) ->
+        Class = rules,
+        ( \+ trie_lookup(I,instance(Callee),_) -> Detail = uncommitted_generic_call
+        ; trie_lookup(I,applied(Callee),_) -> Detail = explicit_generic_call
+        ; Detail = inferred_generic_call )
+    ; Labels \== [] -> Class = rules, Detail = effectful_call
+    ; Class = rules, Detail = fixed_call ).
+
+report_gaps([]) :- !.
+report_gaps(Pairs) :-
+    format('~n### Unmodeled observations by reason~n~n'),
+    format('Use missing facts to plan observation changes and rule gaps to plan certificate extensions. Neither counts as checked.~n~n'),
+    format('| Status | Kind | Gap | Reason | Count |~n| --- | --- | --- | --- | ---: |~n'),
+    forall(member(gap(Status,Kind,Class,Detail)-N,Pairs),
+           format('| ~w | ~w | ~w | ~w | ~d |~n',[Status,Kind,Class,Detail,N])).
