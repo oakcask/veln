@@ -20,36 +20,36 @@ function runSuite(args, status = 0) {
   }
 }
 
-for (const [suite, scope] of [
-  ["workspace", ["--workspace", "--exclude", "veln-repo-*"]],
-  ["toolchain", ["-p", "veln-cli", "--test", "toolchain_harness"]],
-  ["repository", ["-p", "veln-repo-*"]],
+for (const [suite, packages, scope] of [
+  ["package-veln-sema", "veln-sema", ["-p", "veln-sema"]],
+  ["toolchain", "veln-cli", ["-p", "veln-cli", "--test", "toolchain_harness"]],
+  ["repository", "veln-repo-fuzz veln-repo-workflow-scripts", ["-p", "veln-repo-fuzz", "-p", "veln-repo-workflow-scripts"]],
 ]) {
   for (const [coverage, command] of [
     ["true", ["cargo", "llvm-cov", "--no-report", "nextest"]],
     ["false", ["cargo", "nextest", "run"]],
   ]) {
     test(`${suite} selects the ${coverage === "true" ? "coverage" : "plain"} nextest command and Cargo targets`, () => {
-      const result = runSuite([suite, coverage, ...testArgs]);
+      const result = runSuite([suite, coverage, packages, ...testArgs]);
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(result.stdout.split("\0").slice(0, -1), [
-        ...command, "--locked", ...scope, ...testArgs,
+        ...command, "--locked", ...scope, "--no-tests", "pass", ...testArgs,
       ]);
     });
   }
 }
 
 test("rejects missing or unknown suites without falling back to a workspace build", () => {
-  for (const args of [[], ["typo", ...testArgs]]) {
+  for (const args of [["", "false", "veln-cli"], ["typo", "false", "veln-cli"]]) {
     const result = runSuite(args);
     assert.equal(result.status, 64);
     assert.equal(result.stdout, "");
-    assert.match(result.stderr, /Select workspace, toolchain, or repository/);
+    assert.match(result.stderr, /Select package-<name>, toolchain, or repository/);
   }
 });
 
 test("rejects a missing or unknown coverage mode", () => {
-  for (const args of [["workspace"], ["workspace", "typo", ...testArgs]]) {
+  for (const args of [["package-veln-sema", "", "veln-sema"], ["package-veln-sema", "typo", "veln-sema", ...testArgs]]) {
     const result = runSuite(args);
     assert.equal(result.status, 64);
     assert.equal(result.stdout, "");
@@ -58,6 +58,24 @@ test("rejects a missing or unknown coverage mode", () => {
 });
 
 test("propagates test failures to the job", () => {
-  const result = runSuite(["toolchain", "false", ...testArgs], 42);
+  const result = runSuite(["toolchain", "false", "veln-cli", ...testArgs], 42);
   assert.equal(result.status, 42);
+});
+
+
+test("rejects missing, wildcard and option-like package scopes before invoking Cargo", () => {
+  for (const packages of ["", "veln-*", "--workspace", "veln-cli\nveln-sema"]) {
+    const result = runSuite(["toolchain", "false", packages]);
+    assert.equal(result.status, 64, packages);
+    assert.equal(result.stdout, "", packages);
+    assert.match(result.stderr, /exact Cargo package names/, packages);
+  }
+});
+
+test("rejects scopes that do not match the suite identity", () => {
+  for (const [suite, packages] of [["package-veln-sema", "veln-cli"], ["package-veln-sema", "veln-sema veln-cli"], ["toolchain", "veln-sema"], ["repository", "veln-cli"]]) {
+    const result = runSuite([suite, "false", packages]);
+    assert.equal(result.status, 64, `${suite}: ${packages}`);
+    assert.equal(result.stdout, "");
+  }
 });

@@ -1,0 +1,275 @@
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::Path;
+
+use serde_json::Value;
+
+#[derive(Debug, Clone)]
+pub struct WorkspacePackage {
+    pub name: String,
+    pub directory: String,
+    pub dependencies: BTreeSet<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct PackageSelection {
+    pub reasons: BTreeMap<String, String>,
+    pub full_reason: Option<String>,
+}
+
+pub fn workspace_packages(metadata: &Value) -> Result<Vec<WorkspacePackage>, String> {
+    let root = Path::new(
+        metadata["workspace_root"]
+            .as_str()
+            .ok_or("missing workspace root")?,
+    );
+    let members = metadata["workspace_members"]
+        .as_array()
+        .ok_or("missing workspace members")?;
+    let packages = metadata["packages"].as_array().ok_or("missing packages")?;
+    let mut result = Vec::new();
+    for package in packages
+        .iter()
+        .filter(|package| members.contains(&package["id"]))
+    {
+        let name = package["name"].as_str().ok_or("missing package name")?;
+        // Names are also transported as whitespace-separated Cargo arguments.
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+        {
+            return Err(
+                "workspace package names must be safe Cargo package identifiers".to_owned(),
+            );
+        }
+        let manifest = Path::new(
+            package["manifest_path"]
+                .as_str()
+                .ok_or("missing manifest path")?,
+        );
+        let directory = manifest
+            .parent()
+            .and_then(|p| p.strip_prefix(root).ok())
+            .and_then(Path::to_str)
+            .ok_or("package must be inside the workspace")?
+            .replace('\\', "/");
+        result.push(WorkspacePackage {
+            name: name.to_owned(),
+            directory,
+            dependencies: BTreeSet::new(),
+        });
+    }
+    if result.is_empty() || result.len() != members.len() {
+        return Err("Cargo metadata must describe every workspace member".to_owned());
+    }
+    let owners: BTreeMap<_, _> = result
+        .iter()
+        .map(|p| (root.join(&p.directory), p.name.clone()))
+        .collect();
+    for package in &mut result {
+        let source = packages.iter().find(|p| p["name"] == package.name).unwrap();
+        for dependency in source["dependencies"]
+            .as_array()
+            .ok_or("missing package dependencies")?
+        {
+            // Include normal, build, dev, optional and target-specific edges. Over-selection
+            // is preferable to losing a consumer when CI features or platforms change.
+            if let Some(path) = dependency["path"].as_str()
+                && let Some(owner) = owners.get(Path::new(path))
+            {
+                package.dependencies.insert(owner.clone());
+            }
+        }
+    }
+    result.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(result)
+}
+
+pub fn select_packages(
+    packages: &[WorkspacePackage],
+    changes: Result<&[String], &str>,
+) -> PackageSelection {
+    let full = |reason: &str| PackageSelection {
+        reasons: packages
+            .iter()
+            .map(|p| (p.name.clone(), reason.to_owned()))
+            .collect(),
+        full_reason: Some(reason.to_owned()),
+    };
+    let changes = match changes {
+        Ok(changes) => changes,
+        Err(reason) => return full(reason),
+    };
+    let mut reasons = BTreeMap::new();
+    for path in changes {
+        if Path::new(path)
+            .file_name()
+            .is_some_and(|name| name == "Cargo.toml")
+            || matches!(path.as_str(), "Cargo.lock" | "rust-toolchain.toml")
+            || path.starts_with(".github/")
+            || path.starts_with(".config/")
+            || path.starts_with("scripts/")
+            || path.starts_with("workflow-scripts/")
+        {
+            return full(&format!("shared build or CI input changed: {path}"));
+        }
+        // Shared examples and syntax fixtures are consumed by several crates through
+        // filesystem reads and include_str!, outside Cargo's dependency graph.
+        if path.starts_with("examples/") || path.starts_with("docs/") || path.starts_with("tests/")
+        {
+            return full(&format!("shared specification or fixture changed: {path}"));
+        }
+        let owner = packages
+            .iter()
+            .filter(|p| path.starts_with(&format!("{}/", p.directory)))
+            .max_by_key(|p| p.directory.len());
+        let Some(owner) = owner else {
+            return full(&format!(
+                "unclassified input changed: {path}; review its consumers before narrowing selection"
+            ));
+        };
+        reasons
+            .entry(owner.name.clone())
+            .or_insert_with(|| format!("{path} → {}", owner.name));
+    }
+    let mut reverse: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for package in packages {
+        for dependency in &package.dependencies {
+            reverse.entry(dependency).or_default().push(&package.name);
+        }
+    }
+    let mut queue: VecDeque<_> = reasons.keys().cloned().collect();
+    while let Some(changed) = queue.pop_front() {
+        for consumer in reverse.get(changed.as_str()).into_iter().flatten() {
+            if !reasons.contains_key(*consumer) {
+                reasons.insert(
+                    (*consumer).to_owned(),
+                    format!("{} → {consumer}", reasons[&changed]),
+                );
+                queue.push_back((*consumer).to_owned());
+            }
+        }
+    }
+    PackageSelection {
+        reasons,
+        full_reason: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn graph() -> Vec<WorkspacePackage> {
+        [
+            ("core", &[][..]),
+            ("front", &["core"][..]),
+            ("cli", &["front"][..]),
+            ("other", &[][..]),
+        ]
+        .into_iter()
+        .map(|(name, deps)| WorkspacePackage {
+            name: name.to_owned(),
+            directory: format!("crates/{name}"),
+            dependencies: deps.iter().map(|s| (*s).to_owned()).collect(),
+        })
+        .collect()
+    }
+
+    #[test]
+    fn selection_includes_reverse_consumers_and_preserves_change_reasons() {
+        for (name, paths, expected) in [
+            ("leaf", vec!["crates/cli/src/main.rs"], vec!["cli"]),
+            (
+                "transitive",
+                vec!["crates/core/src/lib.rs"],
+                vec!["cli", "core", "front"],
+            ),
+            (
+                "deleted source",
+                vec!["crates/front/src/deleted.rs"],
+                vec!["cli", "front"],
+            ),
+            (
+                "move across owners",
+                vec!["crates/front/old.rs", "crates/other/new.rs"],
+                vec!["cli", "front", "other"],
+            ),
+            (
+                "non-Rust resource",
+                vec!["crates/front/schema.json"],
+                vec!["cli", "front"],
+            ),
+            ("empty", vec![], vec![]),
+        ] {
+            let paths = paths.into_iter().map(str::to_owned).collect::<Vec<_>>();
+            let selection = select_packages(&graph(), Ok(&paths));
+            assert_eq!(
+                selection
+                    .reasons
+                    .keys()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+                expected,
+                "{name}"
+            );
+            assert_eq!(selection.full_reason, None, "{name}");
+            for reason in selection.reasons.values() {
+                assert!(
+                    paths.iter().any(|path| reason.starts_with(path)),
+                    "{name}: {reason}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ambiguous_inputs_and_missing_diffs_select_every_package() {
+        for path in [
+            "Cargo.lock",
+            "Cargo.toml",
+            "crates/deleted/Cargo.toml",
+            ".config/nextest.toml",
+            ".github/workflows/test--rust.yaml",
+            "workflow-scripts/run-nextest.sh",
+            "scripts/ci-run",
+            "examples/specification/case/main.veln",
+            "docs/specification/grammar.pl",
+            "tests/fixture",
+            "unknown/resource",
+        ] {
+            let selection = select_packages(&graph(), Ok(&[path.to_owned()]));
+            assert_eq!(selection.reasons.len(), 4, "{path}");
+            assert!(selection.full_reason.unwrap().contains(path), "{path}");
+        }
+        assert_eq!(
+            select_packages(&graph(), Err("diff unavailable"))
+                .reasons
+                .len(),
+            4
+        );
+    }
+
+    #[test]
+    fn metadata_tracks_renamed_optional_build_dev_and_target_dependencies_by_path() {
+        let root = std::env::temp_dir().join("veln-selection-metadata");
+        let packages = ["core", "front", "cli", "other"].map(|name| json!({
+            "id": name, "name": name, "manifest_path": root.join(format!("crates/{name}/Cargo.toml")),
+            "dependencies": if name == "core" { vec![] } else { vec![json!({
+                "name": "core", "rename": "alias", "path": root.join("crates/core"),
+                "kind": match name { "front" => "build", "cli" => "dev", _ => "normal" },
+                "optional": true, "target": "cfg(unix)"
+            })] }
+        }));
+        let metadata = json!({"workspace_root": root, "workspace_members": ["core", "front", "cli", "other"], "packages": packages});
+        let parsed = workspace_packages(&metadata).unwrap();
+        assert_eq!(
+            select_packages(&parsed, Ok(&["crates/core/lib.rs".to_owned()]))
+                .reasons
+                .len(),
+            4
+        );
+        assert!(workspace_packages(&json!({})).is_err());
+    }
+}
