@@ -29,3 +29,4 @@ transport(unpack(ok),evidence([payload(ok)],int,accepted),evidence([],int,accept
 transport(unpack(err),evidence([payload(err)],int,rejected),evidence([],int,rejected)).
 transport(unpack(head),evidence([payload(head)],string,accepted),evidence([],string,accepted)).
 transport(unpack(tail),evidence([payload(tail),payload(head)],int,recovery),evidence([payload(head)],int,recovery)).
+transport(caller,evidence([],string,accepted),evidence([],string,accepted)).

@@ -1742,7 +1742,7 @@ can determine `String` in either call order. A local alias of that refused
 producer can still report an incomplete local monotype: the unrelated valid
 callee parameter is not completion evidence for the refused value. Transporting the rejected result
 through an unannotated local or private wrapper does not make it an accepted
-constraint. The [`wrapper_unresolved` and `wrapper_context` rules](typing/README.md#closed-private-wrappers)
+constraint. The [`wrapper_unresolved`, `wrapper_context` and `flow_caller` rules](typing/README.md#closed-private-wrappers)
 check what an independent caller can determine through closed private wrappers.
 Known parameter structure still checks independent argument errors
 in the rejected producer. Earlier accepted aggregate members remain available

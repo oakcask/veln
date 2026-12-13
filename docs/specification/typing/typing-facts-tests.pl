@@ -197,6 +197,33 @@ wrapper_program(Calls,Order,Facts) :-
     ( Order == forward -> Blocks = [Base,Inner,Outer,Run] ; Blocks = [Run,Outer,Inner,Base] ),
     atomics_to_string(Blocks,Source), module_facts(Source,Facts).
 
+tail_caller(Order,Facts) :-
+    Definitions = ["fn renamed<T,U>(x: T) -> T\n  x\nend\n",
+                   "fn inner()\n  renamed<Int, Missing>(42)\nend\n",
+                   "fn wrap()\n  inner()\nend\n",
+                   "fn caller() -> String\n  wrap()\nend\n"],
+    ( Order == forward -> Parts = Definitions ; reverse(Definitions,Parts) ),
+    atomics_to_string(Parts,Source), module_facts(Source,Facts).
+
+test(written_caller, [forall(member(Order,[forward,reverse]))]) :-
+    tail_caller(Order,Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [supported,supported]).
+
+test(corrupt_caller_target,[forall(member(Name,[inner,wrap])),
+        throws(error(invalid_certificate(test,_,private_type(string,int)),_))]) :-
+    tail_caller(forward,Facts),
+    selectchk(signature(F,Name,[],string,[],Failed),Facts,signature(F,Name,[],int,[],Failed),Changed),
+    private_comparison(Changed,_).
+
+test(no_tail_context,[forall(member(Body,["  wrap()\n  \"ok\"", "  defer wrap()", "  defer\n    wrap()\n  end"]))]) :-
+    atomics_to_string(["fn wrap()\n  wrap()\nend\nfn caller() -> String\n",Body,"\nend\n"],Source),
+    module_facts(Source,Facts), private_comparison(Facts,Statuses),
+    assertion(Statuses == [unsupported]).
+
+test(independent_callee_body) :-
+    module_facts("fn make()\n  known\nend\nfn known() -> Int\n  1\nend\nfn caller() -> String\n  make()\nend\n",Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [unsupported]).
+
 test(closed_wrappers) :-
     Call = "  relay(pass())\n",
     forall(member(Order,[forward,reverse]),

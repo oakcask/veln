@@ -82,7 +82,7 @@ outcome(Rules, Goal, Outcome) :-
 
 valid_evidence(evidence(P,T,S)) :- modeled_feature(evidence(P,T,S)).
 
-carrier(K) :- memberchk(K,[alias,destructure,match_binding,ok,err,try,block,conditional,arm,wrapper,parameter,result]).
+carrier(K) :- memberchk(K,[alias,destructure,match_binding,ok,err,try,block,conditional,arm,wrapper,parameter,result,caller]).
 carrier(pack(K)) :- memberchk(K,[some,head,tail]).
 carrier(unpack(K)) :- memberchk(K,[some,ok,err,head,tail]).
 carrier(member(K)) :- atom(K).
