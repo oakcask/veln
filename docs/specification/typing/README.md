@@ -409,6 +409,17 @@ recovery. Such projections do not count. Neither a successful projection
 nor an error mismatch determines whether leaving a deferred block was
 allowed: the facts do not identify that scope.
 
+### Match results
+
+For a nonempty list of arm results `arms(Ts)`, `synth_match` requires a
+common type and `check_match` requires that same type in context. As for
+vectors, this covers primitive contributions (including disagreements)
+and identical stable composite contributions. The [checker](conditional-certificates.pl)
+checks each arm's recorded expectation when the parent has one. It skips
+the scrutinee when forming the result and reports unsupported joins and
+missing results separately. An incompatible primitive arm requires a failed
+body. The rules do not establish pattern coverage, binding or refinement.
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`

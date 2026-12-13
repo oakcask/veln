@@ -52,7 +52,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == try, Sig = body(F,Return,Failed,_), Fact = node(F,_,_,_,_,_,_) ->
             check_try(Rules,Index,Path,Fact,Return,Failed,Status)
-        ; Kind == if, Sig = body(_,_,Failed,_) -> check_conditional(Rules,Index,Path,Fact,Failed,Status)
+        ; memberchk(Kind,[if,match]), Sig = body(_,_,Failed,_) -> check_conditional(Rules,Index,Path,Fact,Failed,Status)
         ; memberchk(Kind,[dict,record([])]), Sig = body(_,_,Failed,_) -> check_dictionary(Rules,Index,Path,Fact,Failed,Status)
         ; Kind = record([_|_]), Sig = body(_,_,Failed,_) -> check_initializer(Rules,Index,Path,Fact,Failed,Status)
         ; classify(Rules,Model,Index,Path,Id,Fact,Sig,Pending,Status) ),

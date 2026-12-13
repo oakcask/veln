@@ -2029,6 +2029,7 @@ type, so a later successful contribution joins with only the preceding
 successful facts. Other conflicting facts remain focused `type.mismatch`
 diagnostics at the incompatible element, key, or value.
 
+The [match result rules](typing/README.md#match-results) check `synth_match` and `check_match` for homogeneous arms.
 Complete record contributions join structurally only when they have identical
 field-name sets. In that case, inference matches fields by name and recursively
 applies the same bounded join to every corresponding field. Field declaration

@@ -199,3 +199,7 @@ rule(result_base, result_parts(adt(builtin,'Result',[T,E]),T,E), []).
 rule(result_ok, result_parts(singleton(adt(builtin,'Result',[T,E]),'Ok'),T,E), []).
 rule(result_err, result_parts(singleton(adt(builtin,'Result',[T,E]),'Err'),T,E), []).
 rule(result_both, result_parts(finite_set(adt(builtin,'Result',[T,E]),['Err','Ok']),T,E), []).
+
+% Only arm results contribute. Scrutinee and pattern checks are separate.
+rule(synth_match, synth([],arms([T|Ts]),T,row([],[])), [same_elements(Ts,T)]).
+rule(check_match, check([],arms([T|Ts]),T,row([],[])), [same_elements(Ts,T)]).

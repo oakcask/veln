@@ -183,6 +183,19 @@ test(corrupt_try, [forall(member(case(Hint,Actual,Error,Problem),[
         node(1,2,try,[3],int,Actual,[]),
         node(1,3,name([x]),[],adt(builtin,'Result',[Hint,string]),adt(builtin,'Result',[int,Error]),[])],_).
 
+test(match_from_source) :-
+    module_facts("fn result(flag: Bool) -> Int\n  match flag\n    true => 1\n    false => 2\n  end\nend\nfn wrong(flag: Bool) -> Int\n  match flag\n    true => 1\n    false => false\n  end\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual match: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_conditional match: 1")).
+
+test(corrupt_match, [forall(member(case(Hint,Actual,Result),[
+    case(bool,int,int), case(int,bool,int), case(int,int,bool)])),
+    throws(error(invalid_certificate(test,2,_),_))]) :-
+    certificate([signature(1,f,[],int,[],false),
+        node(1,2,match,[3,4,5],int,Result,[]),node(1,3,bool,[],none,bool,[]),
+        node(1,4,int,[],int,int,[]),node(1,5,name([x]),[],Hint,Actual,[])],_).
+
 test(initializers_from_source) :-
     module_facts("fn width() -> {x: Int}\n  {y: true, x: 0}\nend\nfn failed() -> {x: Int}\n  {x: true}\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> Bool\n  1\nend\n",Facts),
     certificate(Facts,Summary),

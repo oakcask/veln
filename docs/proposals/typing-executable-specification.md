@@ -49,16 +49,7 @@ an identified declaration distinct from checked direct calls.
 Other remaining families include prelude helpers and instantiation beyond committed first-order single-binder calls,
 composite record expectations, refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
-function values, constructors, deferred and nonexact propagation, match results and pattern bindings.
+function values, constructors, deferred and nonexact propagation, heterogeneous match joins and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-### Homogeneous match results
-
-Derive the result from all arm types, not the scrutinee or the recorded
-result. Check every arm against supplied context. Use the homogeneous
-collection contribution boundary because it excludes nontrivial joins.
-Check a bad later arm, a bad recorded context and a bad recorded result.
-Do not infer pattern coverage or bindings from the child list: the versioned
-facts identify arm results but do not contain patterns.
