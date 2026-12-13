@@ -1,3 +1,5 @@
 check(base(adt(builtin,'Option',[record([x-int,y-bool])])),construct('Some',[record([x-int])]),adt(builtin,'Option',[record([x-int,y-bool])]),row([],[])).
 check(base(adt(builtin,'Option',[singleton(adt(owner(p,m),state,[]),ready)])),construct('Some',[adt(owner(p,m),state,[])]),adt(builtin,'Option',[singleton(adt(owner(p,m),state,[]),ready)]),row([],[])).
 synth(list_tail(adt(builtin,'List',[adt(owner(p,m),state,[])])),construct('Cons',[singleton(adt(owner(p,m),state,[]),ready),adt(builtin,'List',[singleton(adt(owner(p,m),state,[]),closed)])]),singleton(adt(builtin,'List',[singleton(adt(owner(p,m),state,[]),ready)]),'Cons'),row([],[])).
+synth(source(adt(owner(resolved,c),c,[int]),descriptor(c,empty,rigid(ref(builtin,s),s),[rigid(ref(builtin,a),a)],[])),construct(empty,[]),singleton(adt(owner(resolved,c),c,[bool]),empty),row([],[])).
+check(source(adt(owner(resolved,c),c,[]),descriptor(c,more,rigid(ref(builtin,s),s),[],[record([x-int,y-bool])])),construct(more,[record([x-int])]),adt(owner(resolved,c),c,[]),row([],[])).

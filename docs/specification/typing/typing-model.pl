@@ -58,6 +58,11 @@ outcome(Rules, Goal, Outcome) :-
         decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = constraint(E,T), E = evidence(_,_,_),
       modeled_feature(E), modeled_feature(literal(T)) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = check(source(B,D),construct(V,As),T,Row),
+      atom(V), is_list(As), maplist(type_term,[B,T|As]), row_shape(Row) ->
+        ( modeled_feature(source_payloads(B,D)), derive(Rules,source_payloads(B,V,D,Ts),_),
+          modeled_feature(payloads(As,Ts)) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
     ; ground(Goal), Goal = check(base(B),construct(V,As),T,Row),
       atom(V), is_list(As), maplist(type_term,[B,T|As]), row_shape(Row) ->
         ( modeled_feature(constructor(B)), derive(Rules,constructor_payloads(B,V,Ts),_),
@@ -137,6 +142,7 @@ row_operands(result_only(L,S,I), [row(L,[]),S,I]).
 % Copying a resolved monotype needs no structural assignment judgement.
 expression_domain(synth(_,_,_,_),list_tail(E,H,T),_) :-
     modeled_feature(payloads([H,T],[E,adt(builtin,'List',[H])])).
+expression_domain(synth(_,_,_,_),source_payloads(B,D),_) :- modeled_feature(source_payloads(B,D)).
 expression_domain(synth(_,_,_,_),constructor(B),_) :- modeled_feature(constructor(B)).
 expression_domain(synth(_,_,_,_),projection(R),_) :- modeled_feature(projection(R)).
 expression_domain(synth(_,_,_,_),propagate(E,F),_) :- modeled_feature(propagate(E,F)).
@@ -185,6 +191,7 @@ expression(scheme(D,B,Ps,R,Row),reference(K,X),scheme(B,[R|Ps],Row)) :-
     ground(D-K), B = rigid(_,_), type_term(B), type_term(X), type_term(fn(Ps,none,R,Row)).
 expression(list_tail(adt(builtin,'List',[E])),construct('Cons',[H,T]),list_tail(E,H,T)) :-
     maplist(type_term,[E,H,T]).
+expression(source(B,D),construct(V,Ts),source_payloads(B,D)) :- atom(V), type_term(B), maplist(type_term,Ts).
 expression(base(B),construct(V,Ts),constructor(B)) :- atom(V), type_term(B), maplist(type_term,Ts).
 expression([],try(R),projection(R)) :- type_term(R).
 expression(propagate(F),try(R),propagate(E,F)) :-

@@ -302,6 +302,10 @@ rule(synth_constructor, synth(base(B),construct(V,Ts),singleton(B,V),row([],[]))
 % The expected base fixes the payload positions, not the child observations.
 rule(check_constructor_payloads, check(base(B),construct(V,As),B,row([],[])),
      [constructor_payloads(B,V,Ts),inputs(Ts,As)]).
+rule(synth_source_constructor, synth(source(B,D),construct(V,Ts),singleton(B,V),row([],[])),
+     [source_payloads(B,V,D,Ts)]).
+rule(check_source_constructor, check(source(B,D),construct(V,As),B,row([],[])),
+     [source_payloads(B,V,D,Ts),inputs(Ts,As)]).
 rule(cons_head_context,
      synth(list_tail(adt(builtin,'List',[E])),construct('Cons',[H,T]),
            singleton(adt(builtin,'List',[H]),'Cons'),row([],[])),

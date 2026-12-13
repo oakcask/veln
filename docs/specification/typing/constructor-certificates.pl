@@ -3,22 +3,35 @@
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
 
-% Facts do not name the constructor declaration separately. Require the
-% builtin owner and exclude ordinary calls, even for a matching spelling.
+% The context must identify the declaration independently of the observed
+% singleton. Never classify an ordinary invocation or reference by spelling.
 constructor_node(Index,node(F,Id,K,Children,E,A,_),Base,V,Args) :-
-    E = adt(builtin,N,_), modeled_feature(constructor(E)),
-    ( A = singleton(adt(builtin,_,_),_) ; A = adt(builtin,_,_) ),
+    E = adt(_,_,_),
     ( K == call, Children = [C|Args], \+ trie_lookup(Index,decision(Id),_),
       trie_lookup(Index,node(C),value(F,name(Path),_,_))
-    ; K = name(Path), Children = [], Args = [] ),
-    ( Path = [V] ; Path = [N,V] ), memberchk(V,['Some','None','Nil','Cons','Ok','Err']),
-    observed_type(E,Base), type_term(Base).
+    ; K = name(Path), Children = [], Args = [], \+ trie_lookup(Index,reference(Id),_) ),
+    observed_type(E,Base), type_term(Base),
+    constructor_path(Index,Base,Path,A,V).
+
+constructor_path(_,B,Path,A,V) :-
+    B = adt(builtin,N,_), modeled_feature(constructor(B)),
+    ( A = singleton(adt(builtin,_,_),_) ; A = adt(builtin,_,_) ),
+    ( Path = [V] ; Path = [N,V] ), memberchk(V,['Some','None','Nil','Cons','Ok','Err']).
+constructor_path(I,B,Path,_,V) :-
+    B = adt(owner(resolved,Id),Id,_), ( Path = [V] ; Path = [Id,V] ),
+    trie_lookup(I,payloads(Id,V),_).
+
+environment(_,B,_,base(B)) :- B = adt(builtin,_,_).
+environment(Index,B,V,source(B,D)) :-
+    B = adt(owner(resolved,Id),Id,_), trie_lookup(Index,payloads(Id,V),D),
+    modeled_feature(source_payloads(B,D)).
 
 check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),Failed,Status) :-
-    ( derive(Rules,synth(base(Base),construct(V,Ts),T,row([],[])),_),
-      same_length(Ts,Args), maplist(argument(Index,F),Args,Hints,Actuals) ->
+    ( environment(Index,Base,V,Env), derive(Rules,synth(Env,construct(V,Ts),T,row([],[])),_),
+      same_length(Ts,Args), maplist(argument(Index,F),Args,Hints,Actuals),
+      fixed_context(Env,Hints) ->
         ( memberchk(none,Actuals) -> Status = unsupported
-        ; outcome(Rules,check(base(Base),construct(V,Actuals),Base,row([],[])),Decision),
+        ; outcome(Rules,check(Env,construct(V,Actuals),Base,row([],[])),Decision),
           ( Decision == unmodeled -> Status = unsupported
           ; Decision == rejected ->
               ( Failed == true -> Status = incompatible_payload
@@ -26,6 +39,12 @@ check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),
           ; Effects == [], retained(Rules,T,Ts,Actuals,Hints,A) -> Status = contextual
           ; invalid(Path,Id,constructor(T,Hints,A)) ) )
     ; Status = unsupported ).
+
+% Sibling hints can fill unknown arguments without fixing the whole
+% instance. A complete payload may then be inferred without a hint.
+fixed_context(base(_),_).
+fixed_context(source(adt(_,_,Args),_),Hints) :-
+    ( Args == [] -> true ; \+ memberchk(none,Hints) ).
 
 retained(_,T,Ts,_,Hints,A) :- observed_type(A,T), maplist(context,Ts,Hints).
 % A head can determine a more specific context for the remaining list.
