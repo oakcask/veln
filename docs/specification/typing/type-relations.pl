@@ -220,3 +220,85 @@ rule(synth_reference, synth(declared(D,Fn),reference(D),Fn,row([],[])), []).
 rule(select_reference,
      check(scheme(D,B,Ps,R,Row),reference(D,X),fn(Ts,none,T,Row),row([],[])),
      [instantiate_all(B,X,Ps,Ts),instantiate(B,X,R,T)]).
+
+% Prelude helper signatures: a fixed parameter is a child context, not
+% evidence that a same-named user declaration is a contextual helper.
+rule(synth_fixed_helper, synth(prelude,helper(H,Ps),T,row([],[])), [fixed_helper(H,Ps,T)]).
+rule(helper_int_to_string, fixed_helper(int_to_string,
+     [int],
+     string), []).
+rule(helper_byte, fixed_helper(byte,
+     [int],
+     adt(builtin,'Result',[adt(owner(resolved,'Byte'),'Byte',[]),string])), []).
+rule(helper_byte_to_int, fixed_helper(byte_to_int,
+     [adt(owner(resolved,'Byte'),'Byte',[])],
+     int), []).
+rule(helper_byte_chunk, fixed_helper(byte_chunk,
+     [adt(builtin,'Vec',[adt(owner(resolved,'Byte'),'Byte',[])])],
+     adt(owner(resolved,'ByteChunk'),'ByteChunk',[])), []).
+rule(helper_byte_chunk_count, fixed_helper(byte_chunk_count,
+     [adt(owner(resolved,'ByteChunk'),'ByteChunk',[])],
+     adt(owner(resolved,'ByteCount'),'ByteCount',[])), []).
+rule(helper_byte_chunk_len, fixed_helper(byte_chunk_len,
+     [adt(owner(resolved,'ByteChunk'),'ByteChunk',[])],
+     adt(owner(resolved,'ByteCount'),'ByteCount',[])), []).
+rule(helper_byte_append, fixed_helper(byte_append,
+     [adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),
+      adt(owner(resolved,'ByteChunk'),'ByteChunk',[])],
+     adt(owner(resolved,'ByteChunk'),'ByteChunk',[])), []).
+rule(helper_byte_chunk_from_hex, fixed_helper(byte_chunk_from_hex,
+     [string],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),string])), []).
+rule(helper_byte_chunk_to_visible_ascii_string, fixed_helper(byte_chunk_to_visible_ascii_string,
+     [adt(owner(resolved,'ByteChunk'),'ByteChunk',[])],
+     adt(builtin,'Result',[string,string])), []).
+rule(helper_byte_chunk_from_visible_ascii_string, fixed_helper(byte_chunk_from_visible_ascii_string,
+     [string],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),string])), []).
+rule(helper_byte_take, fixed_helper(byte_take,
+     [adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),
+      adt(owner(resolved,'ByteCount'),'ByteCount',[])],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),string])), []).
+rule(helper_byte_drop, fixed_helper(byte_drop,
+     [adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),
+      adt(owner(resolved,'ByteCount'),'ByteCount',[])],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),string])), []).
+rule(helper_byte_view, fixed_helper(byte_view,
+     [adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),
+      adt(owner(resolved,'ByteOffset'),'ByteOffset',[]),
+      adt(owner(resolved,'ByteCount'),'ByteCount',[])],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteView'),'ByteView',[]),string])), []).
+rule(helper_byte_view_to_chunk, fixed_helper(byte_view_to_chunk,
+     [adt(owner(resolved,'ByteView'),'ByteView',[])],
+     adt(owner(resolved,'ByteChunk'),'ByteChunk',[])), []).
+rule(helper_byte_view_count, fixed_helper(byte_view_count,
+     [adt(owner(resolved,'ByteView'),'ByteView',[])],
+     adt(owner(resolved,'ByteCount'),'ByteCount',[])), []).
+rule(helper_byte_view_len, fixed_helper(byte_view_len,
+     [adt(owner(resolved,'ByteView'),'ByteView',[])],
+     adt(owner(resolved,'ByteCount'),'ByteCount',[])), []).
+rule(helper_byte_view_take, fixed_helper(byte_view_take,
+     [adt(owner(resolved,'ByteView'),'ByteView',[]),
+      adt(owner(resolved,'ByteCount'),'ByteCount',[])],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteView'),'ByteView',[]),string])), []).
+rule(helper_byte_view_drop, fixed_helper(byte_view_drop,
+     [adt(owner(resolved,'ByteView'),'ByteView',[]),
+      adt(owner(resolved,'ByteCount'),'ByteCount',[])],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteView'),'ByteView',[]),string])), []).
+rule(helper_byte_view_slice, fixed_helper(byte_view_slice,
+     [adt(owner(resolved,'ByteView'),'ByteView',[]),
+      adt(owner(resolved,'ByteCount'),'ByteCount',[]),
+      adt(owner(resolved,'ByteCount'),'ByteCount',[])],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteView'),'ByteView',[]),string])), []).
+rule(helper_byte_count, fixed_helper(byte_count,
+     [int],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteCount'),'ByteCount',[]),string])), []).
+rule(helper_byte_count_to_int, fixed_helper(byte_count_to_int,
+     [adt(owner(resolved,'ByteCount'),'ByteCount',[])],
+     int), []).
+rule(helper_byte_offset, fixed_helper(byte_offset,
+     [int],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteOffset'),'ByteOffset',[]),string])), []).
+rule(helper_byte_offset_to_int, fixed_helper(byte_offset_to_int,
+     [adt(owner(resolved,'ByteOffset'),'ByteOffset',[])],
+     int), []).

@@ -1,6 +1,7 @@
 :- module(certificates, [check_certificates/2]).
 :- use_module('typing-facts-v5.pl').
 :- use_module('typing-model.pl').
+:- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
 :- use_module('function-values.pl').
 :- use_module('record-certificates.pl').
@@ -53,6 +54,8 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
             check_reference(Rules,Index,Path,Key,Fact,Status)
         ; constructor_node(Index,Fact,Base,V,Args) ->
             check_constructor(Rules,Index,Path,Fact,ctor(Base,V,Args),Status)
+        ; Fact = node(_,_,call,[Callee|_],_,_,_), trie_lookup(Index,helper(Callee),H) ->
+            check_helper(Rules,Index,Path,H,Fact,Status)
         ; Kind == call -> check_call(Rules,Index,Path,Fact,Status)
         ; Kind = field(_), Sig = body(_,_,Failed,_) -> check_selection(Rules,Index,Path,Fact,Failed,Status)
         ; Kind == vec, Sig = body(_,_,Failed,_) -> check_vector(Rules,Index,Path,Fact,Failed,Status)

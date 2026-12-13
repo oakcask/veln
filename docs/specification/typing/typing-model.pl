@@ -22,7 +22,11 @@ derive(Rules, Goal, proof(Id, Children)) :-
     maplist(derive(Rules), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), Goal = instantiate(B,X,T,R), maplist(type_term,[B,X,T,R]) ->
+    ( ground(Goal), Goal = synth(prelude,helper(H,Ps),T,Row),
+      atom(H), maplist(type_term,Ps), type_term(T), row_shape(Row) ->
+        ( modeled_feature(fixed_helpers), once(derive(Rules,fixed_helper(H,_,_),_)) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
+    ; ground(Goal), Goal = instantiate(B,X,T,R), maplist(type_term,[B,X,T,R]) ->
         ( modeled_feature(template(B,T)) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
     ; ground(Goal), expression_goal(Goal,Expr,T,Row), type_term(T), row_shape(Row) ->
