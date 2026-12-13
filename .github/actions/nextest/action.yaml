@@ -21,6 +21,9 @@ inputs:
   suite:
     description: Suite identity used to keep timing and coverage artifacts distinct.
     required: true
+  packages:
+    description: Space-separated exact Cargo package names selected by the planner.
+    required: true
   filterset:
     description: Nextest filterset selecting this suite's tests.
     required: true
@@ -49,10 +52,11 @@ runs:
     - name: Run Rust tests
       shell: bash
       env:
+        NEXTEST_PACKAGES: ${{ inputs.packages }}
         NEXTEST_SUITE: ${{ inputs.suite }}
         NEXTEST_FILTERSET: ${{ inputs.filterset }}
         NEXTEST_COVERAGE: ${{ inputs.report-coverage }}
-      run: bash workflow-scripts/run-nextest.sh "${NEXTEST_SUITE}" "${NEXTEST_COVERAGE}" --profile ci --filterset "${NEXTEST_FILTERSET}" --partition count:${{ inputs.shard }}/${{ inputs.shard-count }}
+      run: bash workflow-scripts/run-nextest.sh "${NEXTEST_SUITE}" "${NEXTEST_COVERAGE}" "${NEXTEST_PACKAGES}" --profile ci --filterset "${NEXTEST_FILTERSET}" --partition count:${{ inputs.shard }}/${{ inputs.shard-count }}
     - name: Generate Rust shard coverage report
       if: inputs.report-coverage == 'true'
       shell: bash

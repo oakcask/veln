@@ -10,18 +10,47 @@ if [ "$#" -gt 0 ]; then
   shift
 fi
 
+packages="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+if [[ ! "$packages" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*(\ [a-zA-Z0-9_][a-zA-Z0-9_-]*)*$ ]]; then
+  printf 'Pass exact Cargo package names from the Rust test planner; refusing an empty or malformed build scope.\n' >&2
+  exit 64
+fi
+read -r -a selected_packages <<<"$packages"
+scope=()
+for package in "${selected_packages[@]}"; do
+  scope+=(-p "$package")
+done
+
 case "$suite" in
-  workspace)
-    scope=(--workspace --exclude 'veln-repo-*')
+  package-*)
+    if [ "$suite" != "package-$packages" ]; then
+      printf 'A package suite must select exactly its named package so timing history describes the same build scope.\n' >&2
+      exit 64
+    fi
     ;;
   toolchain)
-    scope=(-p veln-cli --test toolchain_harness)
+    if [ "$packages" != veln-cli ]; then
+      printf 'The toolchain suite must select veln-cli so the generated harness is built.\n' >&2
+      exit 64
+    fi
+    scope+=(--test toolchain_harness)
     ;;
-  repository)
-    scope=(-p 'veln-repo-*')
+  group-*)
+    ;;
+  repository-*)
+    for package in "${selected_packages[@]}"; do
+      if [[ "$package" != veln-repo-* ]]; then
+        printf 'The repository suite accepts only veln-repo-* packages; use a package suite for toolchain components.\n' >&2
+        exit 64
+      fi
+    done
     ;;
   *)
-    printf 'Unknown Rust test suite: %s. Select workspace, toolchain, or repository so Cargo builds the intended test targets.\n' "$suite" >&2
+    printf 'Unknown Rust test suite: %s. Select package-<name>, group-<name>, toolchain, or repository-<identity> so Cargo builds the intended test targets.\n' "$suite" >&2
     exit 64
     ;;
 esac
@@ -39,4 +68,5 @@ case "$coverage" in
     ;;
 esac
 
-exec bash scripts/ci-run "${command[@]}" --locked "${scope[@]}" "$@"
+# A selected maintenance package can have no tests; its build must still pass.
+exec bash scripts/ci-run "${command[@]}" --locked "${scope[@]}" --no-tests pass "$@"
