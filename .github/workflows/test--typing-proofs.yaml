@@ -59,3 +59,7 @@ jobs:
         shell: bash
         working-directory: docs/specification/typing/proofs
         run: '"$RUNNER_TEMP/lean-${LEAN_VERSION}-linux/bin/lean" -j1 -s8192 -DwarningAsError=true --run Rows.lean | swipl -q --on-error=halt -f none -s compare.pl -- rows'
+      - name: Check assignment, variance and bound proofs and reconcile every result with the executable rules
+        shell: bash
+        working-directory: docs/specification/typing/proofs
+        run: '"$RUNNER_TEMP/lean-${LEAN_VERSION}-linux/bin/lean" -j1 -s8192 -DwarningAsError=true --run Types.lean | swipl -q --on-error=halt -f none -s compare.pl -- types'

@@ -66,12 +66,9 @@ programs, distinguishing rules and fixtures, and mutated facts for each family.
 Extend the [mechanized core](../specification/typing/README.md#mechanized-core)
 without using compiler observations as axioms.
 
-- Prove assignment and partial bound laws and variance soundness for the
-  comparison core. Check exactly the same pairs and classes as the finite
-  comparison. A contributed meet need not exist, even for overlapping sets.
-- Prove monotonicity and order independence of closure under scalar evidence
-  propagation and exclusion of rejected-only constraints. Compare executable
-  transport with the corresponding pure rules, including path selection.
+Prove monotonicity and order independence of closure under scalar evidence
+propagation and exclusion of rejected-only constraints. Compare executable
+transport with the corresponding pure rules, including path selection.
 
 These families are independent of unresolved private composite inference.
 A proof of progress or preservation additionally requires a common dynamic

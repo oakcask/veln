@@ -44,6 +44,7 @@ failure propagation enabled:
 ```bash
 set -o pipefail
 lean -j1 -s8192 -DwarningAsError=true --run Rows.lean | swipl -q --on-error=halt -f none -s compare.pl -- rows
+lean -j1 -s8192 -DwarningAsError=true --run Types.lean | swipl -q --on-error=halt -f none -s compare.pl -- types
 ```
 
 [Rows](proofs/Rows.lean) proves inclusion reflexive and transitive, composition
@@ -51,6 +52,22 @@ associative, and substitution of a fixed row for one formal monotone in the
 input. These proofs apply to arbitrary lists of atoms with decidable equality,
 not just the two nominal labels and two binder identities in the sample.
 Composition concatenates lists; membership ignores order and repetition.
+
+[Types](proofs/Types.lean) represents the [bounded comparison](#bounded-comparison)
+by a shape key and four arbitrary-width masks. The key distinguishes nominal
+identity, `Option` depth and callable shape. Each shape in this domain has at
+most one positive, negative, fixed and unused argument. Assignment compares
+positive masks by inclusion, negative masks in reverse and fixed arguments
+by identity. Unused arguments affect exact identity and bound admission but
+not assignment. `fields` proves the required direction at every occurrence
+for arbitrary lists of input nesting depths, including mixed polarities.
+
+For these representations assignment is a preorder. Join takes the union
+of positive masks and a contributed lower bound of negative masks. Meet
+selects a contributed type. Both are commutative, idempotent, bound both
+inputs and associate when both inner bounds exist. These are partial laws,
+not a total lattice. The comparison checks every ordered pair and variance
+class, not arbitrary Veln shapes with multiple arguments of the same polarity.
 
 The separate `test--typing-proofs` workflow checks the proofs without
 Mathlib. The [comparison](proofs/compare.pl) requires exactly the Prolog
