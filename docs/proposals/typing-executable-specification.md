@@ -62,3 +62,12 @@ composite slots, constructor and collection members, deferred scopes and postfix
 propagation. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## All-rejected alternatives
+
+Check [selected transport](../specification/types.md#inference-rules) across
+closed `if`/`match` results and unannotated block tails. Derive refusal only
+when every alternative independently supplies rejected evidence for the same
+selection. Use a bounded graph proof rather than enumerating all paths. Test
+an accepted sibling, corrupt admissions and a missing alternative, and run
+ordered generated callers with and without independent evidence.
