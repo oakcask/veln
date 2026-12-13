@@ -12,7 +12,10 @@ derive(Rules, Goal, proof(Id, Children)) :-
     maplist(derive(Rules), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), operands(Goal, Types), maplist(type_term, Types) ->
+    ( ground(Goal), row_operands(Goal,Rows), maplist(row_shape,Rows) ->
+        ( modeled_feature(effect_rows), maplist(known_row(Rules),Rows) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
+    ; ground(Goal), operands(Goal, Types), maplist(type_term, Types) ->
         ( maplist(modeled_type, Types) -> decide(Rules, Goal, Outcome)
         ; Outcome = unmodeled )
     ; throw(error(invalid_typing_input(Goal), _)) ).
@@ -27,3 +30,11 @@ operands(exact(A,B), [A,B]).
 operands(assignable(A,B), [A,B]).
 operands(join(A,B,C), [A,B,C]).
 operands(meet(A,B,C), [A,B,C]).
+
+row_shape(Row) :- type_term(fn([],none,unit,Row)).
+known_row(Rules, Row) :- once(derive(Rules,row_bits(Row,_),_)).
+row_operands(includes_row(A,B), [A,B]).
+row_operands(compose(A,B,C), [A,B,C]).
+row_operands(substitute_row(A,B,C), [A,B,C]).
+row_operands(solve_row(P,A,B,U,S,I), [P,A,B,U,S,I]).
+row_operands(result_only(L,S,I), [row(L,[]),S,I]).

@@ -91,3 +91,27 @@ rule(bounds_fixed, rest_bound(none,none,none), []).
 rule(bounds_variadic, rest_bound(some(A),some(B),some(C)), [meet(A,B,C)]).
 rule(admit_pure_state_function,
      admitted(fn(_,_,_,row([],[])),fn(_,_,_,row([],[]))), []).
+
+% Row vocabulary: the last two bits denote rigid caller and formal callee
+% tails respectively. The label names coincide but their owners do not.
+rule(labels_empty, labels([],no,no), []).
+rule(labels_left, labels([ref(owner(left,io),'Log')],yes,no), []).
+rule(labels_right, labels([ref(owner(right,io),'Log')],no,yes), []).
+rule(labels_both, labels([ref(owner(left,io),'Log'),ref(owner(right,io),'Log')],yes,yes), []).
+rule(no_tail, tails([],no,no), []).
+rule(rigid_tail, tails([effect_var(ref(owner(demo,calls),caller),'E')],yes,no), []).
+rule(bound_tail, tails([effect_var(ref(owner(demo,calls),apply),'E')],no,yes), []).
+rule(row_mask, row_bits(row(L,T),[A,B,C,D]), [labels(L,A,B),tails(T,C,D)]).
+rule(row_inclusion, includes_row(A,B), [row_bits(A,X),row_bits(B,Y),mask_union(X,Y,Y)]).
+rule(row_compose, compose(A,B,C), [row_bits(A,X),row_bits(B,Y),mask_union(X,Y,Z),row_bits(C,Z)]).
+rule(substitute_closed, substitute_row(A,_,A), [row_bits(A,[_,_,_,no])]).
+rule(substitute_bound, substitute_row(row(L,T),B,C), [tails(T,no,yes),compose(row(L,[]),B,C)]).
+
+% The least solution contains every lower-bound label not already provided
+% by the fixed prefix. A negative callback occurrence imposes an upper bound.
+rule(residual_empty, residual([],[],[]), []).
+rule(residual_covered, residual([_|As],[yes|Bs],[no|Cs]), [residual(As,Bs,Cs)]).
+rule(residual_needed, residual([A|As],[no|Bs],[A|Cs]), [residual(As,Bs,Cs)]).
+rule(call_row, solve_row(P,A,B,U,S,I),
+     [compose(A,B,C),row_bits(C,X),row_bits(P,Y),residual(X,Y,Z),row_bits(S,Z),includes_row(S,U),compose(P,S,I)]).
+rule(result_row, result_only(L,row([],[]),row(L,[])), [labels(L,_,_)]).

@@ -12,6 +12,7 @@ on:
       - rust-toolchain.toml
       - tools/veln-repo-typing-oracle/**
       - docs/specification/executable-spec-source.pl
+      - docs/specification/effects.md
       - docs/specification/types.md
       - docs/specification/typing/**
       - workflow-scripts/check-typing-executable.mjs
@@ -25,6 +26,7 @@ on:
       - rust-toolchain.toml
       - tools/veln-repo-typing-oracle/**
       - docs/specification/executable-spec-source.pl
+      - docs/specification/effects.md
       - docs/specification/types.md
       - docs/specification/typing/**
       - workflow-scripts/check-typing-executable.mjs
@@ -43,5 +45,5 @@ jobs:
         run: node workflow-scripts/install-ubuntu-packages.mjs swi-prolog-nox
       - name: Check typing fixtures and project the rules as Markdown
         run: node workflow-scripts/check-typing-executable.mjs
-      - name: Compare bounded assignments with the compiler and check relation laws
+      - name: Compare types and effect rows with the compiler and check relation laws
         run: cargo run --locked -p veln-repo-typing-oracle

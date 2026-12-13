@@ -43,6 +43,7 @@ modeled_feature(finite(adt(owner(demo, states), 'State', []), ['Closed', 'Ready'
 modeled_feature(finite(adt(owner(demo, states), 'Signal', []), ['Amber','Green','Red'])).
 modeled_feature(covariant(builtin, 'Option')).
 modeled_feature(pure_state_function).
+modeled_feature(effect_rows).
 modeled_feature(source(Name)) :- member(Name,['Producer','Consumer','Fixed','Ignored','Twice']).
 
 modeled_type(T) :- modeled_feature(primitive(T)).
