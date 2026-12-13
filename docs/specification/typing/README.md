@@ -310,7 +310,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The [version 7 reader](typing-facts-v7.pl) reads `typing_facts(7).` followed
+The [version 8 reader](typing-facts-v8.pl) reads `typing_facts(8).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -333,6 +333,14 @@ first parameter mentions the last binder. `Effect` is `none` or `some(Name)`.
 An effect-only function has an empty ordinary list; a nongeneric function
 has no binder record. These are written names scoped to a declaration, not
 substitutes for rigid identities in observed types.
+
+A private function with an omitted parameter or result adds
+`omitted(Id,Keys,Result)`. `Keys` lists just the unannotated parameter keys
+in declaration order; `Result` is true exactly when the return annotation is
+absent. For example `fn relay(x, y: Missing) -> Int` contributes the key of
+`x` and `false`, even if the type of `y` cannot be resolved. Public functions,
+tests and fully annotated functions have no such record. An omitted slot may
+have a ground type in the final signature; this fact does not explain its origin.
 
 `arm(Match,Result,Pattern)` associates a match node and an arm result with
 its pattern. `decompose(Initializer,Annotated,Pattern)` identifies destructuring

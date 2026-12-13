@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v7.pl').
+:- use_module('typing-facts-v8.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -20,11 +20,12 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(6).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(7).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
+        "fact(omitted(1,[],false)).", "fact(omitted(1,[a,a],true)).", "fact(omitted(1,[1],true)).",
         "fact(binders(1,[],none)).", "fact(binders(1,[a],some(1))).", "fact(binders(1,[2],none)).",
         "fact(arm(1,2,variant([x],[bogus]))).", "fact(decompose(1,none,wildcard)).",
         "fact(decompose(1,false,fields([binding(x,y)]))).",
@@ -32,7 +33,7 @@ test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v7,_),_))]) :-
+        throws(error(domain_error(typing_facts_v8,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -55,6 +56,14 @@ test(prelude_resolution) :-
     module_facts("fn f(vec_len: fn(Int) -> Int) -> Int\n vec_len(1)\nend\n",Shadow),
     memberchk(decision(_,vec_len,none,true,true,_),Shadow),
     \+ memberchk(helper(_,_),Shadow).
+
+test(private_omissions) :-
+    module_facts("fn relay(x, y: Missing)\n  x\nend\nfn input(x) -> Int\n  x\nend\nfn output(x: Int)\n  x\nend\npub fn external(x)\n  x\nend\n",Facts),
+    memberchk(signature(F,relay,[param(X,x,_,_),param(_,y,_,_)],_,_,_),Facts),
+    memberchk(signature(G,input,[param(Y,x,_,_)],_,_,_),Facts),
+    memberchk(signature(H,output,_,_,_,_),Facts),
+    findall(omitted(Id,Ps,R),member(omitted(Id,Ps,R),Facts),Omitted),
+    assertion(Omitted == [omitted(F,[X],true),omitted(G,[Y],false),omitted(H,[],true)]).
 
 test(declared_binder_order) :-
     module_facts("fn second<A, B>(x: B, y: A) -> B\n  x\nend\nfn via<effect E>(f: fn() -> Int effects [...E]) -> Int effects [...E]\n  f()\nend\n", Facts),
@@ -129,7 +138,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(7).'),
+    with_output_to(string(Text), (writeln('typing_facts(8).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).

@@ -247,6 +247,24 @@ fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
             );
             writeln!(out, "fact(binders({id},{names},{effect})).")?;
         }
+        if matches!(f.kind, veln_ast::FunctionKind::Function)
+            && matches!(f.visibility, veln_ast::Visibility::Private)
+        {
+            let omitted = f
+                .params
+                .iter()
+                .filter(|p| p.ty.is_none())
+                .map(|p| atom(&p.node_id.display("param")))
+                .collect::<Vec<_>>();
+            let result = f.return_type.is_none();
+            if result || !omitted.is_empty() {
+                writeln!(
+                    out,
+                    "fact(omitted({id},{},{result})).",
+                    list(omitted.into_iter())
+                )?;
+            }
+        }
         lines(out, id, &f.body, &b)?;
     }
     let absent = Body::default();
@@ -302,7 +320,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
 }
 pub fn run(mode: &str) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(7).")?;
+    writeln!(out, "typing_facts(8).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
