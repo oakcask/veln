@@ -49,6 +49,7 @@ modeled_feature(effect_rows).
 modeled_feature(target(application)).
 modeled_feature(target(local(K,H))) :- atom(K), atom(H).
 modeled_feature(target(helper(H))) :- atom(H).
+modeled_feature(target(runtime([A,B|Names]))) :- maplist(atom,[A,B|Names]).
 modeled_feature(target(direct(H))) :- atom(H).
 modeled_feature(target(imported(H))) :- atom(H).
 modeled_feature(target(selected_variant(V))) :- atom(V).

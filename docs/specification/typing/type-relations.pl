@@ -197,6 +197,7 @@ rule(target_direct, target(direct(H),name([H]),none,none,[]), []).
 rule(target_imported, target(imported(H),name([_|Tail]),none,none,[]), [target_leaf(Tail,H)]).
 rule(target_leaf_last, target_leaf([H],H), []).
 rule(target_leaf_next, target_leaf([_|Tail],H), [target_leaf(Tail,H)]).
+rule(target_runtime, target(runtime(Path),name(Path),none,none,[]), []).
 rule(target_application, target(application,application,none,none,[]), []).
 rule(target_helper, target(helper(H),name([H]),none,none,[]), []).
 rule(target_prelude, target(helper(H),name([prelude,H]),none,none,[]), []).
@@ -206,6 +207,12 @@ rule(target_qualified_variant, target(variant(B,V),name([B,V]),none,none,[]), []
 rule(target_selected_variant, target(selected_variant(V),name([C|Cs]),none,none,[]),
      [target_leaf([C|Cs],V)]).
 
+
+% Independently specified source-less signatures (effects.md: Stdio Calls).
+rule(runtime_stdio_print, runtime_signature([stdio,print],[string],unit,[stdio]), []).
+rule(runtime_stdio_println, runtime_signature([stdio,println],[string],unit,[stdio]), []).
+rule(runtime_stdio_eprint, runtime_signature([stdio,eprint],[string],unit,[stdio]), []).
+rule(runtime_stdio_eprintln, runtime_signature([stdio,eprintln],[string],unit,[stdio]), []).
 
 % Fixed parameters supply argument context even when the call is rejected.
 % A ground argument can have accepted provenance yet fail assignment.

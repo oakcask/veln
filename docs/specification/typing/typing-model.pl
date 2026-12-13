@@ -53,6 +53,9 @@ outcome(Rules, Goal, Outcome) :-
         ( modeled_feature(source_masks(B,Tags,Ms)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
     ; ground(Goal), Goal = factory_result(D,Fn,T), integer(D), type_term(Fn), type_term(T) ->
         ( modeled_feature(declared(Fn)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
+    ; ground(Goal), Goal = runtime_signature([stdio,Name],Ps,T,Labels),
+      memberchk(Name,[print,println,eprint,eprintln]), maplist(type_term,Ps), type_term(T), is_list(Labels) ->
+        decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = inferred_constructor(Declaration,Ts,T),
       modeled_feature(inferred_declaration(Declaration)), maplist(type_term,Ts), type_term(T) ->
         decide(Rules,Goal,Outcome)

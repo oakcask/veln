@@ -140,7 +140,8 @@ mark_direct(I,F,C,H,Origin) :-
     ( trie_lookup(I,applied(C),Child) ->
         trie_insert(I,target(C),role(F,application)), N = Child
     ; N = C ),
-    ( Origin = some(Key), trie_lookup(I,external_declaration(Key),true),
+    ( Origin == runtime -> atomic_list_concat(Names,'::',H), Role = runtime(Names)
+    ; Origin = some(Key), trie_lookup(I,external_declaration(Key),true),
       trie_lookup(I,node(N),value(F,name([_,_|_]),_,_)),
       trie_lookup(I,signature(Key),signature(Declared,_,_,_)) -> Role = imported(Declared)
     ; Role = direct(H) ),
