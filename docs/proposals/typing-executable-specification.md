@@ -62,3 +62,12 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Complete exact callable references
+
+Derive a variadic value from its prefix and final element type, not the
+`List` visible inside the function. For ordinary fixed-arity selections,
+substitute in declaration order, including through callbacks, and compare
+the expected, committed and observed monotypes separately. Keep the invocation
+row distinct from reading the value. Require distinguishing fixtures and
+mutations of binder order, the committed type and the variadic marker.
