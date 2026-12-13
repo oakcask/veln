@@ -1,4 +1,4 @@
-:- module(observed_types, [observed_type/2, observed_row/2, refinable/1]).
+:- module(observed_types, [observed_type/2, observed_row/2, refinable/1, declaration_binders/3]).
 :- use_module('type-terms.pl').
 
 % Translate versioned observations, without resolving any names. The opaque
@@ -30,3 +30,9 @@ refinable(rest(_)).
 refinable(adt(_,_,_)).
 refinable(singleton(_,_)).
 refinable(finite_set(_,_)).
+
+% Recover opaque identities in declaration order, not traversal order.
+declaration_binders(Names,Types,Bs) :-
+    setof(rigid(K,N),sub_term(rigid(K,N),Types),Rigids),
+    same_length(Names,Rigids), maplist(identity_for(Rigids),Names,Bs).
+identity_for(Rigids,N,rigid(K,N)) :- memberchk(rigid(K,N),Rigids).

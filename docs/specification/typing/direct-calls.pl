@@ -83,8 +83,7 @@ call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
 
 scheme(_,Index,Key,source(Templates,Return),Names,Bs,Types) :-
     trie_lookup(Index,binders(Key),binders(Names,none)),
-    maplist(complete,[Return|Templates],Types), setof(rigid(K,N),sub_term(rigid(K,N),Types),Rigids),
-    same_length(Names,Rigids), maplist(identity_for(Rigids),Names,Bs).
+    maplist(complete,[Return|Templates],Types), declaration_binders(Names,Types,Bs).
 scheme(Rules,_,prelude(Name),prelude,Names,Bs,[Return|Templates]) :-
     modeled_feature(generic_helpers),
     once(derive(Rules,generic_helper(Name,Bs,Templates,Return),_)),
@@ -92,7 +91,6 @@ scheme(Rules,_,prelude(Name),prelude,Names,Bs,[Return|Templates]) :-
     length(Bs,N), numlist(1,N,Positions), maplist(scheme_binder(Name),Positions,Names,Bs).
 
 scheme_binder(Name,I,Key,rigid(ref(builtin,Name),Key)) :- atom_concat(t,I,Key).
-identity_for(Rigids,N,rigid(K,N)) :- memberchk(rigid(K,N),Rigids).
 check_argument(Path,Id,Expected,Arg) :-
     ( Arg == Expected -> true ; invalid(Path,Id,type_argument(Expected,Arg)) ).
 
