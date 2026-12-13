@@ -52,6 +52,10 @@ modeled_feature(target(direct(H))) :- atom(H).
 modeled_feature(target(variant(B,V))) :- atom(B), atom(V).
 modeled_feature(literal(Form)) :- primitive(Form).
 modeled_feature(wrapper_result(T)) :- ( T == none -> true ; primitive(T) ).
+modeled_feature(aggregate(vec,[_])).
+modeled_feature(aggregate(dict,[_,_])).
+modeled_feature(aggregate(some,[_])).
+modeled_feature(aggregate(variant(Id,V),[_,_])) :- atom(Id), atom(V).
 modeled_feature(evidence(P,T,S)) :-
     is_list(P), length(P,N), N =< 8, maplist(evidence_step,P), primitive(T),
     memberchk(S,[accepted,rejected,recovery]).

@@ -49,6 +49,9 @@ outcome(Rules, Goal, Outcome) :-
     ; ground(Goal), Goal = propagation_scope(Scope,Decision), modeled_feature(propagation_scope),
       memberchk(Scope,[ordinary,deferred]), memberchk(Decision,[permitted,forbidden]) ->
         decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = aggregate_context(Shape,Es,Cs,T),
+      modeled_feature(aggregate(Shape,Es)), maplist(partial_member,Es),
+      is_list(Cs), maplist(valid_members,Cs), ( T == none ; type_term(T) ) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = joint_context(Es,T), is_list(Es),
       maplist(valid_evidence,Es), modeled_feature(wrapper_result(T)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = wrapper_result(E,Es,T), valid_evidence(E), is_list(Es),
@@ -114,6 +117,10 @@ join_column(source_join(B,Tags,Ms,T),Ms) :-
     type_term(T), modeled_feature(source_masks(B,Tags,Ms)).
 join_column(contributions(Ts,A,T),[A|Ts]) :-
     type_term(T), maplist(type_term,[A|Ts]), modeled_feature(elements([A|Ts])).
+
+partial_member(blocked).
+partial_member(E) :- valid_evidence(E).
+valid_members(Es) :- is_list(Es), maplist(valid_evidence,Es).
 
 valid_evidence(evidence(P,T,S)) :- modeled_feature(evidence(P,T,S)).
 

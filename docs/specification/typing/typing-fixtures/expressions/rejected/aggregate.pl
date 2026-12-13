@@ -1,0 +1,9 @@
+aggregate_context(vec,[blocked],[],adt(builtin,'Vec',[string])).
+aggregate_context(vec,[blocked],[[evidence([],string,recovery)]],adt(builtin,'Vec',[string])).
+aggregate_context(dict,[blocked,evidence([],int,accepted)],
+    [[evidence([],string,accepted),evidence([],bool,accepted)]],adt(builtin,'Dict',[string,bool])).
+aggregate_context(dict,[evidence([],int,accepted),blocked],
+    [[evidence([],int,accepted),evidence([],string,accepted)]],adt(builtin,'Dict',[string,int])).
+aggregate_context(some,[blocked],[[evidence([],string,accepted)]],adt(builtin,'Option',[string])).
+aggregate_context(variant(pair,pair),[blocked,evidence([],int,accepted)],
+    [[evidence([],string,accepted),evidence([],int,accepted)]],singleton(adt(owner(resolved,pair),pair,[int,string]),pair)).

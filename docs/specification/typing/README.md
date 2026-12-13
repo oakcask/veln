@@ -1242,6 +1242,25 @@ parameter and every blocked result. With neither independent source,
 [conflicting inputs](typing-fixtures/expressions/rejected/evidence.pl) prove
 neither conclusion. The observed wrapper result is never a seed.
 
+### Selected aggregate callers
+
+For the same unit sink, `aggregate_unresolved` checks a wrapper with one
+blocked joint member and no other caller. A single-element vector or
+single-entry dictionary cannot determine either omitted slot by itself.
+With one independent literal aggregate, `aggregate_independent` instead
+checks the parameter and wrapper result against the complete type supplied
+by that caller, in either order. `member_clean` requires the same accepted
+sibling in the same position. For example, `{1: blocked}` together with
+`{1: "ok"}` supplies `Dict<Int, String>`, not the
+[reversed type](typing-fixtures/expressions/rejected/aggregate.pl).
+
+For a constructor, the observed singleton must identify `Some` or a local
+binary variant whose payloads are its two parameters in declaration order.
+The [result](typing-fixtures/expressions/accepted/aggregate.pl) retains the
+tag. Neither the observed type arguments nor the inferred wrapper context
+supply the missing member. Without a resolved singleton, with conflicting
+siblings or with additional callers, this comparison supplies no proof.
+
 ## Result evidence
 
 `flow_ok` and `flow_err` prefix the selected path with `payload(ok)` and

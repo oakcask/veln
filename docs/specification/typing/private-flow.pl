@@ -118,6 +118,10 @@ independent_member(G,I,Rules,F,N,T) :-
       \+ trie_lookup(I,inferred_result(D),_), \+ trie_lookup(I,binders(D),_),
       trie_lookup(I,signature(D),signature(Name,[],Wire,_)) ).
 
+compare_slot(G,_,_,Path,slot(V,Observed),supported) :-
+    trie_lookup(G,aggregate(V),Expected), !,
+    ( observed_type(Observed,Expected) -> true
+    ; invalid(Path,V,private_aggregate(Expected,Observed)) ).
 compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
     collection_result(G,I,Rules,F,T), !,
     ( observed_type(Observed,T) -> true
@@ -272,13 +276,51 @@ check_joint_sinks(G,Rules,I,Facts) :-
             trie_lookup(G,only(F),expr-Body), trie_lookup(I,node(Body),value(F,unit,_,_)),
             trie_lookup(G,uses(Name),Count),
             findall(C,(between(1,Count,J),trie_lookup(G,ref(Name,J),C)),Refs),
-            maplist(sink_argument(G,I,F),Refs,Args),
-            maplist(sink_input(G,I),Args,Inputs),
-            partition(blocked_wrapper,Inputs,Blocked,Clean), Blocked = [_|_],
-            once(derive(Rules,joint_context(Clean,T),_))),
-           ( maplist(blocked_wrapper,Blocked,Slots),
-             ( T == none -> maplist(exclude(G),[binding(K)|Slots])
-             ; maplist(expectation(G,T),[binding(K)|Slots]) ) )).
+            maplist(sink_argument(G,I,F),Refs,Args)),
+           check_sink(G,I,Rules,K,Args)).
+
+check_sink(G,I,Rules,K,Args) :-
+    ( maplist(sink_input(G,I),Args,Inputs),
+      partition(blocked_wrapper,Inputs,Blocked,Clean), Blocked = [_|_],
+      derive(Rules,joint_context(Clean,T),_) ->
+        maplist(blocked_wrapper,Blocked,Slots),
+        ( T == none -> maplist(exclude(G),[binding(K)|Slots])
+        ; maplist(expectation(G,T),[binding(K)|Slots]) )
+    ; aggregate_caller(G,I,Rules,Args,F,T) ->
+        ( T == none -> maplist(exclude(G),[binding(K),result(F)])
+        ; trie_insert(G,aggregate(binding(K)),T), trie_insert(G,aggregate(result(F)),T) )
+    ; true ).
+
+% One blocked wrapper and at most one independent caller. Do not use
+% expectations or the inferred type of either argument as a witness.
+aggregate_caller(G,I,Rules,Args,F,T) :-
+    ( Args = [_] ; Args = [_,_] ), select(A,Args,Other),
+    unique_wrapper(G,I,A,F,N),
+    aggregate_members(G,I,N,Shape,Ids), modeled_feature(aggregate(Shape,Ids)),
+    maplist(member_evidence(G),Ids,Es), maplist(clean_members(G,I,Shape),Other,Cs),
+    derive(Rules,aggregate_context(Shape,Es,Cs,T),_).
+
+member_evidence(G,N,E) :-
+    selected_input(G,N,Input),
+    ( Input = evidence([],joint(_),rejected) -> E = blocked
+    ; Input = evidence([],_,accepted), E = Input ).
+
+clean_members(G,I,Shape,N,Es) :-
+    aggregate_members(G,I,N,Shape,Ids), maplist(independent_literal(G),Ids,Es).
+
+aggregate_members(G,_,N,Shape,Ids) :- trie_lookup(G,collection(N),members(Shape,Ids)).
+aggregate_members(G,I,N,Shape,Ids) :-
+    trie_lookup(G,callee(N),C), \+ trie_lookup(I,decision(N),_),
+    trie_lookup(G,invocation(C),call(F,N,Ids,_)),
+    trie_lookup(I,node(C),value(F,name([V]),_,_)),
+    trie_lookup(I,node(N),value(F,call,_,singleton(Base,V))),
+    aggregate_shape(I,Base,V,Shape).
+
+% The singleton identifies the constructor, not its inferred arguments.
+% Only payloads in exact declaration order can determine these arguments.
+aggregate_shape(_,adt(builtin,'Option',[_]),'Some',some).
+aggregate_shape(I,adt(resolved(Id),_,[_,_]),V,variant(Id,V)) :-
+    trie_lookup(I,payloads(Id,V),descriptor(Id,V,_,Bs,Bs)).
 
 % A written unit return also permits a unit-valued tail. Unlike an
 % identity result, that context cannot constrain the omitted input.
@@ -293,14 +335,17 @@ blocked_wrapper(blocked(V),V).
 
 sink_input(G,_,A,E) :- independent_literal(G,A,E).
 sink_input(G,I,A,Input) :-
+    unique_wrapper(G,I,A,F,N),
+    selected_input(G,N,E),
+    ( E = evidence([],joint(_),rejected) -> Input = blocked(result(F))
+    ; E = evidence([],_,accepted), Input = E ).
+
+unique_wrapper(G,I,A,F,N) :-
     trie_lookup(G,callee(A),C), trie_lookup(G,invocation(C),call(_,A,[],_)),
     trie_lookup(I,decision(A),decision(Name,some(F),true,true,[])),
     trie_lookup(G,uses(Name),1), trie_lookup(G,ref(Name,1),C),
     trie_lookup(G,omitted(result(F)),true), \+ trie_lookup(I,binders(F),_),
-    trie_lookup(I,signature(F),signature(Name,[],_,_)), trie_lookup(G,tail(F),expr(N)),
-    selected_input(G,N,E),
-    ( E = evidence([],joint(_),rejected) -> Input = blocked(result(F))
-    ; E = evidence([],_,accepted), Input = E ).
+    trie_lookup(I,signature(F),signature(Name,[],_,_)), trie_lookup(G,tail(F),expr(N)).
 
 % Keep the rejected marker distinct from a scalar recovery type. Neither
 % the wrapper's inferred return nor the call's expected type is a premise.
