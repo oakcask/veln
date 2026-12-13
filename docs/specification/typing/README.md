@@ -587,6 +587,15 @@ initializer supplies valid inference evidence. For a [variadic parameter](typing
 `synth_variadic` wraps the signature's element type in compiler-owned `List`.
 For example, reading `xs: ...Int` gives `List<Int>`, not `Int`.
 
+In a match arm, `arm_unchanged_empty` and `arm_unchanged_distinct` keep a
+binding's original type when no enclosing arm can refine its root. An
+ordinary transparent local alias retains its source binding's key. A match on
+a computed expression does not refine a local root; a field path is treated
+conservatively as potentially affecting its entire root. Unknown roots and
+reads sharing a narrowed root are not certified by this comparison. The
+checker stores at most eight distinct known roots per nested scope, then
+leaves that scope unmodeled.
+
 For composite reads, `check_synth` also checks assignment at typed roots.
 For example, a read of `{a: Int, b: String}` can supply `{a: Int}` but the
 [reverse direction](typing-fixtures/expressions/rejected/locals.pl) fails.

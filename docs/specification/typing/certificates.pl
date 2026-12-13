@@ -15,6 +15,7 @@
 :- use_module('observed-types.pl').
 :- use_module('operator-certificates.pl').
 :- use_module('hole-certificates.pl').
+:- use_module('arm-read-certificates.pl').
 :- use_module('coverage-gaps.pl').
 :- use_module(library(assoc)).
 :- use_module(library(pairs)).
@@ -53,6 +54,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         mismatch(Path,Id,missing_root_node)
     ; Fact = signature(F,_,Params,Return,_,Failed) ->
         empty_assoc(Empty), foldl(parameter(Path),Params,Empty,Bindings),
+        index_parameter_roots(Index,F,Params),
         S = body(F,Return,Failed,Bindings), R = none, Updated = C
     ; Fact = root(F,_,Id) ->
         ( Sig = body(F,_,_,_) -> true ; mismatch(Path,Id,missing_signature) ),
@@ -61,7 +63,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         mark_scope(Index,Fact), S = Sig, R = none, Updated = C
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
         R = none, mark_scope(Index,Fact),
-        mark_arms(Index,Fact),
+        mark_arm_reads(Index,Fact),
         ( trie_lookup(Index,target(Id),Role) ->
             check_target(Rules,Index,Path,Role,Fact), Status = target
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
@@ -89,6 +91,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; classify(Rules,Model,Index,Path,Id,Fact,Sig,Pending,Status) ),
         ( Fact = node(Caller,Id,call,[Dest|_],_,_,_) -> mark_target(Index,Caller,Id,Dest,Status) ; true ),
         extend(Path,Pending,Fact,Sig,WithRoot),
+        remember_root(Index,Pending,Fact),
         ( WithRoot = body(Owner,Result,false,Before), Fact = node(Owner,_,_,_,_,_,_) ->
             pattern_bindings(Rules,Index,Fact,New), foldl(bind(Path),New,Before,After),
             S = body(Owner,Result,false,After)
@@ -189,22 +192,12 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
         ; Status = synthesized )
     ; Status = unsupported ).
 
-% Trees arrive in preorder. Pattern origins alone cannot tell which ADT
-% roots and aliases are narrowed, even in a nested arm's scrutinee.
-mark_arms(Index,node(_,Id,Kind,Children,_,_,_)) :-
-    ( trie_lookup(Index,arm(Id),_) -> Inside = Children
-    ; Kind == match, Children = [_|Arms] -> Inside = Arms
-    ; Inside = [] ),
-    maplist(mark_arm(Index),Inside).
-
-mark_arm(Index,Child) :- trie_insert(Index,arm(Child),true).
-
 composite_read(Rules,Index,Path,Id,K,Wire,Actual,Status) :-
     K = local(Key,_),
     ( Wire = rest(Element) -> Input = Element, Env = variadic(Key,T)
     ; Input = Wire, Env = bound(Key,T) ),
     ( Input = derived(T) -> Shape = T ; Shape = Input ),
-    ( trie_lookup(Index,arm(Id),_), refinable(Shape) -> Status = unsupported
+    ( refinable(Shape), \+ arm_keeps_binding(Rules,Index,Id,Key) -> Status = unsupported
     ; ( Input = derived(T) ; observed_type(Input,T) ), type_term(T) ->
         ( observed_type(Actual,Type), type_term(Type),
           outcome(Rules,synth(Env,local(Key),Type,row([],[])),accepted) -> Status = synthesized(Env)

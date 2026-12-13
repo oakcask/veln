@@ -2384,7 +2384,7 @@ restores the enclosing residual or singleton fact, and leaving the outer arm
 restores the declared field type. The root is identified by its resolved
 binding or module declaration, so a shadowing binding, a declaration in another
 package, a different root, or a different field sequence does not share the
-refinement. The checked
+refinement ([`arm_unchanged_empty`, `arm_unchanged_distinct`](typing/README.md#local-expression-certificates)). The checked
 [`adt-variant-refinement-match-field-path`](../../examples/specification/check/adt-variant-refinement-match-field-path/)
 case demonstrates constructor and residual arms, transparent root aliases,
 nested refinement, and restoration.
