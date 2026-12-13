@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v16.pl').
+:- use_module('typing-facts-v17.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -29,7 +29,7 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(15).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(16).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -49,10 +49,13 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(decompose(1,false,fields([binding(x,y)]))).",
         "fact(local_target(1,'')).", "fact(local_target(-1,x)).", "fact(local_target(1,2)).",
         "fact(helper(2,[])).", "fact(helper(1,'')).", "fact(reference(1,-1)).", "fact(value_instance(2,[int],int)).",
-        "fact(deferred(-1)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
+        "fact(deferred(-1)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
+        "fact(schema_operation(1,part,binary_decode(int),true)).",
+        "fact(schema_operation(1,part,refined_validate(int,record([])),false)).",
+        "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v16,_),_))]) :-
+        throws(error(domain_error(typing_facts_v17,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -82,6 +85,21 @@ test(selected_import_declarations) :-
     memberchk(decision(_,apply,some(Apply),true,true,_),Facts),
     memberchk(reference(_,Fixed),Facts),
     assertion(\+ ( member(node(Owner,_,_,_,_,_,_),Facts), memberchk(Owner-_,External) )).
+
+schema_operation_facts(Facts) :-
+    module_facts("schema Wire\n  format binary\n  tag: UInt8\nend\nschema Plain\n  value: Int\nend\ntype State\n  Ready\n  Closed\nend\nschema Refined\n  state: State::Ready\nend\nfn decode_it(view: ByteView, base: ByteOffset) -> DecodeStep<{tag: Int}>\n  decode Wire from view at base\nend\nfn encode_it(value: {tag: Int}) -> Result<ByteChunk, EncodeError>\n  encode Wire from value\nend\nfn neutral(value: {value: Int}) -> Result<{value: Int}, String>\n  encode Plain from value\nend\nfn validate_it(value: {state: State}, base: ByteOffset) -> Result<{state: State::Ready}, DecodeError>\n  validate Refined from value at base\nend\nfn wrong(view: ByteView) -> DecodeStep<{tag: Int}>\n  decode Wire from view at 0\nend\nfn unknown(view: ByteView, base: ByteOffset) -> DecodeStep<{tag: Int}>\n  decode Absent from view at base\nend\nfn bad_encode(value: {tag: Bool}) -> Result<ByteChunk, EncodeError>\n  encode Wire from value\nend\nfn bad_validate(value: {state: Int}, base: ByteOffset) -> Result<{state: State::Ready}, DecodeError>\n  validate Refined from value at base\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(resolved_schema_operation_shapes) :-
+    schema_operation_facts(Facts),
+    findall(Identity-Shape-Ok,member(schema_operation(_,Identity,Shape,Ok),Facts),Operations),
+    State = adt(resolved('State'),'State',[]),
+    Validation = refined_validate(record([state-State]),record([state-singleton(State,'Ready')])),
+    assertion(Operations == ['Wire'-binary_decode(record([tag-int]))-true,
+        'Wire'-binary_encode(record([tag-int]))-true, 'Plain'-neutral_encode(record([value-int]))-true,
+        'Refined'-Validation-true, 'Wire'-binary_decode(record([tag-int]))-false,
+        'Wire'-binary_encode(record([tag-int]))-false, 'Refined'-Validation-false]),
+    memberchk(signature(F,unknown,_,_,_,true),Facts), memberchk(node(F,N,decode,_,_,none,_),Facts),
+    assertion(\+ memberchk(schema_operation(N,_,_,_),Facts)).
 
 test(source_declarations) :-
     module_facts("type Chain<A, B>\n  More(x: B, y: Vec<A>, tail: Chain<A, B>)\n  Empty\nend\ntype Flag\n  On\n  Off\nend\n",Facts),
@@ -656,7 +674,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(16).'),
+    with_output_to(string(Text), (writeln('typing_facts(17).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
