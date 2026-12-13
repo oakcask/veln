@@ -62,3 +62,13 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Direct variant arguments
+
+Apply the [variant assignment table](../specification/types.md#compatibility-and-limits)
+to direct calls with identical resolved type arguments. Compare nominal owners,
+widen a singleton or proper finite subset to its base, and require inclusion for
+a refined expectation. A base cannot narrow. Distinguish a same-spelled foreign
+owner and reversed inclusion in fixtures, and mutate accepted and refused call
+facts. Do not infer variance when arguments differ. Keep the relation pure and
+project all premises so readers can inspect the subset test.
