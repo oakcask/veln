@@ -604,8 +604,10 @@ dependencies = [
 name = "veln-repo-typing-oracle"
 version = "0.1.0"
 dependencies = [
+ "veln-analysis",
  "veln-ast",
  "veln-diagnostics",
+ "veln-project",
  "veln-sema",
  "veln-source",
  "veln-syntax",

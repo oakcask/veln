@@ -8,7 +8,7 @@ use std::{
 use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
 use veln_sema::typing_oracle::observations::{
-    Body, Declaration, Evidence, Payload, observe_module, observe_prelude_scheme,
+    Body, Declaration, Evidence, ObservedType, Payload, observe_prelude_scheme, observe_source,
 };
 
 fn form(expr: &Expr, body: &Body) -> String {
@@ -92,6 +92,19 @@ fn nested_lets(out: &mut impl Write, lines: &[BodyLine]) -> io::Result<()> {
     Ok(())
 }
 
+// Dependency declarations live outside the wire range of every AST node.
+fn external_key(index: usize) -> u64 {
+    u64::from(u32::MAX) + 1 + index as u64
+}
+
+fn declaration_key(declaration: Declaration) -> Option<u64> {
+    match declaration {
+        Declaration::Source(id) => Some(id.as_u32().into()),
+        Declaration::External(index) => Some(external_key(index)),
+        Declaration::Prelude => None,
+    }
+}
+
 fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {
     let mut stack = vec![root];
     while let Some(e) = stack.pop() {
@@ -139,8 +152,12 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
         if let Some(helper) = b.prelude_helpers.get(&key) {
             writeln!(out, "fact(helper({id},{})).", atom(helper))?;
         }
-        if let Some(declaration) = b.function_references.get(&key) {
-            writeln!(out, "fact(reference({id},{})).", declaration.as_u32())?;
+        if let Some(key) = b
+            .function_references
+            .get(&key)
+            .and_then(|d| declaration_key(*d))
+        {
+            writeln!(out, "fact(reference({id},{key})).")?;
         }
         if let Some((arguments, callable)) = b.value_instances.get(&key) {
             writeln!(
@@ -167,8 +184,9 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                 "fact(decision({id},{},{},{},{},{args})).",
                 atom(&d.target),
                 match d.declaration {
-                    Some(Declaration::Local(key)) => format!("some({})", key.as_u32()),
                     Some(Declaration::Prelude) => "prelude".into(),
+                    Some(origin) =>
+                        format!("some({})", declaration_key(origin).expect("source key")),
                     None => "none".into(),
                 },
                 d.arity_matches,
@@ -245,11 +263,41 @@ fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
         parsed.diagnostics.len()
     )?;
     let m = veln_ast::lower_surface_ast(&parsed.tree);
-    observations(out, &m)
+    observations(out, &m, None)
 }
 
-fn observations(out: &mut impl Write, m: &veln_ast::SurfaceModule) -> io::Result<()> {
-    let (declarations, bodies) = observe_module(m);
+fn params(f: &veln_ast::Function, parameters: &[Option<ObservedType>]) -> String {
+    list(f.params.iter().enumerate().map(|(i, p)| {
+        format!(
+            "param({},{},{},{})",
+            atom(&p.node_id.display("param")),
+            atom(&p.name),
+            p.is_variadic,
+            opt(parameters.get(i).and_then(Option::as_ref))
+        )
+    }))
+}
+
+fn binders(out: &mut impl Write, id: u64, f: &veln_ast::Function) -> io::Result<()> {
+    if !f.type_binders.is_empty() || f.effect_binder.is_some() {
+        let names = list(f.type_binders.iter().map(|binder| atom(&binder.name)));
+        let effect = f.effect_binder.as_ref().map_or_else(
+            || "none".into(),
+            |binder| format!("some({})", atom(&binder.name)),
+        );
+        writeln!(out, "fact(binders({id},{names},{effect})).")?;
+    }
+    Ok(())
+}
+
+fn observations(
+    out: &mut impl Write,
+    m: &veln_ast::SurfaceModule,
+    file: Option<&veln_source::SourcePath>,
+) -> io::Result<()> {
+    let observed = observe_source(m, file);
+    let declarations = observed.types;
+    let bodies = observed.bodies;
     for declaration in declarations {
         let variants = list(declaration.variants.iter().map(|(name, fields)| {
             let payloads = list(fields.iter().map(|field| match field {
@@ -268,7 +316,7 @@ fn observations(out: &mut impl Write, m: &veln_ast::SurfaceModule) -> io::Result
     }
     let prelude = bodies
         .iter()
-        .flat_map(|b| b.decisions.values())
+        .flat_map(|(_, b)| b.decisions.values())
         .filter(|d| d.declaration == Some(Declaration::Prelude))
         .map(|d| d.target.as_str())
         .collect::<BTreeSet<_>>();
@@ -286,34 +334,33 @@ fn observations(out: &mut impl Write, m: &veln_ast::SurfaceModule) -> io::Result
             )?;
         }
     }
-    assert_eq!(m.functions.len(), bodies.len(), "missing body observation");
-    for (f, b) in m.functions.iter().zip(bodies) {
-        let id = f.node_id.as_u32();
-        let params = list(f.params.iter().enumerate().map(|(i, p)| {
-            format!(
-                "param({},{},{},{})",
-                atom(&p.node_id.display("param")),
-                atom(&p.name),
-                p.is_variadic,
-                opt(b.parameters.get(i).and_then(Option::as_ref))
-            )
-        }));
+    for external in observed.external {
+        let f = &m.functions[external.index];
+        let id = external_key(external.index);
         writeln!(
             out,
-            "fact(signature({id},{},{params},{},{},{})).",
+            "fact(external_signature({id},{},{},{},{},{})).",
+            atom(f.span.file.as_str()),
             atom(f.name.as_deref().unwrap_or_default()),
+            params(f, &external.parameters),
+            ty(&external.result),
+            atoms(&external.effects),
+        )?;
+        binders(out, id, f)?;
+    }
+    for (index, b) in bodies {
+        let f = &m.functions[index];
+        let id = f.node_id.as_u32();
+        writeln!(
+            out,
+            "fact(signature({id},{},{},{},{},{})).",
+            atom(f.name.as_deref().unwrap_or_default()),
+            params(f, &b.parameters),
             opt(b.result.as_ref()),
             atoms(&b.signature_effects),
             b.failed
         )?;
-        if !f.type_binders.is_empty() || f.effect_binder.is_some() {
-            let names = list(f.type_binders.iter().map(|binder| atom(&binder.name)));
-            let effect = f.effect_binder.as_ref().map_or_else(
-                || "none".into(),
-                |binder| format!("some({})", atom(&binder.name)),
-            );
-            writeln!(out, "fact(binders({id},{names},{effect})).")?;
-        }
+        binders(out, id.into(), f)?;
         if matches!(f.kind, veln_ast::FunctionKind::Function)
             && matches!(f.visibility, veln_ast::Visibility::Private)
         {
@@ -336,10 +383,14 @@ fn observations(out: &mut impl Write, m: &veln_ast::SurfaceModule) -> io::Result
     }
     let absent = Body::default();
     for value in &m.module_values {
-        tree(out, value.node_id.as_u32(), &value.initializer, &absent)?;
+        if file.is_none_or(|path| &value.span.file == path) {
+            tree(out, value.node_id.as_u32(), &value.initializer, &absent)?;
+        }
     }
     for clause in m.handlers.iter().flat_map(|h| &h.operation_clauses) {
-        tree(out, clause.node_id.as_u32(), &clause.body, &absent)?;
+        if file.is_none_or(|path| &clause.body.span.file == path) {
+            tree(out, clause.node_id.as_u32(), &clause.body, &absent)?;
+        }
     }
     writeln!(out, "fact(end_source).")
 }
@@ -401,11 +452,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(13).")?;
+        writeln!(out, "typing_facts(14).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
-        return observations(&mut out, &module).and_then(|()| out.flush());
+        return observations(&mut out, &module, None).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(13).")?;
+    writeln!(out, "typing_facts(14).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -415,5 +466,30 @@ pub fn run(mode: &str) -> io::Result<()> {
             ));
         }
     }
+    out.flush()
+}
+
+/// Resolve the dependency environment once, then export one source namespace.
+pub fn project(root: &str, file: &str) -> io::Result<()> {
+    let project = veln_project::Project::discover(root, &[])?;
+    let path = veln_source::SourcePath::new(file);
+    let source = project
+        .files
+        .iter()
+        .find(|source| source.path() == &path)
+        .ok_or_else(|| {
+            io::Error::other("Select a project-relative Veln source file discovered under ROOT")
+        })?;
+    let parsed = veln_syntax::parse(source);
+    let (module, _) = veln_analysis::load_surface_module(&project);
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    writeln!(out, "typing_facts(14).")?;
+    writeln!(
+        out,
+        "fact(source({},{})).",
+        atom(path.as_str()),
+        parsed.diagnostics.len()
+    )?;
+    observations(&mut out, &module, Some(&path))?;
     out.flush()
 }

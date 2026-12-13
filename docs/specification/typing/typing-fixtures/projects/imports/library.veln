@@ -1,0 +1,11 @@
+pub fn fixed(value: Int) -> Int
+	value
+end
+
+pub fn apply<T, effect E>(callback: fn(T) -> T effects [...E], value: T) -> T effects [...E]
+	callback(value)
+end
+
+pub fn shadow(value: Int) -> Int
+	value
+end

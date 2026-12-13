@@ -68,9 +68,11 @@ to arm-local refinements and completed monotypes for
 pending dictionary and function initializers. Extend root checks to unequal source arguments when variance is available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
-to unequal source ADT arguments and inferred callback results after recovery. Cover nominal effects and
-open rows when facts identify their owners and binders. Keep calls without
-an identified declaration distinct from checked direct calls.
+to inferred callback results after recovery. Use project declaration inputs
+for qualified imports and measure imported calls separately from standalone
+sources. Cover nominal effects and open rows when facts identify their owners
+and binders. Keep calls without an identified declaration distinct from
+checked direct calls.
 
 Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance beyond [recovered primitive contexts](../specification/typing/README.md#recovered-parameter-context),
 refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,

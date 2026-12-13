@@ -88,8 +88,8 @@ impl FunctionChecker<'_> {
                 crate::types::signatures::FunctionLowering::Declared
             )
         {
-            body.function_references
-                .insert(expr.node_id, function.declaration().node_id);
+            let declaration = function.declaration();
+            body.reference(expr.node_id, declaration.node_id, &declaration.span);
         }
         let joint_scheme = !function.type_parameters.is_empty()
             && generic::in_local_scheme_scope(function, self.environment)

@@ -5,8 +5,10 @@ version.workspace = true
 publish = false
 
 [dependencies]
+veln-analysis.workspace = true
 veln-ast.workspace = true
 veln-diagnostics.workspace = true
+veln-project.workspace = true
 veln-source.workspace = true
 veln-syntax.workspace = true
 veln-sema = { workspace = true, features = ["typing-oracle"] }

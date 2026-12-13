@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v13.pl').
+:- use_module('typing-facts-v14.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -12,6 +12,15 @@ module_facts(Source, Facts) :-
           read_term(Out,end_of_file,[]) ),
         (close(Out), process_wait(Pid,exit(0)))).
 
+project_facts(Facts) :-
+    process_create('target/debug/veln-repo-typing-oracle',
+                   ['--project-facts','docs/specification/typing/typing-fixtures/projects/imports','app.veln'],
+                   [stdout(pipe(Out)), process(Pid)]),
+    setup_call_cleanup(true,
+        ( read_header(Out), read_fact(Out,source('app.veln',0)),
+          module_body(Out,Facts), read_term(Out,end_of_file,[]) ),
+        (close(Out), process_wait(Pid,exit(0)))).
+
 module_body(Out,Facts) :-
     read_fact(Out,Fact),
     ( Fact == end_source -> Facts = []
@@ -20,7 +29,7 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(12).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(13).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -29,6 +38,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
+        "fact(external_signature(1,'',f,[],int,[])).",
+        "fact(external_signature(1,other,f,[param(x,x,false,none)],int,[])).",
         "fact(prelude_scheme(a,[x,x],none,fn([],none,int,effects([])))).",
         "fact(prelude_scheme(a,[x],some(1),fn([],none,int,effects([])))).",
         "fact(prelude_scheme(a,[x],none,int)).",
@@ -41,7 +52,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(deferred(-1)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v13,_),_))]) :-
+        throws(error(domain_error(typing_facts_v14,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -57,6 +68,20 @@ test(local_callable_target) :-
     Targets = [A-P,B-G], P \== G,
     memberchk(node(F,A,name([f]),[],none,none,[]),Facts),
     memberchk(node(F,B,name([g]),[],none,none,[]),Facts).
+
+test(selected_import_declarations) :-
+    project_facts(Facts),
+    findall(D-Name,member(external_signature(D,'library.veln',Name,_,_,_),Facts),External),
+    assertion(External = [_,_]), External = [Fixed-fixed,Apply-apply],
+    memberchk(external_signature(Apply,'library.veln',apply,
+        [param(_,callback,false,fn([T],none,T,effects(['...E']))),param(_,value,false,T)],T,['...E']),Facts),
+    assertion(T = rigid(_,'T')),
+    memberchk(binders(Apply,['T'],some('E')),Facts),
+    memberchk(signature(Local,shadow,_,bool,[],false),Facts),
+    memberchk(decision(_,shadow,some(Local),true,true,_),Facts),
+    memberchk(decision(_,apply,some(Apply),true,true,_),Facts),
+    memberchk(reference(_,Fixed),Facts),
+    assertion(\+ ( member(node(Owner,_,_,_,_,_,_),Facts), memberchk(Owner-_,External) )).
 
 test(source_declarations) :-
     module_facts("type Chain<A, B>\n  More(x: B, y: Vec<A>, tail: Chain<A, B>)\n  Empty\nend\ntype Flag\n  On\n  Off\nend\n",Facts),
@@ -603,10 +628,22 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(13).'),
+    with_output_to(string(Text), (writeln('typing_facts(14).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
+
+test(imported_calls_and_function_values) :-
+    project_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 2")),
+    assertion(sub_string(Summary,_,_,_,"refused call: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized name: 2")).
+
+test(corrupt_import_declaration,
+     [throws(error(invalid_certificate(test,_,reference(_,_,_)),_))]) :-
+    project_facts(Facts),
+    selectchk(external_signature(D,F,fixed,Ps,int,[]),Facts,external_signature(D,F,fixed,Ps,bool,[]),Changed),
+    certificate(Changed,_).
 
 test(body_tails_from_source) :-
     module_facts("fn block(x: Int) -> Int\n  begin\n    false\n    x\n  end\nend\nfn choose(b: Bool) -> ()\n  if b\n    let x = 1\n  else\n    defer ()\n  end\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
