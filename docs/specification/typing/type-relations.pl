@@ -172,3 +172,9 @@ rule(synth_dictionary, synth([],dict([K|Ks],[V|Vs]),adt(builtin,'Dict',[K,V]),ro
      [same_elements(Ks,K),same_elements(Vs,V)]).
 rule(check_dictionary, check([],dict(Ks,Vs),adt(builtin,'Dict',[K,V]),row([],[])),
      [same_elements(Ks,K),same_elements(Vs,V)]).
+
+% The final alternative includes implicit Unit when there is no else.
+rule(synth_conditional, synth([],conditional(Cs,Ts,Last),Last,row([],[])),
+     [same_elements(Cs,bool),same_elements(Ts,Last)]).
+rule(check_conditional, check([],conditional(Cs,Ts,T),T,row([],[])),
+     [same_elements(Cs,bool),same_elements(Ts,T)]).

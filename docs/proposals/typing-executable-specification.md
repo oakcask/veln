@@ -53,12 +53,3 @@ function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-### Conditional expressions
-
-Use the [conditional rules](../specification/types.md#inference-rules) to
-check `Bool` at every condition and distinguish a final `else` from the
-implicit unit alternative. Check scalar results and identical stable branch
-types against the branch observations. Test explicit and omitted alternatives,
-wrong expected types, failed conditions and corruption of a later condition.
-Branch body tail classification needs statement facts, not just a child list.
