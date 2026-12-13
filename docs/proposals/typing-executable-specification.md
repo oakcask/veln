@@ -53,3 +53,14 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+## Simultaneous ordinary substitutions
+
+For ordinary-only direct calls, match every declared name in order to one
+rigid identity in the selected signature. Substitute all committed arguments
+simultaneously, including inside nominal types. Sequential replacement could
+rewrite a caller's own rigid type. Require an exact witness for **each**
+inferred binder or check each primitive written argument. Check reversed
+first-use order, nested and repeated uses, a swapped argument list, and a
+missing witness. Leave unused binders, ambiguous identities and incomplete
+signatures unmodeled. Report the corpus and ledger deltas.
