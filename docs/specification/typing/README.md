@@ -223,11 +223,13 @@ ordinary arguments and effect substitutions, never a trial solution.
 ## Versioned typing facts
 
 After building the repository tool, pipe a single UTF-8 module to
-`target/debug/veln-repo-typing-oracle --facts`. To validate all tracked inputs
-instead, run from the repository root:
+`target/debug/veln-repo-typing-oracle --facts`. For all tracked inputs, use
+[the certificate command](#local-expression-certificates), which validates
+the stream while checking nodes. To test the reader and round trip separately,
+run from the repository root:
 
 ```sh
-target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -g check_corpus -t halt
+swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
 The [version 1 reader](typing-facts-v1.pl) reads `typing_facts(1).` followed
@@ -268,7 +270,7 @@ stable for identical inputs, not across source edits.
 Run the [certificate checker](certificates.pl) on the same versioned stream:
 
 ```sh
-target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -- --certificates
+target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-executable.pl -t halt -- --certificates
 ```
 
 For the [literal forms](typing-fixtures/expressions/accepted/literals.pl),

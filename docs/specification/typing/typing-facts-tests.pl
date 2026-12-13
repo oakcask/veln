@@ -41,12 +41,6 @@ test(module_round_trip) :-
 
 :- end_tests(typing_facts).
 
-check_corpus :-
-    fold_corpus(user_input, ignore_fact, [], [], totals(Cases,Sources,Nodes)),
-    format('Validated typing_facts(1): ~d cases, ~d sources, ~d expressions.~n', [Cases,Sources,Nodes]).
-
-ignore_fact(_, State, State).
-
 :- use_module('certificates.pl').
 :- use_module('typing-model.pl').
 :- use_module('typing-rules-export.pl').
