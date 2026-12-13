@@ -60,3 +60,11 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Selected aggregate callers
+
+Extend the closed unit sink comparison to a selected joint callback in
+one vector element, dictionary key or value, or constructor argument.
+Check a clean caller independently of wrapper expectations, and distinguish
+no caller from incomplete or conflicting evidence. Include both orders
+and corrupt the wrapper and caller signatures independently.
