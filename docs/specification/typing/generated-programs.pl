@@ -23,6 +23,7 @@ generate(Depth,Seed) :-
     check_operator_programs(Rules),
     check_pipeline_programs(Rules),
     check_hole_programs(Rules),
+    check_stdio_programs(Rules),
     check_arm_read_programs(Rules),
     check_perform_programs(Rules),
     check_private_explicit_programs(Rules),
@@ -35,6 +36,19 @@ generate(Depth,Seed) :-
     check_value_variance_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
+
+check_stdio_programs(Rules) :-
+    forall(member(T-Text,[string-"\"hello\"",int-"7"]),
+        ( once(derive(Rules,runtime_signature([stdio,println],Ps,R,[stdio]),_)),
+          Row = row([ref(builtin,stdio)],[]),
+          ( once(derive(Rules,synth(direct(println,Ps,R,Row),call(println,[arg(T,accepted)]),R,Row),_)) ->
+              Rejected = false, Admitted = true, Effects = [stdio]
+          ; Rejected = true, Admitted = false, Effects = [] ),
+          format(string(Source),'fn sample() -> () effects [stdio]~n\tstdio::println(~s)~nend~n',[Text]),
+          ( observe(Source,Rejected,Facts),
+            memberchk(decision(N,'stdio::println',runtime,true,Admitted,[_]),Facts),
+            memberchk(node(_,N,call,_,_,Wire,Effects),Facts), observed_type(Wire,R) -> true
+          ; throw(error(generated_stdio_mismatch(T,Source),_)) ) )).
 
 % Qualifiers are resolved before typing. Vary the prefix length but keep
 % the declaration leaf fixed, then mutate the leaf or add a value type.
