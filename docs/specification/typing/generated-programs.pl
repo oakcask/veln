@@ -1,0 +1,147 @@
+:- module(generated_programs,[generate/2]).
+:- use_module(library(process)).
+:- use_module(library(random)).
+:- use_module('typing-rules-export.pl').
+:- use_module('typing-model.pl').
+:- use_module('typing-facts-v8.pl').
+:- ensure_loaded('../source-surface-executable.pl').
+
+% The algorithm chooses a finite grammar and clause order. Types, including
+% the intermediate record and identity instances, come from the rule data.
+generate(Depth,Seed) :-
+    between(0,4,Depth), integer(Seed), set_random(seed(Seed)),
+    set_prolog_flag(occurs_check,true),
+    read_rules('docs/specification/typing/type-relations.pl',Source),
+    index_rules(Source,Rules), include(literal_rule,Source,Leaves),
+    random_permutation(Leaves,Shuffled),
+    findall(T-E,(derive(Shuffled,synth([],E,T,row([],[])),_),scalar(T,_,_)),Literals),
+    length(Literals,3),
+    forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
+    format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
+
+literal_rule(rule(_,synth(_,literal(_),_,_),_)).
+scalar(int,"Int","42").
+scalar(string,"String","\"ok\"").
+scalar(bool,"Bool","true").
+
+level(Rules,Seed,N,Literals) :-
+    length(Steps,N),
+    forall(maplist(choice([field,explicit,inferred]),Steps),
+        ( random_member(T-E,Literals),
+          run_case(Rules,Seed,scalar(T,E),Steps) )),
+    forall(maplist(choice([alias,select,destructure]),Steps),
+        run_case(Rules,Seed,private,Steps)).
+
+choice(Options,Step) :- random_permutation(Options,Order), member(Step,Order).
+
+run_case(Rules,Seed,Family,Steps) :-
+    ( failure(Rules,Family,Steps,Kind,_) ->
+        once((subsequence(Steps,Small),failure(Rules,Family,Small,Kind,Source))),
+        format(user_error,'Generated ~w mismatch (seed ~d, ~p). Compare this reduced source with types.md and the model before correcting the compiler or rule:~n~s~n',[Kind,Seed,Small,Source]),
+        throw(error(generated_mismatch(Seed,Family,Small,Kind),_))
+    ; true ).
+
+% Increasing size, including the original, so a different failure cannot
+% replace the one being minimized.
+subsequence(Steps,Small) :- length(Steps,N), between(0,N,M), length(Small,M), keep(Steps,Small).
+keep(_,[]).
+keep([X|Xs],[X|Ys]) :- keep(Xs,Ys).
+keep([_|Xs],Ys) :- Ys = [_|_], keep(Xs,Ys).
+
+failure(Rules,scalar(T,E),Steps,Kind,Source) :-
+    ( Kind = acceptance, Leaf = E, Expected = false
+    ; Kind = mutation, once((scalar(Other,_,_),Other \== T)), Leaf = literal(Other), Expected = true ),
+    scalar(T,Type,_), Leaf = literal(L), scalar(L,_,Value),
+    foldl(render(Type),Steps,Value,Expression),
+    format(string(Source),'fn ident<T>(x: T) -> T~n\tx~nend~n~nfn sample() -> ()~n\tlet result = ~s~n\tlet checked: ~s = result~n\t()~nend~n',[Expression,Type]),
+    ( once(typed(Rules,Steps,Leaf,T)) -> Model = false ; Model = true ),
+    ( Model \== Expected -> true
+    ; \+ (observe(Source,Model,Facts), ( Model == true -> true ; sample(Facts,T) )) ).
+failure(Rules,private,Steps,Kind,Source) :-
+    foldl(carry,Steps,state(0,"","renamed<Int, Missing>(42)",[]),state(_,Lines,Arg,Path)),
+    private_source(Lines,Arg,normal,normal,Original),
+    E = evidence([],int,rejected),
+    ( \+ foldl(transport(Rules),Path,E,E) -> Kind = transport, Source = Original
+    ; derive(Rules,constraint(E,_),_) -> Kind = constraint, Source = Original
+    ; observe(Original,true,Base), relay(Base,normal,Decisions) ->
+        Kind = permutation,
+        member(Decl-Calls,[normal-reversed,reversed-normal,reversed-reversed]),
+        private_source(Lines,Arg,Decl,Calls,Changed),
+        \+ (observe(Changed,true,Other),relay(Other,Calls,Decisions)),
+        format(string(Source),'~s~nPermuted:~n~s',[Original,Changed])
+    ; Kind = evidence, Source = Original ).
+
+typed(Rules,Steps,Leaf,T) :-
+    derive(Rules,synth([],Leaf,Initial,row([],[])),_),
+    foldl(step(Rules,T),Steps,Initial,Result),
+    derive(Rules,check(bound(output,Result),local(output),T,row([],[])),_).
+
+step(R,_,field,A,B) :-
+    derive(R,synth([],fields([value-A]),Record,row([],[])),_),
+    derive(R,synth(Record,field(value),B,row([],[])),_).
+step(R,T,explicit,A,B) :- identity(R,T,A,B).
+step(R,_,inferred,A,B) :- identity(R,A,A,B).
+identity(R,X,A,B) :-
+    Binder = rigid(sample,'T'),
+    derive(R,instantiate(Binder,X,Binder,P),_),
+    derive(R,synth(direct(1,[P],P),call(1,[arg(A,accepted)]),B,row([],[])),_).
+
+render(_,field,X,Y) :- format(string(Y),'{ value: ~s }.value',[X]).
+render(T,explicit,X,Y) :- format(string(Y),'ident<~s>(~s)',[T,X]).
+render(_,inferred,X,Y) :- format(string(Y),'ident(~s)',[X]).
+
+sample(Facts,T) :-
+    memberchk(signature(F,sample,[],unit,[],false),Facts),
+    memberchk(root(F,let(binding(_,result),none),N),Facts),
+    memberchk(node(F,N,_,_,none,T,[]),Facts).
+
+carry(Kind,state(N,Lines,X,Before),state(M,More,Y,After)) :-
+    M is N+1, format(string(Y),'v~d',[M]),
+    carrier(Kind,X,Y,Line,Path), string_concat(Lines,Line,More),
+    append(Before,Path,After).
+transport(R,Kind,E,F) :- derive(R,transport(Kind,E,F),_).
+carrier(alias,X,Y,Line,[alias]) :- format(string(Line),'\tlet ~s = ~s~n',[Y,X]).
+carrier(select,X,Y,Line,[member(bad),select(bad),alias]) :-
+    format(string(Line),'\tlet ~s = { bad: ~s, good: "ok" }.bad~n',[Y,X]).
+carrier(destructure,X,Y,Line,[member(bad),select(bad),destructure]) :-
+    format(string(Line),'\tlet { bad: ~s } = { bad: ~s, good: "ok" }~n',[Y,X]).
+
+private_source(Lines,Arg,Decl,Calls,Source) :-
+    Producer = "fn renamed<T, U>(x: T) -> T\n\tx\nend\n\n",
+    Relay = "fn relay(value)\n\tvalue\nend\n\n",
+    order(Decl,Producer,Relay,Defs),
+    format(string(Bad),'\trelay(~s)~n',[Arg]), order(Calls,Bad,"\trelay(\"ok\")\n",Uses),
+    format(string(Source),'~sfn run() -> ()~n~s~s\t()~nend~n',[Defs,Lines,Uses]).
+order(normal,A,B,C) :- string_concat(A,B,C).
+order(reversed,A,B,C) :- string_concat(B,A,C).
+
+% Match the two calls by their known permutation, not by sorting decisions:
+% swapping the status of the producer and the clean input must fail.
+relay(Facts,Order,decisions(Bad,Clean,Producer)) :-
+    memberchk(signature(F,relay,[param(_,value,false,string)],string,[],false),Facts),
+    memberchk(signature(P,renamed,_,_,_,_),Facts),
+    findall(call(Arity,Ok,Status,Expected,Actual,Result,Effects),
+        ( member(decision(N,relay,some(F),Arity,Ok,[evidence(A,Status)]),Facts),
+          memberchk(node(_,N,call,[_,A],_,Result,Effects),Facts),
+          memberchk(node(_,A,_,_,Expected,Actual,_),Facts) ),Calls),
+    ( Order == normal -> Calls = [Bad,Clean] ; Calls = [Clean,Bad] ),
+    Bad = call(true,false,rejected,_,_,_,_), Clean = call(true,true,accepted,_,string,string,[]),
+    memberchk(decision(_,renamed,some(P),ArityP,OkP,[evidence(_,StatusP)]),Facts),
+    Producer = call(ArityP,OkP,StatusP).
+
+observe(Source,Rejected,Facts) :-
+    once(parse_source_text(Source)),
+    process_create('target/debug/veln-repo-typing-oracle',['--generated'],
+                   [stdin(pipe(In)),stdout(pipe(Out)),process(Pid)]),
+    setup_call_cleanup(true,
+        ( setup_call_cleanup(true,write(In,Source),close(In)),
+          read_term(Out,Status,[]),
+          ( Status == end_of_file -> fail ; true ),
+          read_header(Out), read_fact(Out,source('stdin.veln',0)),
+          read_body(Out,Facts), read_term(Out,end_of_file,[]) ),
+        ( close(Out), process_wait(Pid,Exit) )),
+    Exit == exit(0), Status == rejected(Rejected).
+
+read_body(Stream,Facts) :-
+    read_fact(Stream,Fact),
+    ( Fact == end_source -> Facts = [] ; Facts = [Fact|Rest], read_body(Stream,Rest) ).

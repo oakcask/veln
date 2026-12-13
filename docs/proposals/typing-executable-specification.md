@@ -62,16 +62,3 @@ composite slots, constructor and collection members, deferred scopes and postfix
 propagation. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Generated scalar programs
-
-Use bounded reverse synthesis to generate scalar expressions in a fixed
-identity-function environment, with record selection and generic calls.
-Compare inferred types and compiler acceptance. Replace one leaf, retain only
-model-rejected mutations, and require compiler rejection. Compose selected
-carriers around an unresolved producer and permute calls and declarations;
-compare relay signatures and the corresponding decision observations without
-source IDs or top-level order. Require grammar acceptance and canonical
-formatting even for rejected inputs. Report seed and smallest failing carrier
-subsequence. Run shallow seeded checks on pull requests and deeper multi-seed
-checks on a schedule, with explicit time and depth limits.
