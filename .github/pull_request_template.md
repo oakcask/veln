@@ -1,5 +1,7 @@
 <!--
 Follow .agents/skills/change-rationale-writing/SKILL.md when writing this pull request description.
+For existing-behavior corrections and invariant evidence, see
+.agents/skills/change-rationale-writing/references/pull-request-descriptions.md.
 -->
 
 ## Intent
