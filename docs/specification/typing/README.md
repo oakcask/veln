@@ -501,8 +501,13 @@ each branch value are not established by this judgement.
 For [result propagation](../types.md#result-propagation), `synth_try`
 projects the exact success type even from an `Err` singleton. `try_error`
 also checks error assignment. The [certificate](propagation-certificates.pl)
-requires a complete enclosing `Result` and an equal error type or two
-primitive errors. Incompatible errors require a failed body. A success
+requires a complete enclosing `Result` and uses the [direct argument
+comparison](#direct-calls) from the operand error to the enclosing error.
+For example, `{a: Int, b: Bool}` can propagate to `{a: Int}`, but the
+[reverse fails even for `Ok`](typing-fixtures/expressions/rejected/propagation.pl).
+Unequal source type arguments without variance evidence remain
+[unsupported](typing-fixtures/expressions/unmodeled/propagation.pl).
+Incompatible errors require a failed body. A success
 expectation supplies the first argument of the operand expectation, with
 the enclosing error as its second. No effect belongs to projection itself.
 

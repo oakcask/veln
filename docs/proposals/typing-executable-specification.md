@@ -49,7 +49,7 @@ an identified declaration distinct from checked direct calls.
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
 refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
-nonexact function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and source constructor pattern bindings.
+nonexact function values, source and nonexact constructors, deferred propagation and propagation requiring source variance, heterogeneous match joins and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 
@@ -62,11 +62,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Structural propagation errors
-
-Extend `try_error` to the assignment domain of a direct call argument.
-The operand error is the source and the enclosing error is the target,
-even on a refined `Ok`. Test width, nominal ownership, and the reverse
-comparison. Distinguish a failed assignment from unavailable variance
-metadata. Keep deferred-scope restrictions separate from error compatibility.
