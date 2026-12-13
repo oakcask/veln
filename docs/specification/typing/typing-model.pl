@@ -71,7 +71,7 @@ outcome(Rules, Goal, Outcome) :-
 
 valid_evidence(evidence(P,T,S)) :- modeled_feature(evidence(P,T,S)).
 
-carrier(K) :- memberchk(K,[alias,destructure,match_binding,block,conditional,arm,wrapper,parameter,result]).
+carrier(K) :- memberchk(K,[alias,destructure,match_binding,ok,err,try,block,conditional,arm,wrapper,parameter,result]).
 carrier(member(K)) :- atom(K).
 carrier(select(K)) :- atom(K).
 

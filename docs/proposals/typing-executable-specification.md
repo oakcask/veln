@@ -63,16 +63,10 @@ propagation. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
 
-## Result success selection
+## Compare Result success selection
 
-Model `Ok` payload storage and postfix `?` as a pair of inverse selected
-path steps. As for an annotated saved constructor and a payload pattern,
-writing the enclosing `Result` type supplies its shape but cannot independently
-certify its success payload. The alternative, treating the annotation as an
-accepted payload, makes signature inference depend on whether the same
-selection uses a pattern or `?`. Do not change whole-value annotation evidence
-or the error compatibility check. Keep `Err` distinct from `Ok` even though
-each has one argument. Require a refused explicit producer, a clean payload,
-both caller orders, an omitted relay parameter and return, and an independent
-comparison of those slots. Keep the compiler correction separate from the
-executable rules.
+Use the [selected success rules](../specification/typing/README.md#result-evidence)
+to compare saved `Ok` payload constraints across postfix `?` with the published
+private signatures. Correct the annotated-local case independently. Check the
+rejected producer, a clean payload and both caller orders, including mutations
+of the omitted relay parameter and return.

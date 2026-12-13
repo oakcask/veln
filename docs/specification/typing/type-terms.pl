@@ -46,7 +46,7 @@ modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
 modeled_feature(literal(Form)) :- primitive(Form).
 modeled_feature(evidence(P,T,S)) :-
-    is_list(P), length(P,N), N =< 8, maplist(atom,P), primitive(T),
+    is_list(P), length(P,N), N =< 8, maplist(evidence_step,P), primitive(T),
     memberchk(S,[accepted,rejected,recovery]).
 modeled_feature(conditional(Cs,Ts)) :- maplist(primitive,Cs), modeled_feature(elements(Ts)).
 modeled_feature(elements(Ts)) :- maplist(primitive,Ts).
@@ -127,3 +127,6 @@ modeled_template(B,adt(_,_,As)) :- maplist(modeled_template(B),As).
 
 binding_step(field(K)) :- atom(K).
 binding_step(payload(V,I)) :- memberchk(V,['Some','Ok','Err','Cons']), memberchk(I,[only,head,tail]).
+
+evidence_step(Field) :- atom(Field).
+evidence_step(payload(K)) :- memberchk(K,[ok,err]).

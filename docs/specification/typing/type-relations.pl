@@ -356,3 +356,8 @@ rule(reject_alternatives, alternatives([E|Rest],E),
      [refused_inputs([E|Rest]),same_witnesses(Rest,E)]).
 rule(same_end, same_witnesses([],_), []).
 rule(same_next, same_witnesses([E|Rest],E), [same_witnesses(Rest,E)]).
+
+% A success payload is not the whole Result or a record field of the same name.
+rule(flow_ok, transport(ok,evidence(P,T,S),evidence([payload(ok)|P],T,S)), []).
+rule(flow_err, transport(err,evidence(P,T,S),evidence([payload(err)|P],T,S)), []).
+rule(flow_try, transport(try,evidence([payload(ok)|P],T,S),evidence(P,T,S)), []).
