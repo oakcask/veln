@@ -35,7 +35,7 @@ not prove equivalence or cover other type forms.
 Use one ground `divergence(Input, Model, Compiler, Class, Reason, Tracking)`
 term per exception in `known-divergences.pl`. `Input` is the reproducing
 resolved judgement. Record both exact outcomes, a class (`model`, `compiler`
-or `ambiguous`), a nonempty reason and a tracking issue URL. Fail CI on a
+or `ambiguous`), a nonempty reason and a tracking Veln pull request URL. Fail CI on a
 new or changed difference, duplicate key, missing comparison or stale entry,
 including an input that now agrees. Test each failure with a synthetic result
 set. Correct the side that contradicts the prose in a separate change; clarify
