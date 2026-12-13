@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v15.pl').
+:- use_module('typing-facts-v16.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -29,7 +29,7 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(14).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(15).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -52,7 +52,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(deferred(-1)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v15,_),_))]) :-
+        throws(error(domain_error(typing_facts_v16,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -628,7 +628,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(15).'),
+    with_output_to(string(Text), (writeln('typing_facts(16).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -700,6 +700,26 @@ test(operator_result_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
+
+perform_inputs(Facts) :-
+    module_facts("effect Supply\n  sample(x: Int) -> Int\nend\nfn good() -> Int\n  perform Supply::sample(1)\nend\nfn wrong_type() -> Int\n  perform Supply::sample(true)\nend\nfn wrong_arity() -> Int\n  perform Supply::sample()\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Bool\n  1\nend\n",Facts).
+
+test(perform_from_source) :-
+    perform_inputs(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted perform: 1")),
+    assertion(sub_string(Summary,_,_,_,"refused perform: 2")).
+
+test(corrupt_perform, [forall(member(Corruption,[result,effect,admission])),
+    throws(error(invalid_certificate(test,_,_),_))]) :-
+    perform_inputs(Facts),
+    once((member(OldDecision,Facts), OldDecision = performed(N,'Supply',sample,[int],int,true),
+          member(OldNode,Facts), OldNode = node(F,N,Kind,Args,E,int,['Supply']))),
+    ( Corruption == admission -> Old = OldDecision, New = performed(N,'Supply',sample,[int],int,false)
+    ; Old = OldNode,
+      ( Corruption == effect -> New = node(F,N,Kind,Args,E,int,['Other'])
+      ; New = node(F,N,Kind,Args,E,bool,['Supply']) ) ),
+    append(Prefix,[Old|Suffix],Facts), !,
+    append(Prefix,[New|Suffix],Changed), certificate(Changed,_).
 
 arm_root_inputs(Facts) :-
     module_facts("type State\n  Ready\n  Closed\nend\nfn pick(subject: State, other: State) -> State\n  let alias = subject\n  match alias\n    Ready => other\n    Closed => subject\n  end\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Bool\n  1\nend\n",Facts).

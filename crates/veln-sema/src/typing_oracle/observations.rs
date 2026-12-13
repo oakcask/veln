@@ -56,6 +56,35 @@ pub struct Instance {
     pub result: ObservedType,
 }
 
+#[derive(Debug)]
+pub struct Performed {
+    pub effect: String,
+    pub name: String,
+    pub parameters: Vec<ObservedType>,
+    pub result: ObservedType,
+    pub admitted: bool,
+}
+
+impl Performed {
+    pub(crate) fn resolved(
+        effect: &str,
+        operation: &crate::types::signatures::EffectOperationSignature,
+        admitted: bool,
+    ) -> Option<Self> {
+        Some(Self {
+            effect: effect.to_owned(),
+            name: operation.name.clone(),
+            parameters: operation
+                .params
+                .iter()
+                .map(ObservedType::ground)
+                .collect::<Option<_>>()?,
+            result: ObservedType::ground(&operation.return_type)?,
+            admitted,
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct Body {
     pub expressions: HashMap<NodeId, Expression>,
@@ -69,6 +98,7 @@ pub struct Body {
     pub function_references: HashMap<NodeId, Declaration>,
     pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
     pub decisions: HashMap<NodeId, Decision>,
+    pub performed: HashMap<NodeId, Performed>,
     pub instances: HashMap<NodeId, Instance>,
     pub effects: HashMap<NodeId, Vec<String>>,
     pub parameters: Vec<Option<ObservedType>>,

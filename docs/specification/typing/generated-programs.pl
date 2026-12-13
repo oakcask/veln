@@ -6,7 +6,7 @@
 :- use_module('private-flow.pl').
 :- use_module('direct-calls.pl').
 :- use_module('source-variance.pl').
-:- use_module('typing-facts-v15.pl').
+:- use_module('typing-facts-v16.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -23,6 +23,7 @@ generate(Depth,Seed) :-
     check_pipeline_programs(Rules),
     check_hole_programs(Rules),
     check_arm_read_programs(Rules),
+    check_perform_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
@@ -67,6 +68,18 @@ operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
 operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
 operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
 operator_probe(prefix('Negate'),[int],float,"-42","Float").
+
+check_perform_programs(Rules) :-
+    forall(member(Ts-Text,[[int]-"1",[bool]-"true",[]-""]),
+        ( maplist(pure_argument,Ts,Args), Env = operation('Supply',sample,[int],int),
+          once(derive(Rules,perform_result(Env,Result,Row),_)),
+          ( once(derive(Rules,synth(Env,perform(sample,Args),Result,Row),_)) ->
+              Rejected = false, Admitted = true
+          ; Rejected = true, Admitted = false ),
+          format(string(Source),'effect Supply~n\tsample(x: Int) -> Int~nend~n~nfn probe() -> Int~n\tperform Supply::sample(~s)~nend~n',[Text]),
+          ( observe(Source,Rejected,Facts), memberchk(performed(N,'Supply',sample,[int],int,Admitted),Facts),
+            memberchk(node(_,N,perform(_,sample),_,_,Result,['Supply']),Facts) -> true
+          ; throw(error(generated_perform_mismatch(Ts,Source),_)) ) )).
 
 check_arm_read_programs(Rules) :-
     forall(member(Name-Relation,['other'-distinct,'subject'-same]),

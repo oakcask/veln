@@ -35,6 +35,8 @@ index(Index,Path,Fact) :-
         ; true )
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
+    ; Fact = performed(Id,Effect,Name,Ps,Return,Admitted) ->
+        store(Index,Path,performed(Id),operation(Effect,Name,Ps,Return,Admitted))
     ; Fact = pipeline_decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,pipeline_decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
     ; Fact = arm(Id,Arm,P) -> store(Index,Path,arm(Id,Arm),P)
