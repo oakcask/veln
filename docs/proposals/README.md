@@ -16,7 +16,7 @@ also states it.
 
 ## Ready
 
-- [Executable typing specification](typing-executable-specification.md): extend expression certificates to generic calls, conversions and remaining inference contexts.
+- [Executable typing specification](typing-executable-specification.md): extend expression certificates and compare private scalar evidence.
 
 - [Named ADT Variant Fields](named-variant-fields.md): distinguish named and
   positional variants, add named construction and patterns, preserve evaluation

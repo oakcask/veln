@@ -53,3 +53,16 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+## Private scalar evidence
+
+Compare omitted scalar parameters and returns with a least fixed point over
+resolved declarations, not a walk in declaration or call order. Start with
+literal evidence. Follow unannotated aliases, record selections, destructuring,
+match bindings, block tails, branches, direct arguments and private returns.
+Use separate evidence for siblings and admit only accepted evidence across a
+signature boundary. A missing committed generic instance alone does not prove
+rejection. Keep conflicting, absent and unsupported constraints visible apart
+from checked expression counts. Test recursive and reordered programs, corrupt
+published types, and distinguish the selected field of a rejected producer
+from an independent field in the rules, fixtures and source comparisons.
