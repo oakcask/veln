@@ -24,6 +24,7 @@ generate(Depth,Seed) :-
     check_hole_programs(Rules),
     check_arm_read_programs(Rules),
     check_perform_programs(Rules),
+    check_private_explicit_programs(Rules),
     check_import_target_paths(Rules),
     check_variance_programs(Rules),
     check_propagation_programs(Rules),
@@ -68,6 +69,16 @@ operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
 operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
 operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
 operator_probe(prefix('Negate'),[int],float,"-42","Float").
+
+check_private_explicit_programs(Rules) :-
+    B = rigid(ref(owner(resolved,scheme),t),t),
+    forall(member(T-Text,[int-"42",bool-"false"]),
+        ( ( once(derive(Rules,explicit_scalar([B],[int],[B,B],[arg(T,accepted)],Result),_)) -> Rejected = false
+          ; Rejected = true ),
+          format(string(Source),'fn select<T>(value: T) -> T~n\tvalue~nend~n~nfn relay(value)~n\tvalue~nend~n~nfn run() -> ()~n\trelay(select<Int>(~s))~n\t()~nend~n',[Text]),
+          ( observe(Source,Rejected,Facts),
+            ( Rejected == true ; memberchk(signature(_,relay,[param(_,_,false,Result)],Result,[],false),Facts) ) -> true
+          ; throw(error(generated_private_explicit_mismatch(T,Source),_)) ) )).
 
 check_perform_programs(Rules) :-
     forall(member(Ts-Text,[[int]-"1",[bool]-"true",[]-""]),

@@ -502,6 +502,9 @@ rule(flow_caller, transport(caller,E,E), [constraint(E,_)]).
 rule(flow_return, transport(result,E,E), [constraint(E,_)]).
 
 % Local argument admission cannot commit an incomplete explicit instance.
+rule(private_explicit_scalar, explicit_scalar(Bs,Types,Templates,Args,Result),
+     [instantiate_all(Bs,Types,Templates,[Result|Params]),fixed_arguments(Params,Args)]).
+
 rule(uncommitted_result, producer(uncommitted,T,evidence([],T,rejected)), []).
 rule(rejected_only, refused_inputs([evidence([],_,rejected)]), []).
 rule(rejected_more, refused_inputs([evidence([],_,rejected)|Rest]), [refused_inputs(Rest)]).
