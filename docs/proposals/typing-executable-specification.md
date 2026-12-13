@@ -60,3 +60,15 @@ composite slots beyond direct callable result chains, constructor and collection
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Resolved source declaration inputs
+
+Expose complete local source ADT declarations to the repository oracle in
+the same environment as body observations. Preserve nominal identity,
+parameter order, variant order, field order and the difference between a
+parameter position, recursive self and a ground payload. Omit unavailable
+or ambiguous declarations rather than announcing a smaller variant
+universe. Verify a generic recursive type and a distinct local type without
+collecting prelude definitions or publishing inferred variance. This is an
+observation change only. Version the wire vocabulary separately before
+using these facts to check inferred finite variant unions.
