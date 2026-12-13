@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use veln_repo_workflow_scripts::{
-    CommandResult, SuiteShardPlan, check_memory_guards, check_memory_guards_with_workers,
-    download_prior_nextest_reports, escape_annotation_message, plan_nextest_suites,
-    render_duplication_summary, render_suite_shard_outputs, render_suite_shard_summary,
+    CommandResult, PackageSelection, SuiteShardPlan, check_memory_guards,
+    check_memory_guards_with_workers, download_prior_nextest_reports, escape_annotation_message,
+    plan_nextest_suites, render_duplication_summary, render_suite_shard_outputs,
+    render_suite_shard_summary, select_packages, workspace_packages,
 };
 
 struct NextestShardConfig {
@@ -80,16 +81,90 @@ fn plan_nextest_shards_command(args: &[String]) -> Result<ExitCode, String> {
     }
 
     let config = nextest_shard_config()?;
+    let metadata = Command::new("cargo")
+        .args(["metadata", "--locked", "--no-deps", "--format-version", "1"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| error.to_string())?;
+    if !metadata.status.success() {
+        return Err(format!(
+            "Cargo metadata failed; repair workspace manifests before selecting Rust tests: {}",
+            String::from_utf8_lossy(&metadata.stderr)
+        ));
+    }
+    let metadata = serde_json::from_slice(&metadata.stdout).map_err(|error| error.to_string())?;
+    let packages = workspace_packages(&metadata)?;
+    let changes = pull_request_changed_paths();
+    let selection = select_packages(&packages, changes.as_deref().map_err(String::as_str));
     let report_root = prior_nextest_report_root(&config.runner_temp)?;
     let plans = plan_nextest_suites(
         &report_root,
+        &selection,
         config.target_seconds,
         config.fallback_shards,
         config.max_shards,
     )
     .map_err(|error| error.to_string())?;
-    publish_nextest_shard_plan(&config, &plans)?;
+    publish_nextest_shard_plan(&config, &plans, &selection)?;
     Ok(ExitCode::SUCCESS)
+}
+
+fn pull_request_changed_paths() -> Result<Vec<String>, String> {
+    if env::var("GITHUB_EVENT_NAME").as_deref() != Ok("pull_request") {
+        return Err("main and non-PR runs execute every package".to_owned());
+    }
+    let path = required_environment_path(
+        "GITHUB_EVENT_PATH",
+        "PR event is unavailable; execute every package",
+    )?;
+    let event: serde_json::Value =
+        serde_json::from_slice(&fs::read(path).map_err(|error| error.to_string())?)
+            .map_err(|error| error.to_string())?;
+    let base = event["pull_request"]["base"]["sha"]
+        .as_str()
+        .ok_or("missing PR base SHA")?;
+    let head = event["pull_request"]["head"]["sha"]
+        .as_str()
+        .ok_or("missing PR head SHA")?;
+    changed_paths(
+        &env::current_dir().map_err(|error| error.to_string())?,
+        base,
+        head,
+    )
+}
+
+fn changed_paths(root: &Path, base: &str, head: &str) -> Result<Vec<String>, String> {
+    if [base, head]
+        .iter()
+        .any(|sha| !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|c| c.is_ascii_hexdigit()))
+    {
+        return Err("invalid PR comparison SHAs; execute every package".to_owned());
+    }
+    // Disabling rename detection retains both the removed and added owner. A
+    // three-dot diff compares the PR with its merge base, excluding base-only work.
+    let output = Command::new("git")
+        .current_dir(root)
+        .args([
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            &format!("{base}...{head}"),
+            "--",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err("PR diff is unavailable; execute every package and check checkout history if this repeats".to_owned());
+    }
+    let paths = String::from_utf8(output.stdout)
+        .map_err(|_| "PR diff contains non-UTF-8 paths; execute every package")?;
+    Ok(paths
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+        .collect())
 }
 
 fn nextest_shard_config() -> Result<NextestShardConfig, String> {
@@ -133,9 +208,10 @@ fn prior_nextest_report_root(runner_temp: &Path) -> Result<PathBuf, String> {
 fn publish_nextest_shard_plan(
     config: &NextestShardConfig,
     plans: &[SuiteShardPlan],
+    selection: &PackageSelection,
 ) -> Result<(), String> {
     append_text(&config.output_path, &render_suite_shard_outputs(plans))?;
-    let summary = render_suite_shard_summary(plans, config.target_seconds, config.max_shards);
+    let summary = render_suite_shard_summary(plans, selection);
     println!("{summary}");
     if let Some(path) = &config.summary_path {
         append_line(path, &summary)?;
@@ -224,6 +300,56 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pr_diff_uses_merge_base_and_keeps_both_rename_paths_without_line_splitting() {
+        let root = env::temp_dir().join(format!("veln-workflow-pr-diff-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("git")
+                .current_dir(&root)
+                .args([
+                    "-c",
+                    "user.name=Workflow Test",
+                    "-c",
+                    "user.email=workflow@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "-c",
+                    "core.hooksPath=disabled-hooks",
+                ])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        };
+        git(&["init", "--quiet"]);
+        fs::write(root.join("old.rs"), "source").unwrap();
+        git(&["add", "--all"]);
+        git(&["commit", "--quiet", "-m", "initial"]);
+        let initial = git(&["rev-parse", "HEAD"]);
+        fs::rename(root.join("old.rs"), root.join("new\nname.rs")).unwrap();
+        git(&["add", "--all"]);
+        git(&["commit", "--quiet", "-m", "move"]);
+        let head = git(&["rev-parse", "HEAD"]);
+        git(&["checkout", "--quiet", "--detach", &initial]);
+        fs::write(root.join("base-only.rs"), "base work").unwrap();
+        git(&["add", "--all"]);
+        git(&["commit", "--quiet", "-m", "base work"]);
+        let base = git(&["rev-parse", "HEAD"]);
+        assert_eq!(
+            changed_paths(&root, &base, &head).unwrap(),
+            ["new\nname.rs", "old.rs"]
+        );
+        assert!(changed_paths(&root, "--bad", &head).is_err());
+        assert!(changed_paths(&root, &"0".repeat(40), &head).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn publishes_github_outputs_and_step_summary() {
         let root = env::temp_dir().join(format!(
             "veln-workflow-shard-publish-{}",
@@ -239,9 +365,13 @@ mod tests {
             output_path: root.join("output"),
             summary_path: Some(root.join("summary")),
         };
-        let plans = plan_nextest_suites(&root, 90, 4, 16).unwrap();
+        let selection = PackageSelection {
+            reasons: [("veln-sema".to_owned(), "changed input".to_owned())].into(),
+            full_reason: None,
+        };
+        let plans = plan_nextest_suites(&root, &selection, 90, 4, 16).unwrap();
 
-        publish_nextest_shard_plan(&config, &plans).unwrap();
+        publish_nextest_shard_plan(&config, &plans, &selection).unwrap();
 
         assert_eq!(
             fs::read_to_string(&config.output_path).unwrap(),
@@ -249,7 +379,7 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(config.summary_path.as_ref().unwrap()).unwrap(),
-            format!("{}\n", render_suite_shard_summary(&plans, 90, 16))
+            format!("{}\n", render_suite_shard_summary(&plans, &selection))
         );
         fs::remove_dir_all(root).unwrap();
     }

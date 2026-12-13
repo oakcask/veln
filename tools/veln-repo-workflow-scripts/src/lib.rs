@@ -5,12 +5,16 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
+mod affected_packages;
 mod duplication;
 mod nextest_suites;
 
 #[cfg(test)]
 mod package_layout;
 
+pub use affected_packages::{
+    PackageSelection, WorkspacePackage, select_packages, workspace_packages,
+};
 pub use duplication::{escape_annotation_message, render_duplication_summary};
 pub use nextest_suites::{
     SuiteShardPlan, plan_nextest_suites, render_suite_shard_outputs, render_suite_shard_summary,
