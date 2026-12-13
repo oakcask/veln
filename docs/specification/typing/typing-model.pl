@@ -34,7 +34,9 @@ prove(Rules, Goal, proof(Id, Children)) :-
     maplist(prove(Rules), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), Goal = callback_solution(Bounds,_), modeled_feature(callback_bounds(Bounds)) -> decide(Rules,Goal,Outcome)
+    ( ground(Goal), Goal = operator(Op,Ts,Hint,T), type_term(T) ->
+        ( modeled_feature(operator(Op,Ts,Hint)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
+    ; ground(Goal), Goal = callback_solution(Bounds,_), modeled_feature(callback_bounds(Bounds)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = target(Role,_,_,_,_), modeled_feature(target(Role)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = producer(uncommitted,T,E), modeled_feature(literal(T)),
       E = evidence(_,_,_), modeled_feature(E) -> decide(Rules,Goal,Outcome)

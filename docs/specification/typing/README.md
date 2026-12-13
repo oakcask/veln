@@ -154,7 +154,6 @@ check need not infer which headings are normative.
 | types | Public generic function scheme aliases | Public alias publication needs cross-module facts. |
 | types | Nested inference work | Work accounting is not a typing judgment. |
 | types | Module immutable value initializers | Module initializers lack function-body observations. |
-| types | Operators and diagnostics | Operator resolution and diagnostic codes are not compared. |
 | types | Executable integer evaluation | The model retains literal types, not evaluated integers. |
 | types | Closed scalar expression folding | Constant folding needs values and operation semantics. |
 | types | Schema predicate operators | The model does not evaluate schema predicates. |
@@ -953,6 +952,23 @@ An explicit ordinary application records the solution under the synthetic
 A callback need not have a separately recorded expectation. This comparison
 requires at least one such callback and closed builtin rows. Nested bounds,
 open callback inputs and unresolved labels are outside it.
+
+## Operator results
+
+Given the operand types and whether the operator has a Float result
+expectation, `operator(Op, Operands, Hint, Result)` checks the result without
+using the compiler's chosen operand parameter types. `op_arithmetic` and
+`op_negate` select Float if the expectation or an operand is Float. Otherwise
+all numeric operands must be Int. `op_ordering` uses the same operand rules
+without the result expectation, and produces Bool. The Boolean and integer
+families require their stated operand types, while equality produces Bool
+without a same-type requirement.
+
+This comparison checks the result on completed operands; it does not compare
+pipeline call admission, literal value restrictions or constant evaluation.
+A rejected operand judgement remains unmodeled in the corpus when there is no
+independent observation of a compiler refusal. The generated controls check
+refusal of standalone operators in otherwise valid functions.
 
 ## Direct calls
 

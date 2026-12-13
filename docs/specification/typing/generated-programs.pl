@@ -18,8 +18,38 @@ generate(Depth,Seed) :-
     random_permutation(Leaves,Shuffled),
     findall(T-E,(derive(Shuffled,synth([],E,T,row([],[])),_),scalar(T,_,_)),Literals),
     length(Literals,3),
+    check_operator_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
+
+% Exhaust the scalar arithmetic/ordering matrix in the relation, then
+% compare a bounded set of distinguishing programs with the compiler.
+check_operator_programs(Rules) :-
+    forall((member(A,[int,float,bool,string]), member(B,[int,float,bool,string]),
+            member(Hint,[ordinary,float])),
+        ( findall(T,derive(Rules,operator(binary('Add'),[A,B],Hint,T),_),Arithmetic),
+          findall(T,derive(Rules,operator(binary('Less'),[A,B],Hint,T),_),Ordering),
+          ( memberchk(A,[int,float]), memberchk(B,[int,float]) ->
+              Ordering == [bool],
+              ( memberchk(float,[Hint,A,B]) -> Arithmetic == [float] ; Arithmetic == [int] )
+          ; Arithmetic == [], Ordering == [] ) )),
+    forall(operator_probe(Op,Types,Hint,Operands,TextType),
+        ( findall(T,derive(Rules,operator(Op,Types,Hint,T),_),Results),
+          ( Results = [Result] -> Failed = false ; Results == [], Failed = true ),
+          format(string(Source),'fn sample() -> ~s~n\t~s~nend~n',[TextType,Operands]),
+          ( observe(Source,Failed,Facts),
+            ( Failed == true -> true
+            ; memberchk(root(F,expr,N),Facts), memberchk(node(F,N,Op,_,_,Result,_),Facts) ) -> true
+          ; throw(error(generated_operator_mismatch(Op,Types,Hint,Source),_)) ) )).
+
+operator_probe(binary('Add'),[int,int],float,"42 + 1","Float").
+operator_probe(binary('Add'),[int,float],ordinary,"42 + 1.0","Float").
+operator_probe(binary('Add'),[int,bool],ordinary,"42 + true","Int").
+operator_probe(binary('Less'),[float,int],ordinary,"1.0 < 42","Bool").
+operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
+operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
+operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
+operator_probe(prefix('Negate'),[int],float,"-42","Float").
 
 literal_rule(rule(_,synth(_,literal(_),_,_),_)).
 scalar(int,"Int","42").
