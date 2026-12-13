@@ -110,6 +110,7 @@ pub fn select_packages(
             || path.starts_with(".config/")
             || path.starts_with("scripts/")
             || path.starts_with("workflow-scripts/")
+            || path.starts_with("tools/veln-repo-workflow-scripts/")
         {
             return full(&format!("shared build or CI input changed: {path}"));
         }
@@ -233,6 +234,7 @@ mod tests {
             ".config/nextest.toml",
             ".github/workflows/test--rust.yaml",
             "workflow-scripts/run-nextest.sh",
+            "tools/veln-repo-workflow-scripts/src/main.rs",
             "scripts/ci-run",
             "examples/specification/case/main.veln",
             "docs/specification/grammar.pl",
