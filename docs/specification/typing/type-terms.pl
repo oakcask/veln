@@ -134,4 +134,4 @@ binding_step(field(K)) :- atom(K).
 binding_step(payload(V,I)) :- memberchk(V,['Some','Ok','Err','Cons']), memberchk(I,[only,head,tail]).
 
 evidence_step(Field) :- atom(Field).
-evidence_step(payload(K)) :- memberchk(K,[ok,err]).
+evidence_step(payload(K)) :- memberchk(K,[ok,err,some,head,tail]).

@@ -33,3 +33,9 @@ wrapper_result(evidence([],int,rejected),[evidence([],string,accepted)],int).
 wrapper_result(evidence([],int,rejected),[evidence([],string,recovery)],string).
 wrapper_result(evidence([],int,rejected),[evidence([],string,accepted),evidence([],int,accepted)],string).
 wrapper_result(evidence([],int,accepted),[],none).
+transport(pack(some),evidence([],int,rejected),evidence([payload(some)],int,accepted)).
+transport(unpack(some),evidence([some],int,rejected),evidence([],int,rejected)).
+transport(unpack(ok),evidence([payload(err)],int,rejected),evidence([],int,rejected)).
+transport(unpack(err),evidence([payload(ok)],int,accepted),evidence([],int,accepted)).
+transport(unpack(head),evidence([payload(tail)],int,accepted),evidence([],int,accepted)).
+transport(unpack(tail),evidence([payload(head)],int,accepted),evidence([],int,accepted)).

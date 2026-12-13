@@ -65,10 +65,8 @@ programs, distinguishing rules and fixtures, and mutated facts for each family.
 
 ## Builtin constructor payload evidence
 
-Prefix evidence with the exact builtin variant and payload position. Pattern
-bindings must select that same position, retaining the remaining path and
-status. Keep a list head distinct from its tail and `Err` distinct from `Ok`.
-Add positive and negative fixtures, then compare both slots of a discarded
-identity call receiving an all-rejected match result. Check independent
-literal callers in either order and corrupt both admission and slot facts.
-An annotated constructor supplies a shape, not independent payload evidence.
+Connect [payload paths](../specification/typing/README.md#constructor-pattern-evidence)
+to the private comparison. Compare both slots of a discarded identity call
+receiving an all-rejected match result. Check independent literal callers in
+either order and corrupt both admission and slot facts. An annotated constructor
+supplies a shape, not independent payload evidence.
