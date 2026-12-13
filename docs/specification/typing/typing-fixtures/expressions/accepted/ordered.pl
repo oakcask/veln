@@ -6,3 +6,7 @@ instantiate([rigid(ref(builtin,f),a),rigid(ref(builtin,f),b)],[bool,int],
     record([x-rigid(ref(builtin,f),b),y-record([p-rigid(ref(builtin,f),a),q-rigid(ref(builtin,f),b)])]),
     record([x-int,y-record([p-bool,q-int])])).
 instantiate([rigid(ref(builtin,f),a)],[string],record([]),record([])).
+instantiate([rigid(ref(builtin,id),t)],
+    [adt(builtin,'Dict',[int,adt(builtin,'Result',[string,adt(builtin,'List',[bool])])])],
+    rigid(ref(builtin,id),t),
+    adt(builtin,'Dict',[int,adt(builtin,'Result',[string,adt(builtin,'List',[bool])])])).

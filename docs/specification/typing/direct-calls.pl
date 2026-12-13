@@ -151,11 +151,24 @@ scheme_binder(Name,I,Key,rigid(ref(builtin,Name),Key)) :- atom_concat(t,I,Key).
 check_argument(Path,Id,Expected,Arg) :-
     ( Arg == Expected -> true ; invalid(Path,Id,type_argument(Expected,Arg)) ).
 
-explicit('Int',int).
-explicit('String',string).
-explicit('Bool',bool).
-explicit('Float',float).
-explicit('()',unit).
+% apply/1 retains compact type spellings, not resolved source names.
+% Decode only the closed compiler-owned fragment, consuming the whole atom.
+explicit(Text,T) :- atom_codes(Text,Codes), phrase(written_type(T),Codes).
+
+written_type(int) --> "Int".
+written_type(string) --> "String".
+written_type(bool) --> "Bool".
+written_type(float) --> "Float".
+written_type(unit) --> "()".
+written_type(adt(builtin,N,[T])) --> unary_name(N), "<", written_type(T), ">".
+written_type(adt(builtin,N,[A,B])) -->
+    binary_name(N), "<", written_type(A), ",", written_type(B), ">".
+
+unary_name('Option') --> "Option".
+unary_name('Vec') --> "Vec".
+unary_name('List') --> "List".
+binary_name('Dict') --> "Dict".
+binary_name('Result') --> "Result".
 
 supported(row_only,_,_,_,_).
 supported(fixed,_,_,_,_).

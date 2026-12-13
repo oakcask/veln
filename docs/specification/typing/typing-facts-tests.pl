@@ -1067,6 +1067,27 @@ test(single_instance_from_source) :-
     assertion(sub_string(Summary,_,_,_,"target name: 2")),
     assertion(sub_string(Summary,_,_,_,"2 admitted, 0 refused")).
 
+immutable_instance(Facts) :-
+    module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn run(x: Dict<Int, Result<String, List<Bool>>>) -> Dict<Int, Result<String, List<Bool>>>\n  id<Dict<Int, Result<String, List<Bool>>>>(x)\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(immutable_instance) :-
+    immutable_instance(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"1 admitted, 0 refused")).
+
+test(wrong_nested_argument, [forall(member(Text,['Dict<Int,Result<String,List<Int>>>',
+        'Dict<Int,Result<List<Bool>,String>>','Dict<Int,Result<String,Vec<Bool>>>',
+        'Option<Dict<Int,Result<String,List<Bool>>>>'])),
+        throws(error(invalid_certificate(test,_,type_argument(_,adt(builtin,'Dict',_))),_))]) :-
+    immutable_instance(Facts),
+    selectchk(node(F,N,apply(_),C,E,A,L),Facts,node(F,N,apply([Text]),C,E,A,L),Changed),
+    certificate(Changed,_).
+
+test(outside_written_fragment, [forall(member(Text,['Vec<Int>x','List<Int,Bool>',
+        'Dict<String>','Option<Other>','selected::Vec<Int>']))]) :-
+    immutable_instance(Facts),
+    selectchk(node(F,N,apply(_),C,E,A,L),Facts,node(F,N,apply([Text]),C,E,A,L),Changed),
+    certificate(Changed,Summary), assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
 test(ordered_instances_from_source) :-
     module_facts("fn pick<A, B>(x: B, y: A) -> B\n  x\nend\nfn run() -> Int\n  pick(1, true)\n  pick<Bool, Int>(2, false)\n  false\nend\nfn ok() -> Int\n  1\nend\n",Facts),
     certificate(Facts,Summary),

@@ -45,7 +45,7 @@ to unequal source ADT arguments and inferred callback results after recovery. Co
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
-Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
+Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance,
 refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
 function value selections requiring source variance, source constructors with partial or inferred arguments and payloads requiring source variance, propagation requiring source variance, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts, and imported source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
