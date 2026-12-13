@@ -647,7 +647,10 @@ For a `begin` or direct conditional branch, `body_tail` gives the block
 its final expression's type. Only that expression receives the enclosing
 expectation. For example, `false` followed by a final `1` yields `Int`.
 Replacing `1` with `let x = 1` instead gives unit by `body_empty`, as does
-an empty body or a final `defer`. A [non-unit observation](typing-fixtures/expressions/rejected/bodies.pl)
+an empty body or a final `defer`. For an omitted private return, a last
+binding or deferred root likewise uses `body_empty`: neither the operand
+nor an earlier discarded value supplies the result. A later ordinary tail
+replaces this unit result. A [non-unit observation](typing-fixtures/expressions/rejected/bodies.pl)
 for a body without a final expression fails the certificate. The
 [body checker](conditional-certificates.pl) uses the immediate statement
 markers, not the inherited restriction on propagation inside a cleanup.

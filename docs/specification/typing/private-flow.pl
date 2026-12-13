@@ -31,7 +31,7 @@ compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     forall(member(deferred(N),Facts),trie_insert(G,deferred(N),true)),
     maplist(connect(G,Index),Facts),
     saved_callbacks(G,Index,Rules,Path,Facts),
-    maplist(connect_tail(G),Slots),
+    maplist(connect_tail(G,Rules),Slots),
     callback_inputs(G,Index,Facts),
     check_producers(G,Rules,Index,Path,Facts),
     maplist(compare_slot(G,Index,Rules,Path),Slots,Statuses).
@@ -54,8 +54,12 @@ slot(Facts,I,Path,V,T) :-
 
 mark_slot(G,slot(V,_)) :- trie_insert(G,omitted(V),true).
 
-connect_tail(G,slot(V,_)) :-
-    ( V = result(F), trie_lookup(G,tail(F),expr(N)) -> edge(G,N,result,V) ; true ).
+connect_tail(G,Rules,slot(V,_)) :-
+    ( V = result(F), trie_lookup(G,tail(F),Tail) ->
+        ( Tail = expr(N) -> edge(G,N,result,V)
+        ; Tail == other, once(derive(Rules,synth([],body(empty),T,row([],[])),_)),
+          expectation(G,T,V) )
+    ; true ).
 
 % Only a reference initializer creates a hop. Never propagate the mapping
 % through another local, even if that read has the same synthesized type.
@@ -167,7 +171,8 @@ connect(G,I,Fact) :-
         forall((member(param(K,_,false,T),Ps), \+ trie_lookup(G,omitted(binding(K)),_)),
                trie_insert(G,written(F,K),T)),
         declared(G,result(F),R), forall(member(param(K,_,false,T),Ps),declared(G,binding(K),T))
-    ; Fact = root(_,_,N), trie_lookup(G,deferred(N),true) -> true
+    % Ignore the deferred operand as a value, not its position in the body.
+    ; Fact = root(F,_,N), trie_lookup(G,deferred(N),true) -> trie_update(G,tail(F),other)
     ; Fact = root(F,Kind,N) ->
         ( Kind == expr -> trie_update(G,tail(F),expr(N))
         ; trie_update(G,tail(F),other),

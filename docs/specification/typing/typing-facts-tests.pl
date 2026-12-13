@@ -324,6 +324,26 @@ test(wrong_publication_decision, [forall(member(Kind,[admission,instance,effects
     ; selectchk(node(F,N,call,Cs,E,T,[stdio]),Facts,node(F,N,call,Cs,E,T,[]),Changed) ),
     private_comparison(Changed,_).
 
+private_tail(Tail,Facts) :-
+    atomics_to_string(["fn result()\n 42\n ",Tail,"\nend\n"],Source), module_facts(Source,Facts).
+
+non_value_tail("defer ()").
+non_value_tail("defer\n  let x = 1\n  ()\n end").
+non_value_tail("let ignored = true").
+
+test(non_value_final_statement, [forall(non_value_tail(Tail))]) :-
+    private_tail(Tail,Facts), private_comparison(Facts,S), assertion(S == [supported]).
+
+test(discarded_return, [forall(non_value_tail(Tail)),
+        throws(error(invalid_certificate(test,result(_),private_type(unit,int)),_))]) :-
+    private_tail(Tail,Facts),
+    selectchk(signature(F,result,[],unit,L,B),Facts,signature(F,result,[],int,L,B),Changed),
+    private_comparison(Changed,_).
+
+test(value_after_defer) :-
+    private_tail("defer ()\n true",Facts), private_comparison(Facts,S),
+    assertion(memberchk(signature(_,result,[],bool,_,_),Facts)), assertion(S == [supported]).
+
 test(private_selection) :-
     Producer = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n",
     Bad = "  relay(v)\n",
