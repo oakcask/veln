@@ -51,6 +51,8 @@ pub struct Body {
     /// Local value reads keyed by expression ID. The declaration key belongs
     /// to this module, not to a particular checker allocation or scope index.
     pub local_references: HashMap<NodeId, String>,
+    pub function_references: HashMap<NodeId, NodeId>,
+    pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
     pub decisions: HashMap<NodeId, Decision>,
     pub instances: HashMap<NodeId, Instance>,
     pub effects: HashMap<NodeId, Vec<String>>,
@@ -113,6 +115,15 @@ impl Body {
                     synthesized: None,
                 })
                 .synthesized = Some(ObservedType(ty.clone()));
+        }
+        for (&id, instance) in &checked.generic_values {
+            let arguments = instance
+                .ordinary_arguments
+                .iter()
+                .map(|t| ObservedType::ground(t).expect("committed argument"))
+                .collect();
+            self.value_instances
+                .insert(id, (arguments, ObservedType(instance.ty.clone())));
         }
         for (&callee, instance) in &checked.row_calls {
             self.instances.insert(

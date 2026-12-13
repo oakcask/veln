@@ -250,7 +250,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The [version 3 reader](typing-facts-v3.pl) reads `typing_facts(3).` followed
+The [version 4 reader](typing-facts-v4.pl) reads `typing_facts(4).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -284,7 +284,13 @@ argument syntax describe the form, not evidence of successful resolution.
 symbol, `some(DeclarationId)` or `none`, the arity and admission flags and
 per-argument evidence. The declaration ID belongs to the current source.
 `instance` adds ordinary arguments, row bindings and
-result to the callee ID. Module initializers and handler bodies have structure
+result to the callee ID. In a value position, `reference(Id,DeclarationId)`
+identifies a selected source function by terminal declaration, not by path
+spelling. Selection alone does not imply successful instantiation.
+`value_instance(Id,Arguments,Callable)` records the ordered ordinary arguments
+and entire callable type of a committed generic value, not the result of a
+call. The two records are independent: a builtin has no source declaration,
+and a monomorphic reference needs no instance. Module initializers and handler bodies have structure
 but no function-body observations.
 
 The corpus enumerates tracked `case.toml` markers and `.veln` files under

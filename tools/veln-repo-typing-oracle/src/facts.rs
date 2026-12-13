@@ -75,6 +75,17 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
             "fact(node({owner},{id},{},{children},{expected},{actual},{effects})).",
             form(e, b)
         )?;
+        if let Some(declaration) = b.function_references.get(&key) {
+            writeln!(out, "fact(reference({id},{})).", declaration.as_u32())?;
+        }
+        if let Some((arguments, callable)) = b.value_instances.get(&key) {
+            writeln!(
+                out,
+                "fact(value_instance({id},{},{})).",
+                list(arguments.iter().map(ty)),
+                ty(callable)
+            )?;
+        }
         if let Some(d) = b.decisions.get(&key) {
             let args = list(d.arguments.iter().map(|(a, status)| {
                 format!(
@@ -237,7 +248,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
 }
 pub fn run(mode: &str) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(3).")?;
+    writeln!(out, "typing_facts(4).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,

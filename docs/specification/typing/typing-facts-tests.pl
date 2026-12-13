@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v3.pl').
+:- use_module('typing-facts-v4.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -20,20 +20,33 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(2).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(3).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
+        "fact(reference(1,-1)).", "fact(value_instance(2,[int],int)).",
         "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v3,_),_))]) :-
+        throws(error(domain_error(typing_facts_v4,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
     setup_call_cleanup(open_string("fact(source('a\\'b\\\\c\\xa\\λ',1)).", S),
                        read_fact(S,source('a\'b\\c\nλ',1)), close(S)).
+
+test(function_reference_identity) :-
+    Ty = fn([int],none,int,effects([])),
+    module_facts("fn plain(x: Int) -> Int\n  x\nend\nfn id<T>(x: T) -> T\n  x\nend\nfn pick() -> fn(Int) -> Int\n  let original = plain\n  let plain: fn(Int) -> Int = id\n  plain\nend\n", [
+        signature(P,plain,_,int,[],false), root(P,_,_), node(P,_,_,_,_,_,_),
+        signature(G,id,_,_,[],false), root(G,_,_), node(G,_,_,_,_,_,_),
+        signature(F,pick,[],Ty,[],false),
+        root(F,let(_,none),A), node(F,A,name([plain]),[],none,Ty,[]), reference(A,P),
+        root(F,let(binding(Key,plain),some(_)),B), node(F,B,name([id]),[],Ty,Ty,[]),
+        reference(B,G), value_instance(B,[int],Ty),
+        root(F,expr,C), node(F,C,local(Key,plain),[],Ty,Ty,[]) ]),
+    P \== G.
 
 test(module_round_trip) :-
     module_facts("fn id<T>(x: T) -> T\n  x\nend\nfn use_id() -> Int\n  let n: Int = id<Int>(1)\n  n\nend\nfn invalid() -> String\n  id<Int>(\"bad\")\nend\n", [
@@ -90,7 +103,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(3).'),
+    with_output_to(string(Text), (writeln('typing_facts(4).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
