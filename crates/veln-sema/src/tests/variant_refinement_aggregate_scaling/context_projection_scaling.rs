@@ -123,14 +123,14 @@ fn function_dict_context_source(member_count: usize, context_width: usize) -> St
 fn wrapped_record_list_context_source(member_count: usize, context_width: usize) -> String {
     let record = wide_record_type(context_width);
     let members = (0..member_count)
-        .map(|_| "Boxed({})")
+        .map(|_| "Boxed(None)")
         .collect::<Vec<_>>()
         .join(", ");
     format!(
         "type Box<T>\n  Boxed(T)\nend\n\
-         fn inferred(first: Vec<Box<{record}>>)\n  [first, [{members}]]\nend\n\
+         fn inferred(first: Vec<Box<Option<{record}>>>)\n  [first, [{members}]]\nend\n\
          fn needs_int(value: Int) -> ()\n  ()\nend\n\
-         fn checked(first: Vec<Box<{record}>>) -> ()\n  needs_int([first, [{members}]])\nend\n"
+         fn checked(first: Vec<Box<Option<{record}>>>) -> ()\n  needs_int([first, [{members}]])\nend\n"
     )
 }
 
@@ -151,14 +151,14 @@ fn wrapped_function_list_context_source(member_count: usize, context_width: usiz
 fn outer_record_sibling_context_source(sibling_count: usize, context_width: usize) -> String {
     let record = wide_record_type(context_width);
     let siblings = (0..sibling_count)
-        .map(|_| "Boxed({})")
+        .map(|_| "Boxed(None)")
         .collect::<Vec<_>>()
         .join(", ");
     format!(
         "type Box<T>\n  Boxed(T)\nend\n\
-         fn inferred(first: Box<{record}>)\n  [first, {siblings}]\nend\n\
+         fn inferred(first: Box<Option<{record}>>)\n  [first, {siblings}]\nend\n\
          fn needs_int(value: Int) -> ()\n  ()\nend\n\
-         fn checked(first: Box<{record}>) -> ()\n  needs_int([first, {siblings}])\nend\n"
+         fn checked(first: Box<Option<{record}>>) -> ()\n  needs_int([first, {siblings}])\nend\n"
     )
 }
 

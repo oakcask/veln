@@ -430,15 +430,16 @@ fn direct_return_infers_private_callback_parameters() {
             "fn effect_callback_factory() -> fn(String) -> () effects [stdio]\n",
             "  emit\n",
             "end\n",
-            "pub fn main() -> {text: String, effect: ()} effects [stdio]\n",
+            "pub fn main() -> {text: String, result: ()} effects [stdio]\n",
             "  let callback: fn(Int) -> String = callback_factory()\n",
             "  let effectful: fn(String) -> () effects [stdio] = effect_callback_factory()\n",
             "  let ignored: () = effectful(\"ready\")\n",
-            "  {text: callback(7), effect: ignored}\n",
+            "  {text: callback(7), result: ignored}\n",
             "end\n",
         ),
     );
     let parsed = parse(&source);
+    assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let module = lower_surface_ast(&parsed.tree);
 
     let lowered = lower_checked_surface_module(&module);

@@ -34,6 +34,33 @@ fn accepts_supported_type_forms_and_record_expected_fields() {
 }
 
 #[test]
+fn record_context_requires_every_expected_label_before_narrowing() {
+    let mut failures = Vec::new();
+    for (name, literal, expected) in [
+        ("empty", "{}", 1),
+        ("wrong label", "{y: 0}", 1),
+        ("exact", "{x: 0}", 0),
+        ("extra before required", "{y: true, x: 0}", 0),
+        ("wrong value", "{x: false}", 1),
+    ] {
+        let text = format!("fn result() -> {{x: Int}}\n  {literal}\nend\n");
+        eprintln!("{name}: {text}");
+        let parsed = parse(&SourceFile::new("main.veln", text));
+        let diagnostics = analyze_surface_module(&lower_surface_ast(&parsed.tree));
+        if !parsed.diagnostics.is_empty()
+            || diagnostics.len() != expected
+            || diagnostics.iter().any(|d| d.id != "type.mismatch")
+        {
+            failures.push(format!(
+                "{name}: {literal}, expected {expected} type.mismatch, got {:?} {diagnostics:?}",
+                parsed.diagnostics
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn accepts_dictionary_literals_with_expected_key_and_value_types() {
     let source = SourceFile::new(
         "main.veln",
