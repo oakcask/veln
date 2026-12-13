@@ -76,7 +76,15 @@ Other remaining families include generic applications with written arguments out
 refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
 function value selections requiring source variance, source constructors with partial or inferred arguments and payloads requiring source variance, propagation requiring source variance, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts, and imported source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
-operations, operators, recovery and unresolved external definitions.
+operations, recovery and unresolved external definitions.
+
+### Remaining operator comparisons
+
+Compare pipeline with an independently resolved target invocation and the
+additional first operand. Compare admission only with evidence attributable
+to the operator. The [operator result certificate](../specification/typing/README.md#operator-results)
+does not check literal-specific restrictions or confirm refusal of an operator
+solely because its enclosing body failed.
 
 ## Remaining private evidence
 

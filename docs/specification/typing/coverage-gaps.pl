@@ -34,12 +34,14 @@ unsupported(I,node(_,Id,local(Key,_),_,_,_,_),body(_,_,_,Bindings),rules,Detail)
     ( get_assoc(Key,Bindings,binding(_,pending)) -> Detail = pending_initializer
     ; trie_lookup(I,arm(Id),_) -> Detail = arm_local_read
     ; Detail = composite_binding ).
+unsupported(_,node(_,_,binary('PipeGreater'),_,_,_,_),_,rules,pipeline_admission) :- !.
 unsupported(I,node(_,_,Kind,Children,_,_,_),_,Class,Detail) :-
     functor(Kind,Form,_),
-    ( memberchk(Form,[binary,prefix,handle,perform,decode,encode,validate]) ->
+    ( memberchk(Form,[handle,perform,decode,encode,validate]) ->
         Class = rules, Detail = expression_form
     ; member(Child,Children), trie_lookup(I,node(Child),value(_,_,_,none)) ->
         Class = facts, Detail = child_type
+    ; memberchk(Form,[binary,prefix]) -> Class = rules, Detail = operator_admission
     ; Class = rules, Detail = expression_domain ).
 
 target_call(I,Id,Call,Callee) :-

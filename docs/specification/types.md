@@ -4300,7 +4300,8 @@ name, with the base expression reported as related context.
 
 ## Operators and diagnostics
 
-Implemented operator typing:
+Implemented operator typing (see the
+[operator result rules `op_arithmetic`, `op_ordering`, `op_integer`, `op_boolean`, `op_equality`, `op_not`, `op_complement`, and `op_negate`](typing/README.md#operator-results)):
 
 - `not` expects `Bool` and returns `Bool`.
 - Unary `-` expects `Int` and returns `Int`, or expects `Float` and returns
