@@ -104,7 +104,10 @@ check_arm_read_programs(Rules) :-
             memberchk(arm(M,Arm,variant(['Ready'],[])),Facts),
             memberchk(node(_,Arm,local(_,Name),[],_,Actual,[]),Facts),
             Base = adt(resolved('State'),'State',[]),
-            ( Kept == true -> Actual == Base ; Actual == singleton(Base,'Ready') ) -> true
+            ( Kept == true -> Actual == Base
+            ; Nominal = adt(owner(resolved,'State'),'State',[]),
+              once(derive(Rules,arm_constructor(Nominal,'Ready',Nominal),_)),
+              Actual == singleton(Base,'Ready') ) -> true
           ; throw(error(generated_arm_read_mismatch(Name,Source),_)) ) )).
 
 check_hole_programs(Rules) :-
