@@ -1,11 +1,21 @@
-:- module(typing_model, [outcome/3, derive/3]).
+:- module(typing_model, [outcome/3, derive/3, index_rules/2]).
 :- use_module('type-terms.pl').
+
+% Group once for the corpus. Stable sorting preserves source order within
+% each judgement, including its first solution and proof tree.
+index_rules(Rules,indexed(Assoc)) :-
+    map_list_to_pairs(rule_key,Rules,Pairs), keysort(Pairs,Sorted),
+    group_pairs_by_key(Sorted,Groups), ord_list_to_assoc(Groups,Assoc).
+
+rule_key(rule(_,Head,_),Name/Arity) :- functor(Head,Name,Arity).
 
 % Fresh variables per application, including recursive uses of the same
 % clause. Never call a term from the rule file or a fixture as Prolog code.
 derive(Rules, Goal, proof(Id, Children)) :-
     functor(Goal, Name, Arity),
-    member(rule(Id, Head, Premises), Rules),
+    ( Rules = indexed(Assoc) -> get_assoc(Name/Arity,Assoc,Candidates)
+    ; Candidates = Rules ),
+    member(rule(Id, Head, Premises), Candidates),
     functor(Head, Name, Arity),
     copy_term(Head-Premises, FreshHead-FreshPremises),
     unify_with_occurs_check(Goal, FreshHead),

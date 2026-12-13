@@ -76,6 +76,12 @@ rules(Rules) :-
     source_file(typing_model:derive(_,_,_),File), file_directory_name(File,Dir),
     directory_file_path(Dir,'type-relations.pl',Path), read_rules(Path,Rules).
 
+test(index_preserves_proofs) :-
+    rules(Rules), index_rules(Rules,Index),
+    findall(K-T-P,derive(Rules,synth([],literal(K),T,row([],[])),P),Expected),
+    findall(K-T-P,derive(Index,synth([],literal(K),T,row([],[])),P),Indexed),
+    assertion(Indexed == Expected).
+
 test(synthesis_without_observations) :-
     rules(Rules), findall(K-T,derive(Rules,synth([],literal(K),T,row([],[])),_),Answers),
     msort(Answers,Sorted),

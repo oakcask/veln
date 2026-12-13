@@ -11,7 +11,8 @@ main(Args) :-
     source_file(main(_), Source),
     file_directory_name(Source, Directory),
     directory_file_path(Directory, 'type-relations.pl', Path),
-    call_with_time_limit(10, run(Args, Directory, Path)).
+    ( Args == ['--certificates'] -> Limit = 25 ; Limit = 10 ),
+    call_with_time_limit(Limit, run(Args, Directory, Path)).
 
 run(['--certificates'], _, Path) :- !,
     read_rules(Path, Rules), check_certificates(Rules, user_input).

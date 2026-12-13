@@ -10,7 +10,8 @@
 :- use_module('observed-types.pl').
 :- use_module(library(assoc)).
 
-check_certificates(Rules, Stream) :-
+check_certificates(Source, Stream) :-
+    index_rules(Source,Rules),
     % Scalar literals and reads have a finite domain. The actual declaration
     % key is resolved before this lookup, so one representative key suffices.
     findall(Form-T, (leaf(Form,Env,E), modeled_feature(literal(T)),

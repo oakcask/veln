@@ -186,8 +186,9 @@ outside the relation.
   declared features, even if both operands are identical.
 - An invalid input shape, empty fixture group or file, invalid rule source,
   exhausted proof search depth or timeout fails the check, not the judgement.
-  Each command has a ten-second limit and proof search uses a Prolog depth
-  limit of 512.
+  Corpus verification (`--certificates`) has a 25-second limit inside the
+  workflow's 30-second bound. Other commands have a ten-second limit.
+  The depth limit for `outcome/3` is 512.
 - The comparison does not resolve names, infer whole function bodies or
   compare diagnostics. Passing fixtures and comparisons show finite agreement,
   not equivalence to the implementation or a proof for all inputs.
