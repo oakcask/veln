@@ -359,6 +359,29 @@ certificate(Facts, Summary) :-
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
 
+test(body_tails_from_source) :-
+    module_facts("fn block(x: Int) -> Int\n  begin\n    false\n    x\n  end\nend\nfn choose(b: Bool) -> ()\n  if b\n    let x = 1\n  else\n    defer ()\n  end\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized begin: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized branch: 2")).
+
+test(deferred_expression_tail) :-
+    certificate([signature(1,f,[],unit,[],true),deferred(2),root(1,expr,2),
+        node(1,2,begin,[3],none,int,[]),node(1,3,int,[],none,int,[]),
+        node(1,4,begin,[],none,unit,[]),
+        root(1,expr,5),node(1,5,unit,[],unit,unit,[]),
+        root(1,expr,6),node(1,6,int,[],unit,int,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized begin: 2")).
+
+test(corrupt_body, [forall(member(case(Facts,Actual,Hint,Error),[
+    case([],bool,int,body_result(value(int),bool)),
+    case([],int,none,tail_context(int,none)),
+    case([decompose(3,false,binding(k,v))],int,none,body_result(empty,int)),
+    case([deferred(3)],int,none,body_result(empty,int))])),
+    throws(error(invalid_certificate(test,2,Error),_))]) :-
+    append([signature(1,f,[],int,[],false),node(1,2,branch,[3],int,Actual,[])|Facts],
+           [node(1,3,int,[],Hint,int,[])],Input), certificate(Input,_).
+
 test(coverage) :-
     certificate([signature(1,f,[],string,[],true),
         root(1,let(binding(k,i),some('Int')),2), node(1,2,int,[],int,int,[]),

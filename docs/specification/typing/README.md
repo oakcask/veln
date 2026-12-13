@@ -504,6 +504,19 @@ Only a dictionary expectation lets an empty
 record participate here. Later constraints on an unannotated `{}` require
 separate binding evidence. See the [dictionary fixtures](typing-fixtures/expressions/accepted/dictionary.pl).
 
+### Body results
+
+For a `begin` or direct conditional branch, `body_tail` gives the block
+its final expression's type. Only that expression receives the enclosing
+expectation. For example, `false` followed by a final `1` yields `Int`.
+Replacing `1` with `let x = 1` instead gives unit by `body_empty`, as does
+an empty body or a final `defer`. A [non-unit observation](typing-fixtures/expressions/rejected/bodies.pl)
+for a body without a final expression fails the certificate. The
+[body checker](conditional-certificates.pl) uses the immediate statement
+markers, not the inherited restriction on propagation inside a cleanup.
+It checks direct effects on the block itself, not the effects of its
+children. A missing final type cannot establish an expression result.
+
 ### Conditional results
 
 `synth_conditional` and `check_conditional` require Boolean conditions and

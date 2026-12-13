@@ -1926,6 +1926,8 @@ examples contrast this unsupported boundary with the explicit-consumer
 and [`human`](../../examples/specification/check/generic-joint-public-explicit-consumer-human/)
 examples.
 
+The [body rules `body_tail` and `body_empty`](typing/README.md#body-results)
+check the result of `begin` and direct conditional branches.
 A `begin` expression checks its body in a nested lexical type environment. Its
 final expression supplies the `begin` type and receives the enclosing expected
 type. A body with no final expression has type `()`. Bindings declared inside

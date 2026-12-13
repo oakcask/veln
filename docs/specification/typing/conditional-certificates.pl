@@ -1,7 +1,30 @@
-:- module(conditional_certificates, [check_conditional/6]).
+:- module(conditional_certificates, [check_conditional/6,check_body/5]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+
+% Direct branch bodies and explicit begin blocks have the same tail rule.
+% The parent precedes its children. Use direct defer markers from the index,
+% not the inherited restriction on every expression inside a cleanup.
+check_body(Rules,Index,Path,node(F,Id,_,Children,E,A,Effects),Status) :-
+    ( A == none -> Status = missing
+    ; Effects \== [] -> invalid(Path,Id,body_effects(Effects))
+    ; body_tail(Index,Path,F,Id,Children,E,Tail), observed(A,Type),
+      ( ( Tail == value(none) ; Type == none ) -> Status = unsupported
+      ; outcome(Rules,synth([],body(Tail),Type,row([],[])),accepted) -> Status = synthesized
+      ; invalid(Path,Id,body_result(Tail,A)) ) ).
+
+body_tail(Index,Path,F,Id,Children,E,Tail) :-
+    ( last(Children,Child) ->
+        ( \+ trie_lookup(Index,node(Child),value(F,_,_,_)) -> invalid(Path,Id,missing_tail(Child))
+        ; terminal_statement(Index,Child) -> Tail = empty
+        ; trie_lookup(Index,node(Child),value(F,_,Hint,Actual)),
+          ( E == Hint -> observed(Actual,T), Tail = value(T)
+          ; invalid(Path,Id,tail_context(E,Hint)) ) )
+    ; Tail = empty ).
+
+terminal_statement(Index,Child) :- trie_lookup(Index,decompose(Child),_).
+terminal_statement(Index,Child) :- trie_lookup(Index,defer_line(Child),true).
 
 check_conditional(Rules,Index,Path,node(F,Id,if,Ids,E,A,Effects),Failed,Status) :-
     ( A == none -> Status = missing

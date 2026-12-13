@@ -60,14 +60,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Body tails
-
-Check `begin` and direct conditional bodies using the final child, not an
-arbitrary earlier successful expression. Compare an observed enclosing
-expectation with the final expression's expectation. An absent expression
-or a final binding or deferred computation supplies unit. Use resolved
-child IDs and existing deferred and binding markers rather than re-parsing
-source. Test empty and nonempty bodies, earlier expressions, terminal
-statements, and mutations of result and expectation. Distinguish incomplete
-child facts from a proved mismatch.
