@@ -57,6 +57,9 @@ pub struct Body {
     /// Local value reads keyed by expression ID. The declaration key belongs
     /// to this module, not to a particular checker allocation or scope index.
     pub local_references: HashMap<NodeId, String>,
+    /// Binding selected for a monomorphic local call, keyed by callee ID.
+    /// Target identity does not imply admission or a standalone value read.
+    pub local_targets: HashMap<NodeId, String>,
     pub prelude_helpers: HashMap<NodeId, String>,
     pub function_references: HashMap<NodeId, NodeId>,
     pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
@@ -424,6 +427,14 @@ mod tests {
         let BodyLineKind::Expr { expr } = &module.functions[1].body[0].kind else {
             panic!("expected a call through the parameter")
         };
+        let ExprKind::Call { callee, .. } = &expr.kind else {
+            panic!("expected a call through the parameter")
+        };
+        assert_eq!(
+            bodies[1].local_targets.get(&callee.node_id),
+            Some(&module.functions[1].params[0].node_id.display("param"))
+        );
+        assert!(!bodies[1].local_references.contains_key(&callee.node_id));
         let decision = &bodies[1].decisions[&expr.node_id];
         assert!(decision.admitted);
         assert_eq!(decision.target, "make");
