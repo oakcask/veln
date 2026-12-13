@@ -60,3 +60,13 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Closed conditional safety
+
+Use the [conditional evaluation order](../specification/source-surface.md#conditional-expressions)
+to define one-step reduction for closed, pure conditionals over primitive
+literals, expanding a missing final alternative to unit. Prove that every
+well-typed expression is a value or can step, and every step preserves its
+type. Compare synthesis with the existing literal and conditional rules for
+all primitive child types. Exclude variables, effects and cleanup regions;
+the proof need not assume a runtime representation for primitive payloads.
