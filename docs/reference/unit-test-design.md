@@ -1,14 +1,15 @@
 ---
 role: reference
 authority: normative
-update-when: Rust unit or integration test design, standard-library companion tables, case replacement evidence, test build or nextest timing budgets, or CI coverage collection changes.
+update-when: Rust unit or integration test design, standard-library companion tables, case replacement evidence, test source accounting, test build or nextest timing budgets, or CI coverage collection changes.
 ---
 
 # Unit Test Design
 
-Reduce repeated work without losing a detectable failure or making it harder
-to diagnose. Count **inputs exercised**, not just test functions. A loop can
-save nextest process launches while still running every expensive input.
+Reduce repeated test code or CI time without losing a detectable failure or
+making it harder to diagnose. Less code to read and maintain is useful even
+when builds take the same time. Count **inputs exercised**, not just test
+functions. A loop can save process launches while still running every input.
 
 Use the [test placement policy](toolchain-test-harness.md#test-placement-policy)
 first. This policy covers Rust tests in `crates/` and `tools/`, including
@@ -72,6 +73,7 @@ its reproduction conditions. Leave uncertain cases alone.
 ### Named tables
 
 - Loop in one test, not a macro that generates one nextest test per row.
+  Use macros only for row notation, not to hide the checks.
   Use one invariant and one procedure. If the procedure depends on the row
   kind, split the table. Vary only inputs and literal expectations; never
   compute expectations with the code under test.
@@ -96,7 +98,9 @@ invariant checker. For examples of metamorphic relations, see
 `crates/veln-sema/src/tests/verification_metamorphic.rs`. Do not duplicate
 the implementation. Fix seed and case count in code, not through the
 environment. Keep longer searches in separate `#[ignore]` tests or use
-`tools/veln-repo-fuzz`.
+`tools/veln-repo-fuzz`. Before proposing a generator dependency, compare it
+with a small local generator on build time, peak memory, reproducibility,
+shrinking and maintenance cost.
 
 Count generated inputs by class and outcome under the actual CI budget.
 Include valid and invalid inputs and the stage reached: parser rejection is
@@ -136,13 +140,34 @@ an observed failure, pause further reductions and investigate the evidence
 rule before resuming. Do not change production behavior or expected results
 as part of consolidation.
 
+## Measure test source
+
+Measure both the affected family and the package before and after the change.
+Count physical lines after `rustfmt`, excluding blank and comment-only
+lines. Include inline test modules, integration tests and all test support.
+Count a shared helper once in the total, including one introduced outside the
+original file. Apply the same exclusions to `.test.veln` and `_test.veln` files.
+
+Report two subtotals that add up to the total:
+
+- **Procedure:** setup, execution, assertions and reporting. Count a line that
+  mixes executable code and a literal here, not in both subtotals.
+- **Fixture data:** literal inputs and expectations, including lines of embedded
+  Veln source. Count standalone row labels with the data.
+
+Report lines saved and the percentage of the original total. For example,
+replacing 60 lines of setup with 20 lines of calls and a new 25-line helper
+saves 15 lines, not 40. Share immutable fixtures and consolidate repeated
+procedures. Do not pack lines, bypass formatting, obscure checks behind macros,
+shorten meaningful names or discard failure context to improve the count.
+
 ## Timing budget and review
 
 ### Measure the cost of consolidation
 
 Before migrating a family, record a baseline and try the new shape locally.
-Keep the same inputs, assertions and failure context. Count functions, inputs
-and test source lines separately. Fewer lines do not establish a faster build.
+Keep the same inputs, assertions and failure context. Measure source and time
+independently. Fewer lines do not establish a faster build.
 
 - **Rust build:** Warm the dependencies. Rebuild the affected test targets
   without incremental compilation under the test profile. Repeat with only the
@@ -156,20 +181,28 @@ and test source lines separately. Fewer lines do not establish a faster build.
   whole-test timings. For companions compare the same batches and stages from
   `bash scripts/agent-stdlib-test`. Do not credit a process saving for an
   unchanged batch count.
-- **Decision:** Estimate the combined build and execution savings across
-  eligible families. Base extrapolations on mapped classes and measured
-  prototypes, not textual matches. Distinguish candidates from proven
-  removals. Account for repeated builds, parallel test execution and shard
-  placement before comparing with suite wall time. Set the target in the
-  tracking issue. If the total falls short, defer migration. Otherwise rank
-  families by expected savings per unit of effort. Do not reject individual
-  families because their estimated savings fall inside the variation of a
-  whole binary.
 
-Compare cumulative results with the estimate as changes land. If a class of
-changes consistently underperforms, revise the estimate before continuing.
-Investigate expensive individual tests separately. Keep scaling inputs and
-isolation intact even when they dominate the total.
+### Decide across families
+
+Set separate source and time targets in the tracking issue before rollout.
+Record the population, exclusions and measured families. Estimate the eligible
+share from mapped invariants, not text matches. Apply prototype line savings
+only to comparable families. Separate one-for-one savings from potential
+removals; a candidate is not an approved deletion.
+
+Estimate build savings from paired measurements, not the line reduction alone.
+Combine them with avoided execution work. Account for repeated builds, parallel
+test execution and shard placement before comparing with suite wall time.
+
+Proceed if **either** aggregate target is met, subject to the review budgets
+and evidence rules. Otherwise retain the cases and report the shortfall.
+Rank eligible families by estimated net lines saved per unit of effort, using
+time savings to break ties. Do not reject a family because its timing change
+falls inside the variation of a whole binary.
+
+Compare cumulative savings with both estimates as changes land. Revise the
+forecast if comparable families consistently underperform. Keep scaling inputs
+and isolation intact even when they dominate the total.
 
 ### Review budgets
 
