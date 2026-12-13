@@ -1,7 +1,7 @@
 //! Send one deterministic batch of compiler decisions to the independent model.
 use std::io::{self, Write};
 use std::process::{Command, Stdio};
-use veln_sema::typing_oracle::Sample;
+use veln_sema::typing_oracle::{Sample, Universe};
 
 fn term(sample: &Sample) -> String {
     const STATE: &str = "adt(owner(demo,states),'State',[])";
@@ -12,6 +12,14 @@ fn term(sample: &Sample) -> String {
         Sample::State => STATE.into(),
         Sample::Ready => format!("singleton({STATE},'Ready')"),
         Sample::Closed => format!("singleton({STATE},'Closed')"),
+        Sample::Signal(variants) => {
+            let base = "adt(owner(demo,states),'Signal',[])";
+            match variants {
+                [] => base.into(),
+                [v] => format!("singleton({base},'{v}')"),
+                vs => format!("finite_set({base},['{}'])", vs.join("','")),
+            }
+        }
         Sample::Option(inner) => format!("adt(builtin,'Option',[{}])", term(inner)),
     }
 }
@@ -21,18 +29,33 @@ fn assignments(out: &mut impl Write) -> io::Result<()> {
     let mut types = vec![];
     for mut sample in [Int, String, Unit, State, Ready, Closed] {
         for _ in 0..=2 {
-            types.push((sample.clone(), term(&sample)));
+            types.push(sample.clone());
             sample = Option(Box::new(sample));
         }
     }
-    for (actual, a) in &types {
-        for (expected, b) in &types {
-            let decision = if actual.assignable_to(expected) {
+    types.extend([
+        Signal(&[]),
+        Signal(&["Amber"]),
+        Signal(&["Green"]),
+        Signal(&["Red"]),
+        Signal(&["Amber", "Green"]),
+        Signal(&["Amber", "Red"]),
+        Signal(&["Green", "Red"]),
+    ]);
+    let universe = Universe::new(&types);
+    let terms: Vec<_> = types.iter().map(term).collect();
+    for (i, a) in terms.iter().enumerate() {
+        for (j, b) in terms.iter().enumerate() {
+            let decision = if universe.assignable(i, j) {
                 "accepted"
             } else {
                 "rejected"
             };
             writeln!(out, "compiler(assignable({a},{b}),{decision}).")?;
+            for (op, result) in ["join", "meet"].into_iter().zip(universe.bounds(i, j)) {
+                let value = result.map_or_else(|| "none".into(), |k| format!("some({})", terms[k]));
+                writeln!(out, "compiler({op}({a},{b}),{value}).")?;
+            }
         }
     }
     Ok(())

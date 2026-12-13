@@ -40,13 +40,17 @@ the check and reports the file, line, input and both outcomes.
 The [modeled features](type-terms.pl) are `int`, `string`, `unit`, the sample
 `adt(owner(demo, states), 'State', [])`, its `'Ready'` and `'Closed'`
 singletons and compiler-owned `adt(builtin, 'Option', [T])` over any modeled
-`T`. Both operands must be in this domain before any rule applies.
+`T`. The second finite ADT `Signal` has `Amber`, `Green` and `Red` in the
+same module. Use singleton terms for one variant, a sorted `finite_set` for
+two and the base for all three. All operands must be in this domain before
+any rule applies.
 
 | Rule ID | When assignment succeeds |
 | --- | --- |
 | `assign_refl` | The types are identical. |
 | `assign_state_widen` | Either singleton of the sample `State` widens to its base. |
 | `assign_option` | Both types are compiler-owned options and the actual argument is assignable to the expected argument. |
+| `assign_signal_subset` | Every actual variant belongs to the expected set. |
 
 For example, `Option<State::Ready>` is assignable to `Option<State>` by
 `assign_option` with premise `assign_state_widen`. Reversing the assignment
@@ -54,9 +58,19 @@ fails. No rule admits the base where a singleton is required.
 
 ### Bounded comparison
 
-The [comparison](typing-comparison.pl) checks direct assignment on all 324
-ordered pairs of the six non-option types above wrapped in zero, one or two
-layers of `Option`. For each pair the compiler supplies its decision, not a
+For `join(A,B,C)` and `meet(A,B,C)` fixtures under `typing-fixtures/bounds/`,
+acceptance means that `C` is the selected bound. `join_finite` takes the union
+of variant masks, `join_option` joins arguments recursively and `join_refl`
+keeps identical inputs. `meet_left` and `meet_right` select a contributed type
+assignable to both inputs. Two incomparable sets have no contributed meet,
+even when they overlap. See the [negative fixtures](typing-fixtures/bounds/rejected/finite.pl).
+
+The [comparison](typing-comparison.pl) checks assignment, join and meet for
+every ordered pair of 25 types: the three primitives, `State` and its two
+singletons under zero to two `Option` layers, plus the seven nonempty `Signal`
+subsets. A bound result is `some(Type)` or `none`. The model checks idempotence,
+commutativity and the direction of each bound. It checks associativity when
+both intermediate bounds exist; absence is not a bottom type. For each pair the compiler supplies its decision, not a
 model premise. The model independently enumerates the expected inputs and
 checks reflexivity and transitivity on its own answers. Missing, duplicate,
 extra or unmodeled comparisons fail the check.
@@ -97,7 +111,7 @@ checking does not resolve declarations or verify their arity or membership.
 Each [rule](type-relations.pl) is `rule(Id, Conclusion, Premises).` with a
 unique stable ID matching `[a-z][a-z0-9_]*`. A rename removes an ID and adds
 a new one. The conclusion and each element of the premise list must be
-`assignable/2` terms. Variables are shared within one rule application and
+assignment, bound or mask judgements from the exporter’s closed vocabulary. Variables are shared within one rule application and
 fresh at the next. The [model](typing-model.pl) unifies with an occurs check
 and records `proof(Id, Children)` in premise order. An empty list needs no
 further proof.

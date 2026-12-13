@@ -28,3 +28,11 @@ include!("aggregate_type_join/generic_constraints.rs");
 #[cfg(test)]
 #[path = "aggregate_type_join/bound_resolution_tests.rs"]
 mod bound_resolution_tests;
+
+#[cfg(feature = "typing-oracle")]
+pub(crate) fn oracle_bounds(adts: &AdtRegistry, pair: [&Type; 2]) -> [Option<Type>; 2] {
+    [
+        bounded_join_refs(adts, &pair),
+        bounded_meet_refs(adts, &pair),
+    ]
+}

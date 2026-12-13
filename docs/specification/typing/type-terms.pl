@@ -40,6 +40,7 @@ modeled_feature(primitive(int)).
 modeled_feature(primitive(string)).
 modeled_feature(primitive(unit)).
 modeled_feature(finite(adt(owner(demo, states), 'State', []), ['Closed', 'Ready'])).
+modeled_feature(finite(adt(owner(demo, states), 'Signal', []), ['Amber','Green','Red'])).
 modeled_feature(covariant(builtin, 'Option')).
 
 modeled_type(T) :- modeled_feature(primitive(T)).
@@ -48,3 +49,5 @@ modeled_type(singleton(Base, Variant)) :-
     modeled_feature(finite(Base, Variants)), member(Variant, Variants).
 modeled_type(adt(Owner, Name, [Arg])) :-
     modeled_feature(covariant(Owner, Name)), modeled_type(Arg).
+modeled_type(finite_set(Base, Selected)) :-
+    modeled_feature(finite(Base, Variants)), ord_subset(Selected, Variants), Selected \== Variants.
