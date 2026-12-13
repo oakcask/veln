@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v9.pl').
+:- use_module('typing-facts-v10.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -20,7 +20,7 @@ module_body(Out,Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(8).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(9).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
@@ -30,15 +30,24 @@ test(bad_fact, [forall(member(Text, ["fact(node(1,2,int,[],int,int)).",
         "fact(arm(1,2,variant([x],[bogus]))).", "fact(decompose(1,none,wildcard)).",
         "fact(decompose(1,false,fields([binding(x,y)]))).",
         "fact(helper(2,[])).", "fact(helper(1,'')).", "fact(reference(1,-1)).", "fact(value_instance(2,[int],int)).",
-        "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
+        "fact(deferred(-1)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v9,_),_))]) :-
+        throws(error(domain_error(typing_facts_v10,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
     setup_call_cleanup(open_string("fact(source('a\\'b\\\\c\\xa\\λ',1)).", S),
                        read_fact(S,source('a\'b\\c\nλ',1)), close(S)).
+
+test(deferred_roots) :-
+    module_facts("fn f(x: Result<(), String>) -> Result<(), String>\n  defer ()\n  defer\n    let y = x?\n    y\n  end\n  begin\n    defer x?\n    x?\n  end\n  Ok(())\nend\n",Facts),
+    findall(Form-N,member(root(_,Form,N),Facts),Roots),
+    Roots = [expr-Short,let(binding(_,y),none)-Init,expr-Read,expr-Block,expr-_],
+    memberchk(node(_,Block,begin,[Nested,After],_,_,_),Facts),
+    memberchk(node(_,After,try,_,_,_,_),Facts),
+    findall(N,member(deferred(N),Facts),Marked),
+    assertion(Marked == [Short,Init,Read,Nested]).
 
 test(pattern_origins) :-
     module_facts("fn inspect(x: Option<{a: Int}>) -> Int\n  match x\n    Some({a: y}) => y\n    None => 0\n  end\nend\nfn select(x: {a: Int}) -> Int\n  let {a: v} = x\n  v\nend\n",Facts),
@@ -318,7 +327,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(9).'),
+    with_output_to(string(Text), (writeln('typing_facts(10).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).

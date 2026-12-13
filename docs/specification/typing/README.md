@@ -315,7 +315,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The [version 9 reader](typing-facts-v9.pl) reads `typing_facts(9).` followed
+The [version 10 reader](typing-facts-v10.pl) reads `typing_facts(10).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -331,6 +331,14 @@ and single-name `let(binding(Key,Name),Annotation)` includes its declaration
 key. Other patterns use `pattern`. A resolved local value read has the form
 `local(Key,Name)`. Other paths keep `name(Segments)`. The reader rejects
 the previous header and decisions without a declaration slot.
+
+`deferred(Id)` identifies each expression or initializer directly inside a
+`defer`, including the operand of a short statement. The marker precedes
+the node. For a deferred body inside `begin` or a conditional branch, the
+node is a child of the block, not a new function root. Descendants inherit
+the restriction through child IDs; a later sibling outside the deferred
+body does not. The marker says nothing about type correctness or whether
+cleanup runs.
 
 Every generic declaration adds `binders(Id,Names,Effect)` after its
 signature. `Names` lists ordinary binders in declaration order, even if the
@@ -531,7 +539,7 @@ the enclosing error as its second. No effect belongs to projection itself.
 A failed body may retain an expected type different from the payload for
 recovery. Such projections do not count. Neither a successful projection
 nor an error mismatch determines whether leaving a deferred block was
-allowed: the facts do not identify that scope.
+allowed: the projection checker does not yet use `deferred` markers.
 
 ### Pattern bindings
 
