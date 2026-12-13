@@ -866,3 +866,13 @@ that step. The remaining path, type and status are unchanged: selecting
 An identically named record field cannot supply either step. The
 [evidence fixtures](typing-fixtures/expressions/accepted/evidence.pl)
 check transport independently of constructor resolution and call admission.
+
+The [private comparison](private-flow.pl) connects a contextual builtin
+constructor to its matching singleton, then follows the selected positions
+through annotated locals and match bindings. An annotation supplies the
+carrier shape, not an independent caller. If every arm selects an
+[uncommitted scalar producer](#uncommitted-scalar-producers), the receiving
+identity must refuse that argument. With no other use, both omitted slots
+remain unresolved; an independent literal caller determines both slots in
+either order. A missing path is not a rejected witness. This check does not
+resolve source-defined constructors or determine pattern exhaustiveness.

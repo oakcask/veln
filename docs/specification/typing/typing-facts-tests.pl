@@ -230,6 +230,39 @@ test(corrupt_saved_result,[forall(member(P-T,[int-none,none-int])),
     selectchk(signature(F,relay,[param(K,value,false,none)],none,[],true),Facts,Rest),
     private_comparison([signature(F,relay,[param(K,value,false,P)],T,[],true)|Rest],_).
 
+projection(some,"Option<Int>","Some(~s)","Some(x)").
+projection(ok,"Result<Int, String>","Ok(~s)","Ok(x)").
+projection(err,"Result<String, Int>","Err(~s)","Err(x)").
+projection(head,"List<Int>","Cons(~s, Cons(42, Nil))","Cons(x, _)").
+projection(nested,"List<Int>","Cons(42, Cons(~s, Nil))","Cons(_, Cons(x, _))").
+
+projected(Case,Producer,Calls,Facts) :-
+    projection(Case,Type,Constructor,Pattern), format(string(Value),Constructor,[Producer]),
+    atomics_to_string(["fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r: ",
+        Type," = ",Value,"\n  let v = match r\n    ",Pattern," => x\n    _ => ",Producer,"\n  end\n",Calls,"  ()\nend\n"],Source),
+    module_facts(Source,Facts).
+
+test(projected_payload,[forall(projection(Case,_,_,_))]) :-
+    Bad = "renamed<Int, Missing>(42)", Call = "  relay(v)\n",
+    projected(Case,Bad,Call,Only), private_comparison(Only,Empty),
+    assertion(Empty == [excluded,excluded]),
+    forall(permutation([Call,"  relay(\"ok\")\n"],Order),
+        ( atomics_to_string(Order,Calls), projected(Case,Bad,Calls,Facts),
+          private_comparison(Facts,Checked), assertion(Checked == [supported,supported]) )),
+    projected(Case,"42",Call,Clean), private_comparison(Clean,Accepted),
+    assertion(Accepted == [supported,supported]).
+
+test(corrupt_projected_admission,[throws(error(invalid_certificate(test,_,uncommitted_argument(_,_,_)),_))]) :-
+    projected(err,"renamed<Int, Missing>(42)","  relay(v)\n",Facts),
+    selectchk(decision(N,relay,D,true,false,[evidence(A,rejected)]),Facts,Rest),
+    private_comparison([decision(N,relay,D,true,true,[evidence(A,accepted)])|Rest],_).
+
+test(corrupt_projected_slot,[forall(member(P-T,[int-none,none-int])),
+     throws(error(invalid_certificate(test,_,rejected_only(int)),_))]) :-
+    projected(nested,"renamed<Int, Missing>(42)","  relay(v)\n",Facts),
+    selectchk(signature(F,relay,[param(K,value,false,none)],none,[],true),Facts,Rest),
+    private_comparison([signature(F,relay,[param(K,value,false,P)],T,[],true)|Rest],_).
+
 test(refused_alternatives) :-
     branch_evidence("v",Refused),
     private_comparison(Refused,Empty), assertion(Empty == [excluded,excluded]),

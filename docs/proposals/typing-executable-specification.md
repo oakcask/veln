@@ -62,11 +62,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Builtin constructor payload evidence
-
-Connect [payload paths](../specification/typing/README.md#constructor-pattern-evidence)
-to the private comparison. Compare both slots of a discarded identity call
-receiving an all-rejected match result. Check independent literal callers in
-either order and corrupt both admission and slot facts. An annotated constructor
-supplies a shape, not independent payload evidence.
