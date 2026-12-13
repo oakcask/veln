@@ -8,7 +8,13 @@ on:
       - .github/workflows/test--typing-specification.yaml
       - Cargo.lock
       - Cargo.toml
+      - crates/veln-ast/**
+      - crates/veln-cli/tests/toolchain_cases/**
       - crates/veln-sema/**
+      - crates/veln-source/**
+      - crates/veln-stdlib/veln/**
+      - crates/veln-syntax/**
+      - examples/**
       - rust-toolchain.toml
       - tools/veln-repo-typing-oracle/**
       - docs/specification/executable-spec-source.pl
@@ -22,7 +28,13 @@ on:
       - .github/workflows/test--typing-specification.yaml
       - Cargo.lock
       - Cargo.toml
+      - crates/veln-ast/**
+      - crates/veln-cli/tests/toolchain_cases/**
       - crates/veln-sema/**
+      - crates/veln-source/**
+      - crates/veln-stdlib/veln/**
+      - crates/veln-syntax/**
+      - examples/**
       - rust-toolchain.toml
       - tools/veln-repo-typing-oracle/**
       - docs/specification/executable-spec-source.pl
@@ -47,3 +59,10 @@ jobs:
         run: node workflow-scripts/check-typing-executable.mjs
       - name: Compare types and effect rows with the compiler and check relation laws
         run: cargo run --locked -p veln-repo-typing-oracle
+      - name: Export typing facts for all tracked cases, standard sources and examples
+        run: target/debug/veln-repo-typing-oracle --corpus > "$RUNNER_TEMP/typing-facts.pl"
+      - name: Check the versioned reader and round trip accepted and rejected calls
+        run: swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -g check_corpus -t halt < "$RUNNER_TEMP/typing-facts.pl"
+      - name: Compare independent exports to detect unstable typing IDs or ordering
+        run: target/debug/veln-repo-typing-oracle --corpus | cmp "$RUNNER_TEMP/typing-facts.pl" -
+        shell: bash

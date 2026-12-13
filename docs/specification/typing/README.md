@@ -219,3 +219,46 @@ must not be read as success or rejection. The separate `instances` map, keyed
 by callee ID, contains **only committed** generic and row calls. A rejected
 parent can discard a locally admitted child's instance. Only this map supplies
 ordinary arguments and effect substitutions, never a trial solution.
+
+## Versioned typing facts
+
+After building the repository tool, pipe a single UTF-8 module to
+`target/debug/veln-repo-typing-oracle --facts`. To validate all tracked inputs
+instead, run from the repository root:
+
+```sh
+target/debug/veln-repo-typing-oracle --corpus | swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -g check_corpus -t halt
+```
+
+The [version 1 reader](typing-facts-v1.pl) reads `typing_facts(1).` followed
+by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
+the wire vocabulary, field order or meaning requires a new version and a
+matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
+admitted and a rejected application; CI also compares two independent corpus
+exports byte for byte. These are transport checks, not typing proofs.
+
+Each `source(Path,SyntaxDiagnosticCount)` starts a fresh ID namespace and
+`end_source` closes it. A function's `signature` records its declaration ID,
+name, parameter names, variadic flags and types, result type, effects and body
+failure flag. `root(Owner,Kind,Id)` identifies expression and let initializers
+in body order, descending into deferred bodies. A binding and its written
+annotation are tagged separately; other patterns use `pattern`.
+
+`node(Owner,Id,Form,Children,Expected,Synthesized,Effects)` uses the AST's
+ordered child IDs and preserves missing and unsupported forms. `none` in a
+type slot means unavailable, never a type. Non-scalar nominal types carry
+compiler identity, including rigid binders. Written path segments and explicit
+argument syntax describe the form, not evidence of successful resolution.
+`decision` adds the checker's target, arity and admission flags and per-argument
+evidence to the call ID. `instance` adds ordinary arguments, row bindings and
+result to the callee ID. Module initializers and handler bodies have structure
+but no function-body observations.
+
+The corpus enumerates tracked `case.toml` markers and `.veln` files under
+`examples/`, `crates/veln-cli/tests/toolchain_cases/` and
+`crates/veln-stdlib/veln/` in Git index order. `invalid_utf8(Path)` counts as
+a source without a tree. `end_corpus(Cases,Sources)` checks both totals.
+Markers include cases with no source. This checks individual modules, not the
+harness's project assembly, generated inputs, import resolution or process
+exit status. File paths are repository relative. Input order and IDs are
+stable for identical inputs, not across source edits.
