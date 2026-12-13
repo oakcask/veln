@@ -176,3 +176,10 @@ fn fixture_ids() -> SurfaceModule {
         "end\n",
     ))
 }
+
+// Positive program fixtures share the same closed-world oracle as consumers.
+fn lower_checked_core(program: &CompleteProgram<'_>) -> Result<TypedProgram, IrLowerError> {
+    let ir = crate::lower_checked_core(program)?;
+    crate::verify(&ir).expect("lowered program fixture must satisfy IR invariants");
+    Ok(ir)
+}

@@ -6,7 +6,36 @@ fn lower_fixture_expr(
 ) -> Result<IrExpr, IrLowerError> {
     let module = lower_source("fn main() -> ()\n  ()\nend\n");
     let anchor = expr_line(&main_function(&module).body[0]);
-    lower_expr(&core_expr(anchor, ty, build(anchor)))
+    let mut function = function_shell(main_function(&module));
+    function.params.push(CoreParam {
+        node_id: anchor.node_id,
+        name: "x".into(),
+        ty: CoreType::int(),
+        span: anchor.span.clone(),
+    });
+    function.return_type = ty.clone();
+    function.body = CoreCleanupRegion::new(vec![CoreStmt {
+        node_id: anchor.node_id,
+        kind: CoreStmtKind::Return {
+            expr: core_expr(anchor, ty, build(anchor)),
+        },
+        span: anchor.span.clone(),
+    }]);
+    let program = complete_program(vec![function]);
+    let mut ir = crate::lower_checked_core(
+        &CompleteProgram::try_from(&program).expect("ground expression fixture"),
+    )?;
+    // These declarations are fixture inputs, not inferred from lowered references.
+    let mut symbols = crate::KnownSymbols::default();
+    symbols.insert_function("parse".into(), 1, false);
+    symbols.insert_function("capture".into(), 1, false);
+    crate::verify_with_symbols(&ir, &symbols)
+        .expect("lowered expression fixture must satisfy IR invariants");
+    let statement = ir.functions.pop().unwrap().body.statements.pop().unwrap();
+    let IrStmtKind::Return { value } = statement.kind else {
+        unreachable!()
+    };
+    Ok(value)
 }
 
 fn unit_at(anchor: &Expr) -> CoreExpr {
@@ -163,7 +192,7 @@ fn lower_record_preserves_fields_types_and_nested_values() {
 
 #[test]
 fn lower_result_err_preserves_value_and_type() {
-    let result_type = CoreType::result(CoreType::Unknown, CoreType::string());
+    let result_type = CoreType::result(CoreType::int(), CoreType::string());
     let result = lower_fixture_expr(result_type.clone(), |anchor| {
         CoreExprKind::ResultErr(Box::new(core_expr(
             anchor,

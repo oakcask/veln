@@ -30,6 +30,9 @@ pub fn try_generate_classfiles_with_test_entries(
     program: &TypedProgram,
     entry_functions: &[String],
 ) -> Result<JvmProgram, JvmBackendError> {
+    veln_ir::verify(program).unwrap_or_else(|violations| {
+        panic!("internal compiler error: invalid typed IR: {violations:#?}")
+    });
     let options = SanitizedOptions {
         program_class: java_type_identifier(&JvmBackendOptions::default().program_class),
         runtime_class: "VelnRuntime".to_string(),
@@ -80,6 +83,9 @@ pub fn try_generate_classfiles_with_entry_arg_types_options(
     entry_arg_types: &[EntryArgType],
     options: &JvmBackendOptions,
 ) -> Result<JvmProgram, JvmBackendError> {
+    veln_ir::verify(program).unwrap_or_else(|violations| {
+        panic!("internal compiler error: invalid typed IR: {violations:#?}")
+    });
     let options = SanitizedOptions {
         program_class: java_type_identifier(&options.program_class),
         runtime_class: "VelnRuntime".to_string(),

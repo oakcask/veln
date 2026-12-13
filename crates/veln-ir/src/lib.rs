@@ -2,6 +2,9 @@
 
 pub mod lowering;
 pub mod model;
+pub mod verify;
+
+pub use verify::{IrViolation, IrViolationKind, KnownSymbols, verify, verify_with_symbols};
 
 pub use lowering::{IrLowerError, lower_checked_core};
 pub use model::{

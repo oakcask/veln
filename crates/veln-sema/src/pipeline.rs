@@ -680,6 +680,7 @@ fn lower_analyzed_surface_module_with_environment(
             .and_then(|complete| lower_checked_core(&complete).ok())
             .map(|mut ir| {
                 ir.schema_decoders = schema::ir::schema_decode_specs(module);
+                verify_ir(&ir, environment);
                 ir
             })
     };
@@ -692,6 +693,15 @@ fn lower_analyzed_surface_module_with_environment(
         module_value_publication,
     }
 }
+
+fn verify_ir(ir: &TypedProgram, environment: &TypeEnvironment) {
+    veln_ir::verify_with_symbols(ir, &environment.ir_known_symbols()).unwrap_or_else(
+        |violations| panic!("internal compiler error: invalid typed IR: {violations:#?}"),
+    );
+}
+
+#[cfg(test)]
+mod ir_verification_tests;
 
 fn complete_core_for_ir<'a>(
     program: &'a CheckedProgram,

@@ -549,6 +549,59 @@ pub(crate) struct VariantRefinementBaseFailure {
 }
 
 impl TypeEnvironment {
+    pub(crate) fn ir_known_symbols(&self) -> veln_ir::KnownSymbols {
+        let mut symbols = veln_ir::KnownSymbols::default();
+        for function in self.functions.iter() {
+            symbols.insert_function(
+                function.target_name.clone(),
+                // Source variadics are packed into one retained List operand.
+                function.params.len()
+                    + usize::from(function.variadic.is_some())
+                    + usize::from(function.callsite),
+                false,
+            );
+        }
+        // Partial module IR can refer to providers emitted only when linking
+        // the selected standard bodies. Their identities come from declarations.
+        let operation_arities: HashMap<_, HashMap<_, _>> = self
+            .effects
+            .iter()
+            .map(|effect| {
+                (
+                    effect.qualified_name.as_str(),
+                    effect
+                        .operations
+                        .iter()
+                        .map(|operation| (operation.name.as_str(), operation.params.len()))
+                        .collect(),
+                )
+            })
+            .collect();
+        for handler in &self.handlers {
+            for clause in &handler.operation_clauses {
+                if let Some(arity) = operation_arities
+                    .get(handler.effect.as_str())
+                    .and_then(|operations| operations.get(clause.operation.as_str()))
+                {
+                    symbols.insert_function(
+                        clause.target_name.clone(),
+                        handler.params.len() + arity,
+                        false,
+                    );
+                }
+            }
+        }
+        for value in &self.module_values {
+            let (package, module, name) = value.identity();
+            symbols.insert_module_value(veln_core::CoreModuleValueIdentity {
+                package,
+                module,
+                name,
+            });
+        }
+        symbols
+    }
+
     // Import scope is immutable within an environment. Share owner-filtered
     // views across declaration checks and environment clones.
     pub(crate) fn resolution_uses_in_owner(
