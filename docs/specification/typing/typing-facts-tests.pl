@@ -828,6 +828,20 @@ test(structural_error_assignment) :-
     assertion(sub_string(Summary,_,_,_,"synthesized try: 1")),
     assertion(sub_string(Summary,_,_,_,"incompatible_propagation try: 1")).
 
+nominal_errors(Facts) :-
+    module_facts("type Failure<T>\n  Failed(T)\nend\nfn wide(x: Result<Int, Failure<{a: Int, b: Bool}>>) -> Result<Int, Failure<{a: Int}>>\n  Ok(x?)\nend\nfn narrow(x: Result<Int, Failure<{a: Int}>>) -> Result<Int, Failure<{a: Int, b: Bool}>>\n  Ok(x?)\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(nominal_error_assignment) :-
+    nominal_errors(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized try: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_propagation try: 1")).
+
+test(corrupt_nominal_error,
+     [throws(error(invalid_certificate(test,_,propagation_error(_,_)),_))]) :-
+    nominal_errors(Facts),
+    selectchk(signature(F,narrow,Ps,T,Row,true),Facts,signature(F,narrow,Ps,T,Row,false),Changed),
+    certificate(Changed,_).
+
 test(accepted_missing_error_field,
      [throws(error(invalid_certificate(test,_,propagation_error(record([a-int]),record([a-int,b-bool]))),_))]) :-
     structural_errors(Facts),
