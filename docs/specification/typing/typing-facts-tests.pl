@@ -163,6 +163,7 @@ test(variadic_recovery_positions) :-
 :- use_module('certificates.pl').
 :- use_module('typing-model.pl').
 :- use_module('typing-rules-export.pl').
+:- use_module('source-variance.pl').
 :- begin_tests(certificates).
 
 rules(Rules) :-
@@ -1387,6 +1388,37 @@ builtin_comparison(W,N,Actual,Expected,Flag,Decision) :-
 test(corrupt_builtin_covariance,[forall(builtin_comparison(record([x-int,y-bool]),record([x-int]),A,P,Flag,Decision)),
      throws(error(invalid_certificate(test,2,admission(_,Decision,Flag)),_))]) :-
     certificate([signature(1,caller,[],unit,[],false),node(1,2,call,[3,4],none,int,[]),
+        decision(2,f,some(5),true,Flag,[evidence(4,accepted)]),
+        node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],P,A,[]),
+        signature(5,f,[param(x,x,false,P)],int,[],false)],_).
+
+test(source_variance_recursive_order,[forall(member(Order,[forward,reverse]))]) :-
+    Declarations = [source_adt(p,['T'],[variant(v,[adt(resolved(q),q,[parameter(0)])])]),
+        source_adt(q,['T'],[variant(v,[parameter(0),adt(resolved(p),p,[parameter(0)])])]),
+        source_adt(c,['T'],[variant(v,[fn([],some(parameter(0)),unit,effects([]))])]),
+        source_adt(i,['T'],[variant(v,[parameter(0),adt(resolved(c),c,[parameter(0)])])]),
+        source_adt(e,['T'],[variant(v,[self_type])]),
+        source_adt(u,['T'],[variant(v,[adt(resolved(external),external,[parameter(0)])])]),
+        source_adt(w,['T'],[variant(v,[adt(resolved(u),u,[parameter(0)])])])],
+    ( Order == forward -> Input = Declarations ; reverse(Declarations,Input) ),
+    setup_call_cleanup(trie_new(Scope),
+        ( index_source_classes(Scope,Input),
+          findall(K-V,trie_gen(Scope,source_classes(K),[V]),Actual),
+          sort(Actual,Sorted),
+          assertion(Sorted == [c-contravariant,e-irrelevant,i-invariant,p-covariant,q-covariant]) ),
+        trie_destroy(Scope)).
+
+test(corrupt_source_variance,[forall(member(Shape-Flag-Expected,[covariant-false-accepted,
+        contravariant-true-rejected,invariant-true-rejected,irrelevant-false-accepted])),
+        throws(error(invalid_certificate(test,2,admission(_,Expected,Flag)),_))]) :-
+    ( Shape == covariant -> Fields = [parameter(0)]
+    ; Callback = fn([parameter(0)],none,unit,effects([])),
+      ( Shape == contravariant -> Fields = [Callback]
+      ; Shape == invariant -> Fields = [parameter(0),Callback]
+      ; Fields = [] ) ),
+    A = adt(resolved(p),p,[record([x-int,y-bool])]), P = adt(resolved(p),p,[record([x-int])]),
+    certificate([source_adt(p,['T'],[variant(v,Fields)]),
+        signature(1,caller,[],unit,[],false),node(1,2,call,[3,4],none,int,[]),
         decision(2,f,some(5),true,Flag,[evidence(4,accepted)]),
         node(1,3,name([f]),[],none,none,[]),node(1,4,name([v]),[],P,A,[]),
         signature(5,f,[param(x,x,false,P)],int,[],false)],_).

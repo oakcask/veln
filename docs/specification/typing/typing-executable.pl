@@ -1,5 +1,7 @@
 :- use_module('typing-comparison.pl').
 :- use_module('typing-model.pl').
+:- use_module('source-variance.pl').
+:- use_module('type-terms.pl').
 :- use_module('typing-coverage.pl').
 :- use_module('certificates.pl').
 :- use_module('typing-rules-export.pl').
@@ -61,7 +63,18 @@ check_file(Directory, Rules, Expected, File, Count) :-
     read_spec_terms(Path, [], Terms), length(Terms, Count),
     ( Count =:= 0 -> throw(error(empty_typing_fixtures(Path), _)) ; true ),
     forall(member(line(Line, Input), Terms),
-        ( outcome(Rules, Input, Actual),
+        ( fixture_outcome(Rules, Input, Actual),
           ( Actual == Expected -> true
           ; format(user_error, '~w:~d: ~q expected ~w, got ~w~n',
                 [Path, Line, Input, Expected, Actual]), fail ) )).
+
+% Declaration inputs in assignment fixtures use the same scope as facts.
+fixture_outcome(Rules,source_assignment(Decls,A,B),Actual) :- !,
+    ground(Decls-A-B), maplist(type_term,[A,B]), index_rules(Rules,Indexed),
+    setup_call_cleanup(trie_new(Scope),
+        ( index_source_classes(Scope,Decls),
+          ( scoped_comparable(Scope,A,B) ->
+              ( once(derive_scoped(Indexed,Scope,assignable(A,B),_)) -> Actual = accepted
+              ; Actual = rejected )
+          ; Actual = unmodeled ) ), trie_destroy(Scope)).
+fixture_outcome(Rules,Input,Actual) :- outcome(Rules,Input,Actual).
