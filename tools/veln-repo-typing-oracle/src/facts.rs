@@ -6,7 +6,9 @@ use std::{
 };
 use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
-use veln_sema::typing_oracle::observations::{Body, Declaration, Evidence, observe};
+use veln_sema::typing_oracle::observations::{
+    Body, Declaration, Evidence, Payload, observe_module,
+};
 
 fn form(expr: &Expr, body: &Body) -> String {
     use ExprKind::*;
@@ -243,7 +245,23 @@ fn module(out: &mut impl Write, path: &str, text: &str) -> io::Result<()> {
 }
 
 fn observations(out: &mut impl Write, m: &veln_ast::SurfaceModule) -> io::Result<()> {
-    let bodies = observe(m);
+    let (declarations, bodies) = observe_module(m);
+    for declaration in declarations {
+        let variants = list(declaration.variants.iter().map(|(name, fields)| {
+            let payloads = list(fields.iter().map(|field| match field {
+                Payload::Parameter(index) => format!("parameter({index})"),
+                Payload::Recursive => "self_type".into(),
+                Payload::Concrete(t) => ty(t),
+            }));
+            format!("variant({},{payloads})", atom(name))
+        }));
+        writeln!(
+            out,
+            "fact(source_adt({},{},{variants})).",
+            atom(&declaration.identity),
+            atoms(&declaration.parameters)
+        )?;
+    }
     assert_eq!(m.functions.len(), bodies.len(), "missing body observation");
     for (f, b) in m.functions.iter().zip(bodies) {
         let id = f.node_id.as_u32();
@@ -359,11 +377,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(10).")?;
+        writeln!(out, "typing_facts(11).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return observations(&mut out, &module).and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(10).")?;
+    writeln!(out, "typing_facts(11).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,

@@ -41,6 +41,15 @@ fn term(t: &Shape<'_>) -> String {
             {
                 return identity.to_ascii_lowercase();
             }
+            // Nested descriptor arguments use the registry's positional names.
+            if args.is_empty()
+                && identity == name
+                && let Some(index) = name
+                    .strip_prefix("$param")
+                    .and_then(|s| s.parse::<usize>().ok())
+            {
+                return format!("parameter({index})");
+            }
             if identity.starts_with("type-parameter:") {
                 return format!("rigid({},{})", atom(identity), atom(name));
             }

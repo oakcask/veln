@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(10). Add a new version for a changed shape.
-:- module(typing_facts_v10, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(11). Add a new version for a changed shape.
+:- module(typing_facts_v11, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(10) -> true
+    ( Header == typing_facts(11) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v10, Term),
+    ; throw(error(domain_error(typing_facts_v11, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -19,6 +19,9 @@ valid(source(Path, Diagnostics)) :- atom(Path), uint(Diagnostics).
 valid(invalid_utf8(Path)) :- atom(Path).
 valid(end_source).
 valid(end_corpus(Cases, Sources)) :- uint(Cases), uint(Sources).
+valid(source_adt(Id,Parameters,Variants)) :-
+    atom(Id), Id \== '', distinct_names(Parameters), length(Parameters,Arity),
+    Variants = [_|_], maplist(source_variant(Arity),Variants,Names), distinct_names(Names).
 valid(signature(Id, Name, Params, Return, Effects, Failed)) :-
     uint(Id), atom(Name), maplist(param, Params), optional(Return), atoms(Effects), boolean(Failed).
 valid(binders(Id, Names, Effect)) :-
@@ -41,6 +44,12 @@ valid(instance(Id, Types, Rows, Return)) :-
     uint(Id), maplist(type, Types), maplist(row, Rows), type(Return).
 valid(decision(Id, Target, Declaration, Arity, Admitted, Evidence)) :-
     uint(Id), atom(Target), declaration(Declaration), boolean(Arity), boolean(Admitted), maplist(evidence, Evidence).
+
+distinct_names(Names) :-
+    atoms(Names), \+ memberchk('',Names), sort(Names,Unique), same_length(Names,Unique).
+source_variant(Arity,variant(Name,Fields),Name) :- maplist(payload(Arity),Fields).
+payload(_,self_type).
+payload(Arity,T) :- type(Arity,T).
 
 pattern(binding(Key,Name)) :- atom(Key), atom(Name).
 pattern(fields(Fields)) :- maplist(pattern_field,Fields).
@@ -76,21 +85,24 @@ form(binary(Op)) :- atom(Op).
 
 optional(none).
 optional(T) :- type(T).
-type(T) :- memberchk(T, [int,string,bool,float,unit]).
-type(rigid(Id, Name)) :- atom(Id), atom(Name).
-type(adt(Owner, Name, Args)) :- owner(Owner), atom(Name), maplist(type, Args).
-type(singleton(Base, Variant)) :- type(Base), atom(Variant).
-type(finite_set(Base, Variants)) :- type(Base), atoms(Variants).
-type(unresolved(Base, Variants, Others)) :- type(Base), atoms(Variants), maplist(alternative, Others).
-type(record(Fields)) :- maplist(field, Fields).
-type(fn(Params, Rest, Return, effects(Labels))) :-
-    maplist(type, Params), rest(Rest), type(Return), atoms(Labels).
+% Parameter indices are local to a declaration, never ordinary node types.
+type(T) :- type(0,T).
+type(N,parameter(I)) :- uint(I), I < N.
+type(_,T) :- memberchk(T, [int,string,bool,float,unit]).
+type(_,rigid(Id, Name)) :- atom(Id), atom(Name).
+type(N,adt(Owner, Name, Args)) :- owner(Owner), atom(Name), maplist(type(N), Args).
+type(N,singleton(Base, Variant)) :- type(N,Base), atom(Variant).
+type(N,finite_set(Base, Variants)) :- type(N,Base), atoms(Variants).
+type(N,unresolved(Base, Variants, Others)) :- type(N,Base), atoms(Variants), maplist(alternative(N), Others).
+type(N,record(Fields)) :- maplist(field(N), Fields).
+type(N,fn(Params, Rest, Return, effects(Labels))) :-
+    maplist(type(N), Params), rest(N,Rest), type(N,Return), atoms(Labels).
 owner(builtin).
 owner(resolved(Id)) :- atom(Id).
-field(Name-T) :- atom(Name), type(T).
-alternative(alternative(Name, Args, Variant)) :- atom(Name), maplist(type, Args), atom(Variant).
-rest(none).
-rest(some(T)) :- type(T).
+field(N,Name-T) :- atom(Name), type(N,T).
+alternative(N,alternative(Name, Args, Variant)) :- atom(Name), maplist(type(N), Args), atom(Variant).
+rest(_,none).
+rest(N,some(T)) :- type(N,T).
 
 % Hold at most one source so forward references and child observations are
 % available together. Only the outer loop accepts file and case boundaries.
@@ -115,6 +127,6 @@ consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
 read_source(Stream,Facts,N,Total) :-
     read_fact(Stream,Fact),
     ( Fact == end_source -> Facts = [], Total = N
-    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,signature,binders,omitted,arm,decompose,decision,instance,helper,reference,value_instance]),
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,signature,binders,omitted,arm,decompose,decision,instance,helper,reference,value_instance]),
       ( Kind == node -> Next is N+1 ; Next = N ),
       Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).

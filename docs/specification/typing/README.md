@@ -324,12 +324,22 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 10 reader](typing-facts-v10.pl) reads `typing_facts(10).` followed
+The [version 11 reader](typing-facts-v11.pl) reads `typing_facts(11).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
 admitted and a rejected application; CI also compares two independent corpus
 exports byte for byte. These are transport checks, not typing proofs.
+
+Local `source_adt(Identity,Parameters,Variants)` facts precede body facts.
+`Identity` is the opaque token used by `resolved(Identity)` types. Each
+`variant(Name,Fields)` retains its payload order. Within a field template,
+`parameter(I)` selects the zero-based declaration position, even under a
+nested type. For example, in `Pair<A, B>`, `Vec<B>` uses `parameter(1)`.
+`self_type` denotes the declaring type applied to its own parameters.
+The reader rejects duplicate parameter or variant names, an empty variant
+list, out-of-range positions and parameter placeholders in node types.
+Absence of a declaration does not imply an empty set of variants.
 
 Each `source(Path,SyntaxDiagnosticCount)` starts a fresh ID namespace and
 `end_source` closes it. A function's `signature` records its declaration ID,
