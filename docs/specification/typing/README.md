@@ -305,7 +305,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The [version 6 reader](typing-facts-v6.pl) reads `typing_facts(6).` followed
+The [version 7 reader](typing-facts-v7.pl) reads `typing_facts(7).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -321,6 +321,13 @@ and single-name `let(binding(Key,Name),Annotation)` includes its declaration
 key. Other patterns use `pattern`. A resolved local value read has the form
 `local(Key,Name)`. Other paths keep `name(Segments)`. The reader rejects
 the previous header and decisions without a declaration slot.
+
+Every generic declaration adds `binders(Id,Names,Effect)` after its
+signature. `Names` lists ordinary binders in declaration order, even if the
+first parameter mentions the last binder. `Effect` is `none` or `some(Name)`.
+An effect-only function has an empty ordinary list; a nongeneric function
+has no binder record. These are written names scoped to a declaration, not
+substitutes for rigid identities in observed types.
 
 `arm(Match,Result,Pattern)` associates a match node and an arm result with
 its pattern. `decompose(Initializer,Annotated,Pattern)` identifies destructuring
