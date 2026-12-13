@@ -36,13 +36,13 @@ an older artifact. The MCP runtime consumes embedded bytes without reading
 repository files or running Prolog.
 
 The build tracks generator source, the executable grammar and its exporter,
-and specification example inputs, including file additions and removals.
+the typing specification directory, and specification example inputs, including file additions and removals.
 Compiler-owned token changes rebuild the generator through Cargo dependencies.
 Example source selection is explicit in topic descriptors. Repository tests
 independently verify each displayed file against its executable case manifest;
 the product build does not depend on the repository case harness.
 
-The artifact has `schema_version` `1` and `generator_contract_version` `2`.
+The artifact has `schema_version` `1` and `generator_contract_version` `3`.
 Its topic identifiers are `lexical-structure`, `modules-imports-packages`,
 `declarations-aliases`, `expressions-patterns`, `types-inference-constructors`,
 `effects-handlers`, `contracts`, `schemas`, `holes`, and `tests-docs-doctests`.
@@ -81,6 +81,16 @@ selects executable conditional examples with separate trace support sources. The
 own branch typing, selection, no-op fallback, and cleanup behavior. The generated
 catalog and rendered-resource digests include that descriptor text, example,
 and the updated complete grammar.
+The `types-inference-constructors` topic includes the complete generated
+[typing rule view](typing/README.md) as its final `body` entry. Run
+`swipl -q -s docs/specification/typing/typing-executable.pl -- --rules`
+to inspect the same Markdown. The entry preserves the output bytes including
+the final LF. Each heading identifies a rule; the premises appear above
+the line and the conclusion below it. The view describes only the modeled
+judgments. An unsupported input is not a rejection, and agreement on bounded
+inputs does not prove compiler equivalence. A failed or empty projection
+stops generation. Changes to the rules affect both catalog and resource digests.
+
 The `types-inference-constructors` topic publishes source-loaded cross-module
 and cross-package explicit generic direct calls with complete type arguments,
 including declarations with an inferred effect row. Declarations without an
@@ -689,7 +699,9 @@ The catalog validation tests are in
 `crates/veln-language-reference/src/tests.rs`.
 The generation tests in `crates/veln-language-reference/src/tests/generation.rs`
 verify embedded output against generation from actual recognition rules,
-determinism, input sensitivity, and size rejection.
+determinism, input sensitivity, and size rejection. They compare the embedded
+typing view byte for byte with an independent invocation of `--rules` and
+check that the rendered types resource includes the view exactly once.
 The rendering tests in `crates/veln-language-reference/src/tests/rendering.rs`
 check Markdown resources and publication boundaries. Independent tests in
 `crates/veln-language-reference/src/tests/example_authority.rs`

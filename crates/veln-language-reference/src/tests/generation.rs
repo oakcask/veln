@@ -7,12 +7,48 @@ fn embedded_catalog_matches_generation_from_actual_rules() {
     assert_eq!(generated.digest, checked_catalog_digest());
     assert_eq!(generated.rendered_digest, checked_rendered_digest());
     verify_checked_digest().unwrap();
+
+    let projection = std::process::Command::new("swipl")
+        .current_dir(repo_root())
+        .args([
+            "-q",
+            "-s",
+            "docs/specification/typing/typing-executable.pl",
+            "--",
+            "--rules",
+        ])
+        .output()
+        .unwrap();
+    assert!(projection.status.success());
+    let catalog: Value = serde_json::from_str(checked_catalog_bytes()).unwrap();
+    let types = catalog["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|topic| topic["id"] == "types-inference-constructors")
+        .unwrap();
+    let view = types["body"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .as_str()
+        .unwrap();
+    assert!(view.starts_with("# Typing rules\n\n## "));
+    assert_eq!(view.as_bytes(), projection.stdout);
+    let rendered = render_checked_language_reference().unwrap();
+    let topic = rendered
+        .resources
+        .iter()
+        .find(|topic| topic.name == "types-inference-constructors")
+        .unwrap();
+    assert_eq!(topic.text.matches(view).count(), 1);
 }
 
 #[test]
 fn generation_is_deterministic_and_sensitive_to_authoritative_inputs() {
     let repo = repo_root();
-    let grammar = StaticGrammar(MINI_GRAMMAR);
+    let grammar = StaticRules(MINI_GRAMMAR);
     let descriptors = topic_descriptors();
     let baseline = generate_catalog_with_inputs(
         &repo,
@@ -63,7 +99,7 @@ fn generation_rejects_oversized_resources() {
     let source = "a".repeat(LANGUAGE_REFERENCE_RESOURCE_BYTE_LIMIT);
     let error = generate_catalog_with_sources(
         &repo_root(),
-        &StaticGrammar(MINI_GRAMMAR),
+        &StaticRules(MINI_GRAMMAR),
         &StaticExamples(selected_examples(&descriptors, &source)),
         &descriptors,
         PUBLIC_KEYWORDS,

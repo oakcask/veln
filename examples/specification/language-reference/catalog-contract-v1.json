@@ -7,7 +7,7 @@
     "CARGO_MANIFEST_DIR",
     "compiler binary"
   ],
-  "generator_contract_version": 2,
+  "generator_contract_version": 3,
   "required_top_level_keys": [
     "generator_contract_version",
     "grammar",

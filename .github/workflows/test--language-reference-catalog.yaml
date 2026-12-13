@@ -17,6 +17,7 @@ on:
       - docs/specification/source-surface-executable.pl
       - docs/specification/source-surface-grammar-export.pl
       - docs/specification/source-surface-grammar-export-tests.pl
+      - docs/specification/typing/**
       - examples/specification/**
       - rust-toolchain.toml
       - scripts/agent-run
@@ -37,6 +38,7 @@ on:
       - docs/specification/source-surface-executable.pl
       - docs/specification/source-surface-grammar-export.pl
       - docs/specification/source-surface-grammar-export-tests.pl
+      - docs/specification/typing/**
       - examples/specification/**
       - rust-toolchain.toml
       - scripts/agent-run

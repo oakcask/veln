@@ -4,35 +4,45 @@ use std::process::Command;
 
 use super::normalize_source_text;
 
-pub trait GrammarSource {
+pub trait RuleSource {
+    fn typing_rules(&self, repo_root: &Path) -> Result<String, String>;
     fn complete_grammar(&self, repo_root: &Path) -> Result<String, String>;
 }
 
-pub struct SwiplGrammarSource;
+pub struct SwiplRuleSource;
 
-impl GrammarSource for SwiplGrammarSource {
+impl RuleSource for SwiplRuleSource {
     fn complete_grammar(&self, repo_root: &Path) -> Result<String, String> {
-        let spec = repo_root.join("docs/specification/source-surface-executable.pl");
-        let output = Command::new("swipl")
-            .current_dir(repo_root)
-            .args(["-q", "-s"])
-            .arg(spec)
-            .args(["--", "--grammar"])
-            .output()
-            .map_err(|error| {
-                format!(
-                    "install SWI-Prolog before regenerating the language-reference catalog: {error}"
-                )
-            })?;
-        if !output.status.success() {
-            return Err(format!(
-                "update the executable grammar before regenerating the language-reference catalog:\n{}",
-                String::from_utf8_lossy(&output.stderr)
-            ));
-        }
-        String::from_utf8(output.stdout)
-            .map_err(|error| format!("the executable grammar printed non-UTF-8 output: {error}"))
+        project(repo_root, "source-surface-executable.pl", "--grammar")
     }
+
+    fn typing_rules(&self, repo_root: &Path) -> Result<String, String> {
+        project(repo_root, "typing/typing-executable.pl", "--rules")
+    }
+}
+
+fn project(repo_root: &Path, script: &str, mode: &str) -> Result<String, String> {
+    let output = Command::new("swipl")
+        .current_dir(repo_root)
+        .args(["-q", "--on-error=halt", "-f", "none", "-s"])
+        .arg(repo_root.join("docs/specification").join(script))
+        .args(["--", mode])
+        .output()
+        .map_err(|error| {
+            format!(
+                "install SWI-Prolog before regenerating the language-reference catalog: {error}"
+            )
+        })?;
+    if !output.status.success() || output.stdout.is_empty() {
+        return Err(format!(
+            "repair {script} {mode} before embedding the language reference ({status}):\n{}",
+            String::from_utf8_lossy(&output.stderr),
+            status = output.status
+        ));
+    }
+    String::from_utf8(output.stdout).map_err(|error| {
+        format!("emit UTF-8 from {script} {mode} for the language reference: {error}")
+    })
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
