@@ -472,6 +472,13 @@ Byte types keep their resolved identity. A missing result is not a pass;
 other arities, nonexact contributions and unknown selections are unsupported.
 This checks the chosen signature, not shadowing or prelude implementation.
 
+`synth_query` checks `vec_len`, `vec_is_empty`, `list_is_empty` and
+`dict_contains` from ground child types. The first three supply no item
+context. Membership requires the exact dictionary and key contexts, using
+the key position rather than the value position. A scalar query result
+cannot establish an unobserved item type; this check does not reconstruct
+pending bindings or certify nonexact key conversions.
+
 ### Record initializers
 
 Given distinct resolved labels and complete child types, `synth_record`

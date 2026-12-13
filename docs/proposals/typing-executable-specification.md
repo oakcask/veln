@@ -46,18 +46,10 @@ to unequal composite arguments and callback signatures. Cover nominal effects an
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
-Other remaining families include polymorphic prelude helpers and instantiation beyond committed first-order single-binder calls,
+Other remaining families include ordinary generic prelude helpers and instantiation beyond committed first-order single-binder calls,
 composite record expectations, refined field paths, heterogeneous vector joins,
 heterogeneous dictionary joins,
 nonexact, variadic and multi-binder function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-## Contextual collection queries
-
-For selected queries from [Helper Signatures](../specification/prelude-helpers.md#helper-signatures),
-require ground collection evidence before checking the scalar result. Check
-that vector and list queries cannot provide item context and that dictionary
-membership checks its key against the dictionary. Test mismatched container,
-key, child contexts and result. A missing payload remains unsupported.

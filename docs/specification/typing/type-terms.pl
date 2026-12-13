@@ -61,6 +61,7 @@ modeled_feature(scheme(B,Ts,Row)) :-
 modeled_feature(local(T)) :- type_term(T).
 modeled_feature(variadic(T)) :- type_term(T).
 modeled_feature(fixed_helpers).
+modeled_feature(collection_queries).
 modeled_feature(direct(Params,Result,Args)) :-
     call_parameters(Params), type_term(Result), comparable_arguments(Params,Args).
 modeled_feature(invocation_row(row(Labels,[]))) :- maplist(builtin_effect,Labels).
