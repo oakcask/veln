@@ -90,8 +90,16 @@ comparable_arguments(_,[]).
 comparable_arguments([],[_|Args]) :- comparable_arguments([],Args).
 comparable_arguments([P|Ps],[arg(A,_)|Args]) :-
     ( P = rest(T) -> Tail = [P] ; P = T, Tail = Ps ),
-    ( A == T -> true ; primitive(A), primitive(T) ),
+    ( A == T -> true ; primitive(A), primitive(T) -> true ; variant_pair(A,T) ),
     comparable_arguments(Tail,Args).
+
+% Proper refinements and base ADTs with the same argument vector need
+% no variance metadata. Different owners remain comparable (and fail).
+variant_pair(A,T) :-
+    variant_base(A,Args), variant_base(T,Args), type_term(A).
+variant_base(adt(_,_,Args),Args).
+variant_base(singleton(adt(_,_,Args),_),Args).
+variant_base(finite_set(adt(_,_,Args),_),Args).
 
 modeled_type(T) :- modeled_feature(primitive(T)).
 modeled_type(T) :- modeled_feature(finite(T, _)).

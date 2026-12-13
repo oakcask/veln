@@ -2,10 +2,9 @@
 % These are rule data, not clauses to consult.
 rule(assign_refl, assignable(T, T), []).
 
-rule(assign_state_widen,
-     assignable(singleton(adt(owner(demo, states), 'State', []), _Variant),
-                adt(owner(demo, states), 'State', [])), []).
-
+% Retain the original State example's ID: widening requires exactly the
+% same resolved base, not a particular declaration or a matching spelling.
+rule(assign_state_widen, assignable(singleton(B,_),B), []).
 rule(assign_option,
      assignable(adt(builtin, 'Option', [A]), adt(builtin, 'Option', [B])),
      [assignable(A, B)]).
@@ -28,6 +27,18 @@ rule(union_present, mask_union([yes|A],[_|B],[yes|C]), [mask_union(A,B,C)]).
 rule(union_absent, mask_union([no|A],[X|B],[X|C]), [mask_union(A,B,C)]).
 rule(assign_signal_subset, assignable(A,B),
      [mask(A,[X,Y,Z]),mask(B,M),mask_union([X,Y,Z],M,M)]).
+
+% Direct arguments may use any resolved ADT, not just the finite samples.
+rule(assign_set_widen, assignable(finite_set(B,_),B), []).
+rule(assign_variant_member, assignable(singleton(B,V),finite_set(B,Vs)),
+     [variant_member(V,Vs)]).
+rule(assign_variant_subset, assignable(finite_set(B,Vs),finite_set(B,Ws)),
+     [variant_subset(Vs,Ws)]).
+rule(variant_here, variant_member(V,[V|_]), []).
+rule(variant_later, variant_member(V,[_|Rest]), [variant_member(V,Rest)]).
+rule(variants_done, variant_subset([],_), []).
+rule(variants_next, variant_subset([V|Vs],Ws),
+     [variant_member(V,Ws),variant_subset(Vs,Ws)]).
 
 rule(join_refl, join(T,T,T), []).
 rule(join_finite, join(A,B,C), [mask(A,X),mask(B,Y),mask_union(X,Y,Z),mask(C,Z)]).

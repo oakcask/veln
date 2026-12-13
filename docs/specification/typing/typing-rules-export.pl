@@ -27,7 +27,7 @@ id_code(0'_).
 % vocabulary is exhaustive even for rules not exercised by fixtures.
 judgement(Goal) :-
     nonvar(Goal), functor(Goal, Name, Arity),
-    memberchk(Name/Arity, [assignable/2, mask/2, mask_union/3, join/3, meet/3,
+    memberchk(Name/Arity, [assignable/2, variant_member/2, variant_subset/2, mask/2, mask_union/3, join/3, meet/3,
         exact/2, variance/2, classify/2, payloads/2, occurrences/2, occurs_in/2,
         compare_arg/3, join_arg/4, admitted/2, inputs/2, rest_input/2, input_bounds/3, rest_bound/3,
         labels/3, tails/3, row_bits/2, includes_row/2, compose/3, substitute_row/3,
