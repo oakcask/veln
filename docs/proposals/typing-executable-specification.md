@@ -53,3 +53,12 @@ function values, constructors and propagation, branches and pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+### Composite direct calls
+
+Reuse `assign_refl` for complete equal parameter and argument types,
+including variadic tails. Preserve scalar mismatch checks, declaration
+identity and the closed-row admission check. Distinguish unsupported
+structural conversions from missing evidence. Do not equate a committed
+generic instance with an ordinary signature. Exercise wrong owner, argument
+context, result and admission, and report corpus and ledger changes.
