@@ -60,3 +60,12 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Independent private identity admission
+
+For a private identity whose references are all discarded calls, check the
+observed evidence and invocation decision against selected scalar literals
+independently of the observed admission. Require compatible witnesses for
+all clean inputs, distinguish known uncommitted inputs, and leave incomplete
+or conflicting uses unsupported. Test reordering and a flipped decision that
+would otherwise remove its own evidence from the private graph.
