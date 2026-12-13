@@ -42,6 +42,8 @@ modeled_feature(primitive(unit)).
 modeled_feature(finite(adt(owner(demo, states), 'State', []), ['Closed', 'Ready'])).
 modeled_feature(finite(adt(owner(demo, states), 'Signal', []), ['Amber','Green','Red'])).
 modeled_feature(covariant(builtin, 'Option')).
+modeled_feature(immutable(N,1)) :- memberchk(N,['Option','List','Vec']).
+modeled_feature(immutable(N,2)) :- memberchk(N,['Result','Dict']).
 modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
 modeled_feature(literal(Form)) :- primitive(Form).
@@ -104,13 +106,17 @@ comparable_type(A,T) :-
     ; A = record(Fs), T = record(Rs) -> modeled_feature(record_assignment(Fs,Rs))
     ; variant_pair(A,T) ).
 
-% Proper refinements and base ADTs with the same argument vector need
-% no variance metadata. Different owners remain comparable (and fail).
+% Identical arguments need no variance information. A normalized proper
+% refinement of a two-variant builtin is always a singleton.
 variant_pair(A,T) :-
-    variant_base(A,Args), variant_base(T,Args), type_term(A).
-variant_base(adt(_,_,Args),Args).
-variant_base(singleton(adt(_,_,Args),_),Args).
-variant_base(finite_set(adt(_,_,Args),_),Args).
+    variant_base(A,adt(O,N,As)), variant_base(T,adt(P,M,Bs)),
+    ( As == Bs -> true
+    ; O == builtin, P == builtin, N == M,
+      length(As,Arity), modeled_feature(immutable(N,Arity)),
+      maplist(comparable_type,As,Bs) ).
+variant_base(adt(O,N,Args),adt(O,N,Args)).
+variant_base(singleton(Base,_),Base).
+variant_base(finite_set(Base,_),Base).
 
 modeled_type(T) :- modeled_feature(primitive(T)).
 modeled_type(T) :- modeled_feature(finite(T, _)).

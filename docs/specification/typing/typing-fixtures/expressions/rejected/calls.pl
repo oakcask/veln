@@ -12,3 +12,15 @@ synth(direct(1,[singleton(adt(owner(pkg,m),'Phase',[int]),'A')],int),call(1,[arg
 synth(direct(1,[finite_set(adt(owner(pkg,m),'Phase',[int]),['A','B'])],int),call(1,[arg(singleton(adt(owner(pkg,m),'Phase',[int]),'C'),accepted)]),int,row([],[])).
 synth(direct(1,[record([item-record([x-int])])],int),call(1,[arg(record([item-record([y-int])]),accepted)]),int,row([],[])).
 synth(direct(1,[record([item-record([x-int])])],int),call(1,[arg(record([item-record([x-bool])]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'Vec',[int])],int),call(1,[arg(adt(builtin,'Vec',[string]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'List',[record([x-int,y-bool])])],int),call(1,[arg(adt(builtin,'List',[record([x-int])]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'Vec',[record([x-int,y-bool])])],int),call(1,[arg(adt(builtin,'Vec',[record([x-int])]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'Option',[record([x-int,y-bool])])],int),call(1,[arg(adt(builtin,'Option',[record([x-int])]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'Result',[record([x-int,y-bool]),record([x-int,y-bool])])],int),call(1,[arg(adt(builtin,'Result',[record([x-int]),record([x-int])]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'Result',[record([x-int]),record([x-int,y-bool])])],int),call(1,[arg(adt(builtin,'Result',[record([x-int,y-bool]),record([x-int])]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'Result',[record([x-int,y-bool]),record([x-int])])],int),call(1,[arg(adt(builtin,'Result',[record([x-int]),record([x-int,y-bool])]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'Dict',[record([x-int,y-bool]),record([x-int,y-bool])])],int),call(1,[arg(adt(builtin,'Dict',[record([x-int]),record([x-int])]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'Dict',[record([x-int]),record([x-int,y-bool])])],int),call(1,[arg(adt(builtin,'Dict',[record([x-int,y-bool]),record([x-int])]),accepted)]),int,row([],[])).
+synth(direct(1,[adt(builtin,'Dict',[record([x-int,y-bool]),record([x-int])])],int),call(1,[arg(adt(builtin,'Dict',[record([x-int]),record([x-int,y-bool])]),accepted)]),int,row([],[])).
+synth(direct(1,[singleton(adt(builtin,'Result',[record([x-int]),record([x-int])]),'Err')],int),call(1,[arg(singleton(adt(builtin,'Result',[record([x-int,y-bool]),record([x-int,y-bool])]),'Ok'),accepted)]),int,row([],[])).
+synth(direct(1,[singleton(adt(builtin,'Result',[record([x-int]),record([x-int,y-bool])]),'Ok')],int),call(1,[arg(singleton(adt(builtin,'Result',[record([x-int,y-bool]),record([x-int])]),'Ok'),accepted)]),int,row([],[])).

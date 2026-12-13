@@ -3961,6 +3961,9 @@ comparison.
 | Function effects | Every actual effect occurs in the expected effect set. The check applies independently at every nested function node. |
 | Same named type | The resolved constructor identity and arity match. A covariant source parameter requires the actual argument to be assignable to the expected argument. A contravariant parameter reverses that comparison. An invariant parameter requires resolved structural equality. An irrelevant parameter performs no argument comparison, but both complete arguments remain part of type identity. Compiler-owned immutable `Option<T>`, `Result<T, E>`, `List<T>`, `Vec<T>`, and `Dict<K, V>` use covariance in every argument. Missing or unusable source metadata falls back to invariance. `unknown` retains its recovery behavior inside a compared argument. |
 
+The [immutable argument rules (`assign_option`, `assign_list`, `assign_vec`, `assign_result`, `assign_dict`, `assign_builtin_base`, `assign_builtin_tag`)](typing/README.md#direct-calls)
+check these comparisons at direct calls and in record fields.
+
 Function inputs are contravariant as complete types. Function results and
 record fields are covariant. Two nested function-input positions reverse the
 comparison twice, so the original direction is restored. A function nested in
