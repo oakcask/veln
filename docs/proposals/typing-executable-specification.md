@@ -62,3 +62,12 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Contextual alternatives
+
+When a complete nominal expectation reaches an `if` or `match`, check
+assignment from every branch to that expectation rather than requiring
+identical child observations. Retain the expected result even for repeated
+singletons. Test both different tags of a base and a tag outside the
+required refinement. Without context keep inference separate: widening to
+an arbitrary supertype is not a proof of a least join.
