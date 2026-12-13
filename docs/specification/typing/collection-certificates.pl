@@ -23,6 +23,7 @@ element(Index,F,E,Id,Type) :-
 checked(Rules,Expr,E,A,Failed,Result) :-
     ( E == none ->
         ( A == none -> Result = missing
+        ; Failed == true, sub_term(singleton(_,_),Expr) -> Result = unsupported
         ; observed_type(A,T), type_term(T),
           outcome(Rules,synth([],Expr,T,row([],[])),Decision),
           synthesis(Decision,Rules,Expr,Failed,Result) )

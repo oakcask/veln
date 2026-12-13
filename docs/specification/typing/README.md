@@ -472,7 +472,18 @@ was justified.
 
 ### Vector elements
 
-`synth_vector` requires a nonempty list of identical element types.
+`synth_vector` requires a nonempty list of contributions. With no context,
+`contributions_next` folds a column and `contributions_done` returns its
+result. `contribution_same` retains identical types, even a singleton. For
+`Option`, `List` and `Result` with identical stable arguments, a base and a
+tag give the base in either order. `contribution_forward` and
+`contribution_reverse` combine the two [distinct tags](typing-fixtures/expressions/accepted/inferred-tags.pl)
+of the same builtin to give its base. For example, `[Some(1), Some(2)]`
+retains `Some`, while `[Some(1), None]` infers `Vec<Option<Int>>`.
+A [source ADT](typing-fixtures/expressions/unmodeled/inferred-tags.pl)
+need not have only two variants. A body failure also leaves the admitted
+tag contributions unknown; the checker skips such inferred joins.
+
 `check_vector` permits an empty list when the expected element is known.
 For a complete nominal element target it uses the [contextual assignment
 rule](#conditional-results) on every element. For example, `[Some(1), None]`
@@ -485,8 +496,8 @@ child expectation to be absent.
 For example, `[0, false]` cannot synthesize `Vec<Int>`. Scalar conflicts
 count as `incompatible_collection` only in failed bodies. Identical composite
 contributions are checked for records, rigid types and nominal applications
-built from this domain. Function types, inferred variant completion, unequal
-composite joins, unresolved children and recovery provenance are outside
+built from this domain. Function types, unequal
+argument joins, unresolved children and recovery provenance are outside
 this check. See [examples](typing-fixtures/expressions/rejected/vector.pl).
 
 ### Dictionary contributions
@@ -520,7 +531,8 @@ children. A missing final type cannot establish an expression result.
 ### Conditional results
 
 `synth_conditional` and `check_conditional` require Boolean conditions and
-agreeing branch types in the [homogeneous domain](#vector-elements) when inferring a result. For
+a [contribution join](#vector-elements) of branch types when inferring a result.
+`synth_match` uses the same join on arm results. For
 example, omitting `else` adds a unit alternative, so an `Int` branch fails
 even with no surrounding expectation. See [conditional fixtures](typing-fixtures/expressions/rejected/conditional.pl).
 
@@ -531,7 +543,7 @@ sets with identical stable type arguments. For example, `Some` and `None`
 [can both contribute](typing-fixtures/expressions/accepted/alternatives.pl)
 to `Option<Int>` but [not to its `Some` refinement](typing-fixtures/expressions/rejected/alternatives.pl).
 Even repeated `Some` results must retain the parent expectation as the
-contextual result. This does not establish a join without that expectation.
+contextual result. A contextual check does not establish what would be inferred without it.
 
 The [checker](conditional-certificates.pl) checks every condition context
 and propagates a supplied context to each branch with an explicit `else`.

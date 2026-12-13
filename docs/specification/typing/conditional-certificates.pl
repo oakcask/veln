@@ -65,7 +65,10 @@ result(Rules,Expr,E,A,Failed,Status) :-
     contributions(Expr,Inputs,Feature),
     ( memberchk(none,Inputs) -> Status = unsupported
     ; E == none ->
-        ( modeled_feature(Feature) ->
+        % Failed arms do not contribute, but this stream has only a body
+        % failure bit. Do not use their tags to manufacture a wider join.
+        ( Failed == true, memberchk(singleton(_,_),Inputs) -> Status = unsupported
+        ; modeled_feature(Feature) ->
             ( derive(Rules,synth([],Expr,T,row([],[])),_) -> require_result(T,A,synthesized,Status)
             ; Failed == true, Status = incompatible_conditional )
         ; Status = unsupported )
