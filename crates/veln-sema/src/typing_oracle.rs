@@ -13,6 +13,7 @@ pub enum Sample {
     Closed,
     Signal(&'static [&'static str]),
     Option(Box<Sample>),
+    Source(&'static str, Box<Sample>),
 }
 
 impl Sample {
@@ -43,6 +44,9 @@ impl Sample {
                 vec![],
                 variants.iter().map(|v| (*v).into()).collect(),
             ),
+            Self::Source(name, arg) => {
+                Type::resolved_named(*name, format!("demo::states::{name}"), vec![arg.resolve()])
+            }
             Self::Option(inner) => Type::option(inner.resolve()),
         }
     }
@@ -56,7 +60,12 @@ pub struct Universe {
 impl Universe {
     pub fn new(samples: &[Sample]) -> Self {
         let declarations = "type State\n  Ready\n  Closed\nend\n\
-                            type Signal\n  Amber\n  Green\n  Red\nend\n";
+                            type Signal\n  Amber\n  Green\n  Red\nend\n\
+                            type Producer<T>\n  Produced(T)\nend\n\
+                            type Consumer<T>\n  Consumed(fn(T) -> ())\nend\n\
+                            type Fixed<T>\n  Out(T)\n  In(fn(T) -> ())\nend\n\
+                            type Ignored<T>\n  Nothing\nend\n\
+                            type Twice<T>\n  Nested(fn(fn(T) -> ()) -> ())\nend\n";
         let parsed = veln_syntax::parse(&veln_source::SourceFile::new("states.veln", declarations));
         assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
         let mut module = veln_ast::lower_surface_ast(&parsed.tree);
@@ -73,6 +82,24 @@ impl Universe {
 
     pub fn assignable(&self, actual: usize, expected: usize) -> bool {
         is_assignable_with_registry(&self.types[expected], &self.types[actual], &self.adts)
+    }
+
+    pub fn variance(&self, name: &str) -> &'static str {
+        use crate::adt::descriptors::Variance;
+        match self
+            .adts
+            .parameter_variances_for_identity(&format!("demo::states::{name}"), 1)
+        {
+            Some([Variance::Covariant]) => "covariant",
+            Some([Variance::Contravariant]) => "contravariant",
+            Some([Variance::Invariant]) => "invariant",
+            Some([Variance::Irrelevant]) => "irrelevant",
+            _ => panic!("no unique unary variance for {name}"),
+        }
+    }
+
+    pub fn exact(&self, a: usize, b: usize) -> bool {
+        crate::type_relations::invariant_args_match(&self.types[a..=a], &self.types[b..=b])
     }
 
     pub fn bounds(&self, a: usize, b: usize) -> [Option<usize>; 2] {

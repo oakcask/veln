@@ -18,6 +18,13 @@ sample(T) :-
                finite_set(Signal,['Amber','Green']),finite_set(Signal,['Amber','Red']),
                finite_set(Signal,['Green','Red'])]).
 
+sample(adt(owner(demo,states),N,[Arg])) :-
+    type_terms:modeled_feature(source(N)), state_arg(Arg).
+
+state_arg(Arg) :- State = adt(owner(demo,states),'State',[]),
+    member(Arg,[State,singleton(State,'Ready'),singleton(State,'Closed')]).
+
+model_result(Rules,A,B,exact(A,B),Result) :- outcome(Rules,exact(A,B),Result).
 model_result(Rules,A,B,assignable(A,B),Result) :- outcome(Rules,assignable(A,B),Result).
 model_result(Rules,A,B,Key,Result) :-
     member(Op,[join,meet]), Key =.. [Op,A,B], Goal =.. [Op,A,B,C],
@@ -32,10 +39,12 @@ compare_compiler(Rules, Directory) :-
     read_compiler(Compiler),
     setof(T, sample(T), Types),
     findall(Key-Result,
-        (member(A,Types), member(B,Types), model_result(Rules,A,B,Key,Result)), Model),
-    length(Model, Count), require(Count =:= 1875, unexpected_sample_size(Count)),
+        (member(A,Types), member(B,Types), model_result(Rules,A,B,Key,Result)), Pairs),
+    findall(variance(N)-V, (type_terms:modeled_feature(source(N)), derive(Rules,variance(N,V),_)), Classes),
+    append(Classes,Pairs,Model),
+    length(Model, Count), require(Count =:= 6405, unexpected_sample_size(Count)),
     check_results(Model, Compiler, Ledger),
-    list_to_assoc(Model, Relation), check_preorder(Types, Relation),
+    list_to_assoc(Model, Relation), check_preorder(Types, Relation), check_variance(Relation),
     maplist(check_bounds(Types,Relation), [join,meet]),
     length(Ledger, Known),
     format('Assignment and bounds: ~d comparisons, 0 unmodeled, ~d known differences; laws checked.~n',
@@ -90,6 +99,18 @@ bound(Relation,Op,A,B,Result) :- Key =.. [Op,A,B], get_assoc(Key,Relation,Result
 fits(R,join,T,U) :- get_assoc(assignable(T,U),R,accepted).
 fits(R,meet,T,L) :- get_assoc(assignable(L,T),R,accepted).
 
+check_variance(R) :-
+    forall((gen_assoc(variance(N),R,V),state_arg(A),state_arg(B)),
+        ( X = adt(owner(demo,states),N,[A]), Y = adt(owner(demo,states),N,[B]),
+          require((argument_direction(V,R,A,B,Expected),get_assoc(assignable(X,Y),R,Expected)),
+                  inconsistent_variance(V,X,Y)) )).
+
+argument_direction(covariant,R,A,B,D) :- get_assoc(assignable(A,B),R,D).
+argument_direction(contravariant,R,A,B,D) :- get_assoc(assignable(B,A),R,D).
+argument_direction(invariant,R,A,B,D) :- get_assoc(exact(A,B),R,D).
+argument_direction(irrelevant,_,_,_,accepted).
+
+decision(V) :- memberchk(V,[covariant,contravariant,invariant,irrelevant]).
 decision(none).
 decision(some(T)) :- type_terms:type_term(T).
 decision(accepted).

@@ -33,5 +33,44 @@ rule(join_refl, join(T,T,T), []).
 rule(join_finite, join(A,B,C), [mask(A,X),mask(B,Y),mask_union(X,Y,Z),mask(C,Z)]).
 rule(join_option, join(adt(builtin,'Option',[A]),adt(builtin,'Option',[B]),adt(builtin,'Option',[C])),
      [join(A,B,C)]).
-rule(meet_left, meet(A,B,A), [assignable(A,B)]).
-rule(meet_right, meet(A,B,B), [assignable(B,A)]).
+rule(meet_left, meet(A,B,A), [admitted(A,B),assignable(A,B)]).
+rule(meet_right, meet(A,B,B), [admitted(A,B),assignable(B,A)]).
+
+% Payloads over one declared variable. A function input reverses polarity.
+rule(producer_fields, payloads('Producer',[param]), []).
+rule(consumer_fields, payloads('Consumer',[input(param)]), []).
+rule(fixed_fields, payloads('Fixed',[param,input(param)]), []).
+rule(ignored_fields, payloads('Ignored',[]), []).
+rule(twice_fields, payloads('Twice',[input(input(param))]), []).
+rule(direct_occurrence, occurs_in(param,[yes,no]), []).
+rule(reverse_input, occurs_in(input(T),[N,P]), [occurs_in(T,[P,N])]).
+rule(no_fields, occurrences([],[no,no]), []).
+rule(all_fields, occurrences([F|Fs],M),
+     [occurs_in(F,X), occurrences(Fs,Y), mask_union(X,Y,M)]).
+rule(positive_only, classify([yes,no],covariant), []).
+rule(negative_only, classify([no,yes],contravariant), []).
+rule(mixed, classify([yes,yes],invariant), []).
+rule(unused, classify([no,no],irrelevant), []).
+rule(source_variance, variance(Name,V), [payloads(Name,Fs),occurrences(Fs,M),classify(M,V)]).
+
+rule(exact_resolved, exact(T,T), []).
+rule(assign_source, assignable(adt(owner(demo,states),N,[A]),adt(owner(demo,states),N,[B])),
+     [variance(N,V),compare_arg(V,A,B)]).
+rule(arg_positive, compare_arg(covariant,A,B), [assignable(A,B)]).
+rule(arg_negative, compare_arg(contravariant,A,B), [assignable(B,A)]).
+rule(arg_invariant, compare_arg(invariant,A,B), [exact(A,B)]).
+rule(arg_irrelevant, compare_arg(irrelevant,_,_), []).
+
+% Invariant and irrelevant arguments have only the reflexive join. Both
+% require exact admission before selecting a contributed meet as well.
+rule(join_source, join(adt(owner(demo,states),N,[A]),adt(owner(demo,states),N,[B]),
+                       adt(owner(demo,states),N,[C])), [variance(N,V),join_arg(V,A,B,C)]).
+rule(join_positive, join_arg(covariant,A,B,C), [join(A,B,C)]).
+rule(join_negative, join_arg(contravariant,A,B,C), [meet(A,B,C)]).
+rule(admit_exact, admitted(T,T), []).
+rule(admit_variants, admitted(A,B), [mask(A,_),mask(B,_)]).
+rule(admit_options, admitted(adt(builtin,'Option',[A]),adt(builtin,'Option',[B])), [admitted(A,B)]).
+rule(admit_positive, admitted(adt(owner(demo,states),N,[_]),adt(owner(demo,states),N,[_])),
+     [variance(N,covariant)]).
+rule(admit_negative, admitted(adt(owner(demo,states),N,[_]),adt(owner(demo,states),N,[_])),
+     [variance(N,contravariant)]).
