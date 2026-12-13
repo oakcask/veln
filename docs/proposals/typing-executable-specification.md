@@ -60,3 +60,11 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Independent explicit parameter recovery
+
+Use a known ordinary substitution in a rejected outer application to
+check the result context of a nested explicit joint identity call. When
+two concrete primitive types conflict, compare refusal, recovery and empty
+invocation rows without suppressing argument evaluation. Do not infer
+that any given spelling denotes an unresolved source type.
