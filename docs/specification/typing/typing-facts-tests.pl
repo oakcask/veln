@@ -246,6 +246,16 @@ test(corrupt_helper, [forall(member(case(Context,T,Row),[
         node(1,3,name([int_to_string]),[],none,none,[]),helper(3,int_to_string),
         node(1,4,int,[],Context,int,[])],_).
 
+test(queries_from_source) :-
+    module_facts("fn count(xs: Vec<Int>) -> Int\n  vec_len(xs)\nend\nfn contains(d: Dict<String, Int>) -> Bool\n  dict_contains(d, \"hello\")\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> String\n  1\nend\n",Facts),
+    certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"contextual call: 2")).
+
+test(corrupt_query, [forall(member(case(E,T),[case(int,int),case(none,bool)])),
+        throws(error(invalid_certificate(test,2,helper(vec_len,_,_,_,_,_)),_))]) :-
+    certificate([signature(1,f,[],int,[],false),node(1,2,call,[3,4],int,T,[]),
+        node(1,3,name([vec_len]),[],none,none,[]),helper(3,vec_len),
+        node(1,4,vec,[],E,adt(builtin,'Vec',[string]),[])],_).
+
 test(corrupt_reference, [forall(member(case(Key,Effects,Type),[
         case(4,[],int),case(3,[net],int),case(3,[],string)])),
         throws(error(invalid_certificate(test,2,reference(_,_,_)),_))]) :-

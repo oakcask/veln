@@ -26,6 +26,10 @@ outcome(Rules, Goal, Outcome) :-
       atom(H), maplist(type_term,Ps), type_term(T), row_shape(Row) ->
         ( modeled_feature(fixed_helpers), once(derive(Rules,fixed_helper(H,_,_),_)) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
+    ; ground(Goal), Goal = synth(prelude,query(H,Ps),T,Row),
+      atom(H), is_list(Ps), maplist(type_term,Ps), type_term(T), row_shape(Row) ->
+        ( modeled_feature(collection_queries), once(derive(Rules,query(H,_,_,_),_)) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
     ; ground(Goal), Goal = instantiate(B,X,T,R), maplist(type_term,[B,X,T,R]) ->
         ( modeled_feature(template(B,T)) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )

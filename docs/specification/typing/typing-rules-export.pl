@@ -32,7 +32,7 @@ judgement(Goal) :-
         compare_arg/3, join_arg/4, admitted/2, inputs/2, rest_input/2, input_bounds/3, rest_bound/3,
         labels/3, tails/3, row_bits/2, includes_row/2, compose/3, substitute_row/3,
         residual/3, solve_row/6, result_only/3, synth/4, check/4, fixed_arguments/2, select_field/3, required_fields/2,
-        same_elements/2, instantiate/4, instantiate_all/4, result_parts/3, fixed_helper/3, constructor_payloads/3]).
+        same_elements/2, instantiate/4, instantiate_all/4, result_parts/3, fixed_helper/3, query/4, constructor_payloads/3]).
 
 export_rules(Path, Output) :-
     read_rules(Path, Rules),

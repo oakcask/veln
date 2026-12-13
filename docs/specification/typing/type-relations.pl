@@ -302,3 +302,12 @@ rule(helper_byte_offset, fixed_helper(byte_offset,
 rule(helper_byte_offset_to_int, fixed_helper(byte_offset_to_int,
      [adt(owner(resolved,'ByteOffset'),'ByteOffset',[])],
      int), []).
+
+% Collection queries extract item types from the operands, never from the
+% scalar result. Only membership also checks a second (key) contribution.
+rule(query_vec_len, query(vec_len,[adt(builtin,'Vec',[_])],[none],int), []).
+rule(query_vec_empty, query(vec_is_empty,[adt(builtin,'Vec',[_])],[none],bool), []).
+rule(query_list_empty, query(list_is_empty,[adt(builtin,'List',[_])],[none],bool), []).
+rule(query_contains, query(dict_contains,[adt(builtin,'Dict',[K,V]),K],
+     [adt(builtin,'Dict',[K,V]),K],bool), []).
+rule(synth_query, synth(prelude,query(H,Ps),T,row([],[])), [query(H,Ps,_,T)]).
