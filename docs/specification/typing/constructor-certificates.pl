@@ -1,4 +1,4 @@
-:- module(constructor_certificates, [constructor_node/5,check_constructor/7]).
+:- module(constructor_certificates, [constructor_node/5,check_constructor/7,check_inferred_constructor/7]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -38,6 +38,30 @@ check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),
         ; Failed == true -> Status = incompatible_payload
         ; invalid(Path,Id,payloads(V,Ts,Actuals)) )
     ; Status = unsupported ).
+
+% No expected type or observed result supplies a parameter. A source variant
+% in this fragment uses each declaration parameter once as an entire payload.
+% Multiple bounds, partial hints and nested templates are separate judgements.
+check_inferred_constructor(Rules,I,Path,node(F,N,call,[C|Args],none,A,Effects),Failed,Role,Status) :-
+    ( trie_lookup(I,selected_constructor(N),Selected),
+      inferred_declaration(I,Selected,Declaration,Role),
+      trie_lookup(I,node(C),value(F,name(_),_,_)),
+      maplist(inferred_operand(I,F,Failed),Args,Ts),
+      once(derive(Rules,inferred_constructor(Declaration,Ts,T),_)) ->
+        ( observed_type(A,T), Effects == [] -> Status = contextual
+        ; A == none, Failed == true -> Status = missing
+        ; invalid(Path,N,inferred_constructor(Declaration,Ts,T,A,Effects)) )
+    ; Status = unsupported ).
+
+inferred_declaration(_,selected(builtin,'Option','Some'),builtin('Some'),variant('Option','Some')).
+inferred_declaration(I,selected(resolved(Id),_,V),source(Id,V,Bs,Ps),selected_variant(V)) :-
+    trie_lookup(I,payloads(Id,V),descriptor(Id,V,_,Bs,Ps)),
+    modeled_feature(inferred_declaration(source(Id,V,Bs,Ps))).
+
+inferred_operand(I,F,Failed,N,T) :-
+    trie_lookup(I,node(N),value(F,K,none,Actual)),
+    ( Failed == false ; modeled_feature(literal(K)) ; K = local(_,_), modeled_feature(literal(Actual)) ),
+    observed_type(Actual,T), type_term(T).
 
 % A nullary source declaration fixes its payload types. For a generic
 % constructor the contextual base might be only a sibling hint; comparing
