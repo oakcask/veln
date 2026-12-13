@@ -53,3 +53,11 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
+
+### Generic declaration order
+
+Preserve ordinary binder names in declaration order and the optional effect
+binder name for each generic declaration. Key the list by source declaration
+ID, not by spelling or first occurrence in the signature. Bump the internal
+fact version and round trip a function whose parameter order reverses its
+binders. Include an effect-only declaration and malformed input checks.
