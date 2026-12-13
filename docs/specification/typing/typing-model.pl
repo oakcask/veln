@@ -12,7 +12,10 @@ derive(Rules, Goal, proof(Id, Children)) :-
     maplist(derive(Rules), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), expression_goal(Goal,Expr,T,Row), type_term(T), row_shape(Row) ->
+    ( ground(Goal), Goal = instantiate(B,X,T,R), maplist(type_term,[B,X,T,R]) ->
+        ( modeled_feature(template(B,T)) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
+    ; ground(Goal), expression_goal(Goal,Expr,T,Row), type_term(T), row_shape(Row) ->
         ( expression_domain(Goal,Expr,T) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
     ; ground(Goal), row_operands(Goal,Rows), maplist(row_shape,Rows) ->

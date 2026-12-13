@@ -10,32 +10,33 @@ index_calls(Index,Path,Facts) :- maplist(index(Index,Path),Facts).
 index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,_) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
-    ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A))
+    ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
+        ( Fact = node(_,_,apply(_),[Child],_,_,_) -> store(Index,Path,applied(Id),Child) ; true )
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
-    ; Fact = instance(Id,_,_,_) -> store(Index,Path,instance(Id),true)
+    ; Fact = instance(Id,Ts,Rows,T) -> store(Index,Path,instance(Id),instance(Ts,Rows,T))
     ; true ).
 
 store(Index,Path,Key,Value) :-
     ( trie_lookup(Index,Key,_) -> invalid(Path,Key,duplicate_fact)
     ; trie_insert(Index,Key,Value) ).
 
-check_call(Rules,Index,Path,node(F,Id,call,Children,_,Actual,Effects),Status) :-
+check_call(Rules,Index,Path,node(F,Id,call,Children,Context,Actual,Effects),Status) :-
     ( trie_lookup(Index,decision(Id),decision(Name,some(Key),Arity,Admitted,Evidence)),
       trie_lookup(Index,signature(Key),signature(Name,Params,Return,Declared)),
-      ground_signature(Return,Result), parameters(Params,Types), maplist(ground_parameter,Types,Ps),
+      parameters(Params,Templates),
       sort(Declared,Labels), maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
       modeled_feature(invocation_row(Row)),
       Children = [Callee|Ids],
-      trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
-      \+ trie_lookup(Index,instance(Callee),_) ->
-        ( matches_arity(Types,Ids) -> Count = true ; Count = false ),
+      call_types(Rules,Index,Path,Id,F,Name,Callee,Templates,Return,Mode,Ps,Result) ->
+        ( matches_arity(Ps,Ids) -> Count = true ; Count = false ),
         ( Count == Arity -> true ; invalid(Path,Id,arity(Count,Arity)) ),
-        ( arguments(Index,F,Ids,Types,Evidence,Args) -> true
-        ; invalid(Path,Id,arguments(Name,Ids,Types,Evidence)) ),
+        ( arguments(Index,F,Ids,Ps,Evidence,Mode,Args) -> true
+        ; invalid(Path,Id,arguments(Name,Ids,Ps,Evidence)) ),
         ( Actual == none -> Status = missing
-        ; \+ complete(Actual,Result) -> invalid(Path,Id,result(Return,Actual))
-        ; maplist(argument,Args,As), modeled_feature(direct(Ps,Result,As)) ->
+        ; \+ complete(Actual,Result) -> invalid(Path,Id,result(Result,Actual))
+        ; maplist(argument,Args,As), modeled_feature(direct(Ps,Result,As)),
+          supported(Mode,Templates,Return,Ps,Result,As,Context) ->
           Goal = synth(direct(Key,Ps,Result,Row),call(Key,As),Result,Row),
           outcome(Rules,Goal,Decision),
           ( Decision == accepted, Admitted == true -> Status = admitted, Expected = Labels
@@ -48,6 +49,41 @@ check_call(Rules,Index,Path,node(F,Id,call,Children,_,Actual,Effects),Status) :-
     ; Status = unsupported ).
 
 effect_ref(Name,ref(builtin,Name)).
+
+call_types(_,Index,_,_,F,Name,Callee,Templates,Return,fixed,Ps,T) :-
+    \+ trie_lookup(Index,instance(Callee),_),
+    trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
+    ground_signature(Return,T), maplist(ground_parameter,Templates,Ps).
+call_types(Rules,Index,Path,Id,F,Name,Callee,Templates,Return,Mode,Ps,T) :-
+    trie_lookup(Index,instance(Callee),instance([X],[],Reported)),
+    complete(X,Arg), maplist(complete,[Return|Templates],Types),
+    setof(rigid(K,N),sub_term(rigid(K,N),Types),[B]),
+    maplist(template(B),Types),
+    ( trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)) -> Mode = inferred(B)
+    ; trie_lookup(Index,node(Callee),value(F,apply([Text]),_,_)),
+      trie_lookup(Index,applied(Callee),Child),
+      trie_lookup(Index,node(Child),value(F,name([Name]),_,_)),
+      explicit(Text,Expected), Mode = explicit,
+      ( Arg == Expected -> true ; invalid(Path,Id,type_argument(Expected,Arg)) ) ),
+    once(derive(Rules,instantiate_all(B,Arg,Types,[T|Ps]),_)),
+    ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
+
+template(B,T) :- modeled_feature(template(B,T)).
+explicit('Int',int).
+explicit('String',string).
+explicit('Bool',bool).
+explicit('Float',float).
+explicit('()',unit).
+
+supported(fixed,_,_,_,_,_,_).
+supported(explicit,_,_,_,_,_,_).
+supported(inferred(B),Templates,Return,Ps,T,Args,Context) :-
+    ( complete(Context,T), complete(Return,R), sub_term(B,R) -> true
+    ; witness(B,Templates,Ps,Args) ).
+
+witness(B,[P|Templates],[T|Ps],[arg(A,S)|Args]) :-
+    ( S == accepted, A == T, complete(P,Template), sub_term(B,Template) -> true
+    ; witness(B,Templates,Ps,Args) ).
 
 % A misplaced or duplicate variadic marker is outside this comparison.
 parameters([],[]).
@@ -70,14 +106,15 @@ matches_arity([_|Ps],[_|Ids]) :- matches_arity(Ps,Ids).
 
 % Only an excess argument of a fixed-arity call lacks a parameter context.
 % A final variadic parameter supplies the same context at every position.
-arguments(_,_,[],_,[],[]).
-arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],[arg(A,S)|Args]) :-
+arguments(_,_,[],_,[],_,[]).
+arguments(Index,F,[Id|Ids],[P|Ps],[evidence(Id,S)|Evidence],Mode,[arg(A,S)|Args]) :-
     ( P = rest(T) -> Types = [P] ; T = P, Types = Ps ),
-    trie_lookup(Index,node(Id),value(F,_,T,A)),
-    arguments(Index,F,Ids,Types,Evidence,Args).
-arguments(Index,F,[Id|Ids],[],[],[arg(A,extra)|Args]) :-
+    trie_lookup(Index,node(Id),value(F,_,E,A)),
+    ( E == none -> Mode = inferred(_) ; complete(E,T) ),
+    arguments(Index,F,Ids,Types,Evidence,Mode,Args).
+arguments(Index,F,[Id|Ids],[],[],Mode,[arg(A,extra)|Args]) :-
     trie_lookup(Index,node(Id),value(F,_,none,A)),
-    arguments(Index,F,Ids,[],[],Args).
+    arguments(Index,F,Ids,[],[],Mode,Args).
 
 invalid(Path,Id,Reason) :-
     throw(error(invalid_certificate(Path,Id,Reason),

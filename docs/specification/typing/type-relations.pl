@@ -178,3 +178,15 @@ rule(synth_conditional, synth([],conditional(Cs,Ts,Last),Last,row([],[])),
      [same_elements(Cs,bool),same_elements(Ts,Last)]).
 rule(check_conditional, check([],conditional(Cs,Ts,T),T,row([],[])),
      [same_elements(Cs,bool),same_elements(Ts,T)]).
+
+% Replace occurrences of one declaration binder, not namesakes at the call site.
+rule(instance_binder, instantiate(B,X,B,X), []).
+rule(instance_int, instantiate(_,_,int,int), []).
+rule(instance_string, instantiate(_,_,string,string), []).
+rule(instance_unit, instantiate(_,_,unit,unit), []).
+rule(instance_bool, instantiate(_,_,bool,bool), []).
+rule(instance_float, instantiate(_,_,float,float), []).
+rule(instance_adt, instantiate(B,X,adt(O,N,As),adt(O,N,Ts)), [instantiate_all(B,X,As,Ts)]).
+rule(instance_empty, instantiate_all(_,_,[],[]), []).
+rule(instance_next, instantiate_all(B,X,[A|As],[T|Ts]),
+     [instantiate(B,X,A,T),instantiate_all(B,X,As,Ts)]).
