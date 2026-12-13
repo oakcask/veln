@@ -519,6 +519,25 @@ built from this domain. Function types, unequal
 argument joins, unresolved children and recovery provenance are outside
 this check. See [examples](typing-fixtures/expressions/rejected/vector.pl).
 
+### Source variant joins
+
+For an inferred vector element, dictionary column, `if` or `match` result,
+`source_union` checks the union of contributions with the same resolved local
+ADT identity and identical type arguments. For example, if `Color` declares
+`Red`, `Green` and `Blue`, repeating `Red` retains the singleton. Combining
+`Red` and `Green` [retains both tags](typing-fixtures/expressions/accepted/source-tags.pl),
+not the [whole type](typing-fixtures/expressions/rejected/source-tags.pl).
+Adding `Blue` produces `Color`.
+
+The [checker](source-joins.pl) assigns a bit to each declared tag in canonical
+name order, independently of display order. `union_masks_next` combines the
+child masks. `union_singleton`, `union_partial` and `union_complete` select
+the result. `source_conditions` also requires boolean guards. `source_columns`
+checks keys and values separately, even when only one column needs a source
+union. An absent declaration, fewer than two declared tags, unequal arguments
+or a failed body cannot establish a source union. A complete expectation uses
+assignment instead of this inference rule.
+
 ### Dictionary contributions
 
 `synth_dictionary` and `check_dictionary` use the [vector contribution

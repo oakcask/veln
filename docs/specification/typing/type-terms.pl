@@ -53,6 +53,9 @@ modeled_feature(evidence(P,T,S)) :-
     memberchk(S,[accepted,rejected,recovery]).
 modeled_feature(body(empty)).
 modeled_feature(body(value(T))) :- type_term(T).
+modeled_feature(source_masks(B,Tags,Ms)) :-
+    B = adt(owner(_,_),_,_), type_term(B), Tags = [_,_|_], is_ordset(Tags),
+    maplist(atom,Tags), Ms = [_|_], maplist(source_mask(Tags),Ms).
 modeled_feature(guards(Cs)) :- maplist(primitive,Cs).
 modeled_feature(conditional(Cs,Ts)) :- modeled_feature(guards(Cs)), modeled_feature(elements(Ts)).
 modeled_feature(contextual_elements(Ts,T)) :-
@@ -162,6 +165,11 @@ modeled_type(fn(Params,Rest,Result,row([],[]))) :-
 
 state_arg(Arg) :- State = adt(owner(demo,states),'State',[]),
     member(Arg,[State,singleton(State,'Ready'),singleton(State,'Closed')]).
+
+source_mask(Tags,Bits) :-
+    same_length(Tags,Bits), memberchk(yes,Bits), maplist(mask_bit,Bits).
+mask_bit(yes).
+mask_bit(no).
 
 binary_contribution(B,B).
 binary_contribution(B,singleton(B,V)) :-

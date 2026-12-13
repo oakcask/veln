@@ -473,6 +473,35 @@ test(corrupt_selection, [forall(member(case(Name,Children,T,Effects),[
     certificate([signature(1,f,[],int,[],false),node(1,2,field(Name),Children,int,T,Effects),
                  node(1,3,name([r]),[],none,record([x-int]),[])],_).
 
+color_inputs(Facts) :-
+    module_facts("type Color\n  Red\n  Green\n  Blue\nend\nfn colors(b: Bool) -> ()\n  let a = [Red, Red]\n  let d = {1: Red, 2: Blue}\n  let k = {(Red): 1, (Blue): 2}\n  let z = if b\n    Red\n  else\n    Green\n  end\n  let m = match b\n    true => Blue\n    false => Green\n  end\n  let c = [z, m]\n  ()\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(source_tag_joins) :-
+    color_inputs(Facts), certificate(Facts,Summary),
+    forall(member(K-N,[vec-2,dict-2,if-1,match-1]),
+        ( format(string(Line),'synthesized ~w: ~d',[K,N]), assertion(sub_string(Summary,_,_,_,Line)) )),
+    selectchk(source_adt('Color',[],_),Facts,Missing), certificate(Missing,Unknown),
+    forall(member(K-N,[vec-2,dict-2,if-1,match-1]),
+        ( format(string(Line),'unsupported ~w: ~d',[K,N]), assertion(sub_string(Unknown,_,_,_,Line)) )).
+
+test(source_tag_order) :-
+    rules(Rules), index_rules(Rules,Index), Base = adt(owner(resolved,color),color,[]),
+    forall(permutation([[yes,no,no],[no,yes,no],[yes,yes,no]],Order),
+        ( findall(T,derive(Index,source_join(Base,[blue,green,red],Order,T),_),Out),
+          assertion(Out == [finite_set(Base,[blue,green])]) )).
+
+test(corrupt_source_join,[forall(member(Name,[a,d,k,z,m,c])),
+    throws(error(invalid_certificate(test,_,_),_))]) :-
+    color_inputs(Facts), Base = adt(resolved('Color'),'Color',[]),
+    memberchk(root(F,let(binding(_,Name),none),N),Facts),
+    ( Name == a -> Wrong = adt(builtin,'Vec',[Base])
+    ; Name == c -> Wrong = adt(builtin,'Vec',[finite_set(Base,['Red','Green'])])
+    ; Name == d -> Wrong = adt(builtin,'Dict',[int,Base])
+    ; Name == k -> Wrong = adt(builtin,'Dict',[Base,int])
+    ; Wrong = Base ),
+    selectchk(node(F,N,K,C,none,_,[]),Facts,node(F,N,K,C,none,Wrong,[]),Changed),
+    certificate(Changed,_).
+
 join_inputs(Facts) :-
     module_facts("fn choose(b: Bool, x: Option<Int>) -> ()\n  let v = [Some(1), None]\n  let d = {\"a\": Some(1), \"b\": None}\n  let z = if b\n    Some(1)\n  else\n    None\n  end\n  let m = match x\n    Some(n) => Some(n)\n    None => None\n  end\n  ()\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 

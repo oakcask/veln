@@ -46,8 +46,8 @@ open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
-refined field paths, inferred vector and dictionary joins beyond same-base binary builtin variants,
-function value selections requiring source variance, source constructors and payloads requiring source variance, propagation requiring source variance, inferred branch joins beyond same-base binary builtin variants and unequal nominal argument contexts and source constructor pattern bindings.
+refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
+function value selections requiring source variance, source constructors and payloads requiring source variance, propagation requiring source variance, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 
@@ -60,16 +60,3 @@ composite slots beyond direct callable result chains, constructor and collection
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Source variant contribution joins
-
-Use the [resolved declaration](../specification/typing/README.md#versioned-typing-facts)
-to check inferred joins of refinements of one local ADT with identical
-arguments. At an uncontextualized vector, dictionary column, conditional or
-match in a successful body, retain one tag, retain a proper finite subset,
-or produce the base for a complete union. Use nominal identity, not display
-spelling. Require at least two declared variants to distinguish completeness
-from singleton retention. Missing declarations, unequal arguments and failed
-bodies do not establish the join. Test duplicates, permutations, overlap,
-missing metadata and mutations of the reported result. Reuse the finite
-mask union rules rather than enumerating all subsets of a declaration.

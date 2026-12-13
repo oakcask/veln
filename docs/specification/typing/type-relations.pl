@@ -198,6 +198,27 @@ rule(required_empty, required_fields([],_), []).
 rule(required_next, required_fields([K-T|Rest],Fs),
      [select_field(Fs,K,A),assignable(A,T),required_fields(Rest,Fs)]).
 
+% Every mask uses the canonical variant order of the same resolved ADT.
+% Folding masks avoids enumerating all subsets of the declaration.
+rule(source_conditions, joined_conditional(Cs,source_join(B,Vs,Ms,T)),
+     [same_elements(Cs,bool),source_join(B,Vs,Ms,T)]).
+rule(source_columns, joined_dictionary(K,V), [joined_column(K),joined_column(V)]).
+rule(source_column, joined_column(source_join(B,Vs,Ms,T)), [source_join(B,Vs,Ms,T)]).
+rule(ordinary_column, joined_column(contributions(As,A,T)), [contributions(As,A,T)]).
+rule(source_union, source_join(B,Tags,[M|Ms],T),
+     [union_masks(Ms,M,U),selected_tags(Tags,U,Vs,Full),union_type(Full,B,Vs,T)]).
+rule(union_masks_done, union_masks([],M,M), []).
+rule(union_masks_next, union_masks([N|Ns],M,U),
+     [mask_union(M,N,A),union_masks(Ns,A,U)]).
+rule(tags_end, selected_tags([],[],[],yes), []).
+rule(tags_present, selected_tags([V|Vs],[yes|Ms],[V|Rest],Full),
+     [selected_tags(Vs,Ms,Rest,Full)]).
+rule(tags_absent, selected_tags([_|Vs],[no|Ms],Rest,no),
+     [selected_tags(Vs,Ms,Rest,_)]).
+rule(union_complete, union_type(yes,B,_,B), []).
+rule(union_singleton, union_type(no,B,[V],singleton(B,V)), []).
+rule(union_partial, union_type(no,B,[V,W|Vs],finite_set(B,[V,W|Vs])), []).
+
 % Fold a nonempty column. Equal inputs retain a singleton; only the
 % two different tags of a known binary family complete its base.
 rule(contributions_done, contributions([],T,T), []).

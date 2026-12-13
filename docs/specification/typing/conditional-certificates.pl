@@ -2,6 +2,7 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('source-joins.pl').
 
 % Direct branch bodies and explicit begin blocks have the same tail rule.
 % The parent precedes its children. Use direct defer markers from the index,
@@ -32,7 +33,7 @@ check_conditional(Rules,Index,Path,node(F,Id,if,Ids,E,A,Effects),Failed,Status) 
       ( 0 is N mod 2 -> Context = unit ; Context = E ),
       alternatives(Ids,Index,F,Context,Cs,Ts,B) ->
         Expr = conditional(Cs,Ts,B),
-        ( result(Rules,Expr,E,A,Failed,Result) -> Status = Result
+        ( result(Rules,Index,Expr,E,A,Failed,Result) -> Status = Result
         ; invalid(Path,Id,result(Expr,E,A)) )
     ; invalid(Path,Id,branches(Ids,E,Effects)) ).
 
@@ -41,7 +42,7 @@ check_conditional(Rules,Index,Path,node(F,Id,match,Ids,E,A,Effects),Failed,Statu
     ; Ids = [Scrutinee,First|Rest], Effects == [],
       trie_lookup(Index,node(Scrutinee),value(F,_,_,_)),
       maplist(arm(Index,F,E),[First|Rest],Types) ->
-        ( result(Rules,arms(Types),E,A,Failed,Result) -> Status = Result
+        ( result(Rules,Index,arms(Types),E,A,Failed,Result) -> Status = Result
         ; invalid(Path,Id,result(arms(Types),E,A)) )
     ; invalid(Path,Id,arms(Ids,E,Effects)) ).
 
@@ -61,13 +62,15 @@ branch(Index,F,E,Id,T) :-
     ( E == none -> true ; E == Expected ), observed(Actual,T).
 observed(A,T) :- ( observed_type(A,Type), type_term(Type) -> T = Type ; T = none ).
 
-result(Rules,Expr,E,A,Failed,Status) :-
+result(Rules,Index,Expr,E,A,Failed,Status) :-
     contributions(Expr,Inputs,Feature),
     ( memberchk(none,Inputs) -> Status = unsupported
     ; E == none ->
         % Failed arms do not contribute, but this stream has only a body
         % failure bit. Do not use their tags to manufacture a wider join.
         ( Failed == true, memberchk(singleton(_,_),Inputs) -> Status = unsupported
+        ; Failed == false, source_inference(Index,Expr,Join,T) ->
+            derive(Rules,Join,_), require_result(T,A,synthesized,Status)
         ; modeled_feature(Feature) ->
             ( derive(Rules,synth([],Expr,T,row([],[])),_) -> require_result(T,A,synthesized,Status)
             ; Failed == true, Status = incompatible_conditional )

@@ -36,6 +36,12 @@ prove(Rules, Goal, proof(Id, Children)) :-
 outcome(Rules, Goal, Outcome) :-
     ( ground(Goal), Goal = producer(uncommitted,T,E), modeled_feature(literal(T)),
       E = evidence(_,_,_), modeled_feature(E) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = joined_dictionary(K,V) ->
+        ( join_column(K,Keys), join_column(V,Values), same_length(Keys,Values) ->
+            decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
+    ; ground(Goal), Goal = source_join(B,Tags,Ms,T), type_term(T) ->
+        ( modeled_feature(source_masks(B,Tags,Ms)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
     ; ground(Goal), Goal = factory_result(D,Fn,T), integer(D), type_term(Fn), type_term(T) ->
         ( modeled_feature(declared(Fn)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
     ; ground(Goal), Goal = propagation_scope(Scope,Decision), modeled_feature(propagation_scope),
@@ -89,6 +95,11 @@ outcome(Rules, Goal, Outcome) :-
         ( maplist(modeled_type, Types) -> decide(Rules, Goal, Outcome)
         ; Outcome = unmodeled )
     ; throw(error(invalid_typing_input(Goal), _)) ).
+
+join_column(source_join(B,Tags,Ms,T),Ms) :-
+    type_term(T), modeled_feature(source_masks(B,Tags,Ms)).
+join_column(contributions(Ts,A,T),[A|Ts]) :-
+    type_term(T), maplist(type_term,[A|Ts]), modeled_feature(elements([A|Ts])).
 
 valid_evidence(evidence(P,T,S)) :- modeled_feature(evidence(P,T,S)).
 
