@@ -62,3 +62,12 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Module-local observed declarations
+
+Enforce the [observation boundary](../specification/typing/README.md#observing-a-checked-function-body)
+for nonlocal ordinary declarations. The numeric node ID from another module
+cannot identify a declaration in this one, even if the numbers coincide.
+Retain admission and committed instances independently. Exercise local,
+shadowed and prelude origins and check the unchanged wire grammar against the
+corpus. Keep cross-module signature checks separate until owners are explicit.
