@@ -250,7 +250,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The [version 4 reader](typing-facts-v4.pl) reads `typing_facts(4).` followed
+The [version 5 reader](typing-facts-v5.pl) reads `typing_facts(5).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -266,6 +266,11 @@ and single-name `let(binding(Key,Name),Annotation)` includes its declaration
 key. Other patterns use `pattern`. A resolved local value read has the form
 `local(Key,Name)`. Other paths keep `name(Segments)`. The reader rejects
 the previous header and decisions without a declaration slot.
+
+`helper(CalleeId,Name)` identifies the selected contextual prelude signature
+for a name node, including qualified calls. It does not certify the arity,
+arguments, effects or returned type. A local callable with the same spelling
+does not produce this fact. Ordinary declarations still use `decision`.
 
 Parameter observations follow declaration order. For `param(Key,Name,true,Type)`,
 `Type` is the variadic element type, not the `List<Type>` bound in the body.

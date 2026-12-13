@@ -51,6 +51,7 @@ pub struct Body {
     /// Local value reads keyed by expression ID. The declaration key belongs
     /// to this module, not to a particular checker allocation or scope index.
     pub local_references: HashMap<NodeId, String>,
+    pub prelude_helpers: HashMap<NodeId, String>,
     pub function_references: HashMap<NodeId, NodeId>,
     pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
     pub decisions: HashMap<NodeId, Decision>,

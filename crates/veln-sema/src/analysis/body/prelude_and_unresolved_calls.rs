@@ -20,6 +20,11 @@ impl<'a> FunctionChecker<'a> {
             return None;
         };
         let resolved = self.resolve_prelude_call(segments, args, expected)?;
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = &mut self.observations {
+            body.prelude_helpers
+                .insert(callee.node_id, resolved.name.clone());
+        }
 
         self.record_prelude_call_effects(segments, callee);
         self.infer_and_check_prelude_arguments(callee, args, &resolved);

@@ -75,6 +75,9 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
             "fact(node({owner},{id},{},{children},{expected},{actual},{effects})).",
             form(e, b)
         )?;
+        if let Some(helper) = b.prelude_helpers.get(&key) {
+            writeln!(out, "fact(helper({id},{})).", atom(helper))?;
+        }
         if let Some(declaration) = b.function_references.get(&key) {
             writeln!(out, "fact(reference({id},{})).", declaration.as_u32())?;
         }
@@ -248,7 +251,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
 }
 pub fn run(mode: &str) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(4).")?;
+    writeln!(out, "typing_facts(5).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
