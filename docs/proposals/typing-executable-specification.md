@@ -61,3 +61,12 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
+
+## Contextual builtin constructor payloads
+
+Check assignment from each complete child type to its instantiated payload
+position. Keep the singleton tag supplied by the constructor, including when
+a nested singleton widens or an argument supplies extra record fields. An
+incompatible payload requires failure of the enclosing body. Distinguish
+missing types and unknown source variance from failed assignments. Exercise
+both directions and corrupt the observed tag and enclosing success bit.
