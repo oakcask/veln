@@ -1300,6 +1300,20 @@ neither proof; the slots remain unsupported in this comparison.
 
 ## Constructor pattern evidence
 
+For a saved, nongeneric local source constructor, use the selected pattern
+position to check the invocation row of a nullary callback. Follow at most
+32 steps through local bindings, record fields, block tails and a matching
+constructor pattern. The constructor singleton and payload declaration
+identify the variant and its concrete callable type. The original reference,
+not the annotation, distinguishes a matching monomorphic declaration from
+an uncommitted joint generic. `saved_clean` retains the former's row;
+`saved_refused` gives the latter an empty **invocation** row. Neither rule
+adds initializer evaluation to the call. In the [saved payload example](../../../examples/specification/check/generic-joint-public-concrete-payload-locals-json/),
+`fs` belongs to the initializer, `db` belongs to the clean call and the
+rejected call does not contribute `net`. This additional check does not
+count as a complete expression certificate or prove a private result.
+An unavailable path proves neither an invocation row nor its absence.
+
 For a resolved builtin payload, `flow_pack` prefixes the path with
 `payload(some)` for `Some`, or `payload(head)` or `payload(tail)` for
 `Cons`. The [Result rules](#result-evidence) supply `payload(ok)` and

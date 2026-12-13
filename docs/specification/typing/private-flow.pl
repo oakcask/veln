@@ -13,7 +13,7 @@
 :- table flow/3, selected_producer/5, factory/4.
 
 private_slots(Rules,Index,Path,Facts,Statuses) :-
-    ( memberchk(omitted(_,_,_),Facts) ->
+    ( needs_graph(Facts) ->
         setup_call_cleanup(trie_new(G),
             once(compare_slots(G,Rules,Index,Path,Facts,Statuses)),
             ( abolish_table_subgoals(flow(G,_,_)),
@@ -21,12 +21,16 @@ private_slots(Rules,Index,Path,Facts,Statuses) :-
               abolish_table_subgoals(selected_producer(G,_,_,_,_)), trie_destroy(G) ))
     ; Statuses = [] ).
 
+needs_graph(Facts) :- memberchk(omitted(_,_,_),Facts), !.
+needs_graph(Facts) :- memberchk(local_target(_,_),Facts), memberchk(source_adt(_,_,_),Facts).
+
 compare_slots(G,Rules,Index,Path,Facts,Statuses) :-
     flow_rules(Rules,Subset), trie_insert(G,rules,Subset),
     findall(slot(V,T),slot(Facts,Index,Path,V,T),Slots),
     maplist(mark_slot(G),Slots),
     forall(member(deferred(N),Facts),trie_insert(G,deferred(N),true)),
     maplist(connect(G,Index),Facts),
+    saved_callbacks(G,Index,Rules,Path,Facts),
     maplist(connect_tail(G),Slots),
     callback_inputs(G,Index,Facts),
     check_producers(G,Rules,Index,Path,Facts),
@@ -468,3 +472,53 @@ wrapper_chain(G,I,N,Fuel,[result(F)|Slots],E) :-
     trie_lookup(G,only(F),expr-Body),
     ( trie_lookup(G,uncommitted(Body),E) -> Slots = []
     ; Left is Fuel-1, wrapper_chain(G,I,Body,Left,Slots,E) ).
+
+% Only selection edges: an invocation cannot establish its own receiver.
+% A constructor with a known tag retains each declaration position even
+% if another payload failed. This graph is independent of scalar flow.
+saved_callbacks(G,I,Rules,Path,Facts) :-
+    ( memberchk(local_target(_,_),Facts), memberchk(source_adt(_,_,_),Facts) ->
+        maplist(saved_edge(G,I,Rules),Facts),
+        forall((member(node(F,N,call,[C],_,_,Labels),Facts),
+                trie_lookup(I,local_target(C),K),
+                trie_lookup(I,decision(N),decision(_,none,true,true,[])),
+                trie_lookup(I,node(C),value(F,name([_]),_,_)),
+                saved_source(G,I,binding(K),[],32,none,Fn,State),
+                derive(Rules,saved_invocation(State,Fn,Expected),_)),
+            ( observed_row(Labels,Expected) -> true
+            ; invalid(Path,N,saved_effects(State,Expected,Labels)) ))
+    ; true ).
+
+saved_edge(G,I,Rules,Fact) :-
+    ( Fact = root(_,let(binding(K,_),some(_)),N) -> trie_insert(G,saved(binding(K)),N)
+    ; Fact = node(F,N,call,[C|As],_,Wire,_), Wire = singleton(adt(resolved(_),_,[]),_),
+      \+ trie_lookup(I,decision(N),_), trie_lookup(I,node(C),value(F,name(Names),_,_)),
+      observed_type(Wire,T), variant_payloads(Rules,I,T,Names,Ts), same_length(As,Ts) ->
+        trie_insert(G,constructed(N),constructor(T,Ts,As))
+    ; Fact = node(_,N,match,[Base|Arms],_,_,_) ->
+        forall((member(A,Arms),trie_lookup(I,arm(N,A),P)),saved_pattern(G,Base,P))
+    ; Fact = decompose(N,false,P) -> saved_pattern(G,N,P)
+    ; true ).
+
+saved_pattern(G,N,variant(Names,Ps)) :- !,
+    forall(nth0(J,Ps,binding(K,_)),trie_insert(G,selection(binding(K)),at(N,Names,J))).
+saved_pattern(_,_,_).
+
+saved_source(G,I,N,Fields,Fuel,Type,Fn,State) :-
+    Fuel > 0, Left is Fuel-1,
+    ( Fields == [], trie_lookup(G,selection(N),at(Base,Names,J)), Type == none ->
+        saved_source(G,I,Base,[],Left,position(Names,J),Fn,State)
+    ; Fields == [], trie_lookup(G,constructed(N),constructor(T,Ts,As)), Type = position(Names,J) ->
+        T = singleton(adt(_,Id,_),V), memberchk(Names,[[V],[Id,V]]),
+        nth0(J,As,A), nth0(J,Ts,Fn), Fn = fn([],none,_,_),
+        saved_source(G,I,A,[],Left,selected,Fn,State)
+    ; Fields == [], Type == selected, integer(N), trie_lookup(I,reference(N),D) ->
+        \+ trie_lookup(I,value_instance(N),_),
+        ( trie_lookup(I,binders(D),binders([_|_],some(_))) -> State = rejected
+        ; \+ trie_lookup(I,binders(D),_), trie_lookup(I,signature(D),signature(_,[],R,Labels)),
+          observed_type(fn([],none,R,effects(Labels)),Fn), State = accepted )
+    ; trie_lookup(G,saved(N),Init) -> saved_source(G,I,Init,Fields,Left,Type,Fn,State)
+    ; trie_lookup(G,count(N),Count), between(1,Count,J), trie_lookup(G,input(N,J),from(From,Kind)),
+      memberchk(Kind,[alias,block,member(_),select(_),match_binding,destructure]),
+      trie_lookup(G,rules,Rules), derive(Rules,transport(Kind,evidence(Next,X,S),evidence(Fields,X,S)),_),
+      saved_source(G,I,From,Next,Left,Type,Fn,State) ).
