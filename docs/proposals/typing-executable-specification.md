@@ -42,6 +42,12 @@ represented by a single-name initializer root.
 
 ### Pure direct calls
 
+First retain the selected declaration ID, when available, on a body call
+observation. A local callable that shadows a declared function must not
+acquire its ID just because the symbols agree. Test both admitted and
+rejected direct calls and a same-spelling local invocation. Carry this
+identity in the next version of the module facts.
+
 For an ordinary call with a retained decision and a unique matching
 same-module signature, check fixed scalar parameters and a scalar result.
 Use the resolved target and ordered child IDs, not the caller's expectation,
