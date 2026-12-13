@@ -13,7 +13,13 @@ main(Args) :-
     file_directory_name(Source, Directory),
     directory_file_path(Directory, 'type-relations.pl', Path),
     ( memberchk(Args,[['--certificates'],['--coverage']]) -> Limit = 25 ; Limit = 10 ),
-    call_with_time_limit(Limit, run(Args, Directory, Path)).
+    % Rendering one bounded document under the alarm keeps pipe writes out
+    % of alarm cleanup. Streaming individual lines here can hang on exit
+    % even after the parent has received the final byte.
+    ( Args == ['--rules'] ->
+        call_with_time_limit(Limit, with_output_to(string(View), export_rules(Path, current_output))),
+        write(View)
+    ; call_with_time_limit(Limit, run(Args, Directory, Path)) ).
 
 run(['--coverage'], Directory, Path) :- !,
     read_rules(Path,Rules), measure(Rules,exercise(Directory),Used,Missing), report_coverage(Used,Missing).
@@ -21,7 +27,6 @@ run(['--certificates'], _, Path) :- !,
     read_rules(Path, Rules), check_certificates(Rules, user_input).
 run(['--compare'], Directory, Path) :- !,
     read_rules(Path, Rules), index_rules(Rules,Index), compare_compiler(Index, Directory).
-run(['--rules'], _, Path) :- !, export_rules(Path, current_output).
 run(['--check'], Directory, Path) :- !,
     read_rules(Path, Rules),
     fixtures(Directory, Rules).
