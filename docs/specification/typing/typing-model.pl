@@ -130,6 +130,8 @@ expression_domain(check(_,_,_,_),fields(Fs),record(Rs)) :-
     modeled_feature(fields(Fs)), modeled_feature(record_assignment(Fs,Rs)).
 expression_domain(synth(_,_,_,_),field(Fs),_) :- modeled_feature(field(Fs)).
 expression_domain(synth(_,_,_,_),declared(T),_) :- modeled_feature(declared(T)).
+expression_domain(check(_,_,_,_),selected(Scheme,Fn),Target) :-
+    expression_domain(check(_,_,_,_),Scheme,Fn), modeled_feature(selection(Fn,Target)).
 expression_domain(check(_,_,_,_),ordered_scheme(Bs,Xs,Ts,Row),_) :-
     modeled_feature(invocation_row(Row)), modeled_feature(ordered(Bs,Xs,Ts)).
 expression_domain(check(_,_,_,_),scheme(B,Ts,Row),_) :- modeled_feature(scheme(B,Ts,Row)).
@@ -147,6 +149,8 @@ expression_goal(synth(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature)
 expression_goal(check(Env,Expr,T,R),Feature,T,R) :- expression(Env,Expr,Feature).
 
 expression(declared(D,T),reference(K),declared(T)) :- ground(D-K), type_term(T).
+expression(selected(scheme(D,B,Ps,R,Row),Fn),Ref,selected(Scheme,Fn)) :-
+    type_term(Fn), expression(scheme(D,B,Ps,R,Row),Ref,Scheme).
 expression(scheme(D,Bs,Ps,R,Row),reference(K,Xs),ordered_scheme(Bs,Xs,[R|Ps],Row)) :-
     ground(D-K), is_list(Bs), is_list(Xs), type_term(fn(Ps,none,R,Row)).
 expression(scheme(D,B,Ps,R,Row),reference(K,X),scheme(B,[R|Ps],Row)) :-

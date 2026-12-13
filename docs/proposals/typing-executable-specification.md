@@ -48,7 +48,7 @@ an identified declaration distinct from checked direct calls.
 
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
 refined field paths, inferred heterogeneous vector and dictionary joins,
-nonexact function values, source and nonexact constructors, propagation requiring source variance, inferred heterogeneous branch joins and unequal nominal argument contexts and source constructor pattern bindings.
+function value selections requiring source variance, source and nonexact constructors, propagation requiring source variance, inferred heterogeneous branch joins and unequal nominal argument contexts and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 
@@ -61,12 +61,3 @@ composite slots, constructor and collection members, deferred scopes and propaga
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Compatible function selections
-
-Verify a selected generic declaration against a complete, possibly wider
-expected callable. Substitute the committed arguments before comparing the
-callable to the target. Keep the selected instance and the expression result
-identical to the substitution, not the target. Test widening a pure function
-to an effectful context and reject the converse, changed arguments and a
-fabricated widened instance. Keep unknown variance outside the comparison.

@@ -271,6 +271,9 @@ rule(synth_reference, synth(declared(D,Fn),reference(D),Fn,row([],[])), []).
 rule(select_reference,
      check(scheme(D,B,Ps,R,Row),reference(D,X),fn(Ts,none,T,Row),row([],[])),
      [instantiate_all(B,X,Ps,Ts),instantiate(B,X,R,T)]).
+rule(compatible_reference,
+     check(selected(Scheme,Fn),reference(D,X),Target,row([],[])),
+     [check(Scheme,reference(D,X),Fn,row([],[])),assignable(Fn,Target)]).
 
 % Prelude helper signatures: a fixed parameter is a child context, not
 % evidence that a same-named user declaration is a contextual helper.

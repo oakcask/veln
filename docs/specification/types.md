@@ -743,7 +743,7 @@ callbacks with and without a recursive cycle.
 
 ## Generic declarations as monomorphic function values
 
-The [function value rules `synth_reference` and `select_reference`](typing/README.md#function-value-selection) check exact selections.
+The [function value rules `synth_reference`, `select_reference` and `compatible_reference`](typing/README.md#function-value-selection) check the selected callable and its assignment to the expected type.
 
 A reference to a source-loaded fixed-arity function declaration with ordinary
 type binders and no effect-row binder, or to its public or transparent local

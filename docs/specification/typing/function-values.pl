@@ -7,9 +7,9 @@ check_reference(Rules,Index,Path,Key,node(_,Id,_,Children,Expected,Actual,Effect
     ( trie_lookup(Index,signature(Key),signature(_,Params,R,Labels)),
       parameters(Params,Ps,Rest), observed_type(fn(Ps,Rest,R,effects(Labels)),Fn),
       modeled_feature(declared(Fn)),
-      selection(Index,Id,Key,Fn,Expected,Goal,ExpectedType,Selected,Result) ->
+      selection(Index,Id,Key,Fn,Expected,Goal,Selected,Result) ->
         ( Actual == none -> Status = missing
-        ; Children == [], Effects == [], Selected == ExpectedType, observed_type(Actual,ExpectedType),
+        ; Children == [], Effects == [], observed_type(Actual,Selected),
           outcome(Rules,Goal,accepted) -> Status = Result
         ; throw(error(invalid_certificate(Path,Id,reference(Key,Goal,Actual)),
               'Compare the declaration, selection and callable against Generic declarations as monomorphic function values in types.md')) )
@@ -19,13 +19,15 @@ parameters([],[],none).
 parameters([param(_,_,true,T)],[],some(T)).
 parameters([param(_,_,false,T)|Params],[T|Ps],Rest) :- parameters(Params,Ps,Rest).
 
-selection(Index,Id,D,Fn,_,synth(declared(D,Fn),reference(D),Fn,row([],[])),Fn,Fn,synthesized) :-
+selection(Index,Id,D,Fn,_,synth(declared(D,Fn),reference(D),Fn,row([],[])),Fn,synthesized) :-
     \+ trie_lookup(Index,binders(D),_), \+ trie_lookup(Index,value_instance(Id),_),
     \+ sub_term(rigid(_,_),Fn).
-selection(Index,Id,D,Fn,Expected,check(scheme(D,Bs,Ps,R,Row),reference(D,Xs),T,row([],[])),T,Selected,contextual) :-
+selection(Index,Id,D,Fn,Expected,Goal,Selected,contextual) :-
+    Goal = check(selected(scheme(D,Bs,Ps,R,Row),Selected),reference(D,Xs),T,row([],[])),
     trie_lookup(Index,value_instance(Id),selection(Args,Wire)),
     trie_lookup(Index,binders(D),binders(Names,none)),
     Fn = fn(Ps,none,R,Row), declaration_binders(Names,[R|Ps],Bs),
     maplist(observed_type,Args,Xs), maplist(type_term,Xs),
     modeled_feature(scheme(Bs,[R|Ps],Row)),
-    observed_type(Expected,T), T = fn(_,none,_,_), observed_type(Wire,Selected).
+    observed_type(Expected,T), T = fn(_,none,_,_), observed_type(Wire,Selected),
+    modeled_feature(selection(Selected,T)).
