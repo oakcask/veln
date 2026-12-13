@@ -6,9 +6,9 @@ update-when: Rust unit or integration test design, standard-library companion ta
 
 # Unit Test Design
 
-Reduce repeated test code or CI time without losing a detectable failure or
-making it harder to diagnose. Less code to read and maintain is useful even
-when builds take the same time. Count **inputs exercised**, not just test
+Reduce repeated test code without losing a detectable failure, making it
+harder to diagnose, or increasing CI time. A speedup is a secondary benefit,
+not a substitute for source savings. Count **inputs exercised**, not just test
 functions. A loop can save process launches while still running every input.
 
 Use the [test placement policy](toolchain-test-harness.md#test-placement-policy)
@@ -16,6 +16,7 @@ first. This policy covers Rust tests in `crates/` and `tools/`, including
 integration tests and tests of the harness implementation. It also covers
 standard-library companion tables. It does not consolidate harness cases,
 generated or saved-navigation conformance tests, doctests, or fuzz smoke runs.
+Record uncertain scope as excluded with a reason.
 
 ## Map the invariant before editing
 
@@ -57,7 +58,7 @@ Extend the existing check of the invariant. Strengthen an input or expectation
 instead of adding another representative of a covered interior. Add a missing
 boundary even if its class is covered. For a regression, keep the exact trigger;
 add both sides of a newly discovered boundary or document the new class.
-Prefer a table when three or more classes are foreseeable. Keep a focused
+Use a table when three or more classes are foreseeable. Keep a focused
 single example when there is no useful family.
 
 ### Keep isolation
@@ -81,7 +82,9 @@ its reproduction conditions. Leave uncertain cases alone.
   on migration. Record the class or named on/off point in the row or a comment.
   Use one representative per interior unless retaining additional evidence.
 - Build expensive immutable fixtures once per table. Do not share mutable
-  state between rows. Keep Rust helpers in the crate's test support.
+  state between rows. Keep Rust helpers in the crate's test support. Test a
+  reusable runner with multiple failures, including a panic, to verify that
+  it identifies the rows and reports the other failures too.
 - Run all rows and collect mismatches. Report each failing name, input,
   expected and actual result together in one panic. Identify the row even if
   the subject panics, for example by printing the row name before invocation.
@@ -170,11 +173,10 @@ Keep the same inputs, assertions and failure context. Measure source and time
 independently. Fewer lines do not establish a faster build.
 
 - **Rust build:** Warm the dependencies. Rebuild the affected test targets
-  without incremental compilation under the test profile. Repeat with only the
-  non-test targets. Record the difference as an estimate of test compilation
-  cost. Compare the same test targets before and after the prototype, including
-  linking and peak memory. Keep instrumentation, toolchain and parallelism
-  fixed. Run builds serially.
+  without incremental compilation under the test profile. Compare the same
+  test targets before and after the prototype, including linking and peak
+  memory. Keep instrumentation, toolchain and parallelism fixed. Run builds
+  serially.
 - **Execution:** Sum nextest JUnit testcase durations by binary across shards.
   Estimate saved work from removable inputs separately from avoided process
   launches and fixture initializations. Do not count startup twice when using
@@ -182,27 +184,32 @@ independently. Fewer lines do not establish a faster build.
   `bash scripts/agent-stdlib-test`. Do not credit a process saving for an
   unchanged batch count.
 
-### Decide across families
+### Decide per family
 
-Set separate source and time targets in the tracking issue before rollout.
-Record the population, exclusions and measured families. Estimate the eligible
-share from mapped invariants, not text matches. Apply prototype line savings
-only to comparable families. Separate one-for-one savings from potential
-removals; a candidate is not an approved deletion.
+Start with the largest groups with repeated setup and assertions. Similar
+code suggests where to look, not which cases to drop. Review one invariant
+or closely related family per PR. Commit the one-for-one move separately
+from any evidenced removal.
 
-Estimate build savings from paired measurements, not the line reduction alone.
-Combine them with avoided execution work. Account for repeated builds, parallel
-test execution and shard placement before comparing with suite wall time.
+Keep a migration only if **all** of these hold:
 
-Proceed if **either** aggregate target is met, subject to the review budgets
-and evidence rules. Otherwise retain the cases and report the shortfall.
-Rank eligible families by estimated net lines saved per unit of effort, using
-time savings to break ties. Do not reject a family because its timing change
-falls inside the variation of a whole binary.
+- The invariant map is complete. The family permits shared execution, and
+  the new shape preserves isolation, assertions and failure reports.
+- The formatted family, including new support, saves **at least
+  30 lines and at least 20%** of its original total. Charge a new helper in
+  full on introduction. Do not count its cost or its savings twice.
+- Both build and execution fit the review budgets below.
 
-Compare cumulative savings with both estimates as changes land. Revise the
-forecast if comparable families consistently underperform. Keep scaling inputs
-and isolation intact even when they dominate the total.
+Discard a trial that misses a condition and record why. An estimate of
+repository-wide savings is for reporting only. A small forecast or an
+unmeasurable speedup does not disqualify a family.
+
+During a consolidation series, carry the cumulative record in each migration
+PR. Include migrated families and PRs, net and cumulative savings, exclusions
+and failed trials with reasons, and consecutive misses. Compare repeated CI
+build and execution measurements with the baseline as changes land. End the
+rollout when candidates run out or ten consecutive mapped families miss the
+criteria. Before stopping, revisit misses that a new helper could change.
 
 ### Review budgets
 
@@ -217,6 +224,7 @@ and isolation intact even when they dominate the total.
   minimum). Use repeated runs under the same conditions. Report medians and
   ranges. Do not compare uninstrumented PR runs with covered main runs.
 - Explain any overrun and identify offsetting savings or the remaining cost.
-  These are manual review budgets, not CI gates. Runner variation and changes
-  in instrumentation can hide or mimic savings. Reconsider monitoring if
-  comparable runs show sustained growth that review misses.
+  An over-budget migration does not qualify. These are manual review budgets,
+  not CI gates. Runner variation and instrumentation changes can hide or
+  mimic savings. Reconsider monitoring if comparable runs show sustained
+  growth that review misses.

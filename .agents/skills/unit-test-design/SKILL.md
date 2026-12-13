@@ -18,7 +18,7 @@ Follow the [design policy](../../../docs/reference/unit-test-design.md).
 3. Strengthen a covered row rather than duplicating it. Add a missing class
    or boundary to the existing table. For a regression preserve the trigger;
    check both sides of a boundary bug and update the map.
-4. Keep isolation-sensitive cases standalone. Otherwise prefer a named loop
+4. Keep isolation-sensitive cases standalone. Otherwise use a named loop
    for three or more classes. Consider a deterministic Rust property only
    with an independent oracle. Keep fixed boundaries and regressions.
 5. Measure changed tests with nextest or `bash scripts/agent-stdlib-test`.
@@ -32,8 +32,8 @@ Follow the [design policy](../../../docs/reference/unit-test-design.md).
   row name, input, expected and actual values, and locate a panic?
 - Does a property reach the claimed classes and stages at its fixed seed and
   count? Use `$dependency-review` before proposing a test dependency.
-- For consolidation, compare the prototype and [aggregate estimates](../../../docs/reference/unit-test-design.md#decide-across-families)
-  with the separate source and time targets in the tracking issue.
+- For consolidation, apply the [per-family criteria](../../../docs/reference/unit-test-design.md#decide-per-family)
+  to the formatted trial. Check both source thresholds and both time budgets.
   Review one invariant family per PR. Commit the one-for-one move separately
   from any reduction.
   Apply the [removal checks](../../../docs/reference/unit-test-design.md#evidence-required-to-remove-or-replace-a-case)
@@ -50,11 +50,13 @@ also record:
 - Before/after function and input counts. Report [source lines](../../../docs/reference/unit-test-design.md#measure-test-source)
   by procedure and fixture, including helpers, with net savings and percentage.
 - Record medians and ranges for comparable test-target builds and nextest runs
-  or companion stages. Include peak build memory, budget tradeoffs and any
-  change to the aggregate estimate.
+  or companion stages. Include peak build memory, budget comparisons and any
+  secondary time savings.
 - Module line and branch deltas, mutation outcomes before/after (including
   off-by-one changes), survivor sets if available and a sample row failure.
 - Retained candidates, protected points and isolation exclusions with reasons.
 - Reproduction commands for local evidence and decisions (situation, default,
-  consequence). Link the tracking issue for cross-group decisions. Follow the
-  [PR template](../../../.github/pull_request_template.md); don't repeat CI results.
+  consequence). Follow the [PR template](../../../.github/pull_request_template.md).
+- Carry forward the cumulative record from the last migration PR: families,
+  PRs, individual and total savings, skipped trials and exclusions with reasons,
+  consecutive misses and the comparison with baseline CI times.
