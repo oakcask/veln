@@ -46,8 +46,8 @@ open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
 Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
-refined field paths, inferred vector and dictionary joins beyond same-base binary builtin variants,
-function value selections requiring source variance, source constructors and payloads requiring source variance, propagation requiring source variance, inferred branch joins beyond same-base binary builtin variants and unequal nominal argument contexts and source constructor pattern bindings.
+refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
+function value selections requiring source variance, source constructors and payloads requiring source variance, propagation requiring source variance, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 

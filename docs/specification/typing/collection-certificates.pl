@@ -2,12 +2,13 @@
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
+:- use_module('source-joins.pl').
 
 check_vector(Rules,Index,Path,node(F,Id,vec,Ids,E,A,Effects),Failed,Status) :-
     ( vector_context(E,Expected) ->
         ( Effects == [], maplist(element(Index,F,Expected),Ids,Ts) ->
             ( memberchk(none,Ts) -> Status = unsupported
-            ; checked(Rules,vec(Ts),E,A,Failed,Result) -> Status = Result
+            ; checked(Rules,Index,vec(Ts),E,A,Failed,Result) -> Status = Result
             ; invalid(Path,Id,result(E,A,Ts)) )
         ; invalid(Path,Id,children(Ids,E,Effects)) )
     ; Status = unsupported ).
@@ -20,10 +21,12 @@ element(Index,F,E,Id,Type) :-
     ( E == none -> true ; E == Expected ),
     ( observed_type(A,T), type_term(T) -> Type = T ; Type = none ).
 
-checked(Rules,Expr,E,A,Failed,Result) :-
+checked(Rules,Index,Expr,E,A,Failed,Result) :-
     ( E == none ->
         ( A == none -> Result = missing
         ; Failed == true, sub_term(singleton(_,_),Expr) -> Result = unsupported
+        ; Failed == false, source_inference(Index,Expr,Goal,T) ->
+            derive(Rules,Goal,_), observed_type(A,T), Result = synthesized
         ; observed_type(A,T), type_term(T),
           outcome(Rules,synth([],Expr,T,row([],[])),Decision),
           synthesis(Decision,Rules,Expr,Failed,Result) )
@@ -55,7 +58,7 @@ check_dictionary(Rules,Index,Path,node(F,Id,Kind,Ids,E,A,Effects),Failed,Status)
         ( Effects == [], columns(Ids,Keys,Values),
           maplist(element(Index,F,Key),Keys,Ks), maplist(element(Index,F,Value),Values,Vs) ->
             ( ( memberchk(none,Ks) ; memberchk(none,Vs) ) -> Status = unsupported
-            ; checked(Rules,dict(Ks,Vs),E,A,Failed,Result) -> Status = Result
+            ; checked(Rules,Index,dict(Ks,Vs),E,A,Failed,Result) -> Status = Result
             ; invalid(Path,Id,result(E,A,dict(Ks,Vs))) )
         ; invalid(Path,Id,children(Ids,E,Effects)) )
     ; Status = unsupported ).

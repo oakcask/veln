@@ -2983,6 +2983,8 @@ sets are mutually assignable. Each selected variant has the identity of its
 target ADT constructor; alias spelling does not create another constructor
 identity. Their alternatives share duplicate removal and declaration ordering.
 A union containing every declared variant is equivalent to the base ADT.
+The [rules `source_union`, `union_partial` and `union_complete`](typing/README.md#source-variant-joins)
+check this distinction for inferred results with a resolved local declaration.
 
 An explicit annotation preserves its one unambiguous alias spelling as display
 provenance, including the outer alias written through a transitive alias chain.

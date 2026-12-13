@@ -10,6 +10,9 @@ index_calls(Index,Path,Facts) :- maplist(index(Index,Path),Facts).
 index(Index,Path,Fact) :-
     ( Fact = signature(Id,Name,Params,T,Effects,_) ->
         store(Index,Path,signature(Id),signature(Name,Params,T,Effects))
+    ; Fact = source_adt(Id,Params,Variants) ->
+        findall(V,member(variant(V,_),Variants),Names), sort(Names,Tags),
+        length(Params,Arity), store(Index,Path,source_adt(Id),universe(Arity,Tags))
     ; Fact = omitted(Id,_,true) -> store(Index,Path,inferred_result(Id),true)
     ; Fact = binders(Id,Ns,E) -> store(Index,Path,binders(Id),binders(Ns,E))
     ; Fact = node(F,Id,K,_,E,A,_) -> store(Index,Path,node(Id),value(F,K,E,A)),
