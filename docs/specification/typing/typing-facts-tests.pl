@@ -709,6 +709,41 @@ test(corrupt_match, [forall(member(case(Hint,Actual,Result),[
         node(1,2,match,[3,4,5],int,Result,[]),node(1,3,bool,[],none,bool,[]),
         node(1,4,int,[],int,int,[]),node(1,5,name([x]),[],Hint,Actual,[])],_).
 
+source_constructors(Facts) :-
+    module_facts("type Box<A>\n  Pack(x: A)\nend\ntype Chain<A, B>\n  More(x: B, y: Option<{n: A}>, tail: Chain<A, B>)\n  Empty\nend\nfn item() -> Chain<Int, String>\n  More(\"ok\", Some({n: 0}), Chain::Empty)\nend\nfn none() -> Chain<Int, String>\n  Empty\nend\nfn bad() -> Chain<Int, String>\n  Chain::More(0, None, Empty)\nend\nfn wrapped() -> Box<Int>\n  Pack(1)\nend\nfn ok() -> Int\n  1\nend\nfn wrong() -> Int\n  false\nend\n",Facts).
+
+test(local_constructors) :-
+    source_constructors(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 3")),
+    assertion(sub_string(Summary,_,_,_,"contextual name: 4")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_payload call: 1")),
+    selectchk(source_adt('Chain',_,_),Facts,Missing), certificate(Missing,Without),
+    assertion(sub_string(Without,_,_,_,"contextual call: 2")),
+    assertion(sub_string(Without,_,_,_,"contextual name: 1")).
+
+test(local_constructor_corruption, [forall(member(What,[tag,phantom,effects,hint])),
+     throws(error(invalid_certificate(test,_,constructor(_,_,_)),_))]) :-
+    source_constructors(Facts),
+    ( What == hint ->
+        selectchk(node(F,I,string,[],string,string,[]),Facts,node(F,I,string,[],int,string,[]),Changed)
+    ; B = adt(resolved('Chain'),'Chain',[int,string]),
+      ( What == tag -> R = singleton(B,'More'), Effects = []
+      ; What == phantom -> R = singleton(adt(resolved('Chain'),'Chain',[int,bool]),'Empty'), Effects = []
+      ; R = singleton(B,'Empty'), Effects = [fs] ),
+      selectchk(node(F,I,name(['Empty']),[],B,singleton(B,'Empty'),[]),Facts,
+                node(F,I,name(['Empty']),[],B,R,Effects),Changed) ), certificate(Changed,_).
+
+test(local_constructor_accepts_bad_payload, [throws(error(invalid_certificate(test,_,payloads('More',_,_)),_))]) :-
+    source_constructors(Facts),
+    selectchk(signature(F,bad,Ps,T,R,true),Facts,signature(F,bad,Ps,T,R,false),Changed),
+    certificate(Changed,_).
+
+test(partial_sibling_hint) :-
+    module_facts("type Pair<T>\n  Paired(T,T)\nend\nfn sample(first: Option<Pair<Result<Int, String>>::Paired>) -> ()\n  let partial = Ok(1)\n  let values = [first, Some(Paired(partial, partial))]\n  let checked: Result<Int, String> = partial\n  ()\nend\nfn ok() -> Int\n  1\nend\nfn wrong() -> Int\n  false\nend\n",Facts),
+    memberchk(node(_,_,call,[_,_,Last],adt(resolved('Pair'),_,_),singleton(_, 'Paired'),_),Facts),
+    memberchk(node(_,Last,_,_,none,singleton(_, 'Ok'),_),Facts),
+    certificate(Facts,Summary), assertion(\+ sub_string(Summary,_,_,_,"contextual call:")).
+
 test(constructors_from_source) :-
     module_facts("fn result() -> Result<Int, String>\n  Ok(1)\nend\nfn list() -> List<Int>\n  Cons(1, Nil)\nend\nfn empty() -> Option<Int>\n  None\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
     certificate(Facts,Summary),

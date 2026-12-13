@@ -679,6 +679,24 @@ incomplete context, other owners and wrong arity remain unsupported. In
 particular, checked Core can reject arity after a body has retained a
 constructor type.
 
+### Contextual local constructors
+
+For a complete local source ADT expectation, `synth_source_constructor`
+derives the singleton and the ordered [payload types](#pattern-bindings).
+Even a nullary variant must retain all expected arguments.
+`check_source_constructor` checks assignment to every position. As with
+[builtin constructors](#contextual-builtin-constructors), compatible
+children require a pure construction and consistent hints. Incompatible
+payloads require a failed body, even when the outer tag was retained.
+
+The checker uses the expected owner and a bare or type-qualified variant,
+not the observed result, to select a declaration. Ordinary call decisions
+and function references do not identify constructors. Missing declarations,
+wrong arity and unknown variance remain unsupported. For generic variants
+all payloads must have hints. A sibling in an inferred aggregate can provide
+partial context while leaving a complete payload to infer a more specific
+argument. Such a hint alone does not fix the entire instance.
+
 ### Function value selection
 
 The [value checker](function-values.pl) matches a `reference` to its

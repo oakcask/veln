@@ -63,7 +63,9 @@ module like function annotations. An exact singleton payload is accepted, but
 the direct-widening rule does not recurse into a payload type.
 The [constructor rules `synth_constructor`, `check_constructor_payloads` and
 `cons_head_context`](typing/README.md#contextual-builtin-constructors) check
-builtin payload assignment and the retained variant.
+builtin payload assignment and the retained variant. The analogous
+[local rules `synth_source_constructor` and `check_source_constructor`](typing/README.md#contextual-local-constructors)
+use the resolved source declaration.
 Nullary generic constructors require surrounding type context; when no
 assignment, return, call, match, or other expected type determines the omitted
 parameter, inference reports an ambiguous constructor type. A partial
