@@ -53,14 +53,3 @@ nonexact, variadic and multi-binder function values, source and nonexact constru
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
 Use separate proposals for transitive evidence and program-level inference.
-
-### Pattern origins
-
-Export match patterns with their enclosing match and arm result IDs. Export
-let patterns with their initializer ID and annotation presence, including lets
-inside lexical blocks. Preserve binding keys, constructor path segments and
-ordered arguments, record labels and literal kinds. These structural facts must
-not infer types or resolve a constructor by spelling. Keep existing single-name
-root keys. Bump the wire version because old readers cannot interpret these
-facts. Check a nested pattern against its read keys, malformed terms, previous
-header rejection and deterministic corpus export.

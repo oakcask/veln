@@ -101,3 +101,33 @@ fn term(t: &Shape<'_>) -> String {
         ),
     }
 }
+
+pub fn pattern_term(pattern: &veln_ast::Pattern) -> String {
+    use veln_ast::PatternKind::*;
+    match &pattern.kind {
+        Binding(name) => format!(
+            "binding({},{})",
+            atom(&pattern.node_id.display("pattern")),
+            atom(name)
+        ),
+        Record(fields) => format!(
+            "fields({})",
+            list(fields.iter().map(|field| format!(
+                "{}-{}",
+                atom(&field.name),
+                pattern_term(&field.pattern)
+            )))
+        ),
+        Constructor { name, args, .. } => format!(
+            "variant({},{})",
+            atoms(name),
+            list(args.iter().map(pattern_term))
+        ),
+        Wildcard => "wildcard".into(),
+        StringLiteral(_) => "string".into(),
+        IntLiteral(_) => "int".into(),
+        FloatLiteral { .. } => "float".into(),
+        BoolLiteral(_) => "bool".into(),
+        Unit => "unit".into(),
+    }
+}

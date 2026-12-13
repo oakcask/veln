@@ -250,7 +250,7 @@ run from the repository root:
 swipl -q --on-error=halt -f none -s docs/specification/typing/typing-facts-tests.pl -g run_tests -t halt
 ```
 
-The [version 5 reader](typing-facts-v5.pl) reads `typing_facts(5).` followed
+The [version 6 reader](typing-facts-v6.pl) reads `typing_facts(6).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -266,6 +266,15 @@ and single-name `let(binding(Key,Name),Annotation)` includes its declaration
 key. Other patterns use `pattern`. A resolved local value read has the form
 `local(Key,Name)`. Other paths keep `name(Segments)`. The reader rejects
 the previous header and decisions without a declaration slot.
+
+`arm(Match,Result,Pattern)` associates a match node and an arm result with
+its pattern. `decompose(Initializer,Annotated,Pattern)` identifies destructuring
+lets and lets nested in `begin` and branch bodies. `Annotated` records whether
+there is a written annotation. Single-name body roots retain `let(binding(...),...)`
+instead. Patterns preserve `binding(Key,Name)`, `fields([Label-Pattern,...])`,
+`variant(Path,Arguments)`, `wildcard` and literal kinds. The path is written
+syntax, not proof of a resolved constructor. These records neither assert a
+binding type nor distinguish values of the same literal kind.
 
 `helper(CalleeId,Name)` identifies the selected contextual prelude signature
 for a name node, including qualified calls. It does not certify the arity,
