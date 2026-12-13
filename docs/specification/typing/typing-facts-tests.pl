@@ -162,6 +162,28 @@ test(private_selection) :-
           memberchk(decision(_,relay,some(F),true,false,[evidence(_,rejected)]),Facts),
           private_comparison(Facts,Statuses), assertion(Statuses == [supported,supported]) )).
 
+rejected_only_source(Extra,Facts) :-
+    atomics_to_string(["fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n  relay(v)\n",Extra,"  ()\nend\n"],Source),
+    module_facts(Source,Facts).
+
+test(rejected_only) :-
+    rejected_only_source("  relay(r.bad)\n",Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [excluded,excluded]),
+    rejected_only_source("  relay(r.good)\n",Independent),
+    private_comparison(Independent,Clean), assertion(Clean == [supported,supported]).
+
+test(corrupt_uncommitted_evidence,
+     [throws(error(invalid_certificate(test,_,uncommitted_argument(_,_,_)),_))]) :-
+    rejected_only_source("",Facts),
+    selectchk(decision(N,relay,D,true,false,[evidence(A,rejected)]),Facts,Rest),
+    private_comparison([decision(N,relay,D,true,true,[evidence(A,accepted)])|Rest],_).
+
+test(corrupt_rejected_slot,[forall(member(P-T,[int-none,none-int])),
+     throws(error(invalid_certificate(test,_,rejected_only(int)),_))]) :-
+    rejected_only_source("",Facts),
+    selectchk(signature(F,relay,[param(K,value,false,none)],none,[],true),Facts,Rest),
+    private_comparison([signature(F,relay,[param(K,value,false,P)],T,[],true)|Rest],_).
+
 test(corrupt_private_slot, [forall(member(Param-Return,[int-string,string-none])),
         throws(error(invalid_certificate(test,_,private_type(string,_)),_))]) :-
     recursive_relay(Left,Right,Start), atomics_to_string([Left,Right,Start],Source),

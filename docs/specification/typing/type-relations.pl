@@ -345,3 +345,8 @@ rule(flow_wrapper, transport(wrapper,E,E), []).
 rule(flow_constraint, constraint(evidence([],T,accepted),T), []).
 rule(flow_parameter, transport(parameter,E,E), [constraint(E,_)]).
 rule(flow_return, transport(result,E,E), [constraint(E,_)]).
+
+% Local argument admission cannot commit an incomplete explicit instance.
+rule(uncommitted_result, producer(uncommitted,T,evidence([],T,rejected)), []).
+rule(rejected_only, refused_inputs([evidence([],_,rejected)]), []).
+rule(rejected_more, refused_inputs([evidence([],_,rejected)|Rest]), [refused_inputs(Rest)]).

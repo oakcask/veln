@@ -756,3 +756,24 @@ The scheduled check uses depth four and seeds 73, 127 and 509. On a mismatch,
 the generator reports the seed and a shortest subsequence of wrappers retaining
 the failure category. The bound limits both generation and reduction; this is
 not minimization over arbitrary programs.
+
+## Uncommitted scalar producers
+
+For ordinary explicit generic calls with a scalar result, matching arity and
+local admission but no committed instance, `uncommitted_result` classifies the
+result as rejected evidence. This checks the consequences of a missing
+commitment, not whether resolution should have succeeded. A direct use at an
+omitted unary parameter must report rejected evidence and no admission. The
+comparison also follows up to 32 edges through aliases, block tails, selected
+record fields, destructuring and match bindings, not alternative result joins.
+
+For a private identity whose parameter and result were both omitted, the
+checker can also prove a negative result. Every occurrence of its name must
+be a direct, discarded, non-tail expression call with no expected type.
+`rejected_only` and `rejected_more` require at least one such call and no
+accepted or recovery argument. Both signature slots must remain unresolved;
+they are counted as `excluded`, not `unsupported`. This differs from an
+unseeded recursive cycle, which the model leaves unsupported. See the
+[evidence fixtures](typing-fixtures/expressions/rejected/evidence.pl) and
+[generated comparisons](#generated-comparisons), which also remove the clean
+caller and check both omissions for each generated carrier sequence.

@@ -3,6 +3,8 @@
 :- use_module(library(random)).
 :- use_module('typing-rules-export.pl').
 :- use_module('typing-model.pl').
+:- use_module('private-flow.pl').
+:- use_module('direct-calls.pl').
 :- use_module('typing-facts-v8.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
@@ -63,6 +65,8 @@ failure(Rules,private,Steps,Kind,Source) :-
     E = evidence([],int,rejected),
     ( \+ foldl(transport(Rules),Path,E,E) -> Kind = transport, Source = Original
     ; derive(Rules,constraint(E,_),_) -> Kind = constraint, Source = Original
+    ; private_source(Lines,Arg,normal,alone,Only),
+      \+ excluded(Rules,Only) -> Kind = rejected_only, Source = Only
     ; observe(Original,true,Base), relay(Base,normal,Decisions) ->
         Kind = permutation,
         member(Decl-Calls,[normal-reversed,reversed-normal,reversed-reversed]),
@@ -70,6 +74,13 @@ failure(Rules,private,Steps,Kind,Source) :-
         \+ (observe(Changed,true,Other),relay(Other,Calls,Decisions)),
         format(string(Source),'~s~nPermuted:~n~s',[Original,Changed])
     ; Kind = evidence, Source = Original ).
+
+excluded(Rules,Only) :-
+    observe(Only,true,Facts),
+    memberchk(signature(_,relay,[param(_,value,false,none)],none,[],_),Facts),
+    setup_call_cleanup(trie_new(I),
+        ( index_calls(I,generated,Facts), private_slots(Rules,I,generated,Facts,[excluded,excluded]) ),
+        trie_destroy(I)).
 
 typed(Rules,Steps,Leaf,T) :-
     derive(Rules,synth([],Leaf,Initial,row([],[])),_),
@@ -112,6 +123,7 @@ private_source(Lines,Arg,Decl,Calls,Source) :-
     order(Decl,Producer,Relay,Defs),
     format(string(Bad),'\trelay(~s)~n',[Arg]), order(Calls,Bad,"\trelay(\"ok\")\n",Uses),
     format(string(Source),'~sfn run() -> ()~n~s~s\t()~nend~n',[Defs,Lines,Uses]).
+order(alone,A,_,A).
 order(normal,A,B,C) :- string_concat(A,B,C).
 order(reversed,A,B,C) :- string_concat(B,A,C).
 
