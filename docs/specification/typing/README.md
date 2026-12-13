@@ -281,8 +281,12 @@ local value lookup. This map does not certify the type or admission of a use.
 
 For ordinary calls reaching argument admission, `decisions` is keyed by call
 ID. The `target` symbol alone does not identify a declaration. When the
-call origin identifies a declaration, `declaration` retains its node ID
-whether or not the call is admitted. A call through a local function value
+call origin identifies a function in the observed source, `declaration`
+retains its node ID whether or not the call is admitted. Both the node ID and
+declaration span must match. A prelude declaration belongs to another syntax
+tree: its ID is absent even if the same number occurs locally. Argument
+evidence and committed instances are independent of this check. A call
+through a local function value
 has no declaration ID, even when its spelling matches a declared function.
 Do not substitute the callee expression's ID or look up a declaration by
 name in that case. To check direct and shadowed calls, run

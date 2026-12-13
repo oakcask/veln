@@ -1,7 +1,7 @@
 //! Observations belong to one final body check. They are never lowering inputs.
 use crate::semantic_model::{CallOrigin, FunctionCallTypes, GroundType, Type};
 use crate::types::{TypeEnvironment, admission::Admission};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 use veln_ast::{Expr, NodeId, SurfaceModule};
 
 #[derive(Clone, Debug)]
@@ -61,6 +61,7 @@ pub struct Body {
     pub result: Option<ObservedType>,
     pub signature_effects: Vec<String>,
     pub failed: bool,
+    declarations: Arc<HashMap<NodeId, veln_source::SourceSpan>>,
     pub(crate) current_call: Option<NodeId>,
 }
 
@@ -99,7 +100,13 @@ impl Body {
             id,
             Decision {
                 target: origin.symbol.clone(),
-                declaration: origin.declaration_span.as_ref().map(|_| origin.node_id),
+                // A prelude function has a declaration span too, but its
+                // numeric ID belongs to a different syntax tree.
+                declaration: origin
+                    .declaration_span
+                    .as_ref()
+                    .filter(|span| self.declarations.get(&origin.node_id) == Some(*span))
+                    .map(|_| origin.node_id),
                 arity_matches,
                 admitted: admission.is_some(),
                 arguments,
@@ -157,12 +164,27 @@ impl Body {
 pub fn observe(module: &SurfaceModule) -> Vec<Body> {
     crate::name_recovery::with_import_classification(module, || {
         let environment = TypeEnvironment::from_module(module);
+        let declarations = Arc::new(
+            module
+                .functions
+                .iter()
+                .map(|function| (function.node_id, function.span.clone()))
+                .collect::<HashMap<_, _>>(),
+        );
         let mut interner = crate::analysis::VariantDiagnosticInterner::default();
         module
             .functions
             .iter()
             .map(|function| {
-                let mut body = crate::analysis::observe_body(function, &environment, &mut interner);
+                let mut body = crate::analysis::observe_body(
+                    function,
+                    &environment,
+                    &mut interner,
+                    Body {
+                        declarations: Arc::clone(&declarations),
+                        ..Body::default()
+                    },
+                );
                 if let Some(signature) = environment.function_for(function) {
                     // Recovery keeps every fixed type but only the last variadic
                     // element. Keep each observation at its source position.
@@ -247,6 +269,25 @@ mod tests {
                 expected.as_ref(),
                 "{class}"
             );
+        }
+    }
+
+    #[test]
+    fn prelude_calls_retain_instances_without_module_local_declarations() {
+        let source = veln_source::SourceFile::new(
+            "main.veln",
+            "fn main() -> List<Int>\n list_cons(42, list_nil())\nend\n",
+        );
+        let parsed = veln_syntax::parse(&source);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let module = veln_ast::lower_surface_ast(&parsed.tree);
+        let bodies = observe(&module);
+        let body = &bodies[0];
+        assert_eq!(body.decisions.len(), 2);
+        assert_eq!(body.instances.len(), 2);
+        for decision in body.decisions.values() {
+            assert!(decision.admitted, "{decision:?}");
+            assert_eq!(decision.declaration, None, "{decision:?}");
         }
     }
 
