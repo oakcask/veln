@@ -877,12 +877,16 @@ parameters and results, preserving the closed builtin row. For example,
 and returns `Int`. See the [simultaneous substitutions](typing-fixtures/expressions/accepted/ordered.pl).
 
 Check the instance result and the call result separately. Each explicit
-primitive argument must equal the corresponding written type. For inferred
+argument built from primitives, `Vec`, `List`, `Option`, `Dict` and `Result`
+must equal the corresponding written type, recursively and in order. For
+example, changing only `List<Bool>` to `Vec<Bool>` inside a dictionary
+[invalidates the instance](typing-facts-tests.pl), even if its reported
+result agrees with its reported arguments. For inferred
 applications, allow absent argument contexts but require an exact accepted
 argument or matching expected result involving **each** binder before counting
 admission. A matching argument for `A` alone does not justify `B`. The check
 does not decide whether a wider solution should have been preferred. Unused
-or ambiguous binders, open effect arguments, missing instances and nonprimitive
+or ambiguous binders, open effect arguments, missing instances and other
 written types remain outside this judgement.
 
 ### Closed callback rows

@@ -45,7 +45,7 @@ to unequal source ADT arguments and inferred callback results after recovery. Co
 open rows when facts identify their owners and binders. Keep calls without
 an identified declaration distinct from checked direct calls.
 
-Other remaining families include generic applications with nonprimitive written arguments or no committed instance,
+Other remaining families include generic applications with written arguments outside the closed immutable fragment or no committed instance,
 refined field paths, inferred vector and dictionary joins beyond same-base builtin and local source variant unions,
 function value selections requiring source variance, source constructors with partial or inferred arguments and payloads requiring source variance, propagation requiring source variance, inferred branch joins beyond same-base builtin and local source variant unions and unequal nominal argument contexts, and imported source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
@@ -60,10 +60,3 @@ composite slots beyond direct callable result chains and independently witnessed
 without a contextual builtin constructor. Distinguish an unsupported path from proof that a rejected value
 cannot publish a type even when no independent caller exists. Include reordered
 programs, distinguishing rules and fixtures, and mutated facts for each family.
-
-## Closed immutable type arguments
-
-Compare written arguments composed of builtin immutable constructors and
-primitives against the committed instance, separately from result and
-admission checks. Require the correct arity and retain argument order
-recursively. Do not resolve source names by guessing from their spelling.
