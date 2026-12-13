@@ -40,9 +40,10 @@ Extend local reads beyond scalar bindings as each corresponding type family
 is modeled. Cover variadic parameter bindings and nested declarations not
 represented by a single-name initializer root.
 
-Extend the [pure direct call comparison](../specification/typing/README.md#pure-direct-calls)
-to non-scalar and effectful signatures, including variadic ones. Keep calls without an
-identified declaration distinct from checked direct calls.
+Extend the [scalar direct call comparison](../specification/typing/README.md#scalar-direct-calls)
+to non-scalar signatures, including variadic ones. Cover nominal effects and
+open rows when facts identify their owners and binders. Keep calls without
+an identified declaration distinct from checked direct calls.
 
 Other remaining families include prelude helpers and generic instantiation, record fields, collection elements,
 function values, constructors and propagation, branches and pattern bindings.

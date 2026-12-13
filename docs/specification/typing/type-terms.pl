@@ -48,7 +48,13 @@ modeled_feature(literal(Form)) :- primitive(Form).
 modeled_feature(local(T)) :- primitive(T).
 modeled_feature(direct(Params,Result,Args)) :-
     scalar_parameters(Params), primitive(Result), maplist(scalar_argument,Args).
+modeled_feature(invocation_row(row(Labels,[]))) :- maplist(builtin_effect,Labels).
+modeled_feature(direct(Params,Result,Args,Row)) :-
+    modeled_feature(invocation_row(Row)), modeled_feature(direct(Params,Result,Args)).
 modeled_feature(source(Name)) :- member(Name,['Producer','Consumer','Fixed','Ignored','Twice']).
+
+builtin_effect(ref(builtin,Name)) :-
+    memberchk(Name,[stdio,fs,net,db,time,random,process,concurrency]).
 
 scalar_parameters([]).
 scalar_parameters([rest(T)]) :- primitive(T).

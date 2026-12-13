@@ -340,13 +340,14 @@ exercise corrupt observations and missing witnesses. These checks do not
 establish that every expected type was supplied or that every rejection
 was justified.
 
-### Pure direct calls
+### Scalar direct calls
 
 The [direct-call checker](direct-calls.pl) uses the declaration ID in a
 retained decision to find the signature in the same source, including a
 signature that follows the call. It never resolves a target by spelling.
 It checks bare calls with a matching symbol, scalar parameters and result,
-no declared effects and no recorded generic or row instance. The last
+a closed row of [built-in labels](../effects.md#effect-labels) and no
+recorded generic or row instance. The last
 parameter may be variadic. A misplaced or repeated variadic marker is
 [outside the comparison](typing-fixtures/expressions/unmodeled/variadic-calls.pl).
 A missing decision or declaration does not justify success or rejection.
@@ -359,11 +360,10 @@ empty. Each supplied fixed argument gets its parameter type. Every trailing
 argument gets `T`, not the `List<T>` bound in the body. Evidence IDs must
 match the corresponding child IDs in order. Only an excess argument of a
 fixed-arity call lacks a parameter expectation and evidence slot.
-A retained result must match the signature, even for a rejected call, and
-the call itself must not contribute effects.
+A retained result must match the signature, even for a rejected call.
 
 For [scalar arguments](typing-fixtures/expressions/accepted/calls.pl),
-`synth_direct` derives the signature result and an empty direct row when
+`synth_direct` and `synth_direct_effects` derive the signature result when
 `fixed_next` consumes one accepted, assignable argument per fixed parameter
 and `fixed_empty` ends both lists together. With a [variadic tail](typing-fixtures/expressions/accepted/variadic-calls.pl),
 `rest_next` consumes one accepted argument assignable to `T` and keeps the
@@ -375,3 +375,15 @@ directions. It does not infer the provenance of the arguments or check
 that the enclosing body accepts the result. The summary counts admitted
 and refused calls separately from leaf checks. Unavailable results and
 out-of-domain arguments do not count as checked calls.
+
+`synth_direct` uses an empty row. With `direct(Id,Params,Result,Row)`,
+[`synth_direct_effects`](typing-fixtures/expressions/accepted/invocation-effects.pl)
+uses the selected signature's row. The checker derives admission without
+using the observed effects. An admitted invocation must contribute exactly
+the signature's labels, even if the caller discards the result. A refused
+invocation must contribute none. Label order and repetitions do not matter.
+The checker compares argument nodes separately: refusing an outer call does
+not erase an accepted inner call's effects or transfer them to the outer node.
+An [unsupported signature row](typing-fixtures/expressions/unmodeled/invocation-effects.pl)
+with a nominal label, unknown label or open tail excludes that call from
+comparison; it does not exclude its children.

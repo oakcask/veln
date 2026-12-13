@@ -154,6 +154,36 @@ test(direct_call_outcomes) :-
     assertion(sub_string(Summary,_,_,_,"1 admitted, 2 refused")),
     assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
 
+test(invocation_effects_from_source) :-
+    module_facts("fn inner() -> Int effects [stdio, fs]\n  1\nend\nfn outer(s: String) -> Int effects [net]\n  2\nend\nfn run() -> Int effects [stdio, fs]\n  inner()\n  outer(inner())\n  false\nend\n", Facts),
+    findall(Effects,member(node(_,_,call,_,_,_,Effects),Facts),Rows),
+    maplist(sort,Rows,Sets),
+    assertion(Sets == [[fs,stdio],[],[fs,stdio]]),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"2 admitted, 1 refused")).
+
+test(unsupported_invocation_rows, [forall(member(Row,[['...E'],[stdio,'net::IO'],[unknown]]))]) :-
+    certificate([signature(1,caller,[],int,[],true),
+        root(1,expr,2),node(1,2,call,[3,4],int,int,[]),
+        decision(2,f,some(5),true,false,[]),node(1,3,name([f]),[],none,none,[]),
+        node(1,4,int,[],none,int,[]),root(1,expr,6),node(1,6,bool,[],int,bool,[]),
+        signature(5,f,[param(x,x,false,int)],int,Row,false),
+        root(5,expr,7),node(5,7,int,[],int,int,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
+test(corrupt_invocation_effects, [forall(member(case(Arg,Admitted,Effects,Error),[
+    case(int,true,[stdio],direct_effects([fs,stdio],[stdio])),
+    case(int,true,[fs,net,stdio],direct_effects([fs,stdio],[fs,net,stdio])),
+    case(bool,false,[fs,stdio],direct_effects([],[fs,stdio])),
+    case(int,false,[],admission(_,accepted,false)),
+    case(bool,true,[fs,stdio],admission(_,rejected,true))])),
+    throws(error(invalid_certificate(test,2,Error),_))]) :-
+    certificate([signature(1,caller,[],int,[],true),
+        root(1,expr,2),node(1,2,call,[3,4],int,int,Effects),
+        decision(2,f,some(5),true,Admitted,[evidence(4,accepted)]),
+        node(1,3,name([f]),[],none,none,[]),node(1,4,Arg,[],int,Arg,[]),
+        signature(5,f,[param(x,x,false,int)],int,[stdio,fs],false)],_).
+
 test(variadic_calls_from_source) :-
     module_facts("fn take(first: Int, more: ...String) -> Int\n  first\nend\nfn entry() -> Int\n  take()\n  take(1)\n  take(1, \"a\", \"b\")\n  take(1, \"a\", false)\n  true\nend\n", Facts),
     findall(Arity-Admitted,member(decision(_,take,some(_),Arity,Admitted,_),Facts),Decisions),
@@ -182,7 +212,7 @@ test(corrupt_call, [forall(member(case(Arity,Admitted,Arg,Status,Expected,Result
     case(false,false,int,accepted,int,string,[],arity(true,false)),
     case(true,true,int,accepted,none,string,[],arguments(f,_,_,_)),
     case(true,true,int,accepted,int,bool,[],result(string,bool)),
-    case(true,true,int,accepted,int,string,[log],direct_effects([log]))])),
+    case(true,true,int,accepted,int,string,[log],direct_effects([],[log]))])),
     throws(error(invalid_certificate(test,2,Error),_))]) :-
     certificate([signature(1,caller,[],string,[],true),
         root(1,expr,2),node(1,2,call,[3,4],string,Result,Effects),

@@ -21,8 +21,10 @@ store(Index,Path,Key,Value) :-
 
 check_call(Rules,Index,Path,node(F,Id,call,Children,_,Actual,Effects),Status) :-
     ( trie_lookup(Index,decision(Id),decision(Name,some(Key),Arity,Admitted,Evidence)),
-      trie_lookup(Index,signature(Key),signature(Name,Params,Return,[])),
+      trie_lookup(Index,signature(Key),signature(Name,Params,Return,Declared)),
       modeled_feature(literal(Return)), parameters(Params,Types),
+      sort(Declared,Labels), maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
+      modeled_feature(invocation_row(Row)),
       Children = [Callee|Ids],
       trie_lookup(Index,node(Callee),value(F,name([Name]),_,_)),
       \+ trie_lookup(Index,instance(Callee),_) ->
@@ -32,14 +34,18 @@ check_call(Rules,Index,Path,node(F,Id,call,Children,_,Actual,Effects),Status) :-
         ; invalid(Path,Id,arguments(Name,Ids,Types,Evidence)) ),
         ( Actual == none -> Status = missing
         ; Actual \== Return -> invalid(Path,Id,result(Return,Actual))
-        ; Effects \== [] -> invalid(Path,Id,direct_effects(Effects))
         ; \+ modeled_feature(direct(Types,Return,Args)) -> Status = unsupported
-        ; Goal = synth(direct(Key,Types,Return),call(Key,Args),Return,row([],[])),
+        ; Goal = synth(direct(Key,Types,Return,Row),call(Key,Args),Return,Row),
           outcome(Rules,Goal,Decision),
-          ( Decision == accepted, Admitted == true -> Status = admitted
-          ; Decision == rejected, Admitted == false -> Status = refused
-          ; invalid(Path,Id,admission(Goal,Decision,Admitted)) ) )
+          ( Decision == accepted, Admitted == true -> Status = admitted, Expected = Labels
+          ; Decision == rejected, Admitted == false -> Status = refused, Expected = []
+          ; invalid(Path,Id,admission(Goal,Decision,Admitted)) ),
+          sort(Effects,Observed),
+          ( Observed == Expected -> true
+          ; invalid(Path,Id,direct_effects(Expected,Observed)) ) )
     ; Status = unsupported ).
+
+effect_ref(Name,ref(builtin,Name)).
 
 % A misplaced or duplicate variadic marker is outside this comparison.
 parameters([],[]).

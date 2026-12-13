@@ -40,6 +40,8 @@ This page specifies effect labels and compiler-known effectful calls.
 
 The [executable row comparison](typing/README.md#effect-rows) checks inclusion,
 substitution and call bounds over a finite set of resolved labels and tails.
+The [scalar direct call rules](typing/README.md#scalar-direct-calls) also
+check invocation effects separately from argument evaluation.
 
 Implemented effect labels are:
 

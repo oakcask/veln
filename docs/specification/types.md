@@ -1874,7 +1874,7 @@ argument-local completion. The unresolved-consumer
 [`JSON`](../../examples/specification/check/generic-joint-public-unresolved-consumer-json/)
 and [`human`](../../examples/specification/check/generic-joint-public-unresolved-consumer-human/)
 examples also retain an independently evaluated argument's `fs` effect.
-The [pure direct call rules](typing/README.md#pure-direct-calls) check
+The [scalar direct call rules](typing/README.md#scalar-direct-calls) check
 parameter context and admission for a subset of scalar calls.
 A value-argument count mismatch preserves context for the supplied fixed prefix;
 an extra argument has no parameter context. Parentheses and a `begin` argument
