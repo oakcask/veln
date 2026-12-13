@@ -1732,6 +1732,7 @@ make the rejected body valid. The private-publication
 and [`human`](../../examples/specification/check/generic-joint-public-private-effect-publication-human/)
 examples retain the callback mismatch and incomplete inference without a
 caller mismatch derived from the rejected result.
+The [private evidence rules `flow_constraint`, `flow_member` and `flow_select`](typing/README.md#private-scalar-evidence) check selected scalar constraints.
 A recovery result from an unresolved explicit type argument cannot determine
 an omitted private parameter, even when the unresolved binder is unused in the
 signature. For example, a rejected `renamed<Int, Missing>(42)` passed to

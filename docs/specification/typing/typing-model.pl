@@ -29,7 +29,12 @@ prove(Rules, Goal, proof(Id, Children)) :-
     maplist(prove(Rules), FreshPremises, Children).
 
 outcome(Rules, Goal, Outcome) :-
-    ( ground(Goal), Goal = binding_type(Input,Steps,Output), type_term(Input), type_term(Output) ->
+    ( ground(Goal), Goal = transport(Kind,A,B), carrier(Kind),
+      modeled_feature(A), A = evidence(_,_,_), modeled_feature(B), B = evidence(_,_,_) ->
+        decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = constraint(E,T), E = evidence(_,_,_),
+      modeled_feature(E), modeled_feature(literal(T)) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = binding_type(Input,Steps,Output), type_term(Input), type_term(Output) ->
         ( modeled_feature(binding_path(Input,Steps)) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
     ; ground(Goal), Goal = synth(prelude,helper(H,Ps),T,Row),
@@ -57,6 +62,10 @@ outcome(Rules, Goal, Outcome) :-
         ( maplist(modeled_type, Types) -> decide(Rules, Goal, Outcome)
         ; Outcome = unmodeled )
     ; throw(error(invalid_typing_input(Goal), _)) ).
+
+carrier(K) :- memberchk(K,[alias,destructure,match_binding,block,conditional,arm,wrapper,parameter,result]).
+carrier(member(K)) :- atom(K).
+carrier(select(K)) :- atom(K).
 
 decide(Rules, Goal, Outcome) :-
     ( call_with_depth_limit(once(derive(Rules, Goal, _)), 512, Result) ->

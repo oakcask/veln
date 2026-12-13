@@ -124,6 +124,51 @@ rules(Rules) :-
     source_file(typing_model:derive(_,_,_),File), file_directory_name(File,Dir),
     directory_file_path(Dir,'type-relations.pl',Path), read_rules(Path,Rules).
 
+private_comparison(Facts,Statuses) :-
+    rules(Rules), index_rules(Rules,Index),
+    setup_call_cleanup(trie_new(I),
+        ( direct_calls:index_calls(I,test,Facts),
+          private_flow:private_slots(Index,I,test,Facts,Statuses) ),
+        trie_destroy(I)).
+
+recursive_relay(Left,Right,Start) :-
+    Left = "fn left(x)\n  right(x)\nend\n",
+    Right = "fn right(y)\n  if true\n    y\n  else\n    left(y)\n  end\nend\n",
+    Start = "fn start() -> String\n  left(\"ok\")\nend\n".
+
+test(private_recursion) :-
+    recursive_relay(Left,Right,Start),
+    forall(permutation([Left,Right,Start],Declarations),
+        ( atomics_to_string(Declarations,Source), module_facts(Source,Facts),
+          private_comparison(Facts,Statuses),
+          assertion(Statuses == [supported,supported,supported,supported]) )),
+    % Reusing the same declaration IDs must not import the previous fixed point.
+    string_concat(Left,Right,Unseeded), module_facts(Unseeded,Cycle),
+    private_comparison(Cycle,Empty),
+    assertion(Empty == [unsupported,unsupported,unsupported,unsupported]).
+
+test(private_written_seeds) :-
+    module_facts("fn wrap(x: String)\n  x\nend\nfn known() -> Int\n  1\nend\nfn forward()\n  known()\nend\n",Facts),
+    private_comparison(Facts,Statuses), assertion(Statuses == [supported,supported]).
+
+test(private_selection) :-
+    Producer = "fn renamed<T,U>(x: T) -> T\n  x\nend\nfn relay(value)\n  value\nend\nfn run() -> ()\n  let r = {bad: renamed<Int, Missing>(42), good: \"ok\"}\n  let {bad: v} = r\n",
+    Bad = "  relay(v)\n",
+    forall((member(Good,["  relay(r.good)\n","  relay(match r\n    {good: a} => a\n  end)\n",
+                        "  let a = r.good\n  relay(begin\n    a\n  end)\n"]),
+            permutation([Bad,Good],[First,Second])),
+        ( atomics_to_string([Producer,First,Second,"  ()\nend\n"],Source), module_facts(Source,Facts),
+          memberchk(signature(F,relay,[param(_,_,false,string)],string,_,_),Facts),
+          memberchk(decision(_,relay,some(F),true,false,[evidence(_,rejected)]),Facts),
+          private_comparison(Facts,Statuses), assertion(Statuses == [supported,supported]) )).
+
+test(corrupt_private_slot, [forall(member(Param-Return,[int-string,string-none])),
+        throws(error(invalid_certificate(test,_,private_type(string,_)),_))]) :-
+    recursive_relay(Left,Right,Start), atomics_to_string([Left,Right,Start],Source),
+    module_facts(Source,Facts),
+    selectchk(signature(F,left,[param(K,x,false,string)],string,[],false),Facts,Others),
+    private_comparison([signature(F,left,[param(K,x,false,Param)],Return,[],false)|Others],_).
+
 test(index_preserves_proofs) :-
     rules(Rules), index_rules(Rules,Index),
     findall(K-T-P,derive(Rules,synth([],literal(K),T,row([],[])),P),Expected),

@@ -330,3 +330,18 @@ rule(bind_singleton, binding_type(singleton(B,V),[payload(V,I)|Ps],T),
 rule(bind_only, pattern_position([T],only,T), []).
 rule(bind_head, pattern_position([H,_],head,H), []).
 rule(bind_tail, pattern_position([_,T],tail,T), []).
+
+% The slot is a path inside the selected value, outermost field first.
+% Carry provenance unchanged until a private signature would acquire a type.
+rule(flow_alias, transport(alias,E,E), []).
+rule(flow_member, transport(member(K),evidence(P,T,S),evidence([K|P],T,S)), []).
+rule(flow_select, transport(select(K),evidence([K|P],T,S),evidence(P,T,S)), []).
+rule(flow_destructure, transport(destructure,E,E), []).
+rule(flow_match_binding, transport(match_binding,E,E), []).
+rule(flow_block, transport(block,E,E), []).
+rule(flow_conditional, transport(conditional,E,E), []).
+rule(flow_arm, transport(arm,E,E), []).
+rule(flow_wrapper, transport(wrapper,E,E), []).
+rule(flow_constraint, constraint(evidence([],T,accepted),T), []).
+rule(flow_parameter, transport(parameter,E,E), [constraint(E,_)]).
+rule(flow_return, transport(result,E,E), [constraint(E,_)]).

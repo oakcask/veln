@@ -52,4 +52,13 @@ heterogeneous dictionary joins,
 nonexact, variadic and multi-binder function values, source and nonexact constructors, deferred and nonexact propagation, heterogeneous match joins and source constructor pattern bindings.
 Keep unobserved and unsupported cases visible, including handlers, schema
 operations, operators, recovery and unresolved external definitions.
-Use separate proposals for transitive evidence and program-level inference.
+
+## Remaining private evidence
+
+Extend [scalar transport](../specification/typing/README.md#private-scalar-evidence)
+to check argument provenance independently of local admission. Account for
+unresolved explicit applications, selected generic values, caller expectations,
+composite slots, constructor and collection members, deferred scopes and postfix
+propagation. Distinguish an unsupported path from proof that a rejected value
+cannot publish a type even when no independent caller exists. Include reordered
+programs, distinguishing rules and fixtures, and mutated facts for each family.

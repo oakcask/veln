@@ -45,6 +45,9 @@ modeled_feature(covariant(builtin, 'Option')).
 modeled_feature(pure_state_function).
 modeled_feature(effect_rows).
 modeled_feature(literal(Form)) :- primitive(Form).
+modeled_feature(evidence(P,T,S)) :-
+    is_list(P), length(P,N), N =< 8, maplist(atom,P), primitive(T),
+    memberchk(S,[accepted,rejected,recovery]).
 modeled_feature(conditional(Cs,Ts)) :- maplist(primitive,Cs), modeled_feature(elements(Ts)).
 modeled_feature(elements(Ts)) :- maplist(primitive,Ts).
 modeled_feature(elements([T|Ts])) :- stable_element(T), maplist(=(T),Ts).
