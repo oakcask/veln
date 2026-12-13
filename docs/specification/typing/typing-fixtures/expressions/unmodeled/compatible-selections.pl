@@ -1,0 +1,1 @@
+check(selected(scheme(2,[rigid(ref(builtin,id),t)],[rigid(ref(builtin,id),t)],rigid(ref(builtin,id),t),row([],[])),fn([adt(owner(p,m),box,[int])],none,adt(owner(p,m),box,[int]),row([],[]))),reference(2,[adt(owner(p,m),box,[int])]),fn([adt(owner(p,m),box,[bool])],none,adt(owner(p,m),box,[int]),row([],[])),row([],[])).

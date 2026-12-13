@@ -1,0 +1,3 @@
+check(selected(scheme(2,[rigid(ref(builtin,id),t)],[rigid(ref(builtin,id),t)],rigid(ref(builtin,id),t),row([ref(builtin,fs)],[])),fn([int],none,int,row([ref(builtin,fs)],[]))),reference(2,[int]),fn([int],none,int,row([],[])),row([],[])).
+check(selected(scheme(2,[rigid(ref(builtin,id),t)],[rigid(ref(builtin,id),t)],rigid(ref(builtin,id),t),row([],[])),fn([int],none,int,row([ref(builtin,fs)],[]))),reference(2,[int]),fn([int],none,int,row([ref(builtin,fs)],[])),row([],[])).
+check(selected(scheme(2,[rigid(ref(builtin,id),t)],[rigid(ref(builtin,id),t)],rigid(ref(builtin,id),t),row([],[])),fn([record([x-int,y-bool])],none,record([x-int,y-bool]),row([],[]))),reference(2,[record([x-int,y-bool])]),fn([record([x-int])],none,record([x-int,y-bool]),row([],[])),row([],[])).

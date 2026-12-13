@@ -604,9 +604,14 @@ with fixed arity, `select_reference` substitutes the ordinary arguments
 simultaneously throughout the parameters and result, preserving closed
 invocation rows. For `pick<A, B>(x: B, y: A) -> B` selected at
 `fn(Int, Bool) -> Int`, the argument sequence must be `Bool, Int` even
-though `B` occurs first. The expected, selected and observed callable must agree exactly for
-this comparison. Wider selections, absent signatures, unsupported templates,
-open effects and recovery bodies with provisional effects remain unverified.
+though `B` occurs first. The observed callable and the committed instance
+must both match the substitution exactly. `compatible_reference` separately
+requires assignment from that instance to the expected callable. For example,
+a pure instance can fill a [context permitting `fs`](typing-fixtures/expressions/accepted/compatible-selections.pl)
+but does not acquire `fs`. The [reverse assignment](typing-fixtures/expressions/rejected/compatible-selections.pl)
+fails. When the comparison needs [unknown source variance](typing-fixtures/expressions/unmodeled/compatible-selections.pl),
+it remains unsupported, as do absent signatures, unsupported templates,
+open effects and recovery bodies with provisional effects.
 See the [selection fixtures](typing-fixtures/expressions/accepted/references.pl).
 
 ### Contextual prelude helpers

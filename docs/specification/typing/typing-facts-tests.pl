@@ -566,6 +566,20 @@ test(function_values_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized name: 1")),
     assertion(sub_string(Summary,_,_,_,"contextual name: 1")).
 
+wider_selection(Facts) :-
+    module_facts("fn identity<T>(x: T) -> T\n  x\nend\nfn choose() -> ()\n  let f: fn(Int) -> Int effects [fs] = identity\n  ()\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(wider_selection) :-
+    wider_selection(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual name: 1")).
+
+test(fabricated_selection,[throws(error(invalid_certificate(test,_,reference(_,_,_)),_))]) :-
+    wider_selection(Facts),
+    selectchk(node(F,N,name([identity]),[],Expected,Actual,[]),Facts,
+              node(F,N,name([identity]),[],Expected,Expected,[]),Nodes),
+    selectchk(value_instance(N,[int],Actual),Nodes,value_instance(N,[int],Expected),Changed),
+    certificate(Changed,_).
+
 callable_facts(Facts) :- module_facts("fn pick<A, B>(x: B, y: A) -> B\n  x\nend\nfn many(x: Bool, ys: ...Int) -> Bool\n  x\nend\nfn choose() -> fn(Int, Bool) -> Int\n  let original = many\n  pick\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 
 test(ordered_callable_selection) :-
