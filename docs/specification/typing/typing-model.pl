@@ -110,6 +110,10 @@ outcome(Rules, Goal, Outcome) :-
     ; ground(Goal), row_operands(Goal,Rows), maplist(row_shape,Rows) ->
         ( modeled_feature(effect_rows), maplist(known_row(Rules),Rows) -> decide(Rules,Goal,Outcome)
         ; Outcome = unmodeled )
+    ; ground(Goal), Goal = variance(N,V), atom(N), variance_class(V) ->
+        ( modeled_feature(source(N)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
+    ; ground(Goal), Goal = compare_arg(V,A,B), variance_class(V), maplist(type_term,[A,B]) ->
+        ( maplist(modeled_type,[A,B]) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
     ; ground(Goal), operands(Goal, Types), maplist(type_term, Types) ->
         ( maplist(modeled_type, Types) -> decide(Rules, Goal, Outcome)
         ; Outcome = unmodeled )
@@ -138,6 +142,8 @@ decide(Rules, Goal, Outcome) :-
         ( Result == depth_limit_exceeded -> throw(error(typing_depth_exceeded(Goal), _))
         ; Outcome = accepted )
     ; Outcome = rejected ).
+
+variance_class(V) :- memberchk(V,[covariant,contravariant,invariant,irrelevant]).
 
 operands(exact(A,B), [A,B]).
 operands(assignable(A,B), [A,B]).

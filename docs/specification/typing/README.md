@@ -194,7 +194,12 @@ covariant, contravariant, invariant or irrelevant parameters respectively.
 in both directions. `join_source` joins positive arguments and meets negative
 ones. Invariant and irrelevant arguments must match exactly for either bound.
 The [fixtures](typing-fixtures/assignable/rejected/variance.pl) distinguish
-failed admission from ordinary assignment.
+failed admission from ordinary assignment. To test a mixed occurrence
+without taking `assign_refl`, ask `variance('Fixed',invariant)` and
+`compare_arg(invariant,A,B)` separately. Identical `Ready` arguments
+[pass both checks](typing-fixtures/assignable/accepted/variance.pl),
+whereas changing just one to `State` fails the second check, in either
+order. An unknown declaration or unsupported operand is unmodeled.
 
 ### Pure functions
 

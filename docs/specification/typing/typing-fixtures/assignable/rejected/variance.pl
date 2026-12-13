@@ -3,3 +3,7 @@ assignable(adt(owner(demo,states),'Consumer',[singleton(adt(owner(demo,states),'
 assignable(adt(owner(demo,states),'Fixed',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),adt(owner(demo,states),'Fixed',[adt(owner(demo,states),'State',[])])).
 exact(adt(owner(demo,states),'Ignored',[singleton(adt(owner(demo,states),'State',[]),'Ready')]),adt(owner(demo,states),'Ignored',[singleton(adt(owner(demo,states),'State',[]),'Closed')])).
 assignable(adt(owner(demo,states),'Twice',[adt(owner(demo,states),'State',[])]),adt(owner(demo,states),'Twice',[singleton(adt(owner(demo,states),'State',[]),'Ready')])).
+variance('Fixed',covariant).
+variance('Fixed',contravariant).
+compare_arg(invariant,singleton(adt(owner(demo,states),'State',[]),'Ready'),adt(owner(demo,states),'State',[])).
+compare_arg(invariant,adt(owner(demo,states),'State',[]),singleton(adt(owner(demo,states),'State',[]),'Ready')).
