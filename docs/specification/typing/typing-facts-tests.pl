@@ -1817,6 +1817,23 @@ test(helper_from_source) :-
     module_facts("fn convert(x: Int) -> String\n  int_to_string(x)\nend\nfn ok() -> Int\n  0\nend\nfn bad() -> String\n  1\nend\n",Facts),
     certificate(Facts,Summary), assertion(sub_string(Summary,_,_,_,"contextual call: 1")).
 
+text_helper_facts(Facts) :-
+    module_facts("fn split() -> Option<{left: String, right: String}>\n  string_split_once(\"a:b\", \":\")\nend\nfn parse() -> Result<Int, String>\n  string_parse_int(\"7\")\nend\nfn bad() -> Result<Int, String>\n  string_parse_int(false)\nend\nfn ok() -> Int\n  1\nend\nfn wrong_tail() -> Int\n  false\nend\n",Facts).
+
+test(text_helpers_compare_exact_arguments) :-
+    text_helper_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 2")),
+    assertion(sub_string(Summary,_,_,_,"unsupported call: 1")).
+
+test(corrupt_text_helper_result, [forall(member(H-New,[
+        string_parse_int-adt(builtin,'Result',[string,int]),
+        string_split_once-adt(builtin,'Option',[record([left-string,right-int])])])),
+        throws(error(invalid_certificate(test,_,helper(H,_,_,_,_,_)),_))]) :-
+    text_helper_facts(Facts), memberchk(helper(C,H),Facts),
+    selectchk(node(F,N,call,[C|Args],Context,Old,[]),Facts,
+              node(F,N,call,[C|Args],Context,New,[]),Changed),
+    Old \== New, certificate(Changed,_).
+
 test(corrupt_helper, [forall(member(case(Context,T,Row),[
         case(string,string,[]),case(int,int,[]),case(int,string,[fs])])),
         throws(error(invalid_certificate(test,2,helper(int_to_string,_,_,_,_,_)),_))]) :-

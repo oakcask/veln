@@ -86,7 +86,10 @@ and binders. Keep calls without an identified declaration distinct from
 checked direct calls. Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations),
 [time](../specification/typing/README.md#fixed-time-invocations), and
 [string concatenation](../specification/typing/README.md#fixed-string-concatenation)
-invocation comparisons with other documented signatures. Extend the
+invocation comparisons with other documented signatures. Extend fallback
+[prelude helper checks](../specification/typing/README.md#contextual-prelude-helpers)
+to the remaining byte-read and byte-write signatures and to source-level
+witnesses of refusal. Extend the
 [channel construction and receive comparisons](../specification/typing/README.md#channel-construction-and-receive-invocations)
 and [send comparisons](../specification/typing/README.md#channel-send-invocations)
 to other dependent concurrency signatures only when an independent item

@@ -9,3 +9,6 @@ synth(prelude,helper(byte_view_len,[adt(owner(resolved,'ByteChunk'),'ByteChunk',
       adt(owner(resolved,'ByteCount'),'ByteCount',[]),row([],[])).
 synth(prelude,helper(byte_view_len,[adt(owner(resolved,'ByteView'),'ByteView',[])]),
       int,row([],[])).
+synth(prelude,helper(string_split_once,[string,bool]),
+      adt(builtin,'Option',[record([left-string,right-string])]),row([],[])).
+synth(prelude,helper(string_parse_int,[int]),adt(builtin,'Result',[int,string]),row([],[])).
