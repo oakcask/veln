@@ -437,7 +437,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 22 reader](typing-facts-v22.pl) reads `typing_facts(22).` followed
+The [version 23 reader](typing-facts-v23.pl) reads `typing_facts(23).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -472,6 +472,12 @@ unqualified declaration name. The fact does not record inferred type arguments,
 payload admission, or a standalone type for the callee syntax. A call with no
 selected constructor has no such fact. Nullary constructor references use the
 ordinary name form and do not emit this fact.
+
+`projected_constructor(Node,Committed)` distinguishes a context supplied by
+aggregate construction from a context that fixes the constructor result type
+arguments. The flag reports whether a completed constructor expression was
+retained for Core; a failed payload or rolled-back application need not
+retain it. The entry supplies no inferred argument or result type.
 
 A `match_binding(Owner,Key,Type)` records the ground declaration type
 retained for a match pattern after admission, using the same key as the
@@ -933,8 +939,16 @@ its qualifier. There is no standalone callable type for the target syntax.
 The certificate does not infer from partial context, repeated or nested
 parameters, or an unavailable declaration. It neither checks constructor
 arity after body checking nor treats an incomplete instance as a refused
-invocation. In a failed body it uses only scalar local or literal operands and
-reports an absent result separately.
+invocation. In a failed body the context-free checker uses only scalar local
+or literal operands and reports an absent result separately.
+
+`projected_option_some` also checks a committed `Some` under an aggregate
+projection for a complete `Option<E>`. The payload must be independently
+assignable to `E`; the derived `Some` instance retains the actual payload
+type rather than widening to `E`. The certificate compares the optional
+payload hint, the derived singleton and the empty invocation row. An
+uncommitted payload or one outside this comparison does not yield a checked
+constructor result.
 
 ### Schema operation certificates
 

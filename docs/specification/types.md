@@ -3454,8 +3454,16 @@ Unannotated collection elements, dictionary keys and values, and inferred
 generic ADT payload positions retain constructor refinements. Several values
 contributing to one position use the same declaration-ordered join rule as
 collection inference. Constructor payload patterns and collection helpers
-observe the retained type argument after substitution. Private omitted-result
-inference applies these rules too, so its inferred signature agrees with
+observe the retained type argument after substitution. A construction context
+projected from an unannotated aggregate may guide a nested payload without
+fixing its type argument. For example, with `Wrap(Option<State>)` and
+`Ready` a variant of `State`, an unannotated `Wrap(Some(Ready(1)))` can give
+`Some` a construction hint of `Option<State>` while retaining `State::Ready`
+as its type argument. A fixed `Option<State>` result annotation on
+`Some(Ready(1))` instead supplies the `State` argument. The
+[`projected_option_some` rule](typing/README.md#inferred-payload-constructors)
+checks the projected case for admitted compatible payloads.
+Private omitted-result inference applies these rules too, so its inferred signature agrees with
 ordinary body inference. If an element, entry, or payload expression fails to
 type-check, its recovered type does not contribute to the aggregate join. The
 failed expression leaves the previously accumulated join unchanged for later
