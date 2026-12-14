@@ -142,12 +142,9 @@ mark_target(I,F,Id,C,Status) :-
         mark_invocation_target(I,F,C,H,Origin)
     ; Status == contextual, trie_lookup(I,helper(C),H) ->
         trie_insert(I,target(C),role(F,helper(H)))
-    ; Status == contextual, trie_lookup(I,projected_constructor(Id),true),
-      trie_lookup(I,selected_constructor(Id),selected(builtin,'Option','Some')) ->
-        trie_insert(I,target(C),role(F,selected_variant('Some')))
-    ; Status == contextual, trie_lookup(I,node(Id),value(_,call,adt(_,Base,_),_)),
-      trie_lookup(I,node(C),value(_,name(Path),_,_)), last(Path,V) ->
-        trie_insert(I,target(C),role(F,variant(Base,V)))
+    ; Status == contextual, trie_lookup(I,selected_constructor(Id),selected(_,_,V)) ->
+        ( trie_lookup(I,target(C),_) -> true
+        ; trie_insert(I,target(C),role(F,selected_variant(V))) )
     ; true ).
 
 mark_pipeline(I,node(F,_,_,_,_,_,_),rhs(Right,C,decision(H,Origin,_,_,_)),Status) :-
