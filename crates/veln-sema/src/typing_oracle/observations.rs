@@ -222,6 +222,7 @@ pub struct Body {
     pub decisions: HashMap<NodeId, Decision>,
     pub constructors: HashMap<NodeId, SelectedConstructor>,
     pub performed: HashMap<NodeId, Performed>,
+    pub refused_operator_operands: BTreeSet<u32>,
     pub selected_handlers: HashMap<(NodeId, usize), SelectedHandler>,
     pub schema_operations: HashMap<NodeId, SchemaOperation>,
     pub instances: HashMap<NodeId, Instance>,

@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v29.pl').
+:- use_module('typing-facts-v30.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -58,7 +58,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(28).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(29).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -93,14 +93,14 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(selected_constructor(1,builtin,'Option','')).",
         "fact(selected_constructor(-1,builtin,'Option','Some')).",
         "fact(projected_constructor(1,unknown)).",
-        "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
+        "fact(refused_operator_operand(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
         "fact(schema_operation(1,part,binary_decode(int),true)).",
         "fact(schema_operation(1,part,refined_validate(int,record([])),false)).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v29,_),_))]) :-
+        throws(error(domain_error(typing_facts_v30,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -142,7 +142,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(29).'),
+    with_output_to(string(Wire),(writeln('typing_facts(30).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -859,7 +859,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(29).'),
+    with_output_to(string(Text), (writeln('typing_facts(30).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1257,6 +1257,37 @@ test(operator_result_from_source) :-
     certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"synthesized binary: 1")),
     assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
+
+operator_refusal_facts(Facts) :-
+    module_facts("fn wrong_number() -> Int\n  1 + false\nend\nfn wrong_not() -> Bool\n  not 1\nend\nfn wrong_value() -> Int\n  2 % 0\nend\nfn unrelated() -> Bool\n  1 + 2\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(operator_refusal_from_source) :-
+    operator_refusal_facts(Facts),
+    findall(Id,member(refused_operator_operand(Id),Facts),Refused),
+    memberchk(signature(F,wrong_number,_,int,[],true),Facts),
+    memberchk(node(F,_,binary('Add'),[_,A],_,_,_),Facts),
+    memberchk(signature(G,wrong_not,_,bool,[],true),Facts),
+    memberchk(node(G,_,prefix('Not'),[B],_,_,_),Facts),
+    assertion(Refused == [A,B]),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"refused binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"refused prefix: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized binary: 2")).
+
+test(no_specific_refusal_not_checked) :-
+    operator_refusal_facts(Facts), exclude(is_operand_refusal,Facts,Edited),
+    certificate(Edited,Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported binary: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported prefix: 1")).
+
+is_operand_refusal(refused_operator_operand(_)).
+
+test(corrupt_operator_refusal,
+     [throws(error(invalid_certificate(test,_,operator_refusal(binary('Add'),[int,int])),_))]) :-
+    operator_refusal_facts(Facts),
+    memberchk(signature(F,unrelated,_,bool,[],true),Facts),
+    memberchk(node(F,_,binary('Add'),[A,_],_,_,_),Facts),
+    certificate([refused_operator_operand(A)|Facts],_).
 
 perform_inputs(Facts) :-
     module_facts("effect Supply\n  sample(x: Int) -> Int\nend\nfn good() -> Int\n  perform Supply::sample(1)\nend\nfn wrong_type() -> Int\n  perform Supply::sample(true)\nend\nfn wrong_arity() -> Int\n  perform Supply::sample()\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Bool\n  1\nend\n",Facts).

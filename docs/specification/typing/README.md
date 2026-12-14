@@ -443,7 +443,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 29 reader](typing-facts-v29.pl) reads `typing_facts(29).` followed
+The [version 30 reader](typing-facts-v30.pl) reads `typing_facts(30).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -473,6 +473,11 @@ contains distinct labels of its indicated kind. The observer omits the
 fact for an unbound or open row, an unresolved nominal path, or a finalized
 signature that adds or removes labels relative to the resolved written list.
 Absence is not evidence of purity.
+
+`refused_operator_operand(Node)` identifies an operand with a final type
+mismatch attributable to an operator. It carries no diagnostic text, span,
+expected type, or whole-body outcome. Errors in an operand's own computation
+and operator-specific literal restrictions do not supply this fact.
 
 A `decision` or `pipeline_decision` has declaration origin `runtime` if the
 compiler selected a qualified source-less standard symbol. Its target is the
@@ -1378,9 +1383,13 @@ without a same-type requirement.
 
 This comparison checks the result on completed operands; it does not compare
 literal value restrictions or constant evaluation.
-A rejected operand judgement remains unmodeled in the corpus when there is no
-independent observation of a compiler refusal. The generated controls check
-refusal of standalone operators in otherwise valid functions.
+When complete operand types have no derivation, the checker counts a refusal
+only if a child has a matching `refused_operator_operand` fact and the body
+failed. It does not compare the recovered result of that operator. A refusal
+fact on derivable operands is a disagreement, not a reason to skip them. An
+enclosing failure without a specific operand refusal cannot establish that
+the operator was refused. Generated controls exercise both admission and
+refusal of standalone operators, and check the corresponding facts.
 
 ### Pipeline invocations
 

@@ -206,6 +206,26 @@ impl FunctionChecker<'_> {
                 .or_default()
                 .push(effect.effect.clone());
         }
+        // Use only final, structured refusals at an operator's operand.
+        // An enclosing error or a numeric value restriction is not one.
+        body.refused_operator_operands
+            .extend(self.diagnostics.iter().filter_map(|diagnostic| {
+                if diagnostic.id != "type.mismatch"
+                    || !json_string_field_is(&diagnostic.details, "constraint", "operator_operand")
+                {
+                    return None;
+                }
+                diagnostic
+                    .details
+                    .as_object()?
+                    .iter()
+                    .find(|(field, _)| field == "node_id")?
+                    .1
+                    .as_text()?
+                    .strip_prefix("expr-")?
+                    .parse::<u32>()
+                    .ok()
+            }));
         body.failed = self
             .diagnostics
             .iter()

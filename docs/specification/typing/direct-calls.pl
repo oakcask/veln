@@ -42,6 +42,8 @@ index(Index,Path,Fact) :-
         ; true )
     ; Fact = decision(Id,Name,Declaration,Arity,Admitted,Args) ->
         store(Index,Path,decision(Id),decision(Name,Declaration,Arity,Admitted,Args))
+    ; Fact = refused_operator_operand(Id) ->
+        store(Index,Path,refused_operator_operand(Id),true)
     ; Fact = selected_constructor(Id,Owner,Type,Variant) ->
         store(Index,Path,selected_constructor(Id),selected(Owner,Type,Variant))
     ; Fact = projected_constructor(Id,Committed) ->

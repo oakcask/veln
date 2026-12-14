@@ -116,10 +116,9 @@ operands outside the comparison domain, recovery and unresolved external definit
 ### Remaining operator comparisons
 
 Check refusals of non-call pipeline targets and remaining invocations outside
-the direct call domain. Compare admission only with evidence attributable to
-the operator. The [operator result certificate](../specification/typing/README.md#operator-results)
-does not check literal-specific restrictions or confirm refusal of an operator
-solely because its enclosing body failed.
+the direct call domain. Retain the [operator refusal evidence boundary](../specification/typing/README.md#operator-results)
+when extending to operands whose type is missing. Literal-specific restrictions
+should use independent literal values and must not follow from a failed body.
 
 ## Nominal effect operations
 
