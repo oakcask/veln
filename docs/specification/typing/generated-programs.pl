@@ -13,7 +13,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v39.pl').
+:- use_module('typing-facts-v40.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -43,6 +43,7 @@ generate(Depth,Seed) :-
     check_unconstrained_row_programs(Rules),
     check_explicit_refusal_programs(Rules),
     check_selected_scheme_alias_programs(Rules),
+    check_resolved_type_argument_programs(Rules),
     check_handled_invocation_programs(Rules),
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
@@ -238,6 +239,32 @@ check_selected_scheme_alias_programs(Rules) :-
             generated_alias_selection(Rules,Facts,F,D,local(K),local(K,again),[again],First),
             generated_alias_selection(Rules,Facts,F,D,public_alias(forwarded),public_alias(forwarded),[forwarded],Second) -> true
           ; throw(error(generated_scheme_alias_mismatch(First,Second,Source),_)) ) )).
+
+check_resolved_type_argument_programs(Rules) :-
+    B = rigid(ref(builtin,relay),t),
+    Cases = [written("{x:Int}","{ x : Int }",record([x-int]),"{ x : Bool }",record([x-bool])),
+             written("fn()->Int effects[stdio]","fn() -> Int effects [stdio]",
+                 fn([],none,int,row([ref(builtin,stdio)],[])),"fn() -> Bool",fn([],none,bool,row([],[])))],
+    forall((member(written(Written,Text,T,Other,U),Cases),
+            member(A-Actual,[Text-T,Other-U])),
+        ( once(derive(Rules,instantiate_all([B],[T],[B,B],[Result,P]),_)),
+          Row = row([],[]),
+          ( once(derive(Rules,synth(direct(relay,[P],Result,Row),call(relay,[arg(Actual,accepted)]),Result,Row),_)) ->
+              Failed = false, Admitted = true
+          ; Failed = true, Admitted = false ),
+          format(string(Source),'fn relay<T>(value: T) -> T~n\tvalue~nend~n~nfn sample(value: ~s) -> ~s~n\trelay<~s>(value)~nend~n',[A,Text,Written]),
+          ( observe(Source,Failed,Facts), memberchk(decision(N,relay,some(_),true,Admitted,_),Facts),
+            memberchk(node(F,N,call,[C,_],_,Observed,[]),Facts),
+            memberchk(resolved_type_arguments(C,[Resolved]),Facts), observed_type(Resolved,T),
+            ( Admitted == true ->
+                observed_type(Observed,Result),
+                setup_call_cleanup(trie_new(I),
+                    ( index_calls(I,generated,Facts),
+                      Call = node(F,N,call,[C,_],_,Observed,[]), memberchk(Call,Facts),
+                      check_call(Rules,I,generated,body(F,Result,false,_),Call,admitted) ),
+                    trie_destroy(I))
+            ; \+ memberchk(instance(C,_,_,_),Facts) ) -> true
+          ; throw(error(generated_resolved_type_argument_mismatch(T,Actual,Source),_)) ) )).
 
 alias_program_argument(Rules,B,T,Annotation,Literal) :-
     memberchk(T-Annotation-Literal,[int-"Int"-"7",string-"String"-"\"ok\""]),

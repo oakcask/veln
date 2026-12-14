@@ -450,7 +450,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 39 reader](typing-facts-v39.pl) reads `typing_facts(39).` followed
+The [version 40 reader](typing-facts-v40.pl) reads `typing_facts(40).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -1405,13 +1405,18 @@ argument built from primitives, `Vec`, `List`, `Option`, `Dict` and `Result`
 must equal the corresponding written type, recursively and in order. For
 example, changing only `List<Bool>` to `Vec<Bool>` inside a dictionary
 [invalidates the instance](typing-facts-tests.pl), even if its reported
-result agrees with its reported arguments. For inferred
-applications, allow absent argument contexts but require an exact accepted
+result agrees with its reported arguments. For other accepted closed written
+arguments, `resolved_type_arguments(Apply,Types)` supplies the caller's
+canonical annotations in written order, independently of `instance`. This
+supports source identities, structural records and function types with closed
+builtin rows, including when a selected alias names the callee. An unresolved
+annotation cannot supply this fact. Nested invocation rows in arguments do
+not become effects of the outer call. For inferred applications, allow absent argument contexts but require an exact accepted
 argument or matching expected result involving **each** binder before counting
 admission. A matching argument for `A` alone does not justify `B`. The check
 does not decide whether a wider solution should have been preferred. Unused
-or ambiguous binders, open effect arguments, missing instances and other
-written types remain outside this judgement.
+or ambiguous binders, enclosing rigid arguments, nominal or open effect labels,
+and missing instances remain outside this judgement.
 
 ### Closed callback rows
 

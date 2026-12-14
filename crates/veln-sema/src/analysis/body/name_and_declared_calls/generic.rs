@@ -12,6 +12,10 @@ impl FunctionChecker<'_> {
         if !matches!(callee.kind, ExprKind::TypeApply { .. }) {
             return None;
         }
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = &mut self.observations {
+            body.resolved_type_arguments.remove(&callee.node_id);
+        }
         let local_scheme = self.reference_local_generic_scheme(callee);
         if local_scheme.is_none()
             && let Some([name]) = callee.callee_name_path()
@@ -196,8 +200,20 @@ impl FunctionChecker<'_> {
             None,
             instance.call_bound_row.as_deref(),
         );
-        let resolved_arguments =
-            generic::explicit_arguments(callee, self.function, self.environment).is_some();
+        let written_arguments =
+            generic::explicit_arguments(callee, self.function, self.environment);
+        let resolved_arguments = written_arguments.is_some();
+        #[cfg(feature = "typing-oracle")]
+        if let Some(body) = &mut self.observations
+            && let Some(arguments) = &written_arguments
+            && let Some(resolved) = arguments
+                .iter()
+                .map(crate::typing_oracle::observations::ObservedType::ground)
+                .collect::<Option<Vec<_>>>()
+        {
+            body.resolved_type_arguments
+                .insert(callee.node_id, resolved);
+        }
         let result = if resolved_arguments && let Some(substitutions) = &substitutions {
             self.instantiate_explicit_call_rows(
                 callee,

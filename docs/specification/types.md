@@ -455,7 +455,8 @@ Function-type effects nested in an ordinary type argument obey the caller's
 inaccessible labels and unbound rows reject the written argument at its effect
 entry, even when a pure value could otherwise widen to that function type.
 Direct declarations, public schemes, and transparent local schemes use the
-same validation and rejection rules.
+same validation and rejection rules. The [ordered substitution rules `instance_first` and `instance_later`](typing/README.md#committed-generic-instances)
+compare the substitution against the closed written annotation.
 
 Each call has an independent instance. The accepted parameter types, result
 and callback rows, and owning declaration survive checked core and typed IR

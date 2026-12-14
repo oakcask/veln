@@ -81,6 +81,7 @@ index(Index,Path,Fact) :-
     ; Fact = local_target(Id,K) -> store(Index,Path,local_target(Id),K)
     ; Fact = root(F,let(binding(K,H),none),_) -> store(Index,Path,alias_candidate(F,K),H)
     ; Fact = scheme_alias_binding(F,K,D) -> store(Index,Path,scheme_alias_binding(F,K),D)
+    ; Fact = resolved_type_arguments(Id,Types) -> store(Index,Path,resolved_type_arguments(Id),Types)
     ; Fact = selected_scheme_alias(Id,D,Source) -> store(Index,Path,selected_scheme_alias(Id),alias(D,Source))
     ; Fact = module_initializer(F,_,_) -> store(Index,Path,module_initializer(F),true)
     ; Fact = published_module_value(Key,T) -> store(Index,Path,published_module_value(Key),T)
@@ -463,12 +464,23 @@ call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
     ; trie_lookup(Index,node(Callee),value(F,apply(Texts),_,_)),
       trie_lookup(Index,applied(Callee),Child),
       explicit_target(Rules,Index,Path,F,Child,Key,Name),
-      maplist(explicit,Texts,Expected),
+      written_type_arguments(Index,Callee,Texts,Expected),
       ( Rows == [] -> Mode = explicit ; Mode = explicit_row ),
       ( same_length(Expected,Args) -> maplist(check_argument(Path,Id),Expected,Args)
       ; invalid(Path,Id,type_arguments(Expected,Args)) ) ),
     once(derive(Rules,instantiate_all(Bs,Args,Types,[T|Ps]),_)),
     ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
+
+% Compact immutable forms retain the independent syntax translation. Outside
+% that subset, only the checked caller annotation (not an instance) can supply
+% a resolved input. Matching enclosing rigids needs a separate scope proof.
+written_type_arguments(I,C,Texts,Types) :-
+    ( maplist(explicit,Texts,Types) -> true
+    ; trie_lookup(I,resolved_type_arguments(C),Resolved),
+      same_length(Texts,Resolved), maplist(observed_type,Resolved,Types),
+      maplist(closed_written_type,Types) ).
+
+closed_written_type(T) :- type_term(T), \+ sub_term(rigid(_,_),T).
 
 % The selected alias is a resolution input, separate from the instance.
 % A local alias must also belong to a retained unannotated binding in this body.
