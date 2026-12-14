@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v23.pl').
+:- use_module('typing-facts-v24.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -107,13 +107,14 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ; Kind = record([_|_]), Sig = body(_,_,Failed,_) -> check_initializer(Rules,Index,Path,Fact,Failed,Status)
         ; classify(Rules,Model,Index,Path,Id,Fact,Sig,Pending,Status) ),
         ( Fact = node(Caller,Id,call,[Dest|_],_,_,_) -> mark_target(Index,Caller,Id,Dest,Status) ; true ),
-        extend(Path,Pending,Fact,Sig,WithRoot),
+        extend(Index,Path,Pending,Fact,Sig,WithRoot),
         remember_root(Index,Pending,Fact),
         ( WithRoot = body(Owner,Result,FailedBody,Before), Fact = node(Owner,_,_,_,_,_,_) ->
             ( FailedBody == false ->
                 pattern_bindings(Rules,Index,Fact,New), foldl(bind(Path),New,Before,Derived)
             ; Derived = Before ),
-            committed_arm_bindings(Index,Fact,Committed), foldl(bind_input(Path),Committed,Derived,After),
+            committed_arm_bindings(Index,Fact,Committed), foldl(bind_input(Path),Committed,Derived,Arms),
+            completed_decomposition(Index,Fact,Completed), foldl(bind_completed(Path),Completed,Arms,After),
             S = body(Owner,Result,FailedBody,After)
         ; S = WithRoot ),
         functor(Kind,Form,_), count(Status,Form,C,WithNode),
@@ -183,9 +184,10 @@ declare(Path,Key,Name,T,Before,After) :-
     ( get_assoc(Key,Before,_) -> mismatch(Path,Key,duplicate_declaration)
     ; put_assoc(Key,Before,binding(Name,T),After) ).
 
-extend(Path,Root,node(_,_,_,_,Expected,Actual,_),Sig,Next) :-
+extend(Index,Path,Root,node(_,_,_,_,Expected,Actual,_),Sig,Next) :-
     ( Root = root(F,let(binding(Key,Name),Annotation),_), Sig = body(F,T,Failed,Before) ->
         ( Annotation \== none -> Value = Expected
+        ; trie_lookup(Index,completed_local(F,Key),Complete) -> Value = completed(Complete)
         ; Actual == record([]) -> Value = pending
         ; Actual = fn(_,_,_,_) -> Value = pending
         ; Value = Actual ),
@@ -207,6 +209,8 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
         ; Form == local(none) -> Status = no_binding_type
         ; ( Children \== [] ; Effects \== [] ) -> mismatch(Path,Id,invalid_leaf(K,Children,Effects))
         ; Actual == none -> Status = missing
+        ; Form = local(completed(_)), \+ completed_read(Index,Id,Sig,Root,Expected,Actual) ->
+            Status = unsupported
         ; Form = local(Wire), \+ modeled_feature(literal(Wire)) ->
             Sig = body(F,_,Failed,_),
             composite_read(Rules,Index,Path,Id,K,Wire,Actual,Failed,Read),
@@ -225,7 +229,18 @@ classify(Rules,model(Synthesis,Checks),Index,Path,Id,node(F,Id,K,Children,Expect
         ; Status = synthesized )
     ; Status = unsupported ).
 
-composite_read(Rules,Index,Path,Id,K,Wire,Actual,Failed,Status) :-
+% A rejected surrounding expression may have provisionally constrained the
+% local even if the function succeeds. Require a standalone root obligation.
+completed_read(Index,Id,body(F,Return,_,_),root(F,Kind,Id),Expected,Actual) :-
+    Actual \== record([]), observed_type(Actual,T), type_term(T),
+    obligation(Index,Id,Kind,Return,Expected), observed_type(Expected,Target), type_term(Target).
+
+bind_completed(Path,binding(Key,Name,Type),Before,After) :-
+    ( get_assoc(Key,Before,_) -> After = Before
+    ; declare(Path,Key,Name,completed(Type),Before,After) ).
+
+composite_read(Rules,Index,Path,Id,K,Completed,Actual,Failed,Status) :-
+    ( Completed = completed(Wire) -> true ; Wire = Completed ),
     K = local(Key,_),
     ( Wire = rest(Element) -> Input = Element, Env = variadic(Key,T)
     ; Input = Wire, Env = bound(Key,T) ),

@@ -33,6 +33,7 @@ unsupported(I,node(_,Id,call,Children,_,_,_),Body,Class,Detail) :- !,
     ; Class = facts, Detail = callee_identity ).
 unsupported(I,node(_,Id,local(Key,_),_,_,_,_),body(_,_,_,Bindings),rules,Detail) :- !,
     ( get_assoc(Key,Bindings,binding(_,pending)) -> Detail = pending_initializer
+    ; get_assoc(Key,Bindings,binding(_,completed(_))) -> Detail = completed_local_read
     ; trie_lookup(I,arm(Id),_) -> Detail = arm_local_read
     ; Detail = composite_binding ).
 unsupported(I,node(_,N,handle(Count),_,_,_,_),_,Class,Detail) :- !,

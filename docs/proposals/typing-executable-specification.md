@@ -64,8 +64,9 @@ to the selected owner, including when a local declaration shadows its spelling.
 ## Remaining expression families
 
 Extend [local reads](../specification/typing/README.md#local-expression-certificates)
-to residual arms, refined field paths, nested same-root and alias refinements, and completed monotypes for
-pending dictionary and function initializers. Separate unchanged distinct-root
+to residual arms, refined field paths, nested same-root and alias refinements, and completed monotypes at
+uses other than standalone typed roots, with evidence that an enclosing
+invocation did not roll back the constraint. Separate unchanged distinct-root
 reads from reads that depend on the active refinement. Extend root checks to unequal source arguments when variance is available.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
