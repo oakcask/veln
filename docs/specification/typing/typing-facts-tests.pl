@@ -1206,6 +1206,26 @@ test(corrupt_constructor, [forall(member(case(Hint,Error,Variant),[
     certificate([signature(1,f,[],B,[],false),node(1,2,call,[3,4],B,singleton(T,Variant),[]),
         node(1,3,name(['Ok']),[],none,none,[]),node(1,4,int,[],Hint,int,[])],_).
 
+source_variance_value(Facts) :-
+    module_facts("type Box<T>\n  Boxed(T)\nend\nfn keep<T>(tag: T, value: Box<{x: Int, y: Bool}>) -> Box<{x: Int, y: Bool}>\n  value\nend\nfn choose() -> ()\n  let widened: fn(Int, Box<{x: Int, y: Bool}>) -> Box<{x: Int}> = keep\n  ()\nend\nfn reject() -> ()\n  let narrowed: fn(Int, Box<{x: Int}>) -> Box<{x: Int}> = keep\n  ()\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(source_variance_value_selection) :-
+    source_variance_value(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual name: 1")),
+    memberchk(signature(F,reject,[],unit,[],true),Facts),
+    memberchk(node(F,N,name([keep]),[],_,_,_),Facts),
+    assertion(\+ memberchk(value_instance(N,_,_),Facts)),
+    selectchk(source_adt('Box',_,_),Facts,Incomplete), certificate(Incomplete,Without),
+    assertion(\+ sub_string(Without,_,_,_,"contextual name:")).
+
+test(source_variance_value_selection_corruption,
+     [throws(error(invalid_certificate(test,_,reference(_,_,_)),_))]) :-
+    source_variance_value(Facts),
+    selectchk(node(F,N,name([keep]),[],Expected,Actual,[]),Facts,
+              node(F,N,name([keep]),[],Wrong,Actual,[]),Corrupt),
+    Expected = fn([int,_],none,Narrow,Row), Wrong = fn([int,Narrow],none,Narrow,Row),
+    certificate(Corrupt,_).
+
 test(function_values_from_source) :-
     module_facts("fn plain(x: Int) -> Int\n  x\nend\nfn id<T>(x: T) -> T\n  x\nend\nfn pick() -> fn(Int) -> Int\n  let original = plain\n  id\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
     certificate(Facts,Summary),
