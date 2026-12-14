@@ -1041,6 +1041,22 @@ test(conditional_row_rejects_nonboolean_guard) :-
     rules(Rules),
     assertion(\+ derive(Rules,handler_conditional(body(int,[yes]),body(int,[no]),body(int,[no]),_,_),_)).
 
+handler_parameter_facts(Facts) :-
+    module_facts("type State\n Ready\n Closed\nend\neffect Supply\n value(x: Int) -> Int\nend\nhandler supply(seed: Int) for Supply\n value(x) => seed\nend\nfn ordinary(seed: Int) -> Int\n handle perform Supply::value(seed) with supply(seed)\nend\nfn refined(state: State) -> State\n match state\n  Ready => handle state with supply(0)\n  Closed => state\n end\nend\nfn shadowed(seed: Int) -> Int\n let saved: Int = seed\n handle perform Supply::value(saved) with supply(seed)\nend\nfn failed(seed: Int) -> Int\n let bad: String = 0\n handle perform Supply::value(seed) with supply(seed)\nend\n",Facts).
+
+test(handled_parameter_reads_require_independent_declaration) :-
+    handler_parameter_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted handle: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported handle: 3")).
+
+test(corrupt_handled_parameter_read,
+     [throws(error(invalid_certificate(test,_,handler_type(int,bool)),_))]) :-
+    handler_parameter_facts(Facts), memberchk(signature(F,ordinary,_,_,_,_),Facts),
+    memberchk(node(F,_,handle(1),[_,N],_,_,_),Facts),
+    selectchk(node(F,N,local(Key,seed),[],E,int,[]),Facts,
+              node(F,N,local(Key,seed),[],E,bool,[]),Changed),
+    certificate(Changed,_).
+
 nominal_call_facts(Facts) :-
     module_facts("effect Request\n value(x: Int) -> Int\nend\nfn read_it(x: Int) -> Int effects [Request]\n perform Request::value(x)\nend\nfn admitted_call() -> Int effects [Request]\n read_it(4)\nend\nfn refused_call() -> Int\n read_it(false)\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).
 
