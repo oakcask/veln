@@ -161,7 +161,6 @@ check need not infer which headings are normative.
 | types | Schema predicate operators | The model does not evaluate schema predicates. |
 | types | References | Evidence routes are not judgments. |
 | effects | Representative usage | The example combines effect operations and execution. |
-| effects | Stdio Calls | Row comparison does not establish host I/O behavior. |
 | effects | File System Calls | Filesystem operations require host execution. |
 | effects | Network And Time Boundary Calls | Host network and clock behavior is outside row checking. |
 | effects | Scoped host adapters | Handler execution is not modeled. |
@@ -839,6 +838,20 @@ proof depth independent of repeated arms. It skips
 the scrutinee when forming the result and reports unsupported joins and
 missing results separately. An incompatible modeled arm requires a failed
 body. The rules do not establish pattern coverage, binding or refinement.
+
+### Fixed stdio invocations
+
+The `runtime_stdio_print`, `runtime_stdio_println`, `runtime_stdio_eprint`
+and `runtime_stdio_eprintln` rules take their signatures from
+[Stdio Calls](../effects.md#stdio-calls). Each takes one `String`, returns
+`()` and contributes `stdio` only when its immediate invocation is admitted.
+The direct call checker compares argument context, arity, retained result,
+admission and invocation effects. `target_runtime` checks that the selected
+qualified name is an invocation target, not a separately typed function value.
+
+The rules require a selected runtime declaration. A source function with a
+similar name uses its own declaration. Runtime output, enclosing effect
+obligations and other runtime signatures are not checked by these rules.
 
 ### Contextual builtin constructors
 

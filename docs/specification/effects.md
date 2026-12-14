@@ -1441,7 +1441,10 @@ stdio::eprint(text: String) -> () effects [stdio]
 stdio::eprintln(text: String) -> () effects [stdio]
 ```
 
-Direct calls to these functions infer the `stdio` effect. Function signatures
+The [rules `runtime_stdio_print`, `runtime_stdio_println`,
+`runtime_stdio_eprint` and `runtime_stdio_eprintln`](typing/README.md#fixed-stdio-invocations)
+check direct invocation against these signatures. Direct calls to these
+functions infer the `stdio` effect. Function signatures
 also carry effects inferred from their bodies, so a public function or test that
 calls a private helper whose body reaches `stdio` must declare `stdio` even when
 the helper omitted its own `effects` clause. Pure public functions and tests

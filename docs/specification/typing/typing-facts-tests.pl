@@ -698,6 +698,35 @@ certificate(Facts, Summary) :-
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
 
+stdio_facts(Facts) :-
+    module_facts("fn good(text: String) -> () effects [stdio]\n  stdio::print(text)\nend\nfn wrong() -> ()\n  stdio::println(7)\nend\nfn wrong_count() -> ()\n  stdio::eprintln()\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
+
+test(qualified_stdio_calls) :-
+    stdio_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 1")),
+    assertion(sub_string(Summary,_,_,_,"refused call: 2")),
+    assertion(sub_string(Summary,_,_,_,"target name: 3")).
+
+test(corrupt_stdio_admission,
+     [throws(error(invalid_certificate(test,_,admission(_,rejected,true)),_))]) :-
+    stdio_facts(Facts),
+    selectchk(decision(N,'stdio::println',runtime,true,false,Args),Facts,
+              decision(N,'stdio::println',runtime,true,true,Args),Changed),
+    certificate(Changed,_).
+
+test(corrupt_stdio_effects,
+     [throws(error(invalid_certificate(test,_,direct_effects([stdio],[])),_))]) :-
+    stdio_facts(Facts), memberchk(decision(N,'stdio::print',runtime,_,_,_),Facts),
+    selectchk(node(F,N,call,Cs,unit,unit,[stdio]),Facts,node(F,N,call,Cs,unit,unit,[]),Changed),
+    certificate(Changed,_).
+
+test(corrupt_stdio_target,
+     [throws(error(invalid_certificate(test,_,target(runtime([stdio,print]),_,_,_,_)),_))]) :-
+    stdio_facts(Facts),
+    selectchk(node(F,N,name([stdio,print]),[],none,none,[]),Facts,
+              node(F,N,name([other,print]),[],none,none,[]),Changed),
+    certificate(Changed,_).
+
 test(imported_calls_and_function_values) :-
     project_facts(Facts), certificate(Facts,Summary),
     assertion(sub_string(Summary,_,_,_,"admitted call: 3")),

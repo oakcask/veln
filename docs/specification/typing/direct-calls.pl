@@ -108,7 +108,7 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
     ( DecisionFact = decision(Symbol,Origin,Arity,Admitted,Evidence),
       decision_name(Index,Origin,Symbol,Name),
       Children = [Callee|Ids],
-      callable(Index,Path,Body,F,Callee,Name,Origin,Key,Raw,Open),
+      callable(Rules,Index,Path,Body,F,Callee,Name,Origin,Key,Raw,Open),
       close_signature(Rules,Index,Path,Id,F,Key,Callee,Ids,Raw,Open,Source,Declared),
       sort(Declared,Labels), maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
       modeled_feature(invocation_row(Row)),
@@ -182,7 +182,7 @@ effect_ref(Name,ref(builtin,Name)).
 
 % Resolve through the same lexical binding map as a value read. The key
 % and the declaration slot are independent observations of the target.
-callable(I,Path,body(F,_,_,Bindings),F,C,Name,Origin,local(K),source(Ps,R),Labels) :-
+callable(_,I,Path,body(F,_,_,Bindings),F,C,Name,Origin,local(K),source(Ps,R),Labels) :-
     trie_lookup(I,local_target(C),K), !,
     \+ trie_lookup(I,instance(C),_),
     ( Origin == none, \+ trie_lookup(I,reference(C),_) -> true
@@ -192,7 +192,10 @@ callable(I,Path,body(F,_,_,Bindings),F,C,Name,Origin,local(K),source(Ps,R),Label
     ; invalid(Path,C,local_name(K,Name,Declared)) ),
     Type = fn(Fixed,Rest,R,effects(Labels)),
     ( Rest == none -> Ps = Fixed ; Rest = some(E), append(Fixed,[rest(E)],Ps) ).
-callable(I,_,_,_,_,Name,Origin,Key,Raw,Open) :- signature(I,Origin,Name,Key,Raw,Open).
+callable(Rules,_,_,_,_,_,Name,runtime,runtime(Names),source(Ps,T),Labels) :-
+    atomic_list_concat(Names,'::',Name),
+    once(derive(Rules,runtime_signature(Names,Ps,T,Labels),_)).
+callable(_,I,_,_,_,_,Name,Origin,Key,Raw,Open) :- signature(I,Origin,Name,Key,Raw,Open).
 
 signature(Index,some(Key),Name,Key,source(Templates,Return),Declared) :-
     trie_lookup(Index,signature(Key),signature(Name,Params,Return,Declared)),
@@ -231,6 +234,8 @@ call_types(Rules,Index,Path,Id,F,selected(Key,Name),Callee,Source,Mode,Ps,T) :-
     once(derive(Rules,instantiate_all(Bs,Args,Types,[T|Ps]),_)),
     ( complete(Reported,T) -> true ; invalid(Path,Id,instance_result(T,Reported)) ).
 
+declared_target(_,I,F,C,runtime(_),_) :- !,
+    trie_lookup(I,node(C),value(F,name([_|_]),_,_)).
 declared_target(Rules,I,F,C,D,Name) :-
     trie_lookup(I,node(C),value(F,name(Names),_,_)),
     ( Names == [Name] -> true
