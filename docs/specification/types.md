@@ -4416,7 +4416,8 @@ Implemented operator typing (see the
 - `<<`, `>>`, and `>>>` expect `Int` operands. `<<` discards shifted-out high
   bits, `>>` extends the sign bit, and `>>>` fills high bits with zero. A
   literal count outside `0..63` reports `type.invalid_shift_count` at the
-  count expression. A dynamic invalid count fails with
+  count expression (see the [`op_shift_left_literal`, `op_shift_right_literal`, and `op_shift_right_logical_literal`](typing/README.md#operator-results)).
+  A dynamic invalid count fails with
   `runtime.invalid_shift_count`; shift counts are never masked modulo 64.
 - comparisons other than equality expect matching `Int` operands or matching
   `Float` operands and return `Bool`. A `Float` expected result does not apply
@@ -4509,7 +4510,8 @@ NaN in both operand positions, both infinities, signed zero, and a finite value.
 
 An integer remainder whose divisor is written as an integer zero literal
 reports `type.remainder_by_zero` at the divisor with the operation as related
-context. A non-`Int` zero such as `0.0` reports only `type.mismatch` for the
+context (see [`op_remainder_literal`](typing/README.md#operator-results)).
+A non-`Int` zero such as `0.0` reports only `type.mismatch` for the
 operand. In an ordinary executable expression or a runtime-required contract
 obligation, a computed zero divisor fails at runtime after both operands have
 evaluated once from left to right. The failure preserves completed output and

@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(42). Add a new version for a changed shape.
-:- module(typing_facts_v42, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(43). Add a new version for a changed shape.
+:- module(typing_facts_v43, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(42) -> true
+    ( Header == typing_facts(43) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v42, Term),
+    ; throw(error(domain_error(typing_facts_v43, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -48,6 +48,10 @@ valid(omitted(Id,Params,Result)) :-
     sort(Params,Unique), same_length(Unique,Params).
 valid(deferred(Id)) :- uint(Id).
 valid(refused_operator_operand(Id)) :- uint(Id).
+valid(operator_integer_token(Id,Value)) :-
+    uint(Id), integer(Value), between(0,9223372036854775807,Value).
+valid(refused_literal_operand(Id,Reason)) :-
+    uint(Id), memberchk(Reason,[zero_divisor,shift_out_of_range]).
 valid(refused_pipeline_target(Id)) :- uint(Id).
 valid(blocked_selection(Id,Namespace,Reason)) :- uint(Id),
     memberchk(Namespace,[value,call_target]), memberchk(Reason,[unresolved,ambiguous]).
@@ -202,6 +206,6 @@ consume(Stream, Step, totals(C,S,N), Totals, State, Final) :-
 read_source(Stream,Facts,N,Total) :-
     read_fact(Stream,Fact),
     ( Fact == end_source -> Facts = [], Total = N
-    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,handler_clause,module_initializer,published_module_value,module_value_reference,external_signature,declared_nominal_row,declaration_owner,binders,omitted,arm,selected_pattern,match_binding,completed_local,decompose,decision,pipeline_decision,refused_pipeline_target,refused_operator_operand,blocked_selection,performed,handler_entry,selected_constructor,runtime_constructor,selected_constructor_alias,exposed_constructor_payloads,projected_constructor,schema_callable,schema_operation,resolved_type_arguments,instance,helper,local_target,scheme_alias_binding,selected_scheme_alias,reference,value_instance]),
+    ; functor(Fact,Kind,_), memberchk(Kind,[node,root,deferred,source_adt,prelude_scheme,signature,handler_clause,module_initializer,published_module_value,module_value_reference,external_signature,declared_nominal_row,declaration_owner,binders,omitted,arm,selected_pattern,match_binding,completed_local,decompose,decision,pipeline_decision,refused_pipeline_target,refused_operator_operand,operator_integer_token,refused_literal_operand,blocked_selection,performed,handler_entry,selected_constructor,runtime_constructor,selected_constructor_alias,exposed_constructor_payloads,projected_constructor,schema_callable,schema_operation,resolved_type_arguments,instance,helper,local_target,scheme_alias_binding,selected_scheme_alias,reference,value_instance]),
       ( Kind == node -> Next is N+1 ; Next = N ),
       Facts = [Fact|Rest], read_source(Stream,Rest,Next,Total) ).

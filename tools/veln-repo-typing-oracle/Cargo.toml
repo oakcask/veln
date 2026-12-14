@@ -8,6 +8,7 @@ publish = false
 veln-analysis.workspace = true
 veln-ast.workspace = true
 veln-diagnostics.workspace = true
+veln-literals.workspace = true
 veln-project.workspace = true
 veln-repo-toolchain-case.workspace = true
 veln-source.workspace = true

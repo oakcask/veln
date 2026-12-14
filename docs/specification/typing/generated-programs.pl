@@ -14,7 +14,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v42.pl').
+:- use_module('typing-facts-v43.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -41,6 +41,7 @@ generate_programs(Observer,Depth,Seed) :-
     findall(T-E,(derive(Shuffled,synth([],E,T,row([],[])),_),scalar(T,_,_)),Literals),
     length(Literals,3),
     check_operator_programs(Observer,Rules),
+    check_literal_operators(Observer,Rules),
     check_pipeline_programs(Observer,Rules),
     check_pipeline_refusals(Observer,Rules),
     check_published_module_values(Observer,Rules),
@@ -564,6 +565,29 @@ operator_probe(binary('Remainder'),[int,float],ordinary,"42 % 1.0","Int").
 operator_probe(binary('And'),[bool,bool],ordinary,"true and false","Bool").
 operator_probe(prefix('BitwiseNot'),[float],ordinary,"~1.0","Int").
 operator_probe(prefix('Negate'),[int],float,"-42","Float").
+
+check_literal_operators(Observer,Rules) :-
+    forall(member(Op,['ShiftLeft','ShiftRight','ShiftRightLogical']),
+        ( findall(N,derive(Rules,literal_operator_operand(Op,N),_),Generated),
+          numlist(0,63,Expected), Generated == Expected )),
+    forall(literal_operator_probe(Op,Token,N,Infix),
+        ( ( once(derive(Rules,literal_operator_operand(Op,N),_)) ->
+              Failed = false, Status = synthesized
+          ; Failed = true, Status = refused ),
+          format(string(Source),'fn sample() -> Int~n\t2 ~s ~s~nend~n',[Infix,Token]),
+          ( observe(Observer,Source,Failed,Facts), memberchk(root(F,expr,Nid),Facts),
+            memberchk(node(F,Nid,binary(Op),Cs,E,A,Labels),Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts),
+                  check_operator(Rules,I,generated,node(F,Nid,binary(Op),Cs,E,A,Labels),Failed,Status) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_literal_operand_mismatch(Op,Token,N),_)) ) )).
+
+literal_operator_probe(Op,Token,N,Infix) :-
+    member(Op-Infix,['ShiftLeft'-"<<",'ShiftRight'-">>",'ShiftRightLogical'-">>>"]),
+    member(Token-N,["-1"-(-1),"0b0"-0,"0x3f"-63,"64"-64]).
+literal_operator_probe('Remainder',Token,N,"%") :-
+    member(Token-N,["-1"-(-1),"-0"-0,"0x0"-0,"0b1"-1]).
 
 check_private_contributed_vector_programs(Observer,Rules) :-
     A = fn([record([id-int])],none,int,row([],[])),

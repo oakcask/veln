@@ -25,6 +25,9 @@ derive_scoped(Rules, Scope, Goal, Proof) :-
         prove(Source,Scope,Goal,Proof), record_proof(Seen,Proof)
     ; prove(Rules,Scope,Goal,Proof) ).
 
+% Bounded integer input relations of the literal-only guards.
+prove(_, _, shift_count(N), input) :- !, between(0,63,N).
+prove(_, _, nonzero_integer(N), input) :- !, dif(N,0).
 prove(_, Scope, source_classes(Id,Vs), input) :- !,
     Scope \== none, trie_lookup(Scope,source_classes(Id),Vs).
 prove(Rules, Scope, Goal, proof(Id, Children)) :-
@@ -41,6 +44,9 @@ prove(Rules, Scope, Goal, proof(Id, Children)) :-
 outcome(Rules, Goal, Outcome) :-
     ( ground(Goal), Goal = operator(Op,Ts,Hint,T), type_term(T) ->
         ( modeled_feature(operator(Op,Ts,Hint)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
+    ; ground(Goal), Goal = literal_operator_operand(Op,N) ->
+        ( modeled_feature(literal_operator(Op)), integer(N) -> decide(Rules,Goal,Outcome)
+        ; Outcome = unmodeled )
     ; ground(Goal), Goal = pipeline_target_refusal(Shape),
       memberchk(Shape,[expression,call(name),call(other)]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = contributed_bound(Ts,T),

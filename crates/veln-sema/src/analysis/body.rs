@@ -231,6 +231,17 @@ impl FunctionChecker<'_> {
                     .or_default()
                     .insert((namespace, reason));
             }
+            let literal_reason = match diagnostic.id.as_str() {
+                "type.invalid_shift_count" => Some("shift_out_of_range"),
+                "type.remainder_by_zero" => Some("zero_divisor"),
+                _ => None,
+            };
+            if let Some(reason) = literal_reason
+                && diagnostic.severity == Severity::Error
+                && let Some(span) = &diagnostic.span
+            {
+                body.refused_literal_operands.push((reason, span.clone()));
+            }
             let (constraint, subjects) = match diagnostic.id.as_str() {
                 "type.mismatch" => ("operator_operand", &mut body.refused_operator_operands),
                 "type.pipeline_target" => ("pipeline_target", &mut body.refused_pipeline_targets),

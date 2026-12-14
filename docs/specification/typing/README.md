@@ -462,7 +462,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 42 reader](typing-facts-v42.pl) reads `typing_facts(42).` followed
+The [version 43 reader](typing-facts-v43.pl) reads `typing_facts(43).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -511,6 +511,12 @@ no spelling, proposed declaration, argument types, or admission result.
 mismatch attributable to an operator. It carries no diagnostic text, span,
 expected type, or whole-body outcome. Errors in an operand's own computation
 and operator-specific literal restrictions do not supply this fact.
+`operator_integer_token(Node,Magnitude)` instead records the parsed
+nonnegative integer token in a shift count or remainder divisor. Unary
+negations remain separate nodes. `refused_literal_operand(Node,Reason)`
+records a matching final diagnostic at the right operand, with reason
+`shift_out_of_range` or `zero_divisor`. It does not encode the token or
+replace an operand type refusal.
 
 A `decision` or `pipeline_decision` has declaration origin `runtime` if the
 compiler selected a qualified source-less standard symbol. Its target is the
@@ -1629,8 +1635,7 @@ without the result expectation, and produces Bool. The Boolean and integer
 families require their stated operand types, while equality produces Bool
 without a same-type requirement.
 
-This comparison checks the result on completed operands; it does not compare
-literal value restrictions or constant evaluation.
+This comparison checks the result on completed operands.
 When complete operand types have no derivation, the checker counts a refusal
 only if a child has a matching `refused_operator_operand` fact and the body
 failed. It does not compare the recovered result of that operator. A refusal
@@ -1638,6 +1643,19 @@ fact on derivable operands is a disagreement, not a reason to skip them. An
 enclosing failure without a specific operand refusal cannot establish that
 the operator was refused. Generated controls exercise both admission and
 refusal of standalone operators, and check the corresponding facts.
+
+For a typed `Int` shift count or remainder divisor, the literal-only
+comparison also checks the independently observed integer token. The rules
+`op_shift_left_literal`, `op_shift_right_literal` and
+`op_shift_right_logical_literal` admit counts in `0..63`;
+`op_remainder_literal` admits a nonzero divisor. The checker interprets
+one negation of a shift count and nested negations of a remainder divisor.
+A computed expression stays in the type-only comparison: `2 % (1 - 1)`
+does not receive a compile-time refusal certificate. An invalid literal
+needs its specific diagnostic at the right operand to count as refused;
+a recovered `Int` or an unrelated failure does not establish refusal.
+Missing token evidence does not certify literal admission. These rules do
+not model evaluation or operation on operands with incomplete types.
 
 ### Pipeline invocations
 

@@ -607,6 +607,7 @@ dependencies = [
  "veln-analysis",
  "veln-ast",
  "veln-diagnostics",
+ "veln-literals",
  "veln-project",
  "veln-repo-toolchain-case",
  "veln-sema",

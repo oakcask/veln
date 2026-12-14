@@ -340,6 +340,8 @@ pub struct Body {
     pub constructors: HashMap<NodeId, SelectedConstructor>,
     pub performed: HashMap<NodeId, Performed>,
     pub refused_operator_operands: BTreeSet<u32>,
+    /// Value-specific diagnostics retained at the final operand span.
+    pub refused_literal_operands: Vec<(&'static str, veln_source::SourceSpan)>,
     pub refused_pipeline_targets: BTreeSet<u32>,
     /// Final resolver diagnostics restricted to expression names: namespace and failure.
     pub blocked_selections: HashMap<u32, BTreeSet<(&'static str, &'static str)>>,
