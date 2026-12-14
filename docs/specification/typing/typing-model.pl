@@ -43,6 +43,9 @@ outcome(Rules, Goal, Outcome) :-
         ( modeled_feature(operator(Op,Ts,Hint)) -> decide(Rules,Goal,Outcome) ; Outcome = unmodeled )
     ; ground(Goal), Goal = pipeline_target_refusal(Shape),
       memberchk(Shape,[expression,call(name),call(other)]) -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = contributed_bound(Ts,T),
+      modeled_feature(contributed_inputs(Ts)), type_term(T),
+      forall(member(A,Ts),scoped_comparable(none,A,T)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = callback_solution(Bounds,_), modeled_feature(callback_bounds(Bounds)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = target(Role,_,_,_,_), modeled_feature(target(Role)) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = producer(uncommitted,T,E), modeled_feature(literal(T)),

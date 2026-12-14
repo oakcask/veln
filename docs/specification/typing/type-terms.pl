@@ -85,6 +85,11 @@ modeled_feature(contextual_elements(Ts,T)) :-
     ( variant_base(T,adt(_,_,Args)), maplist(stable_element,Args) ->
         maplist(same_arguments(Args),Ts)
     ; modeled_feature(elements([T|Ts])) ).
+modeled_feature(contributed_inputs([A,B|Ts])) :-
+    maplist(bound_contribution,[A,B|Ts]),
+    % Generic source arguments require exact-argument admission even when
+    % two instantiations are assignable. This fragment does not decide it.
+    \+ sub_term(adt(owner(resolved,_),_,[_|_]),[A,B|Ts]).
 modeled_feature(elements(Ts)) :- maplist(primitive,Ts).
 modeled_feature(elements([T|Ts])) :- stable_element(T), maplist(=(T),Ts).
 modeled_feature(elements([T|Ts])) :-
@@ -133,6 +138,9 @@ modeled_feature(invocation_row(row(Labels,[]))) :- maplist(builtin_effect,Labels
 modeled_feature(direct(Params,Result,Args,Row)) :-
     Row = row(Labels,[]), maplist(invocation_effect,Labels), modeled_feature(direct(Params,Result,Args)).
 modeled_feature(source(Name)) :- member(Name,['Producer','Consumer','Fixed','Ignored','Twice']).
+
+bound_contribution(T) :- T = record(_), type_term(T).
+bound_contribution(T) :- T = fn(_,_,_,_), type_term(T).
 
 builtin_labels([stdio,fs,net,db,time,random,process,concurrency]).
 builtin_effect(ref(builtin,Name)) :- builtin_labels(Labels), memberchk(Name,Labels).

@@ -58,6 +58,12 @@ rule(variants_done, variant_subset([],_), []).
 rule(variants_next, variant_subset([V|Vs],Ws),
      [variant_member(V,Ws),variant_subset(Vs,Ws)]).
 
+% A contributed upper bound is least: every upper bound must accept it too.
+rule(contributed_upper, contributed_bound(Types,T),
+     [contribution(Types,T),accepts_each(Types,T)]).
+rule(contribution_first, contribution([T|_],T), []).
+rule(contribution_later, contribution([_|Ts],T), [contribution(Ts,T)]).
+
 rule(join_refl, join(T,T,T), []).
 rule(join_finite, join(A,B,C), [mask(A,X),mask(B,Y),mask_union(X,Y,Z),mask(C,Z)]).
 rule(join_option, join(adt(builtin,'Option',[A]),adt(builtin,'Option',[B]),adt(builtin,'Option',[C])),
