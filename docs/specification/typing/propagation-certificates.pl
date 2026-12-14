@@ -19,19 +19,26 @@ check_try(Rules,Index,Path,node(F,Id,try,Children,E,A,Effects),Return,Failed,Sta
         ; invalid(Path,Id,deferred_propagation) )
     ; A == none -> Status = missing
     ; Children = [Child], Effects == [], trie_lookup(Index,node(Child),value(F,_,Hint,Actual)) ->
-        ( observed_type(Actual,R), type_term(R), derive(Rules,result_parts(R,T,Err),_),
-          observed_type(Return,Outer), derive(Rules,result_parts(Outer,_,Target),_) ->
-            ( E == none -> true
-            ; observed_type(E,Expected), observed_type(Hint,adt(builtin,'Result',[Expected,Target])) -> true
-            ; invalid(Path,Id,operand_context(E,Target,Hint)) ),
-            ( Failed == true, A == E, \+ observed_type(A,T) -> Status = unsupported
-            ; \+ observed_type(A,T) -> invalid(Path,Id,payload(T,A))
-            ; \+ scoped_comparable(Index,Err,Target) -> Status = unsupported
-            ; derive_scoped(Rules,Index,synth(propagate(Target),try(R),T,row([],[])),_) -> Status = synthesized
-            ; Failed == true -> Status = incompatible_propagation
-            ; invalid(Path,Id,propagation_error(Err,Target)) )
+        ( observed_type(Actual,R), type_term(R), once(derive(Rules,synth([],try(R),T,row([],[])),_)) ->
+            projection(Rules,Index,Path,Id,Return,Failed,R,T,E,Hint,A,Status)
         ; Status = unsupported )
     ; invalid(Path,Id,operand(Children,Effects)) ).
+
+projection(Rules,I,Path,N,Return,Failed,R,T,E,Hint,A,Status) :-
+    ( observed_type(Return,Outer), derive(Rules,result_parts(Outer,_,Target),_) ->
+        ( E == none -> true
+        ; observed_type(E,Expected), observed_type(Hint,adt(builtin,'Result',[Expected,Target])) -> true
+        ; invalid(Path,N,operand_context(E,Target,Hint)) ),
+        ( Failed == true, A == E, \+ observed_type(A,T) -> Status = unsupported
+        ; \+ observed_type(A,T) -> invalid(Path,N,payload(T,A))
+        ; once(derive(Rules,result_parts(R,T,Err),_)), scoped_comparable(I,Err,Target) ->
+            ( once(derive_scoped(Rules,I,synth(propagate(Target),try(R),T,row([],[])),_)) -> Status = synthesized
+            ; Failed == true -> Status = incompatible_propagation
+            ; invalid(Path,N,propagation_error(Err,Target)) )
+        ; Status = unsupported )
+    ; Failed == true, E \== none, A == E, \+ observed_type(A,T) -> Status = unsupported
+    ; observed_type(A,T) -> Status = synthesized
+    ; invalid(Path,N,payload(T,A)) ).
 
 invalid(Path,Id,Detail) :-
     throw(error(invalid_certificate(Path,Id,Detail),
