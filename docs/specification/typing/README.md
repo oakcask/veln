@@ -1443,14 +1443,18 @@ function. A missing label with no result counts as `absent_field` only in a
 failed body. A present label with no result counts as missing, not as a
 confirmed rejection. Nominal and incomplete base types stay unmodeled. ADT fields
 inside match arms require an additional stability check: a path refinement
-can change the selected type without changing the record. For paths with a
-known local declaration root, the same `arm_unchanged_*` rules apply when
+can change the selected type without changing the record. For a path rooted
+in a call, pipeline or record expression, `arm_temporary_field` preserves the
+selected field's type even if another evaluation of that expression is the
+scrutinee. A name without a known binding is not treated as a temporary.
+For paths with a known local declaration root, the same `arm_unchanged_*` rules apply when
 none of the enclosing arms match that root. In a completed body,
 `arm_*_constructor` narrows a read of the same ordered field path when the
 arm has one resolved constructor with irrefutable payloads of the correct
 arity and no enclosing arm matches its root. Root aliases share the path.
-The checker follows up to eight field steps. Residual paths, nested
-same-root matches, and module roots remain unmodeled.
+The checker follows up to eight field steps. The final residual of a direct
+written parameter path is covered by `arm_residual_variants`; nested
+same-root matches and module roots remain unmodeled.
 
 ## Recovered parameter context
 
