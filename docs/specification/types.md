@@ -2368,8 +2368,9 @@ A binding pattern has the scrutinee type. `Some(value)`,
 source-declared constructor patterns bind their payload patterns to the
 corresponding descriptor argument when the scrutinee type is known.
 The [`bind_source`, `bind_source_singleton` and `bind_source_set` rules](typing/README.md#pattern-bindings)
-instantiate payloads from the scrutinee and its selected source declaration.
-A qualifier spelling is not a declaration identity.
+instantiate payloads from the scrutinee and its selected source declaration,
+including when the constructor is nested in a record field or another
+constructor's payload. A qualifier spelling is not a declaration identity.
 Completed match-pattern binding types are retained from the checker for Core
 lowering, including nested constructor payloads. Another module's same-spelled
 ADT does not change those binding types when declarations are reordered; a

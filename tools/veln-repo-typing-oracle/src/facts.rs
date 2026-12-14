@@ -8,7 +8,7 @@ use std::{
     thread,
 };
 use terms::*;
-use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
+use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind, Pattern, PatternKind};
 use veln_project::Project;
 use veln_repo_toolchain_case::{CaseManifest, fixture_effect_sources};
 use veln_sema::typing_oracle::observations::{
@@ -121,6 +121,51 @@ fn module_value_key(value: &ModuleValueRead) -> String {
     )
 }
 
+enum PatternStep<'a> {
+    Field(&'a str),
+    Payload(usize),
+}
+
+fn selected_patterns<'a>(
+    out: &mut impl Write,
+    matched: u32,
+    arm: u32,
+    pattern: &'a Pattern,
+    path: &mut Vec<PatternStep<'a>>,
+    body: &Body,
+) -> io::Result<()> {
+    if let Some(selected) = body.selected_patterns.get(&pattern.node_id) {
+        writeln!(
+            out,
+            "fact(selected_pattern({matched},{arm},{},{},{})).",
+            list(path.iter().map(|step| match step {
+                PatternStep::Field(name) => format!("field({})", atom(name)),
+                PatternStep::Payload(index) => format!("payload({index})"),
+            })),
+            atom(&selected.identity),
+            atom(&selected.variant)
+        )?;
+    }
+    match &pattern.kind {
+        PatternKind::Record(fields) => {
+            for field in fields {
+                path.push(PatternStep::Field(&field.name));
+                selected_patterns(out, matched, arm, &field.pattern, path, body)?;
+                path.pop();
+            }
+        }
+        PatternKind::Constructor { args, .. } => {
+            for (index, arg) in args.iter().enumerate() {
+                path.push(PatternStep::Payload(index));
+                selected_patterns(out, matched, arm, arg, path, body)?;
+                path.pop();
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<()> {
     let mut stack = vec![(root, false)];
     while let Some((e, piped)) = stack.pop() {
@@ -178,13 +223,8 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
                         "fact(arm({id},{arm_id},{})).",
                         pattern_term(&arm.pattern)
                     )?;
-                    if let Some(selected) = b.selected_patterns.get(&arm.pattern.node_id) {
-                        writeln!(
-                            out,
-                            "fact(selected_pattern({id},{arm_id},{},{})).",
-                            atom(&selected.identity),
-                            atom(&selected.variant)
-                        )?;
+                    if !b.selected_patterns.is_empty() {
+                        selected_patterns(out, id, arm_id, &arm.pattern, &mut Vec::new(), b)?;
                     }
                 }
             }
@@ -1083,7 +1123,7 @@ fn generated(mut input: impl BufRead, out: &mut impl Write) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(41).")?;
+        writeln!(out, "typing_facts(42).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         write_observations(out, &module, None, observe_source(&module))?;
         out.flush()?;
@@ -1097,7 +1137,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     if mode == "--generated-batch" {
         return generated(io::stdin().lock(), &mut out);
     }
-    writeln!(out, "typing_facts(41).")?;
+    writeln!(out, "typing_facts(42).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -1113,7 +1153,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(41).")?;
+    writeln!(out, "typing_facts(42).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()

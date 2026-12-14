@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v41.pl').
+:- use_module('typing-facts-v42.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(40).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(41).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -116,13 +116,17 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,binary_decode(int),true)).", "fact(schema_callable(1,'',decode,binary,record([]))).",
         "fact(schema_callable(1,wire,decode,encode,record([]))).", "fact(schema_callable(1,wire,step,neutral,record([]))).",
         "fact(schema_callable(1,wire,encode,neutral,int)).",
-        "fact(selected_pattern(1,2,'',tag)).", "fact(selected_pattern(1,-2,owner,tag)).",
+        "fact(selected_pattern(1,2,[],'',tag)).", "fact(selected_pattern(1,-2,[],owner,tag)).",
+        "fact(selected_pattern(1,2,[payload(-1)],owner,tag)).",
+        "fact(selected_pattern(1,2,[field('')],owner,tag)).",
+        "fact(selected_pattern(1,2,field(item),owner,tag)).",
+        "fact(selected_pattern(1,2,owner,tag)).",
 
         "fact(schema_operation(1,part,refined_validate(int,record([])),false)).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v41,_),_))]) :-
+        throws(error(domain_error(typing_facts_v42,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -165,7 +169,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(41).'),
+    with_output_to(string(Wire),(writeln('typing_facts(42).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -899,7 +903,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(41).'),
+    with_output_to(string(Text), (writeln('typing_facts(42).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -2197,29 +2201,40 @@ qualified_pattern_facts(Facts) :-
 
 test(qualified_pattern_binds_selected_payload) :-
     qualified_pattern_facts(Facts),
-    findall(Owner,member(selected_pattern(_,_,Owner,'Pack'),Facts),Owners),
-    assertion(Owners == ['library::Payload','app::Payload']),
+    findall(Steps-Owner,member(selected_pattern(_,_,Steps,Owner,'Pack'),Facts),Selections),
+    assertion(Selections == [[]-'library::Payload',[]-'app::Payload',
+                             [payload(0),field(item)]-'library::Payload']),
+    forall(member(Name,[nested_wrong_owner,nested_wrong_arity,nested_rejected]),
+           assertion(memberchk(signature(_,Name,_,string,[],true),Facts))),
     % Compare the derivation with no retained binding types as inputs.
     exclude(is_match_binding,Facts,WithoutBindings),
     certificate(WithoutBindings,Summary),
-    assertion(sub_string(Summary,_,_,_,"synthesized local: 6")),
-    assertion(sub_string(Summary,_,_,_,"no_declaration local: 1")).
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 11")),
+    assertion(sub_string(Summary,_,_,_,"no_declaration local: 2")).
 
 is_match_binding(match_binding(_,_,_)).
 
 test(corrupt_qualified_pattern_payload_read,
-    [throws(error(invalid_certificate(test,_,synthesis(local(_,saved),int)),_))]) :-
+     [forall(member(Name,[saved,nested_read])),
+      throws(error(invalid_certificate(test,_,synthesis(local(_,Name),int)),_))]) :-
     qualified_pattern_facts(Facts), exclude(is_match_binding,Facts,WithoutBindings),
-    selectchk(node(F,N,local(Key,saved),[],E,string,[]),WithoutBindings,
-              node(F,N,local(Key,saved),[],E,int,[]),Changed),
+    selectchk(node(F,N,local(Key,Name),[],E,string,[]),WithoutBindings,
+              node(F,N,local(Key,Name),[],E,int,[]),Changed),
     certificate(Changed,_).
 
-test(inapplicable_qualified_pattern_owner) :-
+test(inapplicable_qualified_pattern_selection,
+     [forall(member(ChangedPart,[root_owner,nested_owner,nested_field,nested_payload]))]) :-
     qualified_pattern_facts(Facts), exclude(is_match_binding,Facts,WithoutBindings),
-    selectchk(selected_pattern(M,A,'library::Payload','Pack'),WithoutBindings,
-              selected_pattern(M,A,'app::Payload','Pack'),Changed),
+    ( ChangedPart == root_owner -> Steps = [], NewSteps = Steps, NewOwner = 'app::Payload'
+    ; Steps = [payload(0),field(item)],
+      ( ChangedPart == nested_owner -> NewSteps = Steps, NewOwner = 'app::Payload'
+      ; NewOwner = 'library::Payload',
+        ( ChangedPart == nested_field -> NewSteps = [payload(0),field(other)]
+        ; NewSteps = [payload(1),field(item)] ) ) ),
+    selectchk(selected_pattern(M,A,Steps,'library::Payload','Pack'),WithoutBindings,
+              selected_pattern(M,A,NewSteps,NewOwner,'Pack'),Changed),
     certificate(Changed,Summary),
-    assertion(sub_string(Summary,_,_,_,"no_declaration local: 2")).
+    assertion(sub_string(Summary,_,_,_,"no_declaration local: 3")).
 
 test(corrupt_schema_admission, [throws(error(invalid_certificate(test,_,schema_admission(false,true)),_))]) :-
     schema_operation_facts(Facts),

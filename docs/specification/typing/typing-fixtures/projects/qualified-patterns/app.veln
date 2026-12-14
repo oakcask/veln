@@ -43,3 +43,34 @@ end
 fn wrong() -> Int
 	false
 end
+
+fn nested(value: Option<{ item: imported::Payload<Int, String> }>) -> String
+	match value
+		Some({ item: imported::Payload::Pack(nested_read) }) => begin
+			let _ = nested_read
+			"nested"
+		end
+		_ => ""
+	end
+end
+
+fn nested_wrong_owner(value: Option<{ item: imported::Payload<Int, String> }>) -> String
+	match value
+		Some({ item: Payload::Pack(nested_unselected) }) => ""
+		_ => ""
+	end
+end
+
+fn nested_wrong_arity(value: Option<{ item: imported::Payload<Int, String> }>::Some) -> String
+	match value
+		Some({ item: imported::Payload::Pack(nested_extra) }, _) => ""
+		_ => ""
+	end
+end
+
+fn nested_rejected(value: Option<{ item: imported::Payload<Int, String> }>) -> String
+	accept(false, match value
+		Some({ item: imported::Payload::Pack(nested_rolled_back) }) => nested_rolled_back
+		_ => ""
+	end)
+end

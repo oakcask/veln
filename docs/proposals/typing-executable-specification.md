@@ -75,9 +75,9 @@ payload and record subpattern bindings when every active root is known.
 Extend root checks to unequal source arguments when variance is available.
 
 Extend [selected qualified pattern projections](../specification/typing/README.md#pattern-bindings)
-to nested selected declarations, missing source templates and independently
-admitted selections in failed bodies. A recorded selection alone does not
-establish the scrutinee's type after recovery.
+to cases with missing source templates and to independently admitted
+selections in failed bodies. A recorded selection alone does not establish
+the scrutinee's type after recovery.
 
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to inferred callback results after recovery and retain the proper row in handler

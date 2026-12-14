@@ -14,7 +14,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v41.pl').
+:- use_module('typing-facts-v42.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -960,11 +960,30 @@ check_qualified_pattern_programs(Observer,Rules) :-
           Self = rigid(ref(owner(resolved,Owner),'$self'),'$self'),
           once(derive(Rules,source_payloads(Base,'Pack',descriptor(Owner,'Pack',Self,[K1,K2],[K2]),[T]),_)),
           format(string(Source),'type Parcel<A, B>~n\tPack(B)~n\tEmpty~nend~n~nfn sample(input: Parcel<~s>, fallback: ~s) -> ~s~n\tmatch input~n\t\tParcel::Pack(payload) => payload~n\t\t_ => fallback~n\tend~nend~n',[Written,Payload,Payload]),
-          ( observe(Observer,Source,false,Facts), memberchk(selected_pattern(M,Arm,Owner,'Pack'),Facts),
+          ( observe(Observer,Source,false,Facts), memberchk(selected_pattern(M,Arm,[],Owner,'Pack'),Facts),
             memberchk(arm(M,Arm,variant(['Parcel','Pack'],[binding(Key,payload)])),Facts),
             memberchk(node(F,Arm,local(Key,payload),[],_,Wire,[]),Facts), observed_type(Wire,T),
             memberchk(match_binding(F,Key,Binding),Facts), observed_type(Binding,T) -> true
-          ; throw(error(generated_qualified_pattern_mismatch(Written,Source),_)) ) )).
+          ; throw(error(generated_qualified_pattern_mismatch(Written,Source),_)) ),
+          check_nested_qualified_patterns(Observer,Rules,Base,Self,[K1,K2],K2,Written,Payload) )).
+
+check_nested_qualified_patterns(Observer,Rules,Base,Self,Binders,Field,Written,Payload) :-
+    forall(member(Selected,['Parcel','Namesake']),
+        ( Descriptor = descriptor(Selected,'Pack',Self,Binders,[Field]),
+          ( once(derive(Rules,source_payloads(Base,'Pack',Descriptor,[T]),_)) -> Rejected = false
+          ; Rejected = true ),
+          format(string(Source),'type Parcel<A, B>~n\tPack(B)~n\tEmpty~nend~n~ntype Namesake~n\tPack(Bool)~nend~n~nfn sample(input: Option<{ item : Parcel<~s> }>, fallback: ~s) -> ~s~n\tmatch input~n\t\tSome({ item: ~w::Pack(payload) }) => payload~n\t\t_ => fallback~n\tend~nend~n',
+                 [Written,Payload,Payload,Selected]),
+          ( observe(Observer,Source,Rejected,Facts),
+            nested_pattern_observation(Rejected,Facts,T) -> true
+          ; throw(error(generated_nested_qualified_pattern_mismatch(Written,Selected,Source),_)) ) )).
+
+nested_pattern_observation(true,Facts,_) :-
+    \+ memberchk(selected_pattern(_,_,_,_,_),Facts), \+ memberchk(match_binding(_,_,_),Facts).
+nested_pattern_observation(false,Facts,T) :-
+    memberchk(selected_pattern(_,Arm,[payload(0),field(item)],'Parcel','Pack'),Facts),
+    memberchk(node(F,Arm,local(Key,payload),[],_,Wire,[]),Facts), observed_type(Wire,T),
+    memberchk(match_binding(F,Key,Binding),Facts), observed_type(Binding,T).
 
 check_schema_decoder_programs(Observer,Rules) :-
     forall((member(Format-Clause-Field,[binary-"\tformat binary\n\n"-"uint8",neutral-"\n"-"Int"]),

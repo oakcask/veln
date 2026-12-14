@@ -1,17 +1,17 @@
-% Wire vocabulary for typing_facts(41). Add a new version for a changed shape.
-:- module(typing_facts_v41, [read_header/1, read_fact/2, fold_corpus/5]).
+% Wire vocabulary for typing_facts(42). Add a new version for a changed shape.
+:- module(typing_facts_v42, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(41) -> true
+    ( Header == typing_facts(42) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
 read_fact(Stream, Fact) :-
     read_term(Stream, Term, []),
     ( ground(Term), acyclic_term(Term), Term = fact(Value), once(valid(Value)) -> Fact = Value
-    ; throw(error(domain_error(typing_facts_v41, Term),
+    ; throw(error(domain_error(typing_facts_v42, Term),
                   'Correct the serializer or bump the version and add a corresponding reader')) ).
 
 valid(case(Path)) :- atom(Path).
@@ -56,8 +56,9 @@ valid(node(Owner, Id, Form, Children, Expected, Actual, Effects)) :-
     uint(Owner), uint(Id), form(Form), maplist(uint, Children),
     optional(Expected), optional(Actual), atoms(Effects).
 valid(arm(Match, Result, Pattern)) :- uint(Match), uint(Result), pattern(Pattern).
-valid(selected_pattern(Match,Arm,Owner,Variant)) :-
-    uint(Match), uint(Arm), atom(Owner), Owner \== '', atom(Variant), Variant \== ''.
+valid(selected_pattern(Match,Arm,Steps,Owner,Variant)) :-
+    uint(Match), uint(Arm), maplist(pattern_step,Steps),
+    atom(Owner), Owner \== '', atom(Variant), Variant \== ''.
 valid(match_binding(Owner,Key,Type)) :-
     uint(Owner), atom(Key), Key \== '', type(Type).
 valid(completed_local(Owner,Key,Type)) :-
@@ -121,6 +122,8 @@ pattern(fields(Fields)) :- maplist(pattern_field,Fields).
 pattern(variant(Path,Args)) :- atoms(Path), maplist(pattern,Args).
 pattern(Kind) :- memberchk(Kind,[wildcard,int,bool,float,string,unit]).
 pattern_field(Label-P) :- atom(Label), pattern(P).
+pattern_step(field(Label)) :- atom(Label), Label \== ''.
+pattern_step(payload(Index)) :- uint(Index).
 
 effect_binder(none).
 effect_binder(some(E)) :- atom(E).

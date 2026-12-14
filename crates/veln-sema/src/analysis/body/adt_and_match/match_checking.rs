@@ -470,10 +470,12 @@ impl<'a> FunctionChecker<'a> {
         let mut completed = Vec::new();
         #[cfg(feature = "typing-oracle")]
         if self.observations.is_some()
-            && matches!(&pattern.kind, PatternKind::Constructor { name, args, .. }
-                if name.len() > 1 && !args.is_empty())
+            && matches!(
+                pattern.kind,
+                PatternKind::Constructor { .. } | PatternKind::Record(_)
+            )
         {
-            self.observed_pattern = Some((pattern.node_id, None));
+            self.observed_patterns = Some(Vec::new());
         }
         for binding in self.pattern_bindings_with_recovery(
             pattern,
@@ -518,10 +520,10 @@ impl<'a> FunctionChecker<'a> {
             self.push_binding(admitted);
         }
         #[cfg(feature = "typing-oracle")]
-        let observed = self.observed_pattern.take();
+        let observed = self.observed_patterns.take();
         if all_admitted && self.diagnostics.len() == diagnostics_before {
             #[cfg(feature = "typing-oracle")]
-            if let Some((node_id, Some(selected))) = observed {
+            for (node_id, selected) in observed.into_iter().flatten() {
                 let previous = self
                     .checked_call_types
                     .selected_patterns
