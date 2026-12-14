@@ -2408,7 +2408,10 @@ arm gives that binding and each transparent alias the constructor's singleton
 refinement while
 checking the arm expression. The binding's current type can be the base ADT,
 one singleton refinement, or a finite refinement union. The refinement retains
-the resolved ADT identity and its instantiated generic arguments.
+the resolved ADT identity and its instantiated generic arguments. The
+[`arm_base_constructor`, `arm_singleton_constructor`, and `arm_set_constructor`
+comparisons](typing/README.md#local-expression-certificates) use the stable
+root and selected constructor, not the read's observed tag.
 
 The same arm-local rule applies when the scrutinee is a record-field path
 rooted at an immutable parameter, local binding, or qualified module data

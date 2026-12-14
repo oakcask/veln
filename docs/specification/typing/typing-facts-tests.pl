@@ -1585,10 +1585,18 @@ arm_root_inputs(Facts) :-
 
 test(distinct_root_inside_arm) :-
     arm_root_inputs(Facts), certificate(Facts,Summary),
-    % The initializer, scrutinee and unrelated parameter have stable types.
-    % A read of the aliased subject in its arm still needs refinement.
-    assertion(sub_string(Summary,_,_,_,"synthesized local: 3")),
-    assertion(sub_string(Summary,_,_,_,"unsupported local: 1")).
+    % The subject narrows through the matched alias; the unrelated parameter
+    % with the identical declared type does not.
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 4")),
+    assertion(\+ sub_string(Summary,_,_,_,"unsupported local:")).
+
+test(corrupt_alias_constructor_arm,
+     [throws(error(invalid_certificate(test,_,synthesis(local(_,subject),_)),_))]) :-
+    arm_root_inputs(Facts), memberchk(signature(F,pick,_,_,_,false),Facts),
+    B = adt(resolved('State'),'State',[]),
+    selectchk(node(F,N,local(Key,subject),[],E,singleton(B,'Closed'),[]),Facts,
+              node(F,N,local(Key,subject),[],E,singleton(B,'Ready'),[]),Corrupt),
+    certificate(Corrupt,_).
 
 test(corrupt_distinct_arm_read, [throws(error(invalid_certificate(test,_,synthesis(local(_,other),int)),_))]) :-
     arm_root_inputs(Facts),
