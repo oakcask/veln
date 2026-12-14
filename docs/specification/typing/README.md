@@ -902,7 +902,9 @@ arguments without variance evidence remain
 [unsupported](typing-fixtures/expressions/unmodeled/propagation.pl).
 Incompatible errors require a failed body. A success
 expectation supplies the first argument of the operand expectation, with
-the enclosing error as its second. No effect belongs to projection itself.
+the enclosing error as its second. Even under that expectation, the
+[certificate fixture](typing-facts-tests.pl) distinguishes the actual success
+refinement from a broader expected type. No effect belongs to projection itself.
 
 A failed body may retain an expected type different from the payload for
 recovery. Such projections do not count as payload checks. Scope is checked
