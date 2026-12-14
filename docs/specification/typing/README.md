@@ -441,6 +441,14 @@ boundary case, the oracle uses the harness's [shared Veln fixture inputs](../../
 under their prepared names. It loads only support named by the command and
 emits no separate batches for it. The oracle does not run the case. A mismatch
 requires revisiting the grouping before comparing coverage.
+For a specification run case with a non-recovered `std::http2` import in
+`main.veln`, the oracle uses the case project when its command runs at that
+case root and selects exactly `main.veln`. Standard-package imports then
+supply declarations for that source, including selected constructor payloads.
+The selection adds no neighboring files or fixture inputs; cases not meeting
+these conditions keep their previous observation mode. The oracle may observe
+these independent projects in parallel, but emits their batches in tracked path
+order.
 Each tracked source contributes one source batch; an imported
 declaration supplies a signature, not extra bodies or expression nodes.
 The `--project-facts` fixtures are separate from the corpus.
