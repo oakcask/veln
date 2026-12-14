@@ -684,12 +684,15 @@ certify reads. These checks do not compare exhaustiveness of the handler
 declaration or evaluate clauses.
 
 `module_initializer(Owner,Result,Failed)` supplies the resolved written type
-of a self-contained initializer over scalar/unit literals, numeric negation
-and structural records admitted by the initializer grammar. Its expression
-root and tree use the ordinary expression certificates, including `check_synth`.
+of an initializer over scalar/unit literals, numeric negation, structural
+records and selected published value references admitted by the initializer
+grammar. A reference uses the selected dependency's published annotation,
+including when its type is incompatible with the initializer's written type.
+Its expression root and tree use the ordinary expression certificates,
+including `synth_module_value`, `check_synth` and scoped assignment.
 `Failed` records the local expression check; it says nothing about publication,
 visibility, collisions or dependent declarations. Initializers with unresolved
-annotations, constructor or module-value references, or initializers rejected
+annotations, constructor references, unavailable dependencies, or forms rejected
 by the grammar retain only the tree. Neither kind contributes callable slots.
 
 The corpus enumerates tracked `case.toml` markers and `.veln` files under

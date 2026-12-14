@@ -2813,8 +2813,11 @@ modules, are withheld from later semantic facts; unrelated valid declarations
 remain available for checking function bodies. An unrefined read in a body
 has the selected value's published annotation and adds no effects
 ([`synth_module_value`](typing/README.md#published-module-value-reads)).
-A module value initializer
-resolves imported declarations according to their final availability. A bare or
+An admitted initializer reference also uses the selected dependency's
+published annotation. The whole initializer must be assignable to its own
+written annotation, separately from whether the dependency is available.
+A module value initializer resolves imported declarations according to their
+final availability. A bare or
 uniquely targeted qualified reference can therefore select a valid imported
 namesake even when another imported namesake is invalid, independent of source
 and import order. Equal exact paths from distinct package origins remain
