@@ -1,10 +1,10 @@
-% Wire vocabulary for typing_facts(44). Add a new version for a changed shape.
+% Wire vocabulary for typing_facts(45). Add a new version for a changed shape.
 :- module(typing_facts_v43, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(44) -> true
+    ( Header == typing_facts(45) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
@@ -97,7 +97,7 @@ valid(performed(Id, Effect, Name, Params, Return, Admitted)) :-
     maplist(type,Params), type(Return), boolean(Admitted).
 valid(schema_callable(Id, Identity, Direction, Format, Record)) :-
     uint(Id), atom(Identity), Identity \== '',
-    memberchk(Direction,[decode,encode]), memberchk(Format,[binary,neutral]),
+    memberchk(Direction-Format,[decode-binary,decode-neutral,encode-binary,encode-neutral,step-binary]),
     Record = record(_), type(Record).
 valid(schema_selection_failure(Id,Reason)) :- uint(Id),
     memberchk(Reason,[unresolved,private,wrong_kind,ambiguous,selected_without_helper]).

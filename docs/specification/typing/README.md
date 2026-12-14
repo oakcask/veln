@@ -487,7 +487,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 44 reader](typing-facts-v44.pl) reads `typing_facts(44).` followed
+The [version 45 reader](typing-facts-v45.pl) reads `typing_facts(45).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -1367,6 +1367,17 @@ invocation effects. The ordinary call comparison checks the parameters,
 result, admission and row; `target_schema_callable` checks the selected
 named target role. This comparison does not check codec execution, schema
 eligibility, or generation of the declaration's record.
+
+### Selected schema step decoder calls
+
+For a selected generated binary step decoder, `schema_callable` uses
+`step,binary` and supplies the record from the declaration's `DecodeStep`
+payload. A same-prefixed ordinary function does not supply this fact.
+`schema_binary_decode` derives the two ordered contexts `ByteView` and
+`ByteOffset` and the `DecodeStep<Record>` result. The direct-call checker
+compares the result, argument contexts, admission, and empty invocation row,
+including refusals with independently comparable operand types. It leaves
+schema eligibility and decoding behavior outside this comparison.
 
 ### Contextual local constructors
 
