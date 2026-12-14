@@ -783,8 +783,11 @@ local alias of the whole parameter, and the read can select an alias of the
 same root whose declared type agrees with the parameter's domain. An alias's
 wider declaration cannot enlarge the seed. The check requires a successful
 body, irrefutable payload patterns, and no enclosing match on the same root.
-It does not derive the declaration type of a catch-all binding or start from
-an inferred local root.
+For a binding catch-all of the whole parameter, `bind_whole` gives the new
+binding the computed residual. A read of that key in the same arm is checked
+against this result, not against the full parameter type or a retained binding
+observation. The checker does not derive catch-all bindings of field paths or
+start from an inferred local root.
 The checker stores at most eight distinct known roots per nested scope, then
 leaves that scope unmodeled.
 
