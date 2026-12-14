@@ -442,7 +442,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 25 reader](typing-facts-v25.pl) reads `typing_facts(25).` followed
+The [version 26 reader](typing-facts-v26.pl) reads `typing_facts(26).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -620,8 +620,21 @@ spelling. Selection alone does not imply successful instantiation.
 `value_instance(Id,Arguments,Callable)` records the ordered ordinary arguments
 and entire callable type of a committed generic value, not the result of a
 call. The two records are independent: a builtin has no source declaration,
-and a monomorphic reference needs no instance. Module initializers and handler bodies have structure
-but no function-body observations.
+and a monomorphic reference needs no instance. Module initializers still have
+structure but no body observations.
+
+`handler_clause(Owner,Effect,Operation,Result,Failed)` begins an observed
+operation clause, followed by one `root(Owner,expr,Id)` and its expression
+observations. The resolved operation supplies the nominal identity and
+result type before checking the clause body. `Failed` records the clause's
+body or retained-effect failure, not success of the whole handler declaration.
+An unresolved operation or a clause with invalid argument bindings retains
+only the tree. Clause owners are not callable or private signature slots.
+
+At a clause root the ordinary expression rules, including `check_synth`,
+compare against the operation's declared result. These checks do not compare
+handler parameter reads without declaration keys, exhaustiveness of the
+handler declaration or evaluations of handler clauses.
 
 The corpus enumerates tracked `case.toml` markers and `.veln` files under
 `examples/`, `crates/veln-cli/tests/toolchain_cases/` and

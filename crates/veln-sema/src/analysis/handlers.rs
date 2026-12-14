@@ -371,6 +371,48 @@ fn clause_body_analysis(
     effect: &EffectSignature,
     environment: &TypeEnvironment,
 ) -> HandlerAnalysis {
+    checked_clause_body(
+        handler,
+        clause,
+        operation,
+        signature,
+        environment,
+        |_| {},
+        |checker| {
+            let mut diagnostics = std::mem::take(&mut checker.diagnostics);
+            diagnostics.extend(clause_effect_diagnostics(
+                handler, clause, operation, signature, effect, checker,
+            ));
+            let mut checked_call_types = crate::semantic_model::CheckedCallTypes::new();
+            if !checker.checked_call_types.is_empty() {
+                checked_call_types.insert(
+                    (
+                        handler.package_name.clone(),
+                        handler.module_name.clone(),
+                        synthetic_clause_function_name(handler, clause),
+                    ),
+                    std::mem::take(&mut checker.checked_call_types),
+                );
+            }
+            HandlerAnalysis {
+                diagnostics,
+                checked_call_types,
+            }
+        },
+    )
+}
+
+// Both the production check and the typing oracle use these exact operation
+// argument bindings and the declared-result obligation.
+fn checked_clause_body<T>(
+    handler: &HandlerDecl,
+    clause: &HandlerOperationClauseDecl,
+    operation: &EffectOperationSignature,
+    signature: &HandlerSignature,
+    environment: &TypeEnvironment,
+    start: impl FnOnce(&mut FunctionChecker<'_>),
+    finish: impl FnOnce(&mut FunctionChecker<'_>) -> T,
+) -> T {
     let synthetic = synthetic_clause_function(handler, clause, operation);
     let mut variant_diagnostics = VariantDiagnosticInterner::default();
     let mut checker = FunctionChecker::for_synthetic_declaration(
@@ -378,27 +420,60 @@ fn clause_body_analysis(
         environment,
         &mut variant_diagnostics,
     );
+    start(&mut checker);
     admit_clause_bindings(&mut checker, handler, clause, operation, signature);
     check_clause_result(&mut checker, clause, operation);
-    let mut diagnostics = std::mem::take(&mut checker.diagnostics);
-    diagnostics.extend(clause_effect_diagnostics(
-        handler, clause, operation, signature, effect, &checker,
-    ));
-    let mut checked_call_types = crate::semantic_model::CheckedCallTypes::new();
-    if !checker.checked_call_types.is_empty() {
-        checked_call_types.insert(
-            (
-                synthetic.package_name.clone(),
-                synthetic.module_name.clone(),
-                synthetic.name.clone().unwrap_or_default(),
-            ),
-            std::mem::take(&mut checker.checked_call_types),
-        );
+    finish(&mut checker)
+}
+
+#[cfg(feature = "typing-oracle")]
+pub(crate) fn observe_clause(
+    handler: &HandlerDecl,
+    clause: &HandlerOperationClauseDecl,
+    environment: &TypeEnvironment,
+    observations: crate::typing_oracle::observations::Body,
+) -> Option<crate::typing_oracle::observations::Clause> {
+    use crate::typing_oracle::observations::{Clause, ObservedType};
+    let signature = declarations::declaration_signature(handler, environment)?;
+    if signature.declaration_span != handler.span {
+        return None;
     }
-    HandlerAnalysis {
-        diagnostics,
-        checked_call_types,
+    let UserEffectPathResolution::Found(effect) = environment.resolve_user_effect_path_in_owner(
+        &handler.effect,
+        handler.module_name.as_deref(),
+        handler.package_name.as_deref(),
+    ) else {
+        return None;
+    };
+    let name = clause.operation.as_ref()?;
+    let operation = effect.operations.iter().find(|op| &op.name == name)?;
+    let result = ObservedType::ground(&operation.return_type)?;
+    // An invalid clause's parameter list cannot furnish a typed body scope.
+    if !clause_binding_diagnostics(clause, operation, signature, effect).is_empty() {
+        return None;
     }
+    let body = checked_clause_body(
+        handler,
+        clause,
+        operation,
+        signature,
+        environment,
+        |checker| checker.start_observation(observations),
+        |checker| {
+            let mut body = checker.finish_observation();
+            body.failed |=
+                clause_effect_diagnostics(handler, clause, operation, signature, effect, checker)
+                    .iter()
+                    .any(|d| d.severity == Severity::Error);
+            body
+        },
+    );
+    Some(Clause {
+        effect: signature.effect.clone(),
+        operation: name.clone(),
+        result,
+        body,
+    })
 }
 
 fn admit_clause_bindings(

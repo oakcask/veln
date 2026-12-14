@@ -1249,7 +1249,8 @@ expression. Handler context parameters are in lexical scope for each clause.
 A handler declaration is rejected when an operation clause is missing,
 repeated, names an operation absent from the handled effect, binds the wrong
 number of operation parameters, or repeats a clause binding. A clause body
-must return the operation result type and must not retain the handled effect.
+must [return the operation result type (`check_synth`)](typing/README.md#local-expression-certificates)
+and must not retain the handled effect.
 A public handler must declare every other effect retained by its clauses. A
 private handler infers retained effects from its clauses. Declared handler
 effect lists are canonical, unordered, and duplicate-free.

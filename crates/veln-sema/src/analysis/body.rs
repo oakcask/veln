@@ -42,22 +42,10 @@ pub(crate) fn observe_body(
 ) -> crate::typing_oracle::observations::Body {
     let mut checker =
         FunctionChecker::for_source_declaration(function, environment, variant_diagnostics);
-    checker.observations = Some(Box::new(observations));
+    checker.start_observation(observations);
     checker.check_body();
     checker.check_unavailable_constructor_patterns();
-    let mut body = checker.observations.take().unwrap();
-    body.finish(&checker.checked_call_types);
-    for effect in &checker.inferred_effects {
-        body.effects
-            .entry(effect.node_id)
-            .or_default()
-            .push(effect.effect.clone());
-    }
-    body.failed = checker
-        .diagnostics
-        .iter()
-        .any(|d| d.severity == Severity::Error);
-    *body
+    checker.finish_observation()
 }
 
 pub(crate) struct FunctionBodyAnalysis {
@@ -198,6 +186,32 @@ pub(in crate::analysis) struct FunctionChecker<'a> {
     defer_blocks: Vec<SourceSpan>,
     refined_match_domains: adt_and_match::RefinedMatchDomainCache,
     variant_diagnostics: &'a mut VariantDiagnosticInterner,
+}
+
+#[cfg(feature = "typing-oracle")]
+impl FunctionChecker<'_> {
+    pub(super) fn start_observation(
+        &mut self,
+        observations: crate::typing_oracle::observations::Body,
+    ) {
+        self.observations = Some(Box::new(observations));
+    }
+
+    pub(super) fn finish_observation(&mut self) -> crate::typing_oracle::observations::Body {
+        let mut body = self.observations.take().expect("started observation");
+        body.finish(&self.checked_call_types);
+        for effect in &self.inferred_effects {
+            body.effects
+                .entry(effect.node_id)
+                .or_default()
+                .push(effect.effect.clone());
+        }
+        body.failed = self
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == Severity::Error);
+        *body
+    }
 }
 
 struct TransparentAliasGroup {
