@@ -1468,8 +1468,10 @@ test(local_constructors) :-
     assertion(sub_string(Without,_,_,_,"contextual call: 2")),
     assertion(sub_string(Without,_,_,_,"contextual name: 1")).
 
-test(local_constructor_corruption, [forall(member(What,[tag,phantom,effects,hint])),
-     throws(error(invalid_certificate(test,_,constructor(_,_,_)),_))]) :-
+test(local_constructor_corruption, [forall(member(What-Error,[
+        tag-nullary_constructor(_,_,_,_), phantom-nullary_constructor(_,_,_,_),
+        effects-nullary_constructor(_,_,_,_), hint-constructor(_,_,_)])),
+     throws(error(invalid_certificate(test,_,Error),_))]) :-
     source_constructors(Facts),
     ( What == hint ->
         selectchk(node(F,I,string,[],string,string,[]),Facts,node(F,I,string,[],int,string,[]),Changed)
@@ -1569,6 +1571,29 @@ test(corrupt_inferred_constructor_target,
     inferred_constructor_facts(Facts),
     selectchk(node(F,N,name(['Pair','Build']),[],none,none,[]),Facts,
         node(F,N,name(['Pair','Build']),[],none,int,[]),Corrupt),
+    certificate(Corrupt,_).
+
+selected_nullary_facts(Facts) :-
+    module_facts("type State\n Ready\n Closed\nend\ntype Other\n Ready\nend\nfn fixed() -> State\n let picked = State::Ready\n picked\nend\nfn contextual() -> Option<Int>\n None\nend\nfn rejected() -> State\n Other::Ready\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(selected_nullary_certificates) :-
+    selected_nullary_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized name: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual name: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible name: 1")).
+
+test(corrupt_nullary_selection,
+    [throws(error(invalid_certificate(test,_,nullary_constructor(_,_,_,_)),_))]) :-
+    selected_nullary_facts(Facts),
+    selectchk(selected_constructor(N,resolved('State'),'State','Ready'),Facts,
+              selected_constructor(N,resolved('Other'),'Other','Ready'),Corrupt),
+    certificate(Corrupt,_).
+
+test(corrupt_nullary_admission,
+    [throws(error(invalid_certificate(test,_,root(name(_),_,rejected,failed(false))),_))]) :-
+    selected_nullary_facts(Facts),
+    selectchk(signature(F,rejected,[],T,[],true),Facts,
+              signature(F,rejected,[],T,[],false),Corrupt),
     certificate(Corrupt,_).
 
 test(constructors_from_source) :-

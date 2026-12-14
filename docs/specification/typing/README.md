@@ -977,6 +977,17 @@ incomplete context, other owners and wrong arity remain unsupported. In
 particular, checked Core can reject arity after a body has retained a
 constructor type.
 
+### Selected nullary constructors
+
+A selected nullary name supplies the owner and tag. For a nongeneric source
+ADT its declaration fixes the empty argument list; otherwise a complete
+expectation of the selected ADT supplies the type arguments. The existing
+`synth_source_constructor` and `synth_constructor` rules derive the retained
+singleton and empty effect row without reading the observed result as input.
+The assignment check at a declared tail distinguishes different owners even
+when they declare the same tag. Names with ambiguous selection, unavailable
+source descriptors or incomplete generic arguments remain unmodeled.
+
 ### Inferred payload constructors
 
 `inferred_option_some` takes the `Some` operand as its sole type argument.

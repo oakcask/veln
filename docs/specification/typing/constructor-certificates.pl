@@ -1,4 +1,4 @@
-:- module(constructor_certificates, [constructor_node/5,check_constructor/7,check_inferred_constructor/7,check_projected_some/6]).
+:- module(constructor_certificates, [constructor_node/5,check_constructor/7,check_inferred_constructor/7,check_projected_some/6,check_selected_nullary/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').
@@ -7,9 +7,8 @@
 % singleton. Never classify an ordinary invocation or reference by spelling.
 constructor_node(Index,node(F,Id,K,Children,E,A,_),Base,V,Args) :-
     E = adt(_,_,_),
-    ( K == call, Children = [C|Args], \+ trie_lookup(Index,decision(Id),_),
-      trie_lookup(Index,node(C),value(F,name(Path),_,_))
-    ; K = name(Path), Children = [], Args = [], \+ trie_lookup(Index,reference(Id),_) ),
+    K == call, Children = [C|Args], \+ trie_lookup(Index,decision(Id),_),
+    trie_lookup(Index,node(C),value(F,name(Path),_,_)),
     observed_type(E,Base), type_term(Base),
     constructor_path(Index,Base,Path,A,V).
 
@@ -38,6 +37,28 @@ check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),
         ; Failed == true -> Status = incompatible_payload
         ; invalid(Path,Id,payloads(V,Ts,Actuals)) )
     ; Status = unsupported ).
+
+% Selection precedes synthesis. The declaration fixes the arity; a complete
+% matching context may fix type parameters but never selects the owner here.
+check_selected_nullary(Rules,I,Path,node(_,N,name(_),[],E,A,Effects),Failed,Status) :-
+    ( trie_lookup(I,selected_constructor(N),Selection),
+      nullary_environment(I,Selection,E,Env,V),
+      once(derive(Rules,synth(Env,construct(V,[]),Result,row([],[])),_)) ->
+        ( observed_type(A,Result), Effects == [] ->
+            ( E == none -> Status = synthesized ; Status = contextual )
+        ; A == none, Failed == true -> Status = missing
+        ; invalid(Path,N,nullary_constructor(Selection,Result,A,Effects)) )
+    ; Status = unsupported ).
+
+nullary_environment(_,selected(builtin,Name,V),E,base(Base),V) :-
+    observed_type(E,Expected), variant_base(Expected,Base),
+    Base = adt(builtin,Name,_), type_term(Base).
+nullary_environment(I,selected(resolved(Id),_,V),E,source(Base,D),V) :-
+    trie_lookup(I,payloads(Id,V),D), D = descriptor(Id,V,_,Bs,[]),
+    ( Bs == [] -> Base = adt(owner(resolved,Id),Id,[])
+    ; observed_type(E,Expected), variant_base(Expected,Base),
+      Base = adt(owner(resolved,Id),Id,_), type_term(Base) ),
+    modeled_feature(source_payloads(Base,D)).
 
 % A projected context guides the payload, but a successful contribution
 % supplies the type argument. Never use a rolled-back/recovered singleton.
