@@ -8,7 +8,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v25.pl').
+:- use_module('typing-facts-v26.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -42,6 +42,7 @@ generate(Depth,Seed) :-
     check_committed_match_programs(Rules),
     check_perform_programs(Rules),
     check_handler_programs(Rules),
+    check_clause_programs(Rules),
     check_handler_block_programs(Rules),
     check_private_explicit_programs(Rules),
     check_private_conditional_programs(Rules),
@@ -58,6 +59,16 @@ generate(Depth,Seed) :-
     check_value_variance_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
+
+check_clause_programs(Rules) :-
+    forall(member(Kind-Text,[int-"7",bool-"false"]),
+        ( once(derive(Rules,synth([],literal(Kind),T,row([],[])),_)),
+          ( once(derive(Rules,assignable(T,int),_)) -> Failed = false ; Failed = true ),
+          format(string(Source),'effect Sample~n\tvalue() -> Int~nend~n~nhandler sample() for Sample~n\tvalue() => ~s~nend~n',[Text]),
+          ( observe(Source,Failed,Facts),
+            memberchk(handler_clause(F,'Sample',value,int,Failed),Facts),
+            memberchk(root(F,expr,N),Facts), memberchk(node(F,N,Kind,[],int,T,[]),Facts) -> true
+          ; throw(error(generated_clause_result_mismatch(T,Source),_)) ) )).
 
 check_callsite_programs(Rules) :-
     once(derive(Rules,callsite_type(Location),_)),

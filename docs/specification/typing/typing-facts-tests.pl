@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v25.pl').
+:- use_module('typing-facts-v26.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -46,10 +46,13 @@ committed_match_facts(Facts,Caller,Before,After) :-
     assertion(Committed == [Before-int,After-int]),
     assertion(\+ memberchk(Rejected-_,Committed)).
 
+handler_clause_facts(Facts) :-
+    module_facts("effect Sample\n value(x: Int) -> Int\nend\nhandler good() for Sample\n value(x) => 1\nend\nhandler wrong_result() for Sample\n value(x) => false\nend\nhandler wrong_arity() for Sample\n value() => 7\nend\nhandler unknown() for Sample\n absent(x) => 8\nend\n",Facts).
+
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(24).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(25).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -57,6 +60,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[],[variant(b,[parameter(0)])])).", "fact(node(1,2,int,[],int,parameter(0),[])).",
         "fact(node(1,2,int,[],int,int)).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
+        "fact(handler_clause(1,'',operation,int,false)).",
+        "fact(handler_clause(1,effect,operation,none,false)).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
         "fact(external_signature(1,'',f,[],int,[])).",
         "fact(declaration_owner(1,std,'')).", "fact(declaration_owner(-1,std,'std::prelude')).",
@@ -84,7 +89,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v25,_),_))]) :-
+        throws(error(domain_error(typing_facts_v26,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -94,10 +99,19 @@ test(escaped_atoms) :-
 handler_entry_facts(Facts) :-
     module_facts("effect Supply\n value() -> Int\nend\neffect Request\n value() -> Int\nend\nhandler supply(value: Int) for Supply\n value() => value\nend\nhandler request() for Request effects [Supply]\n value() => perform Supply::value()\nend\nfn flat() -> Int\n handle perform Request::value() with\n  supply(42),\n  request()\n end\nend\nfn wrong() -> Int\n handle 0 with supply()\nend\n", Facts).
 
+test(resolved_handler_clause_observations) :-
+    handler_clause_facts(Facts),
+    findall(F-K-A-D, (member(handler_clause(F,'Sample',value,int,D),Facts),
+                     memberchk(root(F,expr,N),Facts), memberchk(node(F,N,K,[],int,A,[]),Facts)),Resolved),
+    assertion(Resolved = [_-int-int-false,_-bool-bool-true]),
+    findall(F,member(node(F,_,int,[],none,none,[]),Facts),Unresolved),
+    assertion(Unresolved = [_,_]),
+    assertion(\+ member(signature(_,_,_,_,_,_),Facts)).
+
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(25).'),
+    with_output_to(string(Wire),(writeln('typing_facts(26).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -792,10 +806,23 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(25).'),
+    with_output_to(string(Text), (writeln('typing_facts(26).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
+
+test(check_handler_clause_result_obligation) :-
+    handler_clause_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"compatible int: 1")),
+    assertion(sub_string(Summary,_,_,_,"incompatible bool: 1")),
+    assertion(sub_string(Summary,_,_,_,"missing int: 2")).
+
+test(corrupt_handler_clause_body_status,
+        [throws(error(invalid_certificate(test,_,root(bool,int,rejected,failed(false))),_))]) :-
+    handler_clause_facts(Facts),
+    selectchk(handler_clause(F,'Sample',value,int,true),Facts,
+              handler_clause(F,'Sample',value,int,false),Changed),
+    certificate(Changed,_).
 
 handler_row_facts(Facts) :-
     module_facts("effect Supply\n value() -> Int\nend\neffect Request\n value() -> Int\nend\nhandler supply(x: Int) for Supply\n value() => x\nend\nhandler request() for Request effects [Supply]\n value() => perform Supply::value()\nend\nfn flat() -> Int\n handle perform Request::value() with\n  supply(42),\n  request()\n end\nend\nfn reverse_order() -> Int effects [Supply]\n handle perform Request::value() with\n  request(),\n  supply(42)\n end\nend\nfn outer_argument() -> Int effects [Supply]\n handle handle 0 with request() with supply(perform Supply::value())\nend\nfn wrong_type() -> Int\n handle 0 with supply(false)\nend\nfn wrong_arity() -> Int\n handle 0 with supply()\nend\nfn good_root() -> Int\n 1\nend\nfn bad_root() -> Int\n false\nend\n",Facts).

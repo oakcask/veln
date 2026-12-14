@@ -129,7 +129,11 @@ to selected declarations outside standalone sources and to richer
 construction expressions, and from bounded sequential handled blocks to
 conditional bodies and scope-dependent binding reads with independently
 derived rows.
-Handler execution and clause dispatch are not inputs to either comparison.
+[Resolved operation clauses](../specification/typing/README.md#observing-a-checked-function-body)
+provide observed expression trees and an independent result obligation.
+Expose their context and operation parameter keys for local reads, and check
+retained clause effects against their declaration. Handler execution and
+clause dispatch are not inputs to these comparisons.
 
 ## Recovery and holes
 
