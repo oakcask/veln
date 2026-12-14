@@ -57,6 +57,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,runtime_constructor(Id),Payloads)
     ; Fact = selected_constructor_alias(Id,Terminal) ->
         store(Index,Path,selected_constructor_alias(Id),Terminal)
+    ; Fact = exposed_constructor_payloads(Id,Types) ->
+        store(Index,Path,exposed_constructor_payloads(Id),Types)
     ; Fact = projected_constructor(Id,Committed) ->
         store(Index,Path,projected_constructor(Id),Committed)
     ; Fact = schema_callable(Id,Identity,Direction,Format,Record) ->

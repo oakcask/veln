@@ -23,12 +23,18 @@ selected_fixed_descriptor(I,N,Base,V,D) :-
     ( trie_lookup(I,runtime_constructor(N),Wire), maplist(observed_type,Wire,Payloads)
     ; \+ trie_lookup(I,payloads(Id,V),_),
       trie_lookup(I,selected_constructor_alias(N),Terminal), Terminal \== Id,
-      trie_lookup(I,payloads(Terminal,V),descriptor(Terminal,V,_,[],Payloads)),
-      maplist(scalar_alias_payload,Payloads) ),
+      trie_lookup(I,payloads(Terminal,V),descriptor(Terminal,V,_,[],Declared)),
+      alias_payloads(I,N,Declared,Payloads) ),
     D = descriptor(Id,V,Self,[],Payloads).
 
-% A nominal payload can itself need the prelude exposure projection.
-scalar_alias_payload(T) :- modeled_feature(literal(T)).
+% Copying a terminal descriptor is sufficient only for scalar payloads.
+% Take the other types from the selected exposure, not from the expression.
+alias_payloads(_,_,Declared,Declared) :- maplist(modeled_scalar,Declared), !.
+alias_payloads(I,N,Declared,Payloads) :-
+    trie_lookup(I,exposed_constructor_payloads(N),Raw),
+    same_length(Declared,Raw), maplist(observed_type,Raw,Payloads).
+
+modeled_scalar(T) :- modeled_feature(literal(T)).
 
 environment(I,N,B,V,source(B,D)) :-
     selected_fixed_descriptor(I,N,B,V,D), !,
