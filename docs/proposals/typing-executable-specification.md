@@ -81,9 +81,9 @@ projects without increasing the counted sources or expressions. In the nominal
 private-result example the shared projection loses four independently checked
 scalar result slots; explain or restore those witnesses before switching it. Extend selected
 collection query checks to missing or incompatible operands and dictionary
-queries. Extend fixed nominal invocation rows to labels without a local
-selected effect witness, and cover open rows when facts identify their owners
-and binders. Keep calls without an identified declaration distinct from
+queries. Extend [fixed nominal invocation rows](../specification/typing/README.md#direct-calls)
+to inferred effects and separately justified additions to written rows. Cover
+open rows when facts identify their owners and binders. Keep calls without an identified declaration distinct from
 checked direct calls. Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations),
 [time](../specification/typing/README.md#fixed-time-invocations), and
 [string concatenation](../specification/typing/README.md#fixed-string-concatenation)

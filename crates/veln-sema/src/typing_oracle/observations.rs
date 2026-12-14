@@ -228,6 +228,7 @@ pub struct Body {
     pub(crate) clause_parameters: Vec<(String, String, Option<ObservedType>)>,
     pub result: Option<ObservedType>,
     pub signature_effects: Vec<String>,
+    pub declared_nominal_row: Option<DeclaredNominalRow>,
     pub failed: bool,
     declarations: Arc<Declarations>,
     observed_source: Option<(SourcePath, Option<String>)>,
@@ -517,12 +518,58 @@ pub fn observe(module: &SurfaceModule) -> Vec<Body> {
     observe_module(module).1
 }
 
+/// A closed written row whose nominal labels resolve in the declaration owner.
+pub struct DeclaredNominalRow {
+    pub builtin: Vec<String>,
+    pub nominal: Vec<String>,
+}
+
+fn declared_nominal_row(
+    environment: &TypeEnvironment,
+    function: &Function,
+    signature_effects: &[String],
+) -> Option<DeclaredNominalRow> {
+    if function.effect_binder.is_some() {
+        return None;
+    }
+    let mut builtin = BTreeSet::new();
+    let mut nominal = BTreeSet::new();
+    for label in function.effects.as_ref()? {
+        if label.starts_with("...") {
+            return None;
+        }
+        if crate::effects::KNOWN_EFFECT_LABELS.contains(&label.as_str()) {
+            builtin.insert(label.clone());
+        } else {
+            let segments = label.split("::").map(str::to_owned).collect::<Vec<_>>();
+            let effect = environment.user_effect_path_in_owner(
+                &segments,
+                function.module_name.as_deref(),
+                function.package_name.as_deref(),
+            )?;
+            if crate::effects::KNOWN_EFFECT_LABELS.contains(&effect.qualified_name.as_str()) {
+                return None;
+            }
+            nominal.insert(effect.qualified_name.clone());
+        }
+    }
+    // The finalized declaration may include effects not written in the row.
+    // Those additions are not evidence of a fully written closed row.
+    let observed = signature_effects.iter().collect::<BTreeSet<_>>();
+    let resolved = builtin.iter().chain(&nominal).collect::<BTreeSet<_>>();
+    (!nominal.is_empty() && observed == resolved).then(|| DeclaredNominalRow {
+        builtin: builtin.into_iter().collect(),
+        nominal: nominal.into_iter().collect(),
+    })
+}
+
 /// Signature inputs for a selected function outside the observed source.
 pub struct ExternalSignature {
     pub index: usize,
     pub parameters: Vec<Option<ObservedType>>,
     pub result: ObservedType,
     pub effects: Vec<String>,
+    pub declared_nominal_row: Option<DeclaredNominalRow>,
 }
 
 /// A checked handler clause, not a callable declaration.
@@ -778,6 +825,8 @@ impl<'a> PreparedObservation<'a> {
             body.parameters = parameters(function, signature);
             body.result = ObservedType::ground(&signature.return_type);
             body.signature_effects = signature.effects.clone();
+            body.declared_nominal_row =
+                declared_nominal_row(environment, function, &signature.effects);
         }
         (index, body)
     }
@@ -799,6 +848,11 @@ impl<'a> PreparedObservation<'a> {
                 parameters,
                 result,
                 effects: signature.effects.clone(),
+                declared_nominal_row: declared_nominal_row(
+                    &self.environment,
+                    function,
+                    &signature.effects,
+                ),
             })
     }
 }

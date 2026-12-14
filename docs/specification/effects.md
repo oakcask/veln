@@ -41,7 +41,9 @@ This page specifies effect labels and compiler-known effectful calls.
 The [row comparison (`row_inclusion`, `substitute_bound`, `call_row`)](typing/README.md#effect-rows) checks inclusion,
 substitution and call bounds over a finite set of resolved labels and tails.
 The [direct call rules `synth_direct` and `synth_direct_effects`](typing/README.md#direct-calls) also
-check invocation effects separately from argument evaluation.
+check invocation effects separately from argument evaluation. For a fixed
+call with a closed written nominal row, they can use resolved labels from the
+selected declaration without observing its body.
 
 Implemented effect labels are:
 

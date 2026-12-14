@@ -1,0 +1,7 @@
+pub effect Log
+	write(value: Int) -> Int
+end
+
+pub fn show(value: Int) -> Int effects [Log, stdio]
+	value
+end
