@@ -1601,9 +1601,14 @@ an empty mask.
 `synth_perform` checks an already resolved operation's arity and argument
 types. `perform_result` supplies the declared result and the operation's
 nominal effect even when an isolated argument list is refused. The checker
-compares that row to the retained effect only outside enclosing handler and
-invocation contexts, where the effect cannot be removed by an outer decision.
-It leaves incomplete operation signatures and unsupported comparisons open.
+compares that row directly outside enclosing handler and invocation contexts.
+Inside the [resolved handled body](#fixed-calls-inside-a-resolved-handler-body)
+of a successfully checked function or clause, it uses the same selected mask
+and `residual_empty`, `residual_covered`, and `residual_needed` to compare the
+operation's retained contribution. It does not use this comparison for
+construction arguments, deferred computations, or operands of an enclosing
+invocation. Incomplete operation signatures and other enclosing contexts remain
+unsupported.
 Runtime dispatch is not proved by this check.
 
 ## Ordered handler applications
