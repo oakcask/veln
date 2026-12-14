@@ -11,6 +11,7 @@
 :- use_module('arm-read-certificates.pl', [index_parameter_roots/3]).
 :- use_module('perform-certificates.pl', [mark_effect_children/2]).
 :- use_module('operator-certificates.pl').
+:- use_module('propagation-certificates.pl',[check_try/7]).
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
@@ -92,6 +93,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_variance_programs(Observer,Rules),
     check_propagation_programs(Observer,Rules),
     check_projection_programs(Observer,Rules),
+    check_literal_propagation_programs(Observer,Rules),
     check_fixed_constructor_programs(Observer,Rules),
     check_runtime_constructor_programs(Observer,Rules),
     check_constructor_alias_programs(Rules),
@@ -892,6 +894,24 @@ check_projection_programs(Observer,Rules) :-
           ( observe(Observer,Source,Failed,Facts),
             ( Failed == true ; memberchk(node(_,_,try,_,none,T,[]),Facts) ) -> true
           ; throw(error(generated_projection_mismatch(Raw,Source),_)) ) )).
+
+check_literal_propagation_programs(Observer,Rules) :-
+    findall(K,derive(Rules,propagation_operand(literal(K),refused),_),Kinds),
+    length(Kinds,5),
+    forall(member(K,Kinds),
+        ( propagation_literal(K,Text),
+          format(string(Source),'fn sample() -> Result<Int, String>~n\tlet _ = ~s?~n\tOk(0)~nend~n',[Text]),
+          ( observe(Observer,Source,true,Facts), memberchk(signature(F,sample,[],R,[],true),Facts),
+            Node = node(F,_,try,_,none,none,[]), memberchk(Node,Facts),
+            setup_call_cleanup(trie_new(I),
+                ( index_calls(I,generated,Facts),
+                  check_try(Rules,I,generated,Node,R,true,incompatible_propagation) ),
+                trie_destroy(I)) -> true
+          ; throw(error(generated_literal_propagation_mismatch(K,Source),_)) ) )).
+
+propagation_literal(K,Text) :- scalar(K,_,Text).
+propagation_literal(float,"1.5").
+propagation_literal(unit,"()").
 
 % The selected source-less declaration supplies the fixed payloads. A
 % changed operand must be refused even if the checker retains the singleton.

@@ -17,6 +17,12 @@ check_try(Rules,Index,Path,node(F,Id,try,Children,E,A,Effects),Return,Failed,Sta
     ( Decision == forbidden ->
         ( Failed == true -> Status = forbidden_propagation
         ; invalid(Path,Id,deferred_propagation) )
+    ; E == none, Effects == [], Children = [Literal],
+      trie_lookup(Index,node(Literal),value(F,K,none,Raw)), Raw \== none,
+      once(derive(Rules,propagation_operand(literal(K),refused),_)) ->
+        ( \+ observed_type(Raw,K) -> invalid(Path,Id,literal_operand(K,Raw))
+        ; Failed == true, A == none -> Status = incompatible_propagation
+        ; invalid(Path,Id,non_result_literal(K,Failed,A)) )
     ; A == none -> Status = missing
     ; Children = [Child], Effects == [], trie_lookup(Index,node(Child),value(F,_,Hint,Actual)) ->
         ( observed_type(Actual,R), type_term(R), once(derive(Rules,synth([],try(R),T,row([],[])),_)) ->

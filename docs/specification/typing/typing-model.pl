@@ -116,6 +116,8 @@ outcome(Rules, Goal, Outcome) :-
     ; ground(Goal), Goal = propagation_scope(Scope,Decision), modeled_feature(propagation_scope),
       memberchk(Scope,[ordinary,deferred]), memberchk(Decision,[permitted,forbidden]) ->
         decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = propagation_operand(literal(K),Decision),
+      modeled_feature(literal(K)), memberchk(Decision,[accepted,refused]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = recovered_argument(A,B,_,_,_,_),
       modeled_feature(literal(A)), modeled_feature(literal(B)) ->
         ( A == B -> Outcome = unmodeled ; decide(Rules,Goal,Outcome) )

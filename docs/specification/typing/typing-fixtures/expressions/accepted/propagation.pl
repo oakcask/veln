@@ -7,3 +7,4 @@ synth(propagate(adt(owner(p,m),state,[])),try(adt(builtin,'Result',[int,singleto
 propagation_scope(ordinary,permitted).
 propagation_scope(deferred,forbidden).
 synth([],try(singleton(adt(builtin,'Result',[unit,int]),'Err')),unit,row([],[])).
+propagation_operand(literal(int),refused).

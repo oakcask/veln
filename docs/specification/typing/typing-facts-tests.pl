@@ -2092,6 +2092,22 @@ test(propagation_from_source) :-
     assertion(sub_string(Summary,_,_,_,"synthesized try: 1")),
     assertion(sub_string(Summary,_,_,_,"incompatible_propagation try: 1")).
 
+literal_propagation_facts(Facts) :-
+    module_facts("fn refused() -> Result<Int, String>\n let value = 1?\n Ok(0)\nend\nfn accepted(x: Result<Int, String>) -> Result<Int, String>\n let value = x?\n Ok(value)\nend\nfn hinted() -> Result<Int, String>\n let value: Int = 1?\n Ok(0)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(non_result_literal_propagation) :-
+    literal_propagation_facts(Facts), certificate(Facts,Summary),
+    forall(member(Row,["incompatible_propagation try: 1", "synthesized try: 1",
+                      "unsupported try: 1"]),assertion(sub_string(Summary,_,_,_,Row))).
+
+test(corrupt_non_result_literal_propagation,
+    [forall(member(Failed-Actual,[true-int,false-none])),
+     throws(error(invalid_certificate(test,_,non_result_literal(int,_,_)),_))]) :-
+    literal_propagation_facts(Facts),
+    selectchk(signature(F,refused,[],R,[],true),Facts,signature(F,refused,[],R,[],Failed),WithBody),
+    selectchk(node(F,N,try,C,none,none,[]),WithBody,node(F,N,try,C,none,Actual,[]),Changed),
+    certificate(Changed,_).
+
 contextual_propagation_facts(Facts,F,N,Cs,Base,Success) :-
     module_facts("type State\n Ready\n Closed\nend\nfn input() -> Result<State::Ready, String>\n Ok(Ready)\nend\nfn sample() -> Result<State, String>\n Ok(input()?)\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
     Base = adt(resolved('State'),'State',[]), Success = singleton(Base,'Ready'),
