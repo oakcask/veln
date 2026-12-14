@@ -168,7 +168,7 @@ check_callsite_programs(Observer,Rules) :-
           ; throw(error(generated_callsite_mismatch(T,Source),_)) ) )).
 
 check_delayed_vector_programs(Observer,Rules) :-
-    forall((scalar(K,Name,_), member(Mode,[annotation,tail])),
+    forall((scalar(K,Name,_), member(Mode,[annotation,tail,fixed_call,explicit_call])),
         ( T = adt(builtin,'Vec',[K]), once(derive(Rules,delayed_vector_context(T),_)),
           delayed_vector_source(Mode,Name,Source),
           ( observe(Observer,Source,false,Facts), memberchk(signature(F,sample,[],R,[],false),Facts),
@@ -184,6 +184,10 @@ delayed_vector_source(annotation,Name,Source) :-
     format(string(Source),'fn sample() -> ()~n\tlet values = []~n\tlet fixed: Vec<~s> = values~n\t()~nend~n',[Name]).
 delayed_vector_source(tail,Name,Source) :-
     format(string(Source),'fn sample() -> Vec<~s>~n\tlet values = []~n\tvalues~nend~n',[Name]).
+delayed_vector_source(fixed_call,Name,Source) :-
+    format(string(Source),'fn keep(values: Vec<~s>, tag: Bool) -> Vec<~s>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tkeep(values, true)~n\t()~nend~n',[Name,Name]).
+delayed_vector_source(explicit_call,Name,Source) :-
+    format(string(Source),'fn keep<T>(values: Vec<T>, tag: Bool) -> Vec<T>~n\tvalues~nend~n~nfn sample() -> ()~n\tlet values = []~n\tlet kept = keep<~s>(values, false)~n\t()~nend~n',[Name]).
 
 check_completed_argument_programs(Observer,Rules) :-
     forall(member(T-Text,[int-"Int",string-"String"]),

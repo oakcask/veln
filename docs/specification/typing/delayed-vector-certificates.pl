@@ -1,8 +1,8 @@
 :- module(delayed_vector_certificates,[index_delayed_vectors/2,check_delayed_vector/7]).
-:- use_module('direct-calls.pl',[explicit/2]).
+:- use_module('direct-calls.pl',[explicit/2,check_call/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
-:- use_module('observed-types.pl',[observed_type/2]).
+:- use_module('observed-types.pl',[observed_type/2,declaration_binders/3]).
 
 % The preorder fact stream identifies the first read even when it is inside
 % an unsupported expression. Do not skip that read to use a later annotation.
@@ -13,6 +13,11 @@ vector_root(I,root(F,Kind,N),_,root(F,Kind,N)) :- !,
     trie_update(I,vector_last_root(F),N).
 vector_root(I,node(F,N,vec,[],none,_,_),root(F,let(binding(Key,_),none),N),none) :- !,
     trie_insert(I,delayed_vector_key(F,Key),N).
+vector_root(I,Call,root(F,Kind,N),none) :-
+    Call = node(F,N,call,[_|Args],none,_,_), !,
+    forall(( member(Arg,Args), trie_lookup(I,node(Arg),value(F,local(Key,_),_,_)),
+             trie_lookup(I,delayed_vector_key(F,Key),_) ),
+           trie_insert(I,vector_call_root(F,Arg),site(Kind,Call))).
 vector_root(I,node(F,N,local(Key,_),_,_,_,_),Root,none) :- !,
     ( trie_lookup(I,delayed_vector_key(F,Key),_),
       \+ trie_lookup(I,first_vector_read(F,Key),_) ->
@@ -24,12 +29,13 @@ check_delayed_vector(Rules,I,Path,node(F,N,vec,[],none,A,Effects),
                      body(F,Return,false,_),root(F,let(binding(Key,_),none),N),delayed_context) :-
     trie_lookup(I,signature(F),_),
     \+ trie_lookup(I,defer_line(N),true),
-    trie_lookup(I,first_vector_read(F,Key),read(Read,root(F,Use,Read))),
+    trie_lookup(I,first_vector_read(F,Key),read(Read,Root)),
     \+ trie_lookup(I,defer_line(Read),true),
-    vector_context(I,Use,F,Read,Return,T),
+    vector_context(Rules,I,Root,F,Read,Return,T,Consumer),
     adt(builtin,'Vec',[_]) = T,
     type_term(T),
-    once(derive(Rules,delayed_vector_context(T),_)), !,
+    once(derive(Rules,delayed_vector_context(T),_)),
+    confirm_consumer(Rules,I,Path,F,Return,Consumer), !,
     ( trie_lookup(I,completed_local(F,Key),Wire), observed_type(Wire,T),
       trie_lookup(I,node(Read),value(F,local(Key,_),Hint,Actual)),
       observed_type(Hint,T), observed_type(Actual,T),
@@ -37,9 +43,44 @@ check_delayed_vector(Rules,I,Path,node(F,N,vec,[],none,A,Effects),
     ; throw(error(invalid_certificate(Path,N,delayed_vector_context(Key,Read,T)),
         'Compare the completed vector with the first written context')) ).
 
-vector_context(_,let(binding(_,_),some(Text)),_,_,_,T) :- explicit(Text,T).
-vector_context(I,expr,F,Read,R,T) :-
+vector_context(_,_,root(F,let(binding(_,_),some(Text)),Read),F,Read,_,T,none) :-
+    explicit(Text,T).
+vector_context(_,I,root(F,expr,Read),F,Read,R,T,none) :-
     trie_lookup(I,vector_last_root(F),Read),
     \+ trie_lookup(I,inferred_result(F),true),
     observed_type(R,T),
     \+ sub_term(rigid(_,_),T).
+vector_context(Rules,I,none,F,Read,_,T,Call) :-
+    trie_lookup(I,vector_call_root(F,Read),site(Kind,Call)),
+    Call = node(F,N,call,[C|Args],none,_,_),
+    vector_call_position(I,F,N,Kind),
+    \+ trie_lookup(I,defer_line(N),true),
+    trie_lookup(I,decision(N),decision(_,some(D),_,_,_)),
+    trie_lookup(I,signature(D),signature(_,Params,RawReturn,_)),
+    \+ trie_lookup(I,inferred_result(D),true),
+    same_length(Params,Args), maplist(written_parameter(I,D),Params,Templates),
+    nth1(Position,Args,Read), nth1(Position,Templates,Template),
+    trie_lookup(I,node(C),value(F,Target,_,_)),
+    declaration_context(Rules,I,D,Target,RawReturn,Templates,Template,T),
+    \+ sub_term(rigid(_,_),T).
+
+written_parameter(I,D,param(Key,_,false,Wire),T) :-
+    \+ trie_lookup(I,omitted_parameter(D,Key),true), observed_type(Wire,T), type_term(T).
+
+% A committed instance must pass the invocation check below, but it is not
+% a source of context. Instantiate the declaration from the written list.
+declaration_context(_,I,D,name(_),_,_,T,T) :- \+ trie_lookup(I,binders(D),_).
+declaration_context(Rules,I,D,apply(Texts),RawReturn,Templates,Template,T) :-
+    trie_lookup(I,binders(D),binders(Names,none)),
+    maplist(explicit,Texts,Args), same_length(Names,Args), observed_type(RawReturn,Return),
+    declaration_binders(Names,[Return|Templates],Bs),
+    modeled_feature(ordered(Bs,Args,[Template])),
+    once(derive(Rules,instantiate(Bs,Args,Template,T),_)).
+
+vector_call_position(I,F,N,expr) :- trie_lookup(I,vector_last_root(F),Last), N \== Last.
+vector_call_position(_,_,_,let(binding(_,_),none)).
+
+confirm_consumer(_,_,_,_,_,none).
+confirm_consumer(Rules,I,Path,F,Return,Call) :-
+    Call = node(F,_,call,_,_,_,_),
+    check_call(Rules,I,Path,body(F,Return,false,none),Call,Status), Status == admitted.
