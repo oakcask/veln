@@ -14,18 +14,24 @@ constructor_node(I,node(F,N,call,[C|Args],E,_,_),Base,V,Args) :-
 selected_base(selected(builtin,Name,V),adt(builtin,Name,_),V).
 selected_base(selected(resolved(Id),_,V),adt(owner(resolved,Id),Id,_),V).
 
-% A source-less declaration supplies only the selected payload, not a
-% source variant universe or variance for other observations.
-runtime_descriptor(I,N,Base,V,D) :-
-    trie_lookup(I,runtime_constructor(N),Wire),
+% An exact selection supplies its own payload, not a variant universe or
+% variance. A declaration at the selected identity takes precedence.
+selected_fixed_descriptor(I,N,Base,V,D) :-
     trie_lookup(I,selected_constructor(N),selected(resolved(Id),_,V)),
     Base = adt(owner(resolved,Id),Id,[]),
-    maplist(observed_type,Wire,Payloads),
     Self = rigid(ref(owner(resolved,Id),'$self'),'$self'),
+    ( trie_lookup(I,runtime_constructor(N),Wire), maplist(observed_type,Wire,Payloads)
+    ; \+ trie_lookup(I,payloads(Id,V),_),
+      trie_lookup(I,selected_constructor_alias(N),Terminal), Terminal \== Id,
+      trie_lookup(I,payloads(Terminal,V),descriptor(Terminal,V,_,[],Payloads)),
+      maplist(scalar_alias_payload,Payloads) ),
     D = descriptor(Id,V,Self,[],Payloads).
 
+% A nominal payload can itself need the prelude exposure projection.
+scalar_alias_payload(T) :- modeled_feature(literal(T)).
+
 environment(I,N,B,V,source(B,D)) :-
-    runtime_descriptor(I,N,B,V,D), !,
+    selected_fixed_descriptor(I,N,B,V,D), !,
     modeled_feature(source_payloads(B,D)).
 environment(_,_,B,_,base(B)) :- B = adt(builtin,_,_).
 environment(Index,_,B,V,source(B,D)) :-
@@ -49,7 +55,7 @@ check_constructor(Rules,Index,Path,node(F,Id,_,_,_,A,Effects),ctor(Base,V,Args),
 % matching context may fix type parameters but never selects the owner here.
 check_selected_nullary(Rules,I,Path,node(_,N,name(_),[],E,A,Effects),Failed,Status) :-
     ( trie_lookup(I,selected_constructor(N),Selection),
-      ( runtime_descriptor(I,N,B,V,D) -> Env = source(B,D)
+      ( selected_fixed_descriptor(I,N,B,V,D) -> Env = source(B,D)
       ; nullary_environment(I,Selection,E,Env,V) ),
       once(derive(Rules,synth(Env,construct(V,[]),Result,row([],[])),_)) ->
         ( observed_type(A,Result), Effects == [] ->
@@ -87,7 +93,7 @@ check_projected_some(Rules,I,Path,node(F,N,call,[C|Args],E,A,Effects),Committed,
 check_inferred_constructor(Rules,I,Path,Node,Failed,selected_variant(V),Status) :-
     Node = node(F,N,call,[C|Args],none,_,_),
     trie_lookup(I,node(C),value(F,name(_),_,_)),
-    runtime_descriptor(I,N,Base,V,_), !,
+    selected_fixed_descriptor(I,N,Base,V,_), !,
     check_constructor(Rules,I,Path,Node,ctor(Base,V,Args),Failed,Status).
 check_inferred_constructor(Rules,I,Path,Node,Failed,selected_variant(V),Status) :-
     Node = node(F,N,call,[C|Args],none,_,_),

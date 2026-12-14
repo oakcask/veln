@@ -76,6 +76,8 @@ pub struct SelectedConstructor {
     pub variant: String,
     /// The selected source-less monomorphic payload declaration, if closed.
     pub runtime_payloads: Option<Vec<ObservedType>>,
+    /// The source declaration behind a selected prelude alias.
+    pub alias_terminal: Option<String>,
 }
 
 /// Declaration inputs for one selected entry of a handle expression.
@@ -412,6 +414,7 @@ impl Body {
                 type_name: constructor.descriptor.type_name.clone(),
                 variant: constructor.variant.name.clone(),
                 runtime_payloads: runtime_constructor_payloads(constructor, registry),
+                alias_terminal: selected_constructor_alias_terminal(constructor, registry),
             },
         );
     }
@@ -649,6 +652,25 @@ fn runtime_constructor_payloads(
             AdtPayloadType::TypeParameter(_) | AdtPayloadType::SelfType => None,
         })
         .collect()
+}
+
+fn selected_constructor_alias_terminal(
+    constructor: AdtConstructor<'_>,
+    registry: &AdtRegistry,
+) -> Option<String> {
+    let selected = constructor.descriptor;
+    if !selected.has_standard_prelude_origin()
+        || constructor.variant.kind != AdtVariantKind::Source
+        || !selected.type_parameters.is_empty()
+        || registry.descriptor_is_quarantined(selected)
+    {
+        return None;
+    }
+    let terminal = registry.terminal_descriptor_for_alias(selected)?;
+    registry.declaration_span(terminal)?;
+    let identity = terminal.identity();
+    (!registry.descriptor_is_quarantined(terminal) && identity != selected.identity())
+        .then_some(identity)
 }
 
 fn source_adt(environment: &TypeEnvironment, decl: &veln_ast::TypeDecl) -> Option<SourceAdt> {
