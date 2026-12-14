@@ -1,0 +1,21 @@
+use local as decoy
+
+fn chunk(values: Vec<Byte>) -> ByteChunk
+	ByteChunk(values)
+end
+
+fn refuse(values: Vec<decoy::Other>) -> ByteChunk
+	ByteChunk(values)
+end
+
+fn wrap(detail: HpackDiagnosticDetail) -> RuntimeDiagnosticDetail
+	RuntimeDiagnosticDetail::Http2HpackDiagnostic(detail)
+end
+
+fn good_root() -> Int
+	1
+end
+
+fn bad_root() -> Int
+	false
+end

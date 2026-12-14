@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v40.pl').
+:- use_module('typing-facts-v41.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(39).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(40).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -105,7 +105,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(projected_constructor(1,unknown)).",
         "fact(runtime_constructor(-1,[int])).", "fact(runtime_constructor(1,[parameter(0)])).",
         "fact(runtime_constructor(1,[none])).",
-        "fact(selected_constructor_alias(1,[])).", "fact(resolved_type_arguments(-1,[int])).",
+        "fact(selected_constructor_alias(1,[])).", "fact(exposed_constructor_payloads(1,[none])).",
+        "fact(exposed_constructor_payloads(-1,[int])).", "fact(resolved_type_arguments(-1,[int])).",
         "fact(resolved_type_arguments(1,[none])).",
         "fact(blocked_selection(-1,value,unresolved)).",
         "fact(blocked_selection(1,pattern,unresolved)).",
@@ -121,7 +122,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v40,_),_))]) :-
+        throws(error(domain_error(typing_facts_v41,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -164,7 +165,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(40).'),
+    with_output_to(string(Wire),(writeln('typing_facts(41).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -898,7 +899,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(40).'),
+    with_output_to(string(Text), (writeln('typing_facts(41).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1475,6 +1476,24 @@ test(corrupt_constructor_alias_terminal,
     memberchk(selected_constructor(_,resolved(Decoy),'Wrapper','ByteCount'),Facts),
     selectchk(selected_constructor_alias(N,'std::bytes::ByteCount'),Facts,
               selected_constructor_alias(N,Decoy),Changed),
+    certificate(Changed,_).
+
+exposed_constructor_facts(Facts) :-
+    project_sources('docs/specification/typing/typing-fixtures/projects/exposed-constructor',['app.veln'],[Facts]).
+
+test(exposed_constructor_closed_nominal_payload) :-
+    exposed_constructor_facts(Facts),
+    certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"contextual call: 2")),
+    assertion(sub_string(Summary,_,_,_,"incompatible_payload call: 1")),
+    assertion(sub_string(Summary,_,_,_,"target name: 2")).
+
+test(corrupt_exposed_constructor_payload,
+     [throws(error(invalid_certificate(test,_,payloads('ByteChunk',_,_)),_))]) :-
+    exposed_constructor_facts(Facts),
+    memberchk(signature(F,chunk,_,_,_,false),Facts), memberchk(root(F,expr,N),Facts),
+    selectchk(exposed_constructor_payloads(N,[adt(builtin,'Vec',[adt(resolved('Byte'),'Byte',[])])]),Facts,
+              exposed_constructor_payloads(N,[adt(builtin,'Vec',[adt(resolved('ByteCount'),'ByteCount',[])])]),Changed),
     certificate(Changed,_).
 
 test(selection_boundary_does_not_transfer_to_other_uses) :-
