@@ -424,7 +424,10 @@ batches in argument order. Each batch includes only that file's expression
 nodes, body signatures and private slots. It does not import another file's
 numeric node IDs into the batch. `--corpus` loads the checked-in standard
 package once and observes its tracked sources in that shared environment.
-Other tracked cases and examples still use standalone source observations.
+It also groups each checked-in cross-module explicit-call or arity example
+that runs `check .` or `run main .`. Each case keeps its own project: even
+human and JSON variants of the same case do not share declarations. Other
+tracked case sources still use standalone observations.
 Each tracked source still contributes one source batch; an imported
 declaration supplies a signature, not extra bodies or expression nodes.
 The `--project-facts` fixtures are separate from the corpus.

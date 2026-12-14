@@ -516,8 +516,24 @@ fn write_observations(
     writeln!(out, "fact(end_source).")
 }
 
-const STANDARD_ROOT: &str = "crates/veln-stdlib/veln";
-const STANDARD_PREFIX: &str = "crates/veln-stdlib/veln/";
+// These cases invoke `check .` or `run main .`; each fixture's own files
+// share one implicit project. Do not group unrelated examples or fixtures
+// whose manifest selects a file, nested project or other workspace root.
+const CORPUS_PROJECTS: &[&str] = &[
+    "crates/veln-stdlib/veln/",
+    "examples/specification/check/generic-cross-module-explicit-arity-human/",
+    "examples/specification/check/generic-cross-module-explicit-arity-json/",
+    "examples/specification/check/generic-cross-module-explicit-calls/",
+    "examples/specification/check/generic-cross-module-explicit-calls-human/",
+    "examples/specification/check/generic-cross-module-explicit-calls-json/",
+    "examples/specification/run/generic-cross-module-explicit-calls/",
+];
+
+fn corpus_project(path: &str) -> Option<(&'static str, &str)> {
+    CORPUS_PROJECTS
+        .iter()
+        .find_map(|&prefix| path.strip_prefix(prefix).map(|relative| (prefix, relative)))
+}
 
 fn corpus(out: &mut impl Write) -> io::Result<()> {
     let files = Command::new("git")
@@ -527,7 +543,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             "--",
             "examples",
             "crates/veln-cli/tests/toolchain_cases",
-            STANDARD_ROOT,
+            "crates/veln-stdlib/veln",
         ])
         .output()?;
     if !files.status.success() {
@@ -536,13 +552,12 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
         ));
     }
     let files = String::from_utf8(files.stdout).map_err(io::Error::other)?;
-    let mut standard_paths = Some(
-        files
-            .split('\0')
-            .filter(|path| path.ends_with(".veln"))
-            .filter_map(|path| path.strip_prefix(STANDARD_PREFIX))
-            .collect::<Vec<_>>(),
-    );
+    let mut projects: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for path in files.split('\0').filter(|path| path.ends_with(".veln")) {
+        if let Some((prefix, relative)) = corpus_project(path) {
+            projects.entry(prefix).or_default().push(relative);
+        }
+    }
     let mut count = 0;
     let mut cases = 0;
     for path in files.split('\0') {
@@ -553,11 +568,11 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
         if !path.ends_with(".veln") {
             continue;
         }
-        if path.starts_with(STANDARD_PREFIX) {
-            // This tracked subtree is contiguous in Git's path order. Its
-            // files keep their wire order, but share one resolved project.
-            if let Some(paths) = standard_paths.take() {
-                write_project_sources(out, STANDARD_ROOT, &paths, STANDARD_PREFIX)?;
+        if let Some((prefix, _)) = corpus_project(path) {
+            // Each subtree is contiguous in Git's path order. Its source
+            // batches keep that order but share one resolved project.
+            if let Some(paths) = projects.remove(prefix) {
+                write_project_sources(out, prefix.trim_end_matches('/'), &paths, prefix)?;
                 count += paths.len();
             }
             continue;

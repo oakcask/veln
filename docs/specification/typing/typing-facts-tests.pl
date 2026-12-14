@@ -15,7 +15,10 @@ module_facts(Source, Facts) :-
 project_facts(Facts) :- project_sources(['app.veln'],[Facts]).
 
 project_sources(Paths,Batches) :-
-    append(['--project-facts','docs/specification/typing/typing-fixtures/projects/imports'],Paths,Args),
+    project_sources('docs/specification/typing/typing-fixtures/projects/imports',Paths,Batches).
+
+project_sources(Root,Paths,Batches) :-
+    append(['--project-facts',Root],Paths,Args),
     process_create('target/debug/veln-repo-typing-oracle',Args,
                    [stdout(pipe(Out)), process(Pid)]),
     setup_call_cleanup(true,
@@ -139,6 +142,18 @@ test(selected_import_declarations) :-
     memberchk(decision(_,apply,some(Apply),true,true,_),Facts),
     memberchk(reference(_,Fixed),Facts),
     assertion(\+ ( member(node(Owner,_,_,_,_,_,_),Facts), memberchk(Owner-_,External) )).
+
+test(existing_cross_module_example_keeps_distinct_owners) :-
+    project_sources('examples/specification/check/generic-cross-module-explicit-calls',
+                    ['main.veln','other.veln'],[Main,Other]),
+    findall(D-Path,member(external_signature(D,Path,bounded,_,_,[]),Main),Decls),
+    Decls = [Api-'library/api.veln',Local-'other.veln'],
+    assertion(Api \== Local),
+    memberchk(decision(_,bounded,some(Api),true,true,_),Main),
+    memberchk(decision(_,bounded,some(Local),true,true,_),Main),
+    memberchk(signature(F,bounded,_,string,[],false),Other),
+    memberchk(node(F,_,string,[],_,string,[]),Other),
+    assertion(\+ memberchk(signature(_,bounded,_,_,_,_),Main)).
 
 test(selected_constructor_identity) :-
     module_facts("type Local\n  Some(value: Bool)\nend\nfn wrap(x: Int) -> Int\n  x\nend\nfn make() -> Local\n  let first = Option::Some(1)\n  let second = wrap(1)\n  Local::Some(true)\nend\n",Facts),
