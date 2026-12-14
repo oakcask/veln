@@ -1841,7 +1841,9 @@ identity in both endpoints and in each `channel::recv(pair.rx)` result.
 Reading the endpoint through a record field does not create a different
 payload identity. These compiler-known calls retain their separate typing
 rules; their type arguments do not enable joint ordinary-type/effect-row
-inference for user-defined generic functions.
+inference for user-defined generic functions. The
+[`bounded_signature` rule](typing/README.md#channel-construction-and-receive-invocations)
+checks the capacity and paired endpoint types for a complete item input.
 
 For `channel::recv`, a complete expected `Option<T>` constrains the receiver
 payload and rejects an incompatible receiver. When that expected payload is
@@ -1851,7 +1853,7 @@ an enclosing inferred generic call. If no receiver item type is available,
 the partial expected payload remains recovery context, not a completed type.
 The tests in `crates/veln-sema/src/tests/channel_recv_type_context.rs` check
 surface and Core signatures and generic-call completion. The independent
-[`recv_expected_item`, `recv_receiver_item` and `recv_admission` rules](typing/README.md#channel-receive-invocations)
+[`recv_expected_item`, `recv_receiver_item` and `recv_admission` rules](typing/README.md#channel-construction-and-receive-invocations)
 check the result and invocation decision when the operand type is available.
 
 `channel::clone` returns another sender endpoint for the same channel and
