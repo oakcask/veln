@@ -1205,8 +1205,14 @@ comparison and use the already resolved effect identities.
 
 The certificate derives closed rows for supported subtrees of literals,
 resolved fixed named calls, admitted operations, and nested handle
-expressions with complete entries. It compares the resulting type and the
-union of their final per-node effects at the outermost checked handler.
+expressions with complete entries. A bounded `begin` block can compose these
+subtrees: `handler_block_union` combines the effects of each direct or deferred
+line, `handler_block_result` preserves a final expression's type, and
+`handler_block_statement` or `handler_block_empty` selects `()` for a final
+statement or an empty block. The block comparison models simple unannotated
+bindings without scope-dependent reads; it is bounded to 32 expression roots
+and 16 distinct labels per block. It compares the resulting type and the union
+of final per-node effects at the outermost checked handler.
 When a construction argument is refused, only admission is checked; the
 failed expression's recovered type and row are not specified here. An
 unsupported subtree or an enclosing handle or invocation that could change

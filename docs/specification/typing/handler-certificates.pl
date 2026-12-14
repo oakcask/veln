@@ -16,6 +16,7 @@ index_handler_node(_,_).
 tree_form(handle(_)).
 tree_form(perform(_,_)).
 tree_form(call).
+tree_form(begin).
 
 check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Status) :-
     ( \+ trie_lookup(I,conditional_effect(N),true),
@@ -59,6 +60,13 @@ tree_form(call,Rules,I,F,N,Depth,[C|Ids],T,Effects,Checks,Nodes) :-
     once(derive_scoped(Rules,I,fixed_arguments(Ps,As),_)),
     append(Labels,ArgEffects,Total), sort(Total,Effects),
     Checks = [decision(N,call,true,Observed)|Prior].
+tree_form(begin,Rules,I,F,_,Depth,Ids,T,Effects,Checks,Nodes) :-
+    length(Ids,Count), Count =< 32,
+    block_lines(Rules,I,F,Depth,Ids,Lines,All,Checks,Nodes),
+    sort(All,Universe), length(Universe,Width), Width =< 16,
+    bits(Universe,[],Zero), maplist(block_bits(Universe),Lines,Steps),
+    once(derive(Rules,handler_block(Zero,Steps,T,Retained),_)),
+    labels(Universe,Retained,Effects).
 tree_form(handle(Count),Rules,I,F,N,Depth,[Body|Args],T,Effects,Checks,Nodes) :-
     Count > 0,
     entries(Rules,I,F,N,Depth,0,Count,Entries,Args,EntryChecks,ArgNodes),
@@ -89,6 +97,20 @@ inputs(Rules,I,F,Depth,[N|Ids],[arg(T,accepted)|As],Effects,Checks,Nodes) :-
     inputs(Rules,I,F,Depth,Ids,As,There,Other,Rest),
     append(Here,There,Total), sort(Total,Effects),
     append(Local,Other,Checks), append(Own,Rest,Nodes).
+
+% Direct defer and declaration markers are distinct from inherited scopes.
+% Defer roots are flattened in source order, but all their effects still
+% contribute to the enclosing begin. Only the outer line's value is ignored.
+block_lines(_,_,_,_,[],[],[],[],[]).
+block_lines(Rules,I,F,Depth,[N|Ids],[line(Mode,T,Here)|Lines],Effects,Checks,Nodes) :-
+    tree(Rules,I,F,N,Depth,T,Here,Local,Own),
+    ( trie_lookup(I,defer_line(N),true) -> Mode = statement
+    ; trie_lookup(I,decompose(N),Declaration) -> Declaration = let(false,binding(_,_)), Mode = statement
+    ; Mode = expr ),
+    block_lines(Rules,I,F,Depth,Ids,Lines,There,Other,Rest),
+    append(Here,There,Effects), append(Local,Other,Checks), append(Own,Rest,Nodes).
+
+block_bits(U,line(Mode,T,Labels),line(Mode,T,Bits)) :- bits(U,Labels,Bits).
 
 fixed_parameter(param(_,_,false,W),T) :- observed_type(W,T).
 label(L) :- atom(L), \+ sub_atom(L,0,3,_,'...').
