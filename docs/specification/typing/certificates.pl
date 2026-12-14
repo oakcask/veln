@@ -1,5 +1,5 @@
 :- module(certificates, [check_certificates/2]).
-:- use_module('typing-facts-v26.pl').
+:- use_module('typing-facts-v27.pl').
 :- use_module('typing-model.pl').
 :- use_module('fixed-helpers.pl').
 :- use_module('direct-calls.pl').
@@ -59,7 +59,7 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         empty_assoc(Empty), foldl(parameter(Path),Params,Empty,Bindings),
         index_parameter_roots(Index,F,Params),
         S = body(F,Return,Failed,Bindings), R = none, Updated = C
-    ; Fact = handler_clause(F,_,_,Return,Failed) ->
+    ; ( Fact = handler_clause(F,_,_,Return,Failed) ; Fact = module_initializer(F,Return,Failed) ) ->
         empty_assoc(Bindings), S = body(F,Return,Failed,Bindings), R = none, Updated = C
     ; Fact = root(F,_,Id) ->
         ( Sig = body(F,_,_,_) -> true ; mismatch(Path,Id,missing_signature) ),

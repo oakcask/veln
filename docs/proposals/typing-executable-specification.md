@@ -141,7 +141,10 @@ Extend the [hole context certificate](../specification/typing/README.md#hole-con
 to branch and constructor children, generic and indirect call arguments,
 richer written types and validated contexts in failed bodies. Classify ordinary expressions without a
 synthesized type by evidence of checking or recovery. A failed function by
-itself does not establish recovery.
+itself does not establish recovery. Extend the
+[module initializer fragment](../specification/typing/README.md#observing-a-checked-function-body)
+to selected constructor or value references when the observed declaration
+comes from the finalized publication environment.
 
 ## Remaining private evidence
 
