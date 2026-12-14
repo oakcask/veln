@@ -74,7 +74,8 @@ Extend root checks to unequal source arguments when variance is available.
 Extend the [direct call comparison](../specification/typing/README.md#direct-calls)
 to inferred callback results after recovery. The corpus already supplies
 project declarations for tracked standard-library sources, cross-module
-explicit-call examples, and selected implicit joint public inference examples.
+explicit-call examples, selected implicit joint public inference examples,
+and selected examples with a manifest at the invoked package root.
 Extend shared observations to other independently identified toolchain and example
 projects without increasing the counted sources or expressions. In the nominal
 private-result example the shared projection loses four independently checked
