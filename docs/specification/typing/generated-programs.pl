@@ -25,6 +25,7 @@ generate(Depth,Seed) :-
     check_pipeline_programs(Rules),
     check_hole_programs(Rules),
     check_string_concat_programs(Rules),
+    check_text_helper_programs(Rules),
     check_stdio_programs(Rules),
     check_time_programs(Rules),
     check_channel_receive_programs(Rules),
@@ -93,6 +94,21 @@ check_string_concat_programs(Rules) :-
             memberchk(decision(N,'string::concat',runtime,true,Admitted,[_,_]),Facts),
             memberchk(node(_,N,call,_,_,Wire,[]),Facts), observed_type(Wire,R) -> true
           ; throw(error(generated_string_concat_mismatch(T,Source),_)) ) )).
+
+check_text_helper_programs(Rules) :-
+    forall((member(H-Return-Leading-Types,[
+                string_split_once-"Option<{ left : String, right : String }>"-"\"head\", "-[string],
+                string_parse_int-"Result<Int, String>"-""-[]]),
+            member(T-Text,[string-"\"7\"",bool-"false"])),
+        ( append(Types,[T],Args),
+          ( once(derive(Rules,synth(prelude,helper(H,Args),R,row([],[])),_)) -> Failed = false
+          ; Failed = true ),
+          format(string(Source),'fn sample() -> ~s~n\t~w(~s~s)~nend~n',[Return,H,Leading,Text]),
+          ( observe(Source,Failed,Facts),
+            memberchk(helper(C,H),Facts),
+            memberchk(node(_,_,call,[C|_],_,Wire,[]),Facts),
+            ( Failed == false -> observed_type(Wire,R) ; true ) -> true
+          ; throw(error(generated_text_helper_mismatch(H,T,Source),_)) ) )).
 
 check_stdio_programs(Rules) :-
     forall(member(T-Text,[string-"\"hello\"",int-"7"]),
