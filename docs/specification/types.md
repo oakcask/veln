@@ -2768,7 +2768,10 @@ complete refined domain.
 ### Module immutable value initializers
 
 Every typed module `let` initializer is checked against its written closed
-annotation, even when the declaration is unused. The admitted initializer
+annotation, even when the declaration is unused. The executable
+[`check_synth` and record rules](typing/README.md#observing-a-checked-function-body)
+compare the self-contained literal and record fragment independently of
+publication. The admitted initializer
 language contains integer, Float, Boolean, string, and unit literals; negative
 integer and Float literals; records whose fields are admitted; visible nullary and payload ADT
 constructors whose payloads are admitted; and eligible same-module or imported

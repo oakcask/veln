@@ -8,7 +8,7 @@
 :- use_module('handler-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v26.pl').
+:- use_module('typing-facts-v27.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -43,6 +43,7 @@ generate(Depth,Seed) :-
     check_perform_programs(Rules),
     check_handler_programs(Rules),
     check_clause_programs(Rules),
+    check_initializer_programs(Rules,Literals),
     check_handler_block_programs(Rules),
     check_private_explicit_programs(Rules),
     check_private_conditional_programs(Rules),
@@ -59,6 +60,14 @@ generate(Depth,Seed) :-
     check_value_variance_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
+
+check_initializer_programs(Rules,Literals) :-
+    forall((member(T-literal(K),Literals),scalar(T,_,Text)),
+        ( ( once(derive(Rules,check([],literal(K),int,row([],[])),_)) -> Failed = false ; Failed = true ),
+          format(string(Source),'let sample: Int = ~s~n',[Text]),
+          ( observe(Source,Failed,Facts), memberchk(module_initializer(F,int,Failed),Facts),
+            memberchk(root(F,expr,N),Facts), memberchk(node(F,N,K,[],int,T,[]),Facts) -> true
+          ; throw(error(generated_initializer_mismatch(T,Source),_)) ) )).
 
 check_clause_programs(Rules) :-
     forall(member(Kind-Text,[int-"7",bool-"false"]),

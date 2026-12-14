@@ -543,6 +543,72 @@ fn append_module_value_diagnostics(
     diagnostics.extend(public_named_type_diagnostics(value, environment));
 }
 
+// Observe only self-contained initializers. Resolution of a value reference
+// requires the finalized module publication graph, not this declaration environment.
+#[cfg(feature = "typing-oracle")]
+pub(crate) fn observe_initializer(
+    value: &veln_ast::ModuleValueDecl,
+    index: usize,
+    environment: &TypeEnvironment,
+    interner: &mut VariantDiagnosticInterner,
+    observations: crate::typing_oracle::observations::Body,
+) -> Option<crate::typing_oracle::observations::Initializer> {
+    use crate::typing_oracle::observations::{Initializer, ObservedType};
+    use veln_ast::{Expr, ExprKind};
+
+    fn self_contained(expr: &Expr) -> bool {
+        match &expr.kind {
+            ExprKind::StringLiteral(_)
+            | ExprKind::IntLiteral(_)
+            | ExprKind::FloatLiteral { .. }
+            | ExprKind::BoolLiteral(_)
+            | ExprKind::Unit => true,
+            ExprKind::Record(fields) => fields.iter().all(|field| self_contained(&field.expr)),
+            ExprKind::Prefix {
+                op: veln_ast::PrefixOp::Negate,
+                expr,
+            } => {
+                matches!(
+                    expr.kind,
+                    ExprKind::IntLiteral(_) | ExprKind::FloatLiteral { .. }
+                )
+            }
+            _ => false,
+        }
+    }
+
+    if !self_contained(&value.initializer) {
+        return None;
+    }
+    let parsed = parse_type_annotation(&value.annotation).ok()?;
+    if !annotation_is_closed(value, environment, true) {
+        return None;
+    }
+    let expected = environment.canonicalize_type_annotation_in_owner(
+        parsed,
+        value.module_name.as_deref(),
+        value.package_name.as_deref(),
+    );
+    let result = ObservedType::ground(&expected)?;
+    let mut diagnostics = Vec::new();
+    check_admitted_expr(
+        &value.initializer,
+        value,
+        environment,
+        Some(&expected),
+        &mut diagnostics,
+    );
+    if !diagnostics.is_empty() {
+        return None;
+    }
+    let synthetic = synthetic_module_value_function(value, index);
+    let mut checker = FunctionChecker::for_synthetic_declaration(&synthetic, environment, interner);
+    checker.start_observation(observations);
+    checker.check_body();
+    let body = checker.finish_observation();
+    Some(Initializer { result, body })
+}
+
 fn annotation_is_closed(
     value: &veln_ast::ModuleValueDecl,
     environment: &TypeEnvironment,

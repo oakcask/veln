@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v26.pl').
+:- use_module('typing-facts-v27.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -49,10 +49,13 @@ committed_match_facts(Facts,Caller,Before,After) :-
 handler_clause_facts(Facts) :-
     module_facts("effect Sample\n value(x: Int) -> Int\nend\nhandler good() for Sample\n value(x) => 1\nend\nhandler wrong_result() for Sample\n value(x) => false\nend\nhandler wrong_arity() for Sample\n value() => 7\nend\nhandler unknown() for Sample\n absent(x) => 8\nend\n",Facts).
 
+initializer_facts(Facts) :-
+    module_facts("let positive: Int = 7\nlet good: Int = -7\nlet wrong: Int = false\nlet rec: {item: Int} = {item: 3}\nlet alias: Int = good\nlet absent: Missing = 3\nlet dict: Dict<Int, Int> = {}\n", Facts).
+
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(25).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(26).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -62,6 +65,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(node(1,2,int,[],int,int,[],unexpected)).", "fact(node(1,2,int,[],int,_,[])).",
         "fact(handler_clause(1,'',operation,int,false)).",
         "fact(handler_clause(1,effect,operation,none,false)).",
+        "fact(module_initializer(1,none,false)).", "fact(module_initializer(1,int,none)).",
         "fact(signature(1,f,[],int,false,[])).", "fact(signature(1,f,[param(x,false,int)],int,[],false)).",
         "fact(external_signature(1,'',f,[],int,[])).",
         "fact(declaration_owner(1,std,'')).", "fact(declaration_owner(-1,std,'std::prelude')).",
@@ -99,6 +103,16 @@ test(escaped_atoms) :-
 handler_entry_facts(Facts) :-
     module_facts("effect Supply\n value() -> Int\nend\neffect Request\n value() -> Int\nend\nhandler supply(value: Int) for Supply\n value() => value\nend\nhandler request() for Request effects [Supply]\n value() => perform Supply::value()\nend\nfn flat() -> Int\n handle perform Request::value() with\n  supply(42),\n  request()\n end\nend\nfn wrong() -> Int\n handle 0 with supply()\nend\n", Facts).
 
+test(module_initializer_obligations) :-
+    initializer_facts(Facts),
+    findall(R-Failed-K-A,
+        ( member(module_initializer(F,R,Failed),Facts), memberchk(root(F,expr,N),Facts),
+          memberchk(node(F,N,K,_,R,A,[]),Facts) ), Observations),
+    assertion(Observations == [int-false-int-int,int-false-prefix('Negate')-int,int-true-bool-bool,
+                               record([item-int])-false-record([item])-record([item-int])]),
+    assertion(\+ member(signature(_,_,_,_,_,_),Facts)),
+    assertion(\+ member(omitted(_,_,_),Facts)).
+
 test(resolved_handler_clause_observations) :-
     handler_clause_facts(Facts),
     findall(F-K-A-D, (member(handler_clause(F,'Sample',value,int,D),Facts),
@@ -111,7 +125,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(26).'),
+    with_output_to(string(Wire),(writeln('typing_facts(27).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -806,10 +820,22 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(26).'),
+    with_output_to(string(Text), (writeln('typing_facts(27).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
+
+test(check_module_initializer_result_obligation) :-
+    initializer_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"incompatible bool: 1")),
+    assertion(sub_string(Summary,_,_,_,"contextual record: 1")),
+    assertion(sub_string(Summary,_,_,_,"synthesized prefix: 1")).
+
+test(corrupt_module_initializer_body_status,
+        [throws(error(invalid_certificate(test,_,root(bool,int,rejected,failed(false))),_))]) :-
+    initializer_facts(Facts),
+    selectchk(module_initializer(F,int,true),Facts,module_initializer(F,int,false),Changed),
+    certificate(Changed,_).
 
 test(check_handler_clause_result_obligation) :-
     handler_clause_facts(Facts), certificate(Facts,Summary),

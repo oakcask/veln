@@ -512,11 +512,18 @@ pub struct Clause {
     pub body: Body,
 }
 
+/// A local check against a module value's closed annotation, not publication.
+pub struct Initializer {
+    pub result: ObservedType,
+    pub body: Body,
+}
+
 pub struct SourceObservation {
     pub types: Vec<SourceAdt>,
     pub bodies: Vec<(usize, Body)>,
     pub external: Vec<ExternalSignature>,
     pub clauses: HashMap<NodeId, Clause>,
+    pub initializers: HashMap<NodeId, Initializer>,
 }
 
 /// Collect declarations and bodies from one resolved environment.
@@ -560,6 +567,7 @@ struct PreparedObservation<'a> {
     interner: crate::analysis::VariantDiagnosticInterner,
     functions_by_file: HashMap<&'a SourcePath, Vec<usize>>,
     handlers_by_file: HashMap<&'a SourcePath, Vec<usize>>,
+    values_by_file: HashMap<&'a SourcePath, Vec<usize>>,
 }
 
 impl<'a> PreparedObservation<'a> {
@@ -585,6 +593,13 @@ impl<'a> PreparedObservation<'a> {
                 .or_default()
                 .push(index);
         }
+        let mut values_by_file: HashMap<_, Vec<_>> = HashMap::new();
+        for (index, value) in module.module_values.iter().enumerate() {
+            values_by_file
+                .entry(&value.span.file)
+                .or_default()
+                .push(index);
+        }
         let types = module
             .types
             .iter()
@@ -598,6 +613,7 @@ impl<'a> PreparedObservation<'a> {
             interner: crate::analysis::VariantDiagnosticInterner::default(),
             functions_by_file,
             handlers_by_file,
+            values_by_file,
         }
     }
 
@@ -648,6 +664,27 @@ impl<'a> PreparedObservation<'a> {
         } else {
             (0..self.module.handlers.len()).for_each(observe_handler);
         }
+        let mut initializers = HashMap::new();
+        let observe_initializer = |index: usize| {
+            let value = &self.module.module_values[index];
+            let input = Body::default();
+            if let Some(observed) = crate::analysis::observe_initializer(
+                value,
+                index,
+                &self.environment,
+                &mut self.interner,
+                input,
+            ) {
+                initializers.insert(value.node_id, observed);
+            }
+        };
+        if let Some(file) = file {
+            if let Some(indexes) = self.values_by_file.get(file) {
+                indexes.iter().copied().for_each(observe_initializer);
+            }
+        } else {
+            (0..self.module.module_values.len()).for_each(observe_initializer);
+        }
         let external = if file.is_some() {
             let external_index = |d| match d {
                 Declaration::External(index) => Some(index),
@@ -677,6 +714,7 @@ impl<'a> PreparedObservation<'a> {
             bodies,
             external,
             clauses,
+            initializers,
         }
     }
 
