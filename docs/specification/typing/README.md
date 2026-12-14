@@ -1907,7 +1907,11 @@ infer the model type at the unannotated initializer. Replacing only the
 literal must invalidate an argument or the later annotated use, and the
 compiler must reject the program. A parse error or a difference from the
 canonical formatter is not a typing rejection: both fail the comparison, as
-does rejection by the executable source grammar.
+does rejection by the executable source grammar. For standalone generated
+sources the generator reuses one observer process per seed. Each request
+still parses, checks and reports facts for a fresh module; the reply includes
+its own rejection status and a versioned fact batch. Project examples keep
+separate invocations with their own roots.
 
 For each sequence of aliases, field selections and destructuring, and separately
 for each sequence of `begin`, `if` and integer `match` up to depth two, a rejected
