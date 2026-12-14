@@ -177,7 +177,9 @@ required record shapes, not the written helper name or call result.
 Extend the [nominal operation certificate](../specification/typing/README.md#effect-operation-calls)
 beyond the resolved handled body, where the surrounding effect judgment can
 supply an independent context for construction arguments and enclosing
-invocation transactions. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
+invocation transactions. Distinguish formatter-only sources without a typing
+command that selects the operation's fixture from remaining inputs whose checked
+project or selected operation can still be observed. Extend [ordered handler applications](../specification/typing/README.md#ordered-handler-applications)
 to selected declarations outside standalone sources and to richer
 construction expressions. Beyond bounded sequential blocks and explicit
 two-way conditionals and written parameter reads outside refinement scopes,
