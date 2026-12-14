@@ -450,7 +450,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 31 reader](typing-facts-v31.pl) reads `typing_facts(31).` followed
+The [version 32 reader](typing-facts-v32.pl) reads `typing_facts(32).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -471,6 +471,13 @@ Absence of a declaration does not imply an empty set of variants.
 and module when both are known. `Id` is the local or external declaration
 key already used by the signature. A written call path does not establish
 this identity.
+
+`published_module_value(Identity,Annotation)` records the final closed
+annotation for a selected module value. `module_value_reference(Node,Identity)`
+associates an unrefined read with the selected package, module and declaration
+name. An empty owner component stands for no package or no module. The
+exporter performs the ordinary availability check before observing any body
+and omits this identity for ambiguous, unavailable and refined uses.
 
 `declared_nominal_row(Id,Builtin,Nominal)` records a closed written effect
 list with at least one nominal label. `Id` identifies a local signature or
@@ -1148,6 +1155,16 @@ all payloads must have hints, and those comparisons still use the bounded
 assignment fragment. A sibling in an inferred aggregate can provide
 partial context while leaving a complete payload to infer a more specific
 argument. Such a hint alone does not fix the entire instance.
+
+### Published module value reads
+
+`synth_module_value` derives the unrefined read's type from the selected
+value's published annotation, with no invocation effects. The certificate
+uses the full declaration identity rather than matching spelling or using the
+read's context. It does not infer availability from a copy of the initializer,
+or check assignment against an enclosing expression. Missing synthesis stays
+unobserved; refined module-root paths and references in initializer trees
+remain outside this fragment.
 
 ### Function value selection
 

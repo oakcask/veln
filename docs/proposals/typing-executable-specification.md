@@ -79,7 +79,10 @@ selected cases with a manifest at the invoked package root, and the order
 desk backend and distributed KVS application packages. Two explicit-file cases
 also supply shared context using the input lists in their own case manifests.
 Extend shared observations to other independently identified toolchain and example
-projects without increasing the counted sources or expressions. In the nominal
+projects without increasing the counted sources or expressions. For [published
+module values](../specification/typing/README.md#published-module-value-reads),
+extend declaration-typed body reads to independently derived module-root
+refinements. In the nominal
 private-result example the shared projection loses four independently checked
 scalar result slots; explain or restore those witnesses before switching it. Extend selected
 collection query checks to missing or incompatible operands and dictionary

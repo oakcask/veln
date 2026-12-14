@@ -27,6 +27,10 @@ impl FunctionChecker<'_> {
                 {
                     return transparent_alias_presented_type(&ty, refinement);
                 }
+                #[cfg(feature = "typing-oracle")]
+                if let Some(body) = self.observations.as_mut() {
+                    body.read_module_value(expr.node_id, value);
+                }
                 return ty;
             }
             ModuleValueLookup::Recovery(value) => return value.recovery_type().clone(),

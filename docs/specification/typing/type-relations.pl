@@ -444,6 +444,7 @@ rule(list_cons, constructor_payloads(adt(builtin,'List',[T]),'Cons',[T,adt(built
 rule(factory_reference, factory_result(D,Fn,T),
      [synth(declared(D,Fn),reference(D),T,row([],[]))]).
 rule(synth_reference, synth(declared(D,Fn),reference(D),Fn,row([],[])), []).
+rule(synth_module_value, synth(published_value(D,T),reference(D),T,row([],[])), []).
 rule(select_reference,
      check(scheme(D,B,Ps,R,Row),reference(D,X),fn(Ts,none,T,Row),row([],[])),
      [instantiate_all(B,X,Ps,Ts),instantiate(B,X,R,T)]).

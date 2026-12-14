@@ -1,7 +1,11 @@
 //! Observations belong to one final body check. They are never lowering inputs.
 use crate::adt::descriptors::AdtConstructor;
 use crate::semantic_model::{CallOrigin, FunctionCallTypes, GroundType, Type};
-use crate::types::{TypeEnvironment, admission::Admission};
+use crate::types::{
+    TypeEnvironment,
+    admission::Admission,
+    signatures::{ModuleValueIdentity, PublishedModuleValueSignature},
+};
 use std::{
     collections::{BTreeSet, HashMap},
     sync::Arc,
@@ -201,6 +205,13 @@ impl SchemaOperation {
     }
 }
 
+/// A resolved declaration from the finished publication environment, not
+/// the inferred type or the written path of a reference expression.
+pub struct ModuleValueRead {
+    pub identity: ModuleValueIdentity,
+    pub annotation: ObservedType,
+}
+
 #[derive(Default)]
 pub struct Body {
     pub expressions: HashMap<NodeId, Expression>,
@@ -216,6 +227,7 @@ pub struct Body {
     pub completed_locals: HashMap<NodeId, ObservedType>,
     pub prelude_helpers: HashMap<NodeId, String>,
     pub function_references: HashMap<NodeId, Declaration>,
+    pub module_value_reads: HashMap<NodeId, ModuleValueRead>,
     pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
     pub decisions: HashMap<NodeId, Decision>,
     pub constructors: HashMap<NodeId, SelectedConstructor>,
@@ -266,6 +278,20 @@ impl Declarations {
 }
 
 impl Body {
+    pub(crate) fn read_module_value(
+        &mut self,
+        expr: NodeId,
+        value: PublishedModuleValueSignature<'_>,
+    ) {
+        self.module_value_reads.insert(
+            expr,
+            ModuleValueRead {
+                identity: value.identity(),
+                annotation: ObservedType(value.ty().clone()),
+            },
+        );
+    }
+
     pub(crate) fn constructor(
         &mut self,
         id: NodeId,
@@ -653,7 +679,11 @@ struct PreparedObservation<'a> {
 
 impl<'a> PreparedObservation<'a> {
     fn new(module: &'a SurfaceModule) -> Self {
-        let environment = TypeEnvironment::from_module(module);
+        let mut environment = TypeEnvironment::from_module(module);
+        let mut interner = crate::analysis::VariantDiagnosticInterner::default();
+        if !module.module_values.is_empty() {
+            crate::analysis::check_module_values(module, &mut environment, &mut interner);
+        }
         let mut declarations = Declarations::default();
         let mut functions_by_file: HashMap<_, Vec<_>> = HashMap::new();
         for (index, function) in module.functions.iter().enumerate() {
@@ -695,7 +725,7 @@ impl<'a> PreparedObservation<'a> {
             environment,
             declarations: Arc::new(declarations),
             types,
-            interner: crate::analysis::VariantDiagnosticInterner::default(),
+            interner,
             functions_by_file,
             handlers_by_file,
             values_by_file,
