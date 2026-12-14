@@ -928,7 +928,7 @@ The direct invocation comparison checks arity, parameter contexts, admission,
 retained result and the `time` effect, not clock values, deadlines elapsing,
 or runtime cancellation behavior.
 
-### Channel receive invocations
+### Channel construction and receive invocations
 
 For the selected compiler-known `channel::recv`, `recv_expected_item`
 selects the item from a complete expected `Option<T>`, and
@@ -940,7 +940,16 @@ an invocation effect. The certificate compares both types, admission, and
 the direct target role. It does not take the item from the result. A source
 declaration with the same opaque receiver identity, an unavailable receiver
 type, a type containing unresolved binders, or recovery-only evidence stays
-outside this comparison. Other channel operations are not covered here.
+outside this comparison.
+
+`bounded_signature` uses the same item type in the `rx` and `tx` fields and
+requires an `Int` capacity. Independently selected inputs are a complete
+expected pair or a single written type in the closed primitive and immutable
+builtin fragment. The checker compares the result, the capacity expectation,
+invocation admission and effects, and the callee and type application roles.
+It does not use the result to obtain the item. Unresolved source type
+arguments, conflicting complete inputs and recovery-only capacities remain
+unmodeled. Other channel operations are not covered here.
 
 ### Contextual builtin constructors
 

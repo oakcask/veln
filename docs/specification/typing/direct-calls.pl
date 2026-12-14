@@ -124,6 +124,8 @@ check_invocation(Rules,Index,Path,Body,DecisionFact,node(F,Id,call,Children,Cont
       memberchk(H,[vec_len,vec_is_empty,list_is_empty]),
       Children = [C|Args], declared_target(Rules,Index,F,C,D,H) ->
         check_selected_query(Rules,Index,Path,F,Id,H,Args,invocation(Actual,Effects,DecisionFact),Status)
+    ; DecisionFact = decision('channel::bounded',runtime,_,_,_) ->
+        check_bounded(Rules,Index,Path,F,Id,Children,Context,Actual,Effects,DecisionFact,Status)
     ; DecisionFact = decision('channel::recv',runtime,_,_,_) ->
         check_receive(Rules,Index,Path,F,Id,Children,Context,Actual,Effects,DecisionFact,Status)
     ; DecisionFact = decision(Symbol,Origin,Arity,Admitted,Evidence),
@@ -173,6 +175,36 @@ check_receive(Rules,I,Path,F,N,Cs,Hint,Actual,Effects,Decision,Status) :-
             ( Ok == true -> Status = admitted ; Status = refused )
         ; invalid(Path,N,receive_admission(Ok,Admitted,Row,Effects,Evidence)) )
     ; Status = unsupported ).
+
+% The item is chosen before inspecting the result, from the compact
+% written builtin fragment or a complete pair expectation. Two complete
+% conflicting witnesses are outside this comparison.
+check_bounded(Rules,I,Path,F,N,Cs,Hint,Actual,Effects,Decision,Status) :-
+    ( Cs = [C,A], bounded_item(Rules,I,F,C,Hint,Item),
+      \+ trie_lookup(I,source_adt('Sender'),_), \+ trie_lookup(I,source_adt('Receiver'),_),
+      once(derive(Rules,bounded_signature(Item,Ps,Result,Labels),_)),
+      trie_lookup(I,node(A),value(F,_,Expected,Wire)), ground_type(Wire,Capacity),
+      Decision = decision(_,_,Arity,Admitted,Evidence), Evidence \= [evidence(A,recovery)] ->
+        ( Arity == true, Ps = [P], complete(Expected,P), complete(Actual,Result) -> true
+        ; invalid(Path,N,bounded_signature(Item,Result,Expected,Actual,Arity)) ),
+        maplist(effect_ref,Labels,Refs), Row = row(Refs,[]),
+        Goal = synth(direct(bounded,Ps,Result,Row),call(bounded,[arg(Capacity,accepted)]),Result,Row),
+        ( once(derive(Rules,Goal,_)) -> Ok = true, ExpectedRow = Labels
+        ; Ok = false, ExpectedRow = [] ),
+        ( Evidence == [evidence(A,accepted)], Admitted == Ok, Effects == ExpectedRow ->
+            ( Ok == true -> Status = admitted ; Status = refused )
+        ; invalid(Path,N,bounded_admission(Ok,Admitted,ExpectedRow,Effects,Evidence)) )
+    ; Status = unsupported ).
+
+bounded_item(Rules,I,F,C,Hint,Item) :-
+    ( bounded_context(Rules,Hint,T) -> Context = some(T) ; Context = none ),
+    ( trie_lookup(I,node(C),value(F,apply([Written]),_,_)), trie_lookup(I,applied(C),N),
+      trie_lookup(I,node(N),value(F,name([channel,bounded]),_,_)) ->
+        explicit(Written,Item), ( Context == none ; Context == some(Item) )
+    ; trie_lookup(I,node(C),value(F,name([channel,bounded]),_,_)), Context = some(Item) ).
+
+bounded_context(Rules,Hint,Item) :-
+    ground_type(Hint,Pair), once(derive(Rules,bounded_signature(Item,[int],Pair,[concurrency]),_)).
 
 % Rejected qualified calls may retain the written path as the decision symbol.
 % Use the selected declaration's name for the shared invocation judgement.

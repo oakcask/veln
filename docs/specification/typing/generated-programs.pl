@@ -27,6 +27,7 @@ generate(Depth,Seed) :-
     check_stdio_programs(Rules),
     check_time_programs(Rules),
     check_channel_receive_programs(Rules),
+    check_channel_bounded_programs(Rules),
     check_nominal_invocation_programs(Rules),
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
@@ -111,6 +112,19 @@ check_channel_receive_programs(Rules) :-
             memberchk(node(_,N,call,_,_,Wire,Row),Facts), observed_type(Wire,T),
             memberchk(node(_,A,local(_,input),[],Hint,_,[]),Facts), observed_type(Hint,P) -> true
           ; throw(error(generated_channel_receive_mismatch(Item,Source),_)) ) )).
+
+check_channel_bounded_programs(Rules) :-
+    forall(member(Cap-Text,[int-"1",bool-"false"]),
+        ( once(derive(Rules,bounded_signature(int,Ps,T,[concurrency]),_)),
+          Row = row([ref(builtin,concurrency)],[]),
+          ( once(derive(Rules,synth(direct(bounded,Ps,T,Row),call(bounded,[arg(Cap,accepted)]),T,Row),_)) ->
+            Rejected = false, Ok = true, Effects = [concurrency]
+          ; Rejected = true, Ok = false, Effects = [] ),
+          format(string(Source),'fn make() -> () effects [concurrency]~n\tlet pair = channel::bounded<Int>(~s)~n\t()~nend~n',[Text]),
+          ( observe(Source,Rejected,Facts),
+            memberchk(decision(N,'channel::bounded',runtime,true,Ok,_),Facts),
+            memberchk(node(_,N,call,_,none,Wire,Effects),Facts), observed_type(Wire,T) -> true
+          ; throw(error(generated_channel_bounded_mismatch(Cap,Source),_)) ) )).
 
 % Query inputs vary independently of the scalar result. The standard
 % prelude body also exercises an actual source-selected (not fallback) call.

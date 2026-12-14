@@ -81,9 +81,10 @@ and binders. Keep calls without an identified declaration distinct from
 checked direct calls. Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations)
 and [time](../specification/typing/README.md#fixed-time-invocations) invocation
 comparisons with other documented signatures. Extend the
-[channel receive comparison](../specification/typing/README.md#channel-receive-invocations)
+[channel construction and receive comparisons](../specification/typing/README.md#channel-construction-and-receive-invocations)
 to other dependent concurrency signatures only when an independent item
-witness is available.
+witness is available. Resolve source type arguments for explicit channel
+construction before comparing those calls.
 
 Extend [inferred payload constructors](../specification/typing/README.md#inferred-payload-constructors)
 to incomplete, nested and multiply constrained instances when independent

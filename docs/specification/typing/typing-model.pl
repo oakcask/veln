@@ -72,6 +72,8 @@ outcome(Rules, Goal, Outcome) :-
       maplist(type_term,[A,P,T]) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = recv_admission(P,A,E),
       maplist(type_term,[P,A]), E == [concurrency] -> decide(Rules,Goal,Outcome)
+    ; ground(Goal), Goal = bounded_signature(Item,Ps,T,[concurrency]),
+      type_term(Item), maplist(type_term,Ps), type_term(T) -> decide(Rules,Goal,Outcome)
     ; ground(Goal), Goal = inferred_constructor(Declaration,Ts,T),
       modeled_feature(inferred_declaration(Declaration)), maplist(type_term,Ts), type_term(T) ->
         decide(Rules,Goal,Outcome)
