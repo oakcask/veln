@@ -457,6 +457,26 @@ rule(helper_string_split_once, fixed_helper(string_split_once,
 rule(helper_string_parse_int, fixed_helper(string_parse_int,
      [string],
      adt(builtin,'Result',[int,string])), []).
+rule(helper_byte_integer_read, fixed_helper(H,
+     [adt(owner(resolved,'ByteView'),'ByteView',[])],
+     adt(builtin,'Result',[int,string])),
+     [byte_integer_helpers(read,Names),variant_member(H,Names)]).
+rule(helper_byte_integer_write, fixed_helper(H,
+     [int],
+     adt(builtin,'Result',[adt(owner(resolved,'ByteChunk'),'ByteChunk',[]),string])),
+     [byte_integer_helpers(write,Names),variant_member(H,Names)]).
+rule(byte_integer_read_names, byte_integer_helpers(read,
+     [byte_read_u8_be,byte_read_u16_be,byte_read_u24_be,byte_read_u31_be,
+      byte_read_u32_be,byte_read_u40_be,byte_read_u48_be,byte_read_u56_be,
+      byte_read_u64_be,byte_read_u16_le,byte_read_u24_le,byte_read_u31_le,
+      byte_read_u32_le,byte_read_u40_le,byte_read_u48_le,byte_read_u56_le,
+      byte_read_u64_le]), []).
+rule(byte_integer_write_names, byte_integer_helpers(write,
+     [byte_write_u8_be,byte_write_u16_be,byte_write_u24_be,byte_write_u31_be,
+      byte_write_u32_be,byte_write_u40_be,byte_write_u48_be,byte_write_u56_be,
+      byte_write_u64_be,byte_write_u16_le,byte_write_u24_le,byte_write_u31_le,
+      byte_write_u32_le,byte_write_u40_le,byte_write_u48_le,byte_write_u56_le,
+      byte_write_u64_le]), []).
 rule(helper_byte, fixed_helper(byte,
      [int],
      adt(builtin,'Result',[adt(owner(resolved,'Byte'),'Byte',[]),string])), []).
