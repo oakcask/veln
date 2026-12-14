@@ -30,6 +30,7 @@ generate(Depth,Seed) :-
     check_selected_query_programs(Rules),
     check_callsite_programs(Rules),
     check_arm_read_programs(Rules),
+    check_field_arm_programs(Rules),
     check_committed_match_programs(Rules),
     check_perform_programs(Rules),
     check_handler_programs(Rules),
@@ -267,6 +268,18 @@ check_arm_read_programs(Rules) :-
               once(derive(Rules,arm_constructor(Nominal,'Ready',Nominal),_)),
               Actual == singleton(Base,'Ready') ) -> true
           ; throw(error(generated_arm_read_mismatch(Name,Source),_)) ) )).
+
+check_field_arm_programs(Rules) :-
+    forall(member(case(Record,Tag,Fallback,Relation),
+                  [case(holder,'Ready','Closed',same),case(other,'Closed','Ready',distinct)]),
+        ( Base = adt(owner(resolved,'State'),'State',[]),
+          once(derive(Rules,synth(record([state-Base]),field(state),Base,row([],[])),_)),
+          ( once(derive(Rules,arm_unchanged([Relation]),_)) -> Type = Base
+          ; once(derive(Rules,arm_constructor(Base,Tag,Base),_)), Type = singleton(Base,Tag) ),
+          format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nfn pick(holder: { state : State }, other: { state : State }) -> State~n\tmatch holder.state~n\t\t~w => ~w.state~n\t\t~w => other.state~n\tend~nend~n',[Tag,Record,Fallback]),
+          ( observe(Source,false,Facts), memberchk(arm(_,N,variant([Tag],[])),Facts),
+            memberchk(node(_,N,field(state),_,_,Wire,[]),Facts), observed_type(Wire,Type) -> true
+          ; throw(error(generated_field_arm_mismatch(Record,Source),_)) ) )).
 
 check_hole_programs(Rules) :-
     forall(member(Type-Text-Value,[int-"Int"-"1",bool-"Bool"-"false"]),

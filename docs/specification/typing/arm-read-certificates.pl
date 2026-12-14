@@ -1,4 +1,4 @@
-:- module(arm_read_certificates,[index_parameter_roots/3,mark_arm_reads/2,remember_root/3,arm_keeps_binding/4, arm_constructor_type/6]).
+:- module(arm_read_certificates,[index_parameter_roots/3,mark_arm_reads/2,remember_root/3,arm_keeps_binding/4, arm_constructor_type/6, arm_field_type/7]).
 :- use_module('typing-model.pl').
 :- use_module('source-payloads.pl').
 
@@ -20,11 +20,17 @@ mark_match_arm(I,Match,F,Subject,Outer,Root,Scope,Arm) :-
       trie_lookup(I,node(Subject),value(F,local(Key,_),_,_)),
       trie_lookup(I,arm(Match,Arm),variant(Path,Args)), maplist(irrefutable,Args) ->
         trie_insert(I,arm_variant(Arm),constructor(Key,Path,Args))
+    ; true ),
+    ( Root = key(RootKey), is_list(Outer), \+ memberchk(RootKey,Outer),
+      field_path(I,F,Subject,place(RootKey,Fields)),
+      trie_lookup(I,arm(Match,Arm),variant(FieldPath,Payload)), maplist(irrefutable,Payload) ->
+        trie_insert(I,arm_field(Arm),constructor(place(RootKey,Fields),FieldPath,Payload))
     ; true ).
 
 inherit_arm(I,N,Scope,Child) :-
     trie_insert(I,arm(Child),Scope),
-    ( trie_lookup(I,arm_variant(N),Tag) -> trie_insert(I,arm_variant(Child),Tag) ; true ).
+    ( trie_lookup(I,arm_variant(N),Tag) -> trie_insert(I,arm_variant(Child),Tag) ; true ),
+    ( trie_lookup(I,arm_field(N),Field) -> trie_insert(I,arm_field(Child),Field) ; true ).
 
 irrefutable(wildcard).
 irrefutable(binding(_,_)).
@@ -34,6 +40,9 @@ irrefutable(binding(_,_)).
 % the tag or the payload arity. Nested arms build their own candidates.
 arm_constructor_type(Rules,I,N,Key,T,U) :-
     trie_lookup(I,arm_variant(N),constructor(Key,Path,Args)),
+    constructor_type(Rules,I,Path,Args,T,U).
+
+constructor_type(Rules,I,Path,Args,T,U) :-
     last(Path,V), once(derive(Rules,arm_constructor(T,V,B),_)),
     ( B = adt(builtin,Name,_), ( Path == [V] ; Path == [Name,V] ),
       once(derive(Rules,constructor_payloads(B,V,Ts),_))
@@ -71,12 +80,31 @@ remember_root(I,Root,node(F,N,Kind,_,_,_,_)) :-
 known_root(I,F,Key,Root) :-
     ( trie_lookup(I,binding_root(F,Key),Known) -> Root = Known ; Root = unknown ).
 
+% Only follow bounded structural field paths with a known declaration root.
+field_path(I,F,N,place(Root,Fields)) :-
+    field_path(I,F,N,8,Root,[],Fields), Fields = [_|_].
+
+field_path(I,F,N,Depth,Root,After,Fields) :-
+    trie_lookup(I,node(N),value(F,Kind,_,_)),
+    ( Kind = local(Key,_) -> known_root(I,F,Key,key(Root)), Fields = After
+    ; Kind = field(Label), Depth > 0, trie_lookup(I,field_base(N),Base),
+      Remaining is Depth-1, field_path(I,F,Base,Remaining,Root,[Label|After],Fields) ).
+
+arm_field_type(Rules,I,F,N,Failed,Declared,Type) :-
+    field_path(I,F,N,Place), Place = place(Root,_),
+    ( arm_keeps_root(Rules,I,N,key(Root)) -> Type = Declared
+    ; Failed == false, trie_lookup(I,arm_field(N),constructor(Place,Path,Args)),
+      constructor_type(Rules,I,Path,Args,Declared,Type) ).
+
 arm_keeps_binding(Rules,I,N,Key) :-
+    ( trie_lookup(I,node(N),value(F,_,_,_)) -> known_root(I,F,Key,Root) ; Root = unknown ),
+    arm_keeps_root(Rules,I,N,Root).
+
+arm_keeps_root(Rules,I,N,Root) :-
     ( trie_lookup(I,arm(N),Scope) ->
         ( Scope == [] -> once(derive(Rules,arm_unchanged([]),_))
-        ; is_list(Scope), trie_lookup(I,node(N),value(F,_,_,_)),
-          known_root(I,F,Key,key(Root)),
-          maplist(root_relation(Root),Scope,Relations),
+        ; is_list(Scope), Root = key(Key),
+          maplist(root_relation(Key),Scope,Relations),
           once(derive(Rules,arm_unchanged(Relations),_)) )
     ; true ).
 
