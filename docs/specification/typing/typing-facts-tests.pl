@@ -2701,6 +2701,32 @@ test(corrupt_completed_local_argument,
     % The read itself must synthesize its declaration's type, not just fit it.
     certificate(Changed,_).
 
+later_completed_facts(Facts) :-
+    module_facts("fn fresh<T>() -> Option<T>\n None\nend\nfn accept(value: Option<Int>) -> ()\n ()\nend\nfn sample() -> ()\n let value = fresh()\n let _ = value\n accept(value)\n let _ = value\n defer\n  let _ = value\n end\n ()\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts).
+
+test(later_completed_local_read) :-
+    later_completed_facts(Facts), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 2")),
+    assertion(sub_string(Summary,_,_,_,"missing local: 1")),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 1")).
+
+test(later_completion_does_not_type_an_earlier_read) :-
+    later_completed_facts(Facts),
+    T = singleton(adt(builtin,'Option',[int]),'None'),
+    selectchk(node(F,N,local(Key,value),[],none,none,[]),Facts,
+              node(F,N,local(Key,value),[],none,T,[]),Changed),
+    certificate(Changed,Summary),
+    assertion(sub_string(Summary,_,_,_,"unsupported local: 2")).
+
+test(corrupt_later_completed_local_read,
+     [throws(error(invalid_certificate(test,_,synthesis(local(_,value),_)),_))]) :-
+    later_completed_facts(Facts), T = adt(builtin,'Option',[int]),
+    memberchk(node(F,N,local(Key,value),[],none,T,[]),Facts),
+    assertion(\+ memberchk(deferred(N),Facts)),
+    selectchk(node(F,N,local(Key,value),[],none,T,[]),Facts,
+              node(F,N,local(Key,value),[],none,singleton(T,'None'),[]),Changed),
+    certificate(Changed,_).
+
 test(completed_local_argument_inside_rejected_call) :-
     module_facts("fn fresh<T>() -> Option<T>\n None\nend\nfn accept(value: Option<Int>) -> Int\n 1\nend\nfn outer(x: Int, y: Bool) -> ()\n ()\nend\nfn sample() -> ()\n let value = fresh()\n outer(accept(value), 7)\n let fixed: Option<String> = value\n ()\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
     memberchk(signature(F,sample,[],unit,[],true),Facts),
