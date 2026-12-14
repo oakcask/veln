@@ -15,6 +15,10 @@ pub(crate) enum Variance {
 pub(crate) trait ParameterVarianceLookup {
     fn parameter_variances_for_identity(&self, identity: &str, arity: usize)
     -> Option<&[Variance]>;
+
+    fn known_distinct_type_identities(&self, _left: &str, _right: &str) -> bool {
+        false
+    }
 }
 
 impl<T: ParameterVarianceLookup + ?Sized> ParameterVarianceLookup for std::sync::Arc<T> {
@@ -25,6 +29,10 @@ impl<T: ParameterVarianceLookup + ?Sized> ParameterVarianceLookup for std::sync:
     ) -> Option<&[Variance]> {
         self.as_ref()
             .parameter_variances_for_identity(identity, arity)
+    }
+
+    fn known_distinct_type_identities(&self, left: &str, right: &str) -> bool {
+        self.as_ref().known_distinct_type_identities(left, right)
     }
 }
 

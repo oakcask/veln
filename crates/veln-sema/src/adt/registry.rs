@@ -762,6 +762,28 @@ impl ParameterVarianceLookup for AdtRegistry {
     ) -> Option<&[Variance]> {
         AdtRegistry::parameter_variances_for_identity(self, identity, arity)
     }
+
+    fn known_distinct_type_identities(&self, left: &str, right: &str) -> bool {
+        // Non-prelude aliases already carry their target's nominal identity.
+        // A prelude exposure has its own ID, but its registered terminal still
+        // identifies the same declared type.
+        let terminal = |identity: &str| {
+            let descriptor = self
+                .descriptors_by_identity
+                .get(identity)?
+                .iter()
+                .map(|index| &self.descriptors[*index])
+                .find(|descriptor| descriptor.nominal_identity.is_none())?;
+            Some(
+                self.terminal_descriptor_for_alias(descriptor)
+                    .unwrap_or(descriptor),
+            )
+        };
+        match (terminal(left), terminal(right)) {
+            (Some(left), Some(right)) => descriptor_identity(left) != descriptor_identity(right),
+            _ => false,
+        }
+    }
 }
 
 #[cfg(test)]
