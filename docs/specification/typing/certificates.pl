@@ -31,45 +31,46 @@ check_certificates(Source, Stream) :-
                      outcome(Rules,synth(Env,E,T,row([],[])),accepted)), Synthesis),
     findall(Form-T-Result, (leaf(Form,Env,E), modeled_feature(literal(T)),
                             outcome(Rules,check(Env,E,T,row([],[])),Result)), Checks),
-    empty_assoc(Counts),
-    fold_corpus(Stream, check_source(Rules,model(Synthesis,Checks)), Counts, Final, Totals),
-    report(Totals,Final).
+    setup_call_cleanup(trie_new(Counts),
+        ( fold_corpus(Stream, check_source(Rules,model(Synthesis,Checks)), Counts, Counts, Totals),
+          report(Totals,Counts) ),
+        trie_destroy(Counts)).
 
 leaf(literal(K),[],literal(K)) :- modeled_feature(literal(K)).
 leaf(local(T),bound(key,T),local(key)) :- modeled_feature(literal(T)).
 
-check_source(Rules,Model,source(Path,Facts),Counts,Final) :-
+check_source(Rules,Model,source(Path,Facts),Counts,Counts) :-
     setup_call_cleanup(trie_new(Index),
         ( index_calls(Index,Path,Facts),
           index_hole_roots(Index,Facts),
           check_recovery(Rules,Index,Path,Facts),
           private_slots(Rules,Index,Path,Facts,Slots),
-          foldl(count_slot,Slots,Counts,WithSlots),
-          foldl(step(Path,Rules,Index,Model),Facts,state(none,none,WithSlots),state(_,Pending,Final)),
+          maplist(count_slot(Counts),Slots),
+          foldl(step(Path,Rules,Index,Model,Counts),Facts,state(none,none),state(_,Pending)),
           ( Pending == none -> true
           ; Pending = root(_,_,Id), mismatch(Path,Id,missing_root_node) ) ),
         trie_destroy(Index)).
 
 % A root immediately precedes its node. Add a let key only after checking
 % its initializer. Reset the declaration index at every signature.
-step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) :-
+step(Path, Rules, Index, Model, Counts, Fact, state(Sig,Pending), state(S,R)) :-
     ( Pending = root(F,_,Id), Fact \= node(F,Id,_,_,_,_,_) ->
         mismatch(Path,Id,missing_root_node)
     ; Fact = signature(F,_,Params,Return,_,Failed) ->
         empty_assoc(Empty), foldl(parameter(Path),Params,Empty,Bindings),
         index_parameter_roots(Index,F,Params),
-        S = body(F,Return,Failed,Bindings), R = none, Updated = C
+        S = body(F,Return,Failed,Bindings), R = none
     ; Fact = handler_clause(F,_,_,Params,Return,Failed) ->
         empty_assoc(Empty), foldl(parameter(Path),Params,Empty,Bindings),
         index_parameter_roots(Index,F,Params),
-        S = body(F,Return,Failed,Bindings), R = none, Updated = C
+        S = body(F,Return,Failed,Bindings), R = none
     ; Fact = module_initializer(F,Return,Failed) ->
-        empty_assoc(Bindings), S = body(F,Return,Failed,Bindings), R = none, Updated = C
+        empty_assoc(Bindings), S = body(F,Return,Failed,Bindings), R = none
     ; Fact = root(F,_,Id) ->
         ( Sig = body(F,_,_,_) -> true ; mismatch(Path,Id,missing_signature) ),
-        S = Sig, R = Fact, Updated = C
+        S = Sig, R = Fact
     ; Fact = deferred(_) ->
-        mark_scope(Index,Fact), S = Sig, R = none, Updated = C
+        mark_scope(Index,Fact), S = Sig, R = none
     ; Fact = node(_,Id,Kind,_,_,_,_) ->
         R = none, mark_scope(Index,Fact),
         mark_standalone_call(Index,Pending,Fact),
@@ -133,11 +134,11 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
             completed_decomposition(Index,Fact,Completed), foldl(bind_completed(Path),Completed,Arms,After),
             S = body(Owner,Result,FailedBody,After)
         ; S = WithRoot ),
-        functor(Kind,Form,_), count(Status,Form,C,WithNode),
+        functor(Kind,Form,_), count(Status,Form,Counts),
         ( gap(Status,Index,Fact,Sig,Class,Detail) ->
-            increment(gap(Status,Form,Class,Detail),WithNode,Updated)
-        ; Updated = WithNode )
-    ; S = Sig, R = none, Updated = C ).
+            increment(gap(Status,Form,Class,Detail),Counts)
+        ; true )
+    ; S = Sig, R = none ).
 
 % A published value with no active refinement reads at its declaration type.
 % The occurrence neither selects the type from its hint nor evaluates the initializer.
@@ -351,24 +352,26 @@ mismatch(Path,Id,Failure) :-
     throw(error(invalid_certificate(Path,Id,Failure),
         'Compare this node with Inference rules in types.md; correct the model or the compiler observation before relying on its type')).
 
-count_slot(Status,C,Updated) :-
-    count(private,Status,C,WithSlot),
+count_slot(Counts,Status) :-
+    count(private,Status,Counts),
     ( Status == unsupported ->
-        increment(gap(unsupported,private_slot,rules,no_independent_witness),WithSlot,Updated)
-    ; Updated = WithSlot ).
+        increment(gap(unsupported,private_slot,rules,no_independent_witness),Counts)
+    ; true ).
 
-count(Status,Kind,C,Updated) :- increment(Status-Kind,C,Updated).
+count(Status,Kind,Counts) :- increment(Status-Kind,Counts).
 
-increment(Key,C,Updated) :-
-    ( get_assoc(Key,C,N) -> M is N+1 ; M = 1 ),
-    put_assoc(Key,C,M,Updated).
+% These counters belong to the deterministic stream driver, not the rules.
+% No proof queries the reporting trie or backtracks across an update.
+increment(Key,Counts) :-
+    ( trie_lookup(Counts,Key,N) -> M is N+1 ; M = 1 ),
+    trie_update(Counts,Key,M).
 
 total(Pairs,Status,N) :- total_kind(Pairs,Status,_,N).
 
 total_kind(Pairs,Status,Kind,N) :- findall(V,member((Status-Kind)-V,Pairs),Vs), sum_list(Vs,N).
 
 report(totals(Cases,Sources,Nodes),Counts) :-
-    assoc_to_list(Counts,Pairs),
+    findall(Key-Count,trie_gen(Counts,Key,Count),Entries), keysort(Entries,Pairs),
     maplist(total(Pairs),[synthesized,compatible,incompatible,missing,unsupported,
                           no_declaration,no_binding_type,admitted,refused,absent_field,contextual,invalid_record,incompatible_collection,incompatible_conditional,incompatible_propagation,forbidden_propagation,incompatible_payload],
             [S,A,R,M,U,D,B,Y,N,H,I,J,K,L,P,Q,W]),
