@@ -205,6 +205,8 @@ pub struct Body {
     /// Binding selected for a monomorphic local call, keyed by callee ID.
     /// Target identity does not imply admission or a standalone value read.
     pub local_targets: HashMap<NodeId, String>,
+    /// Ground match-binding declarations retained for Core after admission.
+    pub match_bindings: HashMap<NodeId, ObservedType>,
     pub prelude_helpers: HashMap<NodeId, String>,
     pub function_references: HashMap<NodeId, Declaration>,
     pub value_instances: HashMap<NodeId, (Vec<ObservedType>, ObservedType)>,
@@ -323,6 +325,12 @@ impl Body {
     }
 
     pub(crate) fn finish(&mut self, checked: &FunctionCallTypes) {
+        self.match_bindings.extend(
+            checked
+                .pattern_bindings
+                .iter()
+                .map(|(&id, ty)| (id, ObservedType(ty.clone()))),
+        );
         for (id, ty) in &checked.completed_expressions {
             self.expressions
                 .entry(*id)

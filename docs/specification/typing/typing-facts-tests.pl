@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v20.pl').
+:- use_module('typing-facts-v21.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -33,10 +33,20 @@ module_body(Out,Facts) :-
 schema_operation_facts(Facts) :-
     module_facts("schema Wire\n  format binary\n  tag: UInt8\nend\nschema Plain\n  value: Int\nend\ntype State\n  Ready\n  Closed\nend\nschema Refined\n  state: State::Ready\nend\nfn decode_it(view: ByteView, base: ByteOffset) -> DecodeStep<{tag: Int}>\n  decode Wire from view at base\nend\nfn encode_it(value: {tag: Int}) -> Result<ByteChunk, EncodeError>\n  encode Wire from value\nend\nfn neutral(value: {value: Int}) -> Result<{value: Int}, String>\n  encode Plain from value\nend\nfn validate_it(value: {state: State}, base: ByteOffset) -> Result<{state: State::Ready}, DecodeError>\n  validate Refined from value at base\nend\nfn wrong(view: ByteView) -> DecodeStep<{tag: Int}>\n  decode Wire from view at 0\nend\nfn unknown(view: ByteView, base: ByteOffset) -> DecodeStep<{tag: Int}>\n  decode Absent from view at base\nend\nfn bad_encode(value: {tag: Bool}) -> Result<ByteChunk, EncodeError>\n  encode Wire from value\nend\nfn bad_validate(value: {state: Int}, base: ByteOffset) -> Result<{state: State::Ready}, DecodeError>\n  validate Refined from value at base\nend\nfn good_root() -> Int\n  1\nend\nfn bad_root() -> Int\n  false\nend\n",Facts).
 
+committed_match_facts(Facts,Caller,Before,After) :-
+    module_facts("fn consume<T>(size: Int, value: T) -> T\n value\nend\nfn caller(value: Option<Int>) -> ()\n let before = match value\n Some(first) => first\n None => 0\n end\n let bad = consume<Int>(match value\n Some(rolled_back) => rolled_back\n None => 0\n end, \"wrong\")\n let after = match value\n Some(last) => last\n None => 0\n end\n ()\nend\nfn ok() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    memberchk(signature(Caller,caller,_,unit,[],true),Facts),
+    memberchk(arm(_,_,variant(['Some'],[binding(Before,first)])),Facts),
+    memberchk(arm(_,_,variant(['Some'],[binding(Rejected,rolled_back)])),Facts),
+    memberchk(arm(_,_,variant(['Some'],[binding(After,last)])),Facts),
+    findall(Key-T,member(match_binding(Caller,Key,T),Facts),Committed),
+    assertion(Committed == [Before-int,After-int]),
+    assertion(\+ memberchk(Rejected-_,Committed)).
+
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(19).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(20).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -54,6 +64,8 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(binders(1,[],none)).", "fact(binders(1,[a],some(1))).", "fact(binders(1,[2],none)).",
         "fact(arm(1,2,variant([x],[bogus]))).", "fact(decompose(1,none,wildcard)).",
         "fact(decompose(1,false,fields([binding(x,y)]))).",
+        "fact(match_binding(1,'',int)).", "fact(match_binding(1,k,none)).",
+        "fact(match_binding(-1,k,int)).",
         "fact(local_target(1,'')).", "fact(local_target(-1,x)).", "fact(local_target(1,2)).",
         "fact(helper(2,[])).", "fact(helper(1,'')).", "fact(reference(1,-1)).", "fact(value_instance(2,[int],int)).",
         "fact(selected_constructor(1,resolved(''),'Option','Some')).",
@@ -66,7 +78,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v20,_),_))]) :-
+        throws(error(domain_error(typing_facts_v21,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -79,7 +91,7 @@ handler_entry_facts(Facts) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(20).'),
+    with_output_to(string(Wire),(writeln('typing_facts(21).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -176,6 +188,9 @@ test(pattern_origins) :-
     memberchk(decompose(I,false,fields([a-binding(V,v)])),Facts),
     memberchk(root(F,let(pattern,none),I),Facts),
     memberchk(node(F,_,local(V,v),[],_,int,[]),Facts), Y \== V.
+
+test(committed_match_declarations) :-
+    committed_match_facts(_,_,_,_).
 
 test(prelude_resolution) :-
     module_facts("fn f(xs: Vec<Int>) -> Int\n vec_len(xs)\nend\n", Facts),
@@ -726,7 +741,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(20).'),
+    with_output_to(string(Text), (writeln('typing_facts(21).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1194,6 +1209,19 @@ test(corrupt_try, [forall(member(case(Hint,Actual,Error,Problem),[
         node(1,2,try,[3],int,Actual,[]),
         node(1,3,name([x]),[],adt(builtin,'Result',[Hint,string]),adt(builtin,'Result',[int,Error]),[])],_).
 
+test(reads_from_committed_match_declarations) :-
+    committed_match_facts(Facts,_,_,_), certificate(Facts,Summary),
+    assertion(sub_string(Summary,_,_,_,"synthesized local: 5")),
+    assertion(sub_string(Summary,_,_,_,"compatible local: 1")),
+    assertion(sub_string(Summary,_,_,_,"1 without a declaration")).
+
+test(corrupt_committed_match_read,
+     [throws(error(invalid_certificate(test,_,synthesis(local(_,first),string)),_))]) :-
+    committed_match_facts(Facts,F,Key,_),
+    selectchk(node(F,N,local(Key,first),[],Hint,int,[]),Facts,
+              node(F,N,local(Key,first),[],Hint,string,[]),Changed),
+    certificate(Changed,_).
+
 test(nested_bindings_from_source) :-
     module_facts("fn inspect(x: Option<{a: Int}>) -> Int\n  match x\n    Some({a: y}) => y\n    None => 0\n  end\nend\nfn select(x: {a: Int}) -> Int\n  let {a: v} = x\n  v\nend\nfn scoped(x: Option<Int>) -> Int\n  match x\n    Some(n) => begin\n      let m = n\n      m\n    end\n    None => 1\n  end\nend\nfn ok() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts),
     certificate(Facts,Summary),
@@ -1222,9 +1250,13 @@ test(corrupt_source_pattern_read, [forall(member(Old-New,[int-string,string-int]
 
 test(unresolved_source_pattern) :-
     source_patterns(first,Facts), selectchk(source_adt('Chain',_,_),Facts,Missing),
-    certificate(Missing,A), assertion(sub_string(A,_,_,_,"2 without a declaration")),
+    certificate(Missing,A), assertion(sub_string(A,_,_,_,"1 without a declaration")),
+    exclude(match_binding_fact,Missing,Uncommitted),
+    certificate(Uncommitted,C), assertion(sub_string(C,_,_,_,"2 without a declaration")),
     selectchk(decompose(I,false,variant(N,[_|Args])),Facts,decompose(I,false,variant(N,Args)),Short),
     certificate(Short,B), assertion(sub_string(B,_,_,_,"1 without a declaration")).
+
+match_binding_fact(match_binding(_,_,_)).
 
 test(corrupt_pattern_read, [forall(member(Pattern-Type,[
         variant(['Err'],[binding(k,x)])-int,
