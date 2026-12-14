@@ -17,6 +17,8 @@ tree_form(handle(_)).
 tree_form(perform(_,_)).
 tree_form(call).
 tree_form(begin).
+tree_form(if).
+tree_form(branch).
 
 check_handle(Rules,I,Path,node(F,N,handle(_),_,_,_,_),Status) :-
     ( \+ trie_lookup(I,conditional_effect(N),true),
@@ -60,13 +62,30 @@ tree_form(call,Rules,I,F,N,Depth,[C|Ids],T,Effects,Checks,Nodes) :-
     once(derive_scoped(Rules,I,fixed_arguments(Ps,As),_)),
     append(Labels,ArgEffects,Total), sort(Total,Effects),
     Checks = [decision(N,call,true,Observed)|Prior].
-tree_form(begin,Rules,I,F,_,Depth,Ids,T,Effects,Checks,Nodes) :-
+tree_form(Kind,Rules,I,F,_,Depth,Ids,T,Effects,Checks,Nodes) :-
+    memberchk(Kind,[begin,branch]),
     length(Ids,Count), Count =< 32,
     block_lines(Rules,I,F,Depth,Ids,Lines,All,Checks,Nodes),
     sort(All,Universe), length(Universe,Width), Width =< 16,
     bits(Universe,[],Zero), maplist(block_bits(Universe),Lines,Steps),
     once(derive(Rules,handler_block(Zero,Steps,T,Retained),_)),
     labels(Universe,Retained,Effects).
+% Explicit two-way branches. Both arms and the condition contribute to the
+% static row, irrespective of which arm is chosen at runtime.
+tree_form(if,Rules,I,F,N,Depth,[Cond,Then,Else],T,Effects,Checks,Nodes) :-
+    trie_lookup(I,node(Then),value(F,branch,_,_)),
+    trie_lookup(I,node(Else),value(F,branch,_,_)),
+    tree(Rules,I,F,Cond,Depth,C,CE,CC,CN),
+    tree(Rules,I,F,Then,Depth,A,AE,AC,AN),
+    tree(Rules,I,F,Else,Depth,B,BE,BC,BN),
+    append([CE,AE,BE],All), sort(All,Universe), length(Universe,W), W =< 16,
+    bits(Universe,CE,CB), bits(Universe,AE,AB), bits(Universe,BE,BB),
+    trie_lookup(I,node(N),value(F,if,Expected,_)),
+    conditional_hint(Expected,A,B),
+    once(derive(Rules,handler_conditional(body(C,CB),body(A,AB),body(B,BB),T,Retained),_)),
+    labels(Universe,Retained,Effects),
+    append([CC,AC,BC],Checks), append([CN,AN,BN],Nodes).
+
 tree_form(handle(Count),Rules,I,F,N,Depth,[Body|Args],T,Effects,Checks,Nodes) :-
     Count > 0,
     entries(Rules,I,F,N,Depth,0,Count,Entries,Args,EntryChecks,ArgNodes),
@@ -78,6 +97,11 @@ tree_form(handle(Count),Rules,I,F,N,Depth,[Body|Args],T,Effects,Checks,Nodes) :-
     once(derive(Rules,handle_result(Steps,body(Inner,BodyBits),T,Retained),_)),
     labels(Universe,Retained,Effects),
     append(EntryChecks,BodyChecks,Checks), append(BodyNodes,ArgNodes,Nodes).
+
+% A complete expected type can change conditional synthesis. This fragment
+% uses context-free synthesis or an expectation identical to both branches.
+conditional_hint(none,_,_).
+conditional_hint(Wire,T,T) :- Wire \== none, observed_type(Wire,T).
 
 entries(_,_,_,_,_,Count,Count,[],[],[],[]).
 entries(Rules,I,F,N,Depth,Pos,Count,[entry(E,A,D)|Entries],Ids,Checks,Nodes) :-

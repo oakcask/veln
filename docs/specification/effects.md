@@ -1285,10 +1285,13 @@ the body effects. The remaining effects are `R_1`, where
 `R_i = A_i union (R_(i+1) minus {E_i}) union D_i`. Thus an entry does not
 discharge its own arguments or effects retained by an earlier outer handler.
 The executable comparison checks construction arguments and the closed
-retained row for resolved subtrees
+retained row for resolved subtrees. For a supported `if`/`else` subtree,
+[`handler_conditional`](typing/README.md#ordered-handler-applications)
+combines the static requirements of the condition and both branches before
+discharging the handled effect. The application rules
 ([`handler_context_arguments`, `handle_preserves_result`, `handler_row_entry`,
-`handler_row_body`](typing/README.md#ordered-handler-applications)).
-The rule reduces to the existing single-handler rule for one entry. The checked
+`handler_row_body`](typing/README.md#ordered-handler-applications))
+compare that discharge. The rule reduces to the existing single-handler rule for one entry. The checked
 [`multiple-handler-retained-effect-order`](../../examples/specification/check/multiple-handler-retained-effect-order/)
 case compares flat lists with nested single-handler expressions at public-body
 and inferred-private-helper call boundaries. It covers an outer entry

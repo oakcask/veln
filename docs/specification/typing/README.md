@@ -1317,8 +1317,12 @@ line, `handler_block_result` preserves a final expression's type, and
 `handler_block_statement` or `handler_block_empty` selects `()` for a final
 statement or an empty block. The block comparison models simple unannotated
 bindings without scope-dependent reads; it is bounded to 32 expression roots
-and 16 distinct labels per block. It compares the resulting type and the union
-of final per-node effects at the outermost checked handler.
+and 16 distinct labels per block. `handler_conditional` joins an explicit
+`if`/`else` with one Boolean condition and combines the effects of the
+condition and both branches; it applies when those subtrees and their join
+are independently modeled, with no expected type or one equal to both
+branch types. The checker compares the resulting type and the union of final
+per-node effects at the outermost checked handler.
 When a construction argument is refused, only admission is checked; the
 failed expression's recovered type and row are not specified here. An
 unsupported subtree or an enclosing handle or invocation that could change
