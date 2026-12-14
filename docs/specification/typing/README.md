@@ -472,7 +472,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 43 reader](typing-facts-v43.pl) reads `typing_facts(43).` followed
+The [version 44 reader](typing-facts-v44.pl) reads `typing_facts(44).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -604,7 +604,14 @@ retains the validated input and declared refined output shapes. They do not
 record an operation's result wrapper. Admission describes the immediate
 operand checks, not the enclosing body or evaluation of schema predicates.
 The oracle omits the fact when no eligible helper or complete record shape is
-available. These inputs alone do not count as an expression check.
+available. `schema_selection_failure(Node,Reason)` distinguishes an unresolved,
+private, wrong-kind or ambiguous target from `selected_without_helper`: a
+visible schema was resolved, but the requested helper is unavailable. It is
+emitted only for a nonempty path with a final schema-operation error at that
+node, not for rejected operands of a selected schema operation. The selection
+status describes the observed declaration environment; it does not establish
+that the corpus loaded all of a case's inputs. These facts alone do not count
+as an expression check.
 
 Each `source(Path,SyntaxDiagnosticCount)` starts a fresh ID namespace and
 `end_source` closes it. A function's `signature` records its declaration ID,

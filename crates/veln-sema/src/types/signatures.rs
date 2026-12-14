@@ -158,6 +158,7 @@ pub(crate) struct HandlerOperationClauseSignature {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SchemaReferenceErrorKind {
     Unresolved,
+    SelectedWithoutHelper,
     Private,
     WrongKind,
     Ambiguous,

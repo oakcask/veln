@@ -222,9 +222,26 @@ impl FunctionChecker<'_> {
                 .or_default()
                 .push(effect.effect.clone());
         }
+        // Schema lookup distinguishes a selected declaration without a helper
+        // from a missing target even when both share a diagnostic reason.
+        // Retain it only for a final diagnostic at the same operation.
+        let mut schema_failures = std::mem::take(&mut body.schema_selection_failures);
         // Keep the final refusal at its subject rather than inferring one
         // from an enclosing error or from a numeric value restriction.
         for diagnostic in &self.diagnostics {
+            if !schema_failures.is_empty()
+                && matches!(
+                    diagnostic.id.as_str(),
+                    "schema.decode_expression"
+                        | "schema.encode_expression"
+                        | "schema.validate_expression"
+                )
+                && diagnostic.severity == Severity::Error
+                && let Some(id) = observed_diagnostic_node(diagnostic, "expr-")
+                && let Some(reason) = schema_failures.remove(&id)
+            {
+                body.schema_selection_failures.insert(id, reason);
+            }
             if let Some((id, namespace, reason)) = observed_blocked_selection(diagnostic) {
                 body.blocked_selections
                     .entry(id)

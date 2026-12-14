@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v43.pl').
+:- use_module('typing-facts-v44.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(41).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(43).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -113,6 +113,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(blocked_selection(1,call_target,failed)).",
         "fact(refused_operator_operand(-1)).", "fact(operator_integer_token(1,-1)).", "fact(operator_integer_token(1,9223372036854775808)).", "fact(refused_literal_operand(1,unspecified)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
+        "fact(schema_selection_failure(-1,unresolved)).", "fact(schema_selection_failure(1,unsupported)).",
         "fact(schema_operation(1,part,binary_decode(int),true)).", "fact(schema_callable(1,'',decode,binary,record([]))).",
         "fact(schema_callable(1,wire,decode,encode,record([]))).", "fact(schema_callable(1,wire,step,neutral,record([]))).",
         "fact(schema_callable(1,wire,encode,neutral,int)).",
@@ -169,7 +170,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(43).'),
+    with_output_to(string(Wire),(writeln('typing_facts(44).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -268,7 +269,27 @@ test(resolved_schema_operation_shapes) :-
         'Refined'-Validation-true, 'Wire'-binary_decode(record([tag-int]))-false,
         'Wire'-binary_encode(record([tag-int]))-false, 'Refined'-Validation-false]),
     memberchk(signature(F,unknown,_,_,_,true),Facts), memberchk(node(F,N,decode,_,_,none,_),Facts),
-    assertion(\+ memberchk(schema_operation(N,_,_,_),Facts)).
+    assertion(\+ memberchk(schema_operation(N,_,_,_),Facts)),
+    findall(Id-Reason,member(schema_selection_failure(Id,Reason),Facts),Failures),
+    assertion(Failures == [N-unresolved]).
+
+test(selected_schema_without_binary_decode_helper) :-
+    module_facts("schema Plain\n value: Int\nend\nfn absent(view: ByteView, base: ByteOffset) -> ()\n decode Missing from view at base\nend\nfn no_helper(view: ByteView, base: ByteOffset) -> ()\n decode Plain from view at base\nend\nfn wrong_kind(view: ByteView, base: ByteOffset) -> ()\n decode Identifier from view at base\nend\ntype Identifier\n Tagged(Int)\nend\n",Facts),
+    forall(member(Name-Reason,[absent-unresolved,no_helper-selected_without_helper,wrong_kind-wrong_kind]),
+        ( memberchk(signature(F,Name,_,unit,[],true),Facts),
+          memberchk(node(F,N,decode,_,_,none,_),Facts),
+          assertion(memberchk(schema_selection_failure(N,Reason),Facts)),
+          assertion(\+ memberchk(schema_operation(N,_,_,_),Facts)) )).
+
+test(schema_selection_failure_distinguishes_private_project_targets) :-
+    project_sources('examples/specification/check/schema-decode-expression-diagnostics',
+        ['main.veln'],[Facts]),
+    forall(member(Name-Reason,[private_schema-private,private_alias_target-private,
+                             wrong_function-wrong_kind,missing-unresolved]),
+        ( memberchk(signature(F,Name,_,_,_,true),Facts),
+          memberchk(node(F,N,decode,_,_,none,_),Facts),
+          assertion(memberchk(schema_selection_failure(N,Reason),Facts)),
+          assertion(\+ memberchk(schema_operation(N,_,_,_),Facts)) )).
 
 test(source_declarations) :-
     module_facts("type Chain<A, B>\n  More(x: B, y: Vec<A>, tail: Chain<A, B>)\n  Empty\nend\ntype Flag\n  On\n  Off\nend\n",Facts),
@@ -903,7 +924,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(43).'),
+    with_output_to(string(Text), (writeln('typing_facts(44).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).

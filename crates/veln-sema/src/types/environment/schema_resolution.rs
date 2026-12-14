@@ -144,7 +144,7 @@ impl TypeEnvironment {
             .is_some();
         if visible_schema {
             return SchemaReferenceError {
-                kind: SchemaReferenceErrorKind::Unresolved,
+                kind: SchemaReferenceErrorKind::SelectedWithoutHelper,
                 resolved_kind: None,
             };
         }

@@ -347,6 +347,8 @@ pub struct Body {
     pub blocked_selections: HashMap<u32, BTreeSet<(&'static str, &'static str)>>,
     pub selected_handlers: HashMap<(NodeId, usize), SelectedHandler>,
     pub schema_operations: HashMap<NodeId, SchemaOperation>,
+    /// Final operation-target failure or selected schema without its helper.
+    pub schema_selection_failures: HashMap<u32, &'static str>,
     pub schema_callables: HashMap<NodeId, SchemaCallable>,
     pub instances: HashMap<NodeId, Instance>,
     pub effects: HashMap<NodeId, Vec<String>>,
