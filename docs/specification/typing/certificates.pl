@@ -77,8 +77,10 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
         ( trie_lookup(Index,target(Id),Role) ->
             check_target(Rules,Index,Path,Role,Fact), Status = target
         ; trie_lookup(Index,checked_pipeline_rhs(Id),true) -> Status = target
-        ; Kind = name(_), Sig = body(_,_,false,_), trie_lookup(Index,reference(Id),Key) ->
-            check_reference(Rules,Index,Path,Key,Fact,Status)
+        ; Kind = name(_), trie_lookup(Index,reference(Id),Key),
+          reference_mode(Index,Fact,Sig,Pending,Mode) ->
+            check_reference(Rules,Index,Path,Key,Mode,Fact,Synthesis),
+            reference_root(Rules,Index,Path,Fact,Sig,Mode,Synthesis,Status)
         ; Kind = name(_), Sig = body(_,_,Failed,_), trie_lookup(Index,selected_constructor(Id),_) ->
             check_selected_nullary(Rules,Index,Path,Fact,Failed,Synthesis),
             nullary_root(Rules,Index,Path,Fact,Sig,Pending,Synthesis,Status)
@@ -131,6 +133,24 @@ step(Path, Rules, Index, Model, Fact, state(Sig,Pending,C), state(S,R,Updated)) 
             increment(gap(Status,Form,Class,Detail),WithNode,Updated)
         ; Updated = WithNode )
     ; S = Sig, R = none, Updated = C ).
+
+% A standalone declared root cannot be retyped by a rejected invocation.
+reference_mode(_,node(F,_,_,_,_,_,_),body(F,_,false,_),_,completed).
+reference_mode(I,node(F,N,_,_,E,_,_),body(F,R,true,_),root(F,expr,N),return_root) :-
+    obligation(I,N,expr,R,E), observed_type(E,T), type_term(T), !.
+reference_mode(I,node(F,N,_,_,_,_,_),body(F,_,true,_),root(F,Kind,N),standalone) :-
+    \+ trie_lookup(I,deferred(N),true),
+    ( Kind = expr ; Kind = let(binding(_,_),_) ).
+
+% A written local annotation's syntax alone does not identify its resolved
+% type; for local declarations compare synthesis only, not assignment.
+reference_root(Rules,I,Path,node(_,N,K,_,E,Actual,_),body(_,_,true,_),return_root,synthesized,Status) :- !,
+    observed_type(E,T), observed_type(Actual,U),
+    ( scoped_comparable(I,U,T) ->
+        ( once(derive_scoped(Rules,I,assignable(U,T),_)) -> Result = accepted ; Result = rejected ),
+        root_status(Result,true,Path,N,K,T,Status)
+    ; Status = synthesized ).
+reference_root(_,_,_,_,_,_,S,S).
 
 % A mismatching constructor can still have a valid singleton type. Compare
 % assignment only when the declared result independently fixes the obligation.

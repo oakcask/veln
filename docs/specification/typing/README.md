@@ -1119,9 +1119,14 @@ argument. Such a hint alone does not fix the entire instance.
 ### Function value selection
 
 The [value checker](function-values.pl) matches a `reference` to its
-same-source declaration by ID, not by name. For completed bodies and
-non-generic signatures with closed effects,
-`synth_reference` requires the full declared function type. The reference
+selected local or imported declaration by ID, not by name. For nongeneric
+signatures with closed effects, `synth_reference` requires the full declared
+function type. This covers completed bodies and standalone expression or
+single-binding initializer roots in failed bodies, outside deferred scopes.
+An enclosing failure alone does not make a reference incompatible: at a
+return root whose context matches the declared result, the checker compares
+assignment separately. A local annotation does not supply a separately
+resolved target type in this comparison. The reference
 itself is pure, even if invocation requires effects. A final `...Int`
 remains a variadic element, not a fixed `Int` or its body binding `List<Int>`.
 For a committed

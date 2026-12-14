@@ -5,6 +5,7 @@
 :- use_module('typing-model.pl').
 :- use_module('private-flow.pl').
 :- use_module('direct-calls.pl').
+:- use_module('function-values.pl').
 :- use_module('handler-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
@@ -59,6 +60,7 @@ generate(Depth,Seed) :-
     check_projected_constructor_programs(Rules),
     check_schema_programs(Rules),
     check_value_variance_programs(Rules),
+    check_fixed_reference_programs(Rules),
     forall(between(0,Depth,N),level(Rules,Seed,N,Literals)),
     format('Checked generated expressions, mutations, selected evidence and permutations: depth ~d, seed ~d~n',[Depth,Seed]).
 
@@ -576,6 +578,20 @@ schema_probe(int,"Int").
 schema_probe(bool,"Bool").
 schema_decision(true,false).
 schema_decision(false,true).
+
+check_fixed_reference_programs(Rules) :-
+    Callable = fn([],none,int,row([],[])),
+    once(derive(Rules,synth(declared(pick,Callable),reference(pick),Callable,row([],[])),_)),
+    forall(member(Expected-Syntax,[Callable-"fn() -> Int",fn([],none,bool,row([],[]))-"fn() -> Bool"]),
+        ( ( once(derive(Rules,assignable(Callable,Expected),_)) -> Failed = false ; Failed = true ),
+          format(string(Source),'fn pick() -> Int~n\t1~nend~n~nfn example() -> ~s~n\tpick~nend~n',[Syntax]),
+          ( observe(Source,Failed,Facts), member(root(F,expr,N),Facts),
+            Node = node(F,N,name([pick]),[],Wire,_,[]), memberchk(Node,Facts),
+            observed_type(Wire,Expected), memberchk(reference(N,D),Facts),
+            setup_call_cleanup(trie_new(I),
+              ( index_calls(I,generated,Facts), check_reference(Rules,I,generated,D,return_root,Node,synthesized) ),
+              trie_destroy(I)) -> true
+          ; throw(error(generated_fixed_reference_mismatch(Failed,Source),_)) ) )).
 
 check_value_variance_programs(Rules) :-
     forall(variance_direction(A,AS,B,BS),
