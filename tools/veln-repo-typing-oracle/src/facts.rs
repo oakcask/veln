@@ -3,10 +3,12 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Write},
+    path::{Path, PathBuf},
     process::Command,
 };
 use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
+use veln_repo_toolchain_case::CaseManifest;
 use veln_sema::typing_oracle::observations::{
     Body, Declaration, DeclaredNominalRow, Evidence, ObservedType, OwnedSource, Payload,
     SchemaShape, SourceObservation, observe_prelude_scheme, observe_project_sources,
@@ -645,9 +647,41 @@ const CORPUS_MANIFEST_PROJECTS: &[&str] = &[
     "examples/specification/run/generic-public-scheme-aliases/",
 ];
 
+// These cases select specific production files. Read their case commands so
+// an extra source next to the entry cannot participate in name selection.
+const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
+    "examples/specification/run/hpack-fixture-codec-boundary/",
+    "examples/specification/run/standard-library-network-system-handler/",
+];
+
+fn explicit_corpus_inputs(case: &str, root: &str, files: &[&str]) -> io::Result<Vec<PathBuf>> {
+    let case = Path::new(case);
+    let root = Path::new(root);
+    let manifest = CaseManifest::parse_for_source_selection(case, &fs::read_to_string(case)?)
+        .map_err(io::Error::other)?;
+    let mut inputs = manifest.selected_source_inputs(root, root);
+    inputs.sort();
+    inputs.dedup();
+    if manifest.command_root(root) == root
+        && !inputs.is_empty()
+        && inputs
+            .iter()
+            .map(PathBuf::as_path)
+            .eq(files.iter().map(Path::new))
+    {
+        Ok(inputs)
+    } else {
+        Err(io::Error::other(format!(
+            "{}: explicit case inputs no longer match the tracked source batch; review corpus grouping",
+            case.display()
+        )))
+    }
+}
+
 fn corpus_project(path: &str) -> Option<(&'static str, &str)> {
     CORPUS_PROJECTS
         .iter()
+        .chain(CORPUS_EXPLICIT_PROJECTS)
         .find_map(|&prefix| path.strip_prefix(prefix).map(|relative| (prefix, relative)))
         .or_else(|| {
             CORPUS_MANIFEST_PROJECTS.iter().find_map(|&prefix| {
@@ -704,12 +738,23 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
             if let Some(paths) = projects.remove(prefix) {
                 // The root case marker can sort between two root sources.
                 // Emit it during the shared pass, not after the last batch.
-                let case = case_paths.get(prefix).copied().filter(|_| {
-                    CORPUS_MANIFEST_PROJECTS.contains(&prefix)
+                let case = case_paths.get(prefix).copied();
+                let root = prefix.trim_end_matches('/');
+                let inputs = if CORPUS_EXPLICIT_PROJECTS.contains(&prefix) {
+                    let case = case.ok_or_else(|| {
+                        io::Error::other("Explicit corpus project requires a case manifest")
+                    })?;
+                    explicit_corpus_inputs(case, root, &paths)?
+                } else {
+                    Vec::new()
+                };
+                let case = case.filter(|_| {
+                    (CORPUS_MANIFEST_PROJECTS.contains(&prefix)
+                        || CORPUS_EXPLICIT_PROJECTS.contains(&prefix))
                         && paths.first().is_some_and(|p| *p < "case.toml")
                         && paths.last().is_some_and(|p| *p > "case.toml")
                 });
-                write_project_sources(out, prefix.trim_end_matches('/'), &paths, prefix, case)?;
+                write_project_sources(out, root, &inputs, &paths, prefix, case)?;
                 emitted_case = case;
                 count += paths.len();
             }
@@ -772,18 +817,19 @@ pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     writeln!(out, "typing_facts(30).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
-    write_project_sources(&mut out, root, &paths, "", None)?;
+    write_project_sources(&mut out, root, &[], &paths, "", None)?;
     out.flush()
 }
 
 fn write_project_sources(
     out: &mut impl Write,
     root: &str,
+    inputs: &[PathBuf],
     files: &[&str],
     path_prefix: &str,
     mut interleaved_case: Option<&str>,
 ) -> io::Result<()> {
-    let project = veln_project::Project::discover(root, &[])?;
+    let project = veln_project::Project::discover(root, inputs)?;
     let sources: BTreeMap<_, _> = project
         .files
         .iter()

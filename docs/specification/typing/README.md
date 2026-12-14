@@ -433,6 +433,10 @@ and the [distributed KVS package](../../../examples/distributed_kvs/README.md),
 whose entry points run from their respective package roots.
 Their dependencies supply resolved declarations, but tracked `vendor/`
 sources and other unselected case sources still use standalone observations.
+For selected explicit-file cases the command's input list, not directory
+contents, determines source discovery. The case must run from its own root
+and select exactly the tracked Veln batches in that case. A mismatch requires
+revisiting the grouping before comparing coverage.
 Each tracked source contributes one source batch; an imported
 declaration supplies a signature, not extra bodies or expression nodes.
 The `--project-facts` fixtures are separate from the corpus.
