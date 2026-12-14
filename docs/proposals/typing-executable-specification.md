@@ -100,7 +100,10 @@ collection query checks to missing or incompatible operands and dictionary
 queries. Extend [fixed nominal invocation rows](../specification/typing/README.md#direct-calls)
 to inferred effects and separately justified additions to written rows. Cover
 open rows when facts identify their owners and binders. Keep calls without an identified declaration distinct from
-checked direct calls. Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations),
+checked direct calls. Extend [selected explicit scheme alias targets](../specification/typing/README.md#resolved-targets)
+to nested lexical bindings, omitted applications, and uncommitted or
+resolved-source written arguments as their independent inputs become available.
+Extend the [fixed stdio](../specification/typing/README.md#fixed-stdio-invocations),
 [time](../specification/typing/README.md#fixed-time-invocations), and
 [string concatenation](../specification/typing/README.md#fixed-string-concatenation)
 invocation comparisons with other documented signatures. Extend fallback

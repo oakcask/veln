@@ -278,7 +278,7 @@ Test declarations are not callable function values.
 
 ## Explicit generic direct calls
 
-The [target rules `target_direct`, `target_local`, `target_imported` and `target_application`](typing/README.md#resolved-targets)
+The [target rules `target_direct`, `target_local`, `target_imported`, `target_public_alias` and `target_application`](typing/README.md#resolved-targets)
 distinguish a selected direct call target from a function value.
 
 See the [ordered substitution rules `instance_first`, `instance_later`, `instance_record` and `instance_callback`](typing/README.md#committed-generic-instances) for the checked subset.

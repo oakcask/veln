@@ -60,6 +60,7 @@ modeled_feature(target(helper(H))) :- atom(H).
 modeled_feature(target(runtime([A,B|Names]))) :- maplist(atom,[A,B|Names]).
 modeled_feature(target(direct(H))) :- atom(H).
 modeled_feature(target(imported(H))) :- atom(H).
+modeled_feature(target(public_alias(H))) :- atom(H).
 modeled_feature(target(selected_variant(V))) :- atom(V).
 modeled_feature(target(variant(B,V))) :- atom(B), atom(V).
 modeled_feature(literal(Form)) :- primitive(Form).

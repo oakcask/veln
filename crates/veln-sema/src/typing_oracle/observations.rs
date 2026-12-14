@@ -298,6 +298,16 @@ pub struct ModuleValueRead {
     pub annotation: ObservedType,
 }
 
+pub enum SchemeAliasSource {
+    Local(String),
+    Public(String),
+}
+
+pub struct SchemeAliasTarget {
+    pub declaration: Declaration,
+    pub source: SchemeAliasSource,
+}
+
 #[derive(Default)]
 pub struct Body {
     pub expressions: HashMap<NodeId, Expression>,
@@ -307,6 +317,10 @@ pub struct Body {
     /// Binding selected for a monomorphic local call, keyed by callee ID.
     /// Target identity does not imply admission or a standalone value read.
     pub local_targets: HashMap<NodeId, String>,
+    /// The original declaration retained by an admitted local scheme alias.
+    pub scheme_alias_bindings: HashMap<NodeId, Declaration>,
+    /// Alias actually chosen by an explicit application, not an inference probe.
+    pub scheme_alias_targets: HashMap<NodeId, SchemeAliasTarget>,
     /// Ground match-binding declarations retained for Core after admission.
     pub match_bindings: HashMap<NodeId, ObservedType>,
     pub selected_patterns: HashMap<NodeId, SelectedPattern>,
@@ -445,6 +459,18 @@ impl Body {
         let scheme =
             crate::prelude::source_less_scheme(std::slice::from_ref(&origin.symbol), None)?;
         (scheme.node_id == origin.node_id && &scheme.span == span).then_some(Declaration::Prelude)
+    }
+
+    pub(crate) fn scheme_declaration(
+        &self,
+        function: &crate::types::signatures::FunctionSignature,
+    ) -> Option<Declaration> {
+        let declaration = function.declaration();
+        self.source_declaration(
+            declaration.node_id,
+            &declaration.span,
+            declaration.package_name.as_deref(),
+        )
     }
 
     pub(crate) fn reference(
