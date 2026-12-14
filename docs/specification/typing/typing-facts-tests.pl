@@ -857,6 +857,21 @@ test(qualified_stdio_calls) :-
     assertion(sub_string(Summary,_,_,_,"refused call: 2")),
     assertion(sub_string(Summary,_,_,_,"target name: 3")).
 
+channel_bounded_inputs(Facts) :-
+    module_facts("fn contextual() -> {tx: Sender<String>, rx: Receiver<String>} effects [concurrency]\n  channel::bounded(1)\nend\nfn wrong_capacity() -> () effects [concurrency]\n  let pair = channel::bounded<Int>(false)\n  ()\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
+
+test(channel_bounded_from_source) :-
+    channel_bounded_inputs(Facts), certificate(Facts,Summary),
+    forall(member(Expected,["admitted call: 1","refused call: 1","target name: 2","target apply: 1"]),
+           assertion(sub_string(Summary,_,_,_,Expected))).
+
+test(corrupt_channel_bounded_result,
+     [throws(error(invalid_certificate(test,_,bounded_signature(string,_,_,none,true)),_))]) :-
+    channel_bounded_inputs(Facts), memberchk(signature(F,contextual,_,_,_,false),Facts),
+    selectchk(node(F,N,call,Cs,Hint,_,[concurrency]),Facts,
+              node(F,N,call,Cs,Hint,none,[concurrency]),Changed),
+    certificate(Changed,_).
+
 channel_receive_inputs(Facts) :-
     module_facts("fn receive(input: Receiver<Int>) -> Option<Int> effects [concurrency]\n  channel::recv(input)\nend\nfn mismatched(input: Receiver<String>) -> Option<Int> effects [concurrency]\n  channel::recv(input)\nend\nfn good() -> Int\n  1\nend\nfn bad() -> Int\n  false\nend\n",Facts).
 

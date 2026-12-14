@@ -243,6 +243,11 @@ rule(recv_types, recv_types(T,adt(owner(resolved,'Receiver'),'Receiver',[T]),adt
 rule(recv_admission, recv_admission(Receiver,Receiver,[concurrency]),
      [recv_types(_,Receiver,_)]).
 
+% Concurrency Calls: a written or contextual item instantiates both endpoints.
+rule(bounded_signature, bounded_signature(T,[int],
+     record([rx-adt(owner(resolved,'Receiver'),'Receiver',[T]),
+             tx-adt(owner(resolved,'Sender'),'Sender',[T])]),[concurrency]), []).
+
 % Fixed parameters supply argument context even when the call is rejected.
 % A ground argument can have accepted provenance yet fail assignment.
 rule(synth_direct, synth(direct(F,Ps,T),call(F,Args),T,row([],[])),
