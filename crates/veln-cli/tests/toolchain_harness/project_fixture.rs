@@ -89,18 +89,11 @@ impl TestProject {
 
     pub(super) fn copy_fixtures(&self, case_dir: &Path) {
         copy_fixture_dir(case_dir, case_dir, &self.root);
-        if case_dir.join("fixture_effects.veln").is_file() {
-            let support = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../examples/test-support/fake_effects.veln");
-            fs::copy(&support, self.root.join("fake_effects.veln"))
-                .expect("shared Veln fake effect handlers should be copied");
-            let network_support = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../examples/test-support/http2_service_effects.veln");
-            fs::copy(
-                &network_support,
-                self.root.join("http2_service_effects.veln"),
-            )
-            .expect("shared HTTP/2 service effect handler should be copied");
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for (name, source) in veln_repo_toolchain_case::fixture_effect_sources(case_dir) {
+            fs::copy(repository.join(source), self.root.join(name)).unwrap_or_else(|error| {
+                panic!("shared Veln fixture {name} should be copied: {error}")
+            });
         }
     }
 

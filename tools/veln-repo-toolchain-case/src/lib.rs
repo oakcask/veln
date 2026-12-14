@@ -5,6 +5,26 @@ pub mod manifest_syntax;
 
 use manifest_syntax::Statement;
 
+/// The case setup copies these shared Veln sources under their local names.
+/// An explicit command selects only the sources it lists.
+pub fn fixture_effect_sources(
+    case_root: &Path,
+) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let has_fixture = case_root.join("fixture_effects.veln").is_file();
+    [
+        (
+            "fake_effects.veln",
+            "examples/test-support/fake_effects.veln",
+        ),
+        (
+            "http2_service_effects.veln",
+            "examples/test-support/http2_service_effects.veln",
+        ),
+    ]
+    .into_iter()
+    .filter(move |_| has_fixture)
+}
+
 #[derive(Debug)]
 pub struct CaseManifest {
     command: Vec<String>,

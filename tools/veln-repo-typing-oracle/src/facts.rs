@@ -8,7 +8,8 @@ use std::{
 };
 use terms::*;
 use veln_ast::{BodyLine, BodyLineKind, Expr, ExprKind};
-use veln_repo_toolchain_case::CaseManifest;
+use veln_project::Project;
+use veln_repo_toolchain_case::{CaseManifest, fixture_effect_sources};
 use veln_sema::typing_oracle::observations::{
     Body, Declaration, DeclaredNominalRow, Evidence, ModuleValueRead, ObservedType, OwnedSource,
     Payload, SchemaDirection, SchemaShape, SchemeAliasSource, SourceObservation,
@@ -783,7 +784,12 @@ const CORPUS_EXPLICIT_PROJECTS: &[&str] = &[
     "examples/specification/run/standard-library-network-system-handler/",
 ];
 
-fn explicit_corpus_inputs(case: &str, root: &str, files: &[&str]) -> io::Result<Vec<PathBuf>> {
+fn explicit_corpus_project(
+    case: &str,
+    root: &str,
+    files: &[&str],
+    uses_effect_fixture: bool,
+) -> io::Result<Project> {
     let case = Path::new(case);
     let root = Path::new(root);
     let manifest = CaseManifest::parse_for_source_selection(case, &fs::read_to_string(case)?)
@@ -791,23 +797,62 @@ fn explicit_corpus_inputs(case: &str, root: &str, files: &[&str]) -> io::Result<
     let mut inputs = manifest.selected_source_inputs(root, root);
     inputs.sort();
     inputs.dedup();
-    if manifest.command_root(root) == root
-        && !inputs.is_empty()
-        && inputs
-            .iter()
-            .map(PathBuf::as_path)
-            .eq(files.iter().map(Path::new))
-    {
-        Ok(inputs)
-    } else {
-        Err(io::Error::other(format!(
-            "{}: explicit case inputs no longer match the tracked source batch; review corpus grouping",
-            case.display()
-        )))
+    let mut support = Vec::new();
+    if uses_effect_fixture {
+        support.extend(fixture_effect_sources(root).filter(|(name, _)| {
+            inputs
+                .binary_search_by(|path| path.as_path().cmp(Path::new(name)))
+                .is_ok()
+        }));
     }
+    let mut tracked: Vec<_> = files.iter().map(PathBuf::from).collect();
+    let mut expected = tracked.clone();
+    expected.extend(support.iter().map(|(name, _)| PathBuf::from(name)));
+    expected.sort();
+    if manifest.command_root(root) != root
+        || inputs.is_empty()
+        || inputs != expected
+        || (uses_effect_fixture && support.is_empty())
+    {
+        return Err(io::Error::other(format!(
+            "{}: explicit case inputs no longer match the expected source batch and fixture support; review corpus grouping",
+            case.display()
+        )));
+    }
+    if support.is_empty() {
+        return Project::discover(root, &inputs);
+    }
+    // The temporary case project supplies each extra input under its local
+    // name. Reproduce only that source input here, without executing the case
+    // or adding the shared source to the counted batches.
+    tracked.sort();
+    let mut project = Project::discover(root, &tracked)?;
+    for (name, path) in support {
+        project.files.push(veln_source::SourceFile::new(
+            name,
+            fs::read_to_string(path)?,
+        ));
+    }
+    project.files.sort_by(|a, b| a.path().cmp(b.path()));
+    Ok(project)
 }
 
-fn corpus_project(path: &str) -> Option<(&'static str, &str)> {
+fn effect_fixture_project(path: &str) -> Option<&str> {
+    let prefix = path.strip_suffix("fixture_effects.veln")?;
+    let case = prefix
+        .strip_prefix("examples/specification/run/")?
+        .strip_suffix('/')?;
+    (case == "http2-adapter-core-write-boundary"
+        || (case.starts_with("socket-stream-adapter-") && !case.contains('/')))
+    .then_some(prefix)
+}
+
+fn corpus_project<'a>(path: &'a str, fixtures: &BTreeSet<&'a str>) -> Option<(&'a str, &'a str)> {
+    let (parent, relative) = path.rsplit_once('/')?;
+    let prefix = &path[..parent.len() + 1];
+    if fixtures.contains(prefix) {
+        return Some((prefix, relative));
+    }
     CORPUS_PROJECTS
         .iter()
         .chain(CORPUS_EXPLICIT_PROJECTS)
@@ -837,13 +882,17 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
         ));
     }
     let files = String::from_utf8(files.stdout).map_err(io::Error::other)?;
+    let fixtures: BTreeSet<_> = files
+        .split('\0')
+        .filter_map(effect_fixture_project)
+        .collect();
     let mut projects: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut case_paths = BTreeMap::new();
     for path in files.split('\0') {
         if let Some(prefix) = path.strip_suffix("case.toml").filter(|p| p.ends_with('/')) {
             case_paths.insert(prefix, path);
         } else if path.ends_with(".veln")
-            && let Some((prefix, relative)) = corpus_project(path)
+            && let Some((prefix, relative)) = corpus_project(path, &fixtures)
         {
             projects.entry(prefix).or_default().push(relative);
         }
@@ -861,7 +910,7 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
         if !path.ends_with(".veln") {
             continue;
         }
-        if let Some((prefix, _)) = corpus_project(path) {
+        if let Some((prefix, _)) = corpus_project(path, &fixtures) {
             // Each subtree is contiguous in Git's path order. Its source
             // batches keep that order but share one resolved project.
             if let Some(paths) = projects.remove(prefix) {
@@ -869,21 +918,22 @@ fn corpus(out: &mut impl Write) -> io::Result<()> {
                 // Emit it during the shared pass, not after the last batch.
                 let case = case_paths.get(prefix).copied();
                 let root = prefix.trim_end_matches('/');
-                let inputs = if CORPUS_EXPLICIT_PROJECTS.contains(&prefix) {
+                let fixture = fixtures.contains(prefix);
+                let explicit = fixture || CORPUS_EXPLICIT_PROJECTS.contains(&prefix);
+                let project = if explicit {
                     let case = case.ok_or_else(|| {
                         io::Error::other("Explicit corpus project requires a case manifest")
                     })?;
-                    explicit_corpus_inputs(case, root, &paths)?
+                    explicit_corpus_project(case, root, &paths, fixture)?
                 } else {
-                    Vec::new()
+                    Project::discover(root, &[])?
                 };
                 let case = case.filter(|_| {
-                    (CORPUS_MANIFEST_PROJECTS.contains(&prefix)
-                        || CORPUS_EXPLICIT_PROJECTS.contains(&prefix))
+                    (CORPUS_MANIFEST_PROJECTS.contains(&prefix) || explicit)
                         && paths.first().is_some_and(|p| *p < "case.toml")
                         && paths.last().is_some_and(|p| *p > "case.toml")
                 });
-                write_project_sources(out, root, &inputs, &paths, prefix, case)?;
+                write_project_sources(out, &project, &paths, prefix, case)?;
                 emitted_case = case;
                 count += paths.len();
             }
@@ -946,19 +996,17 @@ pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     writeln!(out, "typing_facts(40).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
-    write_project_sources(&mut out, root, &[], &paths, "", None)?;
+    write_project_sources(&mut out, &Project::discover(root, &[])?, &paths, "", None)?;
     out.flush()
 }
 
 fn write_project_sources(
     out: &mut impl Write,
-    root: &str,
-    inputs: &[PathBuf],
+    project: &Project,
     files: &[&str],
     path_prefix: &str,
     mut interleaved_case: Option<&str>,
 ) -> io::Result<()> {
-    let project = veln_project::Project::discover(root, inputs)?;
     let sources: BTreeMap<_, _> = project
         .files
         .iter()
@@ -977,8 +1025,8 @@ fn write_project_sources(
                 })
         })
         .collect::<io::Result<Vec<_>>>()?;
-    let owner = veln_analysis::project_source_package(&project);
-    let (module, _) = veln_analysis::load_surface_module(&project);
+    let owner = veln_analysis::project_source_package(project);
+    let (module, _) = veln_analysis::load_surface_module(project);
     observe_project_sources(
         &module,
         selected.into_iter().map(|path| (path, owner)),
