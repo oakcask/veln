@@ -6,7 +6,7 @@
 :- use_module('collection-certificates.pl',[columns/3]).
 :- use_module('observed-types.pl').
 :- use_module('function-values.pl',[callable_parameters/3]).
-:- use_module('constructor-certificates.pl',[constructor_node/5]).
+:- use_module('constructor-certificates.pl',[constructor_node/5,inferred_declaration/4]).
 :- use_module('direct-calls.pl',[explicit/2]).
 
 % Each vertex has a finite set of scalar witnesses at bounded field paths.
@@ -128,6 +128,54 @@ independent_member(G,I,Rules,F,N,T) :-
       \+ trie_lookup(I,inferred_result(D),_), \+ trie_lookup(I,binders(D),_),
       trie_lookup(I,signature(D),signature(Name,[],Wire,_)) ).
 
+% An omitted return does not fix any of these payloads. Read only independent
+% leaves and selected declarations, never the tail's inferred expectation/type.
+private_constructor_result(G,I,Rules,F,T) :-
+    trie_lookup(G,checked_body(F),true), trie_lookup(G,tail(F),expr(N)),
+    private_constructor(G,I,Rules,F,N,3,T).
+
+private_constructor(G,I,Rules,F,N,Depth,T) :-
+    Depth > 0, Next is Depth - 1,
+    trie_lookup(G,constructor(N),[C|Args]),
+    Args = [_|_], length(Args,L), L =< 8,
+    trie_lookup(I,node(C),value(F,name(_),_,_)),
+    trie_lookup(I,selected_constructor(N),Selected),
+    \+ trie_lookup(I,decision(N),_),
+    maplist(private_constructor_input(G,I,Rules,F,Next),Args,Ts),
+    ( Selected = selected(resolved(Id),_,V),
+      trie_lookup(I,payloads(Id,V),D), D = descriptor(Id,V,_,[],_) ->
+        Base = adt(owner(resolved,Id),Id,[]),
+        once(derive_scoped(Rules,I,check(source(Base,D),construct(V,Ts),Base,row([],[])),_)),
+        T = singleton(Base,V)
+    ; maplist(payload_contribution(I,Rules),Ts,Contributions),
+      ( Selected = selected(resolved(Id),_,V),
+        trie_lookup(I,payloads(Id,V),descriptor(Id,V,_,[B],Ps)), Ps = [_,_|_] ->
+          repeated_column(I,Contributions,Column),
+          once(derive(Rules,repeated_constructor(source(Id,V,[B],Ps),Column,T),_))
+      ; inferred_declaration(I,Selected,Declaration,_),
+        once(derive(Rules,inferred_constructor(Declaration,Contributions,T),_)) ) ).
+
+% A singleton expression stays a singleton. As a generic contribution, its
+% refinement exhausts a one-variant declaration and the join uses the base.
+payload_contribution(I,Rules,Type,T) :-
+    ( Type = singleton(Base,V), Base = adt(owner(resolved,Id),Id,Args),
+      trie_lookup(I,source_adt(Id),universe(Arity,[V])), length(Args,Arity) ->
+        once(derive(Rules,source_join(Base,[V],[[yes]],T),_))
+    ; T = Type ).
+
+repeated_column(I,Ts,Column) :-
+    ( source_inference(I,arms(Ts),Column,_) -> true
+    ; Ts = [First|Rest], modeled_feature(elements(Ts)), Column = contributions(Rest,First,_) ).
+
+private_constructor_input(G,I,Rules,F,D,N,T) :-
+    ( independent_leaf(G,I,F,N,T) -> true
+    ; trie_lookup(I,node(N),value(F,name(_),_,_)),
+      trie_lookup(I,selected_constructor(N),selected(resolved(Id),_,V)),
+      trie_lookup(I,payloads(Id,V),Desc), Desc = descriptor(Id,V,_,[],[]),
+      Base = adt(owner(resolved,Id),Id,[]),
+      once(derive(Rules,synth(source(Base,Desc),construct(V,[]),T,row([],[])),_)) -> true
+    ; private_constructor(G,I,Rules,F,N,D,T) ).
+
 % A checked, omitted result at a one-expression tail can get independent
 % branch witnesses from literals or written parameters. Do not use the
 % expectation written back onto the if or either constituent branch.
@@ -159,6 +207,10 @@ compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
     collection_result(G,I,Rules,F,T), !,
     ( observed_type(Observed,T) -> true
     ; invalid(Path,result(F),private_collection(T,Observed)) ).
+compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
+    private_constructor_result(G,I,Rules,F,T), !,
+    ( observed_type(Observed,T) -> true
+    ; invalid(Path,result(F),private_constructor(T,Observed)) ).
 compare_slot(G,I,Rules,Path,slot(result(F),Observed),supported) :-
     conditional_result(G,I,Rules,F,T), !,
     ( observed_type(Observed,T) -> true
@@ -220,10 +272,13 @@ connect(G,I,Fact) :-
               edge(G,N,alias,binding(K))
           ; true ) )
     ; Fact = decompose(N,false,P) -> bind(G,N,destructure,P)
-    ; Fact = node(_,N,call,_,_,singleton(adt(builtin,Owner,_),Variant),_),
-      constructor_node(I,Fact,adt(builtin,Owner,_),Variant,Args),
-      payloads(Owner,Variant,Keys), same_length(Keys,Args) ->
-        maplist(pack(G,N),Keys,Args)
+    ; Fact = node(_,N,call,Cs,_,Actual,Row), trie_lookup(I,selected_constructor(N),_) ->
+        ( Row == [] -> trie_insert(G,constructor(N),Cs) ; true ),
+        ( Actual = singleton(adt(builtin,Owner,_),Variant),
+          constructor_node(I,Fact,adt(builtin,Owner,_),Variant,Args),
+          payloads(Owner,Variant,Keys), same_length(Keys,Args) ->
+            maplist(pack(G,N),Keys,Args)
+        ; node(G,I,N,call,Cs,Actual) )
     ; Fact = node(_,N,Kind,Ids,_,_,[]), memberchk(Kind,[vec,dict]) ->
         trie_insert(G,collection(N),members(Kind,Ids))
     ; Fact = node(_,N,if,[C,Then,Else],_,_,_) ->

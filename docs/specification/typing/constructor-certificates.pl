@@ -1,4 +1,4 @@
-:- module(constructor_certificates, [constructor_node/5,check_constructor/7,check_inferred_constructor/7,check_projected_some/6,check_selected_nullary/6]).
+:- module(constructor_certificates, [constructor_node/5,inferred_declaration/4,check_constructor/7,check_inferred_constructor/7,check_projected_some/6,check_selected_nullary/6]).
 :- use_module('typing-model.pl').
 :- use_module('type-terms.pl').
 :- use_module('observed-types.pl').

@@ -3488,7 +3488,10 @@ as its type argument. A fixed `Option<State>` result annotation on
 [`projected_option_some` rule](typing/README.md#inferred-payload-constructors)
 checks the projected case for admitted compatible payloads.
 Private omitted-result inference applies these rules too, so its inferred signature agrees with
-ordinary body inference. If an element, entry, or payload expression fails to
+ordinary body inference. The [private constructor comparison with
+`repeated_source_payloads`](typing/README.md#private-constructor-results)
+checks this correspondence when a single parameter receives contributions
+from every payload position. If an element, entry, or payload expression fails to
 type-check, its recovered type does not contribute to the aggregate join. The
 failed expression leaves the previously accumulated join unchanged for later
 successful contributions and for an inferred private result. This exclusion

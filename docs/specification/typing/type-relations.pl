@@ -425,6 +425,12 @@ rule(projected_option_some, projected_some(adt(builtin,'Option',[E]),T,R),
 rule(inferred_source_direct_payloads,
      inferred_constructor(source(Id,V,Bs,Ps),Ts,singleton(adt(owner(resolved,Id),Id,Args),V)),
      [constructor_slots(Bs,Args),instantiate_all(Bs,Args,Ps,Ts)]).
+% A repeated whole-payload binder receives one contribution from each slot.
+rule(repeated_source_payloads,
+     repeated_constructor(source(Id,V,[B],[B,B|Ps]),Column,singleton(adt(owner(resolved,Id),Id,[T]),V)),
+     [same_elements(Ps,B),payload_column(Column,[B,B|Ps],T),joined_column(Column)]).
+rule(payload_source_column, payload_column(source_join(_,_,Ms,T),Ps,T), [constructor_slots(Ps,Ms)]).
+rule(payload_ordinary_column, payload_column(contributions(As,A,T),Ps,T), [constructor_slots(Ps,[A|As])]).
 rule(constructor_slots_empty, constructor_slots([],[]), []).
 rule(constructor_slots_next, constructor_slots([_|Bs],[_|As]), [constructor_slots(Bs,As)]).
 rule(option_some, constructor_payloads(adt(builtin,'Option',[T]),'Some',[T]), []).
