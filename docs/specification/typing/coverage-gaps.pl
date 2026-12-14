@@ -13,10 +13,65 @@ gap(unsupported,I,Node,Body,Class,Detail) :-
         Class = outside, Detail = recovery_result
     ; Node = node(F,_,_,_,_,_,_), Body \= body(F,_,_,_) ->
         Class = facts, Detail = body_observations
+    ; selection_boundary(I,Node,Detail) -> Class = outside
     ; unsupported(I,Node,Body,Class,Detail) ).
 
 node_scope(node(F,_,_,_,_,_,_),Body,facts,Detail,Default) :-
     ( Body = body(F,_,_,_) -> Detail = Default ; Detail = body_observations ).
+
+% Follow the core operand relationship, not the spelling of the name or
+% the body failure flag. A selected declaration takes precedence over any
+% diagnostic at the use (for instance, after checking its arguments).
+selection_boundary(I,node(F,Id,Kind,Children,_,_,_),Reason) :-
+    ( Kind = name(_) ->
+        ( target_call(I,Id,Call,Callee) -> blocked_call(I,F,Call,Callee,Reason)
+        ; blocked_value(I,F,Id,Reason) )
+    ; Kind = apply(_) ->
+        ( trie_lookup(I,consumer(Id),Call) -> blocked_call(I,F,Call,Id,Reason)
+        ; blocked_value(I,F,Id,Reason) )
+    ; Kind == call, Children = [Callee|_] -> blocked_call(I,F,Id,Callee,Reason)
+    ; Kind = binary('PipeGreater'), Children = [_,Right],
+      trie_lookup(I,pipeline_call(Right),site(Callee,_,_)) ->
+        blocked_call(I,F,Right,Callee,Reason)
+    ).
+
+blocked_call(I,F,Call,Callee,Reason) :-
+    target_name(I,F,Callee,Name),
+    blocked_use(I,Callee,Name,call_target,Reason),
+    \+ call_has_selection(I,Call).
+
+blocked_value(I,F,Expr,Reason) :-
+    target_name(I,F,Expr,Name),
+    blocked_use(I,Expr,Name,value,Reason).
+
+% The resolver can diagnose either the name or its explicit type application.
+target_name(I,F,Id,Name) :-
+    trie_lookup(I,node(Id),value(F,Kind,_,_)),
+    ( Kind = name(_) -> Name = Id
+    ; Kind = apply(_), trie_lookup(I,applied(Id),Name),
+      trie_lookup(I,node(Name),value(F,name(_),_,_)) ).
+
+blocked_use(I,Expr,Name,Namespace,Reason) :-
+    ( event(I,Expr,Namespace,Reason) ; Expr \== Name, event(I,Name,Namespace,Reason) ), !,
+    \+ selected_use(I,Expr), \+ selected_use(I,Name).
+
+event(I,Id,Namespace,Reason) :-
+    ( trie_lookup(I,blocked_selection(Id,Namespace,unresolved),true) -> Reason = unresolved_selection
+    ; trie_lookup(I,blocked_selection(Id,Namespace,ambiguous),true) -> Reason = ambiguous_selection ).
+
+call_has_selection(I,Id) :-
+    ( trie_lookup(I,decision(Id),decision(_,Origin,_,_,_)), Origin \== none
+    ; trie_lookup(I,pipeline_decision(Id),decision(_,Origin,_,_,_)), Origin \== none
+    ; trie_lookup(I,selected_constructor(Id),_) ), !.
+
+selected_use(I,Id) :-
+    ( trie_lookup(I,reference(Id),_)
+    ; trie_lookup(I,module_value_reference(Id),_)
+    ; trie_lookup(I,selected_constructor(Id),_)
+    ; trie_lookup(I,local_target(Id),_)
+    ; trie_lookup(I,helper(Id),_)
+    ; trie_lookup(I,value_instance(Id),_)
+    ; trie_lookup(I,instance(Id),_) ), !.
 
 unsupported(_,node(_,_,hole,_,_,_,_),_,rules,hole_context) :- !.
 unsupported(I,node(_,Id,name(_),_,_,_,_),Body,Class,Detail) :- !,

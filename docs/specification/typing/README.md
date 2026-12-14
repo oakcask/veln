@@ -450,7 +450,7 @@ variant, incomplete payload or quarantined declaration excludes the whole
 ADT: the remaining tags cannot establish exhaustiveness. Registry variance
 and inferred joins are not declaration inputs.
 
-The [version 32 reader](typing-facts-v32.pl) reads `typing_facts(32).` followed
+The [version 33 reader](typing-facts-v33.pl) reads `typing_facts(33).` followed
 by ground `fact(Value).` terms as **data**, not executable Prolog. A change to
 the wire vocabulary, field order or meaning requires a new version and a
 matching reader. The [wire tests](typing-facts-tests.pl) exercise both an
@@ -487,6 +487,11 @@ contains distinct labels of its indicated kind. The observer omits the
 fact for an unbound or open row, an unresolved nominal path, or a finalized
 signature that adds or removes labels relative to the resolved written list.
 Absence is not evidence of purity.
+
+`blocked_selection(Node,Namespace,Reason)` identifies the subject of a final
+unresolved or ambiguous resolver diagnostic. `Namespace` is `value` or
+`call_target`, and `Reason` is `unresolved` or `ambiguous`. The fact carries
+no spelling, proposed declaration, argument types, or admission result.
 
 `refused_pipeline_target(Node)` identifies a right-hand subject of a final
 `type.pipeline_target` diagnostic. It does not encode the observed form.
@@ -1401,6 +1406,17 @@ A parser-inserted `missing` expression is a recovery artifact with no required
 synthesized type. The report retains it in the expression denominator and
 counts it as `outside / recovery_result`, not as a successful check. An
 ordinary expression without an observed type is not excluded on that basis.
+
+An unsupported name, explicit application, call, or pipeline can be reported
+as `outside / unresolved_selection` or `outside / ambiguous_selection`.
+The resolver must have diagnosed that exact use in the value or invocation
+namespace, and neither the use nor its target may have an observed selection.
+For a call the report follows the core callee, including the name under a
+written type application; for a pipeline it follows that call on the right.
+An argument error does not transfer to the callee, and a missing declaration
+fact without a diagnostic remains a gap. This accounts only for that source
+observation in its loaded context: additional project inputs can change the
+resolver outcome. These rows remain unsupported and in the denominator.
 
 ## Operator results
 

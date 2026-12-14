@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v32.pl').
+:- use_module('typing-facts-v33.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -58,7 +58,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(31).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(32).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -95,6 +95,9 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(selected_constructor(1,builtin,'Option','')).",
         "fact(selected_constructor(-1,builtin,'Option','Some')).",
         "fact(projected_constructor(1,unknown)).",
+        "fact(blocked_selection(-1,value,unresolved)).",
+        "fact(blocked_selection(1,pattern,unresolved)).",
+        "fact(blocked_selection(1,call_target,failed)).",
         "fact(refused_operator_operand(-1)).", "fact(refused_pipeline_target(-1)).", "fact(deferred(-1)).", "fact(handler_entry(1,-1,h,e,[],[],[],true)).",
         "fact(handler_entry(1,0,h,'',[],[],[],true)).", "fact(handler_entry(1,0,h,e,[none],[],[],true)).", "fact(schema_operation(1,'',binary_decode(record([])),true)).",
         "fact(schema_operation(1,part,binary_decode(int),true)).",
@@ -102,7 +105,7 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,neutral_encode(record([])),unknown)).", "fact(root(1,let(binding(i),none),2)).", "fact(instance(1,[],[],none)).",
         "fact(decision(2,f,true,true,[])).", "fact(decision(2,f,some(-1),true,true,[])).",
         "fact(decision(2,f,none,true,true,[evidence(3,unknown)])).", ":- halt.", ""])),
-        throws(error(domain_error(typing_facts_v32,_),_))]) :-
+        throws(error(domain_error(typing_facts_v33,_),_))]) :-
     setup_call_cleanup(open_string(Text,S), read_fact(S,_), close(S)).
 
 test(escaped_atoms) :-
@@ -144,7 +147,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(32).'),
+    with_output_to(string(Wire),(writeln('typing_facts(33).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -861,7 +864,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(32).'),
+    with_output_to(string(Text), (writeln('typing_facts(33).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -1244,6 +1247,45 @@ test(coverage) :-
     assertion(sub_string(Summary,_,_,_,"1 unsupported, 1 without a synthesized type")),
     assertion(sub_string(Summary,_,_,_,"| unsupported | vec | facts | body_observations | 1 |")),
     assertion(sub_string(Summary,_,_,_,"| missing | int | facts | body_observations | 1 |")).
+
+test(blocked_selection_at_the_resolver_subject) :-
+    module_facts("type Left\n Same(Int)\nend\ntype Right\n Same(Int)\nend\nfn keep(value: Int) -> Int\n value\nend\nfn check() -> Int\n let lost = missing\n let call = unknown<Int>(1)\n let pipe = 1 |> vanished()\n let unclear = Same(1)\n let refused = keep(false)\n Same\nend\nfn good() -> Int\n 1\nend\nfn bad() -> Int\n false\nend\n",Facts),
+    memberchk(signature(F,check,[],int,[],true),Facts),
+    memberchk(node(F,Missing,name([missing]),[],_,_,_),Facts),
+    memberchk(node(F,Apply,apply(['Int']),[_],_,_,_),Facts),
+    memberchk(node(F,Vanished,name([vanished]),[],_,_,_),Facts),
+    memberchk(node(F,SameCall,name(['Same']),[],none,none,[]),Facts),
+    memberchk(node(F,SameValue,name(['Same']),[],int,none,[]),Facts),
+    findall(Id-Namespace-Reason,member(blocked_selection(Id,Namespace,Reason),Facts),Blocked),
+    assertion(Blocked == [Missing-value-unresolved,Apply-call_target-unresolved,
+                          Vanished-call_target-unresolved,SameCall-call_target-ambiguous,
+                          SameValue-value-ambiguous]),
+    certificate(Facts,Summary),
+    forall(member(Row,["| unsupported | call | outside | unresolved_selection | 2 |",
+                       "| unsupported | apply | outside | unresolved_selection | 1 |",
+                       "| unsupported | binary | outside | unresolved_selection | 1 |",
+                       "| unsupported | call | outside | ambiguous_selection | 1 |",
+                       "| unsupported | name | outside | ambiguous_selection | 2 |",
+                       "| unsupported | name | outside | unresolved_selection | 3 |",
+                       "refused call: 1"]),assertion(sub_string(Summary,_,_,_,Row))).
+
+test(selection_boundary_does_not_transfer_to_other_uses) :-
+    certificate([signature(1,f,[],int,[],true),
+        node(1,2,call,[3,4],none,none,[]), node(1,3,name([same]),[],none,none,[]),
+        blocked_selection(3,value,unresolved),
+        node(1,4,name([same]),[],none,none,[]), blocked_selection(4,value,unresolved),
+        node(1,5,call,[6],none,none,[]), node(1,6,name([same]),[],none,none,[]),
+        node(1,7,apply(['Int']),[8],none,none,[]), node(1,8,name([same]),[],none,none,[]),
+        node(1,9,call,[10],none,none,[]), decision(9,same,some(20),true,false,[]),
+        node(1,10,name([same]),[],none,none,[]), blocked_selection(10,call_target,ambiguous),
+        root(1,expr,11), node(1,11,bool,[],int,bool,[]),
+        signature(12,good,[],int,[],false), root(12,expr,13), node(12,13,int,[],int,int,[])],Summary),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | name | outside | unresolved_selection | 1 |")),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | call | facts | call_decision | 2 |")),
+    assertion(sub_string(Summary,_,_,_,"| unsupported | call | facts | callable_signature | 1 |")),
+    assertion(\+ sub_string(Summary,_,_,_,"| ambiguous_selection |")),
+    assertion(\+ sub_string(Summary,_,_,_,"| call | outside |")),
+    assertion(\+ sub_string(Summary,_,_,_,"| apply | outside |")).
 
 test(corrupt, [forall(member(Failed-Node-Error,[
     true-node(1,2,int,[],int,bool,[])-synthesis(int,bool),

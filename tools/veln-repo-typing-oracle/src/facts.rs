@@ -162,6 +162,11 @@ fn tree(out: &mut impl Write, owner: u32, root: &Expr, b: &Body) -> io::Result<(
         if b.refused_pipeline_targets.contains(&id) {
             writeln!(out, "fact(refused_pipeline_target({id})).")?;
         }
+        if let Some(blocked) = b.blocked_selections.get(&id) {
+            for (namespace, reason) in blocked {
+                writeln!(out, "fact(blocked_selection({id},{namespace},{reason})).")?;
+            }
+        }
         match &e.kind {
             ExprKind::Match { arms, .. } => {
                 for arm in arms {
@@ -838,12 +843,12 @@ pub fn run(mode: &str) -> io::Result<()> {
             .iter()
             .any(|d| d.severity == veln_diagnostics::Severity::Error);
         writeln!(out, "rejected({rejected}).")?;
-        writeln!(out, "typing_facts(32).")?;
+        writeln!(out, "typing_facts(33).")?;
         writeln!(out, "fact(source('stdin.veln',0)).")?;
         return write_observations(&mut out, &module, None, observe_source(&module))
             .and_then(|()| out.flush());
     }
-    writeln!(out, "typing_facts(32).")?;
+    writeln!(out, "typing_facts(33).")?;
     match mode {
         "--corpus" => corpus(&mut out)?,
         "--facts" => module(&mut out, "stdin.veln", &io::read_to_string(io::stdin())?)?,
@@ -859,7 +864,7 @@ pub fn run(mode: &str) -> io::Result<()> {
 /// Resolve the dependency environment once and export separate source batches.
 pub fn project(root: &str, files: &[String]) -> io::Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
-    writeln!(out, "typing_facts(32).")?;
+    writeln!(out, "typing_facts(33).")?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
     write_project_sources(&mut out, root, &[], &paths, "", None)?;
     out.flush()
