@@ -168,6 +168,11 @@ operand observations separate from independently diagnosed refusals.
 
 ### Remaining generated schema calls
 
+Use the [retained selection observation](../specification/typing/README.md#versioned-typing-facts)
+to report schema-operation gaps separately for blocked resolution and selected
+declarations without an eligible helper. Keep incomplete observation contexts
+open when the case's declaration inputs can still be supplied.
+
 Extend the [selected one-shot helper comparison](../specification/typing/README.md#selected-one-shot-schema-helpers)
 to step decoders and refinement validators. Use the selected declaration's
 required record shapes, not the written helper name or call result.

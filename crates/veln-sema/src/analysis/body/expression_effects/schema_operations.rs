@@ -42,7 +42,9 @@ fn schema_operation_failure(
     resolved_kind: Option<&str>,
 ) -> (&'static str, String) {
     let reason = match kind {
-        SchemaReferenceErrorKind::Unresolved => "unresolved_schema",
+        SchemaReferenceErrorKind::Unresolved | SchemaReferenceErrorKind::SelectedWithoutHelper => {
+            "unresolved_schema"
+        }
         SchemaReferenceErrorKind::Private => "private_schema",
         SchemaReferenceErrorKind::WrongKind => "wrong_kind",
         SchemaReferenceErrorKind::Ambiguous => "ambiguous_target",
@@ -370,6 +372,20 @@ impl<'a> FunctionChecker<'a> {
             current_module,
             self.function.package_name.as_deref(),
         );
+        #[cfg(feature = "typing-oracle")]
+        if !schema.is_empty()
+            && let Some(body) = self.observations.as_deref_mut()
+        {
+            let reason = match error.kind {
+                SchemaReferenceErrorKind::Unresolved => "unresolved",
+                SchemaReferenceErrorKind::SelectedWithoutHelper => "selected_without_helper",
+                SchemaReferenceErrorKind::Private => "private",
+                SchemaReferenceErrorKind::WrongKind => "wrong_kind",
+                SchemaReferenceErrorKind::Ambiguous => "ambiguous",
+            };
+            body.schema_selection_failures
+                .insert(expr.node_id.as_u32(), reason);
+        }
         let (reason, message) =
             schema_operation_failure(operation, &symbol, error.kind, error.resolved_kind);
         let companion_target_module = if error.kind == SchemaReferenceErrorKind::Private {
