@@ -94,6 +94,8 @@ pub(crate) use boundary::{
     check_test_declaration_boundary, check_type_effect_labels,
 };
 pub(crate) use handlers::check_handler_declarations;
+#[cfg(feature = "typing-oracle")]
+pub(crate) use handlers::observe_clause;
 #[cfg(test)]
 pub(crate) use module_values::{
     ModuleValueAvailabilityWork, reset_module_value_annotation_dedup_work,

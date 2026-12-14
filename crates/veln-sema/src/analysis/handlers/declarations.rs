@@ -28,18 +28,7 @@ fn check_handler_declaration(
     handler: &HandlerDecl,
     environment: &TypeEnvironment,
 ) -> HandlerAnalysis {
-    let Some(signature) = handler.name.as_ref().and_then(|name| {
-        match environment.handler_path_in_owner(
-            std::slice::from_ref(name),
-            handler.module_name.as_deref(),
-            handler.package_name.as_deref(),
-        ) {
-            HandlerPathResolution::Found(signature) => Some(signature),
-            HandlerPathResolution::PrivateCompanionTargetMismatch { .. }
-            | HandlerPathResolution::QuarantinedImportTarget
-            | HandlerPathResolution::Missing => None,
-        }
-    }) else {
+    let Some(signature) = declaration_signature(handler, environment) else {
         return HandlerAnalysis::default();
     };
     let effect = match environment.resolve_user_effect_path_in_owner(
@@ -90,4 +79,21 @@ fn check_handler_declaration(
         ));
     }
     analysis
+}
+
+pub(super) fn declaration_signature<'a>(
+    handler: &HandlerDecl,
+    environment: &'a TypeEnvironment,
+) -> Option<&'a HandlerSignature> {
+    let name = handler.name.as_ref()?;
+    match environment.handler_path_in_owner(
+        std::slice::from_ref(name),
+        handler.module_name.as_deref(),
+        handler.package_name.as_deref(),
+    ) {
+        HandlerPathResolution::Found(signature) => Some(signature),
+        HandlerPathResolution::PrivateCompanionTargetMismatch { .. }
+        | HandlerPathResolution::QuarantinedImportTarget
+        | HandlerPathResolution::Missing => None,
+    }
 }

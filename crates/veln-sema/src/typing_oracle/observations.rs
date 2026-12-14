@@ -506,10 +506,19 @@ pub struct ExternalSignature {
     pub effects: Vec<String>,
 }
 
+/// A checked handler clause, not a callable declaration.
+pub struct Clause {
+    pub effect: String,
+    pub operation: String,
+    pub result: ObservedType,
+    pub body: Body,
+}
+
 pub struct SourceObservation {
     pub types: Vec<SourceAdt>,
     pub bodies: Vec<(usize, Body)>,
     pub external: Vec<ExternalSignature>,
+    pub clauses: HashMap<NodeId, Clause>,
 }
 
 /// Collect declarations and bodies from one resolved environment.
@@ -552,6 +561,7 @@ struct PreparedObservation<'a> {
     types: Vec<SourceAdt>,
     interner: crate::analysis::VariantDiagnosticInterner,
     functions_by_file: HashMap<&'a SourcePath, Vec<usize>>,
+    handlers_by_file: HashMap<&'a SourcePath, Vec<usize>>,
 }
 
 impl<'a> PreparedObservation<'a> {
@@ -570,6 +580,13 @@ impl<'a> PreparedObservation<'a> {
                 .or_default()
                 .push(index);
         }
+        let mut handlers_by_file: HashMap<_, Vec<_>> = HashMap::new();
+        for (index, handler) in module.handlers.iter().enumerate() {
+            handlers_by_file
+                .entry(&handler.span.file)
+                .or_default()
+                .push(index);
+        }
         let types = module
             .types
             .iter()
@@ -582,6 +599,7 @@ impl<'a> PreparedObservation<'a> {
             types,
             interner: crate::analysis::VariantDiagnosticInterner::default(),
             functions_by_file,
+            handlers_by_file,
         }
     }
 
@@ -609,6 +627,29 @@ impl<'a> PreparedObservation<'a> {
             Some(_) => indexes.iter().copied().map(observe).collect(),
             None => (0..self.module.functions.len()).map(observe).collect(),
         };
+        let mut clauses = HashMap::new();
+        let observe_handler = |index: usize| {
+            let handler = &self.module.handlers[index];
+            for clause in &handler.operation_clauses {
+                let input = Body {
+                    declarations: Arc::clone(&self.declarations),
+                    observed_file: file.cloned(),
+                    ..Body::default()
+                };
+                if let Some(observed) =
+                    crate::analysis::observe_clause(handler, clause, &self.environment, input)
+                {
+                    clauses.insert(clause.node_id, observed);
+                }
+            }
+        };
+        if let Some(file) = file {
+            if let Some(indexes) = self.handlers_by_file.get(file) {
+                indexes.iter().copied().for_each(observe_handler);
+            }
+        } else {
+            (0..self.module.handlers.len()).for_each(observe_handler);
+        }
         let external = if file.is_some() {
             let external_index = |d| match d {
                 Declaration::External(index) => Some(index),
@@ -616,7 +657,9 @@ impl<'a> PreparedObservation<'a> {
             };
             let selected: BTreeSet<_> = bodies
                 .iter()
-                .flat_map(|(_, body)| {
+                .map(|(_, body)| body)
+                .chain(clauses.values().map(|clause| &clause.body))
+                .flat_map(|body| {
                     body.function_references
                         .values()
                         .copied()
@@ -635,6 +678,7 @@ impl<'a> PreparedObservation<'a> {
             types: self.types.clone(),
             bodies,
             external,
+            clauses,
         }
     }
 
