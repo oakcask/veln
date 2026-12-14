@@ -227,6 +227,7 @@ pub struct Body {
     pub instances: HashMap<NodeId, Instance>,
     pub effects: HashMap<NodeId, Vec<String>>,
     pub parameters: Vec<Option<ObservedType>>,
+    pub(crate) clause_parameters: Vec<(String, String, Option<ObservedType>)>,
     pub result: Option<ObservedType>,
     pub signature_effects: Vec<String>,
     pub failed: bool,
@@ -512,6 +513,15 @@ pub struct Clause {
     pub operation: String,
     pub result: ObservedType,
     pub body: Body,
+}
+
+impl Clause {
+    pub fn parameters(&self) -> impl Iterator<Item = (&str, &str, Option<&ObservedType>)> {
+        self.body
+            .clause_parameters
+            .iter()
+            .map(|(key, name, ty)| (key.as_str(), name.as_str(), ty.as_ref()))
+    }
 }
 
 /// A local check against a module value's closed annotation, not publication.

@@ -491,6 +491,7 @@ fn admit_clause_bindings(
                 .get(index)
                 .cloned()
                 .unwrap_or(Type::Unknown),
+            param.node_id,
         );
     }
     for (index, param) in clause.params.iter().enumerate() {
@@ -501,6 +502,7 @@ fn admit_clause_bindings(
                 .get(index)
                 .cloned()
                 .unwrap_or(Type::Unknown),
+            param.node_id,
         );
     }
 }

@@ -1,10 +1,10 @@
-% Wire vocabulary for typing_facts(27). Add a new version for a changed shape.
+% Wire vocabulary for typing_facts(28). Add a new version for a changed shape.
 :- module(typing_facts_v26, [read_header/1, read_fact/2, fold_corpus/5]).
 :- meta_predicate fold_corpus(+,3,+,-,-).
 
 read_header(Stream) :-
     read_term(Stream, Header, []),
-    ( Header == typing_facts(27) -> true
+    ( Header == typing_facts(28) -> true
     ; throw(error(domain_error(typing_facts_version, Header),
                   'Select the matching reader before interpreting typing facts')) ).
 
@@ -26,8 +26,8 @@ valid(signature(Id, Name, Params, Return, Effects, Failed)) :-
     uint(Id), atom(Name), maplist(param, Params), optional(Return), atoms(Effects), boolean(Failed).
 valid(module_initializer(Id,Return,Failed)) :-
     uint(Id), type(Return), boolean(Failed).
-valid(handler_clause(Id, Effect, Operation, Return, Failed)) :-
-    uint(Id), atom(Effect), Effect \== '', atom(Operation), Operation \== '', type(Return), boolean(Failed).
+valid(handler_clause(Id, Effect, Operation, Params, Return, Failed)) :-
+    uint(Id), atom(Effect), Effect \== '', atom(Operation), Operation \== '', maplist(clause_param,Params), type(Return), boolean(Failed).
 valid(external_signature(Id, Path, Name, Params, Return, Effects)) :-
     uint(Id), atom(Path), Path \== '', atom(Name), Name \== '',
     maplist(external_param, Params), type(Return), atoms(Effects).
@@ -103,6 +103,7 @@ uint(N) :- integer(N), N >= 0.
 boolean(B) :- memberchk(B, [false,true]).
 atoms(Names) :- maplist(atom, Names).
 param(param(Key, Name, Rest, T)) :- atom(Key), atom(Name), boolean(Rest), optional(T).
+clause_param(param(Key,Name,false,T)) :- atom(Key), Key \== '', atom(Name), Name \== '', optional(T).
 external_param(param(Key, Name, Rest, T)) :- atom(Key), atom(Name), boolean(Rest), type(T).
 row(bind(Name, Labels)) :- atom(Name), atoms(Labels).
 evidence(evidence(Id,S)) :- uint(Id), memberchk(S, [accepted,rejected,recovery]).

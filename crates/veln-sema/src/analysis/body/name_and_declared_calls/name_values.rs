@@ -263,7 +263,10 @@ impl FunctionChecker<'_> {
         let index = self.visible_binding_index(name)?;
         #[cfg(feature = "typing-oracle")]
         if let Some(body) = &mut self.observations
-            && let Some((declaration, _)) = self.local_names.get(name)
+            && let Some(declaration) = self.bindings[index]
+                .handler_parameter
+                .as_ref()
+                .or_else(|| self.local_names.get(name).map(|(key, _)| key))
         {
             body.local_references
                 .insert(expr.node_id, declaration.clone());

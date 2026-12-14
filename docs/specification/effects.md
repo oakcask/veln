@@ -1246,6 +1246,8 @@ declaration names context parameters, the handled effect, an optional
 `effects [...]` list, and one operation clause per handled operation. An
 operation clause binds the operation arguments and evaluates an ordinary
 expression. Handler context parameters are in lexical scope for each clause.
+The [executable local read rule `synth_local`](typing/README.md#observing-a-checked-function-body)
+compares context and operation argument reads by their selected declaration.
 A handler declaration is rejected when an operation clause is missing,
 repeated, names an operation absent from the handled effect, binds the wrong
 number of operation parameters, or repeats a clause binding. A clause body
