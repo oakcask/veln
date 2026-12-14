@@ -1,4 +1,4 @@
-:- use_module('typing-facts-v45.pl').
+:- use_module('typing-facts-v46.pl').
 :- use_module(library(plunit)).
 :- use_module(library(process)).
 
@@ -66,7 +66,7 @@ initializer_facts(Facts) :-
 :- begin_tests(typing_facts).
 
 test(version, [throws(error(domain_error(typing_facts_version,_),_))]) :-
-    setup_call_cleanup(open_string("typing_facts(44).", S), read_header(S), close(S)).
+    setup_call_cleanup(open_string("typing_facts(45).", S), read_header(S), close(S)).
 
 test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(source_adt(a,[x,x],[variant(b,[])])).", "fact(source_adt(a,[],[variant(b,[]),variant(b,[])])).",
@@ -117,6 +117,9 @@ test(bad_fact, [forall(member(Text, ["fact(source_adt(a,[],[])).",
         "fact(schema_operation(1,part,binary_decode(int),true)).", "fact(schema_callable(1,'',decode,binary,record([]))).",
         "fact(schema_callable(1,wire,decode,encode,record([]))).", "fact(schema_callable(1,wire,step,neutral,record([]))).",
         "fact(schema_callable(1,wire,encode,neutral,int)).",
+        "fact(schema_callable(1,wire,validate,neutral,record([]))).",
+        "fact(schema_callable(1,wire,validate,binary,refined_validate(record([]),record([])))).",
+        "fact(schema_callable(1,wire,validate,neutral,refined_validate(int,record([])))).",
         "fact(selected_pattern(1,2,[],'',tag)).", "fact(selected_pattern(1,-2,[],owner,tag)).",
         "fact(selected_pattern(1,2,[payload(-1)],owner,tag)).",
         "fact(selected_pattern(1,2,[field('')],owner,tag)).",
@@ -170,7 +173,7 @@ test(resolved_handler_clause_observations) :-
 test(selected_handler_entries_keep_written_order_and_signature) :-
     handler_entry_facts(Exported),
     append([case(sample),source(test,0)|Exported],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Wire),(writeln('typing_facts(45).'),
+    with_output_to(string(Wire),(writeln('typing_facts(46).'),
         forall(member(Value,Values),format('fact(~q).~n',[Value])))),
     setup_call_cleanup(open_string(Wire,S),
         fold_corpus(S,collect_handler_source,none,Facts,totals(1,1,_)),close(S)),
@@ -924,7 +927,7 @@ test(synthesis_without_observations) :-
 certificate(Facts, Summary) :-
     rules(Rules),
     append([case(sample),source(test,0)|Facts],[end_source,end_corpus(1,1)],Values),
-    with_output_to(string(Text), (writeln('typing_facts(45).'),
+    with_output_to(string(Text), (writeln('typing_facts(46).'),
         forall(member(V,Values),format('fact(~q).~n',[V])))),
     setup_call_cleanup(open_string(Text,S),
         with_output_to(string(Summary),check_certificates(Rules,S)), close(S)).
@@ -2502,6 +2505,38 @@ test(corrupt_selected_schema_step,
       Old = decision(N,H,none,true,true,A), New = decision(N,H,none,true,false,A)
     ; Old = node(F,N,call,[C,View,Base],Hint,Actual,[]),
       New = node(F,N,call,[C,View,Base],Hint,Actual,[stdio]) ),
+    selectchk(Old,Facts,New,Changed), certificate(Changed,_).
+
+schema_validator_facts(Facts) :-
+    module_facts("type State\n\tReady\n\tClosed\nend\n\nschema Packet\n\tstate: State::Ready\nend\n\nfn good(input: { state: State }, base: ByteOffset) -> Result<{ state: State::Ready }, DecodeError>\n\tvalidate_runtime_packet(input, base)\nend\n\nfn wrong_input(input: { state: Int }, base: ByteOffset) -> Result<{ state: State::Ready }, DecodeError>\n\tvalidate_runtime_packet(input, base)\nend\n\nfn wrong_base(input: { state: State }, base: Int) -> Result<{ state: State::Ready }, DecodeError>\n\tvalidate_runtime_packet(input, base)\nend\n\nfn validate_runtime_source(input: Int) -> Int\n\tinput\nend\n\nfn ordinary() -> Int\n\tvalidate_runtime_source(7)\nend\n\nfn bad_root() -> Int\n\tfalse\nend\n",Facts).
+
+test(selected_schema_validator_calls) :-
+    schema_validator_facts(Facts), certificate(Facts,Summary),
+    State = adt(resolved('State'),'State',[]),
+    Shape = refined_validate(record([state-State]),record([state-singleton(State,'Ready')])),
+    findall(Name-Admission,
+        ( member(schema_callable(N,'Packet',validate,neutral,Shape),Facts),
+          memberchk(decision(N,validate_runtime_packet,none,true,Admission,_),Facts),
+          memberchk(node(F,N,call,_,_,_,[]),Facts), memberchk(signature(F,Name,_,_,_,_),Facts) ),Cases),
+    assertion(Cases == [good-true,wrong_input-false,wrong_base-false]),
+    assertion(sub_string(Summary,_,_,_,"admitted call: 2")),
+    assertion(sub_string(Summary,_,_,_,"refused call: 2")),
+    assertion(sub_string(Summary,_,_,_,"target name: 4")),
+    assertion(\+ sub_string(Summary,_,_,_,"unsupported call:")).
+
+test(corrupt_selected_schema_validator,
+     [forall(member(Change,[erased_shape,refined_shape,admission,retained_row])),
+      throws(error(invalid_certificate(test,_,_),_))]) :-
+    schema_validator_facts(Facts),
+    memberchk(schema_callable(N,'Packet',validate,neutral,refined_validate(Erased,Refined)),Facts),
+    memberchk(node(F,N,call,Children,Hint,Actual,[]),Facts),
+    ( Change == erased_shape -> Old = schema_callable(N,'Packet',validate,neutral,refined_validate(Erased,Refined)),
+      New = schema_callable(N,'Packet',validate,neutral,refined_validate(Refined,Refined))
+    ; Change == refined_shape -> Old = schema_callable(N,'Packet',validate,neutral,refined_validate(Erased,Refined)),
+      New = schema_callable(N,'Packet',validate,neutral,refined_validate(Erased,Erased))
+    ; Change == admission -> memberchk(decision(N,H,none,true,true,A),Facts),
+      Old = decision(N,H,none,true,true,A), New = decision(N,H,none,true,false,A)
+    ; Old = node(F,N,call,Children,Hint,Actual,[]), New = node(F,N,call,Children,Hint,Actual,[stdio]) ),
     selectchk(Old,Facts,New,Changed), certificate(Changed,_).
 
 schema_encoder_facts(Facts) :-

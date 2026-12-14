@@ -16,7 +16,7 @@
 :- use_module('constructor-certificates.pl').
 :- use_module('source-variance.pl').
 :- use_module('observed-types.pl').
-:- use_module('typing-facts-v45.pl').
+:- use_module('typing-facts-v46.pl').
 :- ensure_loaded('../source-surface-executable.pl').
 
 % The algorithm chooses a finite grammar and clause order. Types, including
@@ -108,6 +108,7 @@ generate_programs(Observer,Depth,Seed) :-
     check_schema_programs(Observer,Rules),
     check_schema_decoder_programs(Observer,Rules),
     check_schema_step_programs(Observer,Rules),
+    check_schema_validator_programs(Observer,Rules),
     check_schema_encoder_programs(Observer,Rules),
     check_value_variance_programs(Observer,Rules),
     check_fixed_reference_programs(Observer,Rules),
@@ -1173,6 +1174,27 @@ check_schema_step_programs(Observer,Rules) :-
             memberchk(node(F,Offset,local(_,offset),[],E2,T2,[]),Facts),
             maplist(observed_type,[E,T,E2,T2],[P,A,Q,B]) -> true
           ; throw(error(generated_schema_step_mismatch(A,B,Source),_)) ) )).
+
+check_schema_validator_programs(Observer,Rules) :-
+    State = adt(owner(resolved,'State'),'State',[]),
+    Erased = record([state-State]), Refined = record([state-singleton(State,'Ready')]),
+    Shape = refined_validate(Erased,Refined),
+    once(derive(Rules,schema_signature(Shape,validate,[Erased,Q],R),_)),
+    forall((member(A-Field,[State-"State",int-"Int",singleton(State,'Ready')-"State::Ready"]),
+            member(B-Base,[Q-"ByteOffset",int-"Int"])),
+        ( ( once(derive(Rules,schema_admission(Shape,[record([state-A]),B],R),_)) -> Failed = false
+          ; Failed = true ), schema_decision(Failed,Admitted),
+          format(string(Source),'type State~n\tReady~n\tClosed~nend~n~nschema Packet~n~n\tstate: State::Ready~nend~n~nfn sample(input: { state : ~s }, offset: ~s) -> Result<{ state : State::Ready }, DecodeError>~n\tvalidate_runtime_packet(input, offset)~nend~n',[Field,Base]),
+          ( observe(Observer,Source,Failed,Facts),
+            memberchk(schema_callable(N,'Packet',validate,neutral,ObservedShape),Facts),
+            ObservedShape = refined_validate(ObservedErased,ObservedRefined),
+            observed_type(ObservedErased,Erased), observed_type(ObservedRefined,Refined),
+            memberchk(node(F,N,call,[_,Input,Offset],_,Wire,[]),Facts), observed_type(Wire,R),
+            memberchk(decision(N,validate_runtime_packet,none,true,Admitted,_),Facts),
+            memberchk(node(F,Input,local(_,input),[],E,T,[]),Facts),
+            memberchk(node(F,Offset,local(_,offset),[],E2,T2,[]),Facts),
+            maplist(observed_type,[E,T,E2,T2],[Erased,record([state-A]),Q,B]) -> true
+          ; throw(error(generated_schema_validator_mismatch(A,B,Source),_)) ) )).
 
 check_schema_encoder_programs(Observer,Rules) :-
     forall((encoder_declaration(Format,Clause,Field,Record,Kind,Return),
