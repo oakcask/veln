@@ -46,6 +46,8 @@ index(Index,Path,Fact) :-
         store(Index,Path,refused_pipeline_target(Id),true)
     ; Fact = refused_operator_operand(Id) ->
         store(Index,Path,refused_operator_operand(Id),true)
+    ; Fact = blocked_selection(Id,Namespace,Reason) ->
+        store(Index,Path,blocked_selection(Id,Namespace,Reason),true)
     ; Fact = selected_constructor(Id,Owner,Type,Variant) ->
         store(Index,Path,selected_constructor(Id),selected(Owner,Type,Variant))
     ; Fact = projected_constructor(Id,Committed) ->
